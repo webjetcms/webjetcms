@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -68,8 +69,9 @@ class HeatMapContainerDatabaseTest extends BaseWebjetTest {
                 try (Statement sql = database.createStatement()) {
                     sql.execute("CREATE TABLE documents (doc_id INT, group_id INT)");
                     sql.execute("CREATE TABLE `groups` (group_id INT, domain_name VARCHAR(255))");
-                    sql.execute("INSERT INTO documents VALUES (11, 1)");
-                    sql.execute("INSERT INTO `groups` VALUES (1, 'autotest.example')");
+                    // Page 12 belongs to the single-domain folder, page 13 has a missing folder and page 14 is missing.
+                    sql.execute("INSERT INTO documents VALUES (11, 1), (12, 2), (13, 3)");
+                    sql.execute("INSERT INTO `groups` VALUES (1, 'autotest.example'), (2, NULL)");
                     for (String suffix : List.of("_2026_9", "_2026_10")) {
                         String rowFormat = "_2026_9".equals(suffix) ? "COMPACT" : "REDUNDANT";
                         sql.execute("CREATE TABLE stat_clicks" + suffix + " (stat_click_id INT AUTO_INCREMENT PRIMARY KEY,"
@@ -77,7 +79,8 @@ class HeatMapContainerDatabaseTest extends BaseWebjetTest {
                                 + "document_id INT,day_of_month INT,x INT,y INT) ENGINE=InnoDB ROW_FORMAT="
                                 + rowFormat + " DEFAULT CHARSET=utf8mb4");
                     }
-                    sql.execute("INSERT INTO stat_clicks_2026_9 (document_id,day_of_month,viewport_width,x,y) VALUES (11,1,1140,900,350)");
+                    sql.execute("INSERT INTO stat_clicks_2026_9 (document_id,day_of_month,viewport_width,x,y) VALUES"
+                            + " (11,1,1140,900,350), (12,1,1140,900,350), (13,1,1140,900,350), (14,1,1140,900,350)");
                 }
                 Connection borrowed = spy(database);
                 doNothing().when(borrowed).close();
@@ -109,6 +112,13 @@ class HeatMapContainerDatabaseTest extends BaseWebjetTest {
                     // The report starts before the first monthly table exists.
                     LocalDate from = LocalDate.of(2026, 8, 1);
                     LocalDate to = LocalDate.of(2026, 10, 31);
+                    assertEquals(Map.of(12, 1L), HeatMapStorage.getPageCounts("", from, to));
+                    try (Statement sql = database.createStatement();
+                            ResultSet rows = sql.executeQuery("SELECT document_id FROM stat_clicks_2026_9 WHERE domain_name IS NULL")) {
+                        Set<Integer> orphanedPages = new HashSet<>();
+                        while (rows.next()) orphanedPages.add(rows.getInt(1));
+                        assertEquals(Set.of(13, 14), orphanedPages);
+                    }
                     assertEquals(List.of(new HeatMapStorage.WidthCount(1140, CONTAINER, 3, 1369),
                             new HeatMapStorage.WidthCount(1140, DOCUMENT, 2, 1140),
                             new HeatMapStorage.WidthCount(390, DOCUMENT, 1, 390)),

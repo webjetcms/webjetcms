@@ -53,7 +53,7 @@ public final class HeatMapSchema {
                 executeDdl(statement, "ALTER TABLE " + table + " ADD source_viewport_width " + coordinateDefinition, databaseType);
 
                 DatabaseMetaData metadata = connection.getMetaData();
-                statement.executeUpdate("UPDATE " + table + " SET domain_name = (SELECT LOWER(LTRIM(RTRIM(g.domain_name)))"
+                statement.executeUpdate("UPDATE " + table + " SET domain_name = (SELECT COALESCE(LOWER(LTRIM(RTRIM(g.domain_name))), '')"
                         + " FROM " + quoteTable(metadata, "documents") + " d JOIN " + quoteTable(metadata, "groups") + " g ON g.group_id = d.group_id"
                         + " WHERE d.doc_id = " + table + ".document_id) WHERE domain_name IS NULL");
                 statement.executeUpdate("UPDATE " + table + " SET source_viewport_width = viewport_width WHERE source_viewport_width = 0");
