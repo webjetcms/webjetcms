@@ -60,9 +60,9 @@ class HeatMapTrackingServiceTest {
     @Test
     void injectsOnceInCompleteHtmlOnly() {
         String script = "<script id=\"wj-heatmap-tracker\" src=\"/tracker.js\"></script>";
-        String html = "<!doctype html><html><body>Page</BODY></html>";
+        String html = "<!doctype html><html><head><title>İstanbul</title></head><body>Page</BODY></html>";
         String result = HeatMapTrackingService.insertBeforeBodyEnd(html, script);
-        assertTrue(result.contains(script + "</BODY>"));
+        assertEquals(html.replace("</BODY>", script + "</BODY>"), result);
         assertEquals(result, HeatMapTrackingService.insertBeforeBodyEnd(result, script));
         assertEquals("fragment", HeatMapTrackingService.insertBeforeBodyEnd("fragment", script));
     }

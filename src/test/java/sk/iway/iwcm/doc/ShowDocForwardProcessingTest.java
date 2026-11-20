@@ -310,18 +310,19 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
     void testHeatMapPreviewAddsSourceBaseAndDocumentMarker() throws Exception {
         Constants.setBoolean("showDocMoveStyleToHead", false);
         DispatchCapturingRequest request = new DispatchCapturingRequest(
-                "<html><head><script src=\"assets/page.js\"></script></head><body>Page</body></html>");
+                "<html><head><script src=\"assets/page.js\"></script><title>İstanbul</title></Head><body>Page</body></html>");
         request.setAttribute("heatMapPreview", Boolean.TRUE);
         request.setAttribute("heatMapPreviewBasePath", "/folder/page.html");
         request.setAttribute("doc_id", 123);
         MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "public,max-age=3600");
 
         invoke(request, response);
 
         String html = response.getContentAsString();
         assertTrue(html.contains("<head><base href=\"/folder/page.html\"><script"));
-        assertTrue(html.contains("<meta name=\"webjet-heatmap-preview\" content=\"123\">"));
+        assertTrue(html.contains("<title>İstanbul</title><meta name=\"webjet-heatmap-preview\" content=\"123\"></Head>"));
         assertFalse(html.contains("wj-heatmap-tracker"));
         assertEquals("no-store", response.getHeader("Cache-Control"));
         assertEquals(List.of("sandbox allow-same-origin"), response.getHeaders("Content-Security-Policy"));

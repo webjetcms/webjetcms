@@ -1,6 +1,5 @@
 package sk.iway.iwcm.stat.heat_map;
 
-import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -9,6 +8,8 @@ import java.util.List;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.commons.lang3.Strings;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
@@ -63,7 +64,8 @@ public final class HeatMapTrackingService {
     public static String insertBeforeBodyEnd(String html, String script) {
         if (html == null || script.isEmpty() || html.contains("id=\"wj-heatmap-tracker\"")
                 || html.contains("id='wj-heatmap-tracker'")) return html;
-        int index = html.toLowerCase(Locale.ROOT).lastIndexOf("</body>");
+        // Search the original HTML because lowercasing can expand characters like İ and shift the insertion index.
+        int index = Strings.CI.lastIndexOf(html, "</body>");
         return index < 0 ? html : html.substring(0, index) + script + html.substring(index);
     }
 

@@ -20,6 +20,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.lang3.Strings;
+
 import net.sourceforge.stripes.controller.StripesConstants;
 import net.sourceforge.stripes.util.CryptoUtil;
 import sk.iway.iwcm.Adminlog;
@@ -1810,7 +1812,8 @@ private static String combineCss(String cssStyle)
         if (Tools.isNotEmpty(capturedContent) && (responseWrapper.getContentType() == null
                 || responseWrapper.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/html"))) {
             if (heatMapPreview) {
-                int headEnd = capturedContent.toLowerCase(java.util.Locale.ROOT).lastIndexOf("</head>");
+                // Search the original HTML because lowercasing can expand characters like İ and shift the insertion index.
+                int headEnd = Strings.CI.lastIndexOf(capturedContent, "</head>");
                 if (headEnd >= 0) {
                     String marker = "<meta name=\"webjet-heatmap-preview\" content=\""
                             + request.getAttribute("doc_id") + "\">";
