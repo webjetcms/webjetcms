@@ -84,9 +84,9 @@ public class MenuULLI
 			docId = Tools.getIntValue((String)request.getAttribute("ulLiForceDocid"), -1);
 		}
 
-		if (docId > 0)
+		if (docId > 0 && (doc == null || doc.getDocId() != docId))
 		{
-			doc = DocDB.getInstance().getBasicDocDetails(docId, false);
+			doc = docDB.getBasicDocDetails(docId, false);
 		}
 
 		if (request.getAttribute("ulLiOpenAllItems") != null)
@@ -148,10 +148,9 @@ public class MenuULLI
 		}
 
 		HashMap<Integer, String> groupTable = null;
-		if (docId > 0)
+		if (docId > 0 && doc != null)
 		{
-			DocDetails currentDoc = docDB.getBasicDocDetails(docId, false);
-			int groupId = currentDoc == null ? 0 : currentDoc.getGroupId();
+			int groupId = doc.getGroupId();
 			if (groupId > 0)
 			{
 				groupTable = new HashMap<Integer, String>();
