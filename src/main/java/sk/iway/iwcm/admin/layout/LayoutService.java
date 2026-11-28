@@ -9,9 +9,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.admin.AdminPropRestController;
+import sk.iway.iwcm.branch.BranchAccess;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.WriteTagToolsForCore;
-import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.stripes.CSRF;
 import sk.iway.iwcm.users.UsersDB;
@@ -169,7 +169,7 @@ public class LayoutService
         //tu pouzijeme multiDomainEnabled a nie enableStaticFilesExternalDir aby sa vyberove menu zobrazovalo aj v multidomain prostredi pre filtrovanie vo web strankach
         if (InitServlet.isTypeCloud()==false && Constants.getBoolean("multiDomainEnabled"))
         {
-            userDomains = GroupsDB.getInstance().getUserRootDomainNames(user);
+            userDomains = BranchAccess.permittedDomains(request, user);
         }
         else
         {

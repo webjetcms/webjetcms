@@ -151,15 +151,15 @@ public class BranchRestController extends DatatableRestControllerV2<BranchEntity
     @PostMapping("/context")
     public ContextInfo select(@RequestBody Selection input,HttpServletRequest request) {
         Identity user=access.requireUser(request);access.requireCsrf(request);
-        String domain=access.requireDomain(request,user);
-        access.requireExpectedDomain(BranchDomains.id(domain),input.expectedDomainId());
-        if(input.branchId()<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if(input.branchId()>0) BranchSelection.requireBranch(input.branchId(),domain);
         synchronized (request.getSession()) {
+            String domain=access.requireDomain(request,user);
+            access.requireExpectedDomain(BranchDomains.id(domain),input.expectedDomainId());
+            if(input.branchId()<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            if(input.branchId()>0) BranchSelection.requireBranch(input.branchId(),domain);
             request.getSession().removeAttribute(BranchProductionSection.ATTRIBUTE);
             request.getSession().setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(input.branchId(),BranchDomains.id(domain)));
+            return contextInfo(BranchSelection.selected(request,user,domain),request);
         }
-        return contextInfo(BranchSelection.selected(request,user,domain),request);
     }
 
     @GetMapping("/{id}/preview-link")

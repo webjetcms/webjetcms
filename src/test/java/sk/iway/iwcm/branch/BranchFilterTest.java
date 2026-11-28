@@ -732,4 +732,103 @@ class BranchFilterTest {
 
     private void selected(){request.getSession().setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(42,1));selection.when(()->BranchSelection.selected(request,admin,DOMAIN)).thenReturn(branch);}
     private void headers(long id,String domain){request.removeHeader(BranchSelection.ID_HEADER);request.removeHeader(BranchSelection.DOMAIN_HEADER);request.addHeader(BranchSelection.ID_HEADER,Long.toString(id));request.addHeader(BranchSelection.DOMAIN_HEADER,DOMAIN.equals(domain)?"1":"2");}
+
+    /** Changing domains clears the package and its production confirmations, even on a round trip. */
+    @Test void switchDomainsFromWorkAndRejectAnOldEditor() throws Exception {
+        selected();
+        headers(42, DOMAIN);
+        // Restricted editors only see the foreign domain when their folder rights are read in LIVE.
+        when(GroupsDB.getInstance().getUserRootDomainNames(admin)).thenAnswer(call ->
+            BranchContexts.current().isBranch() ? List.of(DOMAIN) : List.of(DOMAIN, "b.example"));
+        HttpSession session = request.getSession();
+        session.setAttribute(BranchProductionSection.ATTRIBUTE, "old confirmations");
+        prepareDomainSwitch("b.example");
+        assertEquals(200, switchDomain());
+        assertEquals("b.example", session.getAttribute("preview.editorDomainName"));
+        assertNull(session.getAttribute(BranchSelection.SESSION_KEY));
+        assertNull(session.getAttribute(BranchProductionSection.ATTRIBUTE));
+
+        selection.close(); // Subsequent requests resolve their LIVE context from the actual session.
+        request.setRequestURI("/admin/rest/web-pages/editor");
+        filter.doFilter(request, response, (in, out) -> fail("A stale editor saved in the new domain"));
+        assertEquals(409, response.getStatus());
+
+        headers(0, "b.example");
+        doReturn(false).when(admin).isEnabledItem(BranchAccess.PERMISSION);
+        prepareDomainSwitch(DOMAIN);
+        assertEquals(200, switchDomain());
+        assertEquals(DOMAIN, session.getAttribute("preview.editorDomainName"));
+        assertEquals(BranchContext.live(DOMAIN, 1), BranchSelection.selected(request, admin, DOMAIN));
+    }
+
+    /** A rejected switch must preserve both the selected package and existing confirmations. */
+    @ParameterizedTest
+    @CsvSource({
+        "foreign.example, 42, a.example, true,  POST, 403",
+        "b.example,       42, a.example, false, POST, 403",
+        "b.example,       41, a.example, true,  POST, 409",
+        "b.example,       42, b.example, true,  POST, 409",
+        "b.example,       -1, a.example, true,  POST, 409",
+        "b.example,       42, a.example, true,  GET,  405"
+    })
+    void rejectInvalidDomainSwitch(String target, long screenId, String domain, boolean csrf, String method, int status) throws Exception {
+        selected();
+        request.getSession().setAttribute(BranchProductionSection.ATTRIBUTE, "old confirmations");
+        prepareDomainSwitch(target);
+        if (screenId >= 0) headers(screenId, domain);
+        if (!csrf) request.removeHeader("X-CSRF-Token");
+        request.setMethod(method);
+        assertEquals(status, switchDomain());
+        assertEquals(DOMAIN, request.getSession().getAttribute("preview.editorDomainName"));
+        assertEquals(new BranchSelection.Selected(42, 1), request.getSession().getAttribute(BranchSelection.SESSION_KEY));
+        assertEquals("old confirmations", request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
+    }
+
+    /** The sidebar of a confirmed production section sends LIVE headers while the session still selects WORK. */
+    @Test void switchDomainFromConfirmedProductionScreen() throws Exception {
+        selected();
+        request.setRequestURI("/admin/v9/templates/temps-list/");
+        String continuation = BranchProductionSection.continuation(request, branch);
+        request.setQueryString(continuation.substring(1));
+        request.addHeader("Sec-Fetch-Dest", "document");
+        filter.doFilter(request, response, (in, out) -> assertEquals(branch, BranchProductionSection.currentSelection()));
+        request.addHeader("Referer", request.getRequestURL() + continuation);
+        request.removeHeader("Sec-Fetch-Dest");
+        request.setQueryString(null);
+        headers(0, DOMAIN);
+        prepareDomainSwitch("b.example");
+        assertEquals(200, switchDomain());
+        assertEquals("b.example", request.getSession().getAttribute("preview.editorDomainName"));
+        assertNull(request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
+    }
+
+    /** A selection made by another tab after the filter check must survive the pending switch. */
+    @Test void domainSwitchRechecksSessionBeforeClearingSelection() throws Exception {
+        selected();
+        headers(42, DOMAIN);
+        prepareDomainSwitch("b.example");
+        var newer = new BranchSelection.Selected(43, 1);
+        filter.doFilter(request, response, (in, out) -> {
+            request.getSession().setAttribute(BranchSelection.SESSION_KEY, newer);
+            new BranchAccess().changeDomain(request, request.getParameter("domain"));
+        });
+        assertEquals(409, response.getStatus());
+        assertEquals(DOMAIN, request.getSession().getAttribute("preview.editorDomainName"));
+        assertEquals(newer, request.getSession().getAttribute(BranchSelection.SESSION_KEY));
+    }
+
+    private void prepareDomainSwitch(String target) {
+        request.setMethod("POST");
+        request.setRequestURI("/admin/skins/webjet8/change_domain_ajax.jsp");
+        request.setParameter("domain", target);
+        request.getSession().setAttribute("webjet-csrf-tokens-list", List.of("test-token"));
+        request.removeHeader("X-CSRF-Token");
+        request.addHeader("X-CSRF-Token", "test-token");
+    }
+
+    private int switchDomain() throws Exception {
+        response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (in, out) -> new BranchAccess().changeDomain(request, request.getParameter("domain")));
+        return response.getStatus();
+    }
 }
