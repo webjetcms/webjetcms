@@ -183,7 +183,7 @@ public class ClusterRefresher extends TimerTask
 			//getLastExecutedAutoId()>0 - ak je to prvy beh, tak nechceme robit nic, su tam zapisane data z tohto nodu
 			if (actualMax > 0 && getLastExecutedAutoId()>=0)
 			{
-				List<String> updateClassNames = new SimpleQuery().forListString("SELECT class_name FROM cluster_refresher WHERE (node_name=? OR node_name=?)  AND cluster_refresh_id>? AND cluster_refresh_id<=? ORDER BY cluster_refresh_id ASC", "auto", clusterMyNodeName, getLastExecutedAutoId(), actualMax);
+				List<String> updateClassNames = getAutoRefreshes(clusterMyNodeName, getLastExecutedAutoId(), actualMax);
 
 				Thread.currentThread().setName(THREAD_NAME);
 				Set<String> allreadyExecuted = new HashSet<>();
@@ -207,10 +207,20 @@ public class ClusterRefresher extends TimerTask
 		}
 	}
 
+	/** A broadcast refresh already ran on its writer. Targeted requests and cron commands still need to run. */
+	static List<String> getAutoRefreshes(String nodeName, int afterId, int maxId) {
+		return new SimpleQuery().forListString(
+				"SELECT class_name FROM cluster_refresher WHERE (node_name=? OR (node_name='auto' AND "
+				+ "(node_source IS NULL OR node_source <> ? OR class_name LIKE ?))) "
+				+ "AND cluster_refresh_id>? AND cluster_refresh_id<=? ORDER BY cluster_refresh_id ASC",
+				nodeName, nodeName, CronTaskClusterCommand.PREFIX + "%", afterId, maxId);
+	}
+
 	/**
 	 * Replays only retained document refreshes from before startup. Other cache and
 	 * session notifications keep their existing startup behavior. Failed refreshes
-	 * are retried while their rows remain within the regular retention period.
+	 * are retried while their rows remain within the regular retention period. Include the
+	 * writer's own rows because a shutdown can interrupt its local index update after enqueueing.
 	 */
 	private void replayStartupDocumentRefreshes(String clusterMyNodeName)
 	{

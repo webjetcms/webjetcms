@@ -27,6 +27,8 @@ import sk.iway.iwcm.database.SimpleQuery;
  */
 public class ClusterDB
 {
+	private static final String INSERT_REFRESH = "INSERT INTO cluster_refresher (node_name, class_name, refresh_time, node_source) VALUES (?, ?, ?, ?)";
+
 	protected ClusterDB() {
 		//utility class
 	}
@@ -83,9 +85,7 @@ public class ClusterDB
 			{
 				if (nodeName.equalsIgnoreCase(clusterMyNodeName)) continue;
 
-				query.execute("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)",
-						nodeName, className+idAppend, t
-				);
+				query.execute(INSERT_REFRESH, nodeName, className+idAppend, t, clusterMyNodeName);
 			}
 		}
 		catch (Exception ex)
@@ -118,8 +118,8 @@ public class ClusterDB
 
 			for (String nodeName : targetNodes)
 			{
-				sqlCommands.add("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)");
-				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp});
+				sqlCommands.add(INSERT_REFRESH);
+				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp, clusterMyNodeName});
 			}
 
 			return new SimpleQuery().executeInTransaction(sqlCommands, sqlParameters);
@@ -157,9 +157,8 @@ public class ClusterDB
 		//ask for refresh
 		String className = clas.getName();
 		SimpleQuery query = new SimpleQuery();
-		query.execute("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)",
-					nodeName, className, new Timestamp(Tools.getNow())
-		);
+		String clusterMyNodeName = Constants.getString("clusterMyNodeName");
+		query.execute(INSERT_REFRESH, nodeName, className, new Timestamp(Tools.getNow()), Tools.isEmpty(clusterMyNodeName) ? null : clusterMyNodeName);
 	}
 
 	/**

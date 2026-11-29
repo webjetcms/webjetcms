@@ -58,7 +58,6 @@ class ClusterRefresherTest {
     private static final String STARTUP_MAX_SQL = "SELECT MAX(cluster_refresh_id) FROM cluster_refresher WHERE (node_name=? OR node_name=?) ";
     private static final String NEXT_MAX_SQL = "SELECT MAX(cluster_refresh_id) FROM cluster_refresher WHERE (node_name=? OR node_name=?) AND cluster_refresh_id>?";
     private static final String STARTUP_SQL = "SELECT class_name FROM cluster_refresher WHERE (node_name=? OR node_name=?) AND cluster_refresh_id<=? AND class_name LIKE ? ORDER BY cluster_refresh_id ASC";
-    private static final String RECENT_SQL = "SELECT class_name FROM cluster_refresher WHERE (node_name=? OR node_name=?)  AND cluster_refresh_id>? AND cluster_refresh_id<=? ORDER BY cluster_refresh_id ASC";
     private static final String NAMED_SQL = "SELECT class_name FROM cluster_refresher WHERE node_name=? ORDER BY cluster_refresh_id ASC";
     private static final String ACK_SQL = "DELETE FROM cluster_refresher WHERE node_name=? AND class_name=? AND refresh_time<=?";
 
@@ -149,6 +148,19 @@ class ClusterRefresherTest {
             assertEquals(List.of(DOC_PREFIX + "10", DOC_PREFIX + "20", DOC_PREFIX + "30"), acknowledgements);
             refresher.cancelTask();
             verify(timers.constructed().get(0)).cancel();
+        }
+    }
+
+    @Test
+    void autoCursorAdvancesEvenWhenAllNewRefreshesWereWrittenLocally() {
+        enableAutoMode(false);
+        try (var queries = autoQueries(List.of(), List.of())) {
+            ClusterRefresher refresher = new ClusterRefresher();
+            refresher.run();
+            refresher.run();
+
+            assertEquals(1, recentReads.get());
+            assertTrue(acknowledgements.isEmpty());
         }
     }
 
@@ -297,7 +309,7 @@ class ClusterRefresherTest {
                 startupReads.incrementAndGet();
                 return startupEvents;
             });
-            when(query.forListString(RECENT_SQL, "auto", "node2", 100, 110)).thenAnswer(invocation -> {
+            when(query.forListString(anyString(), eq("node2"), eq("node2"), eq("crontab-%"), eq(100), eq(110))).thenAnswer(invocation -> {
                 recentReads.incrementAndGet();
                 return recentEvents;
             });
