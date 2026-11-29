@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
@@ -28,9 +29,15 @@ import sk.iway.iwcm.database.SimpleQuery;
 public class ClusterDB
 {
 	private static final String INSERT_REFRESH = "INSERT INTO cluster_refresher (node_name, class_name, refresh_time, node_source) VALUES (?, ?, ?, ?)";
+	private static final UUID INSTANCE_ID = UUID.randomUUID();
 
 	protected ClusterDB() {
 		//utility class
+	}
+
+	/** Identifies the running application even when several nodes share a hostname. */
+	static String getNodeSource(String nodeName) {
+		return Tools.isEmpty(nodeName) ? null : nodeName + ":" + INSTANCE_ID;
 	}
 
 	/**
@@ -85,7 +92,7 @@ public class ClusterDB
 			{
 				if (nodeName.equalsIgnoreCase(clusterMyNodeName)) continue;
 
-				query.execute(INSERT_REFRESH, nodeName, className+idAppend, t, clusterMyNodeName);
+				query.execute(INSERT_REFRESH, nodeName, className+idAppend, t, getNodeSource(clusterMyNodeName));
 			}
 		}
 		catch (Exception ex)
@@ -119,7 +126,7 @@ public class ClusterDB
 			for (String nodeName : targetNodes)
 			{
 				sqlCommands.add(INSERT_REFRESH);
-				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp, clusterMyNodeName});
+				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp, getNodeSource(clusterMyNodeName)});
 			}
 
 			return new SimpleQuery().executeInTransaction(sqlCommands, sqlParameters);
@@ -158,7 +165,7 @@ public class ClusterDB
 		String className = clas.getName();
 		SimpleQuery query = new SimpleQuery();
 		String clusterMyNodeName = Constants.getString("clusterMyNodeName");
-		query.execute(INSERT_REFRESH, nodeName, className, new Timestamp(Tools.getNow()), Tools.isEmpty(clusterMyNodeName) ? null : clusterMyNodeName);
+		query.execute(INSERT_REFRESH, nodeName, className, new Timestamp(Tools.getNow()), getNodeSource(clusterMyNodeName));
 	}
 
 	/**

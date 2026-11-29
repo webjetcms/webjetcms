@@ -309,7 +309,7 @@ class ClusterRefresherTest {
                 startupReads.incrementAndGet();
                 return startupEvents;
             });
-            when(query.forListString(anyString(), eq("node2"), eq("node2"), eq("crontab-%"), eq(100), eq(110))).thenAnswer(invocation -> {
+            when(query.forListString(anyString(), eq("node2"), eq(ClusterDB.getNodeSource("node2")), eq("crontab-%"), eq(100), eq(110))).thenAnswer(invocation -> {
                 recentReads.incrementAndGet();
                 return recentEvents;
             });

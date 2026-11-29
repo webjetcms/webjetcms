@@ -1229,7 +1229,7 @@ CREATE TABLE `cluster_refresher` (
   `node_name` varchar(255) DEFAULT NULL,
   `class_name` varchar(255) DEFAULT NULL,
   `refresh_time` datetime DEFAULT NULL,
-  `node_source` varchar(255) DEFAULT NULL,
+  `node_source` varchar(300) DEFAULT NULL,
   PRIMARY KEY (`cluster_refresh_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

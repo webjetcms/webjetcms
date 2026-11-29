@@ -213,7 +213,7 @@ public class ClusterRefresher extends TimerTask
 				"SELECT class_name FROM cluster_refresher WHERE (node_name=? OR (node_name='auto' AND "
 				+ "(node_source IS NULL OR node_source <> ? OR class_name LIKE ?))) "
 				+ "AND cluster_refresh_id>? AND cluster_refresh_id<=? ORDER BY cluster_refresh_id ASC",
-				nodeName, nodeName, CronTaskClusterCommand.PREFIX + "%", afterId, maxId);
+				nodeName, ClusterDB.getNodeSource(nodeName), CronTaskClusterCommand.PREFIX + "%", afterId, maxId);
 	}
 
 	/**
