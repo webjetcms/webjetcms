@@ -362,6 +362,9 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Oprava chýb
 
+- Webové stránky - po premenovaní alebo presune priečinka možno jeho podpriečinky hneď vyhľadať podľa novej celej cesty (#428).
+- Webové stránky - hromadná zmena vlastností priečinka, napríklad zobrazenia v menu, sa uplatní aj na podpriečinky práve vytvorené na inom uzle clustra (#428).
+- Webové stránky - pri mazaní stránky práve vytvorenej na inom uzle clustra sa potvrdzovacie okno so zoznamom zrkadlených stránok otvorí aj pred synchronizáciou lokálnej cache (#428).
 - Web stránky - pri hromadnej zmene dostupnosti priečinka dostanú integrácie udalosť `AFTER_SAVE` až po aktualizácii podpriečinkov. Po opätovnom zverejnení môžu zaindexovať aj ich stránky a tieto stránky sa znova zobrazia vo vyhľadávaní obmedzenom na daný priečinok (#425).
 - Skupiny práv - ak má redaktor cez skupinu pridelené iba jednotlivé stránky, po prihlásení sa jeho práva na úpravu obmedzia na tieto stránky (#419).
 - [Formuláre](redactor/apps/form/README.md) - redaktor môže otvoriť viackrokový formulár aj pred prvým odoslaním, ak má právo upravovať aspoň jednu stránku, na ktorej je formulár vložený. Autor môže prázdny formulár upravovať hneď po vytvorení alebo duplikovaní (#419).
@@ -419,6 +422,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Výkon
 
+- Cluster - v [automatickom režime](install/config/README.md#režim-auto) uzol po uložení zmeny preskočí vlastné oznámenie o obnove cache. Zmeny z iných uzlov spracuje aj pri zhodnom skrátenom mene. Odosielateľa označuje meno uzla a UUID inštancie v novom stĺpci `cluster_refresher.node_source` s kapacitou 64 znakov (#428).
 - Viackrokové formuláre - zrýchlené opakované kontroly polí počas vypĺňania (#58794).
 - Optimalizované načítanie skupiny šablón pri zobrazení stránky a hľadaní voliteľných polí. Skupina je uložená do cache a znova použitá bez potreby jej čítania z databázy (#311).
 
