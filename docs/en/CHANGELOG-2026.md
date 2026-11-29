@@ -362,6 +362,10 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Bug fixes
 
+- Websites - after renaming or moving a folder, its subfolders can be immediately searched for by the new full path (#428).
+- Websites - bulk changes to folder properties, such as menu display, will also apply to subfolders just created on another cluster node (#428).
+- Web pages - when deleting a page just created on another cluster node, a confirmation window with a list of mirrored pages opens even before the local cache is synchronized (#428).
+- Websites - when changing the availability of a folder in bulk, integrations will receive the `AFTER_SAVE` event only after subfolders have been updated. After republishing, their pages can also be indexed and these pages will appear again in searches limited to that folder (#425).
 - Rights groups - if an editor has only individual pages assigned to them through a group, after logging in, their editing rights will be limited to these pages (#419).
 - [Forms](redactor/apps/form/README.md) - the editor can open a multi-step form even before the first submission, if he has the right to edit at least one page on which the form is embedded. The author can edit an empty form immediately after creation or duplication (#419).
 - Multi-step forms - when opening the **Form Items** or **Form Statistics** tab without access to the given form, an error message (#419) appears.
@@ -418,6 +422,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Performance
 
+- Cluster - in [automatic mode](install/config/README.md#auto-mode) the node skips its own cache refresh notification after saving the change. It processes changes from other nodes even if the shortened name matches. The sender is indicated by the node name and the instance UUID in a new column `cluster_refresher.node_source` with a capacity of 64 characters (#428).
 - Multi-step forms - accelerated repeated field checks during filling (#58794).
 - Optimized loading of template groups when displaying a page and searching for optional fields. The group is cached and reused without having to read it from the database (#311).
 
@@ -447,6 +452,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Documentation
 
+- Application overview compares WebJET CMS editions and lists Community modules under Apache 2.0 license. Module names and descriptions in administration are loaded from translation keys (#406).
 - AI skills - added [WebJET skills overview](developer/guidelines/ai-skills.md#webjet-skills-overview) with purpose and usage examples. The same table is automatically transferred to the README of the `webjetcms/skills` distribution. Export checks the completeness of the list (#376).
 - Forms - supplemented guide [Form Encryption](redactor/apps/form/encryption.md) with creation and setting of keys, decryption of records, scope of protection and technical description of algorithms (#376).
 - Datatables - added explanation of [notifications about unsaved changes](redactor/datatables/README.md#notifications-about-unsaved-changes) when refreshing or leaving the page and when closing the editor with the Cancel button (#339).
@@ -800,6 +806,8 @@ Redesigned application properties settings in the editor from the old code in `J
 
 > A patch version of the original version 2026.0.
 
+- Search - fixed form target and Lucene pagination when session ID is missing. Without a term or language, completion returns an empty list of suggestions (#427).
+- Search - scheduled tasks are only run after WebJET initialization is complete. If executing applications during indexing is enabled (`fulltextExecuteApps`) and Stripes is not available, the existing Lucene index of pages will be preserved when reindexing is attempted.
 - `/thumb` - ​​fixed generation of previews at `ip=1/2` when only width or height is specified in the URL. The limit `imageMaxThumbsWidth` or `imageMaxThumbsHeight` for the second dimension is checked only after it is calculated from the aspect ratio, before generating the image. The format of cache keys and allowed dimensions records is unchanged (#408).
 - Search - the deleted web page is removed by ID from all existing local language Lucene indexes even without data in the database or cache. With continuous indexing enabled, retained notifications of changes to specific pages are processed even after a cluster node restart. In case of a deletion error, the cluster notification is not confirmed and processing is repeated (#403).
 - Search - preparing an application preview for the index as part of cluster synchronization will prepare a replacement `request` object for a better way to display applications for the search index (#404).
@@ -831,6 +839,7 @@ Redesigned application properties settings in the editor from the old code in `J
 - Files - fixed the name of the configuration variable `elfinderMetadataAutopopup`, which automatically displays the metadata dialog after uploading a file. The variable was declared with a typo as `elfinerMetadataAutopopup`, which was not read anywhere, so changing it in the administration had no effect. The default value `false` remains. If you set a variable with a typo, set it to `elfinderMetadataAutopopup` instead (#410).
 - Fixed looping in HTTP redirects during file downloads, user settings loading, primary key generator initialization, and database file cache refresh. Added retry exit conditions. If the primary key generator remains unavailable after one attempt to create a record and refresh the cache, the `PkeyGenerator.getNextValue(String)` and `getNextValueAsLong(String)` methods throw `IllegalStateException`. The caller must abort the operation requiring the identifier and pass the error to its exception handler (#412).
 - Menu - fixed generation of `class` attribute on `<li>` item when using Menu Info setting (`menuInfoDirName`). Class `menu-info-li` is added to other CSS classes of the item.
+- Document Manager - when editing metadata and when uploading a new file, the folder name, including prefixes, is preserved, for example `-pre-`.
 
 ## 2026.0.40
 

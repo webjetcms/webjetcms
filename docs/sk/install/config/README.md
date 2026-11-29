@@ -112,6 +112,8 @@ Najjednoduchšie je bežať v režime auto, konf. premennú `clusterNames` nasta
 
 Hodnota je skrátená na prvých 16 znakov. Ak je premenná `clusterHostnameTrimFromEnd` nastavená na `true`, použije sa koncových 16 znakov (napr. kubernetes vytvára `hostname` s náhodnou hodnotou na konci).
 
+Pri obnove konfigurácie alebo cache nájdete odosielateľa v stĺpci `node_source` tabuľky `cluster_refresher` vo formáte `menoUzla:UUID`. Meno odosielateľa obsahuje najviac prvých 16 znakov hodnoty `clusterMyNodeName`. Na doručenie adresného oznámenia sa v stĺpci `node_name` používa celé meno príjemcu. Každá inštancia WebJETu dostane pri štarte vlastné UUID. Vďaka tomu preskočí vlastné oznámenie a prevezme zmenu aj od iného uzla s rovnakým menom. Staršie oznámenia bez UUID spracujú všetky príslušné uzly.
+
 Konfiguračná premenná `clusterAutoRandomDelay` nastavuje maximálny čas náhodného oneskorenia v milisekundách pridaný v režime `clusterNames=auto` pri štarte `ClusterRefresher`, `Sender` a pred spustením `CRON` úloh. Pomáha rozložiť štart úloh medzi uzly clustra a znížiť riziko databázového `deadlock`. Hodnota `0` oneskorenie úplne vypne.
 
 ### Presný zoznam uzlov
