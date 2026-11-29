@@ -6,7 +6,7 @@ Integrating a new server provider into a project has three parts:
 
 - implementation of `AiProvider`, which ensures communication with the provider's API,
 - Spring bean of type `AiProvider`, through which the implementation is added to the built-in providers,
-- one CMS service that extends [LibrarySupportLogic](../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/LibrarySupportLogic.java) and implements [AiAssitantsInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiAssitantsInterface.java).
+- one CMS service that extends [LibrarySupportLogic](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/LibrarySupportLogic.java) and implements [AiAssitantsInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiAssitantsInterface.java).
 
 [AiLibraryConfiguration](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiLibraryConfiguration.java) automatically binds the built-in library providers to all project Spring beans of type `AiProvider`. Do not modify this class when adding a provider. Domain processing, configuration, auditing, statistics, persistence, prompt macros, and temporary files remain managed by WebJET CMS.
 
@@ -109,7 +109,7 @@ public final class AcmeProvider implements AiProvider {
 
 The API key, endpoint, timeouts, and trusted headers are only passed to the provider through the immutable object `AiProviderConfig`. The provider must not directly access the servlet request, Spring services, database, or CMS configuration. The instance is used concurrently and throughout the `AiClient` lifecycle, so it must be thread-safe and should reuse transport resources. Release your own resources in the `close()` method.
 
-The `embed` method has a default implementation that reports that the provider does not support embeddings. If the provider is to work with semantic search, implement `AiProvider.embed(EmbeddingRequest, AiProviderConfig)`. The response must contain exactly one `EmbeddingVector` for each input, in the same order and with the number of dimensions from `EmbeddingOptions`. [EmbeddingService](../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) checks the number and dimension of vectors.
+The `embed` method has a default implementation that reports that the provider does not support embeddings. If the provider is to work with semantic search, implement `AiProvider.embed(EmbeddingRequest, AiProviderConfig)`. The response must contain exactly one `EmbeddingVector` for each input, in the same order and with the number of dimensions from `EmbeddingOptions`. [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) checks the number and dimension of vectors.
 
 For a full description of transport, embeddings, error handling, and lifecycle, see the documentation [Implementing and using a custom AI provider](https://github.com/webjetcms/webjet-ai/blob/main/docs/custom-providers.md).
 
@@ -239,7 +239,7 @@ components.ai_assistants.provider.acme.title=Acme
 
 ## 4. Embeddings and semantic search
 
-The library defines provider-independent types `EmbeddingRequest`, `EmbeddingOptions`, `EmbeddingResponse` and `EmbeddingVector`. The RAG CMS module calls `AiClient.embed` via [EmbeddingService](../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) and does not contain a provider-specific HTTP client.
+The library defines provider-independent types `EmbeddingRequest`, `EmbeddingOptions`, `EmbeddingResponse` and `EmbeddingVector`. The RAG CMS module calls `AiClient.embed` via [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) and does not contain a provider-specific HTTP client.
 
 To use a new provider for RAG, all conditions must apply:
 
@@ -289,7 +289,7 @@ Local translation does not use a regular prompt. [LibrarySupportLogic](../../../
 
 ## Exception `AiInterface` browser only
 
-[BrowserService](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/browser/BrowserService.java) implements [AiInterface](../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiInterface.java) directly because Chrome Built-in AI runs in the browser and does not use server-side communication with the provider. This is the only way to implement it directly. New server-side providers must use `AiProvider` and `LibrarySupportLogic`.
+[BrowserService](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/browser/BrowserService.java) implements [AiInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiInterface.java) directly because Chrome Built-in AI runs in the browser and does not use server-side communication with the provider. This is the only way to implement it directly. New server-side providers must use `AiProvider` and `LibrarySupportLogic`.
 
 ## Local development
 

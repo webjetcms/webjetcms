@@ -191,9 +191,11 @@ Ak kontrolér vracia celý zoznam a nepodporuje parametre `page` a `size`, nasta
 
 Pri metódach s parametrom `Pageable` katalóg vynechá `page` a `size` zo vstupnej schémy aj príkladov, prestane dopĺňať `size=20` a odmietne tieto argumenty aj vo filtroch. Do opisu automaticky pridá informáciu o stránkovaní v prehliadači a vrátení celého zodpovedajúceho zoznamu. Upozornenie sa preloží aj v administrácii a doplní sa aj k vlastnému opisu z `@AiToolDescription`. Parameter `sort` zostáva dostupný. Anotácia opisuje existujúce správanie; nemení priame REST volania ani nastavenie frontendu. Metódy bez `Pageable` neovplyvňuje.
 
-Voľbou `include` môžete vymenovať Java metódy, ktoré chcete sprístupniť. Pre kontrolér, ktorý nededí z `DatatableRestControllerV2`, je tento zoznam povinný. Napríklad `AiToolsController` používa `@AiTool(readOnly = true, include = {"preview", "details"})`.
+Voľbou `include` môžete vymenovať Java metódy, ktoré chcete sprístupniť. Pre kontrolér, ktorý nededí z `DatatableRestControllerV2`, je tento zoznam povinný. Napríklad `AiToolsController` používa `@AiTool(readOnly = true, include = {"preview", "details", "loadSkill"})`.
 
-Editor asistenta zoskupuje nástroje podľa názvu Java balíka za `.components.`. Napríklad kontrolér v balíku `sk.iway.iwcm.components.configuration` patrí do skupiny `configuration`. Jej názov môžete preložiť kľúčom `components.ai_assistants.tools.group.configuration`. Mimo balíkov `components.<názov>` má každý kontrolér vlastnú skupinu. Asistent ukladá názvy vybraných nástrojov.
+Editor asistenta zoskupuje nástroje podľa názvu Java balíka za `.components.`. Napríklad kontrolér v balíku `sk.iway.iwcm.components.configuration` patrí do skupiny `configuration`. Jej názov môžete preložiť kľúčom `components.ai_assistants.tools.group.configuration`. Mimo balíkov `components.<názov>` má každý kontrolér vlastnú skupinu. Priradenie sa ukladá v texte inštrukcií. Odkaz `@tool(...)` vyberá konkrétnu operáciu. Odkaz `@group(...)` sa pri spustení rozbalí na aktuálne dostupných členov skupiny.
+
+Ak nástroj potrebuje jednoduchší vstup ako existujúca REST metóda, na tom istom kontroléri môžete sprístupniť vlastný handler s rovnakou HTTP metódou. Napríklad `@AiToolDescription(value = "components.ai.tools.webpages_add.description", replaces = "add")` priradí názov `webpages_add` operácii `POST /admin/rest/web-pages/add-from-folder`. Tento handler je dostupný cez rozhranie nástroja. Ak starší klient pošle nástroju argumenty, ktoré vyhovujú iba pôvodnej schéme, WebJET zavolá pôvodný handler. V oboch prípadoch dostane klient stručnú odpoveď o vytvorení stránky. Pri priamom volaní pôvodného `/add` klient naďalej posiela a dostáva úplný záznam editora. Pri vytvorení stránky obsahuje `publicationStatus` jednu z hodnôt `DRAFT`, `AWAITING_APPROVAL`, `SCHEDULED` alebo `PUBLISHED`.
 
 Vlastný endpoint môžete opísať anotáciou `@AiToolDescription` na mapovanej metóde. Ako hodnotu zadajte anglický text alebo prekladový kľúč. Napríklad opis metódy `getAutocompleteDetail` vysvetľuje, ako interpretovať bežné a skryté konfiguračné hodnoty.
 
@@ -220,9 +222,9 @@ Na konkrétnom kontroléri môžete pomocou `@AiToolEndpoint` opísať aj zdeden
 
 Spoločný opis z `@AiTool(description = "...")` sa zobrazí v riadku kontroléra po zapnutí voľby **Zoskupiť podľa REST kontroléra**. V odpovedi `GET /admin/rest/settings/ai-tools/controllers/all` ho nájdete v poli `controllerDescription`. Pole `pathPrefix` obsahuje spoločný začiatok REST ciest v zozname `endpoints`, napríklad `/admin/rest/settings/configuration`.
 
-`GET /admin/rest/ai/tools` vráti v poli `tools` definície nástrojov dostupných prihlásenému používateľovi. Interaktívny asistent dostáva v prompte iba stručný zoznam svojich priradených nástrojov a vstupné schémy načítavacích nástrojov. Úplné definície vybraných operácií načíta až podľa potreby:
+`GET /admin/rest/ai/tools` vráti v poli `tools` definície nástrojov dostupných prihlásenému používateľovi. Pri textovom protokole dostane asistent stručný zoznam priradených nástrojov a vstupné schémy načítavacích nástrojov. Pri natívnych volaniach v ukladanom čete dostane už na začiatku aj schémy nástrojov uvedených priamo v inštrukciách asistenta cez `@tool(...)`. Ďalšie definície môže načítať počas spracovania požiadavky.
 
-- `ai_tools_preview` (`GET /admin/rest/ai/tools/preview`) vráti polia `name`, `description`, `httpMethod`, `path`, `write` a `version`. Opis je skrátený na najviac 160 znakov s prípadnou výpustkou. Rovnaké údaje dostane model v úvodnom zozname. Tento nástroj možno priradiť odkazom `@tool(ai_tools_preview)` alebo `@group(ai)`.
+- `ai_tools_preview` (`GET /admin/rest/ai/tools/preview`) vráti polia `name`, `description`, `httpMethod`, `path`, `write` a `version`. Pri opise dlhšom ako 160 znakov sa za prvých 160 znakov pridá výpustka. Rovnaké údaje dostane model v úvodnom zozname. Tento nástroj možno priradiť odkazom `@tool(ai_tools_preview)` alebo `@group(ai)`.
 - `ai_tools_details` (`GET /admin/rest/ai/tools/details`) sa interaktívnemu asistentovi s dostupnými nástrojmi priradí automaticky. Prijíma názvy vybraných nástrojov, napríklad `{"names":["configuration_get_autocomplete","configuration_get_autocomplete_detail"]}`. Pri priamom GET volaní môžete zopakovať parameter `names`. V poli `tools` dostanete definície v poradí výberu vrátane vstupnej schémy, cieľového mapovania, typu odpovede a verzie. Výstupnú schému pridáte parametrom `includeOutputSchema=true` v katalógu aj pri načítaní detailov. Neznáme a neprístupné názvy sa vynechajú, opakovaný názov sa vráti len raz.
 
 Pri požiadavke s hlavičkou `X-WebJET-AI-Assistant` oba nástroje vracajú iba definície priradené tomuto asistentovi a povolené prihlásenému používateľovi. Bez hlavičky zostáva administratívny katalóg obmedzený oprávneniami používateľa. Načítanie definície nemení priradenia ani oprávnenia na vykonanie. Prehliadač prijme najviac 1 MiB na odpoveď katalógu. Ak vybrané definície presiahnu limit, vyžiadajte si ich v menších skupinách.
@@ -286,7 +288,7 @@ V uloženom čete sa extrahovaný obsah príloh uchová pri pôvodnej správe po
 
 Audit rozlišuje `TOOL_REQUESTED` (pripravené volanie), `ANSWER_COMPLETED` (dokončená odpoveď) a `TOOL_DECISION_REJECTED` (odmietnuté rozhodnutie). Dokončená odpoveď sama osebe neznamená úspešný zápis. Pri odmietnutí sa zaznamená dôvod a pôvodná odpoveď v rozsahu nastaveného limitu auditovaného obsahu; pri limite `0` sa obsah nezapisuje.
 
-Pri chybe poskytovateľa audit obsahuje aj fázu zlyhania (`prepareInput` alebo `generation`) a jeho diagnostickú správu s odstránenými prihlasovacími údajmi. Diagnostika rešpektuje limit auditovaného obsahu; používateľovi sa naďalej zobrazí lokalizovaná chyba.
+Pri chybe poskytovateľa v ukladanom čete audit obsahuje aj fázu zlyhania (`prepareInput` alebo `generation`) a jeho diagnostickú správu s odstránenými prihlasovacími údajmi. Diagnostika rešpektuje limit auditovaného obsahu; používateľovi sa naďalej zobrazí lokalizovaná chyba.
 
 Pri volaní cez `/call` uvádza hlavička odpovede `X-WebJET-AI-Tool-Response` typ výstupu nástroja. Pri type `empty` môže úspešná odpoveď HTTP 200 prísť bez tela, pri type `text` môže obsahovať prázdny reťazec. Ak argumenty asistenta porušia vstupnú schému, WebJET vráti HTTP 400 s hodnotou hlavičky `invalid-arguments` a v tele uvedie dôvod odmietnutia. K tejto kontrole dochádza pred spustením cieľovej metódy.
 
@@ -294,7 +296,7 @@ Ak projekt chráni cieľovú URL vlastným servletovým filtrom, jeho URL vzor m
 
 ## Filtrovanie podľa domény
 
-Ak Spring DATA repozitár implementuje rozhranie `DomainIdRepository`, trieda `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Pri čítaní sa automatické filtrovanie aktivuje pre MultiWeb/Cloud inštaláciu alebo pri zapnutej konfiguračnej premennej `enableStaticFilesExternalDir`. Pri zápise sa pre takýto repozitár vždy doplní chýbajúce `domainId` a overí sa, že zaslaná hodnota zodpovedá očakávanej doméne.
+Ak Spring DATA repozitár implementuje rozhranie `DomainIdRepository`, trieda `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Pri čítaní sa automatické filtrovanie aktivuje pre MultiWeb/Cloud inštaláciu alebo pri zapnutej konfiguračnej premennej `enableStaticFilesExternalDir`. Ak tabuľka potrebuje oddeliť údaje aj v ostatných inštaláciách, v konštruktore odovzdajte `alwaysScopeByDomain = true` ako tretí argument. Napríklad `AiSkillRestController` volá `super(skills, AiSkillEntity.class, true)`, aby aj vyhľadanie existujúcej zručnosti pri importe zostalo v aktuálnej doméne. Pri ukladaní cez `/editor` WebJET doplní doménu nového záznamu a pri aktualizácii overí zaslané `domainId`.
 
 Očakávanú doménu vracia chránená metóda `getDomainId()`. Jej predvolená implementácia používa aktuálnu doménu z `CloudToolsForCore.getDomainId()`. Hodnota sa používa pri štandardnom získaní jedného alebo všetkých záznamov, mazaní, vyhľadaní záznamu cez `findItemBy`, výpočte súm a pri doplnení alebo kontrole `domainId` počas uloženia.
 
@@ -771,7 +773,7 @@ public interface GroupSchedulerDtoRepository extends JpaRepository<GroupSchedule
 
 #### Podporné metódy
 
-Okrem všeobecnej metódy ```addSpecSearch``` (ktorá interne volá nasledovné špeciálne metódy) je možné použiť metódy z triedy [SpecSearch](../../../javadoc/sk/iway/iwcm/system/datatable/SpecSearch.html):
+Okrem všeobecnej metódy ```addSpecSearch``` (ktorá interne volá nasledovné špeciálne metódy) je možné použiť metódy z triedy [SpecSearch](../../../../src/main/java/sk/iway/iwcm/system/datatable/SpecSearch.java):
 
 **Hľadanie podľa mena/priezviska**
 
