@@ -28,6 +28,12 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 class ClusterRefreshOriginTest extends BaseWebjetTest {
 
     @Test
+    void doesNotSplitASurrogatePairWhenShorteningTheSourceName() {
+        String prefix = "n".repeat(15);
+        assertEquals(ClusterDB.getNodeSource(prefix), ClusterDB.getNodeSource(prefix + "🚀"));
+    }
+
+    @Test
     void distinguishesSameNamedInstancesAndRoutesCommandsByNodeName() throws Exception {
         try (Connection connection = DBPool.getConnection(); Statement sql = connection.createStatement()) {
             String product = connection.getMetaData().getDatabaseProductName();
@@ -72,11 +78,15 @@ class ClusterRefreshOriginTest extends BaseWebjetTest {
                     assertEquals(List.of("legacy", "legacy-name", "sk.iway.iwcm.system.ConfDB-first", "crontab-all-42", "sk.iway.iwcm.system.ConfDB-second"),
                         ClusterRefresher.getAutoRefreshes("node-B", 0, Integer.MAX_VALUE));
 
-                    String longName = "n".repeat(255);
+                    String prefix = "production-node-";
+                    String senderName = prefix + "a".repeat(239);
+                    String recipientName = prefix + "b".repeat(239);
                     UUID instanceId = UUID.fromString(localSource.substring("node-A:".length()));
-                    constants.when(() -> Constants.getString("clusterMyNodeName")).thenReturn(longName);
+                    constants.when(() -> Constants.getString("clusterNames")).thenReturn(senderName + "," + recipientName);
+                    constants.when(() -> Constants.getString("clusterMyNodeName")).thenReturn(senderName);
                     ClusterDB.addRefresh("long-name-test");
-                    assertEquals(longName + ":" + instanceId, query.forString("SELECT node_source FROM cluster_refresher WHERE class_name=?", "long-name-test"));
+                    assertEquals(prefix + ":" + instanceId, query.forString(
+                        "SELECT node_source FROM cluster_refresher WHERE class_name=? AND node_name=?", "long-name-test", recipientName));
                 }
             } finally {
                 sql.execute(postgres ? "DROP TABLE pg_temp.cluster_refresher" : "DROP TEMPORARY TABLE cluster_refresher");

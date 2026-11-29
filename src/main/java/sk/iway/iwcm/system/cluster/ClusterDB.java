@@ -29,15 +29,18 @@ import sk.iway.iwcm.database.SimpleQuery;
 public class ClusterDB
 {
 	private static final String INSERT_REFRESH = "INSERT INTO cluster_refresher (node_name, class_name, refresh_time, node_source) VALUES (?, ?, ?, ?)";
-	private static final UUID INSTANCE_ID = UUID.randomUUID();
+	private static final String INSTANCE_ID = UUID.randomUUID().toString();
 
 	protected ClusterDB() {
 		//utility class
 	}
 
-	/** Identifies the running application even when several nodes share a hostname. */
+	/** Labels the sending instance with up to 16 characters of its node name and its full UUID. */
 	static String getNodeSource(String nodeName) {
-		return Tools.isEmpty(nodeName) ? null : nodeName + ":" + INSTANCE_ID;
+		if (Tools.isEmpty(nodeName)) return null;
+		int end = Math.min(nodeName.length(), 16);
+		if (Character.isHighSurrogate(nodeName.charAt(end - 1))) end--;
+		return nodeName.substring(0, end) + ":" + INSTANCE_ID;
 	}
 
 	/**
