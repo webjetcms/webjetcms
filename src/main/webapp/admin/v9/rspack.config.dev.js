@@ -84,6 +84,7 @@ function isCssOnlyChange(modifiedFiles) {
 }
 
 const devFiles = {
+    versionByFileTime: true,
     css: [publicPath + 'css/main.style.css'],
     js: [
         publicPath + 'js/runtime.js',
@@ -267,9 +268,10 @@ module.exports = {
     devtool: 'source-map',
     output: {
         ...common.output,
-        //no contenthash in dev mode - prevents PUG recompilation on every JS change (watch mode)
+        // Stable entry filenames keep watch builds from recompiling Pug. The server versions their URLs.
         filename: "js/[name].js",
-        chunkFilename: 'js/[id].js',
+        // Lazy chunks load outside the HTML template and need their own cache key.
+        chunkFilename: 'js/[id].js?v=[contenthash]',
     },
     cache: true,
     experiments: {

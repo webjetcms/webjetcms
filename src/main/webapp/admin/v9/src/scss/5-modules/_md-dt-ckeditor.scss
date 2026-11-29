@@ -12,7 +12,111 @@
         > .cke_toolbar_break, > .cke_toolbox_main {
             display: none;
         }
+
+        &.wj-cke-toolbar--wrap {
+            display: block;
+            padding-right: 8px !important;
+
+            .wj-cke-toolbar__groups {
+                display: flow-root;
+                line-height: 0;
+                white-space: normal;
+
+                // Reserve the selector's corner, then use the full width on subsequent lines.
+                &::before {
+                    content: "";
+                    float: right;
+                    width: calc(var(--wj-cke-toolbar-end, 8px) - 8px);
+                    height: var(--wj-cke-selector-height, 0px);
+                }
+
+                > span.cke_toolbar {
+                    display: inline-block;
+                    vertical-align: top;
+                    margin: 0 !important;
+                }
+            }
+        }
     }
+}
+
+#trEditor .cke_contents {
+    > iframe.cke_wysiwyg_frame, > .CodeMirror, > textarea.cke_source {
+        max-width: var(--wj-editor-preview-width, none);
+    }
+}
+
+.exit-inline-editor .wj-editor-controls {
+    display: grid;
+    grid-template-columns: auto 108px;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 2px 0 2px 8px;
+    border-inline-start: 1px solid $nice-gray-100;
+    background: #f8f9fc;
+    color: #49566c;
+    font: 12px/16px "Asap", sans-serif;
+
+    > label, > span {
+        margin: 0;
+        font: inherit;
+    }
+
+    > select, .bootstrap-select, .bootstrap-select > .dropdown-toggle {
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    > select, .bootstrap-select > .dropdown-toggle {
+        height: 28px;
+        margin: 0;
+        padding: 2px 22px 2px 7px;
+        border: 1px solid $nice-gray-300;
+        border-radius: 6px;
+        background-color: $white;
+        color: $secondary;
+        font: 14px/20px "Asap", sans-serif;
+    }
+
+    > select { padding-inline-end: 3px; }
+    .bootstrap-select > .dropdown-toggle {
+        background-image: inherit;
+        background-repeat: no-repeat;
+        background-position: right 6px center;
+        background-size: 16px 12px;
+    }
+
+    .wj-editor-controls__devices {
+        display: flex;
+        padding: 2px;
+        gap: 2px;
+        border: 1px solid $nice-gray-100;
+        border-radius: 6px;
+        background: $white;
+
+        a {
+            box-sizing: border-box;
+            display: grid;
+            flex: 1;
+            place-items: center;
+            min-height: 24px;
+            border-radius: 3px;
+            color: #49566c;
+            font-size: 17px;
+            line-height: 1;
+            text-decoration: none;
+
+            .ti { font-size: 17px; line-height: 1; }
+            &:hover { background: $nice-gray; color: $secondary; }
+            &[aria-pressed=true] { background: #e7f0ff; color: $primary; outline: none; }
+            &:focus-visible { outline: 2px solid $primary; outline-offset: -2px; }
+        }
+    }
+}
+
+// Bootstrap can retain a fading tooltip while CKEditor returns focus to the toolbar.
+.tooltip.wj-cke-toolbar-tooltip:not(.show) {
+    pointer-events: none;
 }
 
 .wj-cke-toolbar__groups {
@@ -88,31 +192,6 @@ button.wj-cke-toolbar__more {
     }
 
     &[hidden] { display: none !important; }
-}
-
-// The PageBuilder iframe does not load the administration's Bootstrap tooltip styles.
-.tooltip.wj-cke-toolbar-tooltip {
-    position: absolute;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    font: 14px/1.5 "Asap", sans-serif;
-    opacity: 0;
-    pointer-events: auto;
-
-    &.show { opacity: 1; }
-
-    .tooltip-inner {
-        max-width: 240px;
-        padding: 6px 10px;
-        border-radius: 6px;
-        background: $secondary;
-        color: $white;
-        font: inherit;
-        text-align: center;
-    }
-
-    .tooltip-arrow { display: none; }
 }
 
 .wj-cke-overflow.cke_reset {
@@ -196,13 +275,6 @@ button.wj-cke-toolbar__more {
             text-shadow: none;
             border: 0px;
         }
-        &:hover {
-            background-color: $secondary;
-            background-image: none;
-            span {
-                color: white;
-            }
-        }
         &.dte-parent-button-disabled {
             //disable button when there is fieldTypeDatatable DTE editor open such as in inquiry
             opacity: 0.2;
@@ -213,6 +285,13 @@ button.wj-cke-toolbar__more {
         padding: 4px 4px !important;
         span {
             line-height: normal;
+        }
+        &:hover {
+            background-color: $secondary;
+            background-image: none;
+            span {
+                color: white;
+            }
         }
     }
     a.cke_dialog_ui_button_ok, .cke_dialog_footer_buttons a.cke_dialog_ui_button_ok {
@@ -564,5 +643,87 @@ div.wj-picture-url-input {
         border-radius: var(--bs-tooltip-border-radius);
 
         font-size: 14px;
+    }
+}
+
+// CKEditor's reset and the Page Builder template both apply inside this dialog.
+.cke_table_properties_dialog, .cke_fontawesome_dialog {
+    // The container already stacks the dialog above the page. Keep its popup above the table.
+    > table.cke_dialog { z-index: 0 !important; }
+    .dropdown.bootstrap-select { position: relative; display: block; }
+    .bootstrap-select > select.cke_dialog_ui_input_select {
+        position: absolute !important;
+        inset: 0 auto auto 0;
+        width: 1px !important;
+        height: 1px !important;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .bootstrap-select > button.dropdown-toggle {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        height: 32px;
+        padding: 4px 10px;
+        border: 1px solid $nice-gray-300;
+        border-radius: 6px;
+        background: white;
+        color: $input-color;
+        cursor: pointer;
+        &:hover, &.show { background: $nice-gray; }
+        &:focus-visible { outline: 2px solid $primary !important; }
+        &::after {
+            content: '';
+            display: block;
+            width: 7px;
+            height: 7px;
+            margin: -3px 2px 0 8px;
+            border: solid currentColor;
+            border-width: 0 1.5px 1.5px 0;
+            transform: rotate(45deg);
+        }
+        .filter-option { position: static; padding: 0; text-align: start; }
+    }
+    .filter-option-inner-inner, .dropdown-item .text {
+        font: 14px/20px Asap, system-ui, sans-serif;
+        color: inherit;
+        cursor: inherit;
+    }
+    .bs-container.bootstrap-select {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 1;
+        > .dropdown-menu {
+            box-sizing: border-box;
+            min-width: 100%;
+            padding: 4px;
+            border: 1px solid $nice-gray-100;
+            border-radius: 6px;
+            background: white;
+            box-shadow: 0 4px 14px rgba(19, 21, 27, .14);
+        }
+        .inner { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; }
+        li { display: block; list-style: none; }
+        .dropdown-item {
+            position: relative;
+            display: block;
+            padding: 5px 8px;
+            border-radius: 4px;
+            color: $secondary;
+            cursor: pointer;
+            &:hover, &.active { background: $nice-gray; }
+            &.selected { background: #f1f3ff; color: #0049be; }
+        }
+        .check-mark { display: none; }
+        .selected span.check-mark {
+            position: absolute;
+            display: inline-block;
+            inset: 5px 12px auto auto;
+            color: inherit;
+        }
+        .dropdown-item .text { margin-inline-end: 24px; }
     }
 }

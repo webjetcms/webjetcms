@@ -1,5 +1,6 @@
 import WJ from "./webjet";
 import { CkEditorToolbarOverflow } from "./ckeditor-toolbar-overflow";
+import { bindDialogSelects } from "./ckeditor-dialog-selects";
 
 export class DatatablesCkEditor {
 
@@ -23,6 +24,10 @@ export class DatatablesCkEditor {
 
 		this.myWindow = options.window ? options.window : window;
 		this.ckEditorObject = options.ckEditorObject ? options.ckEditorObject : this.myWindow.CKEDITOR;
+
+		// CKBuilder's default cache key changes hourly. Lazy-loaded dialogs must follow the actual CMS bundle.
+		const bundleTime = window.wjCkEditorUrl && new URL(window.wjCkEditorUrl, window.location.href).searchParams.get("time");
+		if (bundleTime) this.ckEditorObject.timestamp = bundleTime;
 
 		var ckEditorConfig = options.ckEditorConfig ? options.ckEditorConfig : '/admin/skins/webjet8/ckeditor/config.jsp';
 		var ckEditorElementId = options.ckEditorElementId ? options.ckEditorElementId : "data";
@@ -201,17 +206,18 @@ export class DatatablesCkEditor {
 				*/
 
 				dialogDefinition.dialog.on( 'show', function() {
-					//get the document context from the dialog element (works in pageBuilder iframe too)
 					var dialog = this;
-					var dialogDoc = dialog.getElement().getDocument().$;
-					var $dialogDoc = $(dialogDoc);
+					const dialogElement = dialog.getElement();
+					const closeButton = $(dialogElement.$).find(".cke_dialog_body > a.cke_dialog_close_button");
+					if (!closeButton.length) return;
 
 					//::before contain tabler icon, remove X text
-					$dialogDoc.find(".cke_dialog_body > a.cke_dialog_close_button > span.cke_label").text("");
+					closeButton.children("span.cke_label").text("");
+					const tooltipContainer = closeButton.closest(".cke_dialog_body")[0];
+					closeButton.attr("data-toggle", "tooltip").tooltip?.({ container: tooltipContainer });
 
 					//add maximize and minimize buttons before close button
-					var closeButton = $dialogDoc.find(".cke_dialog_container:visible .cke_dialog_body > a.cke_dialog_close_button");
-					if (closeButton.length > 0 && closeButton.siblings("button.cke_dialog_maximize_button").length === 0) {
+					if (!dialogElement.hasClass("wj-dialog-no-maximize") && closeButton.siblings("button.cke_dialog_maximize_button").length === 0) {
 						var maximizeButton = $('<button class="cke_dialog_maximize_button" href="javascript:void(0)" title="' + WJ.translate("datatables.modal.maximize.js") + '" data-toggle="tooltip" role="button" tabindex="-1"><span class="cke_label"></span></button>');
 						var minimizeButton = $('<button class="cke_dialog_minimize_button" href="javascript:void(0)" title="' + WJ.translate("datatables.modal.minimize.js") + '" data-toggle="tooltip" role="button" tabindex="-1" style="display:none;"><span class="cke_label"></span></button>');
 
@@ -220,14 +226,18 @@ export class DatatablesCkEditor {
 
 						//add bootstrap tooltip
 						try {
-							var tooltipContainer = $dialogDoc.find(".cke_dialog_container:visible .cke_dialog_body")[0];
-							closeButton.attr("data-toggle", "tooltip");
-							closeButton.tooltip({ container: tooltipContainer });
-							maximizeButton.tooltip({ container: tooltipContainer });
-							minimizeButton.tooltip({ container: tooltipContainer });
+							maximizeButton.tooltip({ container: tooltipContainer, animation: false });
 						} catch (e) {
 							//tooltip initialization failed
 						}
+
+						// Cancel pending hover/focus tooltips before hiding their trigger.
+						const swapSizeButtons = (current, next) => {
+							window.bootstrap?.Tooltip.getInstance(current[0])?.dispose();
+							current.hide();
+							next.show();
+							next.tooltip?.({ container: tooltipContainer, animation: false });
+						};
 
 						//helper function to recursively set/remove maximized class on iframe bodies
 						var setMaximizedClassOnIframes = function($container, add) {
@@ -354,8 +364,7 @@ export class DatatablesCkEditor {
 								setMaximizedClassOnIframes($dialogElement, true);
 							}, 150);
 
-							maximizeButton.hide();
-							minimizeButton.show();
+							swapSizeButtons(maximizeButton, minimizeButton);
 						});
 
 						minimizeButton.on("click", function(e) {
@@ -418,8 +427,7 @@ export class DatatablesCkEditor {
 								delete dialog._.positionBeforeMaximize;
 							}, 100);
 
-							minimizeButton.hide();
-							maximizeButton.show();
+							swapSizeButtons(minimizeButton, maximizeButton);
 						});
 					}
 				});
@@ -427,12 +435,15 @@ export class DatatablesCkEditor {
 				// Run after dialog-specific show handlers have set their final dimensions.
 				dialogDefinition.dialog.on('show', function() {
 					var dialogWindow = this.getElement().getDocument().getWindow().$;
+					if (!$(dialogWindow.frameElement).hasClass("md-pageBuilder")) return;
+					const $dialogElement = $(this.getElement().$);
+					const maximizeButton = $dialogElement.find(".cke_dialog_maximize_button");
+					if (!maximizeButton.length) return;
 					var dialogWidth = Math.max(this.getSize().width, this._.contentSize.width);
-					if (!$(dialogWindow.frameElement).hasClass("md-pageBuilder") || dialogWidth <= dialogWindow.innerWidth) return;
+					if (dialogWidth <= dialogWindow.innerWidth) return;
 
 					this._.previewScrollPosition = {x: dialogWindow.scrollX, y: dialogWindow.scrollY};
-					var $dialogElement = $(this.getElement().$);
-					$dialogElement.find(".cke_dialog_maximize_button").trigger("click");
+					maximizeButton.trigger("click");
 					// Closing restores the preview; minimizing would clip the dialog again.
 					$dialogElement.find(".cke_dialog_minimize_button").hide();
 				}, null, null, 100);
@@ -441,8 +452,6 @@ export class DatatablesCkEditor {
 				dialogDefinition.dialog.on( 'hide', function() {
 					var dialog = this;
 					clearTimeout(dialog._.maximizeResizeTimer);
-					var dialogDoc = dialog.getElement().getDocument().$;
-					var $dialogDoc = $(dialogDoc);
 					var dialogElement = dialog.getElement().$;
 					var $dialogElement = $(dialogElement);
 					var dialogWindow = dialog.getElement().getDocument().getWindow().$;
@@ -512,10 +521,16 @@ export class DatatablesCkEditor {
 					}
 
 					//remove maximize/minimize buttons so they get recreated fresh on next show
-					$dialogDoc.find(".cke_dialog_body > button.cke_dialog_maximize_button, .cke_dialog_body > button.cke_dialog_minimize_button").remove();
+					$dialogElement.find(".cke_dialog_maximize_button, .cke_dialog_minimize_button").each(function() {
+						window.bootstrap?.Tooltip.getInstance(this)?.dispose();
+					}).remove();
 				});
 
 				//console.log("dialogName: "+dialogName);
+
+				if (['tableProperties', 'table', 'fontawesomeDialog'].includes(dialogName)) {
+					bindDialogSelects(dialogDefinition.dialog);
+				}
 
 				if ( dialogName == 'tableProperties' || dialogName == 'table')
 				{
@@ -534,11 +549,6 @@ export class DatatablesCkEditor {
 
 					var advancedTab = dialogDefinition.getContents('advanced');
 					advancedTab.get('advCSSClasses')['default'] = that.ckEditorInstance.config.qtClass;
-					dialogDefinition.dialog.on( 'show', function()
-					{
-						//this.getContentElement("info", "txtSummary");
-						//this.getContentElement("info", "txtSummary").getElement().hide();
-					});
 					dialogDefinition.onOk = that.ckEditorObject.tools.override(dialogDefinition.onOk, function(original) {
 						return function()
 						{
@@ -2228,10 +2238,14 @@ export class DatatablesCkEditor {
 
 			customConfig: configLink,
 
-			language: that.myWindow.userLng,
+			language: ({ cz: "cs", cho: "hr", esp: "es" })[that.myWindow.userLng] || that.myWindow.userLng,
 
 			on:
 			{
+				pasteShortcutNotification: function(evt) {
+					WJ.notifyInfo(evt.editor.lang.clipboard.paste, evt.data.message, evt.data.duration);
+					evt.cancel();
+				},
 				// maximize the editor on startup
 				'instanceReady' : function( evt )
 				{
@@ -2260,7 +2274,7 @@ export class DatatablesCkEditor {
 					that.myWindow.setInterval(function() { that.resizeEditor(that); }, 3000);
 
 					that.ckEditorInstance.maximalizeWindow = function() {
-						var el = document.querySelector("button.cke_dialog_maximize_button");
+						var el = that.ckEditorObject.dialog.getCurrent()?.getElement().$.querySelector("button.cke_dialog_maximize_button");
 						if (el) {
 							el.click();
 							return true;
@@ -2269,7 +2283,7 @@ export class DatatablesCkEditor {
 					};
 
 					that.ckEditorInstance.minimalizeWindow = function() {
-						var el = document.querySelector("button.cke_dialog_minimize_button");
+						var el = that.ckEditorObject.dialog.getCurrent()?.getElement().$.querySelector("button.cke_dialog_minimize_button");
 						if (el) {
 							el.click();
 							return true;

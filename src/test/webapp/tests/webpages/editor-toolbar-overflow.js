@@ -11,9 +11,20 @@ Before(async ({ I, login }) => {
     await I.mockRoute('**/wjtoolbar-helper-autotest.js', route => route.fulfill({ contentType: 'text/javascript', body: helper }));
 });
 
+// Exercise the palette fallback supplied for skins that use a single toolbar band.
+function useSingleBandSkin(I) {
+    I.executeScript(() => {
+        const style = document.createElement('style');
+        style.textContent = '.cke_top span.cke_toolbox { --wj-cke-toolbar-wrap: nowrap !important; }';
+        document.head.append(style);
+        window.dispatchEvent(new Event('resize'));
+    });
+}
+
 function openFixture(I, mode, extra = '') {
     I.amOnPage(`/wjtoolbar-autotest.html?mode=${mode}${extra}`);
     I.waitForFunction(() => window.autotestReady === true, [], 10);
+    useSingleBandSkin(I);
     I.waitForFunction(() => autotestToolbar.top.offsetHeight > 0 && !autotestToolbar.frame, [], 5);
 }
 
@@ -115,6 +126,33 @@ for (const mode of ['classic', 'inline']) {
         I.assertDeepEqual(await I.executeScript(() => autotestErrors), []);
     });
 
+    Scenario(`${mode}: custom color preview preserves the chosen color until confirmed`, async ({ I }) => {
+        openFixture(I, mode);
+        I.executeScript(() => autotestSelect());
+        I.click('.cke_button__textcolor');
+        I.switchTo('.cke_panel:visible iframe');
+        I.click('.cke_colormore');
+        I.switchTo();
+
+        const input = '.cke_colordialog_field input';
+        const black = '.cke_colordialog_colorcell[data-color="#000000"]';
+        I.waitForVisible(black);
+        I.click(black);
+        I.pressKey('ArrowUp');
+        I.waitForFunction(() => document.activeElement.matches('.cke_colordialog_colorcell') && document.activeElement.dataset.color !== '#000000');
+        I.seeInField(input, '#000000');
+        I.seeElement(black + '[aria-selected="true"]');
+        I.pressKey('Space');
+        I.assertEqual(await I.grabValueFrom(input), await I.grabAttributeFrom('.cke_colordialog_colorcell:focus', 'data-color'));
+
+        I.fillField(input, '36c');
+        I.seeElement('.cke_colordialog_colorcell[data-color="#3366cc"][aria-selected="true"]');
+        I.click('.cke_dialog_ui_button_ok');
+        I.waitForInvisible('.cke_dialog');
+        I.assertEqual(await I.executeScript(() => autotestEditor.getSelection().getStartElement().getComputedStyle('color')), 'rgb(51, 102, 204)');
+        I.assertDeepEqual(await I.executeScript(() => autotestErrors), []);
+    });
+
     Scenario(`${mode}: keyboard skips hidden groups and nested color panels retain the overflow`, async ({ I }) => {
         openFixture(I, mode);
         resizeToolbar(I, 576);
@@ -200,6 +238,30 @@ for (const mode of ['classic', 'inline']) {
     });
 }
 
+Scenario('Classic integration: color dialogs opt out of maximize controls', ({ I, DTE }) => {
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=21');
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    const picker = '.cke_colordialog_dialog.wj-dialog-no-maximize';
+    for (const command of ['textcolor', 'bgcolor']) {
+        I.click(`.wj-cke-toolbar:visible .cke_button__${command}`);
+        I.waitForVisible('.cke_panel:visible iframe');
+        I.switchTo('.cke_panel:visible iframe');
+        I.click('.cke_colormore:visible');
+        I.switchTo();
+        I.waitForVisible(`${picker} .cke_dialog_close_button`);
+        I.dontSeeElementInDOM(`${picker} .cke_dialog_maximize_button`);
+        I.dontSeeElementInDOM(`${picker} .cke_dialog_minimize_button`);
+        I.click(`${picker} .cke_dialog_close_button`);
+        I.waitForInvisible(picker);
+    }
+
+    I.click('.wj-cke-toolbar:visible .cke_button__pastetext');
+    I.waitForVisible('.cke_paste_dialog .cke_dialog_maximize_button');
+    I.click('.cke_paste_dialog .cke_dialog_ui_button_cancel');
+    DTE.cancel();
+});
+
 Scenario('PageBuilder integration: table and form submenus stay above the overflow palette', async ({ I, Document, DTE }) => {
     Document.resetPageBuilderMode();
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
@@ -207,6 +269,9 @@ Scenario('PageBuilder integration: table and form submenus stay above the overfl
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
     I.waitForVisible('.wj-cke-toolbar', 20);
     I.click("a[href*=\"pbSetWindowSize('phone')\"]");
+
+    // This scenario exercises the single-band skin's palette stacking.
+    useSingleBandSkin(I);
 
     // Repeat to exercise CKEditor's cached panels as well as their first opening.
     for (const command of ['table', 'wjforms', 'table', 'wjforms']) {
@@ -271,9 +336,18 @@ Scenario('PageBuilder releases toolbar tooltips and keeps frame events local', a
     I.waitForVisible(frame, 20);
     // Wait for all inline editors, including toolbars on inactive blocks.
     I.waitForFunction(selector => document.querySelector(selector)?.contentWindow?.pageBuilderReady === true, [frame], 30);
+    I.switchTo(frame);
+    I.moveCursorTo('.wj-cke-toolbar .cke_button__paste:visible');
+    I.waitForVisible('.wj-cke-toolbar-tooltip.show', 5);
+    I.assertTrue(await I.executeScript(() => {
+        const button = [...document.querySelectorAll('.cke_button__paste')].find(node => node.getClientRects().length);
+        const tooltip = document.getElementById(button.getAttribute('aria-describedby'));
+        return tooltip?.querySelector('.tooltip-inner')?.textContent === button.dataset.bsTitle && !button.hasAttribute('title');
+    }), 'The command tooltip must show its localized shortcut inside the Page Builder frame');
+    I.switchTo();
     const before = await I.executeScript(selector => {
         const builder = document.querySelector(selector).contentWindow;
-        const buttons = Array.from(builder.document.querySelectorAll('.wj-cke-toolbar__more'));
+        const buttons = Array.from(builder.document.querySelectorAll('.wj-cke-toolbar__more, .cke_button__paste[data-bs-title]'));
         window.autotestPageBuilderButtons = buttons;
         let received = false;
         builder.addEventListener('autotest-toolbar', () => { received = true; }, { once: true });
@@ -301,6 +375,7 @@ Scenario('PageBuilder integration: mobile overflow preserves the mode selector a
     I.waitForVisible('#DTE_Field_data-pageBuilderIframe', 20);
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
     I.waitForVisible('.wj-cke-toolbar', 20);
+    useSingleBandSkin(I);
     I.click('a[href*="pbSetWindowSize(\'phone\')"]');
     I.waitForVisible('.wj-cke-toolbar__more', 10);
     I.assertTrue(await I.executeScript(() => {
@@ -386,35 +461,67 @@ Scenario('Classic integration: maximized editor keeps content below the toolbar'
     DTE.cancel();
 });
 
+Scenario('Classic toolbar: keyboard tooltips preserve command shortcuts and the Styles summary', async ({ I, DTE }) => {
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=21');
+    DTE.waitForEditor();
+    const bold = '.wj-cke-toolbar .cke_button__bold';
+    I.waitForVisible(bold);
+    const title = await I.grabAttributeFrom(bold, 'title');
+    const description = await I.grabAttributeFrom(bold, 'aria-describedby');
+    I.executeScript(selector => document.querySelector(selector).focus(), bold);
+    I.waitForText(title, 5, '.wj-cke-toolbar-tooltip.show .tooltip-inner');
+    I.pressKey('Escape');
+    I.waitForFunction(([selector, id]) => document.querySelector(selector).getAttribute('aria-describedby') === id, [bold, description], 5);
+
+    const styles = '.wj-cke-toolbar .cke_button__wjstyles';
+    I.executeScript(selector => document.querySelector(selector).focus(), styles);
+    const summary = await I.grabTextFrom('.cke_button__wjstyles_label');
+    I.waitForText(summary, 5, '.wj-cke-toolbar-tooltip.show .tooltip-inner');
+    I.dontSeeElement('.wj-styles-summary');
+    I.click(styles);
+    I.waitForVisible('.wj-styles');
+    I.pressKey('Escape');
+    I.waitForInvisible('.wj-styles');
+    I.waitForInvisible('.wj-cke-toolbar-tooltip.show');
+    I.assertTrue(await I.executeScript(selector => document.activeElement === document.querySelector(selector), styles), 'Closing Styles must return focus to its button');
+    DTE.cancel();
+});
+
 Scenario('Classic integration: administration resizing keeps all commands reachable', async ({ I, DTE }) => {
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=21');
     DTE.waitForLoader();
     I.waitForVisible('.cke_wysiwyg_frame', 20);
     I.waitForVisible('.wj-cke-toolbar', 10);
+    I.assertTrue(await I.executeScript(() => Array.from(document.scripts).some(script => {
+        if (!script.src) return false;
+        const url = new URL(script.src);
+        return url.pathname.endsWith('/ckeditor/dist/ckeditor.js') && url.searchParams.has('time');
+    })), 'The editor must request the installed CKEditor bundle with its file timestamp');
     // CKEditor may append its serializer's final newline after the first focus.
     const original = await I.executeScript(() => CKEDITOR.instances.data.getData().replace(/\r?\n$/, ''));
     for (const width of [760, 600, 400]) {
         I.resizeWindow(width, 958);
-        I.waitForVisible('.wj-cke-toolbar__more', 10);
+        I.waitForVisible('.wj-cke-toolbar--wrap', 10);
+        I.dontSeeElement('.wj-cke-toolbar__more');
         I.assertTrue(await I.executeScript(() => {
-            const controller = CKEDITOR.instances.data.wjToolbarOverflow;
-            const right = controller.selector.getBoundingClientRect().left;
-            return controller.button.getBoundingClientRect().right <= right &&
-                controller.groups.filter(group => group.element.parentElement === controller.row)
-                    .every(group => group.element.getBoundingClientRect().right <= right);
-        }), 'Classic toolbar controls must fit before the mode selector');
+            const { toolbox, row, groups, selector } = CKEDITOR.instances.data.wjToolbarOverflow;
+            const bounds = toolbox.getBoundingClientRect();
+            const corner = selector.getBoundingClientRect();
+            return groups.every(({ element }, index) => {
+                const box = element.getBoundingClientRect();
+                return row.children[index] === element && box.width > 0 &&
+                    box.left >= bounds.left && box.right <= bounds.right + 1 &&
+                    box.bottom <= bounds.bottom && (box.right <= corner.left || box.top >= corner.bottom);
+            });
+        }), 'All groups must stay directly accessible around the mode selector');
     }
-    I.click('.wj-cke-toolbar__more:visible');
-    I.waitForVisible('.wj-cke-overflow');
-    I.saveScreenshot('wj-classic-toolbar-after-open.png');
-    I.seeElement('.wj-cke-overflow .cke_button__wjstyles_label');
+    I.click('.wj-cke-toolbar .cke_button__wjstyles:visible');
+    I.waitForVisible('.wj-styles');
     I.pressKey('Escape');
-    I.dontSeeElement('.wj-cke-overflow');
-    I.dontSeeElement('.wj-cke-toolbar-tooltip.show');
-    I.assertTrue(await I.executeScript(() => document.activeElement === CKEDITOR.instances.data.wjToolbarOverflow.button), 'Closing the palette must restore focus without opening a tooltip');
+    I.waitForInvisible('.wj-styles');
     I.resizeWindow(1280, 958);
     I.waitForInvisible('.wj-cke-toolbar__more', 10);
-    I.assertEqual(await I.executeScript(() => CKEDITOR.instances.data.getData().replace(/\r?\n$/, '')), original, 'Resizing and opening the palette must leave page HTML unchanged');
+    I.assertEqual(await I.executeScript(() => CKEDITOR.instances.data.getData().replace(/\r?\n$/, '')), original, 'Resizing and opening Styles must preserve the page HTML');
     DTE.cancel();
     I.dontSeeElement('.wj-cke-overflow');
 });
@@ -477,8 +584,7 @@ for (const [command, close] of [['image', 'cancel'], ['link', 'close'], ['compon
             return {html: editor.getData(), text: editor.getSelection().getSelectedText(), scroll: window.scrollY};
         });
         for (let attempt = 0; attempt < 2; attempt++) {
-            I.click('.wj-cke-toolbar__more:visible');
-            I.click(`.wj-cke-overflow .cke_button__${command}`);
+            I.click(`.wj-cke-toolbar__groups .cke_button__${command}:visible`);
             I.waitForVisible('.cke_dialog_maximized', 10);
             if (command === 'image') I.waitForVisible('.cke_dialog_tabs a[title="Informácie o obrázku"]', 5);
             I.dontSeeElement('.cke_dialog_minimize_button');
