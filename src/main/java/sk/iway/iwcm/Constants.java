@@ -1118,6 +1118,8 @@ public class Constants {
 
 		setBoolean("editorImageDialogCopyAltToTitle", false, MOD_EDITOR,
 				"Ak je nastavene na true bude hodnota ALT atributu kopirovana do TITLE atributu obrazku");
+		setBoolean("editorImageDialogAllowAllFiles", false, mods(MOD_EDITOR, MOD_ELFINDER),
+				"Umožní v dialógu Vlastnosti obrázka zobraziť a nahrať aj PDF a ďalšie typy súborov. Pri nahrávaní platia bežné oprávnenia a obmedzenia.");
 		setBoolean("editorNewDocDefaultAvailableChecked", true, MOD_EDITOR,
 				"Ak je nastavene na false bude pri vytvarani novej stranky v editore odskrtnuta moznost zobrazovat");
 

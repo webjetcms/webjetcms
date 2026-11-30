@@ -112,6 +112,8 @@ The easiest way is to run in auto mode, set the config variable `clusterNames` t
 
 The value is truncated to the first 16 characters. If the `clusterHostnameTrimFromEnd` variable is set to `true`, the last 16 characters are used (e.g. Kubernetes creates `hostname` with a random value at the end).
 
+When restoring the configuration or cache, you can find the sender in the `node_source` column of the `cluster_refresher` table in the format `menoUzla:UUID`. The sender's name contains at most the first 16 characters of the value `clusterMyNodeName`. The full name of the recipient is used in the `node_name` column to deliver the addressed notification. Each WebJET instance receives its own UUID at startup. Thanks to this, it skips its own notification and takes over the change from another node with the same name. Older notifications without a UUID are processed by all relevant nodes.
+
 The configuration variable `clusterAutoRandomDelay` sets the maximum random delay time in milliseconds added in `clusterNames=auto` mode when starting `ClusterRefresher`, `Sender` and before starting `CRON` tasks. It helps to distribute the start of tasks across cluster nodes and reduce the risk of database `deadlock`. The value `0` disables the delay completely.
 
 ### Exact list of nodes

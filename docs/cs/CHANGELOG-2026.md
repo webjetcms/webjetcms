@@ -276,6 +276,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 - Manažer dokumentů - pole **Produkt** a **Kategorie** při uložení, přejmenování a hromadném nahrávání normalizují tvrdé mezery, tabulátory a zalomení řádků, sloučí opakované mezery a odstraní okrajové mezery i rušivé neviditelné znaky z kopírovaného textu. **Upozornění:** při opětovném uložení existujícího dokumentu se odstraní tvrdé mezery v názvu, produktech a podobně. Filtry v aplikaci ve webových stránkách se automaticky neaktualizují. Pokud používají původní název s tvrdými nebo opakovanými mezerami či neviditelnými znaky, dokument se po uložení nemusí ve filtrovaném seznamu zobrazit. Opravte názvy ve všech dotčených dokumentech a v aplikacích nastavte filtry podle nových hodnot. Uložení jednoho dokumentu neopraví ostatní dokumenty se stejným názvem produktu nebo kategorie (#360).
 - Manažer dokumentů - v [aplikaci na webové stránce](redactor/files/file-archive/file-archive-app.md#karta---rozšířené) přidáno řazení podle začátku a konce platnosti, kódu produktu, produktu, kategorie, jména souboru a velikosti dokumentu (#359, #osk791).
 - Manažer dokumentů - konfigurační proměnnou `fileArchivCheckHistoryValid=false` lze povolit stahování historických verzí i mimo rozsah platnosti; historické verze dokumentů se tehdy zobrazí i v aplikaci na webové stránce. Data zůstávají zobrazena v archivu; výchozí hodnota `true` zachovává kontrolu platnosti od i do. Více v [dokumentaci](redactor/files/file-archive/README.md#platnost-a-stahování-historických-verzí) (#380).
+- V aplikaci **Předpřipravené bloky** otevřete tužkou u pole **Doc ID** [editor zdrojové stránky přímo v dialogu bloku](redactor/apps/htmlbox/README.md#web-stránka) (#430).
 
 ### Galerie
 
@@ -362,6 +363,10 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Oprava chyb
 
+- Webové stránky - po přejmenování nebo přesunu složky lze jeho podsložky hned vyhledat podle nové celé cesty (#428).
+- Webové stránky - hromadná změna vlastností složky, například zobrazení v menu, se uplatní i na podsložky právě vytvořené na jiném uzlu clusteru (#428).
+- Webové stránky - při mazání stránky právě vytvořené na jiném uzlu clusteru se potvrzovací okno se seznamem zrcadlených stránek otevře i před synchronizací lokální cache (#428).
+- Web stránky - při hromadné změně dostupnosti složky obdrží integrace událost `AFTER_SAVE` až po aktualizaci podsložek. Po opětovném zveřejnění mohou zaindexovat i jejich stránky a tyto stránky se znovu zobrazí ve vyhledávání omezeném na danou složku (#425).
 - Skupiny práv - pokud má redaktor přes skupinu přiděleny pouze jednotlivé stránky, po přihlášení se jeho práva na úpravu omezí na tyto stránky (#419).
 - [Formuláře](redactor/apps/form/README.md) - redaktor může otevřít vícekrokový formulář i před prvním odesláním, pokud má právo upravovat alespoň jednu stránku, na které je formulář vložen. Autor může prázdný formulář upravovat hned po vytvoření nebo duplikování (#419).
 - Vícekrokové formuláře - při otevření karty **Položky formuláře** nebo **Statistiky formuláře** bez přístupu k danému formuláři se zobrazí chybová zpráva (#419).
@@ -376,7 +381,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 - Page Builder - vložené karty dostanou vlastní ID i při kopírování před dokončením inicializace, aby se jejich odkazy nepropojovaly s původním blokem.
 - Datové tabulky - zadání ID otevře záznam i po předchozím filtrování bez výsledků.
 - Webové stránky - opraven [export do ZIP archivu](redactor/webpages/import-export.md) pro obrázky vložené přes `/thumb/`, které se původně do exportu nepřidaly (#389).
-- Webové stránky - dialog pro vložení obrázku omezuje výběr souborů na obrázky, videa a zvukové soubory i ve složce Soubory. Nepodporované typy rozpoznané prohlížečem odmítne ještě před odesláním. Server navíc ověří příponu před uložením (#375).
+- Webové stránky - dialog pro vložení obrázku omezuje výběr souborů na obrázky, videa a zvukové soubory i ve složce Soubory. Nepodporované typy rozpoznané prohlížečem odmítne ještě před odesláním. Server navíc ověří příponu před uložením. Chování můžete změnit nastavením konfigurační proměnné `editorImageDialogAllowAllFiles` na `true`, což způsobí zobrazení všech souborů bez filtrování (#375, #430).
 - Webové stránky - přesměrování stránky se přihlášenému administrátorovi neukládá do cache prohlížeče, aby se jeho změna nebo zrušení projevily při dalším otevření stránky (#372).
 - Spring aplikace - [chyba při vytvoření nebo provedení aplikace](custom-apps/spring-mvc/README.md#chyba-při-provádění-aplikace) nahradí pouze její značku `INCLUDE`. Okolní text, JSP aplikace i ostatní Spring aplikace zůstanou na stránce zachovány a hláška uvede název aplikace, která selhala (#384).
 - Redis session - opraveno nahrávání souborů po částech, spotřebování jednorázových CSRF tokenů a aktualizace údajů přihlášeného uživatele po úpravě profilu přes registrační formulář. Změněné objekty se zapíší zpět do session.
@@ -418,6 +423,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Výkon
 
+- Cluster - v [automatickém režimu](install/config/README.md#režim-auto) uzel po uložení změny přeskočí vlastní oznámení o obnově cache. Změny z jiných uzlů zpracuje i při shodném zkráceném jménu. Odesílatele označuje jméno uzlu a UUID instance v novém sloupci `cluster_refresher.node_source` s kapacitou 64 znaků (#428).
 - Vícekrokové formuláře - zrychlené opakované kontroly polí během vyplňování (#58794).
 - Optimalizované načítání skupiny šablon při zobrazení stránky a hledání volitelných polí. Skupina je uložena do cache a znovu použita bez potřeby jejího čtení z databáze (#311).
 
@@ -447,6 +453,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Dokumentace
 
+- Přehled aplikací porovnává edice WebJET CMS a uvádí moduly Community pod licencí Apache 2.0. Názvy a popisy modulů v administraci se načítají z překladových klíčů (#406).
 - AI skills - doplněn [přehled WebJET skillů](developer/guidelines/ai-skills.md#přehled-webjet-skills) s účelem a příklady použití. Stejná tabulka se automaticky přenáší do README distribuce `webjetcms/skills`. Export kontroluje úplnost seznamu (#376).
 - Formuláře - doplněný návod [Šifrování formulářů](redactor/apps/form/encryption.md) s vytvořením a nastavením klíčů, dešifrováním záznamů, rozsahem ochrany a technickým popisem algoritmů (#376).
 - Datatabulky - doplněné vysvětlení [upozornění na neuložené změny](redactor/datatables/README.md#upozornění-na-neuložené-změny) při obnovení nebo opuštění stránky a při zavření editoru tlačítkem Zrušit (#339).
@@ -800,6 +807,8 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 
 > Opravná verze původní verze 2026.0.
 
+- Vyhledávání - opravený cíl formuláře a stránkování Lucene při chybějícím ID v relaci. Bez výrazu nebo jazyka vrátí doplňování prázdný seznam návrhů (#427).
+- Vyhledávání - naplánované úlohy se po startu spouštějí až po dokončení inicializace WebJETu. Pokud je zapnuto provádění aplikací při indexování (`fulltextExecuteApps`) a Stripes není dostupný, existující Lucene index stránek se při pokusu o přeindexování zachová.
 - `/thumb` - ​​opraveno generování náhledů u `ip=1/2`, když se v URL zadává pouze šířka nebo výška. Limit `imageMaxThumbsWidth` nebo `imageMaxThumbsHeight` se pro druhý rozměr ověří až po jeho výpočtu z poměru stran, před generováním obrázku. Formát klíčů cache a záznamů povolených rozměrů se nemění (#408).
 - Vyhledávání - smazaná webová stránka se odstraňuje podle ID ze všech stávajících lokálních jazykových Lucene indexů i bez údajů v databázi nebo cache. Při zapnutém průběžném indexování se i po restartu uzlu clusteru zpracují zachované notifikace změn konkrétních stránek. Při chybě mazání se cluster notifikace nepotvrdí a zpracování se zopakuje (#403).
 - Vyhledávání - příprava náhledu aplikace do indexu v rámci synchronizace clusteru připraví náhradní `request` objekt pro lepší způsob zobrazení aplikací pro index vyhledávání (#404).
@@ -831,6 +840,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Soubory - opravený název konfigurační proměnné `elfinderMetadataAutopopup`, která po nahrání souboru automaticky zobrazí dialog metadat. Proměnná byla deklarována s překlepem jako `elfinerMetadataAutopopup`, který se nikde nečetl, proto její změna v administraci neměla efekt. Výchozí hodnota `false` zůstává. Pokud jste si nastavili proměnnou s překlepem, nastavte místo ní `elfinderMetadataAutopopup` (#410).
 - Opraveno zacyklení při HTTP přesměrování během stahování souborů, načtení nastavení uživatele, inicializaci generátoru primárních klíčů a obnově cache souborů uložených v databázi. Doplněny ukončovací podmínky opakovaných pokusů. Pokud generátor primárních klíčů zůstane nedostupný i po jednom pokusu o vytvoření záznamu a obnovení paměti cache, metody `PkeyGenerator.getNextValue(String)` a `getNextValueAsLong(String)` vyhodí `IllegalStateException`. Volající musí přerušit operaci vyžadující identifikátor a předat chybu svému zpracování výjimek (#412).
 - Menu - opraveno generování atributu `class` na položce `<li>` při použití nastavení Menu Info (`menuInfoDirName`). Třída `menu-info-li` se přidává k ostatním CSS třídám položky.
+- Manažer dokumentů - při úpravě metadat i při nahrání nového souboru se zachová název složky včetně předložek, například `-pre-`.
 
 ## 2026.0.40
 

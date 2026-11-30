@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
@@ -27,8 +28,19 @@ import sk.iway.iwcm.database.SimpleQuery;
  */
 public class ClusterDB
 {
+	private static final String INSERT_REFRESH = "INSERT INTO cluster_refresher (node_name, class_name, refresh_time, node_source) VALUES (?, ?, ?, ?)";
+	private static final String INSTANCE_ID = UUID.randomUUID().toString();
+
 	protected ClusterDB() {
 		//utility class
+	}
+
+	/** Labels the sending instance with up to 16 characters of its node name and its full UUID. */
+	static String getNodeSource(String nodeName) {
+		if (Tools.isEmpty(nodeName)) return null;
+		int end = Math.min(nodeName.length(), 16);
+		if (Character.isHighSurrogate(nodeName.charAt(end - 1))) end--;
+		return nodeName.substring(0, end) + ":" + INSTANCE_ID;
 	}
 
 	/**
@@ -83,9 +95,7 @@ public class ClusterDB
 			{
 				if (nodeName.equalsIgnoreCase(clusterMyNodeName)) continue;
 
-				query.execute("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)",
-						nodeName, className+idAppend, t
-				);
+				query.execute(INSERT_REFRESH, nodeName, className+idAppend, t, getNodeSource(clusterMyNodeName));
 			}
 		}
 		catch (Exception ex)
@@ -118,8 +128,8 @@ public class ClusterDB
 
 			for (String nodeName : targetNodes)
 			{
-				sqlCommands.add("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)");
-				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp});
+				sqlCommands.add(INSERT_REFRESH);
+				sqlParameters.add(new Object[] {nodeName, command.encode(), timestamp, getNodeSource(clusterMyNodeName)});
 			}
 
 			return new SimpleQuery().executeInTransaction(sqlCommands, sqlParameters);
@@ -157,9 +167,8 @@ public class ClusterDB
 		//ask for refresh
 		String className = clas.getName();
 		SimpleQuery query = new SimpleQuery();
-		query.execute("INSERT INTO cluster_refresher (node_name, class_name, refresh_time) VALUES (?, ?, ?)",
-					nodeName, className, new Timestamp(Tools.getNow())
-		);
+		String clusterMyNodeName = Constants.getString("clusterMyNodeName");
+		query.execute(INSERT_REFRESH, nodeName, className, new Timestamp(Tools.getNow()), getNodeSource(clusterMyNodeName));
 	}
 
 	/**

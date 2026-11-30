@@ -154,6 +154,7 @@ Přehled obsahuje WebJET skilly z tohoto repozitáře. Obecné skilly jako `gril
 | [`wj-stylescombo`](https://github.com/webjetcms/webjetcms/blob/main/.agents/skills/wj-stylescombo/SKILL.md) | Doplňuje nebo obnovuje metadata stylů v editor.css nebo editor.scss: názvy, kategorie, skupiny a omezení podle úplných stylů šablony. | Použij skill wj-stylescombo: doplň chybějící metadata v [editor.scss], úplné styly jsou v [ninja.scss], jazyk čeština. |
 | [`wj-translate-comments`](https://github.com/webjetcms/webjetcms/blob/main/.agents/skills/wj-translate-comments/SKILL.md) | Překládá české komentáře v kódu do angličtiny beze změny logiky nebo textů aplikace. | Použij skill wj-translate-comments pouze pro komentáře v [soubor nebo složku]. |
 | [`wj-ui-review`](https://github.com/webjetcms/webjetcms/blob/main/.agents/skills/wj-ui-review/SKILL.md) | Kontroluje stávající rozhraní, jeho rozložení, typografii, barvy a interakce vůči zvyklostem WebJET CMS. Na požádání provede konkrétní vizuální opravy. | Použij skill wj-ui-review na obrazovku [URL nebo screenshot] a vypiš nálezy bez úprav. |
+| [`wj-website-content`](https://github.com/webjetcms/webjetcms/blob/main/.agents/skills/wj-website-content/SKILL.md) | Udržuje obsah oficiálních webů webjetcms.sk a webjetcms.com podle podkladů v docs/website: texty, funkce, média a novinky. **Pouze core:** neexportuje se do webjetcms/skills. | Použij skill wj-website-content a doplň novou funkci [název] na úvod a do Benefitů podle dokumentace [cesta]. |
 
 <!-- webjet-skills-catalog:end -->
 

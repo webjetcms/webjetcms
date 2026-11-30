@@ -12,6 +12,10 @@ Vysvetlenie použitých piktogramov:
 - [ ] +ak začína na znak ```+``` bola úloha pridaná do zoznamu až po prvotnom vytvorení plánu, takéto úlohy sú typicky požadované zákazníkmi a ak budú realizované ovplyvnia časový plán. To znamená, že niektoré iné úlohy nemusia byť v danej verzii realizované z nedostatku času.
 - [ ] ~~preškrtnuté~~ úloha presunutá do inej verzie, alebo riešená iným spôsobom, alebo zrušená. V opise je vždy číslo verzie kam sa presunula alebo dôvod zrušenia.
 
+## 2027
+
+- [ ] Refaktorovať kód na `Modulith` architektúru, umožní lepšie oddeliť jednotlivé sekcie/moduly.
+
 ## 2026
 
 - [x] Sémantické vyhľadávanie - využiť AI na zlepšenie vyhľadávania pomocou `RAG` (#211).
@@ -68,7 +72,7 @@ filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadan
 - [x] +Webové stránky - pred zmazaním stránky alebo priečinka zobraziť upozornenie so zoznamom zrkadlených položiek, ktoré sa zmažú spolu s výberom (#58846).
 - [x] +Pridať podporu obrázkov a animácií typu AVIF (#371).
 - [x] +Možnosť zmeniť poradie polí v datatables editore, kartu v ktorej sa pole nachádza, prípadne aj vytvoriť novú kartu do ktorej sa polia vložia. Teda konfiguračne upraviť hodnoty čo sa dnes nastavujú cea anotácie (#366).
-- [ ] +V okne pred pripravených blokov pridať možnosť editovať blok, ktorý sa načíta z web stránok (otvoriť v novej karte editor s docid bloku) (#NNCZ-4456).
+- [x] +Predpripravené bloky - pridať možnosť upraviť vybranú webovú stránku v dialógu a vrátiť sa k rozpracovanému bloku (#430).
 - [ ] +Ak vytváram veľký ZIP súbor často sa preruší spojenie so serverom (ak tam je napr. proxy), zobrazí sa chyba ale po nejakom čase ZIP vznikne. Buď upraviť chybovú správu aby používateľ vedel, že sa len prerušilo spojenie, alebo zo servera to spojenie nejako udržiavať posielaním nejakých status info aby proxy spojenie neprerušila.
 
 ## 2025

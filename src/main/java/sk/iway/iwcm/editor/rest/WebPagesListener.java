@@ -138,7 +138,7 @@ public class WebPagesListener {
                         showTab = "pills-trash-tab";
                         click = "dt-tree-group-trash";
                     } else {
-                        rootGroupId = system.getGroupId();
+                        // Load the virtual System root so /files and recursive System branches are included.
                         showTab = "pills-system-tab";
                         click = "dt-tree-group-system";
                     }

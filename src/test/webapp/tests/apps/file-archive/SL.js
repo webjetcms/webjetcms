@@ -4,6 +4,13 @@ const DTE = require("../../../pages/DTE.js");
 const Document = require("../../../pages/Document.js")
 const WebjetDteJsTree = require("../../../pages/WebjetDteJsTree");
 
+function attachArchiveFile(fileName) {
+    I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
+    const displayName = fileName.split('/').pop();
+    I.waitForText(displayName, 60, '#DTE_Field_editorFields-file-toast-container-upload .toast[data-upload-status="success"]');
+    I.waitForVisible('#fileArchiveDataTable_modal .DTE_Footer button.btn-primary:enabled', 10);
+}
+
 module.exports = {
 
     // Constants
@@ -84,9 +91,7 @@ module.exports = {
         I.clickCss('#fileArchiveDataTable_wrapper .buttons-create');
         DTE.waitForEditor('fileArchiveDataTable');
         DTE.fillField('virtualFileName', virtualFileName);
-        I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
-        I.waitForElement("//button[normalize-space(text())='Pridať' and @disabled]", 10);
-        I.waitForElement("//button[normalize-space(text())='Pridať' and not(@disabled)]", 10);
+        attachArchiveFile(fileName);
 
         if (validFrom) DTE.fillField("validFrom", validFrom);
         if (validTo) DTE.fillField("validTo", validTo);
@@ -119,7 +124,7 @@ module.exports = {
         }
         if (uploadType) {
             I.selectOption('select#DTE_Field_editorFields-uploadType', uploadType);
-            I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
+            attachArchiveFile(fileName);
         }
     },
 

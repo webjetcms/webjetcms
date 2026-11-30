@@ -46,14 +46,9 @@ public class GroupsTreeService {
         int idOriginal = id;
 
         String treeSearchValue = Tools.getStringValue(request.getParameter("treeSearchValue"), null);
-        if (isSystemRequested(click) && id<1) {
-            if (Constants.getBoolean("templatesUseRecursiveSystemFolder")==false) {
-                GroupDetails systemGroupDetails = GroupsService.getSystemGroupDetails();
-                if (systemGroupDetails != null) id = systemGroupDetails.getGroupId();
-            }
-        } else if (isTrashRequested(click) && id<1) {
-            GroupDetails trashGroupDetails = GroupsService.getTrashGroupDetails();
-            if (trashGroupDetails != null) id = trashGroupDetails.getGroupId();
+        if (id < 1 && !(isSystemRequested(click) && Constants.getBoolean("templatesUseRecursiveSystemFolder"))) {
+            GroupDetails tabRoot = getTabRoot(click);
+            if (tabRoot != null) id = tabRoot.getGroupId();
         }
 
         List<JsTreeItem> items = new ArrayList<>();
@@ -107,10 +102,8 @@ public class GroupsTreeService {
             } else {
                 if (Constants.getBoolean("templatesUseRecursiveSystemFolder")) {
                     groups = filterOnlyWithSystemChilds(groups, groupsDB);
-                } else {
-                    //musis odfiltrovat Kos priecinok
-                    groups = filterTrash(groups);
                 }
+                groups = filterTrash(groups);
 
                 //add /files folder to root (it's shown in /System folder)
                 if (idOriginal==0) {
@@ -118,6 +111,8 @@ public class GroupsTreeService {
                     if (domainRootGroup != null && Tools.isNotEmpty(domainFilesPrefix)) {
                         filesGroups.addAll( filterFullPath(groupsDB.getGroups(domainRootGroup.getGroupId()), "!"+domainFilesPrefix+"/files") );
                     }
+                    filesGroups = filterByDomain(filesGroups, requestedDomain);
+                    if (checkGroupsPerms) filesGroups = filterByPerms(filesGroups, user);
 
                     if(Tools.isNotEmpty(treeSearchValue) == true) {
                         filteredFilesGroupsTree = getFilteredGroupsTree(filesGroups, treeSearchValue, user, showPages, request);
@@ -601,6 +596,13 @@ public class GroupsTreeService {
         }).collect(Collectors.toList());
 
         return filtered;
+    }
+
+    /** Returns the domain's folder represented by the virtual root of the System or Trash tab. */
+    static GroupDetails getTabRoot(String click) {
+        if (isSystemRequested(click)) return GroupsService.getSystemGroupDetails();
+        if (isTrashRequested(click)) return GroupsService.getTrashGroupDetails();
+        return null;
     }
 
     /**
