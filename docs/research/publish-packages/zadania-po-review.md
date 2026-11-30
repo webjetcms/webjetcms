@@ -10,7 +10,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | --- | --- | --- |
 | R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Dokončené a overené 30. 11. 2026 |
 | R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Pripravené |
-| R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Pripravené |
+| R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Dokončené 30. 11. 2026, rozsah overenia nižšie |
 | R4 | Správna cesta priečinka v `documents.file_name` | Pripravené |
 | R5 | Voľba MAIN odstráni pracovnú zmenu položky | Pripravené |
 | R6 | Nové súbory a náhrady cez existujúce nahrávanie | Nadväzuje na R3 a R5 |
@@ -72,6 +72,12 @@ Pri stránke zobrazenej vo viacerých priečinkoch načítaj aj ulož médium po
 Pri otvorení nepodporovanej sekcie, napríklad šablón alebo celowebového prehľadu médií, redaktor potvrdí prechod do MAIN. Zmení sa skutočný výber v session aj údaj v hlavičke. Po návrate na Webstránky zostane zvolená MAIN. Balík si redaktor opäť vyberie v hlavičke. Nahraď dočasné výnimky jednotlivých obrazoviek a ich dedenie do vnorených dialógov týmto prepnutím. Zachovaj existujúce pravidlá prístupu a ochranu pred zápisom zo starej karty. [BranchProductionSection](../../../src/main/java/sk/iway/iwcm/branch/BranchProductionSection.java) · [Prepínač administrácie](../../../src/main/webapp/admin/v9/src/js/branch-switcher.js)
 
 **Overenie.** Otvor balík v dvoch kartách. V prvej potvrď prechod do šablón. Pokus uložiť rozpísanú stránku v druhej karte sa zastaví, text zostane vo formulári a MAIN sa nezmení. Pri odmietnutí prepnutia zostáva aktívny balík. Samostatná sekcia *Súbory* patrí k podporovaným vstupom R6. [Existujúci browserový test](../../../src/test/webapp/tests/webpages/branch-switcher.js)
+
+### Výsledky R3 z 30. 11. 2026
+
+- **Dve karty v Chromiu.** V prvej karte zostal v CKEditore rozpísaný text stránky. V druhej odmietnutie prechodu do Šablón ponechalo balík v session aj v hlavičke. Po potvrdení sa otvorili Šablóny v MAIN. Návrat na Webové stránky zachoval MAIN. Pokus o uloženie z prvej karty dostal HTTP 409, editor zobrazil hlásenie a ponechal rozpísaný text. HTML tej istej stránky prečítané z MAIN pred pokusom a po ňom bolo zhodné. Zhodoval sa aj SHA-256 databázového výpisu stránky #1940124 a jej histórie pred browserovým behom a po ňom. Balík sa dal znova vybrať v hlavičke.
+- **Médiá a Súbory.** Záložka Médiá konkrétnej stránky sa otvorila v balíku. Priamy odkaz na celowebové Médiá ponúkol prepnutie a po potvrdení vybral MAIN. Použitý profil Community nemá prístup do celowebového prehľadu ani do samostatnej sekcie Súbory. Prehliadač overil zamietnutie prístupu v oboch prípadoch. Prechod požiadavky do sekcie Súbory s aktívnym balíkom overil `BranchFilterTest`.
+- **Prostredie.** Java 17, MariaDB 12.2.2/InnoDB, jednorazová kópia `webjet_p01`, profil `poolman-local-p01.xml` a lokálny WebJET na `iwcm.interway.sk:8086`. Prešlo 75/75 testov v triedach `BranchFilterTest`, `BranchAccessTest`, `BranchContextsTest`, `BranchRestControllerTest` a `BranchGatewayTest` s príznakom `WEBJET_P03_DB=true`. V Chromiu prešli všetky štyri spustené scenáre v [branch-switcher.js](../../../src/test/webapp/tests/webpages/branch-switcher.js). Dvojkartový scenár používa `WEBJET_R3_BRANCH_ID` a `WEBJET_R3_DOC_ID`. Pri viacerých doménach možno určiť aj `WEBJET_R3_DOMAIN`.
 
 ## R4 – Cesta priečinka pri publikovaní stránky
 

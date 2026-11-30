@@ -171,10 +171,16 @@ $f-toast-error: #790011;
                 margin-bottom: 8px;
             }
             div.toastr-buttons {
-                text-align: center;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 8px;
                 margin-top: 10px;
-                button {
+                .btn {
                     min-width: 100px;
+                    max-width: 100%;
+                    font-size: 13px;
+                    line-height: 18px;
                 }
             }
             .btn:not(.ai-chat-icon-button) {

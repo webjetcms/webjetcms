@@ -35,7 +35,6 @@ public final class BranchSelection {
                 // Another tab may already have changed the selection while we were reading the package.
                 if (selected.equals(session.getAttribute(SESSION_KEY))) {
                     session.removeAttribute(SESSION_KEY);
-                    session.removeAttribute(BranchProductionSection.ATTRIBUTE);
                     return BranchContext.live(domain, user.getUserId());
                 }
             }

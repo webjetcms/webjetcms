@@ -51,14 +51,13 @@ public class BranchAccess {
         Identity user = UsersDB.getCurrentUser(request);
         if (user == null || !user.isAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         requireCsrf(request);
-        // The filter has verified both values, including the LIVE context of a confirmed production screen.
+        // The filter has verified both values against the screen context.
         String screenDomain = request.getHeader(BranchSelection.DOMAIN_HEADER);
         if (screenDomain == null || request.getHeader(BranchSelection.ID_HEADER) == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Missing screen branch context");
         if (target == null || !permittedDomains(request, user).contains(target))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No access to the target domain");
-        BranchContext source = BranchProductionSection.currentSelection();
-        if (source == null) source = BranchContexts.current(request);
+        BranchContext source = BranchContexts.current(request);
         HttpSession session = request.getSession();
         synchronized (session) {
             if (!source.domainName().equals(session.getAttribute("preview.editorDomainName")))
@@ -70,7 +69,6 @@ public class BranchAccess {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch context changed; reload the screen");
             if (source.domainName().equals(target)) return;
             session.removeAttribute(BranchSelection.SESSION_KEY);
-            session.removeAttribute(BranchProductionSection.ATTRIBUTE);
             session.setAttribute("preview.editorDomainName", target);
         }
     }

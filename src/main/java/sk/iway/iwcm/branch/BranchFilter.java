@@ -29,56 +29,28 @@ public final class BranchFilter implements Filter {
         boolean branchAdmin = BranchAccess.hasPermission(user);
         String path=request.getRequestURI().substring(request.getContextPath().length());
         boolean preview=path.startsWith(BranchPreviewUrls.PREFIX);
-        boolean dialog = "dialog".equals(request.getHeader("X-WebJET-Production-Navigation"));
-        boolean checkProductionPage = branchAdmin || BranchProductionSection.hasProductionMarker(request);
-        if (!checkProductionPage && !preview && !dialog && !requiresContextCheck(request, session, user, path)) {
+        if (!branchAdmin && !preview && !requiresContextCheck(request, session, user, path)) {
             chain.doFilter(input, output);
             return;
         }
         if (preview) setPreviewHeaders(response);
-        var document = checkProductionPage ? BranchProductionSection.document(request) : null;
-        var source = checkProductionPage ? BranchProductionSection.referrer(request) : null;
-        boolean navigation = isDocumentNavigation(request);
-        // Fresh top-level navigation chooses its own mode. Embedded dialogs inherit their calling screen.
-        if (source != null && navigation && !"0".equals(request.getParameter("branchId"))) source = null;
-        boolean productionRequest = document != null || source != null;
-        // A menu click requests just the dialog so the current page stays visible underneath it.
-        if (dialog) {
-            try {
-                user = access.requireUser(request);
-                if (!"GET".equals(request.getMethod()) || !BranchProductionSection.needsConfirmation(path)) {
-                    response.sendError(400);
-                    return;
-                }
-                String domain = access.requireDomain(request, user);
-                BranchContext selection = BranchSelection.selected(request, user, domain);
-                if (!selection.isBranch() || !Long.toString(selection.branchId()).equals(request.getHeader(BranchSelection.ID_HEADER))
-                    || !Integer.toString(BranchDomains.id(domain)).equals(request.getHeader(BranchSelection.DOMAIN_HEADER))) {
-                    response.sendError(409);
-                    return;
-                }
-                showProductionDialog(request, response, selection);
-            } catch (ResponseStatusException ex) {
-                response.sendError(ex.getStatusCode().value(), ex.getReason());
-            }
-            return;
-        }
         if (!preview && branchAdmin && BranchProductionSection.publicApplicationPath(path)) {
             chain.doFilter(input, output);
             return;
         }
-        if (!preview && !productionRequest && "true".equals(request.getParameter("inlineEditorAdmin")) && request.getParameter("branchId")!=null) {
+        if (!preview && "true".equals(request.getParameter("inlineEditorAdmin")) && request.getParameter("branchId")!=null) {
             inlineEditor(request,response,chain,path); return;
         }
         if (!preview && (user == null || !user.isAdmin())) {
             chain.doFilter(input, output);
             return;
         }
+        boolean navigation = isDocumentNavigation(request);
         String destination = request.getHeader("Sec-Fetch-Dest");
         boolean frame = "iframe".equals(destination) || "frame".equals(destination);
         boolean adminScreen = !preview && branchAdmin && (navigation || frame && "GET".equals(request.getMethod()))
             && BranchProductionSection.adminDocumentPath(path);
-        if(!preview && !adminScreen && !productionRequest && !isAdminPath(path)) {
+        if(!preview && !adminScreen && !isAdminPath(path)) {
             Object selection=session.getAttribute(BranchSelection.SESSION_KEY);
             if(selection instanceof BranchSelection.Selected selected && selected.branchId()>0) {
                 Object domain=session.getAttribute("preview.editorDomainName");
@@ -97,7 +69,6 @@ public final class BranchFilter implements Filter {
         RequestBean bean=SetCharacterEncodingFilter.getCurrentRequestBean();
         String oldDomain=bean==null?null:bean.getDomain(),oldUrl=bean==null?null:bean.getUrl();
         Object oldPreview=request.getAttribute("isPreview");
-        var previousPage = BranchProductionSection.currentSelection();
         try {
             if(preview) {
                 if(!PathFilter.checkAdminRequest(request,response))return;
@@ -125,68 +96,31 @@ public final class BranchFilter implements Filter {
                 if (explicit==null && request.getParameter("branchId")!=null) {
                     explicit=request.getParameter("branchId"); expectedDomain=request.getParameter("branchDomain");
                 }
-                boolean clearClosed = navigation && !productionRequest && explicit == null && expectedDomain == null
+                boolean clearClosed = navigation && explicit == null && expectedDomain == null
                     && BranchProductionSection.isBranchPage(path);
                 context=management?BranchContext.live(domain,user.getUserId()):BranchSelection.selected(request,user,domain,clearClosed);
-                if (!management && (productionRequest || adminScreen && context.isBranch())) {
-                    boolean confirmed = document != null && document.authorize(request, context, true);
-                    boolean inherited = source != null && source.authorize(request, context, false);
-                    boolean branchScreen = adminScreen && BranchProductionSection.supportsBranch(path)
-                        && !confirmed && !(inherited && (frame || "0".equals(explicit)));
-                    if (!branchScreen && (confirmed || inherited)) {
-                        access.requireUser(request);
-                        if (explicit != null && (!Integer.toString(context.domainId()).equals(expectedDomain)
-                                || !("0".equals(explicit) || Long.toString(context.branchId()).equals(explicit)))) {
-                            response.sendError(409, "Screen context changed; reload the screen");
-                            return;
-                        }
-                        // Editor popup URLs can carry the selected branch. Their verified data context is now LIVE.
-                        if (explicit != null) explicit = "0";
-                        // Give child documents their own URL so subsequent native requests retain the same context.
-                        if (!confirmed && (frame || isHtmlDocument(request)) && BranchProductionSection.adminDocumentPath(path)) {
-                            response.setStatus(HttpServletResponse.SC_TEMPORARY_REDIRECT);
-                            response.setHeader("Location", BranchProductionSection.continuation(request, context));
-                            response.setHeader("Cache-Control", "private, no-store");
-                            return;
-                        }
-                        response.setHeader("Referrer-Policy", "same-origin");
-                        response.setHeader("Cache-Control", "private, no-store");
-                        if (path.startsWith("/admin/rest/") && !Set.of("GET", "HEAD").contains(request.getMethod()))
-                            access.requireCsrf(request);
-                        RequestBean.setAttribute(BranchProductionSection.ATTRIBUTE, context);
-                        context = BranchContext.live(domain, user.getUserId());
-                    } else if (!branchScreen && adminScreen && context.isBranch()) {
-                        access.requireUser(request);
-                        showProductionDialog(request, response, context);
-                        return;
-                    } else if (document != null && adminScreen && !context.isBranch()) {
-                        // A copied/bookmarked URL also opens normally when the user is already in production.
-                        String query = BranchProductionSection.originalQuery(request);
-                        response.sendRedirect(request.getRequestURI() + (query.isEmpty() ? "" : "?" + query));
-                        return;
-                    } else if (!branchScreen && productionRequest) {
-                        response.sendError(409, "Production confirmation expired; reopen the screen");
-                        return;
-                    }
-                }
                 boolean restRequiresScreen = path.startsWith("/admin/rest/")
                         && (context.isBranch() || !ApiTokenAuthFilter.isAuthenticatedByTokenOnly(request));
                 if(!management && (explicit!=null || expectedDomain!=null)) {
                     try {BranchContexts.requireSameSelection(context,Long.parseLong(explicit),expectedDomain);}
                     catch(RuntimeException ex) {response.sendError(409,"Branch context changed; reload the screen");return;}
-                } else if(!management && BranchProductionSection.currentSelection() == null && (restRequiresScreen || path.startsWith("/admin/upload/")
+                } else if(!management && (restRequiresScreen || path.startsWith("/admin/upload/")
                         || path.equals("/admin/web-pages/upload/") || path.equals("/admin/elfinder-connector/") || path.equals("/admin/webpages/preview/"))
                         && (context.isBranch() || !Set.of("GET","HEAD").contains(request.getMethod()))) {
                     response.sendError(409,"Missing screen branch context; reload the screen");return;
                 }
                 if(context.isBranch()) {
                     access.requireUser(request);
+                    if (BranchProductionSection.needsConfirmation(path)) {
+                        if (adminScreen) showProductionDialog(request, response, context);
+                        else response.sendError(409, "This function is unavailable in a publishing branch; select production");
+                        return;
+                    }
                     boolean allowedPost = "POST".equals(request.getMethod()) && Set.of(
                         "/admin/rest/groups/tree/tree", "/admin/rest/elfinder/tree/tree", "/admin/rest/news/news-list/tree",
                         "/admin/rest/news/news-list/convertIdsToNamePair", "/admin/elFinder/gethash.jsp",
                         "/admin/skins/webjet8/change_domain_ajax.jsp").contains(path);
                     if(!Set.of("GET","HEAD").contains(request.getMethod())&&!allowedPost&&!supportedPost(path)) {response.sendError(409,"This write is unavailable in a publishing branch");return;}
-                    if(BranchProductionSection.needsConfirmation(path)) {response.sendError(409,"This function is unavailable in a publishing branch; select production");return;}
                 }
             }
             boolean editorPreview = context.isBranch() && path.equals("/admin/webpages/preview/");
@@ -215,7 +149,6 @@ public final class BranchFilter implements Filter {
           catch(BranchDecision.StaleChoiceException ex) {if(!response.isCommitted())response.sendError(409,"Preview choice is stale; compare again");}
           catch(NumberFormatException ex) {response.sendError(404);}
         finally {
-            RequestBean.setAttribute(BranchProductionSection.ATTRIBUTE, previousPage);
             if(bean!=null){bean.setDomain(oldDomain);bean.setUrl(oldUrl);}
             if(oldPreview==null)request.removeAttribute("isPreview");else request.setAttribute("isPreview",oldPreview);
             request.removeAttribute(BranchPreviewUrls.LOGICAL_PATH);
@@ -237,8 +170,8 @@ public final class BranchFilter implements Filter {
     private static boolean allowWhenDisabled(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         boolean preview = path.startsWith(BranchPreviewUrls.PREFIX);
-        if (preview || "dialog".equals(request.getHeader("X-WebJET-Production-Navigation"))) {
-            if (preview) setPreviewHeaders(response);
+        if (preview) {
+            setPreviewHeaders(response);
             response.sendError(404);
             return false;
         }
@@ -261,11 +194,8 @@ public final class BranchFilter implements Filter {
         String header = request.getHeader(BranchSelection.ID_HEADER);
         if ((frameContext && !"0".equals(branchId)) || (header != null && !"0".equals(header))) return true;
         HttpSession session = request.getSession(false);
-        if (session != null && session.getAttribute(BranchSelection.SESSION_KEY) instanceof BranchSelection.Selected selected
-                && selected.branchId() > 0) return true;
-        if (!BranchProductionSection.hasProductionMarker(request)) return false;
-        return BranchProductionSection.document(request) != null || (BranchProductionSection.referrer(request) != null
-            && (!isDocumentNavigation(request) || "0".equals(branchId)));
+        return session != null && session.getAttribute(BranchSelection.SESSION_KEY) instanceof BranchSelection.Selected selected
+            && selected.branchId() > 0;
     }
 
     private static void setPreviewHeaders(HttpServletResponse response) {
@@ -276,7 +206,7 @@ public final class BranchFilter implements Filter {
     private static void showProductionDialog(HttpServletRequest request, HttpServletResponse response, BranchContext selection)
             throws ServletException, IOException {
         request.setAttribute("productionBranchName", BranchSelection.requireBranch(selection.branchId(), selection.domainName()).getName());
-        request.setAttribute("productionContinuation", BranchProductionSection.continuation(request, selection));
+        request.setAttribute("productionSelection", selection);
         response.setHeader("Cache-Control", "private, no-store");
         response.setHeader("Referrer-Policy", "same-origin");
         request.getRequestDispatcher("/WEB-INF/branch-production.jsp").forward(request, response);

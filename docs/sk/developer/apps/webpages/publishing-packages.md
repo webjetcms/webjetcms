@@ -56,7 +56,7 @@ Obsahové tabuľky, histórie, mediálne väzby a branch tabuľky používajú I
 
 ## Overené aplikácie
 
-Dialóg **Úpravy v hlavnej verzii** sa zobrazuje pri otvorení nepodporovanej obrazovky rozpoznanej cez `MenuService.getPerms(...)`. Používa tak existujúce mapovanie položiek a podmenu vrátane starých a nových adries; zahŕňa aj editor obrázkov registrovaný v oprávneniach. Vlastnosti súborového priečinka (`/admin/v9/files/folder_prop/`) majú samostatnú výnimku, pretože upravujú zdieľané metadáta a nemajú vlastnú položku menu.
+Dialóg **Úpravy v hlavnej verzii** sa zobrazuje pri otvorení nepodporovanej obrazovky rozpoznanej cez `MenuService.getPerms(...)`. Používa tak existujúce mapovanie položiek a podmenu vrátane starých a nových adries; zahŕňa aj editor obrázkov registrovaný v oprávneniach. Vlastnosti súborového priečinka (`/admin/v9/files/folder_prop/`) tiež vyžadujú prepnutie, pretože upravujú zdieľané metadáta a nemajú vlastnú položku menu. Potvrdenie vyberie MAIN cez `POST /admin/rest/branches/context` a až potom otvorí cieľovú URL. Hlavička aj vnorené dialógy používajú výber v session. Uloženie zo starého editora s odlišnou verziou alebo doménou skončí odpoveďou HTTP 409.
 
 Samotný prefix `/admin/` ani prípona `.jsp` neznamenajú samostatnú obrazovku. Pomocné GET/HEAD požiadavky mimo tohto mapovania sa načítajú bez dialógu a zachovajú overený kontext volajúcej obrazovky. Celý `/admin/skins/webjet8/ckeditor/` je dostupný v pracovnej verzii vrátane dynamických skriptov, napríklad `fck_dialog_common.jsp`. Aj `/admin/scripts/combine.jsp` môže načítať vlastnú nakonfigurovanú sadu skriptov alebo štýlov. Zápisové operácie naďalej vyžadujú podporovaný branch vstup; sprístupnenie pomocnej URL nepovoľuje nepodporovaný zápis do hlavnej verzie.
 

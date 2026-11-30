@@ -80,13 +80,14 @@ Vo vybranej pracovnej verzii môžete otvoriť každú časť administrácie, na
 | --- | --- |
 | Prehľad administrácie a výber balíka | `/admin/v9/` |
 | Správa pracovných verzií | `/admin/v9/webpages/branches/` |
-| Webové stránky a ich editor | `/admin/v9/webpages/web-pages-list/` |
-| Médiá | `/admin/v9/webpages/media/` |
+| Webové stránky a ich editor vrátane záložky **Médiá** | `/admin/v9/webpages/web-pages-list/` |
 | Editor komponentu stránky | `/admin/v9/webpages/component/` |
 | Novinky | `/apps/news/admin/` |
 | Súbory a výber súboru, odkazu alebo obrázka | `/admin/v9/files/index/`, `/admin/v9/files/dialog/`, `/admin/v9/files/wj_link/`, `/admin/v9/files/wj_image/` |
 
-Pri otvorení inej obrazovky, napríklad šablón stránok alebo konfigurácie, sa zobrazí dialóg s názvom pracovnej verzie. Tlačidlom **Pokračovať v hlavnej verzii** otvoríte obrazovku s údajmi hlavnej verzie. Uložené zmeny sa v nej prejavia bez publikovania balíka. Po návrate na Webové stránky pokračujete v pôvodnom balíku.
+Pri otvorení sekcie **Šablóny** alebo celowebového prehľadu **Médiá** sa zobrazí názov vášho balíka. Tlačidlom **Prepnúť do hlavnej verzie a pokračovať** otvoríte požadovanú sekciu v hlavnej verzii. Tá zostane vybraná aj po návrate na Webové stránky. V práci na balíku môžete pokračovať po jeho výbere v hlavičke. Ak prepnutie odmietnete, zostanete v balíku.
+
+Ak máte v inej karte rozpísanú stránku balíka, po prepnutí vás pokus o uloženie upozorní na zmenu verzie. Text zostane v editore. Pred obnovením stránky si ho môžete skopírovať.
 
 Definície kategórií, atribúty, multigroup väzby, galériu a jej varianty, archív súborov, nastavenia adresárov, šablóny, CSS/JS a zdroje aplikácií pripravuje správca mimo pracovnej verzie. Spoločné System stránky sú iba na čítanie. Jazykové stránky tím pripraví explicitne; balík nevytvára skryté preklady ani zrkadlené kópie. Zmena URL nevytvorí automatické presmerovanie.
 

@@ -63,7 +63,7 @@ class BranchFilterTest {
         modules = mockStatic(Modules.class);
         Modules menu = mock(Modules.class);modules.when(Modules::getInstance).thenReturn(menu);
         when(menu.getModules()).thenReturn(List.of(
-            menuItem("/admin/temps_list.jsp"), menuItem("/admin/restart.jsp"),
+            menuItem("/admin/temps_list.jsp"), menuItem("/admin/restart.jsp"), menuItem("/admin/v9/webpages/media/"),
             menuItem("/admin/v9/apps/image-editor/"), menuItem("/apps/contact/admin/"),
             menuItem("/components/catalog/custom_admin.jsp"), menuItem("/apps/catalog/administration/"),
             menuItem("/apps/catalog/settings/")));
@@ -88,16 +88,12 @@ class BranchFilterTest {
         var visitor = spy(request);
         visitor.setQueryString("lang=sk");
         visitor.addHeader("Referer", "https://www.example/uvod.html");
-        try (var sections = mockStatic(BranchProductionSection.class, CALLS_REAL_METHODS)) {
-            for (String path : List.of("/kontakt.html", "/templates/site/main.css", "/apps/catalog/contact/")) {
-                visitor.setMethod(path.endsWith("/contact/") ? "POST" : "GET");
-                visitor.setRequestURI(path);
-                var chain = new MockFilterChain();
-                filter.doFilter(visitor, response, chain);
-                assertSame(visitor, chain.getRequest());
-            }
-            sections.verify(() -> BranchProductionSection.document(visitor), never());
-            sections.verify(() -> BranchProductionSection.referrer(visitor), never());
+        for (String path : List.of("/kontakt.html", "/templates/site/main.css", "/apps/catalog/contact/")) {
+            visitor.setMethod(path.endsWith("/contact/") ? "POST" : "GET");
+            visitor.setRequestURI(path);
+            var chain = new MockFilterChain();
+            filter.doFilter(visitor, response, chain);
+            assertSame(visitor, chain.getRequest());
         }
         verify(visitor, never()).getHeader("Sec-Fetch-Dest");
         verify(visitor, never()).getHeader("Accept");
@@ -117,7 +113,7 @@ class BranchFilterTest {
         modules.verifyNoInteractions();
     }
 
-    /** Public reads on a disabled node skip even the session and production confirmation markers. */
+    /** Public reads on a disabled node skip session and menu lookup. */
     @ParameterizedTest
     @CsvSource({"false, admin, GET, /kontakt.html", "true, public, HEAD, /templates/site/main.css"})
     void disabledPublicReadsReturnBeforeSessionOrRouting(boolean enabled, String node, String method, String path) throws Exception {
@@ -127,7 +123,6 @@ class BranchFilterTest {
         var visitor = spy(request);
         visitor.setMethod(method);
         visitor.setRequestURI(path);
-        visitor.addHeader("Referer", "http://admin.example/admin/?wjProductionPage=12345678-1234-1234-1234-123456789abc");
         var chain = new MockFilterChain();
         try (var sections = mockStatic(BranchProductionSection.class, CALLS_REAL_METHODS)) {
             filter.doFilter(visitor, response, chain);
@@ -186,7 +181,7 @@ class BranchFilterTest {
         pkg.setName("Autumn");
         selection.when(() -> BranchSelection.requireBranch(42, DOMAIN)).thenReturn(pkg);
         request.addHeader("Sec-Fetch-Dest", "document");
-        for (String path : List.of("/admin/v9/templates/temps-list/", "/admin/v9/files/folder_prop/",
+        for (String path : List.of("/admin/v9/templates/temps-list/", "/admin/v9/webpages/media/", "/admin/v9/files/folder_prop/",
                 "/admin/v9/apps/image-editor/", "/apps/contact/admin/",
                 "/components/catalog/custom_admin.jsp", "/apps/catalog/administration/")) {
             request.setRequestURI(path);
@@ -195,20 +190,8 @@ class BranchFilterTest {
             filter.doFilter(request, response, (in, out) -> fail("Dispatched before confirmation"));
             assertEquals("/WEB-INF/branch-production.jsp", response.getForwardedUrl());
             assertEquals("Autumn", request.getAttribute("productionBranchName"));
-            String continuation = (String) request.getAttribute("productionContinuation");
-            assertTrue(continuation.startsWith("?id=7&view=edit&"));
-            request.setQueryString(continuation.substring(1));
-            AtomicBoolean opened = new AtomicBoolean();
-            filter.doFilter(request, new MockHttpServletResponse(), (in, out) -> {
-                opened.set(true);
-                assertFalse(BranchContexts.current().isBranch());
-                assertEquals(branch, BranchProductionSection.currentSelection());
-            });
-            assertTrue(opened.get());
-            assertNull(BranchProductionSection.currentSelection());
-            response = new MockHttpServletResponse();
-            filter.doFilter(request, response, (in, out) -> fail("Reload skipped the dialog"));
-            assertEquals("/WEB-INF/branch-production.jsp", response.getForwardedUrl());
+            assertEquals(branch, request.getAttribute("productionSelection"));
+            assertEquals(new BranchSelection.Selected(42, 1), request.getSession().getAttribute(BranchSelection.SESSION_KEY));
         }
         request.setQueryString(null);
         for (String path : List.of("/admin/v9/webpages/web-pages-list/", "/admin/v9/webpages/branches/", "/admin/v9/files/index/", "/apps/news/admin/")) {
@@ -222,59 +205,22 @@ class BranchFilterTest {
         }
     }
 
-    @Test void confirmedScreenUsesProductionForRestFormsAndFramesOnlyInItsOriginalSelection() throws Exception {
+    @Test void aProductionReferrerDoesNotChangeTheVersionOfAFrameOrPermitProductionWrites() throws Exception {
         selected();
-        request.setRequestURI("/admin/v9/templates/temps-list/");
-        String continuation = BranchProductionSection.continuation(request, branch);
-        request.setQueryString(continuation.substring(1));
-        request.addHeader("Sec-Fetch-Dest", "document");
-        filter.doFilter(request, response, (in, out) -> assertFalse(BranchContexts.current().isBranch()));
-        request.removeHeader("Sec-Fetch-Dest");
-        request.setQueryString(null);
-        String referrer = request.getRequestURL() + continuation;
-        request.addHeader("Referer", referrer);
-        request.addHeader("Sec-Fetch-Dest", "empty");
-        request.addHeader(BranchSelection.ID_HEADER, "42");
-        request.addHeader(BranchSelection.DOMAIN_HEADER, "1");
-        request.setMethod("POST");
-        request.setRequestURI("/admin/rest/templates/editor");
-        filter.doFilter(request, response, (in, out) -> fail("Missing CSRF"));
-        assertEquals(403, response.getStatus());
-        request.getSession().setAttribute("webjet-csrf-tokens-list", List.of("test-token"));
-        request.addHeader("X-CSRF-Token", "test-token");
-        for (String path : List.of("/admin/rest/templates/editor", "/admin/conf_import.jsp", "/XhrFileUpload")) {
-            request.setRequestURI(path);
-            response = new MockHttpServletResponse();
-            AtomicBoolean dispatched = new AtomicBoolean();
-            filter.doFilter(request, response, (in, out) -> {
-                dispatched.set(true);
-                assertFalse(BranchContexts.current().isBranch());
-            });
-            assertTrue(dispatched.get());
-        }
-        request.setRequestURI("/admin/v9/files/dialog/");
-        request.setMethod("GET");
-        request.removeHeader("Sec-Fetch-Dest");
+        request.addHeader("Referer", "http://admin.example/admin/v9/templates/temps-list/?wjProductionPage=12345678-1234-1234-1234-123456789abc");
         request.addHeader("Sec-Fetch-Dest", "iframe");
-        response = new MockHttpServletResponse();
-        filter.doFilter(request, response, (in, out) -> fail("Frame must first inherit the production context"));
-        assertEquals(307, response.getStatus());
-        request.setQueryString(response.getHeader("Location").substring(1));
-        filter.doFilter(request, new MockHttpServletResponse(), (in, out) -> assertFalse(BranchContexts.current().isBranch()));
+        request.setRequestURI("/admin/v9/files/dialog/");
+        var dispatched = new AtomicBoolean();
+        filter.doFilter(request, response, (in, out) -> {
+            dispatched.set(true);
+            assertEquals(branch, BranchContexts.current());
+        });
+        assertTrue(dispatched.get());
 
-        request.setQueryString(null);
-        request.setRequestURI("/admin/rest/templates/editor");
+        headers(42, DOMAIN);
         request.setMethod("POST");
-        selection.when(() -> BranchSelection.selected(request,admin,DOMAIN)).thenReturn(BranchContext.live(DOMAIN, 1));
-        response = new MockHttpServletResponse();
-        filter.doFilter(request, response, (in, out) -> fail("Stale production page wrote after a selection change"));
-        assertEquals(409, response.getStatus());
-
-        selected();
-        request.removeHeader("Referer");
-        request.addHeader("Referer", "http://outside.example/admin/v9/templates/temps-list/" + continuation);
-        response = new MockHttpServletResponse();
-        filter.doFilter(request, response, (in, out) -> fail("External referrer authorised a write"));
+        request.setRequestURI("/admin/rest/templates/editor");
+        filter.doFilter(request, response, (in, out) -> fail("Unsupported WORK write dispatched"));
         assertEquals(409, response.getStatus());
     }
 
@@ -458,7 +404,6 @@ class BranchFilterTest {
         when(service.find(42L, DOMAIN)).thenReturn(state == null ? Optional.empty() : Optional.of(stored));
         var previous = new BranchSelection.Selected(42, 1);
         request.getSession().setAttribute(BranchSelection.SESSION_KEY, previous);
-        request.getSession().setAttribute(BranchProductionSection.ATTRIBUTE, new Object());
         request.setRequestURI("/admin/v9/webpages/branches/");
         request.setParameter("id", "42");
         request.setParameter("tab", "changes");
@@ -484,7 +429,6 @@ class BranchFilterTest {
             assertEquals(200, response.getStatus(), response.getErrorMessage());
             assertTrue(rendered.get());
             assertNull(request.getSession().getAttribute(BranchSelection.SESSION_KEY));
-            assertNull(request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
 
             request.setMethod("POST");
             request.setRequestURI("/admin/rest/web-pages/all");
@@ -586,20 +530,6 @@ class BranchFilterTest {
         selected();constants.when(()->Constants.getBoolean("branchesEnabled")).thenReturn(false);
         request.setMethod("POST");request.setRequestURI("/admin/rest/web-pages/all");filter.doFilter(request,response,(in,out)->fail("Disabled stale branch write dispatched"));assertEquals(409,response.getStatus());
         response=new MockHttpServletResponse();request.getSession().removeAttribute(BranchSelection.SESSION_KEY);headers(42,DOMAIN);request.setRequestURI("/XhrFileUpload");filter.doFilter(request,response,(in,out)->fail("Disabled explicit branch upload dispatched"));assertEquals(409,response.getStatus());
-    }
-
-    /** A previously confirmed form can carry its only WORK marker in its URL or referrer. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void disabledPackagesRejectWritesFromAConfirmedPage(boolean useReferrer) throws Exception {
-        constants.when(() -> Constants.getBoolean("branchesEnabled")).thenReturn(false);
-        request.setRequestURI("/admin/rest/web-pages/editor");
-        request.setMethod("POST");
-        String marker = "wjProductionPage=12345678-1234-1234-1234-123456789abc";
-        if (useReferrer) request.addHeader("Referer", "http://admin.example/admin/?" + marker);
-        else request.setQueryString(marker);
-        filter.doFilter(request, response, (in, out) -> fail("Stale form reached LIVE"));
-        assertEquals(409, response.getStatus());
     }
 
     /** A stale editor may submit a public form, but cannot write through a custom administration menu URL. */
@@ -733,7 +663,7 @@ class BranchFilterTest {
     private void selected(){request.getSession().setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(42,1));selection.when(()->BranchSelection.selected(request,admin,DOMAIN)).thenReturn(branch);}
     private void headers(long id,String domain){request.removeHeader(BranchSelection.ID_HEADER);request.removeHeader(BranchSelection.DOMAIN_HEADER);request.addHeader(BranchSelection.ID_HEADER,Long.toString(id));request.addHeader(BranchSelection.DOMAIN_HEADER,DOMAIN.equals(domain)?"1":"2");}
 
-    /** Changing domains clears the package and its production confirmations, even on a round trip. */
+    /** Changing domains clears the package, even on a round trip. */
     @Test void switchDomainsFromWorkAndRejectAnOldEditor() throws Exception {
         selected();
         headers(42, DOMAIN);
@@ -741,12 +671,10 @@ class BranchFilterTest {
         when(GroupsDB.getInstance().getUserRootDomainNames(admin)).thenAnswer(call ->
             BranchContexts.current().isBranch() ? List.of(DOMAIN) : List.of(DOMAIN, "b.example"));
         HttpSession session = request.getSession();
-        session.setAttribute(BranchProductionSection.ATTRIBUTE, "old confirmations");
         prepareDomainSwitch("b.example");
         assertEquals(200, switchDomain());
         assertEquals("b.example", session.getAttribute("preview.editorDomainName"));
         assertNull(session.getAttribute(BranchSelection.SESSION_KEY));
-        assertNull(session.getAttribute(BranchProductionSection.ATTRIBUTE));
 
         selection.close(); // Subsequent requests resolve their LIVE context from the actual session.
         request.setRequestURI("/admin/rest/web-pages/editor");
@@ -761,7 +689,7 @@ class BranchFilterTest {
         assertEquals(BranchContext.live(DOMAIN, 1), BranchSelection.selected(request, admin, DOMAIN));
     }
 
-    /** A rejected switch must preserve both the selected package and existing confirmations. */
+    /** A rejected switch must preserve the selected package. */
     @ParameterizedTest
     @CsvSource({
         "foreign.example, 42, a.example, true,  POST, 403",
@@ -773,7 +701,6 @@ class BranchFilterTest {
     })
     void rejectInvalidDomainSwitch(String target, long screenId, String domain, boolean csrf, String method, int status) throws Exception {
         selected();
-        request.getSession().setAttribute(BranchProductionSection.ATTRIBUTE, "old confirmations");
         prepareDomainSwitch(target);
         if (screenId >= 0) headers(screenId, domain);
         if (!csrf) request.removeHeader("X-CSRF-Token");
@@ -781,25 +708,6 @@ class BranchFilterTest {
         assertEquals(status, switchDomain());
         assertEquals(DOMAIN, request.getSession().getAttribute("preview.editorDomainName"));
         assertEquals(new BranchSelection.Selected(42, 1), request.getSession().getAttribute(BranchSelection.SESSION_KEY));
-        assertEquals("old confirmations", request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
-    }
-
-    /** The sidebar of a confirmed production section sends LIVE headers while the session still selects WORK. */
-    @Test void switchDomainFromConfirmedProductionScreen() throws Exception {
-        selected();
-        request.setRequestURI("/admin/v9/templates/temps-list/");
-        String continuation = BranchProductionSection.continuation(request, branch);
-        request.setQueryString(continuation.substring(1));
-        request.addHeader("Sec-Fetch-Dest", "document");
-        filter.doFilter(request, response, (in, out) -> assertEquals(branch, BranchProductionSection.currentSelection()));
-        request.addHeader("Referer", request.getRequestURL() + continuation);
-        request.removeHeader("Sec-Fetch-Dest");
-        request.setQueryString(null);
-        headers(0, DOMAIN);
-        prepareDomainSwitch("b.example");
-        assertEquals(200, switchDomain());
-        assertEquals("b.example", request.getSession().getAttribute("preview.editorDomainName"));
-        assertNull(request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
     }
 
     /** A selection made by another tab after the filter check must survive the pending switch. */

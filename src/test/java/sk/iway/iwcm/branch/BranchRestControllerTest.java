@@ -144,13 +144,11 @@ class BranchRestControllerTest extends BaseWebjetTest {
 
     @Test void standardEditorDeletesInTheCurrentDomainAndClearsTheActiveVersion() {
         request.getSession().setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(42,1));
-        request.getSession().setAttribute(BranchProductionSection.ATTRIBUTE,"production context");
         var input=new BranchEntity();input.setId(42L);input.setDomainId(1);
         var edit=new DatatableRequest<Long,BranchEntity>();edit.setAction("remove");edit.setData(Map.of(42L,input));
         var response=controller.handleEditor(request,edit).getBody();
         verify(service).delete(42, 1, controller.getUser());
         assertEquals(new BranchSelection.Selected(0,1),request.getSession().getAttribute(BranchSelection.SESSION_KEY));
-        assertNull(request.getSession().getAttribute(BranchProductionSection.ATTRIBUTE));
         assertEquals("/admin/v9/webpages/branches/",response.getRedirect());
         verifyNoInteractions(repository);
     }
@@ -173,7 +171,7 @@ class BranchRestControllerTest extends BaseWebjetTest {
     })
     void previewLinkSelectsTheAvailableHomepageOrTheRequestedPage(Boolean homeAvailable, int docId, String expectedPath) {
         String domain = "a.example.sk";
-        Identity user = controller.getUser();
+        Identity user = (Identity) request.getSession().getAttribute(Constants.USER_KEY);
         when(access.requireUser(request)).thenReturn(user);
         var folder = new GroupDetails();
         folder.setDomainName(domain);
@@ -287,6 +285,19 @@ class BranchRestControllerTest extends BaseWebjetTest {
             assertEquals(HttpStatus.OK,response.getStatusCode());assertSame(scheduled,response.getBody());
             verifyNoInteractions(worker);
         }
+    }
+
+    @Test void productionConfirmationCannotReplaceAnotherTabsNewSelection() {
+        Identity user = (Identity) request.getSession().getAttribute(Constants.USER_KEY);
+        when(access.requireUser(request)).thenReturn(user);
+        when(access.requireDomain(request, user)).thenReturn("a.example.sk");
+        var otherSelection = new BranchSelection.Selected(43, 1);
+        request.getSession().setAttribute(BranchSelection.SESSION_KEY, otherSelection);
+        var confirmation = new BranchRestController.Selection(0, 1, 42L);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+            () -> controller.select(confirmation, request)).getStatusCode());
+        assertEquals(otherSelection, request.getSession().getAttribute(BranchSelection.SESSION_KEY));
+        verify(access).requireCsrf(request);
     }
 
     /** Context selection retains its HTTP conflict status even with the DataTable exception advice installed. */

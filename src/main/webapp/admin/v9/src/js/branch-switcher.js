@@ -29,20 +29,37 @@ export function initBranchSwitcher(screen, api) {
     const showError = error => WJ.notifyError(WJ.escapeHtml(error.message));
     const confirmSwitch = () => !$('div.modal.DTED.show:visible').length || window.confirm(tr('discardConfirm'));
     let switching = false;
-    async function activate(id) {
+    async function activate(id, destination) {
         if (switching) return;
         switching = true;
         try {
-            await api('/context', {branchId: Number(id), expectedDomainId: screen.domainId});
+            await api('/context', {branchId: Number(id), expectedDomainId: screen.domainId, expectedBranchId: destination ? currentId : undefined});
             $('div.modal.DTED.show:visible').removeClass('show');
-            window.location.assign('/admin/v9/webpages/web-pages-list/');
+            window.location.assign(destination || '/admin/v9/webpages/web-pages-list/');
         } catch (error) {
             switching = false;
             throw error;
         }
     }
-    function switchTo(id) {
-        if (confirmSwitch()) activate(id).catch(showError);
+    function switchTo(id, destination) {
+        if (confirmSwitch()) activate(id, destination).catch(showError);
+    }
+
+    if (currentId) {
+        document.addEventListener('click', event => {
+            const link = event.target.closest?.('a[data-production-dialog]');
+            if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+                event.shiftKey || event.altKey || link.target && link.target !== '_self' || link.origin !== location.origin) return;
+            event.preventDefault();
+            event.stopPropagation();
+            WJ.confirm({
+                title: tr('section.production'),
+                message: WJ.escapeHtml(tr('section.confirm', screen.name)),
+                btnCancelText: tr('section.back'),
+                btnOkText: tr('section.continue'),
+                success: () => switchTo(0, link.href)
+            });
+        }, true);
     }
 
     let previewState;
@@ -114,7 +131,7 @@ export function initBranchSwitcher(screen, api) {
             count++;
             const select = button('', 'md-branch-picker__option', () => {
                 closePicker(true);
-                if (id !== Number(screen.selectedBranchId ?? currentId) || id !== currentId) switchTo(id);
+                if (id !== currentId) switchTo(id);
             });
             select.dataset.branchId = id;
             const caption = node('span', 'md-branch-picker__text');

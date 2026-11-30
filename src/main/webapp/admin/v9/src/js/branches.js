@@ -4,7 +4,6 @@ import {initBranchTable} from './branch-table';
 
 // The server embeds the context of this screen; never refresh it silently from another tab.
 const screen = window.branchScreen;
-const selectedBranchId = screen?.selectedBranchId ?? screen?.branchId;
 window.branchAssetUrl = value => {
     if (!screen?.enabled || !screen.branchId || typeof value !== 'string') return value;
     return /^\/(?:images|files|thumb\/(?:images|files))\//.test(value) ? `/admin/webpages/branch-preview/${screen.branchId}${value}` : value;
@@ -59,47 +58,6 @@ window.bindBranchContext = (target, context) => {
     });
 };
 window.bindBranchContext(window, screen);
-
-// Ordinary menu clicks keep the current screen behind the same dialog that also handles direct URLs.
-if (selectedBranchId) {
-    let loadingDialog = false;
-    document.addEventListener('click', async event => {
-        const link = event.target.closest?.('a[data-production-dialog]');
-        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
-            event.shiftKey || event.altKey || link.target && link.target !== '_self') return;
-        const url = new URL(link.href);
-        if (url.origin !== location.origin) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (loadingDialog) return;
-        loadingDialog = true;
-        try {
-            const response = await fetch(url, {headers: {
-                'X-WebJET-Production-Navigation': 'dialog',
-                'X-WebJET-Branch': String(selectedBranchId),
-                'X-WebJET-Branch-Domain': String(screen.domainId)
-            }});
-            if (!response.ok) throw new Error(WJ.translate('branches.stale.js'));
-            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const prompt = page.querySelector('#branch-section-dialog');
-            if (!prompt) { location.assign(url.href); return; }
-            const dialog = document.importNode(prompt, true);
-            dialog.removeAttribute('open');
-            dialog.style.width = 'min(30rem, calc(100vw - 2rem))';
-            const proceed = dialog.querySelector('[data-continue]');
-            proceed.onclick = () => location.assign(new URL(proceed.dataset.continue + url.hash, url).href);
-            const back = dialog.querySelector('.btn-outline-secondary');
-            if (screen.branchId) back.onclick = event => { event.preventDefault(); dialog.close(); };
-            dialog.addEventListener('close', () => dialog.remove(), {once: true});
-            document.body.append(dialog);
-            dialog.showModal();
-        } catch (error) {
-            WJ.notifyError(error.message);
-        } finally {
-            loadingDialog = false;
-        }
-    }, true);
-}
 
 async function api(path, body) {
     const response = await fetch(`/admin/rest/branches${path}`, {

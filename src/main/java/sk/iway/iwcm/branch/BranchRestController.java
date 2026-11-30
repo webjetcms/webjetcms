@@ -106,7 +106,6 @@ public class BranchRestController extends DatatableRestControllerV2<BranchEntity
         if (session.getAttribute(BranchSelection.SESSION_KEY) instanceof BranchSelection.Selected selected
                 && selected.branchId()==id) {
             session.setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(0,selected.domainId()));
-            session.removeAttribute(BranchProductionSection.ATTRIBUTE);
         }
         setRedirect("/admin/v9/webpages/branches/");
     }
@@ -154,9 +153,13 @@ public class BranchRestController extends DatatableRestControllerV2<BranchEntity
         synchronized (request.getSession()) {
             String domain=access.requireDomain(request,user);
             access.requireExpectedDomain(BranchDomains.id(domain),input.expectedDomainId());
+            if (input.expectedBranchId() != null) {
+                var expected = new BranchSelection.Selected(input.expectedBranchId(), input.expectedDomainId());
+                if (!expected.equals(request.getSession().getAttribute(BranchSelection.SESSION_KEY)))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch context changed; reopen the screen");
+            }
             if(input.branchId()<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             if(input.branchId()>0) BranchSelection.requireBranch(input.branchId(),domain);
-            request.getSession().removeAttribute(BranchProductionSection.ATTRIBUTE);
             request.getSession().setAttribute(BranchSelection.SESSION_KEY,new BranchSelection.Selected(input.branchId(),BranchDomains.id(domain)));
             return contextInfo(BranchSelection.selected(request,user,domain),request);
         }
@@ -188,7 +191,7 @@ public class BranchRestController extends DatatableRestControllerV2<BranchEntity
         BranchEntity branch=BranchSelection.requireBranch(context.branchId(),context.domainName());
         return new ContextInfo(context.branchId(),context.domainId(),context.domainName(),branch.getName(),"DRAFT".equals(branch.getState()),branch.getColor());
     }
-    public record Selection(long branchId,Integer expectedDomainId) { }
+    public record Selection(long branchId, Integer expectedDomainId, Long expectedBranchId) { }
     public record ContextInfo(long branchId,int domainId,String domainName,String name,boolean editable,String color) { }
 
     public record Summary(long id, String name, int domainId, String domainName, String state, String color) {

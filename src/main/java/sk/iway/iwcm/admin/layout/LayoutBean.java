@@ -49,19 +49,17 @@ public class LayoutBean {
     /** Captures the screen context before any asynchronous content requests are issued. */
     public java.util.Map<String,Object> getBranchScreen() {
         var context = BranchContexts.current();
-        var selection = BranchProductionSection.currentSelection();
         boolean enabled=BranchAccess.isEnabled();
         boolean allowed=enabled&&user!=null&&user.isAdmin()&&user.isEnabledItem("menuBranches");
-        long selectedId = selection == null ? context.branchId() : selection.branchId();
-        String domain = selection != null ? selection.domainName() : context.isBranch() ? context.domainName() : header.getCurrentDomain();
-        var branch = allowed && selectedId > 0 ? BranchSelection.screenBranch(selectedId, domain) : null;
+        String domain = context.isBranch() ? context.domainName() : header.getCurrentDomain();
+        var branch = allowed && context.isBranch() ? BranchSelection.screenBranch(context.branchId(), domain) : null;
         return java.util.Map.of("enabled", enabled, "allowed", allowed, "branchId", context.branchId(),
-            "selectedBranchId", selectedId, "domainId", enabled ? sk.iway.iwcm.branch.BranchDomains.id(domain) : 0, "domainName", domain, "name", branch == null ? "" : branch.getName(),
+            "domainId", enabled ? sk.iway.iwcm.branch.BranchDomains.id(domain) : 0, "domainName", domain, "name", branch == null ? "" : branch.getName(),
             "state", branch == null ? "" : branch.getState(), "color", branch == null ? "default" : branch.getColor());
     }
 
     public boolean confirmProductionLink(String href) {
-        return (BranchContexts.current().isBranch() || BranchProductionSection.currentSelection() != null)
+        return BranchContexts.current().isBranch()
             && BranchProductionSection.needsConfirmation(href);
     }
 
