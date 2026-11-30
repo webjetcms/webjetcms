@@ -157,9 +157,7 @@ export class DatatablesCkEditor {
 					//console.log("IFRAME CTRL+S, evt=", evt);
 
 					keyEvent.preventDefault();
-					try {
-						that.myWindow.top.WJ.dispatchEvent("WJ.DTE.save", {});
-					} catch (ex) {}
+					WJ.dispatchEvent("WJ.DTE.save", {});
 				}
 			});
 		});

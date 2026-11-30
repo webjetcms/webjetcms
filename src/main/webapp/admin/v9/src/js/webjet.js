@@ -293,6 +293,7 @@ const WJ = (() => {
      * Special version of openIframeModal with datatable support
      * - it will trigger click on primary button in datatable modal
      * - it will handle close of modal after datatables editor save
+     * - optional onEdit callback receives the saved row after a successful edit
      * @param {*} options - same as for openIframeModal
      */
     function openIframeModalDatatable(options) {
@@ -306,6 +307,12 @@ const WJ = (() => {
             options.onload = function(detail) {
                 let iframeWindow = detail.window;
                 //console.log("iframeWindow=", iframeWindow.location.href);
+                if (typeof options.onEdit === "function") {
+                    iframeWindow.addEventListener("WJ.DTE.open", ({ detail }) => {
+                        if (detail.dte.TABLE.DATA.nestedModal) return;
+                        detail.dte.on("postEdit", (event, json, row) => options.onEdit(row));
+                    }, { once: true });
+                }
                 iframeWindow.addEventListener("WJ.DTE.close", function(event) {
                     //console.log("CLOSE EVENT RECEIVED, event=", event);
 

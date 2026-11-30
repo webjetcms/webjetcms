@@ -142,7 +142,7 @@ Scenario('Test app visual and logic 2', ({ I, DTE, Apps }) => {
     I.see("<p>Lorem ipsum dolor sit amet, consectetuer");
 });
 
-Scenario('Test app visual and logic 3', ({ I, DTE, Apps }) => {
+Scenario('Test app visual and logic 3', async ({ I, DTE, Apps }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=64361");
 
     Apps.insertApp("Predpripravené bloky", '#components-htmlbox-title', null, false);
@@ -171,11 +171,54 @@ Scenario('Test app visual and logic 3', ({ I, DTE, Apps }) => {
     I.switchTo("#previewIframe");
     I.seeElement("#WebJETEditor3Body");
     I.see("Toto je nadpis stránky");
+    I.executeScript(() => document.getElementById("WebJETEditor3Body").setAttribute("data-autotest-preview", ""));
 
-    I.switchTo();
-    I.switchTo('.cke_dialog_ui_iframe');
-    I.switchTo('#editorComponent');
+    const switchToBlockEditor = (pageEditorOpen = false) => {
+        I.switchTo();
+        I.waitForVisible(pageEditorOpen ? ".cke_dialog_footer[inert]:visible" : ".cke_dialog_footer:not([inert]):visible");
+        I.switchTo('.cke_dialog_ui_iframe:visible');
+        I.switchTo('#editorComponent');
+    };
+    const editPage = "#editorAppDTE_Field_docDetails .btn-webjet-jstree-item-edit-page";
+    const tabCount = await I.grabNumberOfOpenTabs();
+    const saveRoute = "**/admin/rest/web-pages/editor*";
+    let selectedPage, submitted;
+    // Return the loaded page on save so the shared template stays untouched.
+    await I.mockRoute(saveRoute, route => {
+        if (route.request().method() !== "POST") return route.continue();
+        submitted = route.request().postDataJSON();
+        return route.fulfill({ json: { data: [selectedPage] } });
+    });
+    try {
+        for (const action of ["cancel", "save"]) {
+            switchToBlockEditor();
+            I.clickCss(editPage);
+            I.waitForVisible("#modalIframe iframe#modalIframeIframeElement");
+            I.switchTo("#modalIframeIframeElement");
+            DTE.waitForEditor();
+            selectedPage = await I.executeScript(() => window.webpagesDatatable.EDITOR.currentJson);
+            I.assertEqual(selectedPage.docId, 317);
+            I.seeInField("#DTE_Field_title", "Normálna stránka");
+            I.assertEqual(await I.grabNumberOfOpenTabs(), tabCount);
+
+            switchToBlockEditor(true);
+            I.clickCss(action === "save" ? "#modalIframe .modal-footer-default-buttons .btn-primary" : "#modalIframe button.btn-close");
+            await I.waitForInvisible("#modalIframe");
+            I.seeInField("#editorAppDTE_Field_docDetails input.form-control", '/System/Šablóny/Normálna stránka');
+            I.seeCheckboxIsChecked("#DTE_Field_docStyle_1");
+            I.switchTo("#previewIframe");
+            I.waitForElement(action === "save" ? "#WebJETEditor3Body:not([data-autotest-preview])" : "#WebJETEditor3Body[data-autotest-preview]");
+            I.see("Toto je nadpis stránky");
+        }
+        I.assertEqual(submitted.action, "edit");
+        I.assertDeepEqual(Object.keys(submitted.data), ["317"]);
+    } finally {
+        await I.stopMockingRoute(saveRoute);
+    }
+
+    switchToBlockEditor();
     I.clickCss("button.btn-webjet-jstree-item-remove");
+    I.dontSeeElement(editPage);
     I.switchTo("#previewIframe");
     I.dontSeeElement("#WebJETEditor3Body");
     I.dontSee("Toto je nadpis stránky");
