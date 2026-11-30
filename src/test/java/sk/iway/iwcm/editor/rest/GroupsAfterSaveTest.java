@@ -1,6 +1,7 @@
 package sk.iway.iwcm.editor.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -99,6 +102,58 @@ class GroupsAfterSaveTest extends BaseWebjetTest {
         }
     }
 
+    /** Renaming or moving a folder must update cached descendant paths before AFTER_SAVE. */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void updatesDescendantPathsBeforeAfterSave(boolean move) {
+        String name = "group-path-" + UUID.randomUUID();
+        String childName = name + "-child";
+        String leafName = name + "-leaf";
+        String destinationName = name + "-destination";
+        String renamed = name + "-renamed";
+        var controller = createController();
+        Object originalGroups = Constants.getServletContext().getAttribute(Constants.A_GROUPS_DB);
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
+             var history = mockStatic(GroupPublisher.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS);
+             var events = mockStatic(WebjetEventPublisher.class)) {
+            int parentId = insertGroup(name, 0, false);
+            int childId = insertGroup(childName, parentId, true);
+            int leafId = insertGroup(leafName, childId, false);
+            int destinationId = insertGroup(destinationName, 0, false);
+            GroupsDB groups = GroupsDB.getInstance(true);
+            String oldPath = groups.getGroup(leafId).getFullPath();
+            GroupDetails parent = controller.getOneItem(parentId);
+            String newParentPath;
+            if (move) {
+                parent.getEditorFields().setParentGroupDetails(groups.getGroup(destinationId));
+                newParentPath = "/" + destinationName + "/" + name;
+            } else {
+                parent.setGroupName(renamed);
+                newParentPath = "/" + renamed;
+            }
+
+            List<String> pathsAtSave = new ArrayList<>();
+            events.when(() -> WebjetEventPublisher.publishEvent(any(WebjetEvent.class))).thenAnswer(call -> {
+                WebjetEvent<?> event = call.getArgument(0);
+                if (event.getEventType() == WebjetEventType.AFTER_SAVE)
+                    pathsAtSave.add(GroupsDB.getInstance().getGroup(leafId).getFullPath());
+                return null;
+            });
+            controller.editItem(parent, parentId);
+
+            String childPath = newParentPath + "/" + childName;
+            String leafPath = childPath + "/" + leafName;
+            assertEquals(List.of(leafPath), pathsAtSave);
+            GroupsDB saved = GroupsDB.getInstance();
+            assertEquals(childId, saved.getGroupByPath(childPath).getGroupId());
+            assertEquals(leafId, saved.getGroupByPath(leafPath).getGroupId());
+            assertNull(saved.getGroupByPath(oldPath));
+        } finally {
+            query.execute("DELETE FROM groups WHERE group_name IN (?, ?, ?, ?, ?)", name, renamed, childName, leafName, destinationName);
+            Constants.getServletContext().setAttribute(Constants.A_GROUPS_DB, originalGroups);
+        }
+    }
+
     /** A recursive template edit must refresh cached page metadata before publishing the parent's event. */
     @Test
     void listenerReadsNewPageTemplateInSubgroup() {
@@ -144,6 +199,28 @@ class GroupsAfterSaveTest extends BaseWebjetTest {
         }
     }
 
+    /** A child committed on another node must participate in a recursive menu change. */
+    @Test
+    void appliesMenuTypeToChildMissingFromCache() {
+        String name = "group-menu-" + UUID.randomUUID();
+        String childName = name + "-child";
+        Object originalGroups = Constants.getServletContext().getAttribute(Constants.A_GROUPS_DB);
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class)) {
+            int parentId = insertGroup(name, 0, false);
+            GroupsDB.getInstance(true);
+            int childId = insertGroup(childName, parentId, false);
+            query.execute("UPDATE groups SET menu_type=? WHERE group_id=?", GroupDetails.MENU_TYPE_NORMAL, childId);
+
+            new WebpagesService().setAttributeToSubgroups(parentId, "menu_type", GroupDetails.MENU_TYPE_NOSUB);
+
+            assertEquals(1, query.forInt("SELECT COUNT(*) FROM groups WHERE group_id=? AND menu_type=?", childId, GroupDetails.MENU_TYPE_NOSUB));
+            assertEquals(GroupDetails.MENU_TYPE_NOSUB, GroupsDB.getInstance().getGroup(childId).getMenuType());
+        } finally {
+            query.execute("DELETE FROM groups WHERE group_name IN (?, ?)", name, childName);
+            Constants.getServletContext().setAttribute(Constants.A_GROUPS_DB, originalGroups);
+        }
+    }
+
     /** A failed bulk write must reach the controller before it can publish AFTER_SAVE. */
     @Test
     void propagatesSubgroupUpdateFailure() throws SQLException {
@@ -158,9 +235,10 @@ class GroupsAfterSaveTest extends BaseWebjetTest {
         try (var pool = mockStatic(DBPool.class); var cache = mockStatic(GroupsDB.class); var audit = mockStatic(Adminlog.class)) {
             pool.when(DBPool::getConnection).thenReturn(connection);
             cache.when(GroupsDB::getInstance).thenReturn(groups);
+            cache.when(() -> GroupsDB.getInstance(true)).thenReturn(groups);
             var error = assertThrows(IllegalStateException.class, () -> new WebpagesService().setAttributeToSubgroups(513, "internal", false));
             assertSame(failure, error.getCause());
-            cache.verify(() -> GroupsDB.getInstance(true));
+            cache.verify(() -> GroupsDB.getInstance(true), times(2));
         }
     }
 

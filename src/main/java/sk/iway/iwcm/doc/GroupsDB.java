@@ -1185,9 +1185,7 @@ public class GroupsDB extends DB
 			else
 			{
 				//vymaz staru a vloz novu - mozu ist na ine miesto v zozname
-				GroupDetails oldGroup = getGroup(newGroup.getGroupId());
-				replaceGroupInCache(oldGroup, newGroup);
-				newGroup.setFullPath(getPath(newGroup.getGroupId()));
+				GroupDetails oldGroup = replaceGroupInCache(newGroup);
 				group.setFullPath(newGroup.getFullPath());
 
 				BeanDiff diff = new BeanDiff().setNew(newGroup).setOriginal(oldGroup).blacklist("syncStatus", "groupIdName", "fullPath");
@@ -3318,17 +3316,27 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Replaces a group already existing in cache with a new one, preserving
-	 * their natural sort.
-	 * @param inCache old one
-	 * @param notInCache new one
+	 * Replaces a cached folder in sort order and updates descendant paths after a rename or move.
+	 * @param newGroup saved folder
+	 * @return previously cached folder
 	 */
-	private static void replaceGroupInCache(GroupDetails inCache,GroupDetails notInCache)
+	private static GroupDetails replaceGroupInCache(GroupDetails newGroup)
 	{
 		GroupsDB groupsDB = GroupsDB.getInstance();
-		groupsDB.removeGroupFromCache(inCache, true);
+		GroupDetails oldGroup = groupsDB.getGroup(newGroup.getGroupId());
+		groupsDB.removeGroupFromCache(oldGroup, true);
 		groupsDB = GroupsDB.getInstance();
-		groupsDB.insertGroupInCache(notInCache);
+		groupsDB.insertGroupInCache(newGroup);
+
+		String fullPath = groupsDB.getPath(newGroup.getGroupId());
+		newGroup.setFullPath(fullPath);
+		// Callers can edit the cached name or parent ID in place before saving.
+		if (!fullPath.equals(oldGroup.getFullPath())) {
+			for (GroupDetails descendant : groupsDB.getGroupsTree(newGroup.getGroupId(), false, true)) {
+				descendant.setFullPath(groupsDB.getPath(descendant.getGroupId()));
+			}
+		}
+		return oldGroup;
 	}
 
 	private static Map<Integer ,GroupDetails> getGroupDetailsMap()
@@ -4064,7 +4072,8 @@ public class GroupsDB extends DB
 	 * @param attributeValue - hodnota
 	 */
 	public void setAttributeToSubgroups(int groupId, String attributeName, Object attributeValue) {
-		String groupIds = getSubgroupsIds(groupId);
+		// A folder created on another node may not yet be in this node's cached hierarchy.
+		String groupIds = GroupsDB.getInstance(true).getSubgroupsIds(groupId);
 		String column = DB.removeSlashes(attributeName);
 
 		Adminlog.add(Adminlog.TYPE_GROUP, "Force " + column + " to subgroups: " + groupIds + " value=" + attributeValue, groupId, -1);
