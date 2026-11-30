@@ -3,19 +3,20 @@ package sk.iway.iwcm.branch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Statement;
+import java.util.List;
 
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
@@ -26,6 +27,7 @@ import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.stat.StatNewDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.users.UsersDB;
@@ -37,9 +39,9 @@ import sk.iway.iwcm.users.UsersDB;
 @EnabledIfEnvironmentVariable(named = "WEBJET_P01_CORE", matches = "true")
 class BranchCoreReadPocTest extends BaseWebjetTest
 {
-    /** Real pooled/JPA/cache and streaming reads must never see a pending reservation. */
+    /** Dirty readers can see an unavailable technical row until the reservation removes it. */
     @Test
-    void coreReadersHideTechnicalRows() throws Exception
+    void coreReadersExposeOnlyTechnicalValues() throws Exception
     {
         DBPool.getInstance();
         boolean original = Constants.getBoolean("branchesEnabled");
@@ -62,19 +64,34 @@ class BranchCoreReadPocTest extends BaseWebjetTest
             writer.setAutoCommit(false);
             try
             {
-                int docId = insert(writer, "INSERT INTO documents (title,data,data_asc,navbar) "
-                    + "VALUES ('autotest P01 technical row','','','autotest P01 technical row')");
-                int groupId = insert(writer, "INSERT INTO `groups` (group_name) VALUES ('autotest P01 technical group')");
+                int docId = BranchStore.insertTechnicalRow(writer, BranchType.DOCUMENT, null);
+                int groupId = BranchStore.insertTechnicalRow(writer, BranchType.GROUP, null);
 
-                try (Connection reader = DBPool.getConnectionReadUncommited())
+                try (Connection reader = DBPool.getConnection())
                 {
-                    assertEquals(Connection.TRANSACTION_READ_COMMITTED, reader.getTransactionIsolation());
                     assertHidden(reader, "documents", "doc_id", docId);
                     assertHidden(reader, "groups", "group_id", groupId);
-                    try (PreparedStatement statement = StatNewDB.prepareStatement(reader, "SELECT doc_id FROM documents WHERE doc_id=?"))
+                    try (PreparedStatement statement = StatNewDB.prepareStatement(reader,
+                            "SELECT title,navbar,data,data_asc,virtual_path,available,searchable,show_in_menu,cacheable FROM documents WHERE doc_id=?"))
                     {
+                        assertEquals(Connection.TRANSACTION_READ_UNCOMMITTED, reader.getTransactionIsolation());
                         statement.setInt(1, docId);
-                        try (ResultSet result = statement.executeQuery()) { assertFalse(result.next()); }
+                        try (ResultSet row = statement.executeQuery()) {
+                            assertTrue(row.next());
+                            for (String column : List.of("title", "navbar", "data", "data_asc"))
+                                assertEquals("", row.getString(column), column);
+                            assertTrue(java.util.Objects.toString(row.getString("virtual_path"), "").isEmpty());
+                            for (String column : List.of("available", "searchable", "show_in_menu", "cacheable"))
+                                assertEquals(0, row.getObject(column, Integer.class), column);
+                        }
+                    }
+                    try (PreparedStatement statement = reader.prepareStatement("SELECT group_name,internal FROM groups WHERE group_id=?")) {
+                        statement.setInt(1, groupId);
+                        try (ResultSet row = statement.executeQuery()) {
+                            assertTrue(row.next());
+                            assertEquals("", row.getString("group_name"));
+                            assertTrue(row.getBoolean("internal"));
+                        }
                     }
                     // Exercise an existing statistics table through its streaming helper.
                     try (PreparedStatement statement = StatNewDB.prepareStatement(reader, "SELECT doc_id FROM stat_views LIMIT 1");
@@ -86,11 +103,24 @@ class BranchCoreReadPocTest extends BaseWebjetTest
 
                 ComplexQuery streaming = new ComplexQuery().setSql("SELECT doc_id FROM documents WHERE doc_id=?").setParams(docId);
                 streaming.setStreamingResultSet(true);
-                assertTrue(streaming.list(rs -> rs.getInt("doc_id")).isEmpty());
-                assertEquals(0, new NewsQuery().addCriteria(DatabaseCriteria.equal(FieldEnum.DOC_ID, docId)).getNewsCount());
-                assertNull(DocDB.getInstance().getBasicDocDetails(docId, false));
-                assertNull(DocDB.getInstance().getDoc(docId, -1, false));
-                assertNull(GroupsDB.getInstance(true).getGroup(groupId));
+                assertEquals(List.of(docId), streaming.list(rs -> rs.getInt("doc_id")));
+                // Public News uses the availability criterion even when its query requests dirty reads.
+                assertEquals(0, new NewsQuery().addCriteria(DatabaseCriteria.equal(FieldEnum.DOC_ID, docId))
+                    .addCriteria(DatabaseCriteria.equal(FieldEnum.AVAILABLE, true)).getNewsCount());
+                var page = DocDB.getInstance().getDoc(docId, -1, false);
+                assertNotNull(page);
+                assertFalse(page.isAvailable());
+                assertFalse(page.isShowInMenu());
+                assertFalse(page.isSearchable());
+                assertFalse(page.isCacheable());
+                assertTrue(GroupsDB.getInstance(true).getGroupsAvailableInMenu(0).stream()
+                    .noneMatch(group -> group.getGroupId() == groupId));
+                var request = new MockHttpServletRequest("GET", "/showdoc.do");
+                request.getSession().setAttribute("license_checked", "true");
+                request.setParameter("docid", String.valueOf(docId));
+                var response = new MockHttpServletResponse();
+                new ShowDoc().service(request, response);
+                assertEquals("/404.jsp", response.getForwardedUrl());
                 assertNotNull(UsersDB.getUser(1));
 
                 DBPool.jpaInitialize();
@@ -103,9 +133,6 @@ class BranchCoreReadPocTest extends BaseWebjetTest
                 assertTrue(pages.findById((long) docId).isEmpty());
                 assertEquals(0L, ((Number) manager.createNativeQuery("SELECT COUNT(*) FROM `groups` WHERE group_id=?1")
                     .setParameter(1, groupId).getSingleResult()).longValue());
-
-                System.out.println("P01 core READ_COMMITTED: pending document/group hidden from pooled JDBC, "
-                    + "DocDB/GroupsDB caches, NewsQuery, both streaming helpers and EclipseLink repository; users/statistics read OK");
             }
             finally
             {
@@ -118,15 +145,6 @@ class BranchCoreReadPocTest extends BaseWebjetTest
             DBPool.jpaDestroy();
             Constants.setBoolean("branchesEnabled", original);
             Constants.setBoolean("enableStaticFilesExternalDir", originalExternalDirectories);
-        }
-    }
-
-    private int insert(Connection connection, String sql) throws Exception
-    {
-        try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS))
-        {
-            assertEquals(1, statement.executeUpdate());
-            try (ResultSet result = statement.getGeneratedKeys()) { assertTrue(result.next()); return result.getInt(1); }
         }
     }
 

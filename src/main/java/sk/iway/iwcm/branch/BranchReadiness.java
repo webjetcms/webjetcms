@@ -11,7 +11,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import sk.iway.iwcm.Constants;
@@ -163,19 +162,7 @@ public final class BranchReadiness {
                 try (var rows = sql.executeQuery("SELECT " + sequence + ".NEXTVAL FROM dual")) { rows.next(); }
             }
         }
-        for (BranchType type : List.of(BranchType.DOCUMENT, BranchType.GROUP)) {
-            int id = BranchStore.reserveNative(connection,type);
-            String insert = type == BranchType.DOCUMENT
-                ? "INSERT INTO documents(doc_id,title,navbar,data,data_asc,date_created) VALUES (?,'probe','probe',EMPTY_CLOB(),EMPTY_CLOB(),SYSDATE)"
-                : "INSERT INTO groups(group_id,group_name) VALUES (?,'probe')";
-            try (var statement = connection.prepareStatement(insert, new String[]{type.idColumn().toUpperCase(java.util.Locale.ROOT)})) {
-                statement.setInt(1,id);
-                statement.executeUpdate();
-                try (var keys = statement.getGeneratedKeys()) {
-                    if (!keys.next() || keys.getInt(1) != id) throw new SQLException("LIVE trigger replaced reserved ID on " + type.liveTable());
-                }
-            }
-        }
+        verifyReservedInserts(connection);
     }
 
     private static List<String> sqlServerWriter(Connection connection) throws SQLException {
@@ -226,11 +213,14 @@ public final class BranchReadiness {
                 if (!rows.next() || !sample.equals(rows.getString(1))) throw new SQLException("The JDBC driver must preserve long Unicode parameters");
             }
         }
+        verifyReservedInserts(connection);
+    }
+
+    private static void verifyReservedInserts(Connection connection) throws SQLException {
         for (BranchType type : List.of(BranchType.DOCUMENT, BranchType.GROUP)) {
-            int id = BranchStore.reserveNative(connection,type);
-            Map<String,Object> probe = type == BranchType.DOCUMENT ? BranchDocumentMapper.initialValues(id,1,java.time.Instant.now(),false)
-                : BranchGroupMapper.initialValues(id,"default");
-            BranchRowWriter.insertReserved(connection,type,probe);
+            int id = BranchStore.reserveNative(connection, type);
+            if (BranchStore.insertTechnicalRow(connection, type, id) != id)
+                throw new SQLException("LIVE trigger replaced reserved ID on " + type.liveTable());
         }
     }
 
@@ -291,16 +281,7 @@ public final class BranchReadiness {
         if ("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())) {
             verifyPostgresPrivileges(connection);
         }
-        for (BranchType type : List.of(BranchType.DOCUMENT, BranchType.GROUP)) {
-            int id = BranchStore.reserveNative(connection, type);
-            // INSERT with the already generated identity is a distinct required grant/contract.
-            String sql = type == BranchType.DOCUMENT
-                ? "INSERT INTO documents(doc_id,title,data,data_asc,navbar) VALUES (?,'','','','')"
-                : "INSERT INTO groups(group_id,group_name) VALUES (?,'')";
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                statement.setInt(1, id); statement.executeUpdate();
-            }
-        }
+        verifyReservedInserts(connection);
         for (String table : List.of("documents", "groups", "pkey_generator", "media", "media_group_to_media", "documents_history", "groups_scheduler",
                 "perex_group_doc", "branches", "branch_documents", "branch_groups", "branch_media", "branch_files")) {
             String column;

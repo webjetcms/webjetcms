@@ -12,7 +12,7 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
-/** The shared-table isolation prerequisite must not vary by request domain. */
+/** The working-version feature flag applies to all request domains. */
 class BranchFlagScopeTest extends BaseWebjetTest
 {
     /** Domain overrides remain functional for ordinary values but cannot weaken this global flag. */

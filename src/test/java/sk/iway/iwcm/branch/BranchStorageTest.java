@@ -43,6 +43,9 @@ import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.SearchAction;
+import sk.iway.iwcm.doc.SearchActionInput;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.system.UpdateDBBean;
 import sk.iway.iwcm.system.UpdateDatabase;
@@ -639,20 +642,101 @@ class BranchStorageTest extends BranchJpaTest {
         }finally{factoryBean.destroy();}
     }
 
+    /** Public reads cannot find a saved campaign by ID, URL, folder listing or full-text search. */
+    @Test @Order(2) void newPageKeepsItsPublicContentInWork() throws Exception {
+        BranchContext context = branch("R1 private campaign");
+        int parent = context.domainId();
+        BranchStore store = new BranchStore();
+        var folder = new LinkedHashMap<>(BranchGroupMapper.initialValues(1, "p02.example"));
+        folder.put("group_name", "Private campaign");
+        folder.put("parent_group_id", parent);
+        int groupId = ((Number) store.create(context, BranchType.GROUP, folder).get("group_id")).intValue();
+
+        String title = "Unannounced campaign";
+        String text = "unpublishedcampaignoffer";
+        String url = "/unannounced-campaign.html";
+        var page = new LinkedHashMap<>(BranchDocumentMapper.initialValues(1, 1, Instant.now(), false));
+        page.put("group_id", groupId);
+        page.put("title", title);
+        page.put("data", text);
+        page.put("data_asc", text);
+        page.put("virtual_path", url);
+        page.put("available", true);
+        page.put("show_in_menu", true);
+        page.put("searchable", true);
+        int docId = ((Number) store.create(context, BranchType.DOCUMENT, page).get("doc_id")).intValue();
+
+        try (Connection reader = DBPool.getConnectionReadUncommited()) {
+            var work = BranchStore.readWork(reader, context.branchId(), BranchType.DOCUMENT, docId).orElseThrow();
+            assertEquals(groupId, ((Number)work.get("group_id")).intValue());
+            assertEquals(title, work.get("title"));
+            assertEquals(text, work.get("data"));
+            assertEquals(url, work.get("virtual_path"));
+            assertEquals("Private campaign", BranchStore.readWork(reader, context.branchId(), BranchType.GROUP, groupId)
+                .orElseThrow().get("group_name"));
+            assertTrue(BranchStore.readLive(reader, BranchType.DOCUMENT, docId).isEmpty());
+            assertTrue(BranchStore.readLive(reader, BranchType.GROUP, groupId).isEmpty());
+            assertEquals(2, count(reader, "SELECT revision FROM branches WHERE id=" + context.branchId()));
+        }
+        assertNull(DocDB.getInstance().getDoc(docId, -1, false));
+        assertTrue(DocDB.getDocIdFromURL(url, "p02.example") <= 0);
+        assertTrue(DocDB.getInstance().getDocByGroup(groupId).isEmpty());
+        var search = new SearchActionInput();
+        search.setParameter("words", text);
+        search.setDomainName("p02.example");
+        var result = SearchAction.search(search);
+        assertNull(result.getErrorMessage());
+        assertTrue(result.isNotFound());
+        assertTrue(result.getResults().isEmpty());
+    }
+
     /** A failing WORK insert rolls back the technical row and never returns an identity. */
     @Test @Order(4) void failedReservationAndReadinessGuards() throws Exception {
         BranchContext context=branch("P02 rollback");BranchStore store=new BranchStore();
-        Map<String,Object> invalid=new LinkedHashMap<>(BranchDocumentMapper.initialValues(1,1,Instant.now(),false));invalid.put("title","x".repeat(256));
-        long liveBefore,workBefore;
-        try(Connection connection=connect()){liveBefore=count(connection,"SELECT COUNT(*) FROM documents");workBefore=count(connection,"SELECT COUNT(*) FROM branch_documents WHERE branch_id="+context.branchId());}
-        assertThrows(SQLException.class,()->store.create(context,BranchType.DOCUMENT,invalid));
-        try(Connection connection=connect()) {
-            assertEquals(liveBefore,count(connection,"SELECT COUNT(*) FROM documents"));assertEquals(workBefore,count(connection,"SELECT COUNT(*) FROM branch_documents WHERE branch_id="+context.branchId()));
+        Map<String,Object> invalid = new LinkedHashMap<>(BranchDocumentMapper.initialValues(1,1,Instant.now(),false));
+        invalid.put("title", "x".repeat(256));
+        Map<String,Object> invalidGroup = new LinkedHashMap<>(BranchGroupMapper.initialValues(1, "p02.example"));
+        invalidGroup.put("group_name", "x".repeat(256));
+        try (Connection connection = connect()) {
+            for (BranchType type : List.of(BranchType.DOCUMENT, BranchType.GROUP)) {
+                long liveBefore = count(connection, "SELECT COUNT(*) FROM " + type.liveTable());
+                assertThrows(SQLException.class, () -> store.create(context, type, type == BranchType.DOCUMENT ? invalid : invalidGroup));
+                assertEquals(liveBefore, count(connection, "SELECT COUNT(*) FROM " + type.liveTable()));
+                assertEquals(0, count(connection, "SELECT COUNT(*) FROM " + type.workTable() + " WHERE branch_id=" + context.branchId()));
+                assertEquals(0, count(connection, "SELECT revision FROM branches WHERE id=" + context.branchId()));
+            }
+            connection.setTransactionIsolation(Connection.TRANSACTION_READ_UNCOMMITTED);
+            assertThrows(SQLException.class, () -> BranchReadiness.verify(connection));
+            assertThrows(SQLException.class, () -> BranchReadiness.verifyJpaConnection(connection, connection));
+            connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             Constants.setBoolean("enableStaticFilesExternalDir",true);
             Constants.setString("branchStorageRoot",Path.of("src/main/webapp").toAbsolutePath().toString());assertThrows(SQLException.class,()->BranchReadiness.verify(connection));Constants.setString("branchStorageRoot","/tmp/webjet-p02-private");
             execute(connection,"ALTER TABLE media_group_to_media ENGINE=MyISAM");
             try{assertThrows(SQLException.class,()->BranchReadiness.verify(connection));}finally{execute(connection,"ALTER TABLE media_group_to_media ENGINE=InnoDB");}
             Constants.setBoolean("branchesEnabled",false);assertThrows(IllegalStateException.class,()->store.create(context,BranchType.DOCUMENT,invalid));
+        }
+    }
+
+    /** The privilege probe holds its explicit-ID inserts until activation rolls back the transaction. */
+    @Test @Order(5) void dirtyReaderSeesOnlyTechnicalReadinessRows() throws Exception {
+        try (Connection writer = connect(); Connection reader = DBPool.getConnectionReadUncommited()) {
+            long lastDoc = count(writer, "SELECT MAX(doc_id) FROM documents");
+            long lastGroup = count(writer, "SELECT MAX(group_id) FROM groups");
+            String docs = "SELECT COUNT(*) FROM documents WHERE doc_id>" + lastDoc;
+            String groups = "SELECT COUNT(*) FROM groups WHERE group_id>" + lastGroup;
+            writer.setAutoCommit(false);
+            try {
+                BranchReadiness.verifyWritePrivileges(writer);
+                assertEquals(1, count(reader, docs));
+                assertEquals(1, count(reader, docs + " AND title='' AND navbar='' AND data='' AND data_asc=''"
+                    + " AND COALESCE(virtual_path,'')='' AND available=0 AND searchable=0 AND show_in_menu=0 AND cacheable=0"));
+                assertEquals(1, count(reader, groups));
+                assertEquals(1, count(reader, groups + " AND group_name='' AND internal=1"));
+            } finally {
+                writer.rollback();
+            }
+            assertEquals(0, count(reader, docs));
+            assertEquals(0, count(reader, groups));
         }
     }
 

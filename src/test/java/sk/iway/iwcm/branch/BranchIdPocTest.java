@@ -34,10 +34,10 @@ class BranchIdPocTest
     private static final String EXPECTED_URL = "jdbc:mariadb://127.0.0.1:33316/webjet_p01";
 
     /**
-     * Verifies the central guard while preserving the legacy flag-off dirty read.
+     * Verifies both isolation requests with working versions enabled and disabled.
      */
     @Test
-    void coreIsolationGuardSeparatesFlagOffAndOn() throws Exception
+    void coreIsolationHonorsTheCallerWithEitherFlagSetting() throws Exception
     {
         boolean original = Constants.getBoolean("branchesEnabled");
         boolean originalExternalDirectories = Constants.getBoolean("enableStaticFilesExternalDir");
@@ -47,18 +47,17 @@ class BranchIdPocTest
             writer.setAutoCommit(false);
             try
             {
-                int id = insertNative(writer, "documents");
-                Constants.setBoolean("branchesEnabled", false);
-                DBPool.setTransactionIsolationReadCommited(reader);
-                assertEquals(0, countId(reader, "documents", id));
-                DBPool.setTransactionIsolationReadUNCommited(reader);
-                assertEquals(Connection.TRANSACTION_READ_UNCOMMITTED, reader.getTransactionIsolation());
-                assertEquals(1, countId(reader, "documents", id));
-                Constants.setBoolean("branchesEnabled", true);
-                DBPool.setTransactionIsolationReadUNCommited(reader);
-                assertEquals(Connection.TRANSACTION_READ_COMMITTED, reader.getTransactionIsolation());
-                assertEquals(0, countId(reader, "documents", id));
-                System.out.println("P01 core guard PASS: flag-off preserves dirty reads; flag-on hides the technical row");
+                int id = BranchStore.insertTechnicalRow(writer, BranchType.DOCUMENT, null);
+                for (boolean enabled : new boolean[]{false, true})
+                {
+                    Constants.setBoolean("branchesEnabled", enabled);
+                    DBPool.setTransactionIsolationReadCommited(reader);
+                    assertEquals(Connection.TRANSACTION_READ_COMMITTED, reader.getTransactionIsolation());
+                    assertEquals(0, countId(reader, "documents", id));
+                    DBPool.setTransactionIsolationReadUNCommited(reader);
+                    assertEquals(Connection.TRANSACTION_READ_UNCOMMITTED, reader.getTransactionIsolation());
+                    assertEquals(1, countId(reader, "documents", id));
+                }
             }
             finally
             {
@@ -184,7 +183,8 @@ class BranchIdPocTest
             writer.setAutoCommit(false);
             try
             {
-                int id = insertNative(writer, table);
+                BranchType type = "documents".equals(table) ? BranchType.DOCUMENT : BranchType.GROUP;
+                int id = BranchStore.insertTechnicalRow(writer, type, null);
                 capturedId[0] = id;
                 if (probeVisibility)
                 {

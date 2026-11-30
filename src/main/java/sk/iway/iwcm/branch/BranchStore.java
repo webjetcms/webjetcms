@@ -201,25 +201,9 @@ public final class BranchStore {
                 return reservedId(result);
             }
         }
-        java.sql.Savepoint reservation = null;
-        String sql = type == BranchType.DOCUMENT
-            ? "INSERT INTO documents(title,data,data_asc,navbar) VALUES ('','','','')"
-            : "INSERT INTO groups(group_name) VALUES ('')";
-        if (Constants.DB_TYPE == Constants.DB_MSSQL) {
-            // Rolling back to this point releases the placeholder lock but consumes the IDENTITY.
-            reservation = connection.setSavepoint();
-            sql = type == BranchType.DOCUMENT
-                ? "INSERT INTO documents(title,data,data_asc,navbar,date_created,author_id,temp_id,searchable,available,cacheable,sort_priority)"
-                    + " VALUES ('','','','',CURRENT_TIMESTAMP,0,0,0,0,0,0)"
-                : "INSERT INTO groups(group_name,internal,parent_group_id,sort_priority) VALUES ('',0,0,0)";
-        }
-        int id;
-        try (PreparedStatement statement = connection.prepareStatement(sql,Statement.RETURN_GENERATED_KEYS)) {
-            statement.executeUpdate();
-            try (ResultSet result = statement.getGeneratedKeys()) {
-                id = reservedId(result);
-            }
-        }
+        // SQL Server releases the placeholder lock at the savepoint but consumes the IDENTITY.
+        java.sql.Savepoint reservation = Constants.DB_TYPE == Constants.DB_MSSQL ? connection.setSavepoint() : null;
+        int id = insertTechnicalRow(connection, type, null);
         if (reservation != null) {
             connection.rollback(reservation);
             return id;
@@ -229,6 +213,62 @@ public final class BranchStore {
             if (statement.executeUpdate()!=1) throw new SQLException("Technical reservation row disappeared");
         }
         return id;
+    }
+
+    /** Minimal LIVE values for allocation and privilege probes. Never copy editor input into these rows. */
+    private static Map<String,Object> technicalRow(BranchType type) {
+        Map<String,Object> row = new LinkedHashMap<>();
+        // Oracle treats an empty string as NULL in the mandatory name columns.
+        String name = Constants.DB_TYPE == Constants.DB_ORACLE ? "probe" : "";
+        switch (type) {
+            case DOCUMENT -> {
+                row.put("title", name);
+                row.put("navbar", name);
+                row.put("data", "");
+                row.put("data_asc", "");
+                row.put("available", false);
+                row.put("searchable", false);
+                row.put("show_in_menu", false);
+                row.put("cacheable", false);
+                if (Constants.DB_TYPE == Constants.DB_ORACLE || Constants.DB_TYPE == Constants.DB_MSSQL)
+                    row.put("date_created", Timestamp.from(Instant.now()));
+                if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+                    row.put("author_id", 0);
+                    row.put("temp_id", 0);
+                    row.put("sort_priority", 0);
+                }
+            }
+            case GROUP -> {
+                row.put("group_name", name);
+                row.put("internal", true);
+                if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+                    row.put("parent_group_id", 0);
+                    row.put("sort_priority", 0);
+                }
+            }
+            default -> throw new IllegalArgumentException("No technical row for " + type);
+        }
+        return row;
+    }
+
+    /** Allocates a generated key, or probes an explicit key using the publication session settings. */
+    static int insertTechnicalRow(Connection connection, BranchType type, Integer id) throws SQLException {
+        Map<String,Object> row = technicalRow(type);
+        if (id != null) {
+            row.put(type.idColumn(), id);
+            if (Constants.DB_TYPE != Constants.DB_ORACLE) {
+                BranchRowWriter.insertReserved(connection, type, row);
+                return id;
+            }
+        }
+        String sql = insertSql(type.liveTable(), row);
+        try (PreparedStatement statement = Constants.DB_TYPE == Constants.DB_ORACLE
+                ? connection.prepareStatement(sql, new String[]{type.idColumn().toUpperCase(java.util.Locale.ROOT)})
+                : connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            bind(statement, row);
+            statement.executeUpdate();
+            try (ResultSet result = statement.getGeneratedKeys()) { return reservedId(result); }
+        }
     }
 
     private static int reservedId(ResultSet result) throws SQLException {
@@ -269,12 +309,16 @@ public final class BranchStore {
     }
 
     static void insert(Connection connection,String table,Map<String, ?> columns) throws SQLException {
-        String names=String.join(",",columns.keySet());
-        String placeholders=String.join(",",columns.keySet().stream().map(BranchStore::parameter).toList());
-        try (PreparedStatement statement=connection.prepareStatement("INSERT INTO "+table+" ("+names+") VALUES ("+placeholders+")")) {
+        try (PreparedStatement statement=connection.prepareStatement(insertSql(table, columns))) {
             bind(statement, columns);
             statement.executeUpdate();
         }
+    }
+
+    private static String insertSql(String table, Map<String,?> columns) {
+        String names = String.join(",", columns.keySet());
+        String placeholders = String.join(",", columns.keySet().stream().map(BranchStore::parameter).toList());
+        return "INSERT INTO " + table + " (" + names + ") VALUES (" + placeholders + ")";
     }
 
     // LIVE and history require a LOB locator even for a page with no searchable text.

@@ -22,7 +22,11 @@ Pri ukladaní stránok a priečinkov platí rovnaká doménová kontrola ako pri
 
 ## JPA a transakčné úložisko
 
-`BranchAccess.isEnabled()` spája `branchesEnabled` a `enableStaticFilesExternalDir` pre administráciu, filter, cron aj prísnu DB izoláciu. Ak chýba ktorékoľvek nastavenie, pracovné verzie sú vypnuté; `requireUser()` ich odmietne stavom 404 a DBPool zachová bežné správanie izolácie.
+`BranchAccess.isEnabled()` vyžaduje `branchesEnabled=true` aj `enableStaticFilesExternalDir=true`. Ak niektoré nastavenie chýba, `requireUser()` vráti 404. Balík vyžaduje pre vlastný zápis cez JDBC aj priame spojenie JPA aspoň `READ_COMMITTED`. Spoločný `DBPool` zachováva izoláciu podľa pôvodného API bez ohľadu na zapnutie balíkov. Napríklad na MariaDB žiada `getConnectionReadUncommited()` izoláciu `READ_UNCOMMITTED`, kým historické preťaženie `getConnectionReadUncommited(String)` pri prevzatí pomenovaného spojenia žiada `READ_COMMITTED`.
+
+Pri vytvorení stránky alebo priečinka sa konečné `docId` alebo `groupId` rezervuje v tej istej transakcii ako zápis WORK a zvýšenie revízie balíka. MariaDB pridelí ID technickým insertom, ktorý balík vzápätí zmaže. SQL Server spotrebuje identitu a vráti sa k savepointu. PostgreSQL a Oracle pridelia ID zo sekvencie. Odkazy na novú položku môžu toto ID použiť už počas prípravy. Publikovanie vloží položku s tým istým ID.
+
+Pri `READ_UNCOMMITTED` môže čitateľ MAIN počas rezervácie alebo kontroly oprávnení krátko vidieť technický riadok. Stránka má vypnuté `available`, `searchable`, `show_in_menu` aj `cacheable` a priečinok má `internal=true`. Názov kampane, text aj pripravovaná URL zostávajú vo WORK až do publikovania. Od začiatku publikovania platí bežná izolácia čitateľa MAIN. Čitateľ nepotvrdených zmien môže vidieť aj publikovaný zápis, ktorý databáza následne vráti späť.
 
 `branchStorageRoot` má predvolenú hodnotu `/WEB-INF/branches`. `BranchReadiness.storageRoot()` ju preloží cez `Tools.getRealPath()`; rovnaký resolver používajú pracovné súbory, BASE kópie, thumbnail cache aj publikovanie. Prázdny override použije predvolenú cestu, ktorá sa automaticky vytvorí pri kontrole pripravenosti. Vlastný absolútny adresár musí existovať. Kanonická kontrola povoľuje súkromné podadresáre `/WEB-INF` alebo úložisko mimo webrootu a odmieta verejné cesty; predvolená cesta musí zostať v chránenom `/WEB-INF` aj po rozlíšení symlinkov.
 

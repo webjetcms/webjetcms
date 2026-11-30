@@ -8,7 +8,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 
 | Zadanie | Výsledok | Stav |
 | --- | --- | --- |
-| R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Pripravené |
+| R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Dokončené a overené 30. 11. 2026 |
 | R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Pripravené |
 | R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Pripravené |
 | R4 | Správna cesta priečinka v `documents.file_name` | Pripravené |
@@ -37,6 +37,23 @@ Začni R1. R2 a R4 sú opravy pozorovateľného rozdielu medzi náhľadom alebo 
 - Po uložení novej stránky aj priečinka existuje pracovná položka s konečným ID. Pod týmto ID po skončení rezervácie nezostane potvrdený obsahový riadok v MAIN. Pri vynútenej chybe ukladania sa nepotvrdí pracovná položka ani technický riadok. Súbežný bežný insert dostane iné ID. Publikovanie zachová ID použité v odkazoch.
 - Na reálnom testovacom profile over, čo sa dá z rezervácie prečítať. Pri čítaní nepotvrdených zmien sa tolerujú iba technické hodnoty. Názov, text a URL zadanej pracovnej stránky musia zostať súkromné a štandardné verejné zobrazenie, menu ani vyhľadávanie ju nesprístupnia.
 - Začni testom `./gradlew test --tests 'sk.iway.iwcm.DBPoolIsolationTest'`. Skontroluj aj pôvodné očakávania v `BranchIdPocTest` a `BranchCoreReadPocTest`. Pre skutočnú rezerváciu a zápis použi existujúce databázové scenáre `BranchStorageTest`, `BranchReservationTest` a pre SQL Server `BranchSqlServerTest`. Tieto testy používajú samostatné profily a premenné prostredia. V odovzdaní uveď vykonané prípady, preskočené testy a chýbajúce profily. [Testy balíkov](../../../src/test/java/sk/iway/iwcm/branch) · [Databázové profily](10-podpora-databaz.md)
+
+### Výsledky R1 z 30. 11. 2026
+
+Porovnanie s východiskom PR (`5a649fc7a9`) potvrdilo pôvodné správanie `DBPool` aj pre pomenované datasource a Oracle. Zapnutie balíkov už nemení požadovanú izoláciu ani obsluhu chyby. Pri zlyhaní inicializácie pool uvoľní prevzaté spojenie. Vlastné zápisy balíka naďalej vyžadujú zapisovateľné JDBC a JPA spojenie s izoláciou aspoň `READ_COMMITTED`.
+
+Na MariaDB čitateľ s `READ_UNCOMMITTED` počas otvorenej rezervácie prečítal prázdny názov, navigačný text aj telo stránky, bez pracovnej URL. Všetky štyri príznaky stránky boli vypnuté a priečinok bol interný. Anonymná požiadavka na `ShowDoc` skončila na `/404.jsp`. Priečinok sa nedostal do menu. Pri kontrole oprávnení bolo z druhého spojenia vidieť iba technické riadky s rovnakými hodnotami a po rollbacku oba zmizli. Po uložení balíka sa názov, text a URL načítali z WORK pod rezervovaným ID. Verejný detail, URL, výpis priečinka ani databázové vyhľadávanie stránku nenašli. Vynútená chyba pri ukladaní stránky aj priečinka ponechala pôvodnú revíziu a počty riadkov v MAIN aj WORK.
+
+| Testovací profil | Vykonané overenie |
+| --- | --- |
+| MariaDB 12.2.2 / InnoDB, jednorazová kópia `webjet_p01` | Pred úpravou prešiel `DBPoolIsolationTest` 23/23. V záverečnom výbere prešlo 48/48 prípadov vrátane aktualizovaného `DBPoolIsolationTest` (10/10), `BranchReadinessTest`, čítania cez JDBC a JPA, piatich scenárov `BranchStorageTest`, generátora médií, súbežného insertu a publikovania 20 stránok. |
+| MariaDB 12.2.2 po reštarte DB a testovacej JVM | Na čistej kópii prešlo pred reštartom 5/5 prípadov (obe alokačné skúšky P01/P02, obe nastavenia príznaku v `BranchFlagScopeTest` a voľba izolácie v `BranchIdPocTest`). Po reštarte prešli oba scenáre `afterDatabaseRestart` (2/2). P02 zapísal stránky s ID 1061 a 1059 v opačnom poradí prideľovania. Bežný generátor medzitým spotreboval 1060. Rovnaká skúška prešla pre priečinky aj médiá. |
+| MariaDB 10.11 a 11.4 / InnoDB | Na každom profile 3/3. `BranchCoreReadPocTest` overil čítanie otvorenej rezervácie a verejné zobrazenie. Dva scenáre `BranchMergeTest` overili súbeh s bežným insertom a zachovanie odkazov na rezervované ID po publikovaní. |
+| SQL Server 2022 | 8/8. Celý `BranchSqlServerTest` overil oprávnenia, izoláciu JDBC/JPA, zámky a obnovenie `IDENTITY_INSERT` po chybe vrátane vyradenia nepoužiteľného spojenia. Oba scenáre súbehu a publikovania prešli aj s rezerváciou cez savepoint. |
+| PostgreSQL 16 | 4/4. Oba prípady `BranchPostgresReadinessTest` a oba scenáre súbehu a publikovania so sekvenčnými ID. |
+| Oracle 19c | 3/3. Kontrola oboch zapisovacích spojení a skutočného ID vráteného triggerom, súbežná rezervácia zo sekvencie a publikovanie s pôvodnými ID. |
+
+Testy používali samostatné profily Poolman a príznaky `WEBJET_P01_CORE`, `WEBJET_P01_JDBC_URL`, `WEBJET_P02_DB`, `WEBJET_P06_DB` a príznaky príslušného databázového profilu. Reštartové fázy `BranchReservationTest` sa spúšťali oddelene cez `WEBJET_P02_RESTART=before` a `after`. Prípad preskočený v prvej fáze sa vykonal v druhej. V záverečných výberoch bolo 0 zlyhaní a 0 preskočených prípadov. Z verzií povolených kontrolou `BranchReadiness` sa PostgreSQL overil na rade 16. Novšie rady PostgreSQL sa v R1 netestovali.
 
 **Text do prvého chatu**
 
