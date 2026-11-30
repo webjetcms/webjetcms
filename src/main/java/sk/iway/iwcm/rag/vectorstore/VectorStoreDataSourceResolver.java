@@ -74,7 +74,7 @@ public final class VectorStoreDataSourceResolver {
 
     private static Resolution resolveSelectedDataSource(String dataSourceName, DataSource dataSource, boolean explicit) {
         CachedResolution cached = cachedResolution;
-        if (cached != null && cached.dataSource() == dataSource) {
+        if (cached != null && cached.dataSource() == dataSource && dataSourceName.equals(cached.resolution().dataSourceName())) {
             return cached.resolution();
         }
 
@@ -95,6 +95,16 @@ public final class VectorStoreDataSourceResolver {
             if (normalizedProductName.contains("postgresql")) {
                 return new Resolution(dataSourceName, VectorStoreType.POSTGRESQL, productName, productVersion,
                     null, explicit);
+            }
+
+            if (normalizedProductName.contains("microsoft sql server")) {
+                int majorVersion = metadata.getDatabaseMajorVersion();
+                if (majorVersion >= 17) {
+                    return new Resolution(dataSourceName, VectorStoreType.MSSQL, productName, productVersion, null, explicit);
+                }
+                return new Resolution(dataSourceName, VectorStoreType.UNSUPPORTED, productName, productVersion,
+                    "SQL Server 2025 (17.x) or newer is required, detected " +
+                    formatVersion(productVersion, majorVersion, metadata.getDatabaseMinorVersion()), explicit);
             }
 
             if (normalizedProductName.contains("mariadb")) {

@@ -20,8 +20,11 @@ import sk.iway.iwcm.system.datatable.spring.DomainIdRepository;
 @Repository
 public interface EmbeddingChunkRepository extends DomainIdRepository<EmbeddingChunkEntity, Long> {
 
+    // A literal prefix also matches Markdown folder names containing SQL Server LIKE metacharacters.
+    @Query("SELECT c FROM EmbeddingChunkEntity c WHERE c.entityType = :entityType AND c.domainId = :domainId " +
+           "AND LOCATE(:sourcePath, c.sourcePath) = 1")
     List<EmbeddingChunkEntity> findByEntityTypeAndDomainIdAndSourcePathStartingWith(
-        RagEntityType entityType, Integer domainId, String sourcePath
+        @Param("entityType") RagEntityType entityType, @Param("domainId") Integer domainId, @Param("sourcePath") String sourcePath
     );
 
     List<EmbeddingChunkEntity> findByEntityTypeAndEntityIdAndDomainId(

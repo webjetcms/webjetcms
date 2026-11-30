@@ -1,5 +1,11 @@
 # Zoznam zmien verzia 2026
 
+## 2026-SNAPSHOT
+
+### Sémantické vyhľadávanie
+
+- Pridaná podpora databázy **Microsoft SQL Server** ako alternatívy k `PostgreSQL/pgvector` a MariaDB Vector pre sémantické a hybridné vyhľadávanie aj RAG odpovede. Od verzie **SQL Server 2025 (17.x)** môžete vektory ukladať priamo do hlavnej databázy WebJET CMS. Vývojový Docker profil zahŕňa aj komponent Full-Text Search na radenie výsledkov podľa kľúčových slov. Podporované verzie a možnosti jednotlivých databáz nájdete v [prehľade databázových požiadaviek](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie).
+
 ## 2026.40
 
 > WebJET CMS 2026.40 prináša [**novú verziu PageBuildera**](#webové-stránky) s panelom Štruktúra, prehľadnejšou knižnicou blokov a kopírovaním blokov medzi stránkami. [**Plánované publikovanie stránok aj so súbormi**](#webové-stránky) umožňuje pripraviť budúci obsah s obrázkami a dokumentmi, ktoré zostanú chránené až do termínu zverejnenia. Funkciu zapína správca.

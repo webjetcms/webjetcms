@@ -29,7 +29,7 @@ Systém podporuje nasledujúce typy vyhľadávania:
 - **Lucene** – vyhľadávanie pomocou knižnice [Lucene](https://lucene.apache.org/), ktorá tvorí základ aj systému Elastic Search.
   - Nastavte konfiguračnú premennú `luceneAsDefaultSearch` na hodnotu `true`, alebo premennú `searchType` na hodnotu `lucene`.
   - Spustite prvotné indexovanie cez `/components/search/lucene_console.jsp`.
-- **Sémantické vyhľadávanie** – vyhľadávanie pomocou pgvector.
+- **Sémantické vyhľadávanie** – vyhľadávanie podľa významu textu.
   - Nastavte premennú `searchType` na hodnotu `semantic`, alebo zvoľte typ priamo v aplikácii. Povoľte sémantické vyhľadávanie nastavením premennej `ragSemanticSearchEnabled` na `true`.
   - Viac sa dočítate v časti [Sémantické vyhľadávanie](../semantic-search/README.md).
 - **Hybridné vyhľadávanie** – kombinuje sémantické vyhľadávanie s fulltextom nad indexovanými časťami textu.
@@ -44,11 +44,11 @@ RAG odpoveď nie je samostatný typ vyhľadávania. Je to doplnok k sémantické
 
 | | Databázové (`db`) | Lucene | Sémantické (`semantic`) | Hybridné (`hybrid`) |
 | --- | --- | --- | --- | --- |
-| Technológia | SQL LIKE / FULLTEXT | `Apache Lucene` | Embeddingy nastaveného AI poskytovateľa + `pgvector` | `pgvector` + fulltext nad chunkmi |
+| Technológia | SQL LIKE / FULLTEXT | `Apache Lucene` | Embeddingy nastaveného AI poskytovateľa + vektorové vyhľadávanie | vektorové vyhľadávanie + fulltext nad chunkmi |
 | Zhoda | Kľúčové slová | Kľúčové slová + skloňovanie | Sémantický význam | Sémantický význam aj presné slová |
 | Výsledky bez zhody slov | Nie | Čiastočne | Áno | Áno |
 | Vhodné pre krátke dotazy | Obmedzene | Áno | Čiastočne | Áno |
-| Požiadavky | Primárna DB | Lucene index | `PostgreSQL` + `pgvector` + AI poskytovateľ s podporou embeddingov | `PostgreSQL` + `pgvector` + AI poskytovateľ s podporou embeddingov |
+| Požiadavky | Primárna DB | Lucene index | PostgreSQL s pgvector, MariaDB Vector alebo SQL Server 2025+ + AI poskytovateľ s podporou embeddingov | PostgreSQL s pgvector, MariaDB Vector alebo SQL Server 2025+ + AI poskytovateľ s podporou embeddingov |
 | Cena | Zadarmo | Zadarmo | Podľa zvoleného poskytovateľa a modelu | Podľa zvoleného poskytovateľa a modelu |
 
 ## Zobrazenie aplikácie

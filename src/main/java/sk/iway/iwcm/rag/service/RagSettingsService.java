@@ -3,6 +3,7 @@ package sk.iway.iwcm.rag.service;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.PageParams;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  * Resolves RAG settings from global constants with optional per-component
@@ -12,6 +13,13 @@ import sk.iway.iwcm.Tools;
 public class RagSettingsService {
 
     private RagSettingsService() {}
+
+    /** Returns the installation-wide dimension shared by embedding providers and the vector schema. */
+    public static int getGlobalEmbeddingDimensions() {
+        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
+            return Constants.getInt("ragEmbeddingDimensions");
+        }
+    }
 
     /* RAG - SEMANTIC SEARCH */
 

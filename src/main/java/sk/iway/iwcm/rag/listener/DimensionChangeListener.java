@@ -47,12 +47,12 @@ public class DimensionChangeListener {
 
                 boolean success = vectorStore.recreateIndex();
                 Adminlog.add(Adminlog.TYPE_SEARCH,
-                    "RAG vector index rebuild: ragSearchDistanceMetric=" + conf.getValue() +
+                    "RAG distance metric change: ragSearchDistanceMetric=" + conf.getValue() +
                     ", success=" + success, -1, -1);
                 if (success) {
-                    Logger.info(DimensionChangeListener.class, "Vector index recreated successfully after distance metric change.");
+                    Logger.info(DimensionChangeListener.class, "Applied the RAG search distance metric.");
                 } else {
-                    Logger.error(DimensionChangeListener.class, "Failed to recreate vector index after distance metric change.");
+                    Logger.error(DimensionChangeListener.class, "Failed to apply the RAG search distance metric.");
                 }
             }
         } catch (Exception ex) {
