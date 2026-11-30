@@ -4,7 +4,6 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import cn.bluejoe.elfinder.service.FsServiceFactory;
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -20,9 +19,7 @@ public class StaticFsServiceFactory implements FsServiceFactory
 		int type = FsService.TYPE_ALL;
 		if ("images".equals(volumes)) type = FsService.TYPE_IMAGES;
 		else if ("multimedia".equals(volumes)) type = FsService.TYPE_MULTIMEDIA;
-		else if ("multimedia-all".equals(volumes)) {
-			type = Constants.getBoolean("editorImageDialogAllowAllFiles") ? FsService.TYPE_IMAGE_DIALOG_ALL_FILES : FsService.TYPE_MULTIMEDIA;
-		}
+		else if ("multimedia-all".equals(volumes)) type = FsService.TYPE_MULTIMEDIA_ALL;
 		else if ("link".equals(volumes)) type = FsService.TYPE_LINK;
 		else if ("files".equals(volumes)) type = FsService.TYPE_FILES;
 		else if ("pages".equals(volumes)) type = FsService.TYPE_PAGES;

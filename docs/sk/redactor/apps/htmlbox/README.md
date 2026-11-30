@@ -29,7 +29,7 @@ V priečinku môžu byť aj podpriečinky. Každý blok je uložený v `.html` s
 
 ## Web stránka
 
-V poli **Doc ID** vyberte stránku, ktorej obsah chcete vložiť. Ceruzkou vedľa poľa otvoríte editor zdrojovej stránky v dialógu nad nastaveniami bloku. Po uložení sa vrátite k bloku a jeho náhľad sa obnoví.
+V poli **Doc ID** vyberte stránku, ktorej obsah chcete vložiť. Ceruzkou vedľa poľa otvoríte editor zdrojovej stránky ak potrebujete spraviť jednoduchú úpravu.
 
 **Spôsob vloženia:**
 
