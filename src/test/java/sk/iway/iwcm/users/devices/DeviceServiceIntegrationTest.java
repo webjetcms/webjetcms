@@ -29,17 +29,15 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.jpa.domain.DeleteSpecification;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import jakarta.persistence.EntityManagerFactory;
 
-import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.JsonTools;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.system.jpa.WebJETPersistenceProvider;
+import sk.iway.iwcm.system.spring.BaseJpaDBConfig;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /**
@@ -62,6 +60,39 @@ class DeviceServiceIntegrationTest extends BaseWebjetTest {
     @AfterEach
     void releaseAudit() {
         audit.close();
+    }
+
+    /** All device timestamps retain milliseconds and nullable values after a repository reload. */
+    @Test
+    void deviceTimestampsSurviveDatabaseReload() {
+        try (TestDatabase database = new TestDatabase()) {
+            Instant created = Instant.parse("2026-11-30T15:14:18.317Z");
+            DeviceEntity device = record(database.service, USER_ID, database.hash, created.toEpochMilli());
+            DeviceEntity loaded = database.devices.findByUserIdAndTokenHash(USER_ID, database.hash).orElseThrow();
+            assertNotSame(device, loaded);
+            assertEquals(created, loaded.getCreateDate());
+            assertEquals(created, loaded.getLastSeen());
+            assertNull(loaded.getConfirmedAt());
+            assertNull(loaded.getReportedAt());
+            assertNull(loaded.getConfirmationExpires());
+            assertNull(loaded.getCodeExpires());
+
+            loaded.setLastSeen(created.plusMillis(1));
+            loaded.setConfirmedAt(created.plusMillis(2));
+            loaded.setReportedAt(created.plusMillis(3));
+            loaded.setConfirmationExpires(created.plusMillis(4));
+            loaded.setCodeExpires(created.plusMillis(5));
+            database.devices.saveAndFlush(loaded);
+
+            DeviceEntity reloaded = database.devices.findById(device.getId()).orElseThrow();
+            assertNotSame(loaded, reloaded);
+            assertEquals(created, reloaded.getCreateDate());
+            assertEquals(loaded.getLastSeen(), reloaded.getLastSeen());
+            assertEquals(loaded.getConfirmedAt(), reloaded.getConfirmedAt());
+            assertEquals(loaded.getReportedAt(), reloaded.getReportedAt());
+            assertEquals(loaded.getConfirmationExpires(), reloaded.getConfirmationExpires());
+            assertEquals(loaded.getCodeExpires(), reloaded.getCodeExpires());
+        }
     }
 
     /** Generated device IDs isolate users and keep a single current notice through reporting and expiry. */
@@ -352,15 +383,10 @@ class DeviceServiceIntegrationTest extends BaseWebjetTest {
     static class RepositoryConfiguration {
         @Bean("webjet2022EntityManager")
         LocalContainerEntityManagerFactoryBean entityManagerFactory() {
-            LocalContainerEntityManagerFactoryBean factory = new LocalContainerEntityManagerFactoryBean();
+            LocalContainerEntityManagerFactoryBean factory = new BaseJpaDBConfig().getEntityManager(
+                "iwcm", new String[] { DeviceEntity.class.getPackageName() });
             factory.setPersistenceUnitName("device-fixture-" + UUID.randomUUID());
-            factory.setPersistenceProvider(new WebJETPersistenceProvider());
-            factory.setDataSource(DBPool.getInstance().getDataSource("iwcm"));
-            factory.setJpaVendorAdapter(new EclipseLinkJpaVendorAdapter());
-            factory.setPackagesToScan(DeviceEntity.class.getPackageName());
             factory.setJpaPropertyMap(java.util.Map.of(
-                "eclipselink.weaving", "false",
-                "eclipselink.target-database", "MySQL",
                 "eclipselink.ddl-generation", "none",
                 "eclipselink.logging.level", "OFF"));
             return factory;
