@@ -89,7 +89,9 @@ Scenario('image dialog rejects documents and accepts images in Files', async ({ 
     attachUpload(I, 'tests/webpages/mxjfiles-watermelon-23023.png');
     I.waitForElement(fileSelector(imageName), 30);
     I.waitForInvisible('.elfinder-notify-upload', 30);
+    I.doubleClick(fileSelector(imageName));
     I.switchTo();
+    I.waitForInvisible('.cke_dialog', 10);
 });
 
 Scenario('link dialog still accepts documents in the same folder', ({ I, DTE }) => {
@@ -108,7 +110,7 @@ Scenario('link dialog still accepts documents in the same folder', ({ I, DTE }) 
     I.switchTo();
 });
 
-Scenario('image dialog shows existing documents and uploads PDFs when all files are enabled', ({ I, DTE, Document }) => {
+Scenario('image dialog manages documents but inserts only supported files when all files are enabled', async ({ I, DTE, Document }) => {
     Document.setConfigValue(allowAllFilesKey, 'true', true);
     openImageDialogFiles(I, DTE);
     I.doubleClick(fileSelector(folderName));
@@ -121,7 +123,37 @@ Scenario('image dialog shows existing documents and uploads PDFs when all files 
     openImageDialogFiles(I, DTE);
     I.doubleClick(fileSelector(folderName));
     I.waitForElement(fileSelector('archive_file_test.pdf'), 15);
+    I.click(fileSelector(pdfName));
     I.switchTo();
+    const contentBefore = await I.executeScript(() => window.getCkEditorInstance().getData());
+    const useLinkMessage = 'Na vloženie dokumentu použite dialóg Odkaz.';
+    I.amAcceptingPopups();
+    I.clickCss('.cke_dialog_ui_button_ok');
+    I.seeInPopup(useLinkMessage);
+    I.acceptPopup();
+    I.seeElement('.cke_dialog');
+
+    I.switchTo('#wjImageIframeElement');
+    I.amAcceptingPopups();
+    I.doubleClick(fileSelector('archive_file_test.pdf'));
+    I.seeInPopup(useLinkMessage);
+    I.acceptPopup();
+    I.switchTo();
+    I.seeElement('.cke_dialog');
+    I.assertEqual(await I.executeScript(() => window.getCkEditorInstance().getData()), contentBefore,
+        'Confirming a PDF must leave the editor content untouched');
+
+    I.switchTo('#wjImageIframeElement');
+    I.click(fileSelector(imageName));
+    I.switchTo();
+    I.clickCss('.cke_dialog_ui_button_ok');
+    I.waitForInvisible('.cke_dialog', 10);
+    const sources = await I.executeScript(() => {
+        const content = new DOMParser().parseFromString(window.getCkEditorInstance().getData(), 'text/html');
+        return Array.from(content.images, image => image.getAttribute('src').split('?')[0]);
+    });
+    I.assertTrue(sources.some(src => src.endsWith('/' + folderName + '/' + imageName)),
+        'Choosing the PNG after a rejected PDF must insert the selected image');
 });
 
 Scenario('cleanup media picker upload fixtures', async ({ I, DTE, Document }) => {

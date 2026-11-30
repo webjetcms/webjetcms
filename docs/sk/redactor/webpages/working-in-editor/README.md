@@ -219,7 +219,7 @@ Dialóg predvolene zobrazuje len obrázky, videá a zvukové súbory. Rovnaké o
 
 PDF a ďalšie dokumenty môžete nahrať cez dialóg na vloženie odkazu, kartu **Médiá** alebo **Prieskumník**.
 
-Ak chcete spravovať dokumenty priamo v dialógu **Vlastnosti obrázka**, v časti **Nastavenia → Konfigurácia** nastavte `editorImageDialogAllowAllFiles` na `true`. V priečinku **Súbory** potom uvidíte aj existujúce PDF a ďalšie súbory. Nové súbory môžete nahrať tlačidlom **Nahrať súbory** alebo pretiahnutím do priečinka. Aj tu platia oprávnenia používateľa a bežné obmedzenia nahrávania.
+Ak chcete spravovať dokumenty priamo v dialógu **Vlastnosti obrázka**, v časti **Nastavenia → Konfigurácia** nastavte `editorImageDialogAllowAllFiles` na `true`. V priečinku **Súbory** potom uvidíte aj existujúce PDF a ďalšie súbory. Nové súbory môžete nahrať tlačidlom **Nahrať súbory** alebo pretiahnutím do priečinka. Aj tu platia oprávnenia používateľa a bežné obmedzenia nahrávania. Ak chcete na dokument odkázať zo stránky, použite dialóg **Odkaz**.
 
 ### Karta Obsah
 
