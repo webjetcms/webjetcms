@@ -21,6 +21,7 @@ import sk.iway.iwcm.components.media.MediaGroupRepository;
 import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.components.media.MediaRestController;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.spirit.model.Media;
@@ -126,9 +127,9 @@ class BranchMediaReadTest {
             when(f.groups.findAllByOrderByIdAsc()).thenReturn(List.of(existing));
             Map<String, Object> raw = row(f.stored);
             raw.put("group_ids_snapshot", List.of(3, 42));
-            f.rows.when(() -> BranchMediaRows.read(-1, 0, 1)).thenReturn(Map.of(7, raw));
+            f.rows.when(() -> BranchMediaRows.read(42, 0, 1)).thenReturn(Map.of(7, raw));
 
-            Media displayed = BranchMedia.list(-1, null).get(0);
+            Media displayed = BranchMedia.list(42, null).get(0);
 
             assertEquals(List.of(existing), displayed.getGroups());
             assertEquals(BranchStore.snapshot(BranchType.MEDIA, raw).hash(), displayed.getEditorFields().getBranchHash());
@@ -191,6 +192,7 @@ class BranchMediaReadTest {
         final MediaGroupRepository groups = mock(MediaGroupRepository.class);
         final BranchContext context = new BranchContext(1, "media.example", 5, BranchContext.Mode.ADMIN);
         final Media stored = media(7, 42);
+        final MockedStatic<MultigroupMappingDB> mappings = mockStatic(MultigroupMappingDB.class);
         final MockedStatic<BranchMediaRows> rows = mockStatic(BranchMediaRows.class);
         final MockedStatic<BranchView> views = mockStatic(BranchView.class);
         final MockedStatic<BranchContexts> contexts = mockStatic(BranchContexts.class);
@@ -198,6 +200,7 @@ class BranchMediaReadTest {
         final MockedStatic<Tools> tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
 
         Fixture() {
+            mappings.when(() -> MultigroupMappingDB.getMasterDocId(42, true)).thenReturn(42);
             DocDetails page = new DocDetails(); page.setDocId(42); page.setDateCreated(2000);
             doReturn(context).when(view).context();
             doReturn(List.of()).when(view).workRows(BranchType.MEDIA);
@@ -216,6 +219,6 @@ class BranchMediaReadTest {
             tools.when(() -> Tools.getSpringBean("mediaGroupRepository", MediaGroupRepository.class)).thenReturn(groups);
         }
 
-        @Override public void close() { tools.close(); domains.close(); contexts.close(); views.close(); rows.close(); }
+        @Override public void close() { tools.close(); domains.close(); contexts.close(); views.close(); rows.close(); mappings.close(); }
     }
 }

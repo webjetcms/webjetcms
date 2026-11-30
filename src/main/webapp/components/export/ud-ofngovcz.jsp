@@ -203,7 +203,7 @@ taglib
 			}
 			
 			//prilohy v modulu Media
-			List<Media> files = MediaDB.getMedia(session, "documents", novinka.getDocId(), "", novinka.getDateCreated(), false);
+			List<Media> files = MediaDB.getMedia(session, novinka, "", false);
 			if (files != null && files.size() > 0) {
 				JSONArray media = new JSONArray();
 				for (Media file : files) {

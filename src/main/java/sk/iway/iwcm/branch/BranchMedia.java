@@ -4,6 +4,7 @@ import java.util.*;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.media.MediaGroupRepository;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.system.jpa.XssAttributeConverter;
 import sk.iway.spirit.model.*;
 
@@ -31,7 +32,23 @@ public final class BranchMedia {
         }
         return definitions;
     }
-    public static List<Media> list(int owner,List<MediaGroupBean> categories) {
+
+    /** Resolves a page and its media owner within the current domain's effective tree. */
+    public static DocDetails owner(int pageId) {
+        if (pageId < 1) return null;
+        BranchView view = BranchView.current();
+        DocDetails page = view.document(pageId, true);
+        if (page == null) return null;
+        int masterId = MultigroupMappingDB.getMasterDocId(pageId, true);
+        return masterId == pageId ? page : view.document(masterId, true);
+    }
+
+    public static List<Media> list(int pageId, List<MediaGroupBean> categories) {
+        return list(owner(pageId), categories);
+    }
+
+    public static List<Media> list(DocDetails owner, List<MediaGroupBean> categories) {
+        if (owner == null || owner.getDocId() < 1) return List.of();
         BranchMedia reader=BranchView.current().media();
         return reader.read(owner,0,categories).stream().map(reader::bean).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
     }
@@ -40,12 +57,13 @@ public final class BranchMedia {
     public static Media one(int id) {
         if(id<1) return null;
         BranchMedia reader=BranchView.current().media();
-        if(!reader.details.containsKey(id)) reader.details.put(id,reader.read(-1,id,null).stream().findFirst().orElse(null));
+        if(!reader.details.containsKey(id)) reader.details.put(id,reader.read(null,id,null).stream().findFirst().orElse(null));
         Map<String,Object> row=reader.details.get(id);
         return row==null?null:reader.bean(row);
     }
 
-    private List<Map<String,Object>> read(int owner,int mediaId,List<MediaGroupBean> categories) {
+    private List<Map<String,Object>> read(DocDetails ownerPage,int mediaId,List<MediaGroupBean> categories) {
+        int owner = ownerPage == null ? -1 : ownerPage.getDocId();
         int domainId=view.context().domainId();
         Map<Integer,Map<String,Object>> rows=BranchMediaRows.read(owner,mediaId,domainId);
         for(Map<String,Object> work:view.workRows(BranchType.MEDIA)) {
@@ -58,7 +76,8 @@ public final class BranchMedia {
             BranchSnapshot snapshot=live==null?BranchSnapshot.absent():BranchStore.snapshot(BranchType.MEDIA,live);
             if(!view.selectWork(BranchType.MEDIA,work,snapshot)) continue;
             if("DELETE".equals(work.get("operation"))) {rows.remove(id);continue;}
-            DocDetails page=view.document(number(work,"media_fk_id"),true);
+            int pageId = number(work, "media_fk_id");
+            DocDetails page = pageId == owner ? ownerPage : view.document(pageId, true);
             if(page==null) {rows.remove(id);continue;}
             // A no-op must retain LIVE's unpublished-media cutoff.
             if(live!=null && BranchStore.snapshot(BranchType.MEDIA,work).equals(snapshot)) continue;
@@ -67,7 +86,9 @@ public final class BranchMedia {
         }
         List<Map<String,Object>> result=new ArrayList<>();
         Map<Integer,DocDetails> owners=new HashMap<>();
+        if (ownerPage != null) owners.put(owner, ownerPage);
         for(Map<String,Object> row:rows.values()) {
+            if (number(row, "domain_id") != domainId) continue;
             int pageId=number(row,"media_fk_id");
             if(owner>0&&pageId!=owner) continue;
             if(!owners.containsKey(pageId)) owners.put(pageId,view.document(pageId,true));

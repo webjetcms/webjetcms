@@ -136,7 +136,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
 
         if (BranchContexts.current().isBranch()) {
             if (isPlanned() || isImporting() || isDuplicate() || Tools.isNotEmpty(getUpdateByColumn())) throw new IllegalArgumentException("Only individual media CRUD is available in a publishing branch");
-            new BranchMediaEditor(getRequest()).owner(branchOwner(entity),true);
+            new BranchMediaEditor(getRequest()).owner(requestedPageId(), true);
             return;
         }
 
@@ -220,14 +220,13 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
         if (BranchContexts.current().isBranch()) {
             BranchMediaEditor editor=new BranchMediaEditor(getRequest());
             Media entity;
-            if(id>0) entity=editor.load(Math.toIntExact(id),Tools.getIntValue(getRequest().getParameter("docId"),-1));
+            if(id>0) entity=editor.load(Math.toIntExact(id),requestedPageId());
             else {
                 entity=new Media();entity.setGroups(new ArrayList<>());entity.setMediaFkTableName(DOCUMENTS_TABLE_NAME);
                 entity.setMediaLink("");entity.setMediaThumbLink("");entity.setMediaTitleSk("");
-                int owner=Tools.getIntValue(getRequest().getParameter("docId"),-1);
-                if(!isCallerFromAllMedia()) editor.owner(owner,false);
-                entity.setMediaFkId(owner>0?owner:null);
-                entity.setMediaSortOrder(owner>0?BranchMedia.list(owner,null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0)+10:10);
+                DocDetails owner = editor.owner(requestedPageId(), false);
+                entity.setMediaFkId(owner.getDocId());
+                entity.setMediaSortOrder(BranchMedia.list(owner, null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0) + 10);
                 MediaEditorFields fields=new MediaEditorFields();fields.setBranchHash("new");entity.setEditorFields(fields);
             }
             return processFromEntity(entity,ProcessItemAction.GETONE,1);
@@ -279,8 +278,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
         //get docId
         int docId = Tools.getIntValue(getRequest().getParameter("docId"), -1);
         if (BranchContexts.current().isBranch()) {
-            new BranchMediaEditor(getRequest()).owner(docId,false);
-            return docId;
+            return new BranchMediaEditor(getRequest()).owner(docId,false).getDocId();
         }
         if (docId > 0) {
             int mutigroupDocId = MultigroupMappingDB.getMasterDocId(docId);
@@ -303,7 +301,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
         int docId = Tools.getIntValue(getRequest().getParameter("docId"), -1);
 
         if(BranchContexts.current().isBranch()) {
-            if(docId<1&&!isCallerFromAllMedia()) throw new IllegalArgumentException("Save the page in this branch before adding media");
+            if(docId<1) throw new IllegalArgumentException("Save the page in this branch before adding media");
             return DOCUMENTS_TABLE_NAME;
         }
 
@@ -332,7 +330,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
             return;
         }
         boolean valid = true;
-        if (isCallerFromAllMedia()) {
+        if (!BranchContexts.current().isBranch() && isCallerFromAllMedia()) {
             if(entity.getEditorFields() == null) valid = false;
 
             DocDetails doc = entity.getEditorFields().getDocDetails();
@@ -383,7 +381,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
     @Override
     public boolean checkItemPerms(Media entity, Long id) {
         if(BranchContexts.current().isBranch()) {
-            if(id!=null&&id>0) new BranchMediaEditor(getRequest()).load(Math.toIntExact(id),Tools.getIntValue(getRequest().getParameter("docId"),-1));
+            if(id!=null&&id>0) new BranchMediaEditor(getRequest()).load(Math.toIntExact(id),requestedPageId());
             return true;
         }
         if (id != null && id > 0) {
@@ -436,14 +434,14 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
     @Override
     public Media insertItem(Media entity) {
         if(!BranchContexts.current().isBranch()) return super.insertItem(entity);
-        return processFromEntity(new BranchMediaEditor(getRequest()).save(entity,branchOwner(entity),"new"),ProcessItemAction.CREATE,1);
+        return processFromEntity(new BranchMediaEditor(getRequest()).save(entity,requestedPageId(),"new"),ProcessItemAction.CREATE,1);
     }
 
     @Override
     public Media editItem(Media entity,long id) {
         if(!BranchContexts.current().isBranch()) return super.editItem(entity,id);
         String hash=entity.getEditorFields()==null?null:entity.getEditorFields().getBranchHash();
-        int owner=branchOwner(entity);
+        int owner=requestedPageId();
         Media stored=new BranchMediaEditor(getRequest()).load(Math.toIntExact(id),owner);
         copyEntityIntoOriginal(entity,stored);
         return processFromEntity(new BranchMediaEditor(getRequest()).save(stored,owner,hash),ProcessItemAction.EDIT,1);
@@ -452,16 +450,11 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
     @Override
     public boolean deleteItem(Media entity,long id) {
         if(!BranchContexts.current().isBranch()) return super.deleteItem(entity,id);
-        return new BranchMediaEditor(getRequest()).delete(Math.toIntExact(id),Tools.getIntValue(getRequest().getParameter("docId"),-1),entity.getEditorFields()==null?null:entity.getEditorFields().getBranchHash());
+        return new BranchMediaEditor(getRequest()).delete(Math.toIntExact(id),requestedPageId(),entity.getEditorFields()==null?null:entity.getEditorFields().getBranchHash());
     }
 
-    private int branchOwner(Media entity) {
-        if(isCallerFromAllMedia()) {
-            if(getUser().isDisabledItem("editor_edit_media_all")) throw new IllegalArgumentException("Access is denied");
-            if(entity.getEditorFields()==null||entity.getEditorFields().getDocDetails()==null) throw new IllegalArgumentException("A media owner is required");
-            return entity.getEditorFields().getDocDetails().getDocId();
-        }
-        return Tools.getIntValue(getRequest().getParameter("docId"),-1);
+    private int requestedPageId() {
+        return Tools.getIntValue(getRequest().getParameter("docId"), -1);
     }
 
     @Override
@@ -472,12 +465,8 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
 
     private Page<Media> branchList(Map<String,String> params,Pageable pageable) {
         BranchMediaEditor editor=new BranchMediaEditor(getRequest());
-        int owner=Tools.getIntValue(getRequest().getParameter("docId"),-1);
-        int folder=-1;
-        if(getRequest().getParameter("docId")!=null) folder=editor.owner(owner,false).getGroupId();
-        else if(getUser().isDisabledItem("editor_edit_media_all")) throw new IllegalArgumentException("Access is denied");
-        List<Media> records=new ArrayList<>(BranchMedia.list(owner,null));
-        records.removeIf(media->!Integer.valueOf(CloudToolsForCore.getDomainId()).equals(media.getDomainId()));
+        DocDetails owner = editor.owner(requestedPageId(), false);
+        List<Media> records = BranchMedia.list(owner, null);
         for(var entry:params.entrySet()) {
             String value=entry.getValue();
             if(!entry.getKey().startsWith("search")||Tools.isEmpty(value))continue;
@@ -485,8 +474,6 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
             if("editorFields.groups".equals(property)) {
                 int category=Tools.getIntValue(getCleanValue(value),-1);
                 if(category>0) records.removeIf(media->media.getGroups().stream().noneMatch(group->group.getMediaGroupId()==category));
-            } else if("editorFields.docDetails".equals(property)) {
-                records.removeIf(media->{DocDetails doc=editor.owner(media.getMediaFkId(),false);return !matches(doc.getFullPath(),value);});
             } else {
                 if(!List.of("id","mediaId","mediaTitleSk","mediaSortOrder","mediaLink","mediaThumbLink","fieldA","fieldB","fieldC","fieldD","fieldE","fieldF").contains(property)) throw new IllegalArgumentException("Unsupported media filter: "+property);
                 records.removeIf(media->!matches(new BeanWrapperImpl(media).getPropertyValue(property),value));
@@ -507,7 +494,7 @@ public class MediaRestController extends DatatableRestControllerV2<Media, Long> 
             records=new ArrayList<>(records.subList(start,Math.min(total,start+pageable.getPageSize())));
         }
         DatatablePageImpl<Media> result=new DatatablePageImpl<>(pageable==null||pageable.isUnpaged()?new PageImpl<>(records):new PageImpl<>(records,pageable,total));
-        result.addOptions("editorFields.groups",BranchMedia.categories(folder),"mediaGroupName","mediaGroupId",false);
+        result.addOptions("editorFields.groups",BranchMedia.categories(owner.getGroupId()),"mediaGroupName","mediaGroupId",false);
         processFromEntity(result,ProcessItemAction.GETALL);
         return result;
     }

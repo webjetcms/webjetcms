@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import sk.iway.iwcm.*;
-import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.i18n.Prop;
@@ -29,7 +28,7 @@ public final class BranchMediaEditor {
 
     public DocDetails owner(int id,boolean write) {
         if(id<1) throw invalid("Save the page in this branch before adding media");
-        DocDetails doc=BranchView.current().document(id,true);
+        DocDetails doc = BranchMedia.owner(id);
         if(doc==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Media owner is absent in this domain");
         if(user.isDisabledItem("editor_edit_media_all")&&!EditorService.hasPagePermission(user,doc)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if(write) {
@@ -40,23 +39,26 @@ public final class BranchMediaEditor {
     }
 
     public Media load(int id,int requestedOwner) {
+        return loadForOwner(id, owner(requestedOwner, false));
+    }
+
+    private Media loadForOwner(int id, DocDetails owner) {
         Media media=BranchMedia.one(id);
-        if(media==null||!Integer.valueOf(CloudToolsForCore.getDomainId()).equals(media.getDomainId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        owner(media.getMediaFkId(),false);
-        if(requestedOwner>0&&requestedOwner!=media.getMediaFkId()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(media==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if(owner.getDocId()!=media.getMediaFkId()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return media;
     }
 
-    public Media save(Media submitted,int ownerId,String expectedHash) {
+    public Media save(Media submitted,int requestedOwner,String expectedHash) {
         new BranchAccess().requireCsrf(request);
         int id=write(connection->{
             BranchView.reload(connection);
-            DocDetails doc=owner(ownerId,true);
+            DocDetails doc = owner(requestedOwner, true);
+            int ownerId = doc.getDocId();
             Map<String,Object> original=null;
             int mediaId=submitted.getMediaId();
             if(mediaId>0) {
-                Media current=load(mediaId,ownerId);
-                if(current.getMediaFkId()!=ownerId) throw invalid("Changing the media owner is unavailable in a publishing branch");
+                loadForOwner(mediaId, doc);
                 original=BranchStore.readWork(connection,context.branchId(),BranchType.MEDIA,mediaId)
                     .orElseGet(()->live(connection,mediaId));
             }
@@ -69,23 +71,23 @@ public final class BranchMediaEditor {
             List<Integer> categories=Arrays.stream(fields.getGroups()).filter(value->value!=null&&value!=-1).toList();
             Set<Integer> allowed=new HashSet<>();for(MediaGroupBean group:BranchMedia.categories(doc.getGroupId()))allowed.add(group.getMediaGroupId());
             for(int category:categories) if(!allowed.contains(category)) throw invalid("Media category is unavailable in this folder");
-            Map<String,Object> values=BranchEditorRows.media(submitted,original==null?BranchMediaMapper.initialValues(1,ownerId,CloudToolsForCore.getDomainId()):original);
+            Map<String,Object> values=BranchEditorRows.media(submitted,original==null?BranchMediaMapper.initialValues(1,ownerId,context.domainId()):original);
             values.put("media_fk_id",ownerId);values.put("media_fk_table_name","documents");
             values.put("group_ids_snapshot",BranchFields.normalizedIds(categories));
             if(submitted.getMediaSortOrder()==null)
-                values.put("media_sort_order",BranchMedia.list(ownerId,null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0)+10);
+                values.put("media_sort_order",BranchMedia.list(doc,null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0)+10);
             Map<String,Object> saved=mediaId<1?store.create(connection,context,BranchType.MEDIA,values)
                 :store.put(connection,context,BranchType.MEDIA,mediaId,values,expectedHash,false);
             return ((Number)saved.get("media_id")).intValue();
         });
-        return load(id,ownerId);
+        return load(id,requestedOwner);
     }
 
     public boolean delete(int id,int requestedOwner,String expectedHash) {
         new BranchAccess().requireCsrf(request);
         return write(connection->{
             BranchView.reload(connection);
-            Media media=load(id,requestedOwner);owner(media.getMediaFkId(),true);
+            loadForOwner(id, owner(requestedOwner, true));
             Map<String,Object> old=BranchStore.readWork(connection,context.branchId(),BranchType.MEDIA,id).orElse(null);
             if(old!=null&&!Boolean.TRUE.equals(old.get("base_exists"))) store.remove(connection,context,BranchType.MEDIA,id,expectedHash);
             else {

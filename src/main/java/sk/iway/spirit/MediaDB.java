@@ -23,6 +23,7 @@ import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.branch.BranchMedia;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.database.JpaDB;
 import sk.iway.iwcm.doc.DebugTimer;
@@ -101,7 +102,11 @@ public class MediaDB extends JpaDB<Media>
 
 	public static List<Media> getMedia(HttpSession session, String tableName, int pkIdParam, String mediaGroup, long lastUpdate, boolean checkAvailability)
 	{
-		List<MediaGroupBean> selectedGroups = new ArrayList<>();
+        return getMediaByMediaGroups(session, tableName, pkIdParam, selectedGroups(mediaGroup), lastUpdate, checkAvailability);
+    }
+
+    private static List<MediaGroupBean> selectedGroups(String mediaGroup) {
+        List<MediaGroupBean> selectedGroups = new ArrayList<>();
 
 		try
 		{
@@ -129,8 +134,7 @@ public class MediaDB extends JpaDB<Media>
 		    sk.iway.iwcm.Logger.error(ex);
 		}
 
-
-		return getMediaByMediaGroups(session, tableName, pkIdParam, selectedGroups, lastUpdate, checkAvailability);
+        return selectedGroups;
 	}
 
 	/**
@@ -145,10 +149,18 @@ public class MediaDB extends JpaDB<Media>
 	 */
 	public static List<Media> getMediaByMediaGroups(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups, long lastUpdate, boolean checkAvailability)
 	{
+        return readMedia(session, tableName, pkIdParam, mediaGroups, lastUpdate, checkAvailability, false);
+    }
+
+    private static List<Media> readMedia(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups,
+            long lastUpdate, boolean checkAvailability, boolean useOwnerSaveDate) {
         // WORK category membership and the effective owner timestamp must be applied before availability filters.
         if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) {
             if (!"documents".equals(tableName)) throw new IllegalStateException("Only document media are supported in a publishing branch");
-            List<Media> records=sk.iway.iwcm.branch.BranchMedia.list(pkIdParam,mediaGroups);
+            DocDetails owner = BranchMedia.owner(pkIdParam);
+            if (owner == null) return Collections.emptyList();
+            List<Media> records = BranchMedia.list(owner, mediaGroups);
+            if (useOwnerSaveDate && owner.getDocId() != pkIdParam) lastUpdate = owner.getDateCreated();
             if(lastUpdate>0) records=filterByLastUpdateDate(records,lastUpdate);
             return checkAvailability?filterByAvailability(records,session):records;
         }
@@ -168,7 +180,14 @@ public class MediaDB extends JpaDB<Media>
         {
             //podpora pre stranky vo viacerych adresaroch
             int masterId = MultigroupMappingDB.getMasterDocId(pkId);
-            if (masterId>0) pkId = masterId;
+            if (masterId > 0 && masterId != pkId) {
+                pkId = masterId;
+                if (useOwnerSaveDate && "documents".equals(tableName)) {
+                    DocDetails owner = DocDB.getInstance().getBasicDocDetails(masterId, false);
+                    if (owner == null) return Collections.emptyList();
+                    lastUpdate = owner.getDateCreated();
+                }
+            }
         }
 
 		JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
@@ -582,7 +601,7 @@ public class MediaDB extends JpaDB<Media>
 	public static int getLastOrder(int mediaFkId, String mediaFkTableName){
 		if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) {
 			if (!"documents".equals(mediaFkTableName)) throw new IllegalStateException("Save the page in this branch before adding media");
-			return sk.iway.iwcm.branch.BranchMedia.list(mediaFkId,null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0);
+			return BranchMedia.list(mediaFkId, null).stream().mapToInt(Media::getMediaSortOrder).max().orElse(0);
 		}
 		int sortOrder = 0;
 		if(mediaFkId == -1) return  sortOrder;
@@ -615,10 +634,12 @@ public class MediaDB extends JpaDB<Media>
 	}
 
     public static List<Media> getMedia(DocDetails doc, String groups) {
-        int docId = doc.getDocId();
-        List<Media> files = new ArrayList<>();
-        files = MediaDB.getMedia(null, "documents", docId, groups, doc.getDateCreated());
-        return files;
+        return getMedia(null, doc, groups, true);
+    }
+
+    /** Displays a page's attachments using the publication date of their multigroup owner. */
+    public static List<Media> getMedia(HttpSession session, DocDetails doc, String groups, boolean checkAvailability) {
+        return readMedia(session, "documents", doc.getDocId(), selectedGroups(groups), doc.getDateCreated(), checkAvailability, true);
     }
 
 	public static JSONObject toJsonObject(List<Media> mediaList)

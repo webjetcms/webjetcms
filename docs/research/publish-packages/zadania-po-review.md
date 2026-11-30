@@ -9,7 +9,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | Zadanie | Výsledok | Stav |
 | --- | --- | --- |
 | R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Dokončené a overené 30. 11. 2026 |
-| R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Pripravené |
+| R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Dokončené a overené 30. 11. 2026 |
 | R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Dokončené 30. 11. 2026, rozsah overenia nižšie |
 | R4 | Správna cesta priečinka v `documents.file_name` | Pripravené |
 | R5 | Voľba MAIN odstráni pracovnú zmenu položky | Pripravené |
@@ -66,6 +66,15 @@ V balíku redaktor spravuje prílohy cez existujúcu záložku *Médiá* konkré
 Pri stránke zobrazenej vo viacerých priečinkoch načítaj aj ulož médium pod ID originálu rovnako ako MAIN. Over doménu a oprávnenie na skutočného vlastníka. Dnes môže pracovná vetva použiť ID otvorenej kópie a príloha po publikovaní z jej verejného výpisu zmizne. Nadviaž na existujúce mapovanie v [MultigroupMappingDB](../../../src/main/java/sk/iway/iwcm/doc/MultigroupMappingDB.java), [čítanie médií](../../../src/main/java/sk/iway/spirit/MediaDB.java) a [kontrolér záložky](../../../src/main/java/sk/iway/iwcm/components/media/MediaRestController.java).
 
 **Overenie.** Cez kópiu stránky v balíku premenuj prílohu *Cenník*. V MAIN pridaj *Reklamačný poriadok*. Obe prílohy musia byť v náhľade aj po publikovaní na origináli aj kópii. Ďalší prípad nech ukáže konflikt pri odlišnej úprave toho istého média. [BranchMediaEditorTest](../../../src/test/java/sk/iway/iwcm/branch/BranchMediaEditorTest.java)
+
+### Výsledky R2 z 30. 11. 2026
+
+- **Záložka Médiá.** Cez kópiu #2040212 redaktor v balíku #2411 premenoval *Cenník* na *Letný cenník* (médium #233), pridal a odstránil dočasnú prílohu a pridal ďalšiu prílohu #235. Po otvorení originálu #2040211 videl pri novej prílohe poradie 25 a kategóriu *autotest R2 dokumenty*. V MAIN mal cenník stále pôvodný názov. Redaktor tam cez záložku originálu pridal *Reklamačný poriadok* (#236) a uložil stránku.
+- **Náhľad a publikovanie.** Chromium zobrazilo všetky tri odkazy na samostatných URL originálu aj kópie v náhľade. Po publikovaní zobrazili rovnaké odkazy obe verejné URL. Balík #2411 obsahoval dve zmeny médií (#233 a #235). Príloha #236 pridaná v MAIN ostala zachovaná. Databázová kontrola potvrdila pri všetkých troch médiách vlastníka #2040211 a pri balíku nulový počet zmien stránok.
+- **Konflikt.** V balíku #2412 redaktor cez kópiu zmenil názov média #233 na *Cenník WORK*, v MAIN cez originál na *Cenník MAIN*. Porovnanie tejto položky zobrazilo pôvodný *Letný cenník* aj oba nové názvy. Tlačidlo publikovania bolo zablokované a balík zostal rozpracovaný.
+- **Overenie.** Na Jave 17 a jednorazovej MariaDB 12.2.2/InnoDB (`webjet_p01`, profil `poolman-local-p01.xml`) prešlo 31/31 Java testov bez preskočenia. Výber zahŕňal `BranchMediaEditorTest`, `BranchMediaReadTest`, `BranchMediaRowsTest`, `MediaRestControllerTest`, `BranchResourcesTest` a `BranchMergeTest.mediaOnlyPublicationRefreshesReadersOnce`. Testy overili aj odmietnutie požiadaviek bez stránky, neprístupného originálu a originálu z cudzej domény. Pri kópii so starším dátumom uloženia test overil viditeľnosť podľa dátumu originálu. Na lokálnom WebJETe `iwcm.interway.sk:8086` prešli v jednom behu oba [scenáre v Chromiu](../../../src/test/webapp/tests/webpages/branch-media.js).
+
+Pre opakovanie prehliadačového testu nastav `WEBJET_R2_FIXTURE` na cestu k JSON súboru s testovacou doménou (`domain`), ID a verejnými cestami originálu a kópie (`original`, `copy`, `originalPath`, `copyPath`), ID prílohy *Cenník* (`media`), ID povolenej kategórie (`category`) a ID dvoch prázdnych balíkov (`publishBranch`, `conflictBranch`). Na oboch stránkach musí byť viditeľný výpis médií. Prvý scenár publikuje testovací balík.
 
 ## R3 – Vedomé prepnutie do MAIN
 

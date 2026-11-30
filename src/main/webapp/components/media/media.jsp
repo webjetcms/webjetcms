@@ -30,7 +30,7 @@ if(docId < 1)
 }
 else
 {
-	files = MediaDB.getMedia(session, "documents", docId, groups, docDetails.getDateCreated(), false);
+	files = MediaDB.getMedia(session, docDetails, groups, false);
 }
 if (files == null || files.size()==0) return;
 

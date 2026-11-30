@@ -15,12 +15,13 @@ final class BranchMediaRows {
     private BranchMediaRows() { }
 
     static Map<Integer,Map<String,Object>> read(int owner,int mediaId,int domainId) {
-        String filter=mediaId>0?" AND m.media_id=?":owner>0?" AND m.media_fk_id=?":"";
+        if (mediaId < 1 && owner < 1) throw new IllegalArgumentException("A media ID or owner is required");
+        String filter = mediaId > 0 ? " AND m.media_id=?" : " AND m.media_fk_id=?";
         String sql="SELECT m.*,c.media_group_id AS branch_category_id FROM media m LEFT JOIN media_group_to_media c ON c.media_id=m.media_id"
             +" WHERE m.media_fk_table_name='documents' AND m.domain_id=?"+filter+" ORDER BY m.media_id,c.media_group_id";
         try(Connection connection=DBPool.getConnection();PreparedStatement statement=connection.prepareStatement(sql)) {
             statement.setInt(1,domainId);
-            if(!filter.isEmpty()) statement.setInt(2,mediaId>0?mediaId:owner);
+            statement.setInt(2,mediaId>0?mediaId:owner);
             Map<Integer,Map<String,Object>> rows=new LinkedHashMap<>();
             Map<Integer,List<Integer>> categories=new LinkedHashMap<>();
             try(ResultSet result=statement.executeQuery()) {
