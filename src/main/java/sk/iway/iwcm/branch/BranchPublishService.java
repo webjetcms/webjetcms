@@ -13,6 +13,8 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.EditorDB;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.FilePublication;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.fulltext.indexed.Documents;
@@ -275,13 +277,13 @@ public final class BranchPublishService {
         boolean recovering=phase.startsWith("FILE_")&&live.hash().equals(item.target.hash());
         if(!recovering&&!live.hash().equals(item.row.get("resolved_live_hash")))throw new IllegalStateException("File production changed: "+path);
         Path destination=Path.of(Tools.getRealPath(path));
+        if (item.target.state()==BranchSnapshot.State.ABSENT && Files.exists(destination))
+            throw new IllegalStateException(Prop.getInstance().getText("branches.files.publicOperation"));
         if(!recovering) {
             Path backup=BranchFiles.workPath(branchId,item.rowId()).resolveSibling("publish-backup");
-            Files.createDirectories(backup.getParent());
-            if(Files.isRegularFile(destination)&&!Files.exists(backup)) {
-                Files.copy(destination,backup,StandardCopyOption.COPY_ATTRIBUTES);
-                if(!BranchFiles.hash(backup).equals(live.fields().get("content_hash")))throw new IOException("File changed while preserving its original: "+path);
-            }
+            FilePublication.backupOriginal(destination, backup);
+            if (Files.isRegularFile(destination) && !BranchFiles.hash(backup).equals(live.fields().get("content_hash")))
+                throw new IOException("File changed while preserving its original: "+path);
             if(!phase.startsWith("FILE_")&&Files.isRegularFile(destination)&&IwcmFsDB.useVersioning()
                     &&!IwcmFsDB.saveFileHistory(new IwcmFile(destination.toFile()),false))
                 throw new IOException("Cannot save the original file to history: "+path);
@@ -294,19 +296,17 @@ public final class BranchPublishService {
                 finally {connection.setAutoCommit(true);}
             }
             requireUnchangedFile(item);
-            if(item.target.state()==BranchSnapshot.State.ABSENT)Files.deleteIfExists(destination);
-            else if("DIRECTORY".equals(item.target.fields().get("entry_kind")))Files.createDirectories(destination);
-            else {
+            if ("DIRECTORY".equals(item.target.fields().get("entry_kind"))) Files.createDirectories(destination);
+            else if (item.target.state()!=BranchSnapshot.State.ABSENT) {
                 Path source=BranchFiles.workPath(branchId,item.rowId());
                 if(!Files.isRegularFile(source)||!BranchFiles.hash(source).equals(item.target.fields().get("content_hash")))throw new IOException("Working bytes changed: "+path);
                 Files.createDirectories(destination.getParent());
-                Path temporary=Files.createTempFile(destination.getParent(),".branch-publish-",".tmp");
-                try {
-                    Files.copy(source,temporary,StandardCopyOption.REPLACE_EXISTING);
-                    if(!BranchFiles.hash(temporary).equals(item.target.fields().get("content_hash")))throw new IOException("Publication temporary file is corrupt");
+                try (var replacement = FilePublication.prepare(source, destination.getParent())) {
+                    if (!BranchFiles.hash(replacement.path()).equals(item.target.fields().get("content_hash")))
+                        throw new IOException("Publication temporary file is corrupt");
                     requireUnchangedFile(item);
-                    Files.move(temporary,destination,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-                } finally {Files.deleteIfExists(temporary);}
+                    replacement.install(destination);
+                }
             }
             afterCommit.accept("FILE_REPLACED:"+path);
         }

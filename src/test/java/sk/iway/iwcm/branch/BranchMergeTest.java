@@ -1074,21 +1074,21 @@ class BranchMergeTest extends BranchJpaTest {
         Path removedBytes=BranchFiles.workPath(f.branch,((Number)removed.get("row_id")).longValue());Files.createDirectories(removedBytes.getParent());Files.copy(deletedLive,removedBytes.resolveSibling("base"));
         Files.writeString(deletedLive,"autotest concurrent DELETE LIVE");Files.writeString(Path.of(Tools.getRealPath(f.file)),"autotest concurrent changed LIVE");
         try {
+            assertFalse(detail().ready());
             for(String path:List.of(f.file,fresh,deleted)) {
                 var report=detail();var item=item(report,BranchType.FILE,path);assertTrue(item.conflict());
-                service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.FILE,path,path.equals(f.file)?BranchDecision.Source.LIVE:BranchDecision.Source.WORK,item.liveHash(),item.workHash());
+                service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.FILE,path,path.equals(fresh)?BranchDecision.Source.WORK:BranchDecision.Source.LIVE,item.liveHash(),item.workHash());
             }
             assertEquals(0,count("SELECT COUNT(*) FROM branch_files WHERE branch_id="+f.branch+" AND logical_path='"+f.file+"'"));
             Files.writeString(Path.of(Tools.getRealPath(f.file)),"autotest later LIVE bytes");
             try(var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,user.getUserId(),BranchContext.Mode.PREVIEW))) {
-                assertEquals("autotest later LIVE bytes",Files.readString(BranchFiles.read(f.file)));assertEquals("autotest new WORK bytes",Files.readString(BranchFiles.read(fresh)));assertNull(BranchFiles.read(deleted));
+                assertEquals("autotest later LIVE bytes",Files.readString(BranchFiles.read(f.file)));assertEquals("autotest new WORK bytes",Files.readString(BranchFiles.read(fresh)));assertEquals("autotest concurrent DELETE LIVE", Files.readString(BranchFiles.read(deleted)));
             }
             merge(ready(),new BranchPublishService());assertEquals("MERGED",detail().state(),detail().lastError());
-            assertEquals("autotest later LIVE bytes",Files.readString(Path.of(Tools.getRealPath(f.file))));assertEquals("autotest new WORK bytes",Files.readString(freshLive));assertFalse(Files.exists(deletedLive));
+            assertEquals("autotest later LIVE bytes",Files.readString(Path.of(Tools.getRealPath(f.file))));assertEquals("autotest new WORK bytes",Files.readString(freshLive));assertEquals("autotest concurrent DELETE LIVE", Files.readString(deletedLive));
             assertEquals(0,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+f.file+"'"));
             assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+fresh+"'"));
-            assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+deleted+"' AND deleted=false"));
-            assertEquals("autotest concurrent DELETE LIVE",Files.readString(Path.of(Tools.getRealPath(query("SELECT CONCAT(history_path,file_history_id) FROM file_history WHERE file_url='"+deleted+"'").toString()))));
+            assertEquals(0,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+deleted+"'"));
         } finally {Files.deleteIfExists(incoming);Files.deleteIfExists(freshLive);Files.deleteIfExists(deletedLive);}
     }
 

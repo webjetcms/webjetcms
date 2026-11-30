@@ -21,7 +21,7 @@ import sk.iway.iwcm.common.FileBrowserTools;
 
 /** Explicit branch commands run before legacy upload, redirect, gallery and metadata hooks. */
 public class BranchFileCommands extends AbstractJsonCommandExecutor {
-    public static final Set<String> WRITES=Set.of("mkdir","upload","rename","paste","rm");
+    public static final Set<String> WRITES=Set.of("mkdir","upload","rename","paste","rm","discard");
     public static final Set<String> READS=Set.of("open","tree","parents","ls","info","size","dim","file","tmb","search");
 
     @Override protected void execute(FsService service,HttpServletRequest request,ServletContext servletContext,JSONObject json) {
@@ -50,6 +50,11 @@ public class BranchFileCommands extends AbstractJsonCommandExecutor {
                 if(source.getPath().equals(destination.getPath())) throw new IllegalArgumentException("The file is already in this directory");
                 BranchFiles.move(source.getPath(),destination.getPath(),request);
                 json.put("added",new Object[]{getFsItemInfo(request,destination)});json.put("removed",new String[]{source.getHash()});
+            } else if ("discard".equals(cmd)) {
+                FsItemEx source = item(service, request.getParameter("target"));
+                BranchFiles.discard(source.getPath(), request);
+                if (source.exists()) json.put("changed", new Object[]{getFsItemInfo(request, source)});
+                else json.put("removed", new String[]{source.getHash()});
             } else if("rm".equals(cmd)) {
                 FsItemEx source=item(service,single(request.getParameterValues("targets[]")));
                 requireFile(source);BranchFiles.delete(source.getPath(),request);json.put("removed",new String[]{source.getHash()});

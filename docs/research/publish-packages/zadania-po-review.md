@@ -13,7 +13,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Dokončené 30. 11. 2026, rozsah overenia nižšie |
 | R4 | Správna cesta priečinka v `documents.file_name` | Dokončené a overené 30. 11. 2026 |
 | R5 | Voľba MAIN odstráni pracovnú zmenu položky | Dokončené a overené 30. 11. 2026 |
-| R6 | Nové súbory a náhrady cez existujúce nahrávanie | Nadväzuje na R3 a R5 |
+| R6 | Nové súbory a náhrady cez existujúce nahrávanie | Dokončené 30. 11. 2026, samostatná sekcia Súbory overená len bez oprávnenia |
 | R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Nadväzuje na R4 a R5 |
 | R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Nadväzuje na R1 a R6 |
 | R9 | Spoločný spôsob čítania pre URL, stránku, menu a Novinky | Návrh a implementácia po R5 a R7 |
@@ -136,6 +136,22 @@ Redaktor raz vyberie balík a používa `wj_image.pug`, `wj_link.pug`, elFinder 
 Využi spoločný kód s plánovaním z PR #362 tam, kde obe cesty vykonávajú rovnakú prácu. Začni invalidáciou súboru a miniatúr a sprístupnením cieľových ciest individuálnych plánov pre kontrolu kolízií. Pri zdieľaní fyzickej výmeny súboru zachovaj zálohu, detekciu novšej zmeny v MAIN a pokračovanie po prerušení. V #362 súbory patria jednej stránke, v balíku celej kampani. [BranchFiles](../../../src/main/java/sk/iway/iwcm/branch/BranchFiles.java) · [PlannedChangesService](../../../src/main/java/sk/iway/iwcm/doc/PlannedChangesService.java) · [BranchPublishService](../../../src/main/java/sk/iway/iwcm/branch/BranchPublishService.java)
 
 **Overenie.** Nový leták je pred publikovaním dostupný len v balíku. Pri náhrade `/files/cennik.pdf` verejný web stále poskytuje pôvodné PDF a nezmenená stránka v náhľade otvára nové. Pri publikovaní súboru sa vymení obsah na tej istej URL. Over reálny drag & drop s konečnou URL v HTML, vyradenie náhrady a individuálne plánovanie stránky z #362. [Browserové testy súborov](../../../src/test/webapp/tests/webpages/branch-p05.js) · [PlannedChangesIntegrationTest](../../../src/test/java/sk/iway/iwcm/doc/PlannedChangesIntegrationTest.java)
+
+### Výsledky R6 z 30. 11. 2026
+
+**PDF v náhľade a na verejnom webe.** Redaktor nahral cez dialóg odkazu nový `/files/letak.pdf` a náhradu `/files/cennik.pdf`. Vyradený leták zmizol zo zoznamu a dal sa znova nahrať. Po vyradení náhrady poskytol náhľad pôvodný cenník. Príkazom *Aktualizovať súbor* potom redaktor vybral inak pomenované PDF. Cieľom zostal `/files/cennik.pdf`. Na neupravenej stránke `/autotest-r6/ponuka.html` otvoril odkazy *Cenník* aj *Leták*. Obe PDF v náhľade mali rovnaký SHA-256 ako nahraté súbory. Pred publikovaním dostal neprihlásený návštevník pôvodný cenník (HTTP 200) a pre leták HTTP 404. Po publikovaní obe verejné URL vrátili HTTP 200 s novými bajtmi. Balík #2931 skončil v stave `MERGED` s dvoma súbormi v stave `DONE` a bez pracovnej zmeny stránky.
+
+**Obrázok v uloženom HTML.** V obrazovom dialógu redaktor nahradil `foto.png`, potom rovnaký názov pretiahol na editačnú plochu CKEditora. Po uložení a opätovnom otvorení stránky #2050601 zostali obe URL v adresári stránky. V balíku #2932 mal pretiahnutý obrázok v uloženom HTML cestu `/images/autotest-r6/62_foto.png`.
+
+**Prázdny adresár a kolízia plánov.** Prázdny adresár vytvorený v elFinderi zostal viditeľný po opätovnom otvorení dialógu. Individuálny plán stránky #2050602 obsahoval súbor pre `/files/kolizia.pdf`. Keď redaktor nahral súbor na tú istú cestu do balíka, porovnanie uviedlo ID stránky a zablokovalo publikovanie. Priame požiadavky na presun, premenovanie aj zmazanie verejného cenníka server v balíku zamietol.
+
+Modul individuálneho plánovania poskytuje zoznam cieľových ciest pre zvolenú stránku. Balík používa tento zoznam pri kontrole kolízií. Súbory balíka ostávajú spoločné pre celú kampaň. Oba spôsoby publikovania používajú rovnaký kód na zálohu, atómovú výmenu a vyčistenie cache. [PlannedAssetPaths](../../../src/main/java/sk/iway/iwcm/doc/PlannedAssetPaths.java) · [FilePublication](../../../src/main/java/sk/iway/iwcm/io/FilePublication.java)
+
+**Java a zostavenie.** Na Jave 17 a MariaDB 12.2.2 prešlo všetkých 50 vybraných testov. Pokryli vyradenie nového súboru aj náhrady, zmenu MAIN po vyradení, izoláciu domén, vyčistenie cache súboru a jeho miniatúr, zachovanie zálohy a obnovu po prerušení výmeny. Pri opakovaní individuálneho plánu ostala zachovaná aj novšia úprava alebo zmazanie v MAIN. Produkčné zostavenie administrácie prešlo. [BranchFilesTest](../../../src/test/java/sk/iway/iwcm/branch/BranchFilesTest.java) · [BranchMergeTest](../../../src/test/java/sk/iway/iwcm/branch/BranchMergeTest.java) · [PlannedChangesIntegrationTest](../../../src/test/java/sk/iway/iwcm/doc/PlannedChangesIntegrationTest.java)
+
+**Rozsah overenia v prehliadači.** V Chromiu prešli štyri scenáre R6. V samostatnej sekcii *Súbory* lokálny profil Community nemal modul `menuFbrowser`. Prehliadač tam overil zamietnutie prístupu. Nahratie, náhrada a vyradenie priamo v tejto sekcii s oprávneným účtom zostávajú neoverené. Tie isté operácie prešli v elFinderi otvorenom z editora.
+
+Na zopakovanie spusti `codeceptjs run tests/webpages/branch-p05.js --grep R6` s `CODECEPT_URL` testovacej domény a `WEBJET_R6_FIXTURE` nastaveným na cestu k JSON súboru. Ten obsahuje štyri čerstvé balíky (`pdfBranch`, `imageBranch`, `collisionBranch`, `filesBranch`), doménu `domain`, ID editovanej stránky `editor`, cestu k neupravenej stránke `unchangedPage`, ID stránky s plánom `planPage`, logický adresár obrázka `imageFolder`, pôvodné PDF `original`, vstupný adresár `uploadDir` a súbor s prihlásením `loginFile`. Vstupné `cennik.pdf` a `kolizia.pdf` majú rovnaký obsah, odlišný od verejného cenníka. Priprav aj verejný `foto.png`, jeho náhradu a nový `letak.pdf` vo vstupnom adresári. [Scenáre branch-p05.js](../../../src/test/webapp/tests/webpages/branch-p05.js)
 
 ## R7 – Reorganizácia stromu nad aktuálnym MAIN
 

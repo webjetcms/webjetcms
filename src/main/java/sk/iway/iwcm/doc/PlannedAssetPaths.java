@@ -1,18 +1,27 @@
 package sk.iway.iwcm.doc;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.FilePathTools;
 
 /**
  * Maps files and folders between a page's protected planned directory and their public paths.
  *
  * <p>For example, page {@code 42} stages {@code /images/photo.webp} at
  * {@code /files/protected/planned-changes/42/images/photo.webp}. These helpers
- * rewrite paths and validate their syntax and destinations without accessing the filesystem.</p>
+ * rewrite paths, validate destinations and enumerate the files staged for publication.</p>
  */
 public final class PlannedAssetPaths {
     public static final String ROOT = "/files/protected/planned-changes/";
@@ -188,5 +197,45 @@ public final class PlannedAssetPaths {
     public static String rewriteToProtectedFolder(int docId, String target) {
         validatePublicPath(localPath(target));
         return ROOT + docId + target;
+    }
+
+    /** Lists a page's staged public targets when the plan and the publisher share physical storage. */
+    public static Collection<String> publicTargets(int docId, String planDomain, String publishingDomain) {
+        if (FilePathTools.isExternalDirs() && Tools.isNotEmpty(planDomain) && Tools.isNotEmpty(publishingDomain)
+                && !FilePathTools.getDomainBaseFolder(planDomain).equals(FilePathTools.getDomainBaseFolder(publishingDomain))) {
+            return List.of();
+        }
+        return List.copyOf(plannedFiles(docId).values());
+    }
+
+    /**
+     * Collects every regular file in the page's planned images and files directories.
+     *
+     * <p>Includes files not referenced by page content. Missing working directories are
+     * skipped, and each discovered source is mapped to a validated public destination.</p>
+     *
+     * @param docId page ID identifying the planned working directories
+     * @return mapping from root-relative planned source paths to decoded public destination paths
+     * @throws IllegalArgumentException if a discovered path has an invalid owner or public destination
+     * @throws IllegalStateException if a working directory cannot be traversed
+     */
+    static Map<String, String> plannedFiles(int docId) {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (String folder : List.of("images", "files")) {
+            String prefix = PlannedAssetPaths.ROOT + docId + "/" + folder + "/";
+            try {
+                Path root = Path.of(Tools.getRealPath(prefix));
+                if (!Files.exists(root)) continue;
+                try (var paths = Files.walk(root)) {
+                    for (Path path : paths.toList()) {
+                        String source = prefix + root.relativize(path).toString().replace('\\', '/');
+                        if (Files.isRegularFile(path)) files.put(source, PlannedAssetPaths.getPublicPath(source, docId));
+                    }
+                }
+            } catch (IOException | UncheckedIOException exception) {
+                throw new IllegalStateException("Cannot read planned files for page " + docId, exception);
+            }
+        }
+        return files;
     }
 }

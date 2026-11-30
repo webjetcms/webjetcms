@@ -25,10 +25,34 @@ window.initBranchFileUpload = finder => {
         const disabled = !folder.write || !/^\/(images|files)(\/|$)/.test(folder.virtualPath || '');
         uploader.setFileSelectionDisabled(disabled);
     };
+    const discard = $('<button type="button" class="btn btn-sm btn-outline-secondary" hidden>')
+        .text(WJ.translate('branches.files.discard.js'))
+        .on('click', () => {
+            const [file] = finder.selectedFiles();
+            if (file?.branchWorkingFile && window.confirm(WJ.translate('branches.files.confirmDiscard.js', file.name))) {
+                finder.request({data: {cmd: 'discard', target: file.hash}}).done(() => finder.exec('reload'));
+            }
+        });
+    finder.bind('lazydone', () => finder.getUI('toolbar').find('.elfinder-button-icon-upload').parent().after(discard));
+    finder.bind('select open', () => {
+        const files = finder.selectedFiles();
+        discard.prop('hidden', files.length !== 1 || !files[0].write || !files[0].branchWorkingFile);
+    });
     finder.bind('open', event => updateDestination(event.data.cwd));
     finder.bind('lazydone', () => updateDestination());
+    // The elFinder chooser and the drop overlay share chunking and conflict resolution.
+    finder.uploadSelectedFiles = (selected, target) => {
+        const replacing = target.mime !== 'directory';
+        for (const source of selected) {
+            const file = replacing ? new File([source], target.name, {type: source.type}) : source;
+            file.wjAdminUploadRequestParams = replacing
+                ? {destinationFolder: finder.file(target.phash).virtualPath, overwriteMode: 'overwrite'}
+                : {destinationFolder: target.virtualPath};
+            uploader.addFile(file);
+        }
+    };
     uploader.on('addedfile', file => {
-        file.wjAdminUploadRequestParams = {destinationFolder: finder.cwd().virtualPath};
+        file.wjAdminUploadRequestParams ??= {destinationFolder: finder.cwd().virtualPath};
     });
     window.addEventListener('WJ.AdminUpload.success', () => finder.exec('reload'));
 };

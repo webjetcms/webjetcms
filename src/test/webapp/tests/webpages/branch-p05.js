@@ -291,24 +291,20 @@ if (process.env.WEBJET_P05_BROWSER === 'true') {
         DTE.cancel();
     });
 
-    Scenario('P05 working delete returns 404 while B and public originals stay unchanged', async ({ I, DTE }) => {
+    Scenario('P05 discarding a replacement restores the MAIN file and thumbnail', async ({ I, DTE }) => {
         await openFiles(I, DTE);
         I.click(file('proof.png'));
-        I.pressKey('Delete');
-        I.waitForVisible('.elfinder-confirm-accept', 10);
-        I.clickCss('.elfinder-confirm-accept');
-        I.waitForInvisible(file('proof.png'), 20);
+        I.amAcceptingPopups();
+        I.click('Vyradiť z balíka', '#finder');
+        I.waitForInvisible(locate('button').withText('Vyradiť z balíka'), 20);
+        I.seeElement(file('proof.png'));
         I.switchTo();
         const result = await assets(I);
-        const previous = JSON.parse(fs.readFileSync(path.join(evidence,'ui-assets.json'),'utf8'));
-        I.assertEqual(result['A-image'].status,404);
-        I.assertEqual(result['A-thumb'].status,404);
-        for (const name of ['B-image','B-thumb','LIVE-image','LIVE-thumb']) {
-            I.assertEqual(result[name].status,200);
-            I.assertEqual(hash(previous.before[name].bytes),hash(result[name].bytes));
+        for (const kind of ['image', 'thumb']) {
+            I.assertEqual(result['A-'+kind].status, 200);
+            I.assertEqual(hash(result['A-'+kind].bytes), hash(result['LIVE-'+kind].bytes));
+            I.assertEqual(hash(result['B-'+kind].bytes), hash(result['LIVE-'+kind].bytes));
         }
-        fs.writeFileSync(path.join(evidence,'ui-delete.json'),JSON.stringify(result,null,2));
-        I.saveScreenshot('branch-p05-working-delete.png');
     });
     Scenario('P05 server rejects gallery variants, unsupported commands and stale uploads', async ({ I }) => {
         const result = await I.executeScript(async ({f,bytes}) => {
@@ -345,9 +341,11 @@ if (process.env.WEBJET_P05_BROWSER === 'true') {
     });
 
     Scenario('P05 restore the retained review image through the modern UI', async ({ I, DTE }) => {
-        await openFiles(I, DTE, false);
+        await openFiles(I, DTE);
         I.waitForElement('input.dz-hidden-input', 20);
         I.attachFile('input.dz-hidden-input', uploadSource('proof.png'));
+        I.waitForVisible('.toast .btn-toast-overwrite', 20);
+        I.clickCss('.toast .btn-toast-overwrite');
         I.waitForElement('.toast[data-upload-status="success"]', 30);
         I.waitForElement(file('proof.png'), 20);
         I.switchTo();
@@ -398,5 +396,232 @@ if (process.env.WEBJET_P05_BROWSER === 'true') {
         I.assertContain(guest.cache,'no-store');
     });
 
+
+}
+
+if (process.env.WEBJET_R6_FIXTURE) {
+    const fs = require('fs');
+    const path = require('path');
+    const assert = require('node:assert/strict');
+    const crypto = require('crypto');
+    const picker = require('../../helpers/branch-picker');
+    const fixture = JSON.parse(fs.readFileSync(process.env.WEBJET_R6_FIXTURE));
+    const input = name => path.join(fixture.uploadDir, name);
+    const file = name => `.elfinder-cwd-filename[title="${name}"]`;
+    const pages = '/admin/v9/webpages/web-pages-list/';
+    const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+    Before(({ I }) => {
+        const credentials = Object.fromEntries(fs.readFileSync(fixture.loginFile, 'utf8').trim().split('\n')
+            .map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+        I.amOnPage('/logoff.do?forward=/admin/logon/');
+        I.wjSetDefaultWindowSize();
+        I.fillField('username', credentials.login);
+        I.fillField('password', secret(credentials.password));
+        I.click('Prihlásiť sa');
+        I.waitForEnabled('#branch-switcher', 30);
+    });
+
+    async function select(I, Document, branch) {
+        I.amOnPage(pages);
+        if (await I.grabValueFrom('select.domain-toggler-select') !== fixture.domain) Document.switchDomain(fixture.domain);
+        picker.select(I, branch);
+        I.waitForVisible('#branch-active-label', 20);
+    }
+
+    function edit(I, DTE) {
+        I.amOnPage(pages + '?docid=' + fixture.editor);
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-content-tab');
+        DTE.waitForCkeditor();
+    }
+
+    function upload(I, name, overwrite) {
+        I.attachFile('input.dz-hidden-input', path.relative(process.cwd(), input(name)));
+        if (overwrite) {
+            I.waitForVisible('.toast .btn-toast-overwrite', 20);
+            I.clickCss('.toast .btn-toast-overwrite');
+        }
+        I.waitForElement(file(name), 20);
+        I.waitForElement('.toast[data-upload-status="success"]', 20);
+    }
+
+    function publicFiles(I, published) {
+        return I.usePlaywrightTo('read the PDFs as a visitor', async ({ page, browser }) => {
+            const guest = await browser.newContext();
+            try {
+                for (const name of ['cennik.pdf', 'letak.pdf']) {
+                    const response = await guest.request.get(new URL('/files/' + name, page.url()).href);
+                    if (!published && name === 'letak.pdf') assert.equal(response.status(), 404);
+                    else {
+                        assert.equal(response.status(), 200);
+                        const expected = published ? input(name) : fixture.original;
+                        assert.equal(digest(await response.body()), digest(fs.readFileSync(expected)));
+                    }
+                }
+            } finally { await guest.close(); }
+        });
+    }
+
+    function openLinkFiles(I, DTE) {
+        edit(I, DTE);
+        I.clickCss('.cke_button__link');
+        I.waitForVisible('#wjLinkIframe', 15);
+        I.switchTo('#wjLinkIframe');
+        I.waitForVisible('.elfinder-navbar', 20);
+        I.waitForElement(file('cennik.pdf'), 20);
+    }
+
+    Scenario('R6 publishes two PDFs from the link picker at their original logical URLs', async ({ I, DTE, Document }) => {
+        await select(I, Document, fixture.pdfBranch);
+        openLinkFiles(I, DTE);
+        upload(I, 'letak.pdf', false);
+        I.click(file('letak.pdf'));
+        I.amAcceptingPopups();
+        I.click('Vyradiť z balíka', '#finder');
+        I.waitForInvisible(file('letak.pdf'), 20);
+        upload(I, 'letak.pdf', false);
+        upload(I, 'cennik.pdf', true);
+        I.click(file('cennik.pdf'));
+        const denied = await I.executeScript(async () => {
+            const finder = $('#finder').elfinder('instance');
+            const source = finder.selectedFiles()[0].hash;
+            const form = async (endpoint, data) => (await fetch(endpoint, {method: 'POST', body: new URLSearchParams(data)})).json();
+            const images = await form('/admin/elFinder/gethash.jsp', {url: '/images'});
+            const operations = [
+                {cmd: 'rm', 'targets[]': source},
+                {cmd: 'rename', target: source, name: 'ina-cena.pdf'},
+                {cmd: 'paste', dst: images.hash, cut: '1', 'targets[]': source}
+            ];
+            return Promise.all(operations.map(cmd => form('/admin/elfinder-connector/', {...cmd, volumes: 'link'})));
+        });
+        for (const response of denied) assert.match(response.error, /hlavnej verzie/);
+        I.amAcceptingPopups();
+        I.click('Vyradiť z balíka', '#finder');
+        I.waitForInvisible(locate('button').withText('Vyradiť z balíka'), 20);
+        I.switchTo();
+        const prefix = '/admin/webpages/branch-preview/' + fixture.pdfBranch;
+        await I.usePlaywrightTo('check the discarded price list', async ({ page }) => {
+            const response = await page.request.get(new URL(prefix + '/files/cennik.pdf', page.url()).href);
+            assert.equal(digest(await response.body()), digest(fs.readFileSync(fixture.original)));
+        });
+        I.switchTo('#wjLinkIframe');
+        I.rightClick(file('cennik.pdf'));
+        I.waitForVisible('.elfinder-contextmenu', 10);
+        I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjfileupdate');
+        I.waitForElement('.elfinder-upload-dialog-wrapper input[type=file]', 10);
+        I.attachFile('.elfinder-upload-dialog-wrapper input[type=file]', path.relative(process.cwd(), input('kolizia.pdf')));
+        await I.usePlaywrightTo('wait for the replacement to appear in the link picker', async ({page}) => {
+            const frame = page.frames().find(frame => frame.url().includes('/files/wj_link/'));
+            await frame.waitForFunction(() => Object.values($('#finder').elfinder('instance').files())
+                .some(f => f.virtualPath === '/files/cennik.pdf' && f.branchWorkingFile));
+        });
+        I.switchTo();
+        I.amOnPage(prefix + fixture.unchangedPage);
+        I.waitForVisible('#branch-preview-status', 20);
+        await I.usePlaywrightTo('open both PDF links on the unchanged page', async ({ page }) => {
+            for (const [label, name] of [['Cenník', 'cennik.pdf'], ['Leták', 'letak.pdf']]) {
+                const link = page.getByRole('link', {name: label, exact: true});
+                assert.equal(await link.getAttribute('href'), prefix + '/files/' + name);
+                const [response] = await Promise.all([
+                    page.waitForResponse(r => new URL(r.url()).pathname === prefix + '/files/' + name),
+                    link.click()
+                ]);
+                assert.equal(response.status(), 200);
+                // Chromium can hand PDF navigation to its viewer. Read the same URL with the preview session.
+                const pdf = await page.request.get(response.url());
+                assert.equal(digest(await pdf.body()), digest(fs.readFileSync(input(name))));
+                await page.goto(new URL(prefix + fixture.unchangedPage, response.url()).href);
+            }
+        });
+        await publicFiles(I, false);
+        I.amOnPage(pages + '#branchCompare=' + fixture.pdfBranch);
+        I.waitForEnabled('#branch-merge-publish', 30);
+        I.click('#branch-merge-publish');
+        I.waitForVisible('#branch-merge-confirm', 10);
+        I.click('#branch-merge-confirm');
+        I.waitForText('Publikovaná', 90, '#branch-merge-title');
+        await publicFiles(I, true);
+    });
+
+    Scenario('R6 image picker and editor drop retain the page directory and collision name after save', async ({ I, DTE, Document }) => {
+        await select(I, Document, fixture.imageBranch);
+        edit(I, DTE);
+        I.clickCss('.cke_button__image');
+        I.waitForVisible('#wjImageIframeElement', 15);
+        I.switchTo('#wjImageIframeElement');
+        I.waitForElement(file('foto.png'), 30);
+        upload(I, 'foto.png', true);
+        I.click(file('foto.png'));
+        I.switchTo();
+        I.clickCss('.cke_dialog_ui_button_ok');
+        I.waitForInvisible('.cke_dialog', 15);
+        await I.usePlaywrightTo('drop the image on the CKEditor editing surface', async ({ page }) => {
+            const frame = page.frameLocator('iframe.cke_wysiwyg_frame:visible').first();
+            const body = frame.locator('body');
+            const transfer = await body.evaluateHandle((node, bytes) => {
+                const data = new DataTransfer();
+                data.items.add(new File([new Uint8Array(bytes)], 'foto.png', {type: 'image/png'}));
+                return data;
+            }, Array.from(fs.readFileSync(input('foto.png'))));
+            await body.dispatchEvent('dragenter', {dataTransfer: transfer});
+            await body.dispatchEvent('dragover', {dataTransfer: transfer});
+            await body.dispatchEvent('drop', {dataTransfer: transfer});
+            await transfer.dispose();
+        });
+        I.waitForFunction(() => Array.from(window.ckEditorInstance.document.$.images)
+            .some(img => /\/[0-9]+_foto\.png$/.test(img.src) && img.complete && img.naturalWidth > 0), [], 30);
+        DTE.save();
+        DTE.waitForModalClose();
+        edit(I, DTE);
+        const saved = await I.executeScript(() => webpagesDatatable.EDITOR.currentJson.data);
+        assert.ok(saved.includes(fixture.imageFolder + '/foto.png'));
+        assert.ok(new RegExp(fixture.imageFolder + '/[0-9]+_foto[.]png').test(saved), saved);
+        assert.ok(!saved.includes('/branch-preview/'), saved);
+    });
+
+    Scenario('R6 rejects publication when another page has individually scheduled the same PDF', async ({ I, DTE, Document }) => {
+        await select(I, Document, fixture.collisionBranch);
+        openLinkFiles(I, DTE);
+        I.clickCss('.elfinder-button-icon-mkdir');
+        const name = 'autotest-r6-empty';
+        const rename = '.elfinder-cwd-filename textarea, .elfinder-cwd-filename input[type=text]';
+        I.waitForElement(rename, 10);
+        I.fillField(rename, name);
+        I.pressKey('Enter');
+        I.waitForElement(file(name), 20);
+        I.switchTo();
+        openLinkFiles(I, DTE);
+        I.waitForElement(file(name), 20);
+        I.clickCss('.elfinder-button-icon-upload');
+        I.waitForElement('.elfinder-dialog input[type=file]:not([directory])', 10);
+        I.attachFile('.elfinder-dialog input[type=file]:not([directory])', path.relative(process.cwd(), input('kolizia.pdf')));
+        I.waitForElement(file('kolizia.pdf'), 20);
+        I.switchTo();
+        I.amOnPage(pages + '#branchCompare=' + fixture.collisionBranch);
+        I.waitForText('individuálny plán stránky #' + fixture.planPage, 30);
+        I.seeElement('#branch-merge-publish:disabled');
+    });
+
+    Scenario('R6 standalone Files honours module access and supports campaign uploads', async ({ I, Document }) => {
+        await select(I, Document, fixture.filesBranch);
+        const permitted = await I.executeScript(() => WJ.hasPermission('menuFbrowser'));
+        I.amOnPage('/admin/v9/files/index/');
+        if (!permitted) {
+            I.waitForText('Na túto aplikáciu/funkciu nemáte prístupové práva', 15);
+            return;
+        }
+        I.waitForVisible('#branch-active-label', 20);
+        I.waitForVisible('#finder .elfinder-navbar', 20);
+        I.click(locate('.elfinder-navbar-dir').withText('files').first());
+        I.waitForElement(file('cennik.pdf'), 20);
+        upload(I, 'kolizia.pdf', false);
+        upload(I, 'cennik.pdf', true);
+        I.click(file('cennik.pdf'));
+        I.amAcceptingPopups();
+        I.click('Vyradiť z balíka', '#finder');
+        I.waitForInvisible(locate('button').withText('Vyradiť z balíka'), 20);
+        I.seeElement(file('cennik.pdf'));
+    });
 
 }

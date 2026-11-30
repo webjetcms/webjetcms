@@ -244,6 +244,7 @@ block content
                     }
                 }
             }).elfinder('instance');
+            window.initBranchFileUpload(elFinderInstance);
 
             elFinderInitialized = true;
 
@@ -266,7 +267,7 @@ block content
                 }
             });
 
-            if(elfinderMetadataEnabled == true && elfinderMetadataAutopopup == true) {
+            if(!window.branchScreen?.branchId && elfinderMetadataEnabled == true && elfinderMetadataAutopopup == true) {
                 elFinderInstance.bind('upload', function(event) {
                     if (event.data == null || event.data.added == null || event.data.added.length < 1) return;
                     var hashes = $.map(event.data.added, function(v, i){
@@ -330,6 +331,8 @@ block content
             checkSelectionText();
         }
 
+    div(data-th-if="${layout.branchScreen.branchId > 0}" data-th-remove="tag")
+        include ../../partials/datatables-upload
     #finder [[\#{divpopup-blank.wait_please}]]
 
     .innerPadding

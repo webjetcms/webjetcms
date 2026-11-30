@@ -4,12 +4,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +22,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.FilePublication;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.spirit.model.Media;
@@ -177,7 +175,7 @@ public class PlannedChangesService {
         if (hasPrivateReferences(doc, doc.getDocId()) || planned.stream().anyMatch(item -> hasPrivateReferences(item, doc.getDocId()))) {
             throw new IllegalArgumentException(Prop.getInstance().getText("planned.unrewritableReferences"));
         }
-        Map<String, String> files = plannedFiles(doc.getDocId());
+        Map<String, String> files = PlannedAssetPaths.plannedFiles(doc.getDocId());
         preflight(files, user);
         checkConflicts(doc.getDocId(), files);
     }
@@ -307,8 +305,8 @@ public class PlannedChangesService {
     /**
      * Rejects public destinations already used by another pending page's staged files.
      *
-     * <p>With external static-file storage enabled, only plans in the current domain
-     * are compared. This check does not lock other plans against concurrent changes.</p>
+     * <p>Only plans sharing the same physical storage are compared. This check
+     * does not lock other plans against concurrent changes.</p>
      *
      * @param docId page being checked, excluded from the comparison
      * @param files mapping from planned source paths to public destination paths
@@ -319,10 +317,8 @@ public class PlannedChangesService {
         if (files.isEmpty()) return;
         for (DocHistory pending : docHistoryRepository.findByPublicableTrue()) {
             if (pending.getDocId() == docId) continue;
-            String domain = GroupsDB.getInstance().getGroup(pending.getGroupId()).getDomainName();
-            if (!domain.equalsIgnoreCase(CloudToolsForCore.getDomainName()) && Constants.getBoolean("enableStaticFilesExternalDir")) continue;
-            Map<String, String> other = plannedFiles(pending.getDocId());
-            if (other.values().stream().anyMatch(files::containsValue)) {
+            String domain = GroupsDB.getInstance().getDomain(pending.getGroupId());
+            if (PlannedAssetPaths.publicTargets(pending.getDocId(), domain, CloudToolsForCore.getDomainName()).stream().anyMatch(files::containsValue)) {
                 throw new IllegalArgumentException("Another active planned page uses the same public asset: " + pending.getDocId());
             }
         }
@@ -371,7 +367,7 @@ public class PlannedChangesService {
      */
     void preparePublication(DocDetails doc, Identity user) throws IOException {
         validateReferenceFields(doc, plannedMedia(doc.getDocId()));
-        Map<String, String> files = plannedFiles(doc.getDocId());
+        Map<String, String> files = PlannedAssetPaths.plannedFiles(doc.getDocId());
         preflight(files, user);
         checkConflicts(doc.getDocId(), files);
         publishFiles(files, doc.getDocId(), doc.getHistoryId());
@@ -446,56 +442,6 @@ public class PlannedChangesService {
     }
 
     /**
-     * Invalidates WebJET's file cache and removes matching cached thumbnail variants.
-     *
-     * @param target root-relative public path of the replaced file
-     * @throws IOException if cached thumbnail files cannot be listed or deleted
-     */
-    private void invalidateAsset(String target) throws IOException {
-        sk.iway.iwcm.Cache.getInstance().removeObjectStartsWithName(sk.iway.iwcm.io.FileCache.FILE_CACHE_PREFIX + target, true);
-        Path cached = Path.of(Tools.getRealPath(Constants.getString("thumbServletCacheDir") + target.substring(1)));
-        if (!Files.isDirectory(cached.getParent())) return;
-        String name = cached.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        if (dot < 0) return;
-        String expression = java.util.regex.Pattern.quote(name.substring(0, dot)) + "-\\d+x\\d+[^/]*" + java.util.regex.Pattern.quote(name.substring(dot));
-        try (var variants = Files.list(cached.getParent())) {
-            for (Path variant : variants.filter(path -> path.getFileName().toString().matches(expression)).toList()) Files.deleteIfExists(variant);
-        }
-    }
-
-    /**
-     * Collects every regular file in the page's planned images and files directories.
-     *
-     * <p>Includes files not referenced by page content. Missing working directories are
-     * skipped, and each discovered source is mapped to a validated public destination.</p>
-     *
-     * @param docId page ID identifying the planned working directories
-     * @return mapping from root-relative planned source paths to decoded public destination paths
-     * @throws IllegalArgumentException if a discovered path has an invalid owner or public destination
-     * @throws IllegalStateException if a working directory cannot be traversed
-     */
-    private Map<String, String> plannedFiles(int docId) {
-        Map<String, String> files = new LinkedHashMap<>();
-        for (String folder : List.of("images", "files")) {
-            String prefix = PlannedAssetPaths.ROOT + docId + "/" + folder + "/";
-            try {
-                Path root = Path.of(Tools.getRealPath(prefix));
-                if (!Files.exists(root)) continue;
-                try (var paths = Files.walk(root)) {
-                    for (Path path : paths.toList()) {
-                        String source = prefix + root.relativize(path).toString().replace('\\', '/');
-                        if (Files.isRegularFile(path)) files.put(source, PlannedAssetPaths.getPublicPath(source, docId));
-                    }
-                }
-            } catch (IOException | UncheckedIOException exception) {
-                throw new IllegalStateException("Cannot read planned files for page " + docId, exception);
-            }
-        }
-        return files;
-    }
-
-    /**
      * Deletes the page's planned images and files directories, including their contents.
      *
      * <p>Missing directories are ignored. The separate publication backup directory
@@ -532,25 +478,39 @@ public class PlannedChangesService {
      * @throws IOException if backup, replacement, temporary-file cleanup or cache invalidation fails
      */
     private void publishFiles(Map<String, String> files, int docId, long historyId) throws IOException {
+        if (files.isEmpty()) return;
+        Path history = Path.of(Tools.getRealPath(PlannedAssetPaths.ROOT + docId + "/backup/" + historyId));
         for (Map.Entry<String, String> entry : files.entrySet()) {
             Path source = Path.of(Tools.getRealPath(entry.getKey()));
             Path target = Path.of(Tools.getRealPath(entry.getValue()));
             Files.createDirectories(target.getParent());
-            Path backup = Path.of(Tools.getRealPath(PlannedAssetPaths.ROOT + docId + "/backup/" + historyId + entry.getValue()));
-            if (Files.exists(target) && !Files.exists(backup)) {
-                Files.createDirectories(backup.getParent());
-                Files.copy(target, backup, StandardCopyOption.COPY_ATTRIBUTES);
-                IwcmFsDB.saveFileHistory(new IwcmFile(target.toFile()), false);
+            String relative = entry.getValue().substring(1);
+            Path backup = history.resolve(relative);
+            Path absent = history.resolve("absent").resolve(relative);
+            Path installed = history.resolve("installed").resolve(relative);
+            if (!Files.exists(backup) && !Files.exists(absent)) {
+                if (FilePublication.backupOriginal(target, backup)) {
+                    IwcmFsDB.saveFileHistory(new IwcmFile(target.toFile()), false);
+                } else {
+                    Files.createDirectories(absent.getParent());
+                    Files.createFile(absent);
+                }
             }
-            Path temporary = Files.createTempFile(source.getParent(), ".publishing-", ".tmp");
-            try {
-                Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
-                Files.setLastModifiedTime(temporary, FileTime.fromMillis(System.currentTimeMillis()));
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                invalidateAsset(entry.getValue());
-            } finally {
-                Files.deleteIfExists(temporary);
+            // On retry, keep an already installed file and any newer edit made in MAIN.
+            if (!Files.isRegularFile(target) || Files.mismatch(source, target) != -1) {
+                try (var replacement = FilePublication.prepare(source, history)) {
+                    boolean unchanged = Files.exists(backup)
+                        ? Files.isRegularFile(target) && Files.mismatch(backup, target) == -1
+                        : !Files.exists(target);
+                    if (!unchanged || Files.exists(installed)) throw new IOException("Public file changed during planned publication: " + entry.getValue());
+                    replacement.install(target);
+                }
             }
+            if (!Files.exists(installed)) {
+                Files.createDirectories(installed.getParent());
+                Files.createFile(installed);
+            }
+            FilePublication.invalidateCache(entry.getValue());
         }
     }
 }

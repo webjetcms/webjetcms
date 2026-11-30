@@ -45,7 +45,8 @@
     String uploadSubDirGallery = UploadFileTools.getPageUploadSubDir(docId, groupId, title, "/images/gallery").replace("//", "/");
 
     //startsWith / preto, ze externe linky nam to vracia ako www.webjet.sk a podobne
-    if (url!=null && (url.contains(":default") || url.startsWith("/")==false)) url = uploadSubDir+"/default";
+    boolean defaultFolder = url.contains(":default") || !url.startsWith("/");
+    if (defaultFolder) url = uploadSubDir+"/default";
     url = Tools.replace(url, "//", "/");
 
     if (Tools.isEmpty(url))
@@ -64,7 +65,12 @@
         && (url.equals("/images") || url.startsWith("/images/") || url.equals("/files") || url.startsWith("/files/"));
     if (branchFile) {
         volume = "iwcm_1_";
-        hashParent = FsService.getHash(url.substring(0, url.lastIndexOf("/")));
+        String parent = url.substring(0, url.lastIndexOf("/"));
+        // A newly edited page may have no upload folder yet. Open its nearest existing parent.
+        while (defaultFolder && parent.lastIndexOf('/') > 0 && !sk.iway.iwcm.branch.BranchFiles.directoryExists(parent)) {
+            parent = parent.substring(0, parent.lastIndexOf('/'));
+        }
+        hashParent = FsService.getHash(parent);
     }
 
     JSONObject object = new JSONObject();

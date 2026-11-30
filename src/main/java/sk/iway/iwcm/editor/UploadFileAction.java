@@ -5,6 +5,9 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +24,8 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.branch.BranchContexts;
+import sk.iway.iwcm.branch.BranchFiles;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.UploadFileTools;
 import sk.iway.iwcm.gallery.GalleryDB;
@@ -28,7 +33,6 @@ import sk.iway.iwcm.gallery.ImageInfo;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.context.ContextFilter;
-import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.upload.UploadedFile;
 
@@ -76,7 +80,7 @@ public class UploadFileAction {
 		String realPath = null;
 		String fileName = null;
 		long fileSize = multipartFile.getSize();
-		boolean branch = sk.iway.iwcm.branch.BranchContexts.current().isBranch();
+		boolean branch = BranchContexts.current().isBranch();
 
 		//Check file size for upload, upload type id fix ckeditor, we dont use this method for other upload type's
 		if (!isFileAllowed("ckeditor", multipartFile, user, request, fileSize)) return FILE_NOT_ALLOWED;
@@ -105,7 +109,7 @@ public class UploadFileAction {
 
 				if (fileName.equals("image.png") || fileName.equals("image.jpg")) {
 					//jedna sa o pasted grafiku z nejakeho programu
-					fileName = "image-" + (branch ? java.util.UUID.randomUUID() : PkeyGenerator.getNextValue("ckeditor_upload_counter")) + "." + extension;
+					fileName = "image-" + PkeyGenerator.getNextValue("ckeditor_upload_counter") + "." + extension;
 				}
 
 				//adresar odvodime podla posledne editovanej stranky
@@ -114,38 +118,41 @@ public class UploadFileAction {
 				String subDir = UploadFileTools.getPageUploadSubDir(docId, groupId, title, null);
 				if (ContextFilter.isRunning(request) && subDir.startsWith(request.getContextPath()))
 					subDir = ContextFilter.removeContextPath(request.getContextPath(), subDir);
-
-				IwcmFile f = IwcmFile.fromVirtualPath(Constants.getString("imagesRootDir") + subDir, fileName);
-				if(branch ? sk.iway.iwcm.branch.BranchFiles.exists(Constants.getString("imagesRootDir") + subDir + "/" + fileName) : f.exists())
-					fileName = (branch ? java.util.UUID.randomUUID() : PkeyGenerator.getNextValue("ckeditor_upload_counter"))+"_"+fileName;
-
-				realPath = Tools.getRealPath(Constants.getString("imagesRootDir") + subDir) + File.separatorChar + fileName;
-				fileURL = Constants.getString("imagesRootDir") + subDir + "/" + fileName;
+				String folder = Constants.getString("imagesRootDir") + subDir;
+				if (!branch) {
+					String original = fileName;
+					while (IwcmFile.fromVirtualPath(folder, fileName).exists())
+						fileName = PkeyGenerator.getNextValue("ckeditor_upload_counter") + "_" + original;
+				}
+				fileURL = Tools.replace(folder + "/" + fileName, "//", "/");
+				realPath = Tools.getRealPath(fileURL);
 
 				if (realPath != null && fileSize > 0) {
 					if (branch) {
-						java.nio.file.Path source=java.nio.file.Files.createTempFile("branch-editor-upload-", ".tmp");
+						Path source = Files.createTempFile("branch-editor-upload-", ".tmp");
 						try {
-							try (var input=multipartFile.getInputStream()) {java.nio.file.Files.copy(input,source,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
-							sk.iway.iwcm.branch.BranchFiles.put(fileURL,source,request,"ckeditor");
-						} finally {java.nio.file.Files.deleteIfExists(source);}
+							try (var input = multipartFile.getInputStream()) {
+								Files.copy(input, source, StandardCopyOption.REPLACE_EXISTING);
+							}
+							fileURL = BranchFiles.putEditorUpload(fileURL, source, request);
+							fileName = fileURL.substring(fileURL.lastIndexOf('/') + 1);
+						} finally {
+							Files.deleteIfExists(source);
+						}
 					} else {
-					IwcmFile f2 = new IwcmFile(realPath);
-
-					//Save main file
-					IwcmFsDB.writeFiletoDest(multipartFile.getInputStream(), new File(f2.getPath()), (int)fileSize);
-
-					Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "file upload: " + realPath, -1, -1);
+						IwcmFile f2 = new IwcmFile(realPath);
+						IwcmFsDB.writeFiletoDest(multipartFile.getInputStream(), new File(f2.getPath()), (int)fileSize);
+						Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "file upload: " + realPath, -1, -1);
 					}
 				}
 
-				if (!branch && GalleryDB.isGalleryFolder(Constants.getString("imagesRootDir") + subDir)) {
+				if (!branch && GalleryDB.isGalleryFolder(folder)) {
 					//v realpath mas cestu k obrazku kde jeOriginal
 					//ten nechas ako je
 					//ale vytvoris jeho novu kopiu
-					GalleryDB.resizePicture(realPath, Constants.getString("imagesRootDir") + subDir);
+					GalleryDB.resizePicture(realPath, folder);
 				} else if (!branch && Constants.getBoolean("imageAlwaysCreateGalleryBean")) {
-					GalleryDB.setImage(Constants.getString("imagesRootDir") + subDir, fileName);
+					GalleryDB.setImage(folder, fileName);
 				}
 
 				if (!branch) UploadFileAction.reflectionLoader(request, user, fileURL);
@@ -158,9 +165,7 @@ public class UploadFileAction {
 				fileURL = request.getContextPath() + fileURL;
 				fileURL = Tools.replace(fileURL, "//", "/");
 
-				out.print("{\"fileName\":\""+ResponseUtils.filter(fileName)+"\",\"uploaded\":1,\"url\":\""+ Tools.replace(fileURL, "/", "\\/") +"\",\"error\":{\"number\"" +
-						":201,\"message\":\"A file with the same name is already available. The uploaded file was renamed to \\\"847" +
-						"(2).jpg\\\".\"}}");
+				out.print(new org.json.JSONObject().put("fileName", fileName).put("uploaded", 1).put("url", fileURL));
 			}
 		}
 

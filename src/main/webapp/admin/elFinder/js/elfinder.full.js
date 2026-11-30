@@ -35512,6 +35512,11 @@ elFinder.prototype.commands.upload = function() {
 					data.target = fileToUpdate.hash;
 				}
 
+				if (fm.uploadSelectedFiles && data.input && data.input.files) {
+					fm.uploadSelectedFiles(data.input.files, fm.file(data.target || cwdHash));
+					dfrd.resolve();
+					return;
+				}
 				fmUpload(data);
 			},
 			getSelector = function() {
@@ -36635,7 +36640,7 @@ elFinder.prototype.commands.wjfileupdate = function() {
 	this.getstate = function(sel) {
 		var sel = this.files(sel);
 
-		if (sel.length == 1 && typeof sel[0].mime != "undefined" && sel[0].mime != "directory" && sel[0].write && !sel[0].locked) {
+		if (sel.length == 1 && typeof sel[0].mime != "undefined" && sel[0].mime != "directory" && sel[0].write && (!sel[0].locked || sel[0].branchReplaceable)) {
 			return 0;
 		}
 

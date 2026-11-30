@@ -223,6 +223,7 @@ block content
                     }
                 },
             }).elfinder('instance');
+            window.initBranchFileUpload(elFinderInstance);
 
             var toolbarFixApplied = false;
             elFinderInstance.bind('lazydone', function(event) {
@@ -294,6 +295,8 @@ block content
             }
         }
 
+    div(data-th-if="${layout.branchScreen.branchId > 0}" data-th-remove="tag")
+        include ../../partials/datatables-upload
     #finder [[\#{divpopup-blank.wait_please}]]
 
     .innerPadding

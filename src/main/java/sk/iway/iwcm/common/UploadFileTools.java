@@ -140,7 +140,7 @@ public class UploadFileTools {
             String domainAlias = AdminTools.getDomainNameFileAliasAppend();
             if (Tools.isNotEmpty(domainAlias))
             {
-                if (prefix.startsWith("/images/gallery")) {
+                if (prefix != null && prefix.startsWith("/images/gallery")) {
                     path.setLength(0);
                     path.append("/images"+domainAlias+prefix.substring("/images".length()));
                 } else {

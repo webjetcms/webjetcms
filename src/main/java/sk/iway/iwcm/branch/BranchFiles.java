@@ -117,24 +117,72 @@ public final class BranchFiles {
         });
     }
 
-    /** Deletes a single effective file; directories and recursive operations are unsupported. */
-    public static void delete(String logicalPath,HttpServletRequest request) throws IOException {
-        String path=authorize(logicalPath,request,false);
-        if(directoryExists(path)) throw new IllegalArgumentException("Directory deletion is unavailable in a publishing branch");
-        if(read(path)==null) throw new IllegalArgumentException("The file does not exist");
-        transact(files -> delete(files,path));
+    /** Discards a staged upload or replacement. Subsequent reads resolve the current public path. */
+    public static void discard(String logicalPath, HttpServletRequest request) throws IOException {
+        String path = authorize(logicalPath, request, false);
+        transact(files -> removeWorkingFile(files.connection, path, false));
     }
 
-    /** Moves one file in a single WORK transaction, without redirects or metadata hooks. */
-    public static void move(String source,String destination,HttpServletRequest request) throws IOException {
-        String from=authorize(source,request,false),to=authorize(destination,request,false);
-        if(from.equals(to)) return;
-        if(directoryExists(from)) throw new IllegalArgumentException("Directory moves are unavailable in a publishing branch");
-        Path bytes=read(from);
-        if(bytes==null) throw new IllegalArgumentException("The source file does not exist");
-        if(directoryExists(to)||read(to)!=null) throw new IllegalArgumentException("The destination already exists");
-        validateUpload(to,bytes,request,to.startsWith("/images/")?"image":"file");
-        transact(files -> { put(files,to,bytes,request);delete(files,from); });
+    /** The ordinary elFinder remove command may only remove a WORK-only file. */
+    public static void delete(String logicalPath, HttpServletRequest request) throws IOException {
+        String path = authorize(logicalPath, request, false);
+        transact(files -> removeWorkingFile(files.connection, path, true));
+    }
+
+    private static void removeWorkingFile(Connection connection, String path, boolean requireNew) throws SQLException {
+        long branchId = BranchContexts.current().branchId();
+        var row = BranchStore.readEditableWork(connection, branchId, BranchType.FILE, path)
+            .orElseThrow(BranchFiles::publicOperation);
+        if (!"FILE".equals(row.get("entry_kind"))) throw new IllegalArgumentException("Select a working file");
+        if (requireNew && (Files.exists(Path.of(Tools.getRealPath(path)))
+                || BranchSnapshot.fromJson((String)row.get("base_snapshot")).state()!=BranchSnapshot.State.ABSENT))
+            throw publicOperation();
+        BranchStore.deleteWork(connection, branchId, BranchType.FILE, ((Number)row.get("row_id")).longValue());
+    }
+
+    private static IllegalArgumentException publicOperation() {
+        return new IllegalArgumentException(sk.iway.iwcm.i18n.Prop.getInstance().getText("branches.files.publicOperation"));
+    }
+
+    /** Moves only a WORK-only upload. Both rows are changed under the same branch lock. */
+    public static void move(String source, String destination, HttpServletRequest request) throws IOException {
+        String from = authorize(source, request, false);
+        String to = authorize(destination, request, false);
+        transact(files -> {
+            Path bytes = read(from);
+            if (bytes == null) throw new IllegalArgumentException("Select a working file");
+            if (directoryExists(to) || occupied(files.connection, to)) throw new IllegalArgumentException("The destination already exists");
+            removeWorkingFile(files.connection, from, true);
+            validateUpload(to, bytes, request, to.startsWith("/images/") ? "image" : "file");
+            put(files, to, bytes, request);
+        });
+    }
+
+    private static boolean occupied(Connection connection, String path) throws SQLException {
+        return Files.exists(Path.of(Tools.getRealPath(path))) ||
+            BranchStore.readWork(connection, BranchContexts.current().branchId(), BranchType.FILE, path).isPresent();
+    }
+
+    /** Allocates the final editor upload URL while holding the same branch lock as the write. */
+    public static String putEditorUpload(String logicalPath, Path source, HttpServletRequest request) throws IOException {
+        String path = authorize(logicalPath, request, false);
+        String folder = path.substring(0, path.lastIndexOf('/') + 1);
+        String name = path.substring(folder.length());
+        return transactResult(files -> {
+            String target = path;
+            while (occupied(files.connection, target) || directoryExists(target)) {
+                target = folder + PkeyGenerator.getNextValue("ckeditor_upload_counter") + "_" + name;
+            }
+            validateUpload(target, source, request, "ckeditor");
+            put(files, target, source, request);
+            return target;
+        });
+    }
+
+    /** Marks staged files for the discard action in the file manager. */
+    public static boolean hasWorkingFile(String path) {
+        return BranchView.current().workRows(BranchType.FILE).stream().anyMatch(row ->
+            path.equals(row.get("logical_path")) && "FILE".equals(row.get("entry_kind")) && !BranchStore.followsLive(row));
     }
 
     private static String authorize(String logicalPath,HttpServletRequest request,boolean directory) {
@@ -183,26 +231,6 @@ public final class BranchFiles {
             throw new IllegalArgumentException("File type or size is not allowed: "+Objects.toString(request.getAttribute("permissionDenied"),"unknown"));
     }
 
-    private static void delete(FileChanges files,String path)throws SQLException,IOException {
-        Connection connection=files.connection;
-        BranchContext context=BranchContexts.current();
-        Map<String,Object> old=BranchStore.readEditableWork(connection,context.branchId(),BranchType.FILE,path).orElse(null);
-        BranchSnapshot base=old==null?liveSnapshot(path):BranchSnapshot.fromJson((String)old.get("base_snapshot"));
-        if(base.state()==BranchSnapshot.State.ABSENT) {
-            try(PreparedStatement statement=connection.prepareStatement("DELETE FROM branch_files WHERE branch_id=? AND logical_path=?")) {
-                statement.setLong(1,context.branchId());statement.setString(2,path);statement.executeUpdate();
-            }
-        } else {
-            Map<String,Object> row=new BranchStore().putFile(connection,context,path,"FILE",base,null,null,null,true);
-            if(old==null) {
-                Path target=workPath(context.branchId(),((Number)row.get("row_id")).longValue());
-                Files.createDirectories(target.getParent());
-                if(!target.getParent().toRealPath().startsWith(BranchReadiness.storageRoot().toRealPath())) throw new IOException("Working path escapes private storage");
-                Files.copy(Path.of(Tools.getRealPath(path)),target.resolveSibling("base"),StandardCopyOption.REPLACE_EXISTING);
-            }
-        }
-    }
-
     private static void put(FileChanges files,String path,Path source,HttpServletRequest request)throws SQLException,IOException {
         BranchContext context=BranchContexts.current();
         Map<String,Object> old=BranchStore.readEditableWork(files.connection,context.branchId(),BranchType.FILE,path).orElse(null);
@@ -224,19 +252,23 @@ public final class BranchFiles {
     }
 
     @FunctionalInterface private interface FileOperation { void apply(FileChanges changes)throws SQLException,IOException; }
+    @FunctionalInterface private interface FileResult<T> { T apply(FileChanges changes)throws SQLException,IOException; }
     private static final class FileChanges {
         private Connection connection;
         private final List<Path[]> replaced=new ArrayList<>();
     }
     private static void transact(FileOperation operation)throws IOException {
+        transactResult(files -> { operation.apply(files); return null; });
+    }
+    private static <T> T transactResult(FileResult<T> operation) throws IOException {
         FileChanges changes=new FileChanges();boolean complete=false;
         try {
-            new BranchStore().write(BranchContexts.current(),connection -> {
+            T result = new BranchStore().write(BranchContexts.current(),connection -> {
                 changes.connection=connection;
-                try {operation.apply(changes);return null;}
+                try {return operation.apply(changes);}
                 catch(IOException ex) {throw new java.io.UncheckedIOException(ex);}
             });
-            complete=true;BranchView.invalidate();
+            complete=true;BranchView.invalidate();return result;
         } catch(java.io.UncheckedIOException ex) {throw ex.getCause();}
         catch(SQLException ex) {throw new IOException("Cannot persist working file",ex);}
         finally {

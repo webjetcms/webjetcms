@@ -197,6 +197,12 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 		info.put("url", fsi.getPath());
 		String virtualPath = sk.iway.iwcm.system.elfinder.FsService.getVirtualPath(fsi);
 		info.put("virtualPath", virtualPath);
+		if (fsi.getVolume() instanceof sk.iway.iwcm.system.elfinder.BranchFsVolume && !fsi.isFolder()) {
+			info.put("branchReplaceable", !fsi.isLocked(fsi));
+			info.put("branchWorkingFile", sk.iway.iwcm.branch.BranchFiles.hasWorkingFile(virtualPath));
+			if (java.nio.file.Files.exists(java.nio.file.Path.of(sk.iway.iwcm.Tools.getRealPath(virtualPath))))
+				info.put("locked", 1);
+		}
 
 		//jeeff - webjet URL pre thumb servlet
 		if (fsi.getMimeType().startsWith("image"))
@@ -233,7 +239,7 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 		else map.put("tmbUrl", "/thumb");
         if(sk.iway.iwcm.branch.BranchContexts.current().isBranch()) {
             map.put("tmbUrl",sk.iway.iwcm.branch.BranchPreviewUrls.PREFIX+sk.iway.iwcm.branch.BranchContexts.current().branchId()+"/thumb");
-            map.put("disabled",new String[]{"archive","extract","duplicate","resize","mkfile","edit","chmod","copy","wjfileprops","wjdirprops","wjmetadata","wjeditswitch","wjedit","wjfileupdate"});
+            map.put("disabled",new String[]{"archive","extract","duplicate","resize","mkfile","edit","chmod","copy","wjfileprops","wjdirprops","wjmetadata","wjeditswitch","wjedit"});
         }
 
 

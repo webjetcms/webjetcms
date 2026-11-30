@@ -723,6 +723,8 @@ public final class BranchMergeService {
         if(!user.isFolderWritable(folder))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Bez práva k súboru "+path);
         if(sk.iway.iwcm.io.IwcmFsDB.useDBStorage(path)||sk.iway.iwcm.gallery.GalleryDB.isGalleryFolder(folder))throw new IllegalStateException("Nepodporované úložisko súboru "+path);
         if(!e.write)return;
+        if (e.change.operation()==BranchChange.Operation.DELETE && e.live.state()!=BranchSnapshot.State.ABSENT)
+            throw new IllegalStateException(Prop.getInstance().getText("branches.files.publicOperation"));
         Path target=Path.of(Tools.getRealPath(path));Path ancestor=target.getParent();while(ancestor!=null&&!Files.exists(ancestor))ancestor=ancestor.getParent();
         if(ancestor==null||!Files.isDirectory(ancestor)||!Files.isWritable(ancestor))throw new IllegalStateException("Cieľ nie je zapisovateľný: "+path);
         if(e.target.state()==BranchSnapshot.State.ACTIVE && "FILE".equals(e.target.fields().get("entry_kind"))) {
@@ -740,15 +742,9 @@ public final class BranchMergeService {
         try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT DISTINCT doc_id,group_id FROM documents_history WHERE publicable="+DB.getBooleanSql(true)+" OR " + BranchSql.notEmpty("awaiting_approve"))) {
             while(r.next()) {
                 int id=r.getInt(1);String plannedDomain=GroupsDB.getInstance().getDomain(r.getInt(2));
-                if(!domain.equalsIgnoreCase(plannedDomain))continue;
-                for(String folder:List.of("images","files")) {
-                    String prefix=PlannedAssetPaths.ROOT+id+"/"+folder+"/";Path root=Path.of(Tools.getRealPath(prefix));if(!Files.exists(root))continue;
-                    try(var stream=Files.walk(root)) {
-                        for(Path file:stream.filter(Files::isRegularFile).toList()) {
-                            String source=prefix+root.relativize(file).toString().replace('\\','/');String logical=PlannedAssetPaths.getPublicPath(source,id);
-                            if(targets.contains(Path.of(Tools.getRealPath(logical)).toAbsolutePath().normalize()))throw new IllegalStateException("Súbor "+logical+" používa individuálny plán stránky #"+id+" (aj mimo balíka). Zmeňte pôvodný plán.");
-                        }
-                    }catch(java.io.IOException ex){throw new IllegalStateException("Nemožno overiť súbory individuálneho plánu #"+id,ex);}
+                for (String logical : PlannedAssetPaths.publicTargets(id, plannedDomain, domain)) {
+                    if (targets.contains(Path.of(Tools.getRealPath(logical)).toAbsolutePath().normalize()))
+                        throw new IllegalStateException("Súbor "+logical+" používa individuálny plán stránky #"+id+" (aj mimo balíka). Zmeňte pôvodný plán.");
                 }
             }
         }

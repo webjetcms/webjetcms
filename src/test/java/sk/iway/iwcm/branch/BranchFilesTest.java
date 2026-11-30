@@ -77,7 +77,7 @@ class BranchFilesTest extends BranchJpaTest {
         assertEquals("original LIVE bytes",Files.readString(liveRoot.resolve("existing.txt")));
     }
 
-    @Test void overwriteAndDeleteKeepOtherVersionsAndOriginalBase()throws Exception {
+    @Test void discardingReplacementRestoresCurrentMainAndKeepsOriginalBase()throws Exception {
         in(a,request -> {
             String path=root+"/existing.txt";BranchSnapshot original=BranchFiles.liveSnapshot(path);
             BranchFiles.put(path,source,request);assertEquals("new WORK bytes",Files.readString(BranchFiles.read(path)));
@@ -87,7 +87,14 @@ class BranchFilesTest extends BranchJpaTest {
             Files.writeString(source,"second WORK bytes");BranchFiles.put(path,source,request);
             Map<String,Object> second=work(a,path);assertEquals(first.get("row_id"),second.get("row_id"));assertEquals(first.get("base_hash"),second.get("base_hash"));
             assertEquals("second WORK bytes",Files.readString(BranchFiles.read(path)));
-            BranchFiles.delete(path,request);assertNull(BranchFiles.read(path));assertFalse(BranchFiles.exists(path));assertFalse(BranchFiles.list(root).contains(path));
+            assertThrows(IllegalArgumentException.class, () -> BranchFiles.delete(path, request));
+            assertThrows(IllegalArgumentException.class, () -> BranchFiles.move(path, path+".renamed", request));
+            BranchFiles.discard(path, request);
+            assertTrue(workOptional(a,path).isEmpty());
+            assertEquals("original LIVE bytes", Files.readString(BranchFiles.read(path)));
+            Files.writeString(liveRoot.resolve("existing.txt"), "later MAIN");
+            assertEquals("later MAIN", Files.readString(BranchFiles.read(path)));
+            Files.writeString(liveRoot.resolve("existing.txt"), "original LIVE bytes");
             return null;
         });
         in(b,request -> {assertEquals("original LIVE bytes",Files.readString(BranchFiles.read(root+"/existing.txt")));return null;});
@@ -106,10 +113,9 @@ class BranchFilesTest extends BranchJpaTest {
             BranchFiles.move(directory+"/new.txt",root+"/moved.txt",request);assertFalse(BranchFiles.exists(directory+"/new.txt"));assertTrue(BranchFiles.exists(root+"/moved.txt"));
             BranchFiles.removeDirectoryMarker(directory,request);assertFalse(BranchFiles.directoryExists(directory));
             BranchFiles.delete(root+"/moved.txt",request);assertTrue(workOptional(a,root+"/moved.txt").isEmpty());
-            BranchFiles.move(root+"/existing.txt",root+"/renamed.txt",request);assertNull(BranchFiles.read(root+"/existing.txt"));assertNotNull(BranchFiles.read(root+"/renamed.txt"));
-            assertEquals("DELETE",work(a,root+"/existing.txt").get("operation"));
-            Path deleted=BranchFiles.workPath(a.branchId(),((Number)work(a,root+"/existing.txt").get("row_id")).longValue());
-            assertEquals("original LIVE bytes",Files.readString(deleted.resolveSibling("base")));
+            assertThrows(IllegalArgumentException.class, () -> BranchFiles.move(root+"/existing.txt",root+"/renamed.txt",request));
+            assertThrows(IllegalArgumentException.class, () -> BranchFiles.discard(root+"/existing.txt",request));
+            assertTrue(workOptional(a,root+"/existing.txt").isEmpty());
             return null;
         });
         assertEquals("original LIVE bytes",Files.readString(liveRoot.resolve("existing.txt")));assertEquals(originalFingerprint,fingerprint());
@@ -117,7 +123,7 @@ class BranchFilesTest extends BranchJpaTest {
 
     @Test void deletedLiveFileCannotBeReplacedWithADirectoryMarker()throws Exception {
         in(a,request -> {
-            String path=root+"/existing.txt";BranchFiles.delete(path,request);
+            String path=root+"/existing.txt";stageLegacyDeletion(path);
             Map<String,Object> deleted=work(a,path);assertNull(BranchFiles.read(path));
             assertThrows(IllegalArgumentException.class,()->BranchFiles.mkdir(path,request));
             assertThrows(IllegalArgumentException.class,()->BranchFiles.mkdir(path+"/nested",request));
@@ -132,7 +138,7 @@ class BranchFilesTest extends BranchJpaTest {
         in(a,request -> {
             String path=root+"/existing.txt",child=path+"/child.txt";
             assertThrows(IllegalArgumentException.class,()->BranchFiles.put(child,source,request));
-            BranchFiles.delete(path,request);assertNull(BranchFiles.read(path));
+            stageLegacyDeletion(path);assertNull(BranchFiles.read(path));
             assertThrows(IllegalArgumentException.class,()->BranchFiles.put(child,source,request));
             // Even when the current LIVE path disappears, its WORK tombstone keeps the FILE identity.
             Files.delete(liveRoot.resolve("existing.txt"));
@@ -209,7 +215,13 @@ class BranchFilesTest extends BranchJpaTest {
                 assertNull(sk.iway.iwcm.editor.UploadFileAction.execute(request,response,upload));
                 org.json.JSONObject result=new org.json.JSONObject(response.getContentAsString());assertEquals(1,result.getInt("uploaded"));
                 String path=result.getString("url");assertNotNull(BranchFiles.read(path));assertFalse(Files.exists(Path.of(Tools.getRealPath(path))));
-                BranchFiles.delete(path,request);
+                MockHttpServletResponse next = new MockHttpServletResponse();
+                sk.iway.iwcm.editor.UploadFileAction.execute(request,next,upload);
+                String collision = new org.json.JSONObject(next.getContentAsString()).getString("url");
+                assertTrue(collision.matches("/images/autotest-p05-ckeditor/[0-9]+_autotest-p05[.]png"),collision);
+                BranchFiles.discard(path,request);
+                assertFalse(BranchFiles.exists(path));
+                assertTrue(BranchFiles.exists(collision));
                 MockMultipartFile forbidden=new MockMultipartFile("upload","bad.jsp","text/plain","forbidden".getBytes(StandardCharsets.UTF_8));
                 assertThrows(IllegalArgumentException.class,()->sk.iway.iwcm.editor.UploadFileAction.execute(request,new MockHttpServletResponse(),forbidden));
                 paths.when(()->sk.iway.iwcm.common.UploadFileTools.getPageUploadSubDir(-1,-1,"autotest P05",null)).thenReturn("/gallery/autotest-p05");
@@ -218,6 +230,11 @@ class BranchFilesTest extends BranchJpaTest {
             return null;
         });
         assertEquals(originalFingerprint,fingerprint());
+    }
+
+    private void stageLegacyDeletion(String path) throws Exception {
+        new BranchStore().putFile(a, path, "FILE", BranchFiles.liveSnapshot(path), null, null, null, true);
+        BranchView.invalidate();
     }
 
     private Map<String,Object> work(BranchContext context,String path)throws Exception {return workOptional(context,path).orElseThrow();}
