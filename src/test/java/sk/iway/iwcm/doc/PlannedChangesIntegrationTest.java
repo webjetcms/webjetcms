@@ -235,6 +235,36 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         assertTrue(live.get(0).getLastUpdate().getTime() <= docs.findById(page.getDocId()).getDateCreated());
     }
 
+    /** A scheduled revision may carry an obsolete folder path even when its public URL is still valid. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publishesWithTheCurrentFolderPath(boolean internal) throws Exception {
+        group.setInternal(internal);
+        String path = "/Produkty/" + "A&B ".repeat(70);
+        when(groupDB.getGroupNamePath(page.getGroupId())).thenReturn(path);
+        when(groupDB.getDocumentFileName(page.getGroupId())).thenCallRealMethod();
+        DocHistory pending = revision(page);
+        pending.setFileName("/Stará cesta");
+        pending.setVirtualPath("/stara-url.html");
+        assertNotNull(publish(history.saveAndFlush(pending).getId()));
+
+        try (var connection = DBPool.getConnection();
+                var query = connection.prepareStatement("SELECT file_name,virtual_path FROM documents WHERE doc_id=?")) {
+            query.setInt(1, page.getDocId());
+            try (var row = query.executeQuery()) {
+                assertTrue(row.next());
+                if (internal) assertNull(row.getString("file_name"));
+                else {
+                    String stored = row.getString("file_name");
+                    assertTrue(stored.startsWith("/Produkty/A&amp;B "));
+                    assertTrue(stored.length() <= 255);
+                    assertEquals(groupDB.getDocumentFileName(page.getGroupId()), stored);
+                }
+                assertEquals(page.getVirtualPath(), row.getString("virtual_path"));
+            }
+        }
+    }
+
     /** An initialized empty set deliberately removes live media instead of copying them again. */
     @Test
     void publishesIntentionallyEmptyMediaSet() {

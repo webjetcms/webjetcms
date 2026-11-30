@@ -31,7 +31,6 @@ import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
-import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverterWithSave;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -4806,20 +4805,7 @@ public class DocDB extends DB
 			ps.setBoolean(42, docDetails.isRequireSsl());
 
 			GroupsDB groupsDB = GroupsDB.getInstance();
-			GroupDetails group = groupsDB.getGroup(docDetails.getGroupId());
-			String fileName = null;
-			if (group != null && group.isInternal()==false)
-			{
-				fileName = AllowSafeHtmlAttributeConverterWithSave.sanitize(groupsDB.getGroupNamePath(docDetails.getGroupId()));
-				//musim obmedzit na max 255 znakov
-				if(fileName.length() > 255)
-				{
-					fileName = DB.prepareString(fileName, 255);
-					int lastSlash = fileName.lastIndexOf("/");
-					if(lastSlash != -1) fileName = fileName.substring(0, lastSlash);
-				}
-			}
-			ps.setString(43, fileName);
+			ps.setString(43, groupsDB.getDocumentFileName(docDetails.getGroupId()));
 
 			ps.setString(44, docDetails.getFieldM());
 			ps.setString(45, docDetails.getFieldN());
@@ -5473,15 +5459,7 @@ public class DocDB extends DB
 			counter = 0;
 			for (LabelValueDetails lvd : list)
 			{
-				GroupDetails group = groupsDB.getGroup(lvd.getInt2());
-				String fileName = null;
-
-				if (group != null && group.isInternal()==false)
-				{
-					fileName = AllowSafeHtmlAttributeConverterWithSave.sanitize(groupsDB.getGroupNamePath(lvd.getInt2()));
-				}
-
-				ps.setString(1, DB.prepareString(fileName, 255));
+				ps.setString(1, groupsDB.getDocumentFileName(lvd.getInt2()));
 				ps.setInt(2, lvd.getInt1());
 				ps.execute();
 

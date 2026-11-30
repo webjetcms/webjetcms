@@ -235,7 +235,7 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
         page.setDocId(11);
         page.setVirtualPath("/old/autotest-news-a-events.html");
         page.setGenerateUrlFromTitle(true);
-        when(groups.getGroupNamePath(42)).thenReturn("/new");
+        when(groups.getDocumentFileName(42)).thenReturn("/new");
 
         TemplateDetails pendingTemplate = new TemplateDetails();
         pendingTemplate.setTempId(124);

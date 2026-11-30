@@ -606,6 +606,7 @@ public final class BranchMergeService {
         var base = e.change.base().fields();
         var target = e.target.fields();
         return !Objects.equals(base.get("parent_group_id"), target.get("parent_group_id"))
+            || !Objects.equals(e.live.fields().get("group_name"), target.get("group_name"))
             || !BranchGroupMapper.urlDirectory(base).equals(BranchGroupMapper.urlDirectory(target));
     }
     static Set<Integer> descendants(Map<Integer,Map<String,Object>> groups,int root) {Set<Integer> result=new HashSet<>();result.add(root);boolean added;do{added=false;for(var g:groups.values())if(result.contains(number(g,"parent_group_id")))added|=result.add(number(g,"group_id"));}while(added);return result;}

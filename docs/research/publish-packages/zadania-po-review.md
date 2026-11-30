@@ -94,6 +94,21 @@ Bežný editor ukladá do `documents.file_name` cestu zostavenú z názvov redak
 
 **Overenie.** Stránku s vlastnou URL umiestni do priečinka, ktorého redakčný názov sa líši od verejnej cesty. Cez balík zmeň iba nadpis. Po publikovaní musí vyhľadávanie obmedzené na tento priečinok stránku stále nájsť. Over tiež samostatný výpočet URL a cesty po premenovaní priečinka. [SearchAction](../../../src/main/java/sk/iway/iwcm/doc/SearchAction.java)
 
+### Výsledky R4 z 30. 11. 2026
+
+Bežné uloženie, plánované publikovanie aj balík používajú `GroupsDB.getDocumentFileName`. Náhľad číta názvy priečinkov zo stromu balíka. Pri publikovaní sa cesta počíta zo stromu MAIN po zápise priečinkov. Pre interný priečinok sa uloží `NULL`. Limit 255 znakov platí aj po zakódovaní znakov, napríklad `&`. Verejná URL sa počíta samostatne.
+
+| Skúška v Chromiu | Výsledok |
+| --- | --- |
+| Zmena nadpisu | V bežnom editore vznikol cenník #2040404 s vlastnou URL `/akcia/cennik.html`. V balíku #2441 redaktor zmenil iba nadpis. Náhľad aj publikovaná história obsahovali `file_name` rovné `/Produkty/Letná ponuka`. Databázové vyhľadávanie výrazu *ponukacennik* obmedzené na *Letnú ponuku* vrátilo nový nadpis. Kliknutie otvorilo cenník na pôvodnej URL. |
+| Premenovanie priečinka | V balíku #2442 sa *Letná ponuka* zmenila na *Jesenná ponuka* a URL segment z `leto` na `jesen`. Šablóna v náhľade zobrazila na oboch stránkach `/Produkty/Jesenná ponuka`. Cenník si ponechal vlastnú URL. Stránka *Podmienky* #2040401 sa otvorila na zdedenej URL `/produkty/jesen/podmienky.html`. Pred publikovaním MAIN ešte zobrazoval pôvodnú cestu a *Podmienky* na `/produkty/leto/podmienky.html`. Po publikovaní sa obe stránky zhodovali s náhľadom a priečinkové vyhľadávanie opäť našlo cenník. |
+
+Oba balíky skončili v stave `MERGED`. Pri prvom uložení v balíku editor popri nadpise aktualizoval čas uloženia a prázdny zoznam oprávnených skupín zapísal ako prázdny reťazec. Obsah, navigačný názov aj URL zostali zhodné.
+
+Na Jave 17 a jednorazovej MariaDB 12.2.2/InnoDB (`poolman-local-p01.xml`) prešlo 87/87 Java testov bez preskočenia. Výber zahŕňal `BranchEditorTest`, `BranchViewTest`, päť prípadov `BranchMergeTest`, `EditorServiceTest`, `WebpagesUrlTest`, `PageUrlStopWordsTest` a `PlannedChangesIntegrationTest`. Samostatne sa overilo premenovanie bez zmeny URL segmentu, limit dĺžky pri plánovanej revízii a odstránenie starej cesty pri publikovaní do interného priečinka.
+
+[Prehliadačový regresný test](../../../src/test/webapp/tests/webpages/branch-folder-path.js) prešiel na lokálnom WebJETe `iwcm.interway.sk:8086`. Na zopakovanie používa `WEBJET_R4_FIXTURE` s cestou k JSON súboru s doménou (`domain`), ID priečinka *Letná ponuka* (`group`), ID dvoch prázdnych balíkov (`titleBranch`, `folderBranch`) a URL stránky s databázovým vyhľadávaním v tomto priečinku (`search`). Testovací priečinok má samostatnú hlavnú stránku. Stránka *Podmienky* obsahuje text *autotest R4 zdedená adresa*, dedí URL priečinka a používa názov `podmienky.html`. Cenník a *Podmienky* používajú [testovaciu šablónu vypisujúcu file_name](../../../src/test/webapp/fixtures/branch-folder-path.jsp).
+
 ## R5 – Rozhodnutie pri konflikte zmení pracovnú položku
 
 Voľba *Použiť hlavnú verziu* vyradí vlastnú úpravu danej položky z balíka. Editor, náhľad, menu a Novinky potom čítajú aktuálny MAIN vrátane jeho ďalších zmien. Ostatné zmeny kampane, napríklad presunutie rodičovského priečinka, platia ďalej. Existujúca história môže zostať. Obnova zahodeného návrhu sa nevyžaduje. Pri voľbe WORK zachovaj pracovnú úpravu a zaznamenaj odsúhlasený stav MAIN, aby ďalšia súbežná zmena znovu prešla kontrolou. Rešpektuj položky už aplikované počas čiastočného publikovania. [BranchMergeService](../../../src/main/java/sk/iway/iwcm/branch/BranchMergeService.java) · [BranchDecision](../../../src/main/java/sk/iway/iwcm/branch/BranchDecision.java)

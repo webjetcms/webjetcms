@@ -249,9 +249,10 @@ public final class BranchEditor {
             }
             if (old != null) {
                 boolean pathChanged = old.getParentGroupId() != group.getParentGroupId() || !old.getUrlDirName().equals(group.getUrlDirName());
-                boolean regenerateUrls = group.getEditorFields().isForceUrlDirNameChange();
-                if (pathChanged || regenerateUrls) {
-                    materializeDescendants(connection, before, id, regenerateUrls);
+                boolean forceUrls = group.getEditorFields().isForceUrlDirNameChange();
+                boolean updateUrls = pathChanged || forceUrls;
+                if (updateUrls || !old.getGroupName().equals(group.getGroupName())) {
+                    materializeDescendants(connection, before, id, updateUrls, forceUrls);
                 }
             }
             validateResult(before,BranchView.reload(connection));
@@ -262,8 +263,8 @@ public final class BranchEditor {
         return result;
     }
 
-    /** Stage inherited URLs and redirects without changing the content timestamps. */
-    private void materializeDescendants(Connection connection, BranchView before, int root, boolean regenerateUrls) throws SQLException {
+    /** Stage folder paths, and any affected URLs and redirects, without changing content timestamps. */
+    private void materializeDescendants(Connection connection, BranchView before, int root, boolean updateUrls, boolean forceUrls) throws SQLException {
         Set<Integer> ids=subtree(before,root);
         for (GroupDetails child:before.groups()) if (ids.contains(child.getGroupId()) && child.getGroupId()!=root) {
             folder(child.getGroupId(),true);
@@ -273,18 +274,22 @@ public final class BranchEditor {
         BranchView after=BranchView.reload(connection);
         for (DocDetails doc:before.metadataDocuments()) if (ids.contains(doc.getGroupId())) {
             if (!EditorService.hasPagePermission(user,doc) || user.isDisabledItem("pageSave")) throw forbidden();
-            DocDetails effective=after.document(doc.getDocId(),false);
-            String input = WebpagesService.getRegeneratedVirtualPathInput(doc, !regenerateUrls);
-            if (input != null) {
-                effective.setVirtualPath(input);
-                after.normalizeUrl(effective);
-            }
+            String effectiveUrl = doc.getVirtualPath();
             Map<String,Object> values=row(connection,BranchType.DOCUMENT,doc.getDocId());
+            if (updateUrls) {
+                DocDetails effective = after.document(doc.getDocId(),true);
+                String input = WebpagesService.getRegeneratedVirtualPathInput(doc, !forceUrls);
+                if (input != null) {
+                    effective.setVirtualPath(input);
+                    after.normalizeUrl(effective);
+                }
+                effectiveUrl = effective.getVirtualPath();
+                values.put("virtual_path", effectiveUrl);
+            }
             BranchMultigroup links = BranchMultigroup.read(connection, doc.getDocId());
             links.recordLinks(values);
-            values.put("virtual_path",effective.getVirtualPath());
             store.put(connection,context,BranchType.DOCUMENT,doc.getDocId(),values,currentHash(connection,BranchType.DOCUMENT,doc.getDocId()),false);
-            if (doc.getDocId() == links.masterId() && !doc.getVirtualPath().equals(effective.getVirtualPath())) {
+            if (doc.getDocId() == links.masterId() && !doc.getVirtualPath().equals(effectiveUrl)) {
                 for (var copy : links.copies().entrySet()) {
                     if (!copy.getValue() || copy.getKey() == links.masterId()) continue;
                     DocDetails target = before.metadataDocument(copy.getKey());
@@ -292,7 +297,7 @@ public final class BranchEditor {
                     folder(target.getGroupId(), false);
                     var copyRow = row(connection, BranchType.DOCUMENT, target.getDocId());
                     links.recordLinks(copyRow);
-                    copyRow.put("external_link", effective.getVirtualPath());
+                    copyRow.put("external_link", effectiveUrl);
                     store.put(connection, context, BranchType.DOCUMENT, target.getDocId(), copyRow,
                         currentHash(connection, BranchType.DOCUMENT, target.getDocId()), false);
                 }

@@ -1427,13 +1427,7 @@ public class EditorService {
 		if(isInsert) dt.diff("preparing insert");
 		else dt.diff("preparing update data");
 
-		GroupDetails group = groupsDB.getGroup(editedDoc.getGroupId());
-		String fileName = null;
-
-		if (group != null && group.isInternal() == false) fileName = groupsDB.getGroupNamePath(editedDoc.getGroupId());
-
-		//Cut string too maxLength 255, then set
-		editedDoc.setFileName(DB.prepareString(fileName,255));
+		editedDoc.setFileName(groupsDB.getDocumentFileName(editedDoc.getGroupId()));
 
 		// Set root groups L1, L2, L3
 		setRootGroupL(editedDoc.getGroupId(), editedDoc);

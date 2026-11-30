@@ -403,8 +403,13 @@ class BranchEditorTest extends BranchJpaTest {
                     group = pages.saveGroup(group, editor);
                     var renamed = merge.prepare(branch, DOMAIN, user, -1);
                     assertTrue(renamed.ready(), renamed.errors().toString());
-                    assertEquals(1, renamed.items().size());
-                    assertEquals("/autotest-p04/other/copy.html", BranchView.current().document(copy, true).getVirtualPath());
+                    assertTrue(renamed.items().stream().anyMatch(item -> item.type().equals("DOCUMENT")
+                        && item.objectKey().equals(Integer.toString(copy)) && item.writeRequired()));
+                    try (var scope = BranchContexts.open(request, new BranchContext(branch, DOMAIN, publisherId, BranchContext.Mode.PREVIEW))) {
+                        DocDetails preview = BranchView.current().document(copy, true);
+                        assertEquals("/autotest P04 root/Kontakt QA", preview.getFileName());
+                        assertEquals("/autotest-p04/other/copy.html", preview.getVirtualPath());
+                    }
 
                     group.setUrlDirName("contact");
                     pages.saveGroup(group, editor);
@@ -453,6 +458,7 @@ class BranchEditorTest extends BranchJpaTest {
                     var live = BranchStore.readLive(c, BranchType.DOCUMENT, id).orElseThrow();
                     assertEquals("<p>Edited via copy</p>", live.get("data"));
                     assertEquals("Shared title", live.get("title"));
+                    assertEquals(id == page ? "/autotest P04 root" : "/autotest P04 root/Kontakt QA", live.get("file_name"));
                     assertEquals(id == page ? "/autotest-p04/existing.html" : "/autotest-p04/contact/copy.html", live.get("virtual_path"));
                 }
                 assertEquals(Map.of(copy, false), BranchMultigroup.read(c, page).copies());

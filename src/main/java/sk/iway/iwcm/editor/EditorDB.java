@@ -59,7 +59,6 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.UrlRedirectDB;
 import sk.iway.iwcm.system.context.ContextFilter;
-import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverterWithSave;
 import sk.iway.iwcm.system.jpa.PageTitleAttributeConverter;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -1016,13 +1015,7 @@ public class EditorDB
 
 				ps.setBoolean(50, my_form.isRequireSsl());
 
-				GroupDetails group = groupsDB.getGroup(my_form.getGroupId());
-				String fileName = null;
-		   	if (group != null && group.isInternal()==false)
-		   	{
-		   		fileName = groupsDB.getGroupNamePath(my_form.getGroupId());
-		   	}
-				ps.setString(51, DB.prepareString(AllowSafeHtmlAttributeConverterWithSave.sanitize(fileName), 255));
+				ps.setString(51, groupsDB.getDocumentFileName(my_form.getGroupId()));
 
 				DocDB.getRootGroupL(my_form.getGroupId(), ps, 52);
 				ps.setInt(55, my_form.getFollowLinks());
@@ -1239,13 +1232,7 @@ public class EditorDB
 
 					ps.setBoolean(50, my_form.isRequireSsl());
 
-					GroupDetails group = groupsDB.getGroup(my_form.getGroupId());
-					String fileName = null;
-			   	if (group != null && group.isInternal()==false)
-			   	{
-			   		fileName = groupsDB.getGroupNamePath(my_form.getGroupId());
-			   	}
-					ps.setString(51, DB.prepareString(AllowSafeHtmlAttributeConverterWithSave.sanitize(fileName), 255));
+					ps.setString(51, groupsDB.getDocumentFileName(my_form.getGroupId()));
 
 					DocDB.getRootGroupL(my_form.getGroupId(), ps, 52);
 					ps.setInt(55, my_form.getFollowLinks());

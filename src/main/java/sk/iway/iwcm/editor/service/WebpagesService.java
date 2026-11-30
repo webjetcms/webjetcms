@@ -529,8 +529,7 @@ public class WebpagesService {
 		DocDB docDB = DocDB.getInstance();
 		List<DocDetails> docs = docDB.getDocByGroup(rootGroupId, DocDB.ORDER_TITLE, true, -1, -1, true, false);
 		GroupsDB groupsDB = GroupsDB.getInstance();
-		GroupDetails currentGroup = groupsDB.getGroup(rootGroupId);
-		String fileName = currentGroup != null && !currentGroup.isInternal() ? DB.prepareString(groupsDB.getGroupNamePath(rootGroupId), 255) : null;
+		String fileName = groupsDB.getDocumentFileName(rootGroupId);
 		int[] rootGroups = DocDB.getRootGroupL(rootGroupId, null, -1);
 		for (DocDetails doc : docs)
 		{

@@ -14,6 +14,7 @@ import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverterWithSave;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
 import sk.iway.iwcm.tags.support.ResponseUtils;
@@ -1716,6 +1717,22 @@ public class GroupsDB extends DB
 		}
 
 		return (path.toString());
+	}
+
+	/** Returns the folder-name path stored in documents.file_name for this tree. */
+	public String getDocumentFileName(int groupId)
+	{
+		GroupDetails group = getGroup(groupId);
+		if (group == null || group.isInternal()) return null;
+		final int maxLength = 255;
+		String path = DB.prepareString(getGroupNamePath(groupId), maxLength);
+		String fileName = AllowSafeHtmlAttributeConverterWithSave.sanitize(path);
+		// Escaping can expand the stored path. Shorten the source to keep complete entities and tags.
+		while (fileName.length() > maxLength) {
+			path = path.substring(0, path.length() * maxLength / fileName.length());
+			fileName = AllowSafeHtmlAttributeConverterWithSave.sanitize(path);
+		}
+		return fileName;
 	}
 
 	/**

@@ -175,7 +175,7 @@ public final class BranchView {
             Map<String,Object> initial = row;
             Map<String,Object> derived = derived(row,live != null && id(live,"group_id") != id(row,"group_id"));
             Map<String,Object> projection = new LinkedHashMap<>(BranchDocumentMapper.project(row,live,initial,derived));
-            projection.put("virtual_path",derived.get("file_name"));
+            projection.put("virtual_path",derived.get("virtual_path"));
             documentRows.add(projection);
         }
         // Recompute only metadata of pages below changed ancestors; HTML remains in LIVE SQL.
@@ -186,7 +186,6 @@ public final class BranchView {
                 int id = id(live,"doc_id");
                 if (usesWork(BranchType.DOCUMENT,Integer.toString(id))) continue;
                 Map<String,Object> calculated = derived(live);
-                calculated.put("virtual_path",calculated.get("file_name"));
                 calculated.remove("data_asc");
                 derivedDocuments.put(id,calculated);
             }
@@ -199,14 +198,15 @@ public final class BranchView {
     }
 
 
-    private boolean changedAncestor(int groupId, boolean includeDefaultPage) {
+    private boolean changedAncestor(int groupId, boolean includeFolderMetadata) {
         Set<Integer> visited = new HashSet<>();
         while (groupId > 0 && visited.add(groupId)) {
             GroupDetails group = groups.get(groupId);
             if (group == null) return false;
             Map<String,Object> live = liveGroups.get(groupId);
             if (usesWork(BranchType.GROUP,Integer.toString(groupId)) && (live == null
-                    || (includeDefaultPage && group.getDefaultDocId() != id(live,"default_doc_id"))
+                    || (includeFolderMetadata && (group.getDefaultDocId() != id(live,"default_doc_id")
+                        || !Objects.equals(groupRows.get(groupId).get("group_name"), live.get("group_name"))))
                     || group.getParentGroupId() != id(live,"parent_group_id")
                     || !group.getUrlDirName().equals(BranchGroupMapper.urlDirectory(live)))) return true;
             groupId = group.getParentGroupId();
@@ -279,7 +279,9 @@ public final class BranchView {
         try (var rs = BranchRows.result(row)) {
             DocDetails doc = DocDB.getDocDetails(rs,false,true);
             if (movedDocument || changedAncestor(doc.getGroupId(), false)) prepareInheritedUrl(doc);
-            result.put("file_name",DocDB.getURL(doc,groups.get(doc.getGroupId()),DocDB.getGroupDiskPath(groups(),doc.getGroupId())));
+            normalizeUrl(doc);
+            result.put("virtual_path", doc.getVirtualPath());
+            result.put("file_name", groupsDb.getDocumentFileName(doc.getGroupId()));
         }
         return result;
     }

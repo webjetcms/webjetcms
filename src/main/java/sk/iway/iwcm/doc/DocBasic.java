@@ -2313,8 +2313,7 @@ public class DocBasic implements DocGroupInterface, Serializable
 	}
 
 	public void setFileName(String fileName) {
-		if (isEmpty(fileName)) return;
-		this.fileName = AllowSafeHtmlAttributeConverterWithSave.sanitize(fileName);
+		this.fileName = isEmpty(fileName) ? null : AllowSafeHtmlAttributeConverterWithSave.sanitize(fileName);
 	}
 
 	public void setAuthorEmail(String authorEmail) {

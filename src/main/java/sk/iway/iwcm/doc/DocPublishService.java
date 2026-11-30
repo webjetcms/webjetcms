@@ -157,7 +157,7 @@ public class DocPublishService {
             // and root groups. The live page must no longer request a future publication.
             docDetails.setAvailable(true);
             docDetails.setPerexGroupString(docDetails.getPerexGroupIdsString(true));
-            docDetails.setFileName(group != null && !group.isInternal() ? groupsDB.getGroupNamePath(docDetails.getGroupId()) : null);
+            docDetails.setFileName(groupsDB.getDocumentFileName(docDetails.getGroupId()));
             int[] rootGroups = DocDB.getRootGroupL(docDetails.getGroupId(), null, -1);
             docDetails.setRootGroupL1(rootGroups[0]);
             docDetails.setRootGroupL2(rootGroups[1]);

@@ -3,6 +3,7 @@ package sk.iway.iwcm.branch;
 import java.sql.*;
 import java.util.*;
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Fresh JDBC rows, projections and checkpoints used by the single POC publisher. */
@@ -92,7 +93,7 @@ final class BranchPublishRows {
             values.put("perex_group",BranchFields.idTokens(target.fields().get("perex_group")));
             // Keep the previous search text until the new page can be rendered after commit.
             if (live == null) values.put("data_asc", "");
-            values.put("file_name",values.get("virtual_path"));
+            values.put("file_name", GroupsDB.getInstance().getDocumentFileName(number(values,"group_id")));
             List<Integer> ancestors=new ArrayList<>();Set<Integer> visited=new HashSet<>();int id=number(values,"group_id");
             Map<Integer,Map<String,Object>> groups=groups(connection);
             while(id>0&&visited.add(id)) {ancestors.add(0,id);Map<String,Object> group=groups.get(id);if(group==null)break;id=number(group,"parent_group_id");}
