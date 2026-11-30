@@ -15,6 +15,7 @@ Vysvetlenie použitých piktogramov:
 ## 2027
 
 - [ ] Refaktorovať kód na `Modulith` architektúru, umožní lepšie oddeliť jednotlivé sekcie/moduly.
+- [ ] Analyzovať používanie JS funkcie `eval` v `ajax_form_send.js.jsp`.
 
 ## 2026
 
