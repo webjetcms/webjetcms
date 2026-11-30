@@ -143,6 +143,8 @@ Využi spoločný kód s plánovaním z PR #362 tam, kde obe cesty vykonávajú 
 
 **Obrázok v uloženom HTML.** V obrazovom dialógu redaktor nahradil `foto.png`, potom rovnaký názov pretiahol na editačnú plochu CKEditora. Po uložení a opätovnom otvorení stránky #2050601 zostali obe URL v adresári stránky. V balíku #2932 mal pretiahnutý obrázok v uloženom HTML cestu `/images/autotest-r6/62_foto.png`.
 
+**Porovnanie obrázkov.** V balíku #1 pôvodné odkazy pre `/images/produktova-stranka/money.jpg` vracali HTTP 403. Po oprave sa oba náhľady načítali. Kliknutím na hlavný obrázok sa v novej karte otvorila verzia s rozmermi 1278 × 904 px, kliknutím na pracovný obrázok verzia 1080 × 1080 px. Obe požiadavky vrátili HTTP 200. Regresný test v Chromiu otvoril obe verzie aj cez tlačidlo *Otvoriť súbor* a overil SHA-256 prijatých bajtov oproti pôvodnému a nahratému obrázku.
+
 **Prázdny adresár a kolízia plánov.** Prázdny adresár vytvorený v elFinderi zostal viditeľný po opätovnom otvorení dialógu. Individuálny plán stránky #2050602 obsahoval súbor pre `/files/kolizia.pdf`. Keď redaktor nahral súbor na tú istú cestu do balíka, porovnanie uviedlo ID stránky a zablokovalo publikovanie. Priame požiadavky na presun, premenovanie aj zmazanie verejného cenníka server v balíku zamietol.
 
 Modul individuálneho plánovania poskytuje zoznam cieľových ciest pre zvolenú stránku. Balík používa tento zoznam pri kontrole kolízií. Súbory balíka ostávajú spoločné pre celú kampaň. Oba spôsoby publikovania používajú rovnaký kód na zálohu, atómovú výmenu a vyčistenie cache. [PlannedAssetPaths](../../../src/main/java/sk/iway/iwcm/doc/PlannedAssetPaths.java) · [FilePublication](../../../src/main/java/sk/iway/iwcm/io/FilePublication.java)

@@ -121,7 +121,7 @@ public class BranchMergeRestController {
     }
 
     /** Serves the three actual binary versions, without applying the chosen preview result. */
-    @GetMapping("/file-version")
+    @GetMapping({"/file-version", "/file-version/binary/"})
     public void file(@PathVariable long id,@RequestParam String path,@RequestParam String version,HttpServletRequest request,HttpServletResponse response)throws IOException {
         Identity user=access.requireUser(request);String domain=access.requireDomain(request,user);
         try(BranchContexts.Scope ignored=BranchContexts.live(request,domain,user.getUserId())) {
@@ -140,7 +140,7 @@ public class BranchMergeRestController {
             }
             if(!Files.isRegularFile(file)||!Objects.equals(snapshot.fields().get("content_hash"),BranchFiles.hash(file)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Podklad súboru sa zmenil. Obnovte porovnanie.");
             response.setHeader("Cache-Control","private, no-store");response.setHeader("X-Content-Type-Options","nosniff");
-            boolean image=logical.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|gif|webp)$");
+            boolean image=logical.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|gif|webp|avif)$");
             response.setHeader("Content-Disposition",(image?"inline":"attachment")+"; filename=\""+fileName(logical)+"\"");response.setContentType(image?Objects.toString(request.getServletContext().getMimeType(logical),"application/octet-stream"):"application/octet-stream");response.setContentLengthLong(Files.size(file));Files.copy(file,response.getOutputStream());
         }
     }

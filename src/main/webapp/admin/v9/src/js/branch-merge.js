@@ -973,13 +973,16 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
                 if (hasFile) {
                     const file = element('dd');
                     if (snapshot.state !== 'ABSENT' && snapshot.fields.entry_kind !== 'DIRECTORY') {
-                        const url = `/admin/rest/branches/${id}/file-version?path=${encodeURIComponent(item.objectKey)}&version=${version.toUpperCase()}`;
+                        const url = `/admin/rest/branches/${id}/file-version/binary/?path=${encodeURIComponent(item.objectKey)}&version=${version.toUpperCase()}`;
+                        const openFile = link(tr('openFile'), url);
                         if (/\.(png|jpe?g|gif|webp|avif)$/i.test(item.objectKey)) {
                             const image = element('img', 'pg-branch-merge__image');
                             image.src = url; image.alt = `${tr(version)} · ${item.objectKey}`;
-                            file.append(image);
+                            const caption = element('span', openFile.className, openFile.textContent);
+                            openFile.className = 'd-inline-block mw-100 text-decoration-none';
+                            openFile.replaceChildren(image, caption);
                         }
-                        file.append(link(tr('openFile'), url));
+                        file.append(openFile);
                     } else file.textContent = '—';
                     const row = element('div', 'pg-branch-merge__field');
                     row.append(element('dt', '', tr('type.FILE')), file);

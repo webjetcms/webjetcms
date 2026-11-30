@@ -578,6 +578,43 @@ if (process.env.WEBJET_R6_FIXTURE) {
         assert.ok(saved.includes(fixture.imageFolder + '/foto.png'));
         assert.ok(new RegExp(fixture.imageFolder + '/[0-9]+_foto[.]png').test(saved), saved);
         assert.ok(!saved.includes('/branch-preview/'), saved);
+
+        const logical = fixture.imageFolder + '/foto.png';
+        I.amOnPage(pages + '#branchCompare=' + fixture.imageBranch);
+        const compare = `[data-branch-compare="${logical}"]`;
+        I.waitForEnabled(compare, 30);
+        I.click(compare);
+        await I.usePlaywrightTo('open both full-size images from the comparison', async ({page}) => {
+            const live = await page.request.get(new URL(logical, page.url()).href);
+            assert.equal(live.status(), 200);
+            const expected = {LIVE: digest(await live.body()), WORK: digest(fs.readFileSync(input('foto.png')))};
+            assert.notEqual(expected.LIVE, expected.WORK);
+            for (const version of ['LIVE', 'WORK']) {
+                const panel = page.locator(`#branch-merge-fields [data-branch-version="${version}"]`);
+                const image = panel.getByRole('img');
+                await image.evaluate(img => img.decode());
+                const href = await image.evaluate(img => img.closest('a').href);
+                assert.equal(new URL(href).searchParams.get('version'), version);
+                for (const target of [image, panel.getByText('Otvoriť súbor', {exact: true})]) {
+                    const [popup] = await Promise.all([page.waitForEvent('popup'), target.click()]);
+                    try {
+                        await popup.locator('img').evaluate(img => img.decode());
+                        assert.equal(popup.url(), href);
+                        // Chromium renders a synthetic image document on navigation. Hash the binary at its URL.
+                        const binary = await popup.evaluate(async () => {
+                            const response = await fetch(location.href);
+                            return {status: response.status, type: response.headers.get('content-type'),
+                                cache: response.headers.get('cache-control'), bytes: Array.from(new Uint8Array(await response.arrayBuffer()))};
+                        });
+                        assert.equal(binary.status, 200);
+                        assert.equal(binary.type.split(';')[0], 'image/png');
+                        assert.match(binary.cache, /no-store/);
+                        assert.equal(digest(Buffer.from(binary.bytes)), expected[version]);
+                    } finally { await popup.close(); }
+                }
+            }
+        });
+        I.saveScreenshot('branch-r6-image-comparison.png');
     });
 
     Scenario('R6 rejects publication when another page has individually scheduled the same PDF', async ({ I, DTE, Document }) => {
