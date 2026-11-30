@@ -310,7 +310,10 @@ const WJ = (() => {
                 if (typeof options.onEdit === "function") {
                     iframeWindow.addEventListener("WJ.DTE.open", ({ detail }) => {
                         if (detail.dte.TABLE.DATA.nestedModal) return;
-                        detail.dte.on("postEdit", (event, json, row) => options.onEdit(row));
+                        detail.dte.on("postEdit", (event, json, row) => {
+                            options.onEdit(row);
+                            json.notify?.forEach(item => WJ.notify(item.type, item.title, item.text, item.timeout, item.buttons));
+                        });
                     }, { once: true });
                 }
                 iframeWindow.addEventListener("WJ.DTE.close", function(event) {

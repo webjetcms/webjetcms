@@ -182,12 +182,13 @@ Scenario('Test app visual and logic 3', async ({ I, DTE, Apps }) => {
     const editPage = "#editorAppDTE_Field_docDetails .btn-webjet-jstree-item-edit-page";
     const tabCount = await I.grabNumberOfOpenTabs();
     const saveRoute = "**/admin/rest/web-pages/editor*";
+    const notice = { type: "info", title: "Schvaľovanie", text: "Žiadosť o schválenie web stránky dostal: Tester Playwright", timeout: 60000 };
     let selectedPage, submitted;
     // Return the loaded page on save so the shared template stays untouched.
     await I.mockRoute(saveRoute, route => {
         if (route.request().method() !== "POST") return route.continue();
         submitted = route.request().postDataJSON();
-        return route.fulfill({ json: { data: [selectedPage] } });
+        return route.fulfill({ json: { data: [selectedPage], notify: [notice] } });
     });
     try {
         for (const action of ["cancel", "save"]) {
@@ -204,6 +205,7 @@ Scenario('Test app visual and logic 3', async ({ I, DTE, Apps }) => {
             switchToBlockEditor(true);
             I.clickCss(action === "save" ? "#modalIframe .modal-footer-default-buttons .btn-primary" : "#modalIframe button.btn-close");
             await I.waitForInvisible("#modalIframe");
+            I.seeNumberOfVisibleElements(locate(".toast-info .toast-message").withText(notice.text), action === "save" ? 1 : 0);
             I.seeInField("#editorAppDTE_Field_docDetails input.form-control", '/System/Šablóny/Normálna stránka');
             I.seeCheckboxIsChecked("#DTE_Field_docStyle_1");
             I.switchTo("#previewIframe");
