@@ -345,7 +345,8 @@ private static String renderLeftMenu(String group, List<ModuleInfo> customItems,
 			<%
 				if (InitServlet.isTypeCloud()==false && Constants.getBoolean("enableStaticFilesExternalDir"))
 				{
-					List<String> userDomains = GroupsDB.getInstance().getUserRootDomainNames(UsersDB.getCurrentUser(request));
+					List<String> userDomains = sk.iway.iwcm.branch.BranchAccess.permittedDomains(request, UsersDB.getCurrentUser(request));
+					boolean branchDomainSwitch = sk.iway.iwcm.branch.BranchAccess.isEnabled() && !sk.iway.iwcm.system.cluster.ClusterDB.isPublicNode();
 					request.setAttribute("userDomains", userDomains);
 					request.setAttribute("actualDomain", DocDB.getDomain(request));
 					%>
@@ -353,7 +354,18 @@ private static String renderLeftMenu(String group, List<ModuleInfo> customItems,
 						function changeDomain()
 						{
 							if (confirm("<iwcm:text key='admin.top.domena.confirm'/>")) {
-								$.ajax({method: "POST", url: "/admin/skins/webjet8/change_domain_ajax.jsp", data: {domain: $("#actualDomainNameSelectId").val()}}).done(function(msg) {location.reload();});
+								$.ajax({
+									method: "POST",
+									url: "/admin/skins/webjet8/change_domain_ajax.jsp",
+									<% if (branchDomainSwitch) {
+										sk.iway.iwcm.branch.BranchContext screen = sk.iway.iwcm.branch.BranchContexts.current(request); %>
+									headers: {"X-WebJET-Branch": "<%=screen.branchId()%>", "X-WebJET-Branch-Domain": "<%=screen.domainId()%>"},
+									<% } %>
+									data: {domain: $("#actualDomainNameSelectId").val()}
+								}).done(function() {
+									if (<%=branchDomainSwitch%>) location.href = location.pathname;
+									else location.reload();
+								});
 							}
 						}
 					</script>

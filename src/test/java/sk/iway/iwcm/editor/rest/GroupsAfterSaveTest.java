@@ -37,6 +37,7 @@ import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
+import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -242,7 +243,7 @@ class GroupsAfterSaveTest extends BaseWebjetTest {
     }
 
     private GroupsRestController createController() {
-        GroupsRestController controller = new GroupsRestController(null, null, null, mock(ApproveService.class), null);
+        GroupsRestController controller = new GroupsRestController(null, null, null, mock(ApproveService.class), null, mock(EditorService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute(Constants.USER_KEY, mock(Identity.class));
         ReflectionTestUtils.setField(controller, "request", request);
