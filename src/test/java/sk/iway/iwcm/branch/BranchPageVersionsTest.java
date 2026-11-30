@@ -28,15 +28,14 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Targeted page-version reads retain the report's item authorization without a package preflight. */
 class BranchPageVersionsTest {
-    /** Only the requested page is inspected, and a saved LIVE choice does not replace raw WORK. */
+    /** An inherited page compares the current MAIN content with its effective version. */
     @Test
-    void readsOnlyTheRequestedPageAndKeepsRawWork() throws Exception {
+    void readsOnlyTheRequestedPageAndFollowsItsMainChoice() throws Exception {
         try(Fixture f=new Fixture()) {
             var versions=f.service.pageVersions(42,"example.sk",f.user,12);
             assertEquals("LIVE",versions.live().fields().get("title"));
-            assertEquals("WORK",versions.work().fields().get("title"));
+            assertEquals(versions.live(),versions.work());
             assertEquals(BranchDocumentMapper.snapshot(f.live).hash(),versions.live().hash());
-            assertEquals(BranchStore.change(BranchType.DOCUMENT,f.work).work().hash(),versions.work().hash());
             f.rows.verify(()->BranchPublishRows.rows(f.connection,42,BranchType.DOCUMENT),never());
             f.rows.verify(()->BranchPublishRows.rows(f.connection,42,BranchType.MEDIA),never());
             f.rows.verify(()->BranchPublishRows.rows(f.connection,42,BranchType.FILE),never());

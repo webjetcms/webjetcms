@@ -219,7 +219,7 @@ public final class BranchView {
         Boolean remembered = sourceDecisions.get(change.identity());
         if (remembered != null) return remembered;
         boolean useWork;
-        if (context.mode() == BranchContext.Mode.ADMIN) useWork = true;
+        if (context.mode() == BranchContext.Mode.ADMIN) useWork = !BranchStore.followsLive(row);
         else {
             BranchDecision.Result decision = change.decide(live);
             useWork = decision.source() == BranchDecision.Source.WORK;
@@ -271,6 +271,13 @@ public final class BranchView {
 
     private Map<String,Object> derived(Map<String,Object> row) throws SQLException { return derived(row,false); }
 
+    /** The folder move may already be public when an inherited page resumes. */
+    Map<String,Object> inheritedLocation(Map<String,Object> live) throws SQLException {
+        var location=derived(live,true);
+        location.remove("data_asc");
+        return location;
+    }
+
     private Map<String,Object> derived(Map<String,Object> row,boolean movedDocument) throws SQLException {
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("data_asc", DB.internationalToEnglish(org.jsoup.Jsoup.parse(Objects.toString(row.get("data"),"")).text()).toLowerCase(Locale.ROOT));
@@ -305,7 +312,7 @@ public final class BranchView {
     private void editorHash(DocDetails doc,ResultSet result) throws SQLException {
         if(context.mode()!=BranchContext.Mode.ADMIN) return;
         Map<String,Object> row=workRows(BranchType.DOCUMENT).stream()
-            .filter(workRow -> id(workRow,"doc_id")==doc.getDocId()).findFirst().orElse(null);
+            .filter(workRow -> !BranchStore.followsLive(workRow) && id(workRow,"doc_id")==doc.getDocId()).findFirst().orElse(null);
         if(row==null) {
             row=new LinkedHashMap<>();
             // Direct LIVE columns keep their physical JDBC types; UNION parameters can coerce them.

@@ -131,7 +131,7 @@ public class BranchMergeRestController {
             BranchMergeService.Version snapshot=switch(version){case "BASE"->item.base();case "LIVE"->item.live();case "WORK"->item.work();default->throw new ResponseStatusException(HttpStatus.BAD_REQUEST);};
             if(!"ACTIVE".equals(snapshot.state())||!"FILE".equals(snapshot.fields().get("entry_kind")))throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             Path file;
-            if("LIVE".equals(version))file=Path.of(Tools.getRealPath(logical));
+            if("LIVE".equals(version) || ("WORK".equals(version) && "LIVE".equals(item.choice())))file=Path.of(Tools.getRealPath(logical));
             else {
                 var row=files.findByBranchIdAndPathKey(id,BranchFilePaths.key(logical))
                     .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));

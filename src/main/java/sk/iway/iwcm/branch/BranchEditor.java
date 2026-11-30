@@ -87,7 +87,7 @@ public final class BranchEditor {
     }
 
     private static String currentHash(Connection connection, BranchType type, int id) throws SQLException {
-        Map<String,Object> work = BranchStore.readWork(connection,BranchContexts.current().branchId(),type,id).orElse(null);
+        Map<String,Object> work = BranchStore.readEditableWork(connection,BranchContexts.current().branchId(),type,id).orElse(null);
         return work==null ? BranchStore.snapshot(type,BranchStore.readLive(connection,type,id).orElseThrow()).hash()
             : BranchStore.change(type,work).work().hash();
     }
@@ -422,7 +422,7 @@ public final class BranchEditor {
     }
 
     private Map<String,Object> row(Connection connection,BranchType type,int id) throws SQLException {
-        return new LinkedHashMap<>(BranchStore.readWork(connection,context.branchId(),type,id)
+        return new LinkedHashMap<>(BranchStore.readEditableWork(connection,context.branchId(),type,id)
             .orElseGet(() -> { try { return BranchStore.readLive(connection,type,id).orElseThrow(); } catch(SQLException ex) { throw new IllegalStateException(ex); } }));
     }
 

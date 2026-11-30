@@ -12,16 +12,17 @@ public final class BranchDecision {
     }
     public record Result(Source source, boolean conflict, boolean writeRequired) { }
 
-    /** A stored choice is checked before no-op normalization. */
+    /** MAIN follows production. A WORK decision acknowledges the compared versions. */
     public static Result resolve(String baseHash, String liveHash, String workHash, StoredChoice choice) {
         Objects.requireNonNull(baseHash);
         Objects.requireNonNull(liveHash);
         Objects.requireNonNull(workHash);
         if (choice != null) {
-            if (!liveHash.equals(choice.liveHash()) || !workHash.equals(choice.workHash())) {
+            if (choice.source() == Source.LIVE) return new Result(Source.LIVE, false, false);
+            if (!workHash.equals(choice.workHash()) || (!liveHash.equals(choice.liveHash()) && !liveHash.equals(workHash))) {
                 throw new StaleChoiceException();
             }
-            if (choice.source() == Source.LIVE || liveHash.equals(workHash)) return new Result(Source.LIVE, false, false);
+            if (liveHash.equals(workHash)) return new Result(Source.LIVE, false, false);
             return new Result(Source.WORK, false, true);
         }
         if (workHash.equals(baseHash) || liveHash.equals(workHash)) return new Result(Source.LIVE, false, false);

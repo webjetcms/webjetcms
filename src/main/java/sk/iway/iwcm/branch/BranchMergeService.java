@@ -63,7 +63,7 @@ public final class BranchMergeService {
                 var permissions = new BranchPermissionRows(c,id);
                 List<Checkpoint> items = new ArrayList<>();
                 for (BranchType type : List.of(BranchType.GROUP,BranchType.DOCUMENT,BranchType.MEDIA,BranchType.FILE)) {
-                    String columns = BranchPermissionRows.columns(type)+",operation,applied_hash,apply_state,apply_phase,apply_error";
+                    String columns = BranchPermissionRows.columns(type)+",resolved_choice,operation,applied_hash,apply_state,apply_phase,apply_error";
                     List<Map<String,Object>> rows = new ArrayList<>();
                     try (var s = c.prepareStatement("SELECT "+columns+" FROM "+type.workTable()+" WHERE branch_id=? ORDER BY row_id")) {
                         s.setLong(1,id);
@@ -98,7 +98,8 @@ public final class BranchMergeService {
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
             authorize(c,BranchType.DOCUMENT,row,user,domain,false,new BranchPermissionRows(c,id));
             BranchChange change=BranchStore.change(BranchType.DOCUMENT,row);
-            return new PageVersions(Version.of(BranchPublishRows.liveSnapshot(c,BranchType.DOCUMENT,row)),Version.of(change.work()));
+            Version live=Version.of(BranchPublishRows.liveSnapshot(c,BranchType.DOCUMENT,row));
+            return new PageVersions(live,BranchStore.followsLive(row) ? live : Version.of(change.work()));
         } catch(SQLException ex) {throw failure(ex);}
     }
 
@@ -107,26 +108,86 @@ public final class BranchMergeService {
         try(Connection c=DBPool.getConnection()) {
             c.setAutoCommit(false);
             try {
+                if (revision < 0) throw conflict("Obnovte porovnanie balíka.");
                 Map<String,Object> branch=branch(c,id,domain,revision,true);
                 String state=Objects.toString(branch.get("state"));
                 if(!Set.of("DRAFT","MERGE_FAILED").contains(state)) throw conflict("Balík už nemožno meniť.");
                 Map<String,Object> row=BranchStore.readWork(c,id,type,key).orElseThrow(()->conflict("Položka už neexistuje."));
-                if(!"DRAFT".equals(state) && (!Set.of("PENDING","ERROR").contains(row.get("apply_state")) || row.get("applied_hash")!=null))
-                    throw conflict("Položka už má produkčný zápis; vyžaduje kontrolu správcu.");
+                if (!canResolve(state,row))
+                    throw conflict("Položku už nemožno zmeniť. Obnovte porovnanie.");
+                if (type!=BranchType.FILE) BranchPublishRows.lockLive(c,type,row);
                 authorize(c,type,row,user,domain,false,new BranchPermissionRows(c,id));
                 BranchChange change=BranchStore.change(type,row);
                 BranchSnapshot live=BranchPublishRows.liveSnapshot(c,type,row);
                 if(type!=BranchType.FILE && change.base().state()==BranchSnapshot.State.ABSENT && live.state()!=BranchSnapshot.State.ABSENT && row.get("applied_hash")==null)throw conflict("Rezervované ID už obsadil cudzí produkčný riadok.");
                 if(!live.hash().equals(liveHash)||!change.work().hash().equals(workHash)) throw conflict("Podklad sa zmenil. Obnovte porovnanie.");
-                BranchSnapshot target=source==BranchDecision.Source.LIVE?live:change.work();
-                try(PreparedStatement s=c.prepareStatement("UPDATE "+type.workTable()+" SET resolved_choice=?,resolved_live_hash=?,resolved_work_hash=?,resolved_snapshot=?,apply_error=NULL WHERE row_id=? AND branch_id=?")) {
-                    s.setString(1,source.name());s.setString(2,liveHash);s.setString(3,workHash);BranchStore.bind(s,4,"resolved_snapshot",target.json());s.setObject(5,row.get("row_id"));s.setLong(6,id);s.executeUpdate();
+                if (source == BranchDecision.Source.LIVE) {
+                    BranchStore.deleteWork(c,id,type,change.rowId());
+                    // A reviewed descendant still needs a checkpoint for the ancestor's move.
+                    if (needsTreeCheckpoint(c,id,type,live)) {
+                        int objectId=Integer.parseInt(key);
+                        var current=BranchStore.readLive(c,type,objectId).orElseThrow();
+                        if (type==BranchType.DOCUMENT) BranchMultigroup.read(c,objectId).recordLinks(current);
+                        var context=new BranchContext(id,domain,user.getUserId(),BranchContext.Mode.ADMIN);
+                        var checkpoint=new BranchStore().put(c,context,type,objectId,current,liveHash,false);
+                        saveChoice(c,type,checkpoint,source,live,live);
+                    }
+                } else {
+                    saveChoice(c,type,row,source,live,change.work());
                 }
-                bump(c,id,user.getUserId());c.commit();
+                bump(c,id,user.getUserId());
+                // Check remaining owners and their permissions before making the discard permanent.
+                Report result=report(plan(c,id,domain,user,revision+1));
+                c.commit();
+                return result;
             } catch(SQLException|RuntimeException ex) {c.rollback();throw ex;}
         } catch(SQLException ex) {throw failure(ex);}
-        BranchView.invalidate();
-        return detail(id,domain,user);
+        finally {BranchView.invalidate();}
+    }
+
+    private static boolean canResolve(String state,Map<String,Object> row) {
+        return !BranchStore.followsLive(row) && ("DRAFT".equals(state) || awaitingRecovery(state,row));
+    }
+
+    /** FILE_STARTED may already have replaced the public bytes before the hash was checkpointed. */
+    private static boolean awaitingRecovery(String state,Map<String,Object> row) {
+        return "MERGE_FAILED".equals(state) && row.get("applied_hash")==null
+            && Set.of("PENDING","ERROR").contains(row.get("apply_state"))
+            && !Objects.toString(row.get("apply_phase"),"").startsWith("FILE_");
+    }
+
+    private static boolean pendingInheritance(String state,Map<String,Object> row) {
+        return BranchStore.followsLive(row) && awaitingRecovery(state,row);
+    }
+
+    private static boolean needsTreeCheckpoint(Connection c,long id,BranchType type,BranchSnapshot live) throws SQLException {
+        if (live.state()!=BranchSnapshot.State.ACTIVE || (type!=BranchType.DOCUMENT && type!=BranchType.GROUP)) return false;
+        int parent=number(live.fields(),type==BranchType.DOCUMENT ? "group_id" : "parent_group_id");
+        for (int ancestor:new BranchPermissionRows(c,id).liveAncestors(parent).keySet()) {
+            var group=BranchStore.readEditableWork(c,id,BranchType.GROUP,ancestor);
+            if (group.isEmpty()) continue;
+            var move=BranchStore.change(BranchType.GROUP,group.get());
+            if (move.operation()!=BranchChange.Operation.UPSERT) continue;
+            var base=move.base().fields();
+            var work=move.work().fields();
+            if (pathChanged(base,work) || !Objects.equals(base.get("group_name"),work.get("group_name"))
+                    || (type==BranchType.DOCUMENT && !Objects.equals(base.get("default_doc_id"),work.get("default_doc_id")))) return true;
+        }
+        return false;
+    }
+
+    private static void saveChoice(Connection c,BranchType type,Map<String,Object> row,BranchDecision.Source source,
+            BranchSnapshot live,BranchSnapshot work) throws SQLException {
+        try (var s=c.prepareStatement("UPDATE "+type.workTable()+" SET resolved_choice=?,resolved_live_hash=?,resolved_work_hash=?,resolved_snapshot=?,apply_error=NULL WHERE row_id=? AND branch_id=?")) {
+            s.setString(1,source.name());
+            s.setString(2,live.hash());
+            s.setString(3,work.hash());
+            // An inherited checkpoint receives its publication target only when the plan is claimed.
+            BranchStore.bind(s,4,"resolved_snapshot",source==BranchDecision.Source.LIVE ? null : work.json());
+            s.setObject(5,row.get("row_id"));
+            s.setObject(6,row.get("branch_id"));
+            s.executeUpdate();
+        }
     }
 
     /** Persists the complete reviewed plan together with the conditional state transition. */
@@ -173,7 +234,7 @@ public final class BranchMergeService {
                     schedule(c,id,user,revision,at.getTime(),plan);
                 } else {
                     for(Entry e:plan.entries) {
-                        if(resume) continue;
+                        if (resume && !pendingInheritance(state,e.row)) continue;
                         try(PreparedStatement s=c.prepareStatement("UPDATE "+e.type.workTable()+" SET resolved_snapshot=?,resolved_live_hash=?,resolved_work_hash=?,apply_state='PENDING',apply_phase=?,applied_hash=NULL,apply_error=NULL WHERE row_id=? AND branch_id=?")) {
                             BranchStore.bind(s,1,"resolved_snapshot",e.target.json());s.setString(2,e.live.hash());s.setString(3,e.change.work().hash());s.setString(4,Boolean.TRUE.equals(e.row.get("_derived_write"))?"DERIVED":null);s.setObject(5,e.row.get("row_id"));s.setLong(6,id);s.executeUpdate();
                         }
@@ -279,7 +340,8 @@ public final class BranchMergeService {
         Map<String,Object> branch=branch(c,id,domain,revision,false);
         if(user==null || !GroupsDB.getInstance().getUserRootDomainNames(user).contains(domain))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,Prop.getInstance().getText("branches.schedule.permission"));
-        boolean frozen=!Set.of("DRAFT","SCHEDULED","NEEDS_ATTENTION").contains(branch.get("state"));
+        String state=(String)branch.get("state");
+        boolean frozen=!Set.of("DRAFT","SCHEDULED","NEEDS_ATTENTION").contains(state);
         List<Entry> entries=new ArrayList<>();List<String> errors=new ArrayList<>();
         StringBuilder fingerprint=new StringBuilder(id+":"+branch.get("revision")+":"+branch.get("state"));
         var permissions = new BranchPermissionRows(c,id);
@@ -288,7 +350,7 @@ public final class BranchMergeService {
             catch(ResponseStatusException ex) {throw new ResponseStatusException(ex.getStatusCode(),type+":"+row.get(type.idColumn())+": "+Objects.toString(ex.getReason(),Prop.getInstance().getText("branches.schedule.permission")));}
             BranchChange change=BranchStore.change(type,row);BranchSnapshot live=BranchPublishRows.liveSnapshot(c,type,row,permissions);
             BranchSnapshot target;boolean conflict=false,write=false;String error=null;
-            if(frozen && row.get("resolved_snapshot")!=null) {
+            if(frozen && !pendingInheritance(state,row) && row.get("resolved_snapshot")!=null) {
                 target=BranchSnapshot.fromJson((String)row.get("resolved_snapshot"));
                 String expected=Objects.toString(row.get("applied_hash"),Objects.toString(row.get("resolved_live_hash"),""));
                 if(!Set.of("MERGED","CANCELLED").contains(branch.get("state")) && !live.hash().equals(expected)
@@ -308,28 +370,31 @@ public final class BranchMergeService {
             if(error!=null) errors.add(change.identity()+": "+error);
         }
         BranchView view = null;
-        if(!frozen && entries.stream().anyMatch(e -> e.type == BranchType.DOCUMENT || e.type == BranchType.GROUP)
+        boolean recoveringTree=entries.stream().anyMatch(e -> pendingInheritance(state,e.row));
+        if((!frozen || recoveringTree) && entries.stream().anyMatch(e -> e.type == BranchType.DOCUMENT || e.type == BranchType.GROUP)
                 && entries.stream().noneMatch(e->e.error!=null)) {
-            try(BranchContexts.Scope ignored=BranchContexts.open(null,new BranchContext(id,domain,user.getUserId(),BranchContext.Mode.PREVIEW))) {
+            try(BranchContexts.Scope ignored=BranchContexts.open(null,new BranchContext(id,domain,user.getUserId(),recoveringTree ? BranchContext.Mode.ADMIN : BranchContext.Mode.PREVIEW))) {
                 view=BranchView.reload(c);
                 for(int i=0;i<entries.size();i++) {
                     Entry e=entries.get(i);
-                    if(e.type==BranchType.DOCUMENT && e.target.state()==BranchSnapshot.State.ACTIVE
-                            && (e.write || view.derivedDocumentRows().containsKey(Integer.parseInt(e.change.objectKey())))) {
-                        DocDetails effective=view.metadataDocument(Integer.parseInt(e.change.objectKey()));
-                        if(effective!=null) {
-                            Map<String,Object> fields=new LinkedHashMap<>(e.target.fields());fields.put("virtual_path",effective.getVirtualPath());
-                            BranchSnapshot target=new BranchSnapshot(e.target.state(),fields);
-                            Map<String,Object> projected=view.derivedDocumentRows().get(Integer.parseInt(e.change.objectKey()));
-                            if(projected==null)projected=view.documentRows().stream().filter(r->number(r,"doc_id")==Integer.parseInt(e.change.objectKey())).findFirst().orElse(null);
-                            Map<String,Object> current=BranchStore.readLive(c,BranchType.DOCUMENT,Integer.parseInt(e.change.objectKey())).orElse(null);
-                            boolean derivedWrite=current!=null && projected!=null && !derivedFields(current,projected.keySet()).hash().equals(derivedFields(projected,projected.keySet()).hash());
-                            if(derivedWrite)e.row.put("_derived_write",true);
-                            boolean write=e.write || !target.hash().equals(e.live.hash()) || derivedWrite;
-                            entries.set(i,new Entry(e.type,e.row,e.change,e.live,target,e.conflict,write,e.error));
-                            fingerprint.append(":derived:").append(e.change.identity()).append(':').append(target.hash()).append(':').append(derivedWrite);
-                        }
-                    }
+                    boolean recovering=pendingInheritance(state,e.row);
+                    if (e.type!=BranchType.DOCUMENT || e.target.state()!=BranchSnapshot.State.ACTIVE || (frozen && !recovering)) continue;
+                    int docId=Integer.parseInt(e.change.objectKey());
+                    Map<String,Object> projected=view.derivedDocumentRows().get(docId);
+                    if (!recovering && !e.write && projected==null) continue;
+                    DocDetails effective=view.metadataDocument(docId);
+                    if (effective==null) continue;
+                    var current=BranchStore.readLive(c,BranchType.DOCUMENT,docId).orElse(null);
+                    if (recovering && current!=null) projected=view.inheritedLocation(current);
+                    else if (projected==null) projected=view.documentRows().stream().filter(r -> number(r,"doc_id")==docId).findFirst().orElse(null);
+                    var fields=new LinkedHashMap<>(e.target.fields());
+                    fields.put("virtual_path",recovering && projected!=null ? projected.get("virtual_path") : effective.getVirtualPath());
+                    var target=new BranchSnapshot(e.target.state(),fields);
+                    boolean derivedWrite=current!=null && projected!=null && !derivedFields(current,projected.keySet()).hash().equals(derivedFields(projected,projected.keySet()).hash());
+                    if (derivedWrite) e.row.put("_derived_write",true);
+                    boolean write=e.write || !target.hash().equals(e.live.hash()) || derivedWrite;
+                    entries.set(i,new Entry(e.type,e.row,e.change,e.live,target,e.conflict,write,e.error));
+                    fingerprint.append(":derived:").append(e.change.identity()).append(':').append(target.hash()).append(':').append(derivedWrite);
                 }
             } finally {BranchView.invalidate();}
         }
@@ -348,7 +413,17 @@ public final class BranchMergeService {
     }
 
     private Report report(Plan p) {
-        List<Item> items=p.entries.stream().map(e->new Item(e.type.name(),e.change.objectKey(),label(e),e.change.operation().name(),Version.of(e.change.base()),Version.of(e.live),Version.of(e.change.work()),e.live.hash(),e.change.work().hash(),Objects.toString(e.row.get("resolved_choice"),null),e.conflict,e.write,Objects.toString(e.row.get("apply_state"),"PENDING"),Objects.toString(e.row.get("apply_phase"),null),e.error!=null?e.error:Objects.toString(e.row.get("apply_error"),null),"DRAFT".equals(p.branch.get("state")),"DRAFT".equals(p.branch.get("state")) || "MERGE_FAILED".equals(p.branch.get("state")) && e.row.get("applied_hash")==null && Set.of("PENDING","ERROR").contains(e.row.get("apply_state")))).toList();
+        String state=(String)p.branch.get("state");
+        List<Item> items=p.entries.stream().map(e -> {
+            boolean inherited=BranchStore.followsLive(e.row);
+            Version work=Version.of(inherited ? e.live : e.change.work());
+            return new Item(e.type.name(),e.change.objectKey(),label(e),e.change.operation().name(),
+                Version.of(e.change.base()),Version.of(e.live),work,e.live.hash(),work.hash(),
+                Objects.toString(e.row.get("resolved_choice"),null),e.conflict,e.write,
+                Objects.toString(e.row.get("apply_state"),"PENDING"),Objects.toString(e.row.get("apply_phase"),null),
+                e.error!=null ? e.error : Objects.toString(e.row.get("apply_error"),null),
+                "DRAFT".equals(state) && !inherited,canResolve(state,e.row));
+        }).toList();
         return new Report(((Number)p.branch.get("id")).longValue(),Objects.toString(p.branch.get("name")),BranchDomains.name(((Number)p.branch.get("domain_id")).intValue()),Objects.toString(p.branch.get("state")),((Number)p.branch.get("revision")).longValue(),p.hash,p.errors.isEmpty()&&items.stream().noneMatch(Item::conflict),p.errors,List.copyOf(p.pagePlans.values()),items,Objects.toString(p.branch.get("last_error"),null),BranchMergeLabels.translate(Prop.getInstance()),p.branch.get("publish_at") instanceof java.util.Date at?at.getTime():null,scheduledBy(p.branch),java.time.ZoneId.systemDefault().getId());
     }
 
@@ -359,7 +434,10 @@ public final class BranchMergeService {
     }
 
     private static String label(Entry e) {
-        for(String key:List.of("title","group_name","media_title_sk","logical_path")) if(e.row.get(key)!=null) return e.row.get(key).toString();
+        for(String key:List.of("title","group_name","media_title_sk","logical_path")) {
+            Object value=BranchStore.followsLive(e.row) ? e.live.fields().get(key) : e.row.get(key);
+            if(value!=null) return value.toString();
+        }
         return e.change.identity();
     }
 
@@ -605,8 +683,12 @@ public final class BranchMergeService {
         if (e.target.state() != BranchSnapshot.State.ACTIVE) return true;
         var base = e.change.base().fields();
         var target = e.target.fields();
+        return !BranchStore.followsLive(e.row) && (pathChanged(base,target)
+            || !Objects.equals(e.live.fields().get("group_name"),target.get("group_name")));
+    }
+
+    private static boolean pathChanged(Map<String,?> base,Map<String,?> target) {
         return !Objects.equals(base.get("parent_group_id"), target.get("parent_group_id"))
-            || !Objects.equals(e.live.fields().get("group_name"), target.get("group_name"))
             || !BranchGroupMapper.urlDirectory(base).equals(BranchGroupMapper.urlDirectory(target));
     }
     static Set<Integer> descendants(Map<Integer,Map<String,Object>> groups,int root) {Set<Integer> result=new HashSet<>();result.add(root);boolean added;do{added=false;for(var g:groups.values())if(result.contains(number(g,"parent_group_id")))added|=result.add(number(g,"group_id"));}while(added);return result;}
@@ -790,13 +872,17 @@ public final class BranchMergeService {
             links.checkUnchanged(row);
             var live = permissions.get(type, id, false);
             if (!links.copies().isEmpty() && ("DELETE".equals(row.get("operation"))
-                    || live == null || number(live, "group_id") != number(row, "group_id")))
+                    || live == null || !BranchStore.followsLive(row) && number(live, "group_id") != number(row, "group_id")))
                 throw conflict(Prop.getInstance().getText("branches.multigroup.linksReadOnly", " " + BranchMultigroup.label((String) row.get("title"), id)));
         }
     }
 
     private static void checkContentAccess(Connection c, BranchType type, Map<String,Object> row, Identity user,
             String domain, ContentAccess access, BranchPermissionRows permissions) throws SQLException {
+        if (BranchStore.followsLive(row)) {
+            var current=permissions.get(type,number(row,type.idColumn()),false);
+            if (current!=null) row=current;
+        }
         boolean publish = access == ContentAccess.PUBLISH;
         if(!UsersDB.checkUserPerms(user,Constants.getString("webpagesFunctionsPerms")))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         int owner=type==BranchType.MEDIA?number(row,"media_fk_id"):0;

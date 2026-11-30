@@ -48,7 +48,7 @@ final class BranchPermissionRows {
     Map<String,Object> get(BranchType type,int id,boolean work) throws SQLException {
         Key key = new Key(type,id,work);
         if (!rows.containsKey(key)) {
-            String sql = "SELECT "+columns(type)+" FROM "+(work ? type.workTable() : type.liveTable())+" WHERE "+type.idColumn()+"=?"+(work ? " AND branch_id=?" : "");
+            String sql = "SELECT "+columns(type)+(work ? ",resolved_choice" : "")+" FROM "+(work ? type.workTable() : type.liveTable())+" WHERE "+type.idColumn()+"=?"+(work ? " AND branch_id=?" : "");
             try (var s = connection.prepareStatement(sql)) {
                 s.setInt(1,id);
                 if (work) s.setLong(2,branchId);
@@ -73,6 +73,6 @@ final class BranchPermissionRows {
 
     Map<String,Object> effective(BranchType type,int id) throws SQLException {
         var work = get(type,id,true);
-        return work != null ? work : get(type,id,false);
+        return work != null && !BranchStore.followsLive(work) ? work : get(type,id,false);
     }
 }

@@ -144,8 +144,8 @@ class BranchGatewayTest extends BranchJpaTest {
         choiceFile(path,"LIVE");
         var restored=get(editor,origin+prefix(a)+path);assertEquals(200,restored.statusCode());assertEquals("LIVE deleted PDF",new String(restored.body(),StandardCharsets.UTF_8));
         Files.writeString(bytes,"CHANGED LIVE PDF");
-        var stale=get(editor,origin+prefix(a)+path);assertEquals(409,stale.statusCode());assertTrue(stale.headers().firstValue("cache-control").orElse("").contains("no-store"));
-        Path evidence=Path.of("build/test-results/p03-gateway");Files.createDirectories(evidence);Files.writeString(evidence.resolve("file-q16.txt"),"A LIVE choice: LIVE PDF\nA WORK choice: WORK A PDF\nB independent: WORK B PDF\nWORK DELETE: HTTP 404 while public bytes remain HTTP 200\nDELETE + LIVE choice: original LIVE bytes HTTP 200\nChanged LIVE bytes: stale choice HTTP 409, no-store\n");
+        var latest=get(editor,origin+prefix(a)+path);assertEquals(200,latest.statusCode());assertEquals("CHANGED LIVE PDF",new String(latest.body(),StandardCharsets.UTF_8));assertTrue(latest.headers().firstValue("cache-control").orElse("").contains("no-store"));
+        Path evidence=Path.of("build/test-results/p03-gateway");Files.createDirectories(evidence);Files.writeString(evidence.resolve("file-q16.txt"),"A LIVE choice: LIVE PDF\nA WORK choice: WORK A PDF\nB independent: WORK B PDF\nWORK DELETE: HTTP 404 while public bytes remain HTTP 200\nDELETE + LIVE choice: original LIVE bytes HTTP 200\nChanged LIVE bytes: current bytes HTTP 200, no-store\n");
     }
     private void choiceFile(String path,String source)throws Exception {
         try(Connection connection=DBPool.getConnection()) {

@@ -59,7 +59,7 @@ public final class BranchStore {
     }
 
     Map<String,Object> put(Connection connection, BranchContext context, BranchType type, int id, Map<String,?> values, String expectedHash, boolean delete) throws SQLException {
-        Optional<Map<String, Object>> existing = readWork(connection, context.branchId(), type, id);
+        Optional<Map<String, Object>> existing = readEditableWork(connection, context.branchId(), type, id);
         BranchSnapshot base;
         if (existing.isPresent()) {
             Map<String, Object> old = existing.get();
@@ -105,6 +105,11 @@ public final class BranchStore {
         if (sk.iway.iwcm.gallery.GalleryDB.isGalleryFolder(galleryPath))
             throw new IllegalArgumentException("Gallery paths are read-only");
         Optional<Map<String,Object>> old=readWork(connection,context.branchId(),BranchType.FILE,path);
+        if(old.isPresent() && followsLive(old.get())) {
+            // Old saved MAIN choices still have a private BASE file. Give the new edit its own staging directory.
+            deleteWork(connection,context.branchId(),BranchType.FILE,((Number)old.get().get("row_id")).longValue());
+            old=Optional.empty();
+        }
         if(old.isPresent()) base=BranchSnapshot.fromJson((String)old.get().get("base_snapshot"));
         if("DIRECTORY".equals(kind) && ("FILE".equals(base.fields().get("entry_kind"))
                 ||old.isPresent()&&"FILE".equals(old.get().get("entry_kind"))))
@@ -136,8 +141,14 @@ public final class BranchStore {
                 && hasPageMedia(connection, context.branchId(), id)) {
             throw new IllegalStateException(Prop.getInstance().getText("branches.editor.removePageMediaFirst", Integer.toString(id)));
         }
-        try (PreparedStatement statement = connection.prepareStatement("DELETE FROM "+type.workTable()+" WHERE branch_id=? AND "+type.idColumn()+"=?")) {
-            statement.setLong(1,context.branchId()); statement.setInt(2,id); statement.executeUpdate();
+        deleteWork(connection,context.branchId(),type,change.rowId());
+    }
+
+    static void deleteWork(Connection connection,long branchId,BranchType type,long rowId) throws SQLException {
+        try (var statement=connection.prepareStatement("DELETE FROM "+type.workTable()+" WHERE branch_id=? AND row_id=?")) {
+            statement.setLong(1,branchId);
+            statement.setLong(2,rowId);
+            if (statement.executeUpdate()!=1) throw new StaleContentException("WORK");
         }
     }
 
@@ -356,6 +367,15 @@ public final class BranchStore {
             row.get().put("group_ids_snapshot",groups.toString());
         }
         return row;
+    }
+
+    static boolean followsLive(Map<String,?> row) {
+        return "LIVE".equals(row.get("resolved_choice"));
+    }
+
+    /** A fresh edit after choosing MAIN captures today's production content as its BASE. */
+    static Optional<Map<String,Object>> readEditableWork(Connection connection,long branchId,BranchType type,Object key) throws SQLException {
+        return readWork(connection,branchId,type,key).filter(row -> !followsLive(row));
     }
 
     static Optional<Map<String, Object>> readWork(Connection connection,long branchId,BranchType type,Object key) throws SQLException {

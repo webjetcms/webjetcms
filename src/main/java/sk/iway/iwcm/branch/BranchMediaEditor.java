@@ -59,7 +59,7 @@ public final class BranchMediaEditor {
             int mediaId=submitted.getMediaId();
             if(mediaId>0) {
                 loadForOwner(mediaId, doc);
-                original=BranchStore.readWork(connection,context.branchId(),BranchType.MEDIA,mediaId)
+                original=BranchStore.readEditableWork(connection,context.branchId(),BranchType.MEDIA,mediaId)
                     .orElseGet(()->live(connection,mediaId));
             }
             if(Tools.isEmpty(submitted.getMediaTitleSk())) throw invalid("A media title is required");
@@ -88,7 +88,7 @@ public final class BranchMediaEditor {
         return write(connection->{
             BranchView.reload(connection);
             loadForOwner(id, owner(requestedOwner, true));
-            Map<String,Object> old=BranchStore.readWork(connection,context.branchId(),BranchType.MEDIA,id).orElse(null);
+            Map<String,Object> old=BranchStore.readEditableWork(connection,context.branchId(),BranchType.MEDIA,id).orElse(null);
             if(old!=null&&!Boolean.TRUE.equals(old.get("base_exists"))) store.remove(connection,context,BranchType.MEDIA,id,expectedHash);
             else {
                 Map<String,Object> row=old==null?BranchStore.readLive(connection,BranchType.MEDIA,id).orElseThrow():old;

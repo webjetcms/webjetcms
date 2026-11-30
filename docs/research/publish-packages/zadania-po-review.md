@@ -11,8 +11,8 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Dokončené a overené 30. 11. 2026 |
 | R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Dokončené a overené 30. 11. 2026 |
 | R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Dokončené 30. 11. 2026, rozsah overenia nižšie |
-| R4 | Správna cesta priečinka v `documents.file_name` | Pripravené |
-| R5 | Voľba MAIN odstráni pracovnú zmenu položky | Pripravené |
+| R4 | Správna cesta priečinka v `documents.file_name` | Dokončené a overené 30. 11. 2026 |
+| R5 | Voľba MAIN odstráni pracovnú zmenu položky | Dokončené a overené 30. 11. 2026 |
 | R6 | Nové súbory a náhrady cez existujúce nahrávanie | Nadväzuje na R3 a R5 |
 | R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Nadväzuje na R4 a R5 |
 | R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Nadväzuje na R1 a R6 |
@@ -114,6 +114,20 @@ Na Jave 17 a jednorazovej MariaDB 12.2.2/InnoDB (`poolman-local-p01.xml`) prešl
 Voľba *Použiť hlavnú verziu* vyradí vlastnú úpravu danej položky z balíka. Editor, náhľad, menu a Novinky potom čítajú aktuálny MAIN vrátane jeho ďalších zmien. Ostatné zmeny kampane, napríklad presunutie rodičovského priečinka, platia ďalej. Existujúca história môže zostať. Obnova zahodeného návrhu sa nevyžaduje. Pri voľbe WORK zachovaj pracovnú úpravu a zaznamenaj odsúhlasený stav MAIN, aby ďalšia súbežná zmena znovu prešla kontrolou. Rešpektuj položky už aplikované počas čiastočného publikovania. [BranchMergeService](../../../src/main/java/sk/iway/iwcm/branch/BranchMergeService.java) · [BranchDecision](../../../src/main/java/sk/iway/iwcm/branch/BranchDecision.java)
 
 **Overenie.** V balíku nazvi položku *Letná ponuka*, v MAIN *Katalóg*. Zvoľ MAIN a potom v MAIN zmeň názov na *Sortiment*. Vo všetkých podporovaných pohľadoch sa zobrazí *Sortiment* a publikovanie ho neprepíše. Pri variante s voľbou WORK zmeň MAIN ešte raz a over opätovnú kontrolu aj pri plánovanom spustení. [Browserový scenár konfliktov](../../../src/test/webapp/tests/webpages/branch-p06.js)
+
+### Výsledky R5 z 30. 11. 2026
+
+Voľba MAIN vyradí vlastnú zmenu stránky, priečinka, média alebo súboru. Ak sa zároveň presúva nadradený priečinok, v balíku zostane záznam potomka pre prepočet umiestnenia. Jeho obsah a názov sa čítajú z aktuálneho MAIN. Nová úprava v editore začne od zobrazenej verzie. Voľba WORK ponechá návrh a uloží odtlačky odsúhlasených verzií. Pri ďalšom odlišnom zápise do MAIN treba rozhodnutie zopakovať.
+
+**Java.** Na Jave 17 a jednorazovej MariaDB 12.2.2/InnoDB s profilom `poolman-local-p01.xml` prešlo 123 testov. Jedenásť podmienených prípadov sa preskočilo (päť pre Oracle a šesť príprav dát pre prehliadač). Testy pokryli všetky štyri typy položiek, odmietnutie staršej revízie balíka aj odtlačku MAIN, zachovanie novších verejných bajtov súboru bez zápisu do jeho histórie a zastavenie ručného aj plánovaného publikovania po novej zmene MAIN. Dva prípady s presunom priečinka prešli aj po doplnení kontroly zdedenej URL. Pri obnove po prerušení sa čakajúca stránka zverejnila na novej URL s názvom *Sortiment*. Prvá, už zapísaná stránka si zachovala obsah aj počet záznamov histórie. [Java testy publikovania](../../../src/test/java/sk/iway/iwcm/branch/BranchMergeTest.java)
+
+**Voľba MAIN v prehliadači.** V balíku #2780 mala stránka #2044280 pracovný názov *Letná ponuka* a v MAIN názov *Katalóg*. Po voľbe MAIN ju redaktor v hlavnej verzii premenoval na *Sortiment*. Editor balíka, náhľad stránky, menu aj Novinky zobrazili *Sortiment* v presunutom priečinku. Balík skončil v stave `MERGED`. Verejné menu a Novinky sa zhodovali s náhľadom a stránka si zachovala aj pôvodný čas posledného uloženia z MAIN.
+
+**Voľba WORK v prehliadači.** Redaktor v balíku #2784 ponechal *Letnú ponuku*, naplánoval publikovanie na 20:34 a následne v MAIN zmenil názov stránky #2044368 na *Sortiment*. Pri najbližšom behu plánovač uviedol ID stránky aj dôvod, prečo je voľba zastaraná. Balík prešiel zo stavu `SCHEDULED` do `NEEDS_ATTENTION`. Všetky položky zostali v stave `PENDING`, pracovný návrh si zachoval názov *Letná ponuka* a verejná stránka názov *Sortiment*.
+
+Na lokálnom WebJETe `iwcm.interway.sk:8086` prešlo v Chromiu všetkých šesť scenárov. Obnova balíka #2782 dokončila čakajúce položky a už zapísanej stránke zachovala obsah, autora aj čas uloženia. Na zopakovanie priprav čerstvé testovacie balíky vrátane `BranchMergeTest.prepareBrowserScheduledConflict`. Pre prípravu dát aj beh v prehliadači použi rovnaký adresár `WEBJET_P06_FIXTURES`. [Scenáre branch-p06.js](../../../src/test/webapp/tests/webpages/branch-p06.js)
+
+Pre priečinky, jednotlivé médiá a súbory sa samotná voľba MAIN overila v Java testoch. V prehliadači sa konflikt riešil na stránke. Databázové profily PostgreSQL, SQL Server a Oracle sa v R5 nespúšťali.
 
 ## R6 – Nahratie súborov a náhrada na rovnakej URL
 

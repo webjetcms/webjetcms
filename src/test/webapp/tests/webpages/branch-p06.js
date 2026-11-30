@@ -139,6 +139,17 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         }, id);
     }
 
+    function renameMain(I, DTE, id, title) {
+        I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + id);
+        I.seeElementInDOM('#branch-switcher[aria-label*="Hlavná verzia"]');
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-basic-tab');
+        I.fillField('#DTE_Field_title', title);
+        I.fillField('#DTE_Field_navbar', title);
+        DTE.save('datatableInit', true);
+        DTE.waitForModalClose();
+    }
+
     async function trashDetails(I, fixture) {
         const folders = await I.executeScript(async f => {
             const read = async id => {
@@ -221,7 +232,7 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         save('browser-retained-demo', {before, editorLabels, files, mobile, after});
     });
 
-    Scenario('P06 LIVE and WORK immediately affect actual News and Menu, then the disposable package publishes through UI', async ({ I }) => {
+    Scenario('P06 discarded page follows later MAIN edits in the editor, preview, News, Menu and publication', async ({ I, DTE }) => {
         const fixture = disposable();
         const before = await report(I, fixture);
         I.assertEqual(before.state, 'DRAFT', 'Use a fresh P06 disposable publishing fixture for each run.');
@@ -233,7 +244,8 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         const ownerBefore = await homeIdentity(I, fixture);
         // This real administration detail warms the production DocDetails repository before JDBC publication.
         const pageBefore = await pageDetails(I, fixture.pageId);
-        const livePageBefore = await pageDetails(I, fixture.livePageId);
+        I.assertEqual(keepLive.work.fields.title, 'Letná ponuka');
+        I.assertEqual(keepLive.live.fields.title, 'Katalóg');
         I.assertEqual(pageBefore.title, pageItem(before, fixture).live.fields.title);
         I.assertEqual(ownerBefore.docId, Number(fixture.homeId));
         I.assertTrue(Boolean(ownerBefore.dateCreated));
@@ -241,45 +253,51 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         const publicBefore = await render(I, fixture, false);
         I.assertEqual(publicBefore.news.ids.length, 19);
         await openComparison(I, fixture);
-        await choose(I, 'LIVE', false);
-        const liveChoice = await report(I, fixture);
-        I.assertEqual(pageItem(liveChoice, fixture).choice, 'LIVE');
-        const livePreview = await render(I, fixture, true);
-        const liveNews = livePreview.news.items.find(item => item.id === Number(fixture.pageId));
-        I.assertEqual(liveNews.title, pageItem(before, fixture).live.fields.title);
-        I.assertTrue(livePreview.menu.links.some(link => link.href === pageItem(before, fixture).live.fields.virtual_path), 'MenuULLI must use the selected LIVE URL of the folder default page.');
-        I.click(itemButton(fixture.pageId));
-        I.waitForVisible(detail, 10);
         await choose(I, 'WORK', false);
         I.click(itemButton(fixture.livePageId));
         I.waitForVisible(detail, 10);
-        I.see(keepLive.live.fields.title, `${detail} [data-branch-version="LIVE"]`);
+        I.see('Katalóg', `${detail} [data-branch-version="LIVE"]`);
         await choose(I, 'LIVE');
-        I.click(itemButton(fixture.livePageId));
-        I.waitForVisible(detail, 10);
-        I.see('Produkčný obsah zostáva zachovaný.', detail);
+
+        const editorUrl = '/admin/v9/webpages/web-pages-list/?docid=' + fixture.livePageId;
+        renameMain(I, DTE, fixture.livePageId, 'Sortiment');
+        const latestPage = await pageDetails(I, fixture.livePageId);
+        I.assertEqual(latestPage.title, 'Sortiment');
+        branchPicker.select(I, fixture.branchId);
+        I.waitForVisible('#branch-active-label', 20);
+        I.amOnPage(editorUrl);
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-basic-tab');
+        I.seeInField('#DTE_Field_title', 'Sortiment');
+        I.amOnPage('/admin/webpages/branch-preview/' + fixture.branchId + latestPage.virtualPath);
+        I.seeInTitle('Sortiment');
+        I.amOnPage(`/admin/v9/webpages/web-pages-list/?groupid=${fixture.groupId}`);
+        branchPicker.select(I, 0);
+        I.waitForVisible('#branch-switcher[aria-label*="Hlavná verzia"]', 20);
         const selected = await report(I, fixture);
         I.assertEqual(pageItem(selected, fixture).choice, 'WORK');
-        I.assertEqual(selected.items.find(item => item.type === 'DOCUMENT' && item.objectKey === String(fixture.livePageId)).choice, 'LIVE');
+        const inherited = selected.items.find(item => item.type === 'DOCUMENT' && item.objectKey === String(fixture.livePageId));
+        I.assertEqual(inherited.work.fields.title, 'Sortiment');
+        I.assertFalse(inherited.resolvable);
         const workPreview = await render(I, fixture, true);
         const workNews = workPreview.news.items.find(item => item.id === Number(fixture.pageId));
         I.assertEqual(workNews.title, pageItem(before, fixture).work.fields.title);
         I.assertEqual(workPreview.news.ids.length, 21);
         I.assertTrue(workPreview.menu.links.some(link => link.href === pageItem(before, fixture).work.fields.virtual_path), 'MenuULLI must use the selected WORK URL of the folder default page.');
         const liveNewsRetained = workPreview.news.items.find(item => item.id === Number(fixture.livePageId));
-        I.assertEqual(liveNewsRetained.title, keepLive.live.fields.title);
-        I.assertEqual(liveNewsRetained.perex, keepLive.live.fields.html_data);
-        I.assertTrue(liveNewsRetained.links.some(link => link.href === keepLive.live.fields.virtual_path));
-        I.assertTrue(workPreview.menu.links.some(link => link.text === keepLive.live.fields.navbar && link.href === keepLive.live.fields.virtual_path), 'The moved tree must retain the second page\'s chosen LIVE navigation and URL.');
-        I.assertNotEqual(livePreview.menu.markup, workPreview.menu.markup);
+        I.assertEqual(liveNewsRetained.title, latestPage.title);
+        I.assertEqual(liveNewsRetained.perex, latestPage.htmlData);
+        I.assertTrue(liveNewsRetained.links.some(link => link.href === latestPage.virtualPath));
+        I.assertTrue(workPreview.menu.links.some(link => link.text === latestPage.navbar && link.href === latestPage.virtualPath), 'The moved tree must retain the second page\'s chosen LIVE navigation and URL.');
         const oldOwner = workPreview.news.items.find(item => item.id === Number(fixture.homeId));
         I.assertTrue(oldOwner.media.some(media => media.id === Number(fixture.mediaId) && media.title === 'autotest P06 WORK media'));
         I.assertTrue(workPreview.news.items.some(item => item.media.some(media => media.id === Number(fixture.newMediaId))));
         const files = await binaries(I, fixture);
         I.assertEqual(files.WORK.status, 200);
-        save('browser-before-publish', {fixture, before, selected, ownerBefore, pageBefore, livePageBefore, publicBefore, livePreview, workPreview, files});
+        save('browser-before-publish', {fixture, before, selected, ownerBefore, pageBefore, latestPage, publicBefore, workPreview, files});
+        I.amOnPage(`/admin/v9/webpages/web-pages-list/?groupid=${fixture.groupId}#branchCompare=${fixture.branchId}`);
+        I.waitForEnabled('#branch-merge-publish', 30);
         I.saveScreenshot('branch-p06-comparison.png');
-        closeComparison(I);
         I.click('#branch-merge-publish');
         I.waitForVisible('#branch-merge-confirmation', 10);
         I.see('Do hlavnej verzie sa prenesie 25 položiek.', '#branch-merge-confirmation-note');
@@ -302,7 +320,7 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         I.assertEqual(pageAfter.data, pageItem(before, fixture).work.fields.data);
         I.assertEqual(pageAfter.authorId, pageBefore.authorId);
         I.assertEqual(pageAfter.dateCreated, pageBefore.dateCreated);
-        I.assertDeepEqual(livePageAfter, livePageBefore, 'A page retained as LIVE keeps its production content, URL, author and SAVE_DATE even when its folder moves.');
+        I.assertDeepEqual(livePageAfter, latestPage, 'A page retained as LIVE keeps its production content, URL, author and SAVE_DATE even when its folder moves.');
         for (const item of published.items.filter(item => item.type === 'DOCUMENT')) {
             const reviewed = selected.items.find(candidate => candidate.type === 'DOCUMENT' && candidate.objectKey === item.objectKey);
             const target = reviewed.choice === 'LIVE' ? reviewed.live : reviewed.work;
@@ -329,6 +347,43 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         I.seeElement(`.p06-media[data-media="${fixture.newMediaId}"]`);
         I.dontSeeElement('#branch-preview-status');
         I.saveScreenshot('branch-p06-public.png');
+    });
+
+    Scenario('P06 scheduled WORK waits for another decision after a later MAIN edit', async ({ I, DTE }) => {
+        const fixture = read(path.join(fixtures, 'webjet-p06-scheduled.properties'));
+        await openComparison(I, fixture);
+        await choose(I, 'WORK');
+        I.clickCss('#pills-dt-branchesDataTable-publishing-tab');
+        I.waitForEnabled('#DTE_Field_publishAt', 30);
+        const term = Math.ceil(Date.now() / 60000) * 60000 + 60000;
+        I.fillField('#DTE_Field_publishAt', I.formatDateTime(term));
+        DTE.save('branchesDataTable', true);
+        I.amOnPage(`/admin/v9/webpages/web-pages-list/?groupid=${fixture.groupId}#branchCompare=${fixture.branchId}`);
+        I.waitForEnabled('#branch-merge-publish', 30);
+        I.click('#branch-merge-publish');
+        I.waitForVisible('#branch-merge-confirm', 10);
+        I.click('#branch-merge-confirm');
+        I.waitForInvisible('#branch-merge-confirmation', 30);
+        const scheduled = await report(I, fixture);
+        I.assertEqual(scheduled.state, 'SCHEDULED');
+        I.assertEqual(scheduled.publishAt, term);
+        renameMain(I, DTE, fixture.pageId, 'Sortiment');
+        const conflict = await report(I, fixture);
+        I.assertTrue(pageItem(conflict, fixture).conflict);
+        await I.usePlaywrightTo('wait for the scheduled publication check', async ({ page }) => {
+            const { expect } = require('playwright/test');
+            await expect.poll(() => page.evaluate(async id => {
+                const response = await fetch('/admin/rest/branches/' + id + '/status', {cache: 'no-store'});
+                if (!response.ok) throw new Error('Package status: ' + response.status);
+                return (await response.json()).state;
+            }, fixture.branchId), {intervals: [3000], timeout: 450000}).not.toBe('SCHEDULED');
+        });
+        const stopped = await report(I, fixture);
+        I.assertEqual(stopped.state, 'NEEDS_ATTENTION');
+        I.assertContain(stopped.lastError, fixture.pageId);
+        I.assertTrue(stopped.items.every(item => item.applyState === 'PENDING'));
+        I.assertEqual(pageItem(stopped, fixture).work.fields.title, 'Letná ponuka');
+        I.assertEqual((await pageDetails(I, fixture.pageId)).title, 'Sortiment');
     });
 
     Scenario('P06 the existing trash recovery restores the deleted subtree with its original nesting, IDs and full page', async ({ I, DT, Document }) => {

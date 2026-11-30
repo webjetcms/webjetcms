@@ -16,11 +16,14 @@ class BranchDecisionTest {
     }
 
     @Test
-    void storedChoicePrecedesAutomaticMatrixAndStaleChoicePrecedesNoop() {
+    void mainFollowsLiveAndWorkRequiresItsAcknowledgedVersions() {
         var live = new BranchDecision.StoredChoice(BranchDecision.Source.LIVE, "B", "W");
         assertEquals(BranchDecision.Source.LIVE, BranchDecision.resolve("B", "B", "W", live).source());
+        assertEquals(new BranchDecision.Result(BranchDecision.Source.LIVE, false, false), BranchDecision.resolve("B", "new", "W", live));
         var work = new BranchDecision.StoredChoice(BranchDecision.Source.WORK, "L", "B");
         assertTrue(BranchDecision.resolve("B", "L", "B", work).writeRequired());
+        assertThrows(BranchDecision.StaleChoiceException.class, () -> BranchDecision.resolve("B", "new", "B", work));
+        assertFalse(BranchDecision.resolve("B", "B", "B", work).writeRequired());
         var same = new BranchDecision.StoredChoice(BranchDecision.Source.WORK, "W", "W");
         assertFalse(BranchDecision.resolve("B", "W", "W", same).writeRequired());
         assertThrows(BranchDecision.StaleChoiceException.class, () -> BranchDecision.resolve("B", "W", "W", work));

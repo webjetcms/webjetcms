@@ -186,7 +186,7 @@ public final class BranchFiles {
     private static void delete(FileChanges files,String path)throws SQLException,IOException {
         Connection connection=files.connection;
         BranchContext context=BranchContexts.current();
-        Map<String,Object> old=BranchStore.readWork(connection,context.branchId(),BranchType.FILE,path).orElse(null);
+        Map<String,Object> old=BranchStore.readEditableWork(connection,context.branchId(),BranchType.FILE,path).orElse(null);
         BranchSnapshot base=old==null?liveSnapshot(path):BranchSnapshot.fromJson((String)old.get("base_snapshot"));
         if(base.state()==BranchSnapshot.State.ABSENT) {
             try(PreparedStatement statement=connection.prepareStatement("DELETE FROM branch_files WHERE branch_id=? AND logical_path=?")) {
@@ -205,7 +205,7 @@ public final class BranchFiles {
 
     private static void put(FileChanges files,String path,Path source,HttpServletRequest request)throws SQLException,IOException {
         BranchContext context=BranchContexts.current();
-        Map<String,Object> old=BranchStore.readWork(files.connection,context.branchId(),BranchType.FILE,path).orElse(null);
+        Map<String,Object> old=BranchStore.readEditableWork(files.connection,context.branchId(),BranchType.FILE,path).orElse(null);
         BranchSnapshot base=old==null?liveSnapshot(path):BranchSnapshot.fromJson((String)old.get("base_snapshot"));
         Map<String,Object> row=new BranchStore().putFile(files.connection,context,path,"FILE",base,hash(source),Files.size(source),request.getServletContext().getMimeType(path),false);
         Path target=workPath(context.branchId(),((Number)row.get("row_id")).longValue());

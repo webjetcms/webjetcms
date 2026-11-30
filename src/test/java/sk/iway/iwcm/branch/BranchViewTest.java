@@ -111,7 +111,7 @@ class BranchViewTest extends BranchJpaTest {
     @Test void previewDecisionLiveWorkNoopAndStaleChoice() throws Exception {
         setChoice(a,child,"LIVE");
         in(preview(a),request->{ assertEquals("Original page",DocDB.getInstance().getDoc(child).getTitle());return null;});
-        in(a,request->{ assertEquals("Changed page",DocDB.getInstance().getDoc(child).getTitle());return null;});
+        in(a,request->{ assertEquals("Original page",DocDB.getInstance().getDoc(child).getTitle());return null;});
         setChoice(a,child,"WORK");
         in(preview(a),request->{ assertEquals("Changed page",DocDB.getInstance().getDoc(child).getTitle());return null;});
         try(Connection connection=DBPool.getConnection();PreparedStatement statement=connection.prepareStatement("UPDATE documents SET title='LIVE changed' WHERE doc_id=?")) {statement.setInt(1,child);statement.executeUpdate();}

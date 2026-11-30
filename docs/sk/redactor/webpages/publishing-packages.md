@@ -34,7 +34,7 @@ Akciou **Porovnať** otvoríte hlavnú a pracovnú verziu položky. Ak sa hlavn�
 
 **Východiskový stav** zachytáva hlavnú verziu položky pri prvom uložení jej úpravy v pracovnej verzii. Pri ďalších úpravách sa nemení. **Hlavná verzia** zobrazuje aktuálny stav, ktorý sa mohol medzitým zmeniť. Tento rozdiel vysvetľuje aj tooltip pri nadpise **Východiskový stav**, dostupný myšou aj klávesnicou.
 
-Na karte **Obsah stránky** je vľavo hlavná a vpravo pracovná verzia. Posúvanie stránok je synchronizované v oboch smeroch. Prepínač **Zvýrazniť rozdiely** označí pridaný a odstránený text v pravej strane farbami známymi z porovnania v histórii stránok. Zmeny HTML značiek a ich atribútov skontrolujete na karte **HTML kód**. Pri novej stránke sa zobrazí iba pracovná verzia; pri odstránenej verzii informácia o jej stave. Obsah sa načíta až po otvorení karty. Porovnanie zobrazuje skutočný pracovný obsah aj vtedy, keď je na publikovanie vybraná hlavná verzia. Náhľady slúžia na čítanie; skripty a odosielanie formulárov sú vypnuté.
+Na karte **Obsah stránky** je vľavo hlavná a vpravo pracovná verzia. Posúvanie stránok je synchronizované v oboch smeroch. Prepínač **Zvýrazniť rozdiely** označí pridaný a odstránený text v pravej strane farbami známymi z porovnania v histórii stránok. Zmeny HTML značiek a ich atribútov skontrolujete na karte **HTML kód**. Pri novej stránke sa zobrazí iba pracovná verzia; pri odstránenej verzii informácia o jej stave. Obsah sa načíta až po otvorení karty. Náhľady slúžia na čítanie; skripty a odosielanie formulárov sú vypnuté.
 
 Zvýrazňovanie a skrývanie nezmenených polí vychádza z porovnania **Hlavnej verzie** s **Pracovnou verziou**. Rovnaké hodnoty sa nezvýrazňujú, aj keď sa líšia od východiskového stavu. Ten slúži iba ako kontext. Nevyplnená hodnota, prázdny text, text obsahujúci iba medzery a prázdny zoznam sa považujú za rovnakú prázdnu hodnotu a zobrazujú sa ako **—**. Hodnoty **0** a **false** sa od prázdnej hodnoty odlišujú. Pravidlá platia na kartách **Polia** aj **HTML kód**; prepínač **Zobraziť aj nezmenené polia** sprístupní aj zhodné údaje bez zvýraznenia.
 
@@ -46,7 +46,9 @@ Ak chcete odstrániť pracovnú zmenu stránky alebo priečinka, označte polož
 
 Ak stránka vznikla iba v pracovnej verzii, pred jej zmazaním alebo vrátením zmeny odstráňte záznamy na karte **Médiá**. Pri mazaní celého priečinka WebJET uvedie ID stránky, ktorá ešte má médiá. Po ich odstránení môžete zmazanie priečinka zopakovať.
 
-Voľba výsledku hneď ovplyvní náhľad vrátane menu, Noviniek, médií a príloh. Editor ďalej uchováva pracovný obsah. Pri nevyriešenom konflikte lišta upozorní na pracovný predpoklad. Neskoršia zmena produkcie alebo WORK zneplatní starú voľbu a vyžiada nové porovnanie.
+Voľbou **Použiť hlavnú verziu** zahodíte úpravu tejto položky. Editor, náhľad, menu aj Novinky odvtedy zobrazujú aktuálnu hlavnú verziu. Ak ste v balíku presunuli priečinok a zahodili premenovanie jeho stránky, stránku nájdete na novom mieste s názvom z hlavnej verzie. Pri súbore sa zahodí pripravená zmena a verejný súbor zostane na pôvodnej adrese.
+
+Voľbou **Použiť pracovnú verziu** ponecháte obsah balíka. Ak sa hlavná verzia pred publikovaním opäť odlišne zmení, WebJET si vyžiada nové rozhodnutie. Naplánovaný balík vtedy počká v stave **Vyžaduje zásah**.
 
 ## Publikovanie a termín
 

@@ -4,7 +4,7 @@ Náhľad vykresľuje zvolený výsledok LIVE/WORK v existujúcom layoute. Samotn
 
 ## Čítanie a kontext
 
-`BranchFilter` overí prihláseného administrátora, doménu a výber; komponent používa už overený request. `BranchContexts.current(request)` rozlišuje `LIVE`, `ADMIN` a `PREVIEW`. Konštrukcia kontextu zo samotného query parametra nie je autorizácia. ADMIN uchováva WORK, PREVIEW používa spoločné rozhodnutia výsledku; nevyriešený konflikt je označený pracovný predpoklad, zastarané rozhodnutie sa odmietne.
+`BranchFilter` overí prihláseného administrátora, doménu a výber; komponent používa už overený request. `BranchContexts.current(request)` rozlišuje `LIVE`, `ADMIN` a `PREVIEW`. Konštrukcia kontextu zo samotného query parametra nie je autorizácia. Po voľbe MAIN čítajú ADMIN aj PREVIEW aktuálny obsah hlavnej verzie. Pri presune nadradeného priečinka si publisher ponechá záznam potomka pre prepočet umiestnenia. Voľba WORK uchová odtlačky porovnaných verzií. Ručné publikovanie aj plánovač kontrolujú, či rozhodnutie ešte platí.
 
 Pre jednoduché čítanie slúži `sk.iway.iwcm.branch.BranchReadService`: `getDoc`, `getGroup`, `documents`, `groups`, `docIdFromUrl`, `docLink`. Adaptované bežné `DocDB`, `GroupsDB`, `MediaDB` a `DocDB.getDocLink` používajú účinné dáta. Odkazy skladajte existujúcim API, ponechajte logické URL v uloženom obsahu. Fyzické súkromné cesty nepatria do HTML ani do databázových odkazov.
 

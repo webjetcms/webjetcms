@@ -760,7 +760,13 @@ class BranchMergeTest extends BranchJpaTest {
         Constants.setBoolean("iwfs_useVersioning",true);
         String originalBytes=Files.readString(Path.of(Tools.getRealPath(f.file)));
         merge(ready(),new BranchPublishService(key->{if(key.startsWith("FILE_REPLACED:"))throw new IllegalStateException("autotest P06 file checkpoint crash");}));
-        assertEquals("MERGE_FAILED",detail().state());assertEquals("autotest P06 WORK attachment",Files.readString(Path.of(Tools.getRealPath(f.file))));
+        assertEquals("MERGE_FAILED",detail().state());
+        var interrupted=detail();
+        var file=item(interrupted,BranchType.FILE,f.file);
+        assertFalse(file.resolvable());
+        assertThrows(ResponseStatusException.class,() -> service.resolve(f.branch,DOMAIN,user,interrupted.revision(),
+            BranchType.FILE,f.file,BranchDecision.Source.LIVE,file.liveHash(),file.workHash()));
+        assertEquals("autotest P06 WORK attachment",Files.readString(Path.of(Tools.getRealPath(f.file))));
         assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+f.file+"'"));
         assertEquals(user.getUserId(),((Number)query("SELECT user_id FROM file_history WHERE file_url='"+f.file+"'")).intValue());
         assertEquals(BranchDomains.id(DOMAIN),((Number)query("SELECT domain_id FROM file_history WHERE file_url='"+f.file+"'")).intValue());
@@ -771,18 +777,31 @@ class BranchMergeTest extends BranchJpaTest {
         assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+f.file+"'"));
     }
 
-    @Test void choiceImmediatelyChangesPreviewAndStaleChoiceRequiresRecomparison()throws Exception {
-        int id=f.pages.get(0);sql("UPDATE documents SET title='autotest P06 concurrent LIVE' WHERE doc_id="+id);
-        var report=detail();var item=item(report,BranchType.DOCUMENT,Integer.toString(id));assertTrue(item.conflict());
-        assertFalse(report.ready());
-        assertTrue(report.errors().isEmpty(), report.errors().toString());
-        report=service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.DOCUMENT,Integer.toString(id),BranchDecision.Source.LIVE,item.liveHash(),item.workHash());
-        try(var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,1,BranchContext.Mode.PREVIEW))){assertEquals("autotest P06 concurrent LIVE",BranchView.current().document(id,false).getTitle());}
-        sql("UPDATE documents SET title='autotest P06 newer LIVE' WHERE doc_id="+id);
-        assertFalse(detail().ready());
-        try(var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,1,BranchContext.Mode.PREVIEW))){assertThrows(BranchDecision.StaleChoiceException.class,BranchView::current);}
-        var stale=detail();var now=item(stale,BranchType.DOCUMENT,Integer.toString(id));assertThrows(ResponseStatusException.class,()->service.resolve(f.branch,DOMAIN,user,stale.revision(),BranchType.DOCUMENT,Integer.toString(id),BranchDecision.Source.WORK,item.liveHash(),item.workHash()));
-        assertTrue(service.resolve(f.branch,DOMAIN,user,stale.revision(),BranchType.DOCUMENT,Integer.toString(id),BranchDecision.Source.WORK,now.liveHash(),now.workHash()).ready());
+    @Test void workChoiceRequiresAnotherDecisionForNewMainAtManualAndScheduledPublication() throws Exception {
+        int id=f.pages.get(0);
+        sql("UPDATE documents SET title='Katalóg' WHERE doc_id=?",id);
+        var report=detail();
+        var page=item(report,BranchType.DOCUMENT,Integer.toString(id));
+        assertTrue(page.conflict());
+        var chosen=service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.DOCUMENT,page.objectKey(),
+            BranchDecision.Source.WORK,page.liveHash(),page.workHash());
+        assertTrue(chosen.ready(),chosen.errors().toString());
+        assertThrows(ResponseStatusException.class,() -> service.resolve(f.branch,DOMAIN,user,report.revision(),
+            BranchType.DOCUMENT,page.objectKey(),BranchDecision.Source.LIVE,page.liveHash(),page.workHash()));
+        sql("UPDATE documents SET title='Sortiment' WHERE doc_id=?",id);
+        assertThrows(ResponseStatusException.class,() -> service.claim(f.branch,DOMAIN,user,chosen.revision(),chosen.preparationHash(),false));
+        assertThrows(ResponseStatusException.class,() -> service.resolve(f.branch,DOMAIN,user,chosen.revision(),
+            BranchType.DOCUMENT,page.objectKey(),BranchDecision.Source.WORK,page.liveHash(),page.workHash()));
+        var current=item(detail(),BranchType.DOCUMENT,page.objectKey());
+        assertTrue(current.conflict());
+        service.resolve(f.branch,DOMAIN,user,chosen.revision(),BranchType.DOCUMENT,page.objectKey(),
+            BranchDecision.Source.WORK,current.liveHash(),current.workHash());
+        scheduleDue();
+        sql("UPDATE documents SET title='Nový sortiment' WHERE doc_id=?",id);
+        var before=productionInputs();
+        BranchScheduler.main(new String[0]);
+        assertAttention(before);
+        assertTrue(item(detail(),BranchType.DOCUMENT,page.objectKey()).conflict());
     }
 
     @Test void preflightBlocksNewDescendantsUrlCollisionsApprovalAndOutsideFilePlan()throws Exception {
@@ -891,8 +910,8 @@ class BranchMergeTest extends BranchJpaTest {
         var deletion = item(report, BranchType.DOCUMENT, Integer.toString(page));
         var kept = service.resolve(f.branch, DOMAIN, user, report.revision(), BranchType.DOCUMENT, deletion.objectKey(),
                 BranchDecision.Source.LIVE, deletion.liveHash(), deletion.workHash());
-        assertTrue(kept.ready(), kept.errors().toString());
-        assertFalse(item(kept, BranchType.DOCUMENT, deletion.objectKey()).writeRequired());
+        assertTrue(kept.items().isEmpty());
+        assertFalse(kept.ready());
     }
 
     /** The fixture adds a page and folder and moves an existing folder. */
@@ -928,7 +947,7 @@ class BranchMergeTest extends BranchJpaTest {
         assertTrue(count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+page+" AND actual=true AND available=true")>0);
         assertEquals(f.root,((Number)query("SELECT parent_group_id FROM groups_scheduler WHERE group_id="+f.section+" AND when_to_publish IS NULL ORDER BY save_date DESC LIMIT 1")).intValue());
         if("true".equals(System.getenv("WEBJET_P06_TRASH_FIXTURE"))) {
-            Files.writeString(Path.of("/tmp/webjet-p06-trash.properties"),"branchId="+f.branch+"\nroot="+f.root+"\nsection="+f.section+"\nnested="+nested+"\npage="+page+"\nurl="+f.url+"/\n");f=null;
+            Files.writeString(Path.of(System.getenv().getOrDefault("WEBJET_P06_FIXTURES", "/tmp"), "webjet-p06-trash.properties"),"branchId="+f.branch+"\nroot="+f.root+"\nsection="+f.section+"\nnested="+nested+"\npage="+page+"\nurl="+f.url+"/\n");f=null;
         } else sql("DELETE FROM groups WHERE group_id="+nested);
     }
 
@@ -943,14 +962,104 @@ class BranchMergeTest extends BranchJpaTest {
     }
 
     @Test void liveChoiceKeepsProductionContentAndRecomputesMovedTreeMetadata()throws Exception {
-        int id=f.pages.get(0);sql("UPDATE documents SET title='autotest P06 chosen LIVE' WHERE doc_id="+id);
+        int id=f.pages.get(1);
+        sql("UPDATE documents SET title='Katalóg',url_inherit_group=?,editor_virtual_path='page-1.html' WHERE doc_id=?",true,id);
+        String movedUrl=f.url+"/destination/moved/page-1.html";
         var report=detail();var item=item(report,BranchType.DOCUMENT,Integer.toString(id));
         var selected=service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.DOCUMENT,Integer.toString(id),BranchDecision.Source.LIVE,item.liveHash(),item.workHash());
         assertTrue(selected.ready(),selected.errors().toString());assertTrue(item(selected,BranchType.DOCUMENT,Integer.toString(id)).writeRequired());
-        merge(selected,new BranchPublishService());assertEquals("MERGED",detail().state(),detail().lastError());
-        var live=live(BranchType.DOCUMENT,id);assertEquals("autotest P06 chosen LIVE",live.get("title"));assertEquals(List.of(),BranchFields.normalizedIds(live.get("perex_group")));
+        sql("UPDATE documents SET title='Sortiment' WHERE doc_id=?",id);
+        for (var mode:List.of(BranchContext.Mode.ADMIN,BranchContext.Mode.PREVIEW)) {
+            try (var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,user.getUserId(),mode))) {
+                var view=BranchView.current();
+                var doc=view.document(id,false);
+                assertEquals("Sortiment",doc.getTitle());
+                assertEquals(movedUrl,doc.getVirtualPath());
+                assertEquals(f.destination,view.group(doc.getGroupId()).getParentGroupId());
+                if (mode==BranchContext.Mode.ADMIN) assertEquals(snapshot(BranchType.DOCUMENT,id).hash(),doc.getEditorFields().getBranchHash());
+            }
+        }
+        merge(ready(),new BranchPublishService());assertEquals("MERGED",detail().state(),detail().lastError());
+        var live=live(BranchType.DOCUMENT,id);assertEquals("Sortiment",live.get("title"));assertEquals(List.of(),BranchFields.normalizedIds(live.get("perex_group")));
+        assertEquals(movedUrl,live.get("virtual_path"));
         assertEquals(f.destination,((Number)live.get("root_group_l2")).intValue());assertEquals(f.section,((Number)live.get("root_group_l3")).intValue());
         assertEquals(19,count("SELECT COUNT(*) FROM perex_group_doc WHERE perex_group_id="+f.perex));
+    }
+
+    @Test void resolvingPendingPageAfterFolderMovePreservesCommittedPagesOnResume() throws Exception {
+        int first=f.pages.get(0), pending=f.pages.get(2);
+        merge(ready(),new BranchPublishService(key -> {
+            if (key.equals("DOCUMENT:"+first)) throw new IllegalStateException("interrupt after first page");
+        }));
+        assertEquals("MERGE_FAILED",detail().state());
+        long firstHistory=count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+first);
+        String firstHash=snapshot(BranchType.DOCUMENT,first).hash();
+        assertTrue(firstHistory>0);
+        sql("UPDATE documents SET title='Katalóg',url_inherit_group=?,editor_virtual_path='page-2.html' WHERE doc_id=?",true,pending);
+        var failed=detail();
+        var page=item(failed,BranchType.DOCUMENT,Integer.toString(pending));
+        assertTrue(page.conflict());
+        service.resolve(f.branch,DOMAIN,user,failed.revision(),BranchType.DOCUMENT,page.objectKey(),
+            BranchDecision.Source.LIVE,page.liveHash(),page.workHash());
+        sql("UPDATE documents SET title='Sortiment' WHERE doc_id=?",pending);
+        var retry=ready();
+        service.claim(f.branch,DOMAIN,user,retry.revision(),retry.preparationHash(),true);
+        new BranchPublishService().run(f.branch,user.getUserId());
+        assertEquals("MERGED",detail().state(),detail().lastError());
+        assertEquals(firstHistory,count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+first));
+        assertEquals(firstHash,snapshot(BranchType.DOCUMENT,first).hash());
+        var live=live(BranchType.DOCUMENT,pending);
+        assertEquals("Sortiment",live.get("title"));
+        assertEquals(f.url+"/destination/moved/page-2.html",live.get("virtual_path"));
+        assertEquals(f.destination,((Number)live.get("root_group_l2")).intValue());
+    }
+
+    @Test void editingInheritedPageStartsFromTheDisplayedMainVersion() throws Exception {
+        int id=f.pages.get(1);
+        sql("UPDATE documents SET title='Katalóg' WHERE doc_id=?",id);
+        var report=detail();
+        var page=item(report,BranchType.DOCUMENT,Integer.toString(id));
+        service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.DOCUMENT,page.objectKey(),
+            BranchDecision.Source.LIVE,page.liveHash(),page.workHash());
+        sql("UPDATE documents SET title='Sortiment' WHERE doc_id=?",id);
+        var edited=live(BranchType.DOCUMENT,id);
+        String displayed=BranchStore.snapshot(BranchType.DOCUMENT,edited).hash();
+        edited.put("title","New draft");
+        assertThrows(BranchStore.StaleContentException.class,() -> store.put(admin(),BranchType.DOCUMENT,id,edited,page.workHash(),false));
+        store.put(admin(),BranchType.DOCUMENT,id,edited,displayed,false);
+        var fresh=item(ready(),BranchType.DOCUMENT,page.objectKey());
+        assertEquals("Sortiment",fresh.base().fields().get("title"));
+        assertEquals("New draft",fresh.work().fields().get("title"));
+        assertNull(fresh.choice());
+    }
+
+    @Test void discardingNewMediaOwnerKeepsTheComparisonIntact() throws Exception {
+        var before=ready();
+        var owner=item(before,BranchType.DOCUMENT,Integer.toString(f.pages.get(19)));
+        assertThrows(ResponseStatusException.class,() -> service.resolve(f.branch,DOMAIN,user,before.revision(),
+            BranchType.DOCUMENT,owner.objectKey(),BranchDecision.Source.LIVE,owner.liveHash(),owner.workHash()));
+        assertEquals(before.revision(),ready().revision());
+        assertEquals(owner, item(ready(),BranchType.DOCUMENT,owner.objectKey()));
+    }
+
+    @Test void mainDiscardsOnlyTheSelectedMediaAndFolder() throws Exception {
+        sql("UPDATE media SET media_title_sk='Katalóg' WHERE media_id=?",f.media);
+        sql("UPDATE groups SET group_name='Katalóg' WHERE group_id=?",f.section);
+        for (var type:List.of(BranchType.MEDIA,BranchType.GROUP)) {
+            int id=type==BranchType.MEDIA ? f.media : f.section;
+            var report=detail();
+            var item=item(report,type,Integer.toString(id));
+            assertTrue(item.conflict());
+            service.resolve(f.branch,DOMAIN,user,report.revision(),type,item.objectKey(),BranchDecision.Source.LIVE,item.liveHash(),item.workHash());
+            assertEquals(0,count("SELECT COUNT(*) FROM "+type.workTable()+" WHERE branch_id="+f.branch+" AND "+type.idColumn()+"="+id));
+        }
+        sql("UPDATE media SET media_title_sk='Sortiment' WHERE media_id=?",f.media);
+        sql("UPDATE groups SET group_name='Sortiment' WHERE group_id=?",f.section);
+        merge(ready(),new BranchPublishService());
+        assertEquals("MERGED",detail().state(),detail().lastError());
+        assertEquals("Sortiment",live(BranchType.MEDIA,f.media).get("media_title_sk"));
+        assertEquals("Sortiment",live(BranchType.GROUP,f.section).get("group_name"));
+        assertEquals("autotest P06 new media",live(BranchType.MEDIA,f.newMedia).get("media_title_sk"));
     }
 
     @Test void fileConflictsCoverChangedNewAndDeletedPathsAsWholeItems()throws Exception {
@@ -969,11 +1078,13 @@ class BranchMergeTest extends BranchJpaTest {
                 var report=detail();var item=item(report,BranchType.FILE,path);assertTrue(item.conflict());
                 service.resolve(f.branch,DOMAIN,user,report.revision(),BranchType.FILE,path,path.equals(f.file)?BranchDecision.Source.LIVE:BranchDecision.Source.WORK,item.liveHash(),item.workHash());
             }
+            assertEquals(0,count("SELECT COUNT(*) FROM branch_files WHERE branch_id="+f.branch+" AND logical_path='"+f.file+"'"));
+            Files.writeString(Path.of(Tools.getRealPath(f.file)),"autotest later LIVE bytes");
             try(var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,user.getUserId(),BranchContext.Mode.PREVIEW))) {
-                assertEquals("autotest concurrent changed LIVE",Files.readString(BranchFiles.read(f.file)));assertEquals("autotest new WORK bytes",Files.readString(BranchFiles.read(fresh)));assertNull(BranchFiles.read(deleted));
+                assertEquals("autotest later LIVE bytes",Files.readString(BranchFiles.read(f.file)));assertEquals("autotest new WORK bytes",Files.readString(BranchFiles.read(fresh)));assertNull(BranchFiles.read(deleted));
             }
             merge(ready(),new BranchPublishService());assertEquals("MERGED",detail().state(),detail().lastError());
-            assertEquals("autotest concurrent changed LIVE",Files.readString(Path.of(Tools.getRealPath(f.file))));assertEquals("autotest new WORK bytes",Files.readString(freshLive));assertFalse(Files.exists(deletedLive));
+            assertEquals("autotest later LIVE bytes",Files.readString(Path.of(Tools.getRealPath(f.file))));assertEquals("autotest new WORK bytes",Files.readString(freshLive));assertFalse(Files.exists(deletedLive));
             assertEquals(0,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+f.file+"'"));
             assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+fresh+"'"));
             assertEquals(1,count("SELECT COUNT(*) FROM file_history WHERE file_url='"+deleted+"' AND deleted=false"));
@@ -1300,8 +1411,18 @@ class BranchMergeTest extends BranchJpaTest {
     @Test @EnabledIfEnvironmentVariable(named="WEBJET_P06_BROWSER_FIXTURE",matches="true") void prepareBrowserPublication()throws Exception {
         Path manifest=Path.of(System.getenv().getOrDefault("WEBJET_P06_FIXTURES", "/tmp"), "webjet-p06-publish.properties");assertFalse(Files.exists(manifest));
         sql("UPDATE documents SET title='autotest P06 concurrent LIVE title' WHERE doc_id="+f.pages.get(0));
-        sql("UPDATE documents SET title='autotest P06 retained LIVE choice' WHERE doc_id="+f.pages.get(1));
+        sql("UPDATE branch_documents SET title='Letná ponuka',navbar='Letná ponuka' WHERE branch_id=? AND doc_id=?",f.branch,f.pages.get(1));
+        sql("UPDATE documents SET title='Katalóg',navbar='Katalóg' WHERE doc_id=?",f.pages.get(1));
         Files.writeString(manifest,"branchId="+f.branch+"\ngroupId="+f.root+"\nsectionId="+f.section+"\nhomeId="+f.home+"\npageId="+f.pages.get(0)+"\nlivePageId="+f.pages.get(1)+"\nmediaId="+f.media+"\nnewMediaId="+f.newMedia+"\nfile="+f.file+"\nurl="+f.url+"/\n");f=null;
+    }
+
+    @Test @EnabledIfEnvironmentVariable(named="WEBJET_P06_BROWSER_FIXTURE",matches="true") void prepareBrowserScheduledConflict() throws Exception {
+        Path manifest=Path.of(System.getenv().getOrDefault("WEBJET_P06_FIXTURES","/tmp"),"webjet-p06-scheduled.properties");
+        int page=f.pages.get(1);
+        sql("UPDATE branch_documents SET title='Letná ponuka',navbar='Letná ponuka' WHERE branch_id=? AND doc_id=?",f.branch,page);
+        sql("UPDATE documents SET title='Katalóg',navbar='Katalóg' WHERE doc_id=?",page);
+        Files.writeString(manifest,"branchId="+f.branch+"\ngroupId="+f.root+"\npageId="+page+"\n",java.nio.file.StandardOpenOption.CREATE_NEW);
+        f=null;
     }
 
     @Test @EnabledIfEnvironmentVariable(named="WEBJET_P06_PARTIAL_FIXTURE",matches="true") void prepareRetainedPartialPublication()throws Exception {
