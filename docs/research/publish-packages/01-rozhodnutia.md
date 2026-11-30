@@ -1,6 +1,6 @@
 # Rozhodnutia návrhu
 
-Tento dokument je jediný register produktových rozhodnutí pre návrh. Technické dokumenty naň nadväzujú; návrhové odporúčanie sa nestáva potvrdeným rozhodnutím len tým, že je popísané podrobne.
+Tento dokument obsahuje register produktových rozhodnutí pôvodného návrhu. Dohodnuté zmeny správania z 30. novembra 2026 sú pri príslušných [zadaniach po architektonickom review](zadania-po-review.md). Pri implementácii týchto zadaní platí novšia dohoda.
 
 ## Potvrdené používateľom
 

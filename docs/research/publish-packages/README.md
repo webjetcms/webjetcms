@@ -1,5 +1,7 @@
 # Pracovné vetvy webu a publikačné balíky
 
+**Úpravy PR po review z 30. novembra 2026** majú vlastný [zoznam zadaní, dohodnuté správanie a text do prvého implementačného chatu](zadania-po-review.md).
+
 **Aktuálna požiadavka Q20 (11. november 2026):** pracovné verzie vyžadujú `enableStaticFilesExternalDir=true`. Balíky sa oddeľujú štandardným `domainId` a `DomainIdRepository`; pôvodné oddelenie cez `branches.domain_name` a podpora režimu so spoločným ID domény sa vypúšťajú. [Register rozhodnutí](01-rozhodnutia.md#oddelenie-domén-11-novembra-2026) má prednosť pred staršími POC výsledkami. Výsledky starších testov sa tým spätne neprehlasujú za overenie nového režimu.
 
 Stav: **P01 a P02 dokončené na zvolenom InnoDB POC profile; funkcia zostáva vypnutá**. Aktuálne [výsledky P02](P02-vysledky.md), [matica stĺpcov](P02-matica-stlpcov.md) a [stav realizácie](STAV.md) určujú hranicu hotového kódu; nasledujúce kapitoly naďalej opisujú aj budúce P03–P08. Podklady vznikli 1. novembra 2026 nad aktuálnym checkoutom WebJET CMS; 2. novembra pribudlo podrobné zapojenie aplikácie Novinky a návrh budúceho rozširovania modulov. Produktové rozhodnutia Q1–Q19 a doplnenia N1–N5 sú v [rozhodnutiach](01-rozhodnutia.md).

@@ -1,0 +1,95 @@
+# Publikačné balíky – zadania po architektonickom review
+
+Pracovný plán pre PR #388 po dohode s redaktorom 30. novembra 2026. Východiskom je revízia `cfd9bf2209`. MAIN v tomto dokumente znamená hlavnú verziu obsahu vo WebJET CMS. V kóde sa označuje aj ako LIVE. WORK je zmena uložená v publikačnom balíku.
+
+Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na implementáciu. Tento plán spresňuje [pôvodný návrh](01-rozhodnutia.md) pri konfliktoch, prepínaní administrácie, súboroch, médiách, presunoch stromu a izolácii databázy. Historické výsledky P01–P08 opisujú vtedajšiu implementáciu. Stav prác **po review** evidujeme tu.
+
+## Poradie a evidencia
+
+| Zadanie | Výsledok | Stav |
+| --- | --- | --- |
+| R1 | Stabilné ID bez zmeny izolácie spoločného `DBPool` | Pripravené |
+| R2 | Médiá v záložke stránky so správnym vlastníkom aj na kópii | Pripravené |
+| R3 | Skutočné prepnutie nepodporovanej obrazovky do MAIN | Pripravené |
+| R4 | Správna cesta priečinka v `documents.file_name` | Pripravené |
+| R5 | Voľba MAIN odstráni pracovnú zmenu položky | Pripravené |
+| R6 | Nové súbory a náhrady cez existujúce nahrávanie | Nadväzuje na R3 a R5 |
+| R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Nadväzuje na R4 a R5 |
+| R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Nadväzuje na R1 a R6 |
+| R9 | Spoločný spôsob čítania pre URL, stránku, menu a Novinky | Návrh a implementácia po R5 a R7 |
+
+Začni R1. R2 a R4 sú opravy pozorovateľného rozdielu medzi náhľadom alebo publikovaním a bežným WebJETom. Pri R2 a R3 sa oplatí najskôr dokončiť R3, aby celowebový prehľad médií mohol použiť spoločné prepnutie. Úlohy dotýkajúce sa rovnakých tried rieš postupne. Po každej úlohe uprav jej stav v tabuľke a k jej sekcii dopíš, čo sa skutočne overilo a na ktorom profile. Jedna úloha patrí do jedného implementačného chatu.
+
+## R1 – Rezervácia ID a izolácia DBPool
+
+**Výsledok pre redaktora.** Nová stránka alebo priečinok dostane v balíku konečné `docId` alebo `groupId`. Názov kampane, text a pripravovaná URL sa do MAIN dostanú až pri publikovaní. Ak čitateľ s `READ_UNCOMMITTED` počas rezervácie zahliadne technický riadok bez redakčného obsahu, je to prijateľné, aj keby ho redaktor videl ako nezverejnenú položku. Po spustení publikovania platia bežné vlastnosti čítania MAIN. Na databáze umožňujúcej čítať nepotvrdené údaje môže návštevník krátko dostať aj verziu, ktorej zápis následne skončí rollbackom.
+
+**Úprava.**
+
+1. Porovnaj [DBPool](../../../src/main/java/sk/iway/iwcm/DBPool.java) s východiskovou vetvou PR. Odstráň závislosť od `BranchAccess` pri preberaní spojenia, nastavovaní izolácie a obsluhe chyby. Bežní volajúci vrátane pomenovaných datasource majú dostať rovnaké správanie pri zapnutých aj vypnutých balíkoch. Zachovaj verejné metódy, doterajšie správanie Oracle a korektné uvoľnenie spojení. Kontrolu požiadaviek na vlastné zapisovacie JDBC a JPA spojenia ponechaj v balíku.
+2. V [BranchStore](../../../src/main/java/sk/iway/iwcm/branch/BranchStore.java) ponechaj rezerváciu ID, zápis pracovného riadka a zvýšenie revízie balíka v jednej existujúcej krátkej transakcii. MariaDB získa kľúč technickým insertom a riadok zmaže. SQL Server sa po získaní identity vráti k savepointu. PostgreSQL a Oracle používajú sekvencie. Pri publikovaní zachovaj pridelené ID aj obnovu stavu spojenia po `IDENTITY_INSERT` na SQL Serveri. [BranchRowWriter](../../../src/main/java/sk/iway/iwcm/branch/BranchRowWriter.java)
+3. Pre technické inserty nastav na stránke explicitne `available=false`, `searchable=false`, `show_in_menu=false` a `cacheable=false`. Pre priečinok nastav `internal=true`. Použi iba hodnoty vyžadované schémou a technické konštanty. Skontroluj aj [BranchReadiness](../../../src/main/java/sk/iway/iwcm/branch/BranchReadiness.java). Overenie oprávnení na MariaDB, SQL Serveri a Oracle vkladá vlastné skúšobné riadky. Tie potrebujú tie isté vlastnosti. PostgreSQL pri rezervácii technický riadok nepotrebuje.
+4. Zosúlaď testy a [vývojársku dokumentáciu](../../sk/developer/apps/webpages/publishing-packages.md) s novou dohodou. Porovnanie starých a nových záruk sa dá dohľadať v [P01](P01-vysledky.md) a v [návrhu rezervácie ID](02a-identifikatory.md).
+
+**Podmienky dokončenia.**
+
+- Pri zapnutej aj vypnutej funkcii reaguje `DBPool` na rovnakú požiadavku volajúceho podľa rovnakých pravidiel. Na MariaDB možno explicitne vyžiadať `READ_UNCOMMITTED`. Vlastné zapisovacie spojenie balíka ďalej vyžaduje aspoň `READ_COMMITTED`.
+- Po uložení novej stránky aj priečinka existuje pracovná položka s konečným ID. Pod týmto ID po skončení rezervácie nezostane potvrdený obsahový riadok v MAIN. Pri vynútenej chybe ukladania sa nepotvrdí pracovná položka ani technický riadok. Súbežný bežný insert dostane iné ID. Publikovanie zachová ID použité v odkazoch.
+- Na reálnom testovacom profile over, čo sa dá z rezervácie prečítať. Pri čítaní nepotvrdených zmien sa tolerujú iba technické hodnoty. Názov, text a URL zadanej pracovnej stránky musia zostať súkromné a štandardné verejné zobrazenie, menu ani vyhľadávanie ju nesprístupnia.
+- Začni testom `./gradlew test --tests 'sk.iway.iwcm.DBPoolIsolationTest'`. Skontroluj aj pôvodné očakávania v `BranchIdPocTest` a `BranchCoreReadPocTest`. Pre skutočnú rezerváciu a zápis použi existujúce databázové scenáre `BranchStorageTest`, `BranchReservationTest` a pre SQL Server `BranchSqlServerTest`. Tieto testy používajú samostatné profily a premenné prostredia. V odovzdaní uveď vykonané prípady, preskočené testy a chýbajúce profily. [Testy balíkov](../../../src/test/java/sk/iway/iwcm/branch) · [Databázové profily](10-podpora-databaz.md)
+
+**Text do prvého chatu**
+
+> Implementuj iba R1 v súbore `docs/research/publish-packages/zadania-po-review.md` na aktuálnej vetve WebJET CMS. Cieľom je zachovať konečné ID a súkromný pracovný obsah pri pôvodnom správaní DBPool pre ostatný WebJET. Prejdi kroky aj podmienky dokončenia v R1 vrátane skúšobných zápisov v BranchReadiness. Spusť relevantné testy, zaznamenaj v R1 výsledky a prípadné neoverené databázové profily. Zmeny nechaj necommitnuté.
+
+## R2 – Médiá jednej stránky
+
+V balíku redaktor spravuje prílohy cez existujúcu záložku *Médiá* konkrétnej stránky. Celowebový prehľad *Webstránky → Médiá* používa po vedomom prepnutí do MAIN. Zo spracovania balíka v `MediaRestController` odstráň celowebový zoznam, výber vlastníka naprieč stránkami a filter podľa cesty vlastníka. Zachovaj prácu s názvom, poradím a kategóriami prílohy. Každé `media_id` má vlastnú zmenu a prípadný konflikt. Plánovanie jednej stránky pri publikovaní nahrádza celú sadu médií, čo by pri súbežných úpravách rôznych príloh zmenilo výsledok.
+
+Pri stránke zobrazenej vo viacerých priečinkoch načítaj aj ulož médium pod ID originálu rovnako ako MAIN. Over doménu a oprávnenie na skutočného vlastníka. Dnes môže pracovná vetva použiť ID otvorenej kópie a príloha po publikovaní z jej verejného výpisu zmizne. Nadviaž na existujúce mapovanie v [MultigroupMappingDB](../../../src/main/java/sk/iway/iwcm/doc/MultigroupMappingDB.java), [čítanie médií](../../../src/main/java/sk/iway/spirit/MediaDB.java) a [kontrolér záložky](../../../src/main/java/sk/iway/iwcm/components/media/MediaRestController.java).
+
+**Overenie.** Cez kópiu stránky v balíku premenuj prílohu *Cenník*. V MAIN pridaj *Reklamačný poriadok*. Obe prílohy musia byť v náhľade aj po publikovaní na origináli aj kópii. Ďalší prípad nech ukáže konflikt pri odlišnej úprave toho istého média. [BranchMediaEditorTest](../../../src/test/java/sk/iway/iwcm/branch/BranchMediaEditorTest.java)
+
+## R3 – Vedomé prepnutie do MAIN
+
+Pri otvorení nepodporovanej sekcie, napríklad šablón alebo celowebového prehľadu médií, redaktor potvrdí prechod do MAIN. Zmení sa skutočný výber v session aj údaj v hlavičke. Po návrate na Webstránky zostane zvolená MAIN. Balík si redaktor opäť vyberie v hlavičke. Nahraď dočasné výnimky jednotlivých obrazoviek a ich dedenie do vnorených dialógov týmto prepnutím. Zachovaj existujúce pravidlá prístupu a ochranu pred zápisom zo starej karty. [BranchProductionSection](../../../src/main/java/sk/iway/iwcm/branch/BranchProductionSection.java) · [Prepínač administrácie](../../../src/main/webapp/admin/v9/src/js/branch-switcher.js)
+
+**Overenie.** Otvor balík v dvoch kartách. V prvej potvrď prechod do šablón. Pokus uložiť rozpísanú stránku v druhej karte sa zastaví, text zostane vo formulári a MAIN sa nezmení. Pri odmietnutí prepnutia zostáva aktívny balík. Samostatná sekcia *Súbory* patrí k podporovaným vstupom R6. [Existujúci browserový test](../../../src/test/webapp/tests/webpages/branch-switcher.js)
+
+## R4 – Cesta priečinka pri publikovaní stránky
+
+Bežný editor ukladá do `documents.file_name` cestu zostavenú z názvov redakčných priečinkov. Pre interný priečinok platí osobitné správanie a pole má limit 255 znakov. Publisher balíka sem dnes zapisuje verejnú `virtual_path`. Aj výpočet náhľadu využíva `file_name` ako pomocné pole pre URL. Zjednoť pravidlo v module stránok a pri výpočte cesty použi príslušný strom MAIN alebo balíka. Vlastníkom priebehu publikovania a záznamu o dokončení položky zostáva balík. [EditorService](../../../src/main/java/sk/iway/iwcm/editor/service/EditorService.java) · [BranchPublishRows](../../../src/main/java/sk/iway/iwcm/branch/BranchPublishRows.java) · [BranchView](../../../src/main/java/sk/iway/iwcm/branch/BranchView.java)
+
+**Overenie.** Stránku s vlastnou URL umiestni do priečinka, ktorého redakčný názov sa líši od verejnej cesty. Cez balík zmeň iba nadpis. Po publikovaní musí vyhľadávanie obmedzené na tento priečinok stránku stále nájsť. Over tiež samostatný výpočet URL a cesty po premenovaní priečinka. [SearchAction](../../../src/main/java/sk/iway/iwcm/doc/SearchAction.java)
+
+## R5 – Rozhodnutie pri konflikte zmení pracovnú položku
+
+Voľba *Použiť hlavnú verziu* vyradí vlastnú úpravu danej položky z balíka. Editor, náhľad, menu a Novinky potom čítajú aktuálny MAIN vrátane jeho ďalších zmien. Ostatné zmeny kampane, napríklad presunutie rodičovského priečinka, platia ďalej. Existujúca história môže zostať. Obnova zahodeného návrhu sa nevyžaduje. Pri voľbe WORK zachovaj pracovnú úpravu a zaznamenaj odsúhlasený stav MAIN, aby ďalšia súbežná zmena znovu prešla kontrolou. Rešpektuj položky už aplikované počas čiastočného publikovania. [BranchMergeService](../../../src/main/java/sk/iway/iwcm/branch/BranchMergeService.java) · [BranchDecision](../../../src/main/java/sk/iway/iwcm/branch/BranchDecision.java)
+
+**Overenie.** V balíku nazvi položku *Letná ponuka*, v MAIN *Katalóg*. Zvoľ MAIN a potom v MAIN zmeň názov na *Sortiment*. Vo všetkých podporovaných pohľadoch sa zobrazí *Sortiment* a publikovanie ho neprepíše. Pri variante s voľbou WORK zmeň MAIN ešte raz a over opätovnú kontrolu aj pri plánovanom spustení. [Browserový scenár konfliktov](../../../src/test/webapp/tests/webpages/branch-p06.js)
+
+## R6 – Nahratie súborov a náhrada na rovnakej URL
+
+Redaktor raz vyberie balík a používa `wj_image.pug`, `wj_link.pug`, elFinder v sekcii *Súbory* aj drag & drop do editora. Balík dovolí pridať nový súbor a nahradiť existujúci na rovnakej logickej URL. Drag & drop zachová výber adresára stránky aj dnešné prideľovanie názvu pri kolízii. Pripravený upload či náhradu možno vyradiť z balíka. Presun, premenovanie a zmazanie už **verejného** súboru vyžadujú MAIN. Pôvodné Q17 povoľuje vytvorenie prázdneho súborového adresára. Pri tomto zúžení ho ponechaj. Priečinky webových stránok rieši R7.
+
+Využi spoločný kód s plánovaním z PR #362 tam, kde obe cesty vykonávajú rovnakú prácu. Začni invalidáciou súboru a miniatúr a sprístupnením cieľových ciest individuálnych plánov pre kontrolu kolízií. Pri zdieľaní fyzickej výmeny súboru zachovaj zálohu, detekciu novšej zmeny v MAIN a pokračovanie po prerušení. V #362 súbory patria jednej stránke, v balíku celej kampani. [BranchFiles](../../../src/main/java/sk/iway/iwcm/branch/BranchFiles.java) · [PlannedChangesService](../../../src/main/java/sk/iway/iwcm/doc/PlannedChangesService.java) · [BranchPublishService](../../../src/main/java/sk/iway/iwcm/branch/BranchPublishService.java)
+
+**Overenie.** Nový leták je pred publikovaním dostupný len v balíku. Pri náhrade `/files/cennik.pdf` verejný web stále poskytuje pôvodné PDF a nezmenená stránka v náhľade otvára nové. Pri publikovaní súboru sa vymení obsah na tej istej URL. Over reálny drag & drop s konečnou URL v HTML, vyradenie náhrady a individuálne plánovanie stránky z #362. [Browserové testy súborov](../../../src/test/webapp/tests/webpages/branch-p05.js) · [PlannedChangesIntegrationTest](../../../src/test/java/sk/iway/iwcm/doc/PlannedChangesIntegrationTest.java)
+
+## R7 – Reorganizácia stromu nad aktuálnym MAIN
+
+Balík musí umožniť naraz vytvoriť sekciu, presunúť existujúci podstrom a zmazať vybraný obsah. Zachyť presun priečinka a jeho odvodené dôsledky pre menu a URL tak, aby neupravená podstránka priebežne čítala vlastný obsah z MAIN. V porovnaní má byť zrejmé, čo redaktor presunul a komu sa tým mení umiestnenie alebo zdedená URL. Pri publikovaní over oprávnenia, kolízie výsledných URL a aktuálny rozsah dotknutého podstromu. [BranchEditor](../../../src/main/java/sk/iway/iwcm/branch/BranchEditor.java) · [BranchMergeService](../../../src/main/java/sk/iway/iwcm/branch/BranchMergeService.java)
+
+**Overenie.** V balíku presuň *Servis* zo *Služieb* pod *Podporu*. Kolega v MAIN opraví telefón na pôvodnej podstránke *Reklamácie* a do *Servisu* pridá *Záruku*. Náhľad aj publikovaný web majú ukázať obe stránky na novom mieste a nový telefón bez obsahového konfliktu. Ak je pripravené **zmazanie** *Servisu*, nová *Záruka* vyžaduje výslovné potvrdenie rozšíreného zmazania. Naplánované publikovanie dovtedy počká. [Testy stromu](../../../src/test/webapp/tests/webpages/branch-p04.js)
+
+## R8 – Náhľad obrázka bez načítania stromu
+
+Pri požiadavke na súbor alebo miniatúru over používateľa, prístup k súboru, doménu a aktuálny stav balíka. Pre jednu cestu vyhľadaj príslušný pracovný súbor alebo jeho verziu v MAIN. Dnes [BranchSelection](../../../src/main/java/sk/iway/iwcm/branch/BranchSelection.java) na tejto ceste overuje pripravenosť inštalácie a [BranchFiles](../../../src/main/java/sk/iway/iwcm/branch/BranchFiles.java) cez `BranchView` načítava aj strom a pracovné položky iných typov. Umiestni nákladnú kontrolu schémy a úložiska k aktivácii alebo relevantnej zmene konfigurácie.
+
+**Overenie.** Pri náhľade stránky s viacerými obrázkami porovnaj počet a druh SQL dotazov pred úpravou a po nej. Samostatný request na miniatúru nemá načítať celý strom ani opakovať kontrolu schémy. Over správne bajty pre MAIN a WORK, odpoveď po odobratí prístupu a oddelenie privátnej cache od verejnej. Časová úspora pri review meraná nebola. [BranchGatewayTest](../../../src/test/java/sk/iway/iwcm/branch/BranchGatewayTest.java) · [BranchThumbnailTest](../../../src/test/java/sk/iway/iwcm/branch/BranchThumbnailTest.java)
+
+## R9 – Hranica medzi modulom stránok a balíkom
+
+Začni jedným tokom od verejnej URL cez stránku po menu a Novinky. Modul stránok má určovať význam operácií ako nájdenie stránky, načítanie stromu a výber zdroja pre zoznam. Balík poskytuje pracovný pohľad pre autorizovaný request. Zachovaj verejné metódy `DocDB` a `GroupsDB` pre existujúcich volajúcich. Pri implementácii vyber najmenšiu zmenu, ktorá odstráni dnešnú spätnú väzbu medzi jadrom a pracovným čítaním na tomto toku. Pred zásahom ukáž konkrétne volania a over výsledok na rovnakom scenári po zmene. [DocDB](../../../src/main/java/sk/iway/iwcm/doc/DocDB.java) · [BranchReadService](../../../src/main/java/sk/iway/iwcm/branch/BranchReadService.java) · [Návrh Noviniek](03a-novinky.md)
+
+**Overenie.** Z titulky náhľadu otvor novú stránku cez skutočné menu aj filtrovaný výpis Noviniek. Novinky musia pracovať s pracovnými stránkami už pred filtrovaním, počítaním, radením a stránkovaním. Skontroluj výsledok po publikovaní a bežný web s vypnutými balíkmi. Presný tvar rozhrania je technické rozhodnutie nad kódom po R5 a R7. [BranchNewsRenderTest](../../../src/test/java/sk/iway/iwcm/branch/BranchNewsRenderTest.java) · [Browserový scenár náhľadu](../../../src/test/webapp/tests/webpages/branch-p03.js)
