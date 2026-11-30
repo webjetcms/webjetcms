@@ -40,6 +40,7 @@ function openImageDialogFiles(I, DTE) {
     I.waitForText('Médiá tejto stránky/Obrázky', 20, '.elfinder-path');
     // The picker finishes opening the default folder asynchronously after showing its path.
     I.waitForURL('**/webpages/web-pages-list/**', { waitUntil: 'networkidle' });
+    I.seeNumberOfElements('#finder .elfinder-navbar-wrapper-root', 2);
     I.click(locate('.elfinder-navbar-dir').withText('Súbory').first().find('.elfinder-navbar-icon'));
     I.waitForText('Médiá tejto stránky/Súbory', 15, '.elfinder-path');
 }

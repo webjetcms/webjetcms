@@ -16,16 +16,17 @@ public class StaticFsServiceFactory implements FsServiceFactory
 	{
 		Logger.debug(StaticFsServiceFactory.class, "getFileService, req="+request+" context="+servletContext);
 
+		String volumes = request.getParameter("volumes");
 		int type = FsService.TYPE_ALL;
-		if ("images".equals(request.getParameter("volumes"))) type = FsService.TYPE_IMAGES;
-		else if ("multimedia".equals(request.getParameter("volumes"))) {
-			boolean allowAllFiles = "true".equals(request.getParameter("imageDialog")) && Constants.getBoolean("editorImageDialogAllowAllFiles");
-			type = allowAllFiles ? FsService.TYPE_IMAGE_DIALOG_ALL_FILES : FsService.TYPE_MULTIMEDIA;
+		if ("images".equals(volumes)) type = FsService.TYPE_IMAGES;
+		else if ("multimedia".equals(volumes)) type = FsService.TYPE_MULTIMEDIA;
+		else if ("multimedia-all".equals(volumes)) {
+			type = Constants.getBoolean("editorImageDialogAllowAllFiles") ? FsService.TYPE_IMAGE_DIALOG_ALL_FILES : FsService.TYPE_MULTIMEDIA;
 		}
-		else if ("link".equals(request.getParameter("volumes"))) type = FsService.TYPE_LINK;
-		else if ("files".equals(request.getParameter("volumes"))) type = FsService.TYPE_FILES;
-		else if("pages".equals(request.getParameter("volumes"))) type = FsService.TYPE_PAGES;
-		else if("videos".equals(request.getParameter("volumes"))) type = FsService.TYPE_VIDEOS;
+		else if ("link".equals(volumes)) type = FsService.TYPE_LINK;
+		else if ("files".equals(volumes)) type = FsService.TYPE_FILES;
+		else if ("pages".equals(volumes)) type = FsService.TYPE_PAGES;
+		else if ("videos".equals(volumes)) type = FsService.TYPE_VIDEOS;
 
 		RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
 		if (rb != null)

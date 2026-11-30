@@ -22,6 +22,7 @@ block content
         let denyImageSize = [(${denyImageSize})];
         let elfinderMetadataEnabled = [(${elfinderMetadataEnabled})];
         let editorImageDialogCopyAltToTitle = [(${editorImageDialogCopyAltToTitle})];
+        const imageDialogVolumes = [(${layout.getConstantBoolean('editorImageDialogAllowAllFiles')})] ? "multimedia-all" : "multimedia";
         let editorAdvancedImageAlignment = [(${editorAdvancedImageAlignment})];
         let haveFileIndexerPerm = [(${haveFileIndexerPerm})];
 
@@ -153,8 +154,7 @@ block content
             lastTitle = getPageNavbar();
 
             var customData = {
-                volumes: "multimedia",
-                imageDialog: true,
+                volumes: imageDialogVolumes,
                 docId: docId,
                 groupId: groupId,
                 title: getPageNavbar()
@@ -247,8 +247,7 @@ block content
             //console.log("Update elfinder data, docid="+docId+" groupId="+groupId, " virtualPath="+virtualPath);
 
             var customData = {
-                    volumes: "multimedia",
-                    imageDialog: true,
+                    volumes: imageDialogVolumes,
                     docId: docId,
                     groupId: groupId,
                     title: getPageNavbar()
