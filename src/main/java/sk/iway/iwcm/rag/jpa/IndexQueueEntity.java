@@ -8,10 +8,10 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
-import jakarta.persistence.TableGenerator;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.rag.RagIndexAction;
@@ -35,8 +35,7 @@ public class IndexQueueEntity {
 
     @Id
     @Column(name = "id")
-    @GeneratedValue(generator = "WJGen_rag_index_queue")
-    @TableGenerator(name = "WJGen_rag_index_queue", pkColumnValue = "rag_index_queue")
+    @GeneratedValue(strategy = GenerationType.IDENTITY, generator = "S_rag_index_queue")
     @DataTableColumn(inputType = DataTableColumnType.ID)
     private Long id;
 
