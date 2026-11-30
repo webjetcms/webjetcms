@@ -12,6 +12,10 @@ Vysvetlenie použitých piktogramov:
 - [ ] +ak začína na znak ```+``` bola úloha pridaná do zoznamu až po prvotnom vytvorení plánu, takéto úlohy sú typicky požadované zákazníkmi a ak budú realizované ovplyvnia časový plán. To znamená, že niektoré iné úlohy nemusia byť v danej verzii realizované z nedostatku času.
 - [ ] ~~preškrtnuté~~ úloha presunutá do inej verzie, alebo riešená iným spôsobom, alebo zrušená. V opise je vždy číslo verzie kam sa presunula alebo dôvod zrušenia.
 
+## 2027
+
+- [ ] Refaktorovať kód na `Modulith` architektúru, umožní lepšie oddeliť jednotlivé sekcie/moduly.
+
 ## 2026
 
 - [x] Sémantické vyhľadávanie - využiť AI na zlepšenie vyhľadávania pomocou `RAG` (#211).

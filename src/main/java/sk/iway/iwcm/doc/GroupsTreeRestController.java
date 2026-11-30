@@ -58,11 +58,13 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
             return;
         }
 
-        getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(id));
+        String click = getRequest().getParameter("click");
+        // The tree and page table load concurrently. Both must remember the same tab root.
+        GroupDetails tabRoot = id < 1 ? GroupsTreeService.getTabRoot(click) : null;
+        int rememberedGroupId = tabRoot == null ? id : tabRoot.getGroupId();
+        getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(rememberedGroupId));
 
         boolean showPages = true;
-
-        String click = getRequest().getParameter("click");
         if (click!=null && click.contains("dt-tree-group")) showPages = false;
 
         //do not show pages for tree search because they dont have proper parent set
