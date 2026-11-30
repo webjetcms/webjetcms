@@ -2,6 +2,9 @@ package sk.iway.iwcm.users.devices;
 
 import java.time.Instant;
 
+import org.eclipse.persistence.annotations.Convert;
+import org.eclipse.persistence.annotations.Converter;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Cacheable;
@@ -15,11 +18,16 @@ import jakarta.persistence.Transient;
 
 import lombok.Getter;
 import lombok.Setter;
+import sk.iway.iwcm.system.jpa.InstantTimestampConverter;
 
-/** Stores a user's browser recognition and its latest new-device notice. */
+/**
+ * Stores a user's browser recognition and its latest new-device notice.
+ * Dates are converted through JDBC timestamps because jTDS returns SQL Server DATETIME2 values as strings.
+ */
 @Entity
 @Table(name = "user_login_devices")
 @Cacheable(false)
+@Converter(name = "deviceInstantTimestamp", converterClass = InstantTimestampConverter.class)
 @Getter
 @Setter
 public class DeviceEntity {
@@ -38,10 +46,12 @@ public class DeviceEntity {
 
     /** Creation time of the latest notice, refreshed when the browser is detected again. */
     @Column(name = "create_date", nullable = false)
+    @Convert("deviceInstantTimestamp")
     private Instant createDate;
 
     /** Latest successful login, matching the retained IP address and location. */
     @Column(name = "last_seen", nullable = false)
+    @Convert("deviceInstantTimestamp")
     private Instant lastSeen;
 
     @Column(name = "browser_name", length = 128)
@@ -61,9 +71,11 @@ public class DeviceEntity {
     private String location;
 
     @Column(name = "confirmed_at")
+    @Convert("deviceInstantTimestamp")
     private Instant confirmedAt;
 
     @Column(name = "reported_at")
+    @Convert("deviceInstantTimestamp")
     private Instant reportedAt;
 
     @Column(name = "confirmation_hash", length = 64)
@@ -71,6 +83,7 @@ public class DeviceEntity {
     private String confirmationHash;
 
     @Column(name = "confirmation_expires")
+    @Convert("deviceInstantTimestamp")
     @JsonIgnore
     private Instant confirmationExpires;
 
@@ -79,6 +92,7 @@ public class DeviceEntity {
     private String codeHash;
 
     @Column(name = "code_expires")
+    @Convert("deviceInstantTimestamp")
     @JsonIgnore
     private Instant codeExpires;
 
