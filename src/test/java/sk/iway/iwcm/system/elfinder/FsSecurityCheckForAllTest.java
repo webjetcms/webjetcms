@@ -38,7 +38,7 @@ class FsSecurityCheckForAllTest extends BaseWebjetTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {FsService.TYPE_LINK, FsService.TYPE_IMAGES, FsService.TYPE_MULTIMEDIA, FsService.TYPE_VIDEOS})
+    @ValueSource(ints = {FsService.TYPE_LINK, FsService.TYPE_IMAGES, FsService.TYPE_MULTIMEDIA, FsService.TYPE_VIDEOS, FsService.TYPE_MULTIMEDIA_ALL})
     void shouldMakeArchiveReadOnlyInSelectionDialogs(int selectedType) throws Exception {
         FsSecurityCheckForAll security = writableSecurity();
         FsService fsService = fsService(selectedType);
