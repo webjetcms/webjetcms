@@ -1,5 +1,25 @@
 # Zoznam zmien verzia 2026
 
+## 2026.0-SNAPSHOT
+
+> Vývojová verzia aktualizovaná z main repozitára.
+
+## Oprava chýb
+
+- Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
+
+## Pre programátora
+
+- Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
+
+  Ak sa vo vlastnej aplikácii pri vykreslení šablóny objaví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, skontrolujte výrazy v `th:onclick` aj v `th:attr="onclick=…"`. Textovú hodnotu uložte do atribútu `data-*` a v obsluhe kliknutia ju prečítajte cez `this.dataset`. Ak je hodnota už v atribúte `id`, stačí použiť `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 prináša [**novú verziu PageBuildera**](#webové-stránky) s panelom Štruktúra, prehľadnejšou knižnicou blokov a kopírovaním blokov medzi stránkami. [**Plánované publikovanie stránok aj so súbormi**](#webové-stránky) umožňuje pripraviť budúci obsah s obrázkami a dokumentmi, ktoré zostanú chránené až do termínu zverejnenia. Funkciu zapína správca.
