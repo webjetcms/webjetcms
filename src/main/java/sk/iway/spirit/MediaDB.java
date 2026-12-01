@@ -4,10 +4,14 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.collections4.ListUtils;
+import org.eclipse.persistence.config.QueryHints;
 import org.eclipse.persistence.expressions.Expression;
 import org.eclipse.persistence.expressions.ExpressionBuilder;
 import org.eclipse.persistence.jpa.JpaEntityManager;
@@ -15,8 +19,10 @@ import org.eclipse.persistence.queries.ReadAllQuery;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.springframework.beans.BeanUtils;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
@@ -39,6 +45,7 @@ import sk.iway.iwcm.system.jpa.JpaTools;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.utils.Pair;
 import sk.iway.spirit.model.Media;
+import sk.iway.spirit.model.MediaEditorFields;
 import sk.iway.spirit.model.MediaGroupBean;
 
 /**
@@ -145,26 +152,6 @@ public class MediaDB extends JpaDB<Media>
 	 */
 	public static List<Media> getMediaByMediaGroups(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups, long lastUpdate, boolean checkAvailability)
 	{
-		return getMediaByMediaGroups(session, tableName, pkIdParam, mediaGroups, lastUpdate, checkAvailability, false);
-	}
-
-	/**
-	 * Reads page media for an export that needs to distinguish an empty list from a read failure.
-	 * @param session the current export session
-	 * @return the media records for the page export
-	 * @throws IOException if the media records cannot be read
-	 */
-	public static List<Media> getMediaForExport(HttpSession session) throws IOException
-	{
-		try {
-			return getMediaByMediaGroups(session, "documents", -1, null, 0, false, true);
-		} catch (RuntimeException e) {
-			throw new IOException("Failed to read page media for export", e);
-		}
-	}
-
-	private static List<Media> getMediaByMediaGroups(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups, long lastUpdate, boolean checkAvailability, boolean failOnError)
-	{
         RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
         jakarta.servlet.http.HttpServletRequest request = rb == null ? null : rb.getRequest();
         if (request != null && "documents".equals(tableName) && sk.iway.iwcm.doc.PlannedAccess.isPlannedPreview(request, pkIdParam)) {
@@ -212,13 +199,48 @@ public class MediaDB extends JpaDB<Media>
 
 		}catch (Exception e) {
 			sk.iway.iwcm.Logger.error(e);
-			if (failOnError) throw e;
 		}finally{
 			em.close();
 		}
 
 		return Collections.emptyList();
 
+	}
+
+	/**
+	 * Reads live media for the exported pages. Multigroup copies share their master's media
+	 * in the database, but the importer matches records by the page ID in the archive.
+	 * @param pageIdsByOwner exported page IDs grouped by the ID that owns their media
+	 * @return the media manifest, including an explicit empty list when no pages have media
+	 * @throws IOException if the media or their group assignments cannot be read
+	 */
+	public static List<Media> getMediaForExport(Map<Integer, List<Integer>> pageIdsByOwner) throws IOException
+	{
+		List<Media> result = new ArrayList<>();
+		if (pageIdsByOwner.isEmpty()) return result;
+
+		try (EntityManager em = JpaTools.getEntityManager()) {
+			var query = em.createQuery("SELECT m FROM Media m WHERE m.mediaFkTableName = 'documents' " +
+					"AND m.mediaFkId IN :owners ORDER BY m.mediaSortOrder, m.id", Media.class)
+					.setHint(QueryHints.BATCH, "m.groups");
+			for (List<Integer> owners : ListUtils.partition(new ArrayList<>(pageIdsByOwner.keySet()), DB.getInClauseMaxItems())) {
+				for (Media source : query.setParameter("owners", owners).getResultList()) {
+					List<MediaGroupBean> groups = new ArrayList<>(source.getGroups());
+					for (int pageId : pageIdsByOwner.get(source.getMediaFkId())) {
+						Media copy = new Media();
+						BeanUtils.copyProperties(source, copy, "editorFields", "groups");
+						copy.setMediaFkId(pageId);
+						copy.setGroups(groups);
+						// The archive carries the media groups directly, without the editor's page lookup.
+						copy.setEditorFields(new MediaEditorFields());
+						result.add(copy);
+					}
+				}
+			}
+		} catch (RuntimeException e) {
+			throw new IOException("Failed to read page media for export", e);
+		}
+		return result;
 	}
 
 	/**

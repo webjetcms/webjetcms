@@ -3,11 +3,17 @@ package sk.iway.iwcm.sync.export;
 import java.beans.XMLEncoder;
 import java.io.File;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -63,7 +69,6 @@ public class ExportManager
 {
 
 	private HttpServletRequest _request; //NOSONAR
-	private HttpSession _session; //NOSONAR
 
 	private String virtualBase;  // virtualny adresar na export
 	private String realBase;  // realny adresar na export
@@ -90,9 +95,7 @@ public class ExportManager
 	private void init(HttpServletRequest request, HttpSession session)
 	{
 		_request = request;
-		_session = session;
-
-		user = (Identity) _session.getAttribute(Constants.USER_KEY);
+		user = (Identity) session.getAttribute(Constants.USER_KEY);
 
 		initFolders(-1);
 	}
@@ -146,9 +149,16 @@ public class ExportManager
 
 		writeOut("Zip: "+virtualBase+"/"+zipFilename);
 
+		List<GroupDetails> groups = groupsDB.getGroupsTree(groupId, true, true);
+		List<DocDetails> docs = new ArrayList<>();
+		Map<Integer, List<Integer>> pageIdsByMediaOwner = new LinkedHashMap<>();
+		for (GroupDetails group : groups) {
+			readPagesForExport(group.getGroupId(), docs, pageIdsByMediaOwner);
+		}
+
 		List<Media> media;
 		try {
-			media = MediaDB.getMediaForExport(_session);
+			media = MediaDB.getMediaForExport(pageIdsByMediaOwner);
 		} catch (IOException e) {
 			if (out != null) writeOut(ResponseUtils.filter(Prop.getInstance(_request).getText("components.sync.errorReadingMediaForExport")));
 			throw e;
@@ -182,11 +192,7 @@ public class ExportManager
 		writeOut("temps.xml");
 
 		// exportuj adresare
-		List<GroupDetails> groups = groupsDB.getGroupsTree(groupId, true, true);
-		if (null != groups)
-		{
-			write("groups.xml", groups);
-		}
+		write("groups.xml", groups);
 
 		writeOut("groups.xml");
 
@@ -200,7 +206,6 @@ public class ExportManager
 		writeOut("notes.xml");
 
 		// exportuj stranky
-		List<DocDetails> docs = getAllDocs(groupId);
 		if (!docs.isEmpty()) {
 			write("docs.xml", docs);
 		}
@@ -209,11 +214,12 @@ public class ExportManager
 
 		Content content = new Content();
 		ContentBuilder callback = new ContentBuilder(content, _request);
+		Map<Integer, List<Media>> mediaByPage = media.stream().collect(Collectors.groupingBy(Media::getMediaFkId));
 		int counter = 0;
 		for (DocDetails doc : docs)
 		{
 			counter++;
-			DocExporter.export(doc, callback);
+			DocExporter.export(doc, callback, mediaByPage.getOrDefault(doc.getDocId(), List.of()));
 			if (counter % 10 == 0) writeOut("doc "+counter+"/"+docs.size());
 		}
 
@@ -253,7 +259,7 @@ public class ExportManager
 		writeOut("content.xml");
 
 		//exportuj media
-		write("media.xml", new ArrayList<>(media));
+		write("media.xml", media);
 
 		writeOut("media.xml");
 
@@ -319,74 +325,27 @@ public class ExportManager
 		}
 	}
 
-	private List<DocDetails> getAllDocs(int rootGroupId)
+	/** Includes unpublished pages and resolves the owner of shared media for multigroup copies. */
+	private void readPagesForExport(int groupId, List<DocDetails> pages, Map<Integer, List<Integer>> pageIdsByMediaOwner) throws IOException
 	{
-		List<DocDetails> docs = new ArrayList<>();
-		List<GroupDetails> groups = groupsDB.getGroupsTree(rootGroupId, true, true);
-		for (GroupDetails group : groups)
-		{
-			List<DocDetails> groupDocs = getDocByGroup(group.getGroupId()); //DocDB.getInstance().getDocByGroup(group.getGroupId());
-			docs.addAll(groupDocs);
-		}
-		return docs;
-	}
-
-	/**
-	 * Pouzite priamo tu citanie z DB pretoze sa maju exportovat aj not available stranky, co standarde DocDB nevie kvoli tomu aby to nahodou niekto nepouzil ;-)
-	 * @param groupId
-	 * @return
-	 */
-	private List<DocDetails> getDocByGroup(int groupId)
-	{
-		List<DocDetails> ret = new ArrayList<>();
-		java.sql.Connection db_conn = null;
-		java.sql.PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
-		{
-			db_conn = DBPool.getConnectionReadUncommited();
-
-			//read user permissions for every org struct
-
-			StringBuilder order = new StringBuilder("d.title");
-			order.append(" ASC");
-
-			String sql;
-			DocDetails doc;
-			String usersTablePrefix = Constants.getString("usersTablePrefix");
-			if (Constants.DB_TYPE == Constants.DB_ORACLE)
-			{
-				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, d.* FROM documents d, "+usersTablePrefix+"users u WHERE d.author_id=u.user_id(+) AND group_id=" + groupId + " ORDER BY " + order.toString();
+		String sql = "SELECT u.title AS u_title, u.first_name, u.last_name, u.email, u.photo, d.*, mm.master_id FROM documents d " +
+				"LEFT JOIN " + Constants.getString("usersTablePrefix") + "users u ON d.author_id=u.user_id " +
+				"LEFT JOIN multigroup_mapping mm ON mm.doc_id=d.doc_id WHERE d.group_id=? ORDER BY d.title";
+		try (Connection connection = DBPool.getConnectionReadUncommited();
+				PreparedStatement statement = connection.prepareStatement(sql)) {
+			statement.setInt(1, groupId);
+			try (ResultSet rows = statement.executeQuery()) {
+				while (rows.next()) {
+					DocDetails page = DocDB.getDocDetails(rows, false);
+					pages.add(page);
+					int masterId = rows.getInt("master_id");
+					int ownerId = masterId > 0 ? masterId : page.getDocId();
+					pageIdsByMediaOwner.computeIfAbsent(ownerId, key -> new ArrayList<>()).add(page.getDocId());
+				}
 			}
-			else
-			{
-				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, d.* FROM documents d LEFT JOIN "+usersTablePrefix+"users u ON d.author_id=u.user_id WHERE group_id=" + groupId + " ORDER BY " + order.toString();
-			}
-			ps = db_conn.prepareStatement(sql);
-			rs = ps.executeQuery();
-
-			while (rs.next())
-			{
-				doc = DocDB.getDocDetails(rs, false);
-
-				ret.add(doc);
-			}
-			rs.close();
-			ps.close();
-			db_conn.close();
-			db_conn = null;
-			ps = null;
-			rs = null;
+		} catch (SQLException e) {
+			throw new IOException("Failed to read pages for export from folder " + groupId, e);
 		}
-		catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-		finally{
-			try{
-				if (rs != null) rs.close();
-				if (ps != null) ps.close();
-				if (db_conn != null) db_conn.close();
-			}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-		}
-		return (ret);
 	}
 
 	/**

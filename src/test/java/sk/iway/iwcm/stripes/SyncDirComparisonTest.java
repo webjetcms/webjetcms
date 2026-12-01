@@ -30,6 +30,7 @@ import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.spirit.MediaDB;
@@ -63,9 +64,11 @@ class SyncDirComparisonTest {
         Media second = mock(Media.class);
 
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var mappings = mockStatic(MultigroupMappingDB.class);
              var mediaQuery = mockStatic(MediaDB.class);
              var mediaWriters = mockConstruction(MediaDB.class)) {
             constants.when(Constants::getServletContext).thenReturn(servletContext);
+            mappings.when(() -> MultigroupMappingDB.getMasterDocId(42, true)).thenReturn(42);
             mediaQuery.when(() -> MediaDB.getMedia(request.getSession(), "documents", 42, null, 0, false))
                     .thenReturn(List.of(first, second));
 

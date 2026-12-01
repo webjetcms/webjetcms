@@ -53,6 +53,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.PerexGroupBean;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
@@ -681,7 +682,8 @@ public class SyncDirAction extends WebJETActionBean
 		if (media != null)
 		{
 			//toto su media co uz mam
-			List<Media> mediaLocal = MediaDB.getMedia(getSession(), "documents", ef.getDocId(), null, 0, false);
+			int ownerId = MultigroupMappingDB.getMasterDocId(ef.getDocId(), true);
+			List<Media> mediaLocal = MediaDB.getMedia(getSession(), "documents", ownerId, null, 0, false);
 			//toto je set medii ktore som prepisal z remote, ostatne budem musiet premazat
 			Set<String> mediaLinks = new HashSet<>();
 
@@ -693,7 +695,7 @@ public class SyncDirAction extends WebJETActionBean
 					Media mLocal = getMediaByLink(mediaLocal, m.getMediaLink());
 					if (mLocal == null) mLocal = new Media();
 
-					mLocal.setMediaFkId(Integer.valueOf(ef.getDocId()));
+					mLocal.setMediaFkId(ownerId);
 					mLocal.setMediaFkTableName(m.getMediaFkTableName());
 					mLocal.setMediaTitleSk(m.getMediaTitleSk());
 					mLocal.setMediaTitleCz(m.getMediaTitleCz());
