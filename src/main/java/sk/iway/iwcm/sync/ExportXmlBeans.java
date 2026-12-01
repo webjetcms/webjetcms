@@ -128,7 +128,8 @@ final class ExportXmlBeans {
                 + " publishAfterStart requestPublish");
         register(GroupEditorField.class,
                 "defaultDocDetails fieldsDefinitionAutocompleteUrl fieldsDefinitionClassName"
-                + " fieldsDefinitionKeyPrefix logonPage parentGroupDetails publishDate rowClass statusIconsList",
+                + " fieldsDefinitionKeyPrefix groupSchedulerChangeHistory groupSchedulerPlannedChanges"
+                + " logonPage parentGroupDetails publishDate rowClass statusIconsList",
                 "emails fieldsDefinitionEntityId forceDomainNameChange forceInternalToSubgroups"
                 + " forceLngToSubFolders forceLoggedMenuTypeSubfolders forceLoggedNavbarSubfolders"
                 + " forceLoggedSitemapSubfolders forceMenuTypeSubfolders forceNavbarSubfolders"

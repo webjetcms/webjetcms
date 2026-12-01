@@ -82,6 +82,31 @@ class ExportXmlReaderTest {
     }
 
     @Test
+    void readsEmptySchedulerListsFromArchivedFolder() throws IOException {
+        String export = ROOT + """
+            <object class="java.util.ArrayList">
+              <void method="add">
+                <object class="sk.iway.iwcm.doc.GroupDetails">
+                  <void property="editorFields">
+                    <object class="sk.iway.iwcm.doc.GroupEditorField">
+                      <void property="groupSchedulerChangeHistory"><object class="java.util.ArrayList"/></void>
+                      <void property="groupSchedulerPlannedChanges"><object class="java.util.ArrayList"/></void>
+                    </object>
+                  </void>
+                  <void property="groupId"><int>42</int></void>
+                </object>
+              </void>
+            </object></java>
+            """;
+        List<GroupDetails> groups = ExportXmlReader.readList(xml(export), GroupDetails.class);
+        assertEquals(1, groups.size());
+        GroupDetails group = groups.get(0);
+        assertEquals(42, group.getGroupId());
+        assertEquals(List.of(), group.getEditorFields().getGroupSchedulerChangeHistory());
+        assertEquals(List.of(), group.getEditorFields().getGroupSchedulerPlannedChanges());
+    }
+
+    @Test
     void readsConfigurationAndFileArchiveExports() throws IOException {
         try (InputStream input = Files.newInputStream(FIXTURES.resolve("admin/conf.xml"))) {
             var settings = ExportXmlReader.readList(input, ConfDetails.class);
