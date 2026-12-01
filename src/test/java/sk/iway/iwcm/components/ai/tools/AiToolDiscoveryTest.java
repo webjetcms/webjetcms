@@ -289,6 +289,19 @@ class AiToolDiscoveryTest {
     }
 
     @Test
+    void editorPreviewRemainsAvailableOutsideAiTools() throws Exception {
+        assertNull(registry.lookup("webpages_preview"));
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+
+        var response = perform(post("/admin/rest/web-pages/preview/").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title":"Editor preview","editorFields":{"groupDetails":{"groupId":25}}}
+                """), 200);
+        assertTrue(json.readTree(response.getContentAsByteArray()).path("ok").asBoolean());
+        var preview = assertInstanceOf(DocDetails.class, session.getAttribute("ShowdocAction.showDocData"));
+        assertEquals("Editor preview", preview.getTitle());
+    }
+
+    @Test
     void pageCreationPublishesOnlyTheCompactSchemaUnderTheExistingToolName() throws Exception {
         assistant.setInstructions("@tool(webpages_add)");
         when(security.hasPermission("menuWebpages")).thenReturn(true);

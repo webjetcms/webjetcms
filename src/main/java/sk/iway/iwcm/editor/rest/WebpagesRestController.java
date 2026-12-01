@@ -60,7 +60,7 @@ import sk.iway.iwcm.users.UserGroupsDB;
 @RestController
 @RequestMapping(value = "/admin/rest/web-pages")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
-@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder"})
+@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview"})
 @AiToolEndpoint(method = "getOne", query = {
     @Query(name = "groupId", description = "Folder ID. Required with id=-1 to inspect new-page defaults."),
     @Query(name = "historyId", description = "Revision of an existing page."),
