@@ -1,10 +1,10 @@
 {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "serialNumber": "urn:uuid:b1566827-fa3b-4b46-bb4a-4678bafa30ea",
+    "serialNumber": "urn:uuid:a7b73e86-4380-4a06-8a6a-0eba75dda453",
     "version": 1,
     "metadata": {
-        "timestamp": "2026-11-26T14:57:07.434154332Z",
+        "timestamp": "2026-11-30T13:28:55.256918Z",
         "tools": {
             "components": [
                 {
@@ -102,18 +102,14 @@
         },
         "component": {
             "type": "application",
-            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
+            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
             "group": "com.webjetcms",
             "name": "webjetcms",
-            "version": "2026.0-jakarta-SNAPSHOT",
+            "version": "2026.40-jakarta",
             "description": "WebJET CMS Gradle distribution and administration npm dependency inventory. Includes container-provided APIs; excludes vendored code, postinstall changes, build tools and deployment infrastructure.",
-            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
+            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
             "modified": false,
             "externalReferences": [
-                {
-                    "type": "build-system",
-                    "url": "https://gitlab.in.iway.sk/webjet/webjetcms-github-deploy/-/jobs/109422"
-                },
                 {
                     "type": "vcs",
                     "url": "https://github.com/webjetcms/webjetcms.git"
@@ -123,7 +119,7 @@
         "properties": [
             {
                 "name": "webjet:releaseVersion",
-                "value": "2026.0-jakarta-SNAPSHOT"
+                "value": "2026.40-jakarta"
             },
             {
                 "name": "webjet:sbom:scope",
@@ -6971,44 +6967,44 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/org.attoparser/attoparser@2.0.7.RELEASE?type=jar",
-            "publisher": "The ATTOPARSER team",
+            "bom-ref": "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar",
+            "publisher": "Attoparser",
             "group": "org.attoparser",
             "name": "attoparser",
-            "version": "2.0.7.RELEASE",
+            "version": "2.0.10.RELEASE",
             "description": "Powerful, fast and easy to use HTML and XML parser for Java",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "fd09ceba7061e05460e74e0e1e64f233"
+                    "content": "12fe46005fc29cd7b4b0d0488ac8909f"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "e5d0e988d9124139d645bb5872b24dfa23e283cc"
+                    "content": "acf77e51742a6e15f89fb511322f42041565e6f4"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "75dd1c045492bff8e1963aabb28bfe903c2064e11e27fe2f0f0aff1ad3d84476"
+                    "content": "8e85ebd7cd6a3e894c8745fe30779943c1d0a6214201f9a053238fc82e9893fa"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "010a118a86e72ef9018cca65655e93be778039277d0a2aea5676eda4483b0a189d65b3fa944a9af2105dda502c3aebc3c1ab9b64c1a3207aa140c4d2fd054a8b"
+                    "content": "56f3dbd6bf060c54992e0d00b88e812af29a32c972880720da16754ad1b4bad5d40c0683703fadfec5d1a1d44a467dae7985a237bbb2fd63956d5b8965f4c05a"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "e3f91ced9dd24f9babae34b35db9a42511d6fb22ea1e60ab5456954ad8fa5c4a"
+                    "content": "cf636c5bcf3e7bbd44212b6dd0a76f2b5010e93a39ac47d4601cc3cd6148af78"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "aa55fb1d0275582cfb972b0efdd9a8d16f111f3d363315555c3b1cccb5050c993dfaac55b910adaaec6a325ff6703875dc91d03eb05e907faa1a8f2e330b2bd5"
+                    "content": "0b679c9da19fd798d99fb83b29ecd050d456c59ce9d71d0a7a3c3c25f1f82a28b391f964360b4afdd5755c914d02d1a8fc44dff41fabbb57e9e01bef8bdd20ba"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "62c6b9b08e9a2b853095d8b111dda1c5fc4342bc87020e3dab0ac53e897127653f2e0197d8d4d75e8b241883de43f65a"
+                    "content": "f0063e9c568c3748c2c30b6165345ba9d1a27eb45cb87521a7306b2fb60f722dd0ba6934811df0ad29c56fc40444e62f"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "a3bdffc2e9dc90b04a5c6dc1937debd7ce3d7ccfab9bbac4dba4d95efab928d20ab8a94d481214c9b304430fac3451d4"
+                    "content": "1895edbabcbc7b5f6b439a3eade7e40020bb9e339a442b86cbe94b1f093be751aa66f9bcbf0722e3590deacf5e6baa5e"
                 }
             ],
             "licenses": [
@@ -7018,7 +7014,7 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/org.attoparser/attoparser@2.0.7.RELEASE?type=jar",
+            "purl": "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar",
             "modified": false,
             "externalReferences": [
                 {
@@ -7026,12 +7022,8 @@
                     "url": "https://www.attoparser.org"
                 },
                 {
-                    "type": "distribution",
-                    "url": "https://oss.sonatype.org/service/local/staging/deploy/maven2"
-                },
-                {
                     "type": "vcs",
-                    "url": "scm:git:git@github.com:attoparser/attoparser.git"
+                    "url": "https://github.com/attoparser/attoparser"
                 }
             ],
             "properties": [
@@ -10091,42 +10083,42 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.5.RELEASE?type=jar",
+            "bom-ref": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
             "group": "org.thymeleaf",
             "name": "thymeleaf-spring6",
-            "version": "3.1.5.RELEASE",
+            "version": "3.1.7.RELEASE",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "ba6d76a7c1c81ffbed318b165a72cc3a"
+                    "content": "2296f6c133af36329f084dd24593eadf"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "d9dcb89be976a321df29518cc634d89a83973800"
+                    "content": "0690ddff66ac54067002dbf72dd93b1c05cd4d83"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "fd5d306052d7aa6769a8ec77778d328e6f7c83af5ac074df38035bbb1e9cd72b"
+                    "content": "97e5a6608549755ace566ced0e7ad8995f3753e7fc54da6d8e004af4e1b4a0fb"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "c8eef2951afd575d4c4d7b7f2e08845b8fe4838f4a97b39a115d5416e0b26edca40623a34cf61e5dbc78f13305f6f5d5f2b4cc8cf004497e874b098d401cae22"
+                    "content": "098f2d32bf864d50c45e442b7d4c39ac4e3e8a0ed05d0aee42c238bac664a95837706fd0e48a2730b77d64e1daed69888f2e73c209c9f9eb44c82b1922f5a7e4"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "57663d85c7efa9dc7a15224b30308426f3a79a61b9ac513289e38044153582ed"
+                    "content": "a70bd0581478b9d5e9ab374e3dd647206548281d325488a0652e0522ba13acec"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "f78423b905dadeb4e2a8b6a67202bc2ab722423aa5689fbd414e558b904ba5cd8e971eb5002a2e8d08ecaa3837eb56f92ce3ce4610003e97c45e3e54e94e99e0"
+                    "content": "50d847f11c4e81abb3b997635f6aa659bb9d938c077fa3ceee1861bcb2933e7fd86751d27a1e6903e6364af70f099a34ed5c8c0d901f095f2f9f84f3ef019c34"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "90385cda4c91d04ae253bf09022681d5673148bc8f1883d7bef3946624601ec9e15e3e574f411d299b753d0e50ce975f"
+                    "content": "d2186cdf8e75f35b296aa8f34337e7b0f59f44034cb67ae71be800694195f2e895eebf25678cd5a8aa78cd6d4a9caa7f"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "e2732ca5b7ac9cdd56a71cc884d9de2a0a1a91fd5d79aaa4f505182c409ebd63d4e9060735a83196bc0d58e90b606fac"
+                    "content": "1c2bbe3f8e132d830436bb0e851e0f4fb1a663fc062250935e5a74f9c00117b8dd6c0a704267d0048673ff575b75b494"
                 }
             ],
             "licenses": [
@@ -10136,7 +10128,7 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.5.RELEASE?type=jar",
+            "purl": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
             "modified": false,
             "properties": [
                 {
@@ -10147,42 +10139,42 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/org.thymeleaf/thymeleaf@3.1.5.RELEASE?type=jar",
+            "bom-ref": "pkg:maven/org.thymeleaf/thymeleaf@3.1.7.RELEASE?type=jar",
             "group": "org.thymeleaf",
             "name": "thymeleaf",
-            "version": "3.1.5.RELEASE",
+            "version": "3.1.7.RELEASE",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "a98ce31b33c80805b77e26f24e531aad"
+                    "content": "82c1b3a2029d6b792123be07b728441b"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "8986b45086f74f7773c440055a2f473817dd3fa8"
+                    "content": "ebfcf4dd941a02e95aeb6e2db1aec663ef24d4a1"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "4011795f8494dd69e764b7709443dd13d3068ba8ac37624f61d7084f4429cbe2"
+                    "content": "3b10820d4b81f227c26a77426b376197fe2d2572dbae8007a7c48227a3cb5c02"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "30fa6e8a821183f5b2b981e1f972d2b4ade00de35e0172dbd4a6680df69b5cfafce251e2e288d3e9b95399443aa2a1f88760715a5ba74afdf5f61ea6b6630c5d"
+                    "content": "3d1ac8ef69a631608d055010f334c45140cc08daca0410eff22da13e9132e38c6e9c8a4544ae6318478c2fc6f32ff9a7b62324d4983c63dc5827d2afc2fa5fa3"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "830c996116e906cc1135fd8c5038190a23846dbbc1f43bfce738415c146b5d5d"
+                    "content": "e2d8348e85d5a8f651c9b29c48ff244f87c841cd488c98ff778380da270b65cf"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "2f8cddd9ab822d54728b1e8ef8eea89f3ccbf8ec022c2087bbc1fd843a370d941d0bed50fe4ad90c84cce64f0252d64628c3c245fdbd5b46c541b02aa779f25c"
+                    "content": "efd27668ba6c6212e2f93d87ec68ce930f21517e6897db077755706917a3ebd104921f3bc45a52091f58deff6fcdd8f147fe14ac5e8ff1df00c3c764d832379e"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "b35de36758814468d3f0309257ea8d08149307bfe497da006d9fecb5b74efab1b7c6d2e0407f84f5a8434a9f09a7f1f2"
+                    "content": "2470ff11b9a9de63aad111e8dd3be151ee9e7b928d3a574ddc043d56b16abedd099ac927fb4d89b02a05abcba123add3"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "2823426d5c615c6f0c119a59e3728607fc2a2792414a4769191939e494d50d7e7afe9d898be88c767e945a744f04df8b"
+                    "content": "e3d5c660d68da2bfd5b646bb8a6ef9975fa303eceb7970c2c1d7a4169fe57f937a4fad8f9fd4a26cdc78d9f4fc1bbaba"
                 }
             ],
             "licenses": [
@@ -10192,7 +10184,7 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/org.thymeleaf/thymeleaf@3.1.5.RELEASE?type=jar",
+            "purl": "pkg:maven/org.thymeleaf/thymeleaf@3.1.7.RELEASE?type=jar",
             "modified": false,
             "properties": [
                 {
@@ -10203,44 +10195,44 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/org.unbescape/unbescape@1.1.6.RELEASE?type=jar",
-            "publisher": "The UNBESCAPE team",
+            "bom-ref": "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
+            "publisher": "Unbescape",
             "group": "org.unbescape",
             "name": "unbescape",
-            "version": "1.1.6.RELEASE",
+            "version": "1.1.8.RELEASE",
             "description": "Advanced yet easy-to-use escape/unescape library for Java",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "d95ed94e1624e307a1958ee105ccbf39"
+                    "content": "c5fdc1d90f3ffecc5016713f13116285"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "7b90360afb2b860e09e8347112800d12c12b2a13"
+                    "content": "24ff8ddd9eabd20d15f753f01bc0a44458db85c0"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "597cf87d5b1a4f385b9d1cec974b7b483abb3ee85fc5b3f8b62af8e4bec95c2c"
+                    "content": "b02195dca9c3b83dcc74234f25ed7eedceacf8f75904f984bc54fc4bb0e926d0"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "6918e9579b06721942fdcd91e401f5b996fb4eac13056dbafdf594661f355a34874eb5266784bc2c4f82df9fdd9e219d71a96f52945a354f01665f85f8166bb3"
+                    "content": "0d5f1a5fdd7d9bd3bf8237e7ed2490c8e7003d0517453f7da031c1155a63dab39ad4b9e5137b30bdcea626c1b70bf6e76c0f13e6a348364d0538f29dcc3eb5e9"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "a190c9bedccff959d08db12fe7080437fb4e98f05516b39d6540be718e151cc6"
+                    "content": "fafa206526ba1670d742b78f0865f07fddc6bc35a87c5c082707f8dda72e59e0"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "5d7b5edc0c2a0d47c9625936c14b4122330b96cdf54260fe2a6468289c2f4cbc4ee19770c1144acfa702f2f058a81544b4aea9258fe0e15166a1a331736d7b77"
+                    "content": "2bd2931fc883ad22dd24be12187ff29723eb8983cbf19e02979d2384ada3ed98259d6048cbe7e2f0cee84dfe4a1df5e949c5e8a3be530d8325c22c7529c4ea24"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "1b808b67c784b69afea64364ba4c0d433c7f042c512f5c18f07d5388fe7ac4741913f696424bd8fbde147383cfb3d8f9"
+                    "content": "a0a41f13f83407896f8bdb2acff7e2d6ff350c3edaf553faf922051b0ab94cc9cc1ec4c71321ba39ad785f5b97694020"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "6525bd20a12ff43a0089c0d59369574ae6c01e2b4b1aacf466847d4433ae403db08404a9b59be397c3034f972bcd6b06"
+                    "content": "a07903512667ba99591cdbfe398d53d1513e2beb584e7019777853f2a132762a5c618179e6224ee5a66906e032d5cfa7"
                 }
             ],
             "licenses": [
@@ -10250,20 +10242,16 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/org.unbescape/unbescape@1.1.6.RELEASE?type=jar",
+            "purl": "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
             "modified": false,
             "externalReferences": [
                 {
                     "type": "website",
-                    "url": "http://www.unbescape.org"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://oss.sonatype.org/service/local/staging/deploy/maven2"
+                    "url": "https://www.unbescape.org"
                 },
                 {
                     "type": "vcs",
-                    "url": "scm:git:git@github.com:unbescape/unbescape.git"
+                    "url": "https://github.com/unbescape/unbescape"
                 }
             ],
             "properties": [
@@ -29838,11 +29826,12 @@
             ]
         },
         {
-            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
+            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
             "dependsOn": [
                 "pkg:maven/commons-beanutils/commons-beanutils@1.11.0?type=jar",
                 "pkg:maven/io.github.duckasteroid.cdb/sg-cdb-library@1.0.3?type=jar",
                 "pkg:maven/org.springframework.data/spring-data-commons@4.0.9?type=jar",
+                "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
                 "pkg:maven/com.google.crypto.tink/tink@1.22.0?type=jar",
                 "pkg:maven/net.sourceforge.jexcelapi/jxl@2.6.10?type=jar",
                 "pkg:maven/org.apache.poi/poi-scratchpad@5.4.1?type=jar",
@@ -29874,7 +29863,6 @@
                 "pkg:maven/org.springframework.security/spring-security-webauthn@7.1.3?type=jar",
                 "pkg:maven/com.github.ua-parser/uap-java@1.6.1?type=jar",
                 "pkg:maven/org.apache.httpcomponents/httpclient@4.5.14?type=jar",
-                "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.5.RELEASE?type=jar",
                 "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.22?type=jar",
                 "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
                 "pkg:maven/com.fasterxml.jackson/jackson-bom@2.22.4?type=pom",
@@ -30411,7 +30399,7 @@
             ]
         },
         {
-            "ref": "pkg:maven/org.attoparser/attoparser@2.0.7.RELEASE?type=jar",
+            "ref": "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar",
             "dependsOn": [
                 
             ]
@@ -30748,22 +30736,22 @@
             ]
         },
         {
-            "ref": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.5.RELEASE?type=jar",
+            "ref": "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
             "dependsOn": [
                 "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
-                "pkg:maven/org.thymeleaf/thymeleaf@3.1.5.RELEASE?type=jar"
+                "pkg:maven/org.thymeleaf/thymeleaf@3.1.7.RELEASE?type=jar"
             ]
         },
         {
-            "ref": "pkg:maven/org.thymeleaf/thymeleaf@3.1.5.RELEASE?type=jar",
+            "ref": "pkg:maven/org.thymeleaf/thymeleaf@3.1.7.RELEASE?type=jar",
             "dependsOn": [
+                "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
                 "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
-                "pkg:maven/org.attoparser/attoparser@2.0.7.RELEASE?type=jar",
-                "pkg:maven/org.unbescape/unbescape@1.1.6.RELEASE?type=jar"
+                "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar"
             ]
         },
         {
-            "ref": "pkg:maven/org.unbescape/unbescape@1.1.6.RELEASE?type=jar",
+            "ref": "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
             "dependsOn": [
                 
             ]
@@ -33893,7 +33881,7 @@
         {
             "aggregate": "incomplete",
             "assemblies": [
-                "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A"
+                "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A"
             ]
         }
     ]

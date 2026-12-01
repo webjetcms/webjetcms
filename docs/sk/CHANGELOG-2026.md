@@ -2,12 +2,32 @@
 
 ## 2026-SNAPSHOT
 
+> Vývojová verzia aktualizovaná z main repozitára.
+
 ### Nástroje AI asistentov
 
 - V [AI Čete](redactor/ai/chat/README.md#volania-nástrojov) môže asistent vyhľadať záznam alebo vykonať zmenu s oprávneniami prihláseného používateľa. Môže napríklad vytvoriť pracovnú verziu stránky z prílohy v zvolenom priečinku. Pri odpovedi vidíte volané nástroje a výsledok zápisu (#401).
 - V [nastaveniach asistenta](redactor/ai/settings/README.md#karta---inštrukcie) môžete priradiť jednotlivé nástroje, celé skupiny alebo [zručnosti](redactor/ai/settings/README.md#zručnosti) so spoločným postupom pre viacerých asistentov. [Katalóg](redactor/ai/settings/README.md#katalóg-nástrojov) zobrazuje dostupné operácie, ich vstupy a odpovede (#401).
 - V [audite](sysadmin/audit/README.md) môžete podľa názvu nástroja vyhľadať jeho volania aj súvisiace zmeny záznamov. Pri volaní vidíte asistenta, cieľovú REST operáciu a stavový kód HTTP (#401).
 - Vývojári môžu anotáciou [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupniť operácie vlastného REST kontroléra. Pre zoznamy stránkované v prehliadači nastavte `@Datatable(clientSidePaging = true)`, aby schéma nástroja zodpovedala parametrom, ktoré kontrolér spracuje (#401).
+
+## Oprava chýb
+
+- Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
+- Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
+- Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.
+
+## Pre programátora
+
+- Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
+
+  Ak sa vo vlastnej aplikácii pri vykreslení šablóny objaví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, skontrolujte výrazy v `th:onclick` aj v `th:attr="onclick=…"`. Textovú hodnotu uložte do atribútu `data-*` a v obsluhe kliknutia ju prečítajte cez `this.dataset`. Ak je hodnota už v atribúte `id`, stačí použiť `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
 
 ## 2026.40
 
@@ -285,6 +305,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 - Manažér dokumentov - polia **Produkt** a **Kategória** pri uložení, premenovaní a hromadnom nahrávaní normalizujú tvrdé medzery, tabulátory a zalomenia riadkov, zlúčia opakované medzery a odstránia okrajové medzery aj rušivé neviditeľné znaky z kopírovaného textu. **Upozornenie:** pri opätovnom uložení existujúceho dokumentu sa odstránia tvrdé medzery v názve, produktoch a podobne. Filtre v aplikácii vo webových stránkach sa automaticky neaktualizujú. Ak používajú pôvodný názov s tvrdými alebo opakovanými medzerami či neviditeľnými znakmi, dokument sa po uložení nemusí vo filtrovanom zozname zobraziť. Opravte názvy vo všetkých dotknutých dokumentoch a v aplikáciách nastavte filtre podľa nových hodnôt. Uloženie jedného dokumentu neopraví ostatné dokumenty s rovnakým názvom produktu alebo kategórie (#360).
 - Manažér dokumentov - v [aplikácii na webovej stránke](redactor/files/file-archive/file-archive-app.md#karta---rozšírené) pridané radenie podľa začiatku a konca platnosti, kódu produktu, produktu, kategórie, mena súboru a veľkosti dokumentu (#359, #osk791).
 - Manažér dokumentov - konfiguračnou premennou `fileArchivCheckHistoryValid=false` možno povoliť sťahovanie historických verzií aj mimo rozsahu platnosti; historické verzie dokumentov sa vtedy zobrazia aj v aplikácii na webovej stránke. Dátumy zostávajú zobrazené v archíve; predvolená hodnota `true` zachováva kontrolu platnosti od aj do. Viac v [dokumentácii](redactor/files/file-archive/README.md#platnosť-a-sťahovanie-historických-verzií) (#380).
+- V aplikácii **Predpripravené bloky** otvoríte ceruzkou pri poli **Doc ID** [editor zdrojovej stránky priamo v dialógu bloku](redactor/apps/htmlbox/README.md#web-stránka) (#430).
 
 ### Galéria
 
@@ -389,7 +410,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 - Page Builder - vložené karty dostanú vlastné ID aj pri kopírovaní pred dokončením inicializácie, aby sa ich odkazy neprepájali s pôvodným blokom.
 - Dátové tabuľky - zadanie ID otvorí záznam aj po predchádzajúcom filtrovaní bez výsledkov.
 - Webové stránky - opravený [export do ZIP archívu](redactor/webpages/import-export.md) pre obrázky vložené cez `/thumb/`, ktoré sa pôvodne do exportu nepridali (#389).
-- Webové stránky - dialóg na vloženie obrázka obmedzuje výber súborov na obrázky, videá a zvukové súbory aj v priečinku Súbory. Nepodporované typy rozpoznané prehliadačom odmietne ešte pred odoslaním. Server navyše overí príponu pred uložením (#375).
+- Webové stránky - dialóg na vloženie obrázka obmedzuje výber súborov na obrázky, videá a zvukové súbory aj v priečinku Súbory. Nepodporované typy rozpoznané prehliadačom odmietne ešte pred odoslaním. Server navyše overí príponu pred uložením. Správanie môžete zmeniť nastavením konfiguračnej premennej `editorImageDialogAllowAllFiles` na `true` čo spôsobí zobrazenie všetkých súborov bez filtrovania (#375, #430).
 - Webové stránky - presmerovanie stránky sa prihlásenému administrátorovi neukladá do cache prehliadača, aby sa jeho zmena alebo zrušenie prejavili pri ďalšom otvorení stránky (#372).
 - Spring aplikácie - [chyba pri vytvorení alebo vykonaní aplikácie](custom-apps/spring-mvc/README.md#chyba-pri-vykonávaní-aplikácie) nahradí iba jej značku `INCLUDE`. Okolitý text, JSP aplikácie aj ostatné Spring aplikácie zostanú na stránke zachované a hláška uvedie názov aplikácie, ktorá zlyhala (#384).
 - Redis session - opravené nahrávanie súborov po častiach, spotrebovanie jednorazových CSRF tokenov a aktualizácia údajov prihláseného používateľa po úprave profilu cez registračný formulár. Zmenené objekty sa zapíšu späť do session.
@@ -437,6 +458,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Bezpečnosť
 
+- Thymeleaf - aktualizácia z `3.1.5.RELEASE` na `3.1.7.RELEASE` opravuje chybu, ktorá umožňovala obísť obmedzenia pri vyhodnocovaní výrazov v šablónach ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Aktualizované knižnice`org.json 20260719`, PostgreSQL JDBC aktualizovaný na `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` na `2.6.1`, Apache Commons Codec `1.23.0`, knižnica PDFBox na `3.0.8` a Swagger UI na `5.34.1` s DOMPurify `3.4.17` (#421).
 - Počasie - import predpovede odmietne XML s deklaráciou `DOCTYPE`. Ak používate vlastný zdroj v `weatherSourceApi`, musí poskytovať predpoveď bez DTD (#421).
 - Lokálna AI - pre `ai.djl:api 0.36.0` pribudla výnimka Dependency Check pre `CVE-2026-129266`. WebJET AI rozbaľuje a overuje modely vlastným kódom. Tokenizéry DJL dostávajú už overené lokálne súbory (#421).

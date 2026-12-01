@@ -918,20 +918,23 @@ public class StatDB extends DB
 
 
 	/**
-	 * Zapise statistiku vyhladavania priamo na web stranke (do statistiky Vyhladavace),
-	 * ako Nazov vyhladavaca bude uvedene WebJET
-	 * @param searchTerm - vyhladavany vyraz
-	 * @param docId - docId stranky s vysledkami vyhladavania
-	 * @param request - request (ziska sa z neho remote IP)
+	 * Records an internal search under WebJET in search engine statistics.
+	 * @param searchTerm submitted search term
+	 * @param docId search results page ID, or zero for a search without a CMS page
+	 * @param request request used for cookie consent and the remote address
 	 */
 	public static void addStatSearchLocal(String searchTerm, int docId, HttpServletRequest request)
 	{
 		if (Tools.isEmpty(searchTerm)) return;
 
-		DocDB docDB = DocDB.getInstance();
 		int groupId = 0;
-		DocDetails doc = docDB.getBasicDocDetails(docId, false);
-		if (doc != null) groupId = doc.getGroupId();
+		if (docId > 0) {
+			DocDetails doc = DocDB.getInstance().getBasicDocDetails(docId, false);
+			if (doc != null) groupId = doc.getGroupId();
+		} else if (docId == 0 && InitServlet.isTypeCloud()) {
+			// Cloud reports filter statistics by the current domain's root group.
+			groupId = Math.max(0, CloudToolsForCore.getDomainId());
+		}
 
 		Logger.debug(StatDB.class,"searchTerm="+searchTerm);
 

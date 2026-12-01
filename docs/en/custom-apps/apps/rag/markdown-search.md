@@ -139,7 +139,7 @@ To process all roots with the same domain, use:
 |www.example.sk
 ```
 
-In MultiWeb/cloud mode, the domain name is mandatory and must belong to an existing domain. The task itself does not have a domain context, so the consumption cannot be derived from the user who created it. In single domain mode, the second parameter can be omitted; the domain `1` is used. The root `file:/docs/sk/admin/users` itself or empty parameters thus remain valid only in single domain mode. The folder must be specified exactly in the global `ragMarkdownFolders`.
+Leave **Parameters** empty to scan every root in `ragMarkdownFolders`. In single-domain mode, the task uses domain `1`. In MultiWeb/cloud mode with a single configured domain, an empty parameter field uses that domain's assistant and records usage there. With multiple domains, enter `|domain-name`. If you specify a root in MultiWeb/cloud mode, also specify an existing domain. The root must be listed in the global `ragMarkdownFolders` setting.
 
 For existing jobs, remove the older language parameter and set the parameters in the order `koreň|doména`. For example, change `sk|file:/docs/sk/admin/users` or `sk||file:/docs/sk/admin/users` to `file:/docs/sk/admin/users|www.example.sk`. If the job only had the parameter `sk`, set `|www.example.sk` to process all roots. Replace the example with the name of the actual domain whose consumption you want to record.
 
@@ -214,6 +214,10 @@ The preview of the found part of the document preserves Markdown formatting: hea
 The dialog header contains a question in an editable field. After editing, you can start a new search by pressing Enter or the magnifying glass icon at the end of the field, without closing the dialog. The current scope and language are preserved, and the question is also updated in the sidebar. Below the field are the search scope and language. The AI ​​answer is in a light purple tab above the **Documents Found** list with the number of results displayed. It preserves the assistant's formatting: procedures have highlighted step numbers, fields can be in a compact table, and code samples are in separate panels. The assistant can insert longer optional examples into the drop-down details. If `answerHtml` is missing, the original text is displayed. The new default assistant uses numbered steps, highlighted field names, tables with field descriptions, and short code samples for procedures. Existing assistants retain saved instructions; the same style can be set by editing them. Documents are in separate tabs with an icon, preview, and path to the section or source directory. If the answer is not available, the AI ​​tab is not displayed. The question remains visible during loading, with empty results, and on error. When scrolling through the results, the question header and close button remain in place.
 
 A new search in a subdirectory will be limited to the current page directory and all its subdirectories: `/latest/sk/admin/README` and `/latest/sk/admin/` will send `/sk/admin/`. The **search in all directories** link will repeat the same query without `directory` ; the opposite link will reset the directory filter. In the root directory of a language, for example `/latest/sk/` or `/latest/sk/README`, **All documentation · Slovak** will be displayed, the `directory` filter will not be sent, and the link to expand the scope will not be displayed. The search remains limited to the selected language and accessible roots. Switching the scope will preserve the query and language, replace the results and the AI ​​answer, and will not change the open page. The links will work even with empty results.
+
+### Search statistics
+
+Search terms appear under **WebJET**, including searches with no results and those served from the cache. Markdown searches have no associated CMS page. [Statistics → Search engines](../../../redactor/apps/stat/README.md#search-engines)
 
 ### Server search cache
 

@@ -891,10 +891,14 @@ class AiChatServiceTest {
     }
 
     private void ageConversation(String id) throws Exception {
-        Path path = root.resolve("7/42").resolve(id).resolve("ai_chat.json");
-        var document = AiChatFiles.read(path);
-        document.getThread().setUpdated(new Date(1000));
-        AiChatFiles.write(path, document);
+        // A lease renewal can still be writing the same conversation after execute() returns.
+        AiChatFiles.locked(scope.root(), scope.domainId(), scope.userId(), directory -> {
+            Path path = directory.resolve(id).resolve("ai_chat.json");
+            var document = AiChatFiles.read(path);
+            document.getThread().setUpdated(new Date(1000));
+            AiChatFiles.write(path, document);
+            return null;
+        });
     }
 
     /** Field chats honor the HTML preference on retries while preserving literal attachments and the original field snapshot. */
