@@ -2,8 +2,8 @@
 <%@page import="sk.iway.iwcm.Adminlog"%>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Logger,sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,
-sk.iway.iwcm.io.IwcmFile,sk.iway.iwcm.stripes.SyncDirAction,sk.iway.iwcm.sync.WarningListener,sk.iway.iwcm.system.ConfDB,
-sk.iway.iwcm.system.ConfDetails,java.beans.XMLDecoder,java.io.File"%>
+sk.iway.iwcm.io.IwcmFile,sk.iway.iwcm.sync.ExportXmlReader,sk.iway.iwcm.system.ConfDB,
+sk.iway.iwcm.system.ConfDetails,java.io.File"%>
 
 <%@page import="java.io.FileInputStream, java.io.InputStream, java.util.*"%>
 
@@ -200,22 +200,17 @@ else
 	}
 
 	File f = new File(Tools.getRealPath("/WEB-INF/tmp/"+fileName));
-	InputStream is = new FileInputStream(f);
-	is = SyncDirAction.checkXmlForAttack(is);
-	XMLDecoder decoder = new XMLDecoder(is, null, new WarningListener());
-	Object objUpdates = decoder.readObject();
-
-	if (!(objUpdates instanceof ArrayList))
+	List<ConfDetails> updates;
+	try (InputStream is = new FileInputStream(f))
 	{
+		updates = ExportXmlReader.readList(is, ConfDetails.class);
+	}
+	catch (java.io.IOException ex)
+	{
+		Logger.error(ex);
 		out.print("Nepodporovany typ suboru");
-		decoder.close();
 		return;
 	}
-
-	//zo suboru
-	List<ConfDetails> updates = (List<ConfDetails>)objUpdates;
-
-	decoder.close();
 	if(updates != null)
 	{
 		for (int i=0; i<updates.size(); i++)

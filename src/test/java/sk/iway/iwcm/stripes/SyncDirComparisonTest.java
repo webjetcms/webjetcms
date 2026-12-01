@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.action.ForwardResolution;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
@@ -21,6 +22,20 @@ import sk.iway.iwcm.doc.GroupsDB;
 
 /** Covers XML import comparison when the document cache predates the save. */
 class SyncDirComparisonTest {
+    @Test
+    void deniesPreviewAndImportBeforeReadingFilesWithoutTheSyncPermission() {
+        SyncDirAction action = spy(new SyncDirAction());
+        doReturn(false).when(action).isAdminLoggedWithPerms("cmp_sync");
+
+        ForwardResolution preview = assertInstanceOf(ForwardResolution.class, action.btnLoadData());
+        ForwardResolution sync = assertInstanceOf(ForwardResolution.class, action.btnSync());
+
+        assertEquals(SyncDirAction.RESOLUTION_NOT_LOGGED, preview.getPath());
+        assertEquals(SyncDirAction.RESOLUTION_NOT_LOGGED, sync.getPath());
+        verify(action, times(2)).isAdminLoggedWithPerms("cmp_sync");
+        verify(action, never()).getRemoteGroups();
+    }
+
     @Test
     void usesTheSelectedDomainForThePreviewAndTheImport() {
         GroupDetails root = new GroupDetails();

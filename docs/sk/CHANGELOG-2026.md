@@ -6,11 +6,14 @@
 
 ## Oprava chýb
 
+- Import XML overuje typy a vlastnosti údajov v exportoch stránok, konfigurácie a archívu súborov. Limit jedného rozbaleného XML súboru je 64 MiB a dá sa upraviť v `xmlImportMaxSizeMB`.
 - Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
 - Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.
 
 ## Pre programátora
+
+- Vlastné rozšírenia, ktoré volali `SyncDirAction.checkXmlForAttack()` a následne `XMLDecoder`, musia prejsť na typované čítanie. Napríklad `ExportXmlReader.readList(input, ConfDetails.class)` načíta konfiguračný export. Podporované typy a vlastnosti definuje kód. Konfiguračná premenná `XMLDecoderAllowedClasses` sa už nepoužíva.
 
 - Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
 

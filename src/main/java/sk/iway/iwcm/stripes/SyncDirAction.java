@@ -1,13 +1,11 @@
 package sk.iway.iwcm.stripes;
 
-import java.beans.XMLDecoder;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -28,15 +26,14 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.beanutils.BeanUtils;
+import org.apache.commons.io.function.IOFunction;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.slf4j.LoggerFactory;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.action.ForwardResolution;
@@ -66,7 +63,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
-import sk.iway.iwcm.sync.WarningListener;
+import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.sync.export.Content;
 import sk.iway.iwcm.sync.inport.BannerImporter;
 import sk.iway.iwcm.sync.inport.ContentBannerBean;
@@ -77,6 +74,7 @@ import sk.iway.iwcm.sync.inport.GalleryImporter;
 import sk.iway.iwcm.sync.inport.InquiryImporter;
 import sk.iway.iwcm.sync.inport.Numbered;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
@@ -97,8 +95,6 @@ import sk.iway.spirit.model.MediaGroupBean;
  */
 public class SyncDirAction extends WebJETActionBean
 {
-	private static org.slf4j.Logger log = LoggerFactory.getLogger(SyncDirAction.class);
-
 	private int localGroupId;
 	private int remoteGroupId;
 	private String localDomain;
@@ -112,6 +108,7 @@ public class SyncDirAction extends WebJETActionBean
 	private List<PerexGroupBean> remotePerexGroups = null;
 	private List<Media> remoteMedia = null;
 	private Content remoteContent = null;
+	private boolean contentLoaded;
 
 	private String remoteRootPath = null;
 	private GroupDetails localRootGroup = null;
@@ -123,8 +120,6 @@ public class SyncDirAction extends WebJETActionBean
 
 	private Map<Integer, DocNoteBean> remoteNotesMap = null;
 
-	private List<String> errorMessages = new ArrayList<>();
-
 	private String compareBy = null;
 	private final Map<Integer, List<DocDetails>> syncDocsByGroup = new HashMap<>();
 	private Map<Integer, Integer> remoteToLocalMediaGroups = null;
@@ -135,6 +130,7 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public Resolution btnLoadData()
 	{
+		if (!isAdminLoggedWithPerms("cmp_sync")) return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		SyncDirWriterService.printStatusMsg("components.syncDirAction.title", true, getContext(), getRequest());
 
 		//aby sa nam vymazala cache (ak je pouzita)
@@ -146,23 +142,18 @@ public class SyncDirAction extends WebJETActionBean
 		try
 		{
 			SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_groups", false, getContext(), getRequest());
-			remoteGroups = getRemoteGroups();
+			if (getRemoteGroups() == null) return exportReadError("groups.xml");
 
 			SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_docs", false,  getContext(), getRequest());
-			remoteDocs = getRemoteDocs();
+			getRemoteDocs();
+			SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_content", false, getContext(), getRequest());
+			loadAdditionalExportFiles();
 		}
-		catch (Exception e)
+		catch (UncheckedIOException ex)
 		{
-			sk.iway.iwcm.Logger.error(e);
+			Logger.error(ex);
+			return exportReadError(ex.getMessage());
 		}
-
-		SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_content", false,  getContext(), getRequest());
-		Logger.debug(SyncDirAction.class, "btnLoadData Remote groups="+remoteGroups);
-		if (remoteGroups == null || remoteDocs == null)
-		{
-			context.getRequest().setAttribute("errorText", Prop.getInstance(getRequest()).getText("components.sync.errorReadingZipFile", getErrorMessagesHtml()));
-		}
-		remoteContent = getRemoteContent();
 
 		return new ForwardResolution("/components/maybeError.jsp");
 	}
@@ -265,7 +256,7 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public Resolution btnSync()
 	{
-		if (isAdminLogged()==false) return new ForwardResolution(RESOLUTION_NOT_LOGGED);
+		if (!isAdminLoggedWithPerms("cmp_sync")) return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 
 		try
 		{
@@ -275,6 +266,11 @@ public class SyncDirAction extends WebJETActionBean
 			HttpServletRequest request = context.getRequest();
 			//UPOZORNENIE: ziadnym sposobom nemodifikovat remote objekty!
 			// ak je to nutne je potrebne nasledne vratit povodne hodnoty
+
+			// Read all XML files before creating any folders, pages or media groups.
+			if (getRemoteGroups() == null) return exportReadError("groups.xml");
+			getRemoteDocs();
+			loadAdditionalExportFiles();
 
 			GroupDetails localGroup = getLocalRootGroup();
 			if (localGroup != null && Tools.isNotEmpty(localGroup.getDomainName()))
@@ -304,35 +300,35 @@ public class SyncDirAction extends WebJETActionBean
 			InquiryImporter.importInquiries(request, content, writer);
 			GalleryImporter.importGalleries(request, content, writer);
 		}
+		catch (UncheckedIOException ex)
+		{
+			Logger.error(ex);
+			return exportReadError(ex.getMessage());
+		}
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
 			getRequest().setAttribute("errorText", "ERROR: "+ex.getMessage());
 		}
 
-		if (remoteGroups == null || remoteDocs == null)
-		{
-			context.getRequest().setAttribute("errorText", Prop.getInstance(getRequest()).getText("components.sync.errorReadingZipFile", getErrorMessagesHtml()));
-		}
-
 		return new ForwardResolution("/components/maybeError.jsp");
 	}
 
-	private String getErrorMessagesHtml()
+	private void loadAdditionalExportFiles()
 	{
-		StringBuilder html = new StringBuilder();
+		getRemoteContent();
+		getRemoteTemps();
+		getRemoteUserGroups();
+		getRemotePerexGroups();
+		getRemoteMedia();
+		getRemoteDocsNotes();
+	}
 
-		if (errorMessages.size()>0)
-		{
-			html.append("<ul>\n");
-			for (String error : errorMessages)
-			{
-				html.append("<li>").append(error).append("</li>\n");
-			}
-			html.append("</ul>\n");
-		}
-
-		return html.toString();
+	private Resolution exportReadError(String filename)
+	{
+		getRequest().setAttribute("errorText", Prop.getInstance(getRequest()).getText("components.sync.errorReadingZipFile", " " + ResponseUtils.filter(filename)));
+		remoteGroups = Collections.emptyList();
+		return new ForwardResolution("/components/maybeError.jsp");
 	}
 
 
@@ -884,9 +880,10 @@ public class SyncDirAction extends WebJETActionBean
 
 	private Content getRemoteContent()
 	{
-		if (null == remoteContent)
+		if (!contentLoaded)
 		{
-			remoteContent = (Content) getLocalFile("content.xml");
+			remoteContent = readLocalFile("content.xml", in -> ExportXmlReader.read(in, Content.class), null);
+			contentLoaded = true;
 		}
 		return remoteContent;
 	}
@@ -977,12 +974,11 @@ public class SyncDirAction extends WebJETActionBean
 	 * Vrati zoznam remote adresarov
 	 * @return
 	 */
-	@SuppressWarnings("unchecked")
 	public List<GroupDetails> getRemoteGroups()
 	{
 		if (remoteGroups==null && remoteGroupId>0)
 		{
-			remoteGroups = (List<GroupDetails>) getLocalFile("groups.xml");
+			remoteGroups = readLocalFile("groups.xml", in -> ExportXmlReader.readList(in, GroupDetails.class), null);
 		}
 
 		return remoteGroups;
@@ -1009,12 +1005,11 @@ public class SyncDirAction extends WebJETActionBean
 	 * Vrati remote web stranky
 	 * @return
 	 */
-	@SuppressWarnings("unchecked")
 	public List<DocDetails> getRemoteDocs()
 	{
 		if (remoteDocs==null && remoteGroupId>0)
 		{
-			remoteDocs = (List<DocDetails>) getLocalFile("docs.xml");
+			remoteDocs = readLocalList("docs.xml", DocDetails.class);
 		}
 		/**
 		 * musime to zosortovat tak aby prve boli hlavne stranky priecinkov
@@ -1060,12 +1055,11 @@ public class SyncDirAction extends WebJETActionBean
 		//Logger.debug(getClass(), "docids after sort: " + Arrays.toString(Lambda.convert(remoteDocs, new PropertyExtractor("docId")).toArray()));
 	}
 
-	@SuppressWarnings("unchecked")
 	public List<Media> getRemoteMedia()
 	{
 		if (remoteMedia==null)
 		{
-			remoteMedia = (List<Media>) getLocalFile("media.xml");
+			remoteMedia = readLocalList("media.xml", Media.class);
 		}
 		return remoteMedia;
 	}
@@ -1313,12 +1307,11 @@ public class SyncDirAction extends WebJETActionBean
 	 * Vrati zoznam remote sablon
 	 * @return
 	 */
-	@SuppressWarnings("unchecked")
 	public List<TemplateDetails> getRemoteTemps()
 	{
 		if (remoteTemps == null)
 		{
-			remoteTemps = (List<TemplateDetails>) getLocalFile("temps.xml");
+			remoteTemps = readLocalList("temps.xml", TemplateDetails.class);
 		}
 		return remoteTemps;
 	}
@@ -1412,12 +1405,11 @@ public class SyncDirAction extends WebJETActionBean
 	 * Vrati zoznam remote user groups
 	 * @return
 	 */
-	@SuppressWarnings("unchecked")
 	public List<UserGroupDetails> getRemoteUserGroups()
 	{
 		if (remoteUserGroups == null)
 		{
-			remoteUserGroups = (List<UserGroupDetails>) getLocalFile("usergroups.xml");
+			remoteUserGroups = readLocalList("usergroups.xml", UserGroupDetails.class);
 		}
 		return remoteUserGroups;
 	}
@@ -1520,12 +1512,11 @@ public class SyncDirAction extends WebJETActionBean
 	 * Vrati zoznam remote perex groups
 	 * @return
 	 */
-	@SuppressWarnings("unchecked")
 	public List<PerexGroupBean> getRemotePerexGroups()
 	{
 		if (remotePerexGroups == null)
 		{
-			remotePerexGroups = (List<PerexGroupBean>) getLocalFile("perexgroups.xml");
+			remotePerexGroups = readLocalList("perexgroups.xml", PerexGroupBean.class);
 		}
 		return remotePerexGroups;
 	}
@@ -1607,42 +1598,24 @@ public class SyncDirAction extends WebJETActionBean
 		this.createMissingUserGroups = createMissingUserGroups;
 	}
 
-	/**
-	 * Vrati dekodovany objekt z XML suboru.
-	 *
-	 * @param filename  retazec obsahujuci nazov XML suboru
-	 * @return          objekt z tohto suboru, alebo null ak nieco nevyjde
-	 */
-	private Object getLocalFile(String filename)
+	private <T> List<T> readLocalList(String filename, Class<T> elementType)
 	{
-		InputStream inputStream = null;
-		InputStream inputStream2 = null;
-		try
+		return readLocalFile(filename, in -> ExportXmlReader.readList(in, elementType), Collections.emptyList());
+	}
+
+	private <T> T readLocalFile(String filename, IOFunction<InputStream, T> reader, T ifMissing)
+	{
+		IwcmFile file = new IwcmFile(Tools.getRealPath(syncDir), filename);
+		if (!file.exists()) return ifMissing;
+
+		try (InputStream input = new IwcmInputStream(file))
 		{
-			String realPath = Tools.getRealPath(syncDir) + java.io.File.separatorChar + filename;
-			Logger.debug(SyncDirAction.class, "Reading local file: "+realPath);
-			inputStream = new IwcmInputStream(realPath);
-			inputStream2 = checkXmlForAttack(inputStream);
-			XMLDecoder decoder = new XMLDecoder(inputStream2, null, new WarningListener());
-			Object o = decoder.readObject();
-			decoder.close();
-			//Logger.debug(SyncDirAction.class, "readed, o="+o);
-			return o;
+			return reader.apply(input);
 		}
-		catch (IOException|IndexOutOfBoundsException ex)
+		catch (IOException ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
-			errorMessages.add(ex.getMessage());
+			throw new UncheckedIOException(filename, ex);
 		}
-		finally {
-			if (inputStream != null) {
-				try { inputStream.close(); } catch (Exception ex) {}
-			}
-			if (inputStream2 != null) {
-				try { inputStream2.close(); } catch (Exception ex) {}
-			}
-		}
-		return null;
 	}
 
 	public void cleanFiles()
@@ -1900,67 +1873,19 @@ public class SyncDirAction extends WebJETActionBean
 		return result;
 	}
 
-	@SuppressWarnings("unchecked")
 	public Map<Integer, DocNoteBean> getRemoteDocsNotes()
 	{
 		if (remoteNotesMap==null)
 		{
+			List<DocNoteBean> remoteNotes = readLocalList("notes.xml", DocNoteBean.class);
 			remoteNotesMap = new HashMap<>();
-			List<DocNoteBean> remoteNotes = (List<DocNoteBean>) getLocalFile("notes.xml");
-
-			if (remoteNotes != null)
+			for (DocNoteBean note : remoteNotes)
 			{
-				for (DocNoteBean note : remoteNotes)
-				{
-					remoteNotesMap.put(note.getDocId(), note);
-				}
+				remoteNotesMap.put(note.getDocId(), note);
 			}
 		}
 
 		return remoteNotesMap;
-	}
-
-	// [#37105 - Druhy nalez z penetracnycch testov] - uloha #0
-	public static InputStream checkXmlForAttack(InputStream inputStream) throws IOException {
-		String xmlDecoderAllowedClasses = Constants.getString("XMLDecoderAllowedClasses", "");
-		List<String> allowedClasses = new ArrayList<>();
-		for (String className : Tools.getTokens(xmlDecoderAllowedClasses, ",")) {
-			className = className.trim();
-			//toto nemozeme povolit, nie je na to dovod
-			if (className.contains("java.lang.Runtime")) continue;
-
-			allowedClasses.add(className);
-		}
-
-		ByteArrayOutputStream baos = new ByteArrayOutputStream();
-		org.apache.commons.io.IOUtils.copy(inputStream, baos);
-
-		try { inputStream.close(); } catch (IOException ex) { sk.iway.iwcm.Logger.error(ex); }
-
-		byte[] bytes = baos.toByteArray();
-
-		final String xml = new String(bytes, StandardCharsets.UTF_8);
-		final String regex = "class=\"[\\w\\.]*\"";
-		final Pattern pattern = Pattern.compile(regex, Pattern.MULTILINE);
-		final Matcher matcher = pattern.matcher(xml);
-
-		final Set<String> classes = new HashSet<>();
-		while (matcher.find()) {
-			String match = matcher.group(0);
-			match = Tools.replace(match, "\"", "");
-			match = Tools.replace(match, "class=", "");
-			//musi to obsahovat nejaky package, v autoupdate v TB sme mali HTML kod sablon a tam bolo class="meno" vramci HTML kodu
-			if (match.contains(".")) classes.add(match);
-		}
-
-		if (!allowedClasses.containsAll(classes)) {
-			List<String> notAllowedClasses = classes.stream().filter(c -> !allowedClasses.contains(c)).collect(Collectors.toList());
-			String message = String.format("XMLDecoder - not allowed classes found: %s", Tools.join(notAllowedClasses, ", "));
-			log.debug(message);
-			throw new IOException(message);
-		}
-
-		return new ByteArrayInputStream(bytes);
 	}
 
 	/**

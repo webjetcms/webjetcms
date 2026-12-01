@@ -3,13 +3,11 @@
 <%@ page import="sk.iway.iwcm.components.file_archiv.FileArchivatorDB" %>
 <%@ page import="sk.iway.iwcm.components.file_archiv.FileArchivatorKit" %>
 <%@ page import="sk.iway.iwcm.io.IwcmFile" %>
-<%@ page import="sk.iway.iwcm.stripes.SyncDirAction" %>
-<%@ page import="sk.iway.iwcm.sync.WarningListener" %>
+<%@ page import="sk.iway.iwcm.sync.ExportXmlReader" %>
 <%@ page import="sk.iway.iwcm.system.ConfDB" %>
 <%@ page import="sk.iway.iwcm.system.zip.ZipEntry" %>
 <%@ page import="sk.iway.iwcm.system.zip.ZipInputStream" %>
 <%@ page import="sk.iway.iwcm.users.UsersDB" %>
-<%@ page import="java.beans.XMLDecoder" %>
 <%@ page import="java.util.*" %>
 <%@ page import="sk.iway.iwcm.i18n.Prop" %>
 <%@ page import="sk.iway.iwcm.*" %>
@@ -111,26 +109,13 @@
         return true;
     }
 
-    public static  Object getXmlFileArchiv(String tmpArchivPath, String dirUnpack, String XML_FILE_ENCODED_FILE_NAME ) throws IOException
+    public static List<FileArchivatorBean> getXmlFileArchiv(String tmpArchivPath, String dirUnpack, String xmlFilename) throws IOException
     {
-        File f = new File(Tools.getRealPath(tmpArchivPath+dirUnpack+XML_FILE_ENCODED_FILE_NAME));
-        Object objUpdates;
-        if(f.exists())
+        File file = new File(Tools.getRealPath(tmpArchivPath + dirUnpack + xmlFilename));
+        try (InputStream input = new FileInputStream(file))
         {
-            InputStream is = new FileInputStream(f);
-            is = SyncDirAction.checkXmlForAttack(is);
-            XMLDecoder decoder = new XMLDecoder(is, null, new WarningListener());
-            objUpdates = decoder.readObject();
-
-            if (!(objUpdates instanceof ArrayList))
-            {
-                Logger.debug("file_archiv/import_archiv.jsp","Nepodporovany typ suboru");
-                decoder.close();
-                return null;
-            }
-            return objUpdates;
+            return ExportXmlReader.readList(input, FileArchivatorBean.class);
         }
-        return null;
     }
 
     public static Long prepareAndSaveBean(FileArchivatorBean farchBean, String tmpArchivPath, String dirUnpack, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out) throws IOException {
@@ -219,13 +204,6 @@
     String XML_FILE_ENCODED_FILE_NAME = "file_archiv_export_objects.xml";
     IwcmFile outDir = new IwcmFile(Tools.getRealPath(tmpArchivPath+dirUnpack));
 
-    //nacitame list subor z xml
-    Object objUpdates = getXmlFileArchiv(tmpArchivPath,dirUnpack,XML_FILE_ENCODED_FILE_NAME);
-    //zo suboru
-    List<FileArchivatorBean> fileArchivBeans = new ArrayList<>();
-    if(objUpdates != null)
-        fileArchivBeans = (List<FileArchivatorBean>)objUpdates;
-
     String fileArchivAllowExt =  Constants.getString("fileArchivAllowExt");
     StringBuilder suffixes = new StringBuilder();
     if(Tools.getRequestParameter(request, "send") != null)
@@ -234,6 +212,15 @@
         if(user == null)
         {
             out.println(prop.getText("user.notLoggedError"));
+            return;
+        }
+
+        List<FileArchivatorBean> fileArchivBeans;
+        try {
+            fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
+        } catch (IOException ex) {
+            Logger.error(ex);
+            out.print(prop.getText("components.sync.errorReadingZipFile", ""));
             return;
         }
 
@@ -358,11 +345,14 @@
         Logger.debug(null,"import_archiv.jsp unzipping "+zipFile.getVirtualPath());
         //out.print("rozbalene<br>");
 
-        //nacitame list subor z xml
-        objUpdates = getXmlFileArchiv(tmpArchivPath,dirUnpack,XML_FILE_ENCODED_FILE_NAME);
-
-        if(objUpdates != null)
-            fileArchivBeans = (List<FileArchivatorBean>)objUpdates;
+        List<FileArchivatorBean> fileArchivBeans;
+        try {
+            fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
+        } catch (IOException ex) {
+            Logger.error(ex);
+            out.print(prop.getText("components.sync.errorReadingZipFile", ""));
+            return;
+        }
 
         Map<Long, FileArchivatorBean> destinationDuplicates = new Hashtable<>();//duplikaty na novom prostredi
 
