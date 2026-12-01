@@ -31,11 +31,13 @@ import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.DocNoteBean;
 import sk.iway.iwcm.editor.DocNoteDB;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipOutputStream;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.spirit.MediaDB;
@@ -144,6 +146,14 @@ public class ExportManager
 
 		writeOut("Zip: "+virtualBase+"/"+zipFilename);
 
+		List<Media> media;
+		try {
+			media = MediaDB.getMediaForExport(_session);
+		} catch (IOException e) {
+			if (out != null) writeOut(ResponseUtils.filter(Prop.getInstance(_request).getText("components.sync.errorReadingMediaForExport")));
+			throw e;
+		}
+
 		// exportuj uzivatelske skupiny
 		List<UserGroupDetails> userGroups = UserGroupsDB.getInstance().getUserGroups();
 		if (null != userGroups)
@@ -243,8 +253,7 @@ public class ExportManager
 		writeOut("content.xml");
 
 		//exportuj media
-		List<Media> media = MediaDB.getMedia(_session, "documents", -1, null, 0, false);
-		write("media.xml", media);
+		write("media.xml", new ArrayList<>(media));
 
 		writeOut("media.xml");
 

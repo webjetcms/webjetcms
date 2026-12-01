@@ -16,7 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,12 +34,17 @@ import sk.iway.spirit.model.Media;
 
 /** Covers page comparison and synchronization during XML import. */
 class SyncDirComparisonTest {
-    @ParameterizedTest(name = "Overwrite page with existing media, media.xml present = {0}")
-    @ValueSource(booleans = {false, true})
-    void clearsExistingMediaOnlyWithAnExplicitEmptyManifest(boolean manifestPresent, @TempDir Path archive) throws IOException {
-        if (manifestPresent) {
+    @ParameterizedTest(name = "Overwrite page with existing media, media.xml = {0}")
+    @CsvSource(delimiter = '|', value = {
+        "missing | | false",
+        "legacy query failure | <object class='java.util.Collections' method='emptyList'/> | false",
+        "explicitly empty | <object class='java.util.ArrayList'/> | true"
+    })
+    void clearsExistingMediaOnlyWithAnExplicitEmptyManifest(String manifest, String xmlObject, boolean clearsMedia, @TempDir Path archive)
+            throws IOException {
+        if (xmlObject != null) {
             Files.writeString(archive.resolve("media.xml"),
-                    "<java class='java.beans.XMLDecoder'><object class='java.util.ArrayList'/></java>");
+                    "<java class='java.beans.XMLDecoder'>" + xmlObject + "</java>");
         }
 
         var servletContext = new MockServletContext(archive.toUri().toString());
@@ -63,7 +68,7 @@ class SyncDirComparisonTest {
 
             ReflectionTestUtils.invokeMethod(action, "syncMedia", new DocDetails(), page);
 
-            if (manifestPresent) {
+            if (clearsMedia) {
                 MediaDB writer = mediaWriters.constructed().get(0);
                 verify(writer).delete(first);
                 verify(writer).delete(second);

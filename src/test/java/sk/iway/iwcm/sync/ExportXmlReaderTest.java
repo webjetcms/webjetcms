@@ -160,7 +160,9 @@ class ExportXmlReaderTest {
     }
 
     @Test
-    void acceptsAnExportedEmptyMediaList() throws IOException {
+    void distinguishesLegacyMediaQueryFailureFromAnExplicitEmptyList() throws IOException {
+        assertNull(ExportXmlReader.readMediaManifest(encode(java.util.Collections.emptyList())));
+        assertEquals(List.of(), ExportXmlReader.readMediaManifest(encode(new java.util.ArrayList<>())));
         assertTrue(ExportXmlReader.readList(encode(java.util.Collections.emptyList()), Media.class).isEmpty());
     }
 

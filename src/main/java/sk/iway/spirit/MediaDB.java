@@ -1,5 +1,6 @@
 package sk.iway.spirit;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -144,6 +145,26 @@ public class MediaDB extends JpaDB<Media>
 	 */
 	public static List<Media> getMediaByMediaGroups(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups, long lastUpdate, boolean checkAvailability)
 	{
+		return getMediaByMediaGroups(session, tableName, pkIdParam, mediaGroups, lastUpdate, checkAvailability, false);
+	}
+
+	/**
+	 * Reads page media for an export that needs to distinguish an empty list from a read failure.
+	 * @param session the current export session
+	 * @return the media records for the page export
+	 * @throws IOException if the media records cannot be read
+	 */
+	public static List<Media> getMediaForExport(HttpSession session) throws IOException
+	{
+		try {
+			return getMediaByMediaGroups(session, "documents", -1, null, 0, false, true);
+		} catch (RuntimeException e) {
+			throw new IOException("Failed to read page media for export", e);
+		}
+	}
+
+	private static List<Media> getMediaByMediaGroups(HttpSession session, String tableName, int pkIdParam, List<MediaGroupBean> mediaGroups, long lastUpdate, boolean checkAvailability, boolean failOnError)
+	{
         RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
         jakarta.servlet.http.HttpServletRequest request = rb == null ? null : rb.getRequest();
         if (request != null && "documents".equals(tableName) && sk.iway.iwcm.doc.PlannedAccess.isPlannedPreview(request, pkIdParam)) {
@@ -191,6 +212,7 @@ public class MediaDB extends JpaDB<Media>
 
 		}catch (Exception e) {
 			sk.iway.iwcm.Logger.error(e);
+			if (failOnError) throw e;
 		}finally{
 			em.close();
 		}

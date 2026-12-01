@@ -107,6 +107,7 @@ public class SyncDirAction extends WebJETActionBean
 	private List<UserGroupDetails> remoteUserGroups = null;
 	private List<PerexGroupBean> remotePerexGroups = null;
 	private List<Media> remoteMedia = null;
+	private boolean remoteMediaLoaded;
 	private Content remoteContent = null;
 	private boolean contentLoaded;
 
@@ -1057,9 +1058,10 @@ public class SyncDirAction extends WebJETActionBean
 
 	public List<Media> getRemoteMedia()
 	{
-		if (remoteMedia==null)
+		if (!remoteMediaLoaded)
 		{
-			remoteMedia = readLocalFile("media.xml", in -> ExportXmlReader.readList(in, Media.class), null);
+			remoteMedia = readLocalFile("media.xml", ExportXmlReader::readMediaManifest, null);
+			remoteMediaLoaded = true;
 		}
 		return remoteMedia;
 	}

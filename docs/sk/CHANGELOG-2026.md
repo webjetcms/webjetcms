@@ -7,6 +7,7 @@
 ## Oprava chýb
 
 - Import XML overuje typy a vlastnosti údajov v exportoch stránok, konfigurácie a archívu súborov. Limit jedného rozbaleného XML súboru je 64 MiB a dá sa upraviť v `xmlImportMaxSizeMB`.
+- Import stránok zachová existujúce médiá, ak ich starší export nedokázal načítať. Nový export pri chybe čítania médií skončí bez vytvorenia ZIP archívu (#432).
 - Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
 - Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.

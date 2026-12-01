@@ -26,6 +26,7 @@ import org.xml.sax.SAXException;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.components.banner.model.BannerBean;
+import sk.iway.spirit.model.Media;
 
 /**
  * Reads data written by WebJET's XMLEncoder exports. The caller supplies the expected type,
@@ -52,6 +53,12 @@ public final class ExportXmlReader {
         return (List<T>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, elementType));
     }
 
+    /** Reads media.xml, returning null for the legacy empty-list encoding used after a failed media query. */
+    @SuppressWarnings("unchecked")
+    public static List<Media> readMediaManifest(InputStream input) throws IOException {
+        return (List<Media>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, Media.class), true);
+    }
+
     /** Reads the string-to-string map used for update module metadata. */
     @SuppressWarnings("unchecked")
     public static Map<String, String> readStringMap(InputStream input) throws IOException {
@@ -59,6 +66,10 @@ public final class ExportXmlReader {
     }
 
     private static Object readDocument(InputStream input, ResolvableType type) throws IOException {
+        return readDocument(input, type, false);
+    }
+
+    private static Object readDocument(InputStream input, ResolvableType type, boolean skipLegacyEmptyList) throws IOException {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -77,6 +88,7 @@ public final class ExportXmlReader {
             Element value = onlyChild(root);
             require(!"null".equals(value.getTagName()));
             Object result = new ExportXmlReader().readValue(value, type);
+            if (skipLegacyEmptyList && "java.util.Collections".equals(value.getAttribute("class"))) return null;
             if (result instanceof List<?> records) require(!records.contains(null));
             return result;
         } catch (ParserConfigurationException | SAXException | ReflectiveOperationException | IllegalArgumentException e) {
