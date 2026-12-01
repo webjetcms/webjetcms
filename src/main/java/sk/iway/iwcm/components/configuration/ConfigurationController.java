@@ -7,13 +7,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
-import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.tools.AiTool;
@@ -149,15 +147,5 @@ public class ConfigurationController extends DatatableRestControllerV2<ConfDetai
         }
 
         return configurationService.getAutocomplete(user, term);
-    }
-
-    @PostMapping("/restart")
-    public void restart() {
-        Identity user = getUser();
-        if (null == user) {
-            return;
-        }
-
-        InitServlet.restart();
     }
 }

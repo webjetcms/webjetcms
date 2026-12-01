@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.ai.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,6 +52,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -67,12 +70,14 @@ import org.springframework.web.servlet.handler.MappedInterceptor;
 
 import jakarta.servlet.FilterRegistration;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRegistration;
 import com.webjetcms.ai.AiToolArgumentValidator;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
@@ -85,6 +90,7 @@ import sk.iway.iwcm.components.ai.rest.AiChatStore;
 import sk.iway.iwcm.components.ai.rest.AiToolsController;
 import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.components.configuration.ConfigurationService;
+import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
 import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.editor.facade.EditorFacade;
@@ -130,7 +136,7 @@ class AiToolDiscoveryTest {
     @EnableWebMvc
     @EnableSpringDataWebSupport
     @EnableMethodSecurity(proxyTargetClass = true, securedEnabled = true)
-    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, ConfigurationController.class, AuditProbeController.class})
+    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class})
     static class Config {
         @Bean(name = "WebjetSecurityService")
         WebjetSecurityService security() { return mock(WebjetSecurityService.class); }
@@ -192,12 +198,37 @@ class AiToolDiscoveryTest {
                 .map(entry -> entry.definition().name()).toList();
         assertEquals(List.of("configuration_add", "configuration_delete", "configuration_edit", "configuration_get_all",
                 "configuration_get_autocomplete", "configuration_get_autocomplete_detail", "configuration_get_one",
-                "configuration_handle_editor", "configuration_restart"), names);
+                "configuration_handle_editor", "server_maintenance_restart"), names);
 
         var schema = registry.lookup("configuration_add").definition().inputSchema();
         AiToolArgumentValidator.validate(schema, Map.of("body", Map.of("name", "example", "encrypt", true)));
         assertThrows(AiToolArgumentValidator.InvalidArguments.class, () ->
                 AiToolArgumentValidator.validate(schema, Map.of("body", Map.of("name", "example", "encrypted", true))));
+    }
+
+    @Test
+    void restartRequiresItsOwnPermissionForDirectAndToolCalls() throws Exception {
+        assistant.setInstructions("@group(configuration)");
+        String tool = "server_maintenance_restart";
+        String path = "/admin/rest/settings/configuration/restart";
+        try (var restart = mockStatic(InitServlet.class)) {
+            when(security.hasPermission("menuConfig")).thenReturn(true);
+            var denied = assertThrows(ServletException.class, () -> mvc.perform(post(path)));
+            assertInstanceOf(AccessDeniedException.class, denied.getCause());
+            assertTrue(tools.findVisible(tool, adminRequest(), null).isEmpty());
+            perform(toolRequest(tool, "{}"), 404);
+            restart.verify(InitServlet::restart, never());
+
+            when(security.hasPermission("menuConfig")).thenReturn(false);
+            when(security.hasPermission("modRestart")).thenReturn(true);
+            var accessibleTools = tools.list(adminRequest()).stream().map(AiToolDefinition::name).toList();
+            assertTrue(accessibleTools.contains(tool));
+            assertFalse(accessibleTools.contains("configuration_add"));
+            perform(post(path), 200);
+            var response = perform(toolRequest(tool, "{}"), 200);
+            assertEquals("empty", response.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+            restart.verify(InitServlet::restart, times(2));
+        }
     }
 
     @Test
@@ -371,6 +402,7 @@ class AiToolDiscoveryTest {
         int domain = CloudToolsForCore.getDomainId();
         assistant.setInstructions("@skill(Quiz) @skill(Quiz)");
         when(security.hasPermission("menuConfig")).thenReturn(true);
+        when(security.hasPermission("modRestart")).thenReturn(true);
         when(security.hasPermission("cmp_quiz")).thenReturn(false);
         var skill = new AiSkillEntity();
         skill.setName("Quiz");
