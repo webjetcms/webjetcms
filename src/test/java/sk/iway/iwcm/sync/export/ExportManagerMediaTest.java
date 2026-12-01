@@ -35,6 +35,28 @@ import sk.iway.spirit.model.Media;
 
 class ExportManagerMediaTest {
     @Test
+    void stopsBeforeExportingWhenTheFoldersDomainIsUnknown(@TempDir Path webRoot) {
+        var servletContext = new MockServletContext(webRoot.toUri().toString());
+        var request = new MockHttpServletRequest(servletContext);
+        request.getSession().setAttribute(Constants.USER_KEY, new Identity());
+        var cache = mock(GroupsDB.class);
+        when(cache.getDomain(42)).thenReturn("unmapped.example");
+
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var groups = mockStatic(GroupsDB.class)) {
+            constants.when(Constants::getServletContext).thenReturn(servletContext);
+            constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(true);
+            groups.when(GroupsDB::getInstance).thenReturn(cache);
+            groups.when(() -> GroupsDB.getDomainId("unmapped.example")).thenReturn(-1);
+            var exporter = ExportManager.create(request, request.getSession());
+
+            assertThrows(IllegalStateException.class, () -> exporter.exportGroup(42));
+            assertNull(request.getAttribute("zipfile"));
+            verify(cache, never()).getGroupsTree(42, true, true);
+        }
+    }
+
+    @Test
     void failsBeforeWritingArchiveWhenPageMediaQueryFails(@TempDir Path webRoot) throws Exception {
         var servletContext = new MockServletContext(webRoot.toUri().toString());
         var request = new MockHttpServletRequest(servletContext);

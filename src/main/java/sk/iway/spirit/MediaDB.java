@@ -211,17 +211,19 @@ public class MediaDB extends JpaDB<Media>
 	 * Reads live media for the exported pages. Multigroup copies share their master's media
 	 * in the database, but the importer matches records by the page ID in the archive.
 	 * @param pageIdsByOwner exported page IDs grouped by the ID that owns their media
+	 * @param domainId domain partition of the exported folder
 	 * @return the media manifest, including an explicit empty list when no pages have media
 	 * @throws IOException if the media or their group assignments cannot be read
 	 */
-	public static List<Media> getMediaForExport(Map<Integer, List<Integer>> pageIdsByOwner) throws IOException
+	public static List<Media> getMediaForExport(Map<Integer, List<Integer>> pageIdsByOwner, int domainId) throws IOException
 	{
 		List<Media> result = new ArrayList<>();
 		if (pageIdsByOwner.isEmpty()) return result;
 
 		try (EntityManager em = JpaTools.getEntityManager()) {
 			var query = em.createQuery("SELECT m FROM Media m WHERE m.mediaFkTableName = 'documents' " +
-					"AND m.mediaFkId IN :owners ORDER BY m.mediaSortOrder, m.id", Media.class)
+					"AND m.domainId = :domainId AND m.mediaFkId IN :owners ORDER BY m.mediaSortOrder, m.id", Media.class)
+					.setParameter("domainId", domainId)
 					.setHint(QueryHints.BATCH, "m.groups");
 			for (List<Integer> owners : ListUtils.partition(new ArrayList<>(pageIdsByOwner.keySet()), DB.getInClauseMaxItems())) {
 				for (Media source : query.setParameter("owners", owners).getResultList()) {

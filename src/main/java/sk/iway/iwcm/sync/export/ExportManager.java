@@ -27,6 +27,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.AdminTools;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -133,12 +134,14 @@ public class ExportManager
 
 		initFolders(groupId);
 
+		int domainId = CloudToolsForCore.getDomainIdForGroup(groupId);
 		String zipFilename = DocDB.getDomain(_request) + "-" + new SimpleDateFormat("yyyy-MM-dd-HHmm").format(new Date()) + ".zip";
 
 		//pre cloud cachujeme uz raz exportovane ZIP subory za dany den
 		if ("cloud".equals(Constants.getInstallName()))
 		{
-			zipFilename = Constants.getInstallName() + "-" + new SimpleDateFormat("yyyy-MM-dd").format(new Date()) + "-"+groupId+".zip";
+			zipFilename = Constants.getInstallName() + "-" + new SimpleDateFormat("yyyy-MM-dd").format(new Date())
+					+ "-" + groupId + "-domain-" + domainId + ".zip";
 			if (FileTools.isFile(virtualBase+zipFilename))
 			{
 				Logger.debug(ExportManager.class, "Returning ZIP from cache: "+zipFilename);
@@ -158,7 +161,7 @@ public class ExportManager
 
 		List<Media> media;
 		try {
-			media = MediaDB.getMediaForExport(pageIdsByMediaOwner);
+			media = MediaDB.getMediaForExport(pageIdsByMediaOwner, domainId);
 		} catch (IOException e) {
 			if (out != null) writeOut(ResponseUtils.filter(Prop.getInstance(_request).getText("components.sync.errorReadingMediaForExport")));
 			throw e;

@@ -48,6 +48,7 @@ import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.SearchTools;
+import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -683,11 +684,12 @@ public class SyncDirAction extends WebJETActionBean
 		{
 			//toto su media co uz mam
 			int ownerId = MultigroupMappingDB.getMasterDocId(ef.getDocId(), true);
-			List<Media> mediaLocal = MediaDB.getMedia(getSession(), "documents", ownerId, null, 0, false);
+			int domainId = CloudToolsForCore.getDomainIdForGroup(ef.getGroupId());
+			MediaRepository repository = Tools.getSpringBean("mediaRepository", MediaRepository.class);
+			List<Media> mediaLocal = repository.findAllByMediaFkIdAndMediaFkTableNameAndDomainId(ownerId, "documents", domainId);
 			//toto je set medii ktore som prepisal z remote, ostatne budem musiet premazat
 			Set<String> mediaLinks = new HashSet<>();
 
-			MediaDB mediaDB = new MediaDB();
 			for (Media m : media)
 			{
 				if (m.getMediaFkId()!=null && m.getMediaFkId().intValue()==remoteDoc.getDocId())
@@ -696,6 +698,7 @@ public class SyncDirAction extends WebJETActionBean
 					if (mLocal == null) mLocal = new Media();
 
 					mLocal.setMediaFkId(ownerId);
+					mLocal.setDomainId(domainId);
 					mLocal.setMediaFkTableName(m.getMediaFkTableName());
 					mLocal.setMediaTitleSk(m.getMediaTitleSk());
 					mLocal.setMediaTitleCz(m.getMediaTitleCz());
@@ -727,7 +730,7 @@ public class SyncDirAction extends WebJETActionBean
 					}
 
 					Logger.debug(SyncDirAction.class, "Saving media: "+mLocal.getMediaId()+" title="+mLocal.getMediaTitleSk()+" link="+mLocal.getMediaLink());
-					mediaDB.save(mLocal);
+					repository.save(mLocal);
 
 					mediaLinks.add(m.getMediaLink());
 				}
@@ -739,7 +742,7 @@ public class SyncDirAction extends WebJETActionBean
 				if (mediaLinks.contains(mLocal.getMediaLink())) continue;
 
 				Logger.debug(SyncDirAction.class, "Deleting media: "+mLocal.getMediaId()+" title="+mLocal.getMediaTitleSk()+" link="+mLocal.getMediaLink());
-				mediaDB.delete(mLocal);
+				repository.delete(mLocal);
 			}
 		}
 	}

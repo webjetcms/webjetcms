@@ -12,7 +12,7 @@ Najprv sa uistite, či sa nachádzate v adresári, ktorý chcete exportovať. Ot
 
 Výstup by mal vyzerať podobne ako na nasledujúcom obrázku. Úplne na konci výstupu sa zobrazí odkaz na ZIP súbor k stiahnutiu. Ponúknutý súbor si stiahnete na váš počítač. Tento súbor budete môcť následne použiť na import na inom prostredí CMS WebJET.
 
-Archív obsahuje médiá priradené k stránkam zvoleného priečinka a jeho podpriečinkov. Ak exportujete iba kópiu stránky umiestnenej vo viacerých priečinkoch, archív obsahuje aj médiá zdieľané s hlavnou stránkou. Ak sa médiá nepodarí načítať, WebJET zobrazí chybu a export ukončí bez vytvorenia ZIP súboru.
+Archív obsahuje médiá priradené k stránkam zvoleného priečinka a jeho podpriečinkov. Ak exportujete iba kópiu stránky umiestnenej vo viacerých priečinkoch, archív obsahuje aj médiá zdieľané s hlavnou stránkou. V režime MultiWeb export zahrnie iba médiá domény zvoleného priečinka. Pri obnove sa médiá uložia do domény cieľového priečinka. Ak sa médiá nepodarí načítať, WebJET zobrazí chybu a export ukončí bez vytvorenia ZIP súboru.
 
 ![](exported-window.png)
 

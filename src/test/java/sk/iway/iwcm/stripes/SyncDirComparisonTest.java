@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
@@ -27,13 +28,13 @@ import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.action.ForwardResolution;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
-import sk.iway.spirit.MediaDB;
 import sk.iway.spirit.model.Media;
 
 /** Covers page comparison and synchronization during XML import. */
@@ -63,23 +64,24 @@ class SyncDirComparisonTest {
         Media first = mock(Media.class);
         Media second = mock(Media.class);
 
-        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
-             var mappings = mockStatic(MultigroupMappingDB.class);
-             var mediaQuery = mockStatic(MediaDB.class);
-             var mediaWriters = mockConstruction(MediaDB.class)) {
+        try (var spring = new StaticApplicationContext();
+             var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var mappings = mockStatic(MultigroupMappingDB.class)) {
+            var repository = mock(MediaRepository.class);
+            spring.getBeanFactory().registerSingleton("mediaRepository", repository);
+            servletContext.setAttribute("springContext", spring);
             constants.when(Constants::getServletContext).thenReturn(servletContext);
             mappings.when(() -> MultigroupMappingDB.getMasterDocId(42, true)).thenReturn(42);
-            mediaQuery.when(() -> MediaDB.getMedia(request.getSession(), "documents", 42, null, 0, false))
+            when(repository.findAllByMediaFkIdAndMediaFkTableNameAndDomainId(42, "documents", 1))
                     .thenReturn(List.of(first, second));
 
             ReflectionTestUtils.invokeMethod(action, "syncMedia", new DocDetails(), page);
 
             if (clearsMedia) {
-                MediaDB writer = mediaWriters.constructed().get(0);
-                verify(writer).delete(first);
-                verify(writer).delete(second);
+                verify(repository).delete(first);
+                verify(repository).delete(second);
             } else {
-                mediaQuery.verifyNoInteractions();
+                verifyNoInteractions(repository);
             }
         }
     }
