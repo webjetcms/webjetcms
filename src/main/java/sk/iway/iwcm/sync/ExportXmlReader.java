@@ -36,6 +36,21 @@ import sk.iway.spirit.model.Media;
 public final class ExportXmlReader {
     private static final int MAX_ARRAY_SLOTS = 1_000_000;
 
+    /** Indicates that one XML document exceeded the configured import size. */
+    public static final class SizeLimitExceededException extends IOException {
+        private static final long serialVersionUID = 1L;
+        private final int limitMiB;
+
+        private SizeLimitExceededException(int limitMiB, SAXException cause) {
+            super("Export XML exceeds the xmlImportMaxSizeMB limit of " + limitMiB + " MiB", cause);
+            this.limitMiB = limitMiB;
+        }
+
+        public int getLimitMiB() {
+            return limitMiB;
+        }
+    }
+
     private record Reference(ResolvableType type, Object value) {}
     private final Map<String, Reference> references = new HashMap<>();
     private int remainingArraySlots = MAX_ARRAY_SLOTS;
@@ -70,6 +85,10 @@ public final class ExportXmlReader {
     }
 
     private static Object readDocument(InputStream input, ResolvableType type, boolean skipLegacyEmptyList) throws IOException {
+        int limitMiB = Math.max(1, Constants.getInt("xmlImportMaxSizeMB", 64));
+        long maxBytes = limitMiB * 1024L * 1024;
+        BoundedInputStream bounded = BoundedInputStream.builder().setInputStream(input)
+                .setMaxCount(maxBytes + 1).setPropagateClose(false).get();
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -78,11 +97,8 @@ public final class ExportXmlReader {
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setAttribute("jdk.xml.maxElementDepth", 64);
             factory.setIgnoringComments(true);
-            long maxBytes = Math.max(1, Constants.getInt("xmlImportMaxSizeMB", 64)) * 1024L * 1024;
-            BoundedInputStream bounded = BoundedInputStream.builder().setInputStream(input)
-                    .setMaxCount(maxBytes + 1).setPropagateClose(false).get();
             Element root = factory.newDocumentBuilder().parse(bounded).getDocumentElement();
-            if (bounded.getCount() > maxBytes) throw new IOException("Export XML exceeds xmlImportMaxSizeMB");
+            if (bounded.getCount() > maxBytes) throw new SizeLimitExceededException(limitMiB, null);
             element(root, "java", "version", "class");
             require("java.beans.XMLDecoder".equals(root.getAttribute("class")));
             Element value = onlyChild(root);
@@ -91,7 +107,11 @@ public final class ExportXmlReader {
             if (skipLegacyEmptyList && "java.util.Collections".equals(value.getAttribute("class"))) return null;
             if (result instanceof List<?> records) require(!records.contains(null));
             return result;
-        } catch (ParserConfigurationException | SAXException | ReflectiveOperationException | IllegalArgumentException e) {
+        } catch (SAXException e) {
+            // The input limit can truncate a valid document before the parser returns.
+            if (bounded.getCount() > maxBytes) throw new SizeLimitExceededException(limitMiB, e);
+            throw new IOException("Invalid WebJET export XML", e);
+        } catch (ParserConfigurationException | ReflectiveOperationException | IllegalArgumentException e) {
             throw new IOException("Invalid WebJET export XML", e);
         }
     }

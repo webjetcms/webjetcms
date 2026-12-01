@@ -143,7 +143,7 @@ public class SyncDirAction extends WebJETActionBean
 		try
 		{
 			SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_groups", false, getContext(), getRequest());
-			if (getRemoteGroups() == null) return exportReadError("groups.xml");
+			if (getRemoteGroups() == null) return exportReadError("groups.xml", null);
 
 			SyncDirWriterService.printStatusMsg("components.syncDirAction.prepare_docs", false,  getContext(), getRequest());
 			getRemoteDocs();
@@ -153,7 +153,7 @@ public class SyncDirAction extends WebJETActionBean
 		catch (UncheckedIOException ex)
 		{
 			Logger.error(ex);
-			return exportReadError(ex.getMessage());
+			return exportReadError(ex.getMessage(), ex.getCause());
 		}
 
 		return new ForwardResolution("/components/maybeError.jsp");
@@ -269,7 +269,7 @@ public class SyncDirAction extends WebJETActionBean
 			// ak je to nutne je potrebne nasledne vratit povodne hodnoty
 
 			// Read all XML files before creating any folders, pages or media groups.
-			if (getRemoteGroups() == null) return exportReadError("groups.xml");
+			if (getRemoteGroups() == null) return exportReadError("groups.xml", null);
 			getRemoteDocs();
 			loadAdditionalExportFiles();
 
@@ -304,7 +304,7 @@ public class SyncDirAction extends WebJETActionBean
 		catch (UncheckedIOException ex)
 		{
 			Logger.error(ex);
-			return exportReadError(ex.getMessage());
+			return exportReadError(ex.getMessage(), ex.getCause());
 		}
 		catch (Exception ex)
 		{
@@ -325,9 +325,17 @@ public class SyncDirAction extends WebJETActionBean
 		getRemoteDocsNotes();
 	}
 
-	private Resolution exportReadError(String filename)
+	private Resolution exportReadError(String filename, IOException cause)
 	{
-		getRequest().setAttribute("errorText", Prop.getInstance(getRequest()).getText("components.sync.errorReadingZipFile", " " + ResponseUtils.filter(filename)));
+		Prop prop = Prop.getInstance(getRequest());
+		String safeFilename = ResponseUtils.filter(filename);
+		String message;
+		if (cause instanceof ExportXmlReader.SizeLimitExceededException sizeError) {
+			message = prop.getText("components.sync.xmlImportSizeLimitExceeded", safeFilename, Integer.toString(sizeError.getLimitMiB()));
+		} else {
+			message = prop.getText("components.sync.errorReadingZipFile", " " + safeFilename);
+		}
+		getRequest().setAttribute("errorText", message);
 		remoteGroups = Collections.emptyList();
 		return new ForwardResolution("/components/maybeError.jsp");
 	}

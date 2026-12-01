@@ -17,7 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -29,6 +31,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.EditorForm;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.spirit.MediaDB;
 import sk.iway.spirit.model.Media;
 
@@ -90,6 +93,42 @@ class SyncDirComparisonTest {
         assertEquals(SyncDirAction.RESOLUTION_NOT_LOGGED, sync.getPath());
         verify(action, times(2)).isAdminLoggedWithPerms("cmp_sync");
         verify(action, never()).getRemoteGroups();
+    }
+
+    @ParameterizedTest(name = "Show the size limit in the import dialog, confirm import = {0}")
+    @ValueSource(booleans = {false, true})
+    void showsTheXmlFilenameAndSizeLimit(boolean confirmImport, @TempDir Path archive) throws IOException {
+        Files.writeString(archive.resolve("groups.xml"), """
+                <java class='java.beans.XMLDecoder'><object class='java.util.ArrayList'>
+                <void method='add'><object class='sk.iway.iwcm.doc.GroupDetails'>
+                <void property='groupName'><string>
+                """ + "a".repeat(1024 * 1024) + "</string></void></object></void></object></java>");
+
+        var servletContext = new MockServletContext(archive.toUri().toString());
+        var request = new MockHttpServletRequest(servletContext);
+        var context = new ActionBeanContext();
+        context.setRequest(request);
+        context.setResponse(new MockHttpServletResponse());
+        var action = spy(new SyncDirAction());
+        action.setContext(context);
+        action.setSyncDir("/");
+        action.setRemoteGroupId(42);
+        doReturn(true).when(action).isAdminLoggedWithPerms("cmp_sync");
+
+        var prop = mock(Prop.class);
+        String expectedMessage = "The XML file groups.xml exceeds the limit of 1 MiB.";
+        when(prop.getText("components.sync.xmlImportSizeLimitExceeded", "groups.xml", "1")).thenReturn(expectedMessage);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var messages = mockStatic(Prop.class)) {
+            constants.when(Constants::getServletContext).thenReturn(servletContext);
+            constants.when(() -> Constants.getInt("xmlImportMaxSizeMB", 64)).thenReturn(1);
+            messages.when(() -> Prop.getInstance(request)).thenReturn(prop);
+
+            var resolution = assertInstanceOf(ForwardResolution.class, confirmImport ? action.btnSync() : action.btnLoadData());
+
+            assertEquals("/components/maybeError.jsp", resolution.getPath());
+            assertEquals(expectedMessage, request.getAttribute("errorText"));
+        }
     }
 
     @Test

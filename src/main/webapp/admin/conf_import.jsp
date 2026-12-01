@@ -205,6 +205,12 @@ else
 	{
 		updates = ExportXmlReader.readList(is, ConfDetails.class);
 	}
+	catch (ExportXmlReader.SizeLimitExceededException ex)
+	{
+		Logger.error(ex);
+		out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", fileName, Integer.toString(ex.getLimitMiB())));
+		return;
+	}
 	catch (java.io.IOException ex)
 	{
 		Logger.error(ex);

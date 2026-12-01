@@ -7,6 +7,7 @@
 <%@ page import="sk.iway.iwcm.system.ConfDB" %>
 <%@ page import="sk.iway.iwcm.system.zip.ZipEntry" %>
 <%@ page import="sk.iway.iwcm.system.zip.ZipInputStream" %>
+<%@ page import="sk.iway.iwcm.tags.support.ResponseUtils" %>
 <%@ page import="sk.iway.iwcm.users.UsersDB" %>
 <%@ page import="java.util.*" %>
 <%@ page import="sk.iway.iwcm.i18n.Prop" %>
@@ -118,6 +119,17 @@
         }
     }
 
+    private static void writeXmlReadError(JspWriter out, Prop prop, String xmlFilename, IOException error) throws IOException {
+        Logger.error(error);
+        if (error instanceof ExportXmlReader.SizeLimitExceededException) {
+            ExportXmlReader.SizeLimitExceededException limitError = (ExportXmlReader.SizeLimitExceededException) error;
+            out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", ResponseUtils.filter(xmlFilename),
+                    Integer.toString(limitError.getLimitMiB())));
+            return;
+        }
+        out.print(prop.getText("components.sync.errorReadingZipFile", ""));
+    }
+
     public static Long prepareAndSaveBean(FileArchivatorBean farchBean, String tmpArchivPath, String dirUnpack, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out) throws IOException {
         farchBean.setUserId((int) user.getUserId());
         //nastvime univerzalne aby bolo mozne editovat z lubovolnej domeny
@@ -219,8 +231,7 @@
         try {
             fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
         } catch (IOException ex) {
-            Logger.error(ex);
-            out.print(prop.getText("components.sync.errorReadingZipFile", ""));
+            writeXmlReadError(out, prop, XML_FILE_ENCODED_FILE_NAME, ex);
             return;
         }
 
@@ -349,8 +360,7 @@
         try {
             fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
         } catch (IOException ex) {
-            Logger.error(ex);
-            out.print(prop.getText("components.sync.errorReadingZipFile", ""));
+            writeXmlReadError(out, prop, XML_FILE_ENCODED_FILE_NAME, ex);
             return;
         }
 

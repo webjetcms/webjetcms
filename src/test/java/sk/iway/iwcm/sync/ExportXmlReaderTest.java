@@ -1,6 +1,8 @@
 package sk.iway.iwcm.sync;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 import java.awt.Dimension;
 import java.beans.XMLEncoder;
@@ -22,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.components.banner.model.BannerBean;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry;
@@ -216,6 +219,28 @@ class ExportXmlReaderTest {
     void rejectsExcessiveArrayLengthsBeforeAllocating() {
         String document = ROOT + "<array class='java.lang.String' length='1000001'/></java>";
         assertThrows(IOException.class, () -> ExportXmlReader.read(xml(document), String[].class));
+    }
+
+    @Test
+    void distinguishesXmlSizeLimitFromInvalidXml() throws IOException {
+        String prefix = ROOT + "<string>";
+        String suffix = "</string></java>";
+        String value = "a".repeat(1024 * 1024 - prefix.length() - suffix.length());
+        String atLimit = prefix + value + suffix;
+        String oneByteOver = atLimit + " ";
+        String truncatedAtLimit = prefix + value + "a".repeat(100_000) + suffix;
+
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getInt("xmlImportMaxSizeMB", 64)).thenReturn(1);
+
+            assertEquals(value, ExportXmlReader.read(xml(atLimit), String.class));
+            for (String oversized : List.of(oneByteOver, truncatedAtLimit)) {
+                var failure = assertThrows(ExportXmlReader.SizeLimitExceededException.class,
+                        () -> ExportXmlReader.read(xml(oversized), String.class));
+                assertEquals(1, failure.getLimitMiB());
+            }
+            assertThrowsExactly(IOException.class, () -> ExportXmlReader.read(xml(prefix), String.class));
+        }
     }
 
     @ParameterizedTest
