@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -11,17 +14,65 @@ import java.sql.Timestamp;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.action.ForwardResolution;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.editor.EditorForm;
+import sk.iway.spirit.MediaDB;
+import sk.iway.spirit.model.Media;
 
-/** Covers XML import comparison when the document cache predates the save. */
+/** Covers page comparison and synchronization during XML import. */
 class SyncDirComparisonTest {
+    @ParameterizedTest(name = "Overwrite page with existing media, media.xml present = {0}")
+    @ValueSource(booleans = {false, true})
+    void clearsExistingMediaOnlyWithAnExplicitEmptyManifest(boolean manifestPresent, @TempDir Path archive) throws IOException {
+        if (manifestPresent) {
+            Files.writeString(archive.resolve("media.xml"),
+                    "<java class='java.beans.XMLDecoder'><object class='java.util.ArrayList'/></java>");
+        }
+
+        var servletContext = new MockServletContext(archive.toUri().toString());
+        var request = new MockHttpServletRequest(servletContext);
+        var context = new ActionBeanContext();
+        context.setRequest(request);
+        SyncDirAction action = new SyncDirAction();
+        action.setContext(context);
+        action.setSyncDir("/");
+        EditorForm page = new EditorForm();
+        page.setDocId(42);
+        Media first = mock(Media.class);
+        Media second = mock(Media.class);
+
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var mediaQuery = mockStatic(MediaDB.class);
+             var mediaWriters = mockConstruction(MediaDB.class)) {
+            constants.when(Constants::getServletContext).thenReturn(servletContext);
+            mediaQuery.when(() -> MediaDB.getMedia(request.getSession(), "documents", 42, null, 0, false))
+                    .thenReturn(List.of(first, second));
+
+            ReflectionTestUtils.invokeMethod(action, "syncMedia", new DocDetails(), page);
+
+            if (manifestPresent) {
+                MediaDB writer = mediaWriters.constructed().get(0);
+                verify(writer).delete(first);
+                verify(writer).delete(second);
+            } else {
+                mediaQuery.verifyNoInteractions();
+            }
+        }
+    }
+
     @Test
     void deniesPreviewAndImportBeforeReadingFilesWithoutTheSyncPermission() {
         SyncDirAction action = spy(new SyncDirAction());

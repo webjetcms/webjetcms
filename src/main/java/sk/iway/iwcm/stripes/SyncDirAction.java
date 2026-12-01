@@ -1059,7 +1059,7 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		if (remoteMedia==null)
 		{
-			remoteMedia = readLocalList("media.xml", Media.class);
+			remoteMedia = readLocalFile("media.xml", in -> ExportXmlReader.readList(in, Media.class), null);
 		}
 		return remoteMedia;
 	}
