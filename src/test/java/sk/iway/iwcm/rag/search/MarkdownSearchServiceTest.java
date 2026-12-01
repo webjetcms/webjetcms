@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
@@ -33,6 +34,7 @@ import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkEntity;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkRepository;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkStatus;
 import sk.iway.iwcm.rag.vectorstore.VectorSearchResult;
+import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Covers the access gate and the authorized Markdown result/answer path. */
@@ -47,9 +49,11 @@ class MarkdownSearchServiceTest extends BaseWebjetTest {
     private final boolean originalAnswerAllowed = Constants.getBoolean("ragAnswerAllowed");
     private final boolean originalRequireLogin = Constants.getBoolean("ragMarkdownSearchRequireLogin");
     private final String originalBlockedPaths = Constants.getString("pathFilterBlockedPaths");
+    private MockedStatic<StatDB> statistics;
 
     @BeforeEach
     void configureDocumentation() {
+        statistics = mockStatic(StatDB.class);
         doReturn(true).when(semanticSearch).isAvailable();
         SpamProtection.clearAll();
         Cache.getInstance().removeObjectStartsWithName("MarkdownSearchService.");
@@ -61,6 +65,7 @@ class MarkdownSearchServiceTest extends BaseWebjetTest {
 
     @AfterEach
     void restoreConfiguration() {
+        statistics.close();
         SpamProtection.clearAll();
         Cache.getInstance().removeObjectStartsWithName("MarkdownSearchService.");
         Constants.setString("ragMarkdownFolders", originalFolders);
@@ -129,6 +134,9 @@ class MarkdownSearchServiceTest extends BaseWebjetTest {
         assertEquals(enabled, search("query"));
         verify(semanticSearch, times(2)).searchChunks(anyString(), eq(7), eq("sk"), eq(10), eq(RagEntityType.MARKDOWN), anyMap(), eq(request));
         verify(ragService, times(2)).answerQuestion(anyString(), eq(7), anyList(), eq(request));
+        statistics.verify(() -> StatDB.addStatSearchLocal("query", 0, request), times(4));
+        statistics.verify(() -> StatDB.addStatSearchLocal("QUÉRY", 0, request));
+        statistics.verifyNoMoreInteractions();
     }
 
     /** Allows repeated requests without the independent spam timeout affecting cache assertions. */
