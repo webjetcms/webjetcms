@@ -90,7 +90,7 @@ class GroupsRestControllerHierarchyTest {
         var failure = assertThrows(ConstraintViolationException.class, () -> controller.edit(FOLDER_ID, submitted));
         assertEquals(errorKey, failure.getMessage());
         assertEquals(ORIGINAL_PARENT, tree.get(FOLDER_ID).getParentGroupId());
-        verify(groups, never()).save(any());
+        verify(groups, never()).setGroup(any(), anyBoolean());
     }
 
     /** An unrelated folder and the root are both valid destinations for a permitted move. */
@@ -101,14 +101,14 @@ class GroupsRestControllerHierarchyTest {
         assertFalse(validateInEditor(submitted).hasErrors());
 
         GroupDetails cached = tree.get(FOLDER_ID);
-        when(groups.save(cached)).thenReturn(true);
+        when(groups.setGroup(cached, true)).thenReturn(true);
         // Copying editor fields also reads the folder's document and URL getters.
         try (var documents = mockStatic(DocDB.class)) {
             DocDB docDb = mock(DocDB.class);
             documents.when(DocDB::getInstance).thenReturn(docDb);
             assertEquals(200, controller.edit(FOLDER_ID, submitted).getStatusCode().value());
         }
-        verify(groups).save(cached);
+        verify(groups).setGroup(cached, true);
         assertEquals(newParent, cached.getParentGroupId());
     }
 
