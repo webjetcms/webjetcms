@@ -10,11 +10,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-
-import org.apache.commons.lang3.StringUtils;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
@@ -306,23 +303,12 @@ public class IwcmFile
 		{
 			List<IwcmFile> resultList = new ArrayList<>();
 
-			Set<String> paths = IwcmFsDB.getFatIdTable().keySet();
-
-			int slashesInParent = StringUtils.countMatches(virtualPath, "/");
-
-			for (String s:paths)
+			String prefix = virtualPath.endsWith("/") ? virtualPath : virtualPath + "/";
+			for (String path : IwcmFsDB.getFatIdTable().keySet())
 			{
-				if (s.startsWith(virtualPath))
-				{
-					int slashesInSubfile = StringUtils.countMatches(s, "/");
-					if (slashesInParent +1 != slashesInSubfile)
-						continue;
-					IwcmFile f = new IwcmFile(Tools.getRealPath(s));
-					if (filter.accept(f))
-					{
-						resultList.add(f);
-					}
-				}
+				if (!path.startsWith(prefix) || path.length() == prefix.length() || path.indexOf('/', prefix.length()) >= 0) continue;
+				IwcmFile child = new IwcmFile(Tools.getRealPath(path));
+				if (filter.accept(child)) resultList.add(child);
 			}
 			return resultList.toArray(new IwcmFile[0]);
 		}

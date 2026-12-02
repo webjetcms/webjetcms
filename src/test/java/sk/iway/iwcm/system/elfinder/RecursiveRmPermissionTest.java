@@ -94,7 +94,7 @@ class RecursiveRmPermissionTest {
             default -> throw forbidden(call.getMethod());
         }));
         keep(mockStatic(InitServlet.class, call -> {
-            if (call.getMethod().getName().equals("isTypeCloud")) return false;
+            if (Set.of("isTypeCloud", "isWebjetInitialized").contains(call.getMethod().getName())) return false;
             throw forbidden(call.getMethod());
         }));
         keep(mockStatic(UsersDB.class, call -> {
@@ -102,7 +102,7 @@ class RecursiveRmPermissionTest {
             throw forbidden(call.getMethod());
         }));
         Modules modules = mock(Modules.class, call -> {
-            if (call.getMethod().getName().equals("isAvailable")) return true;
+            if (Set.of("isAvailable", "isAllowedForDomain").contains(call.getMethod().getName())) return true;
             throw forbidden(call.getMethod());
         });
         keep(mockStatic(Modules.class, call -> {
