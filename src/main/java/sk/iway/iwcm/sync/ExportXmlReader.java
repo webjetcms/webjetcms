@@ -1,6 +1,7 @@
 package sk.iway.iwcm.sync;
 
 import java.awt.Dimension;
+import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -217,6 +218,18 @@ public final class ExportXmlReader {
     }
 
     private void readProperty(Element node, Object bean) throws IOException, ReflectiveOperationException {
+        if (node.hasAttribute("method")) {
+            // XMLEncoder can name a boolean getter when it reuses its value by ID.
+            element(node, "void", "id", "method");
+            require(!node.getAttribute("id").isEmpty() && children(node).isEmpty());
+            String methodName = node.getAttribute("method");
+            require(methodName.startsWith("is") && methodName.length() > 2);
+            String propertyName = Introspector.decapitalize(methodName.substring(2));
+            var getter = ExportXmlBeans.property(bean.getClass(), propertyName).getReadMethod();
+            require(getter != null && getter.getReturnType() == boolean.class && getter.getName().equals(methodName));
+            remember(node, ResolvableType.forClass(boolean.class), getter.invoke(bean));
+            return;
+        }
         element(node, "void", "property", "id");
         PropertyDescriptor property = ExportXmlBeans.property(bean.getClass(), node.getAttribute("property"));
         ResolvableType type = ResolvableType.forMethodParameter(property.getWriteMethod(), 0);

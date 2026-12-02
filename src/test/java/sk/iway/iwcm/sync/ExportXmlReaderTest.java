@@ -88,6 +88,43 @@ class ExportXmlReaderTest {
     }
 
     @Test
+    void restoresUserGroupApprovalFromASharedBooleanGetterValue() throws IOException {
+        String export = ROOT + """
+            <object class="java.util.ArrayList">
+              <void method="add">
+                <object class="sk.iway.iwcm.users.UserGroupDetails">
+                  <void id="Boolean0" method="isAllowUserEdit"/>
+                  <void property="requireApprove"><object idref="Boolean0"/></void>
+                </object>
+              </void>
+              <void method="add">
+                <object class="sk.iway.iwcm.users.UserGroupDetails">
+                  <void property="requireApprove"><object idref="Boolean0"/></void>
+                </object>
+              </void>
+            </object></java>
+            """;
+        List<UserGroupDetails> groups = ExportXmlReader.readList(xml(export), UserGroupDetails.class);
+        assertEquals(2, groups.size());
+        assertFalse(groups.get(0).isRequireApprove());
+        assertFalse(groups.get(1).isRequireApprove());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<void id='flag' method='isMissing'/>",
+        "<void id='flag' method='isallowUserEdit'/>",
+        "<void id='flag' method='getUserGroupId'/>",
+        "<void id='flag' method='isAllowUserEdit'><boolean>true</boolean></void>",
+        "<void method='isAllowUserEdit'/>",
+        "<void id='flag' method='isAllowUserEdit' property='allowUserEdit'/>"
+    })
+    void rejectsInvalidBooleanGetterReferences(String reference) {
+        String export = ROOT + "<object class='sk.iway.iwcm.users.UserGroupDetails'>" + reference + "</object></java>";
+        assertThrows(IOException.class, () -> ExportXmlReader.read(xml(export), UserGroupDetails.class));
+    }
+
+    @Test
     void readsEmptySchedulerListsFromArchivedFolder() throws IOException {
         String export = ROOT + """
             <object class="java.util.ArrayList">
