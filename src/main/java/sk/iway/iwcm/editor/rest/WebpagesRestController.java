@@ -136,7 +136,10 @@ public class WebpagesRestController extends WebpagesDatatable {
     @GetMapping("/exists/{id}")
     public boolean exists(@PathVariable("id") int id) {
         if (id < 1) return false;
-        DocDetails doc = DocDB.getInstance().getBasicDocDetails(id, false);
+        return canAccessPage(DocDB.getInstance().getBasicDocDetails(id, false));
+    }
+
+    private boolean canAccessPage(DocDetails doc) {
         if (doc == null) return false;
         Identity user = getUser();
         if (InitServlet.isTypeCloud() && !WebpagesService.isExistingGroupEditable(user, doc.getGroupId())) return false;
@@ -264,7 +267,7 @@ public class WebpagesRestController extends WebpagesDatatable {
         ParentGroupsResult result = new ParentGroupsResult();
 
         DocDetails doc = DocDB.getInstance().getBasicDocDetails(docId, false);
-        if (doc != null) {
+        if (canAccessPage(doc)) {
             List<GroupDetails> parentGroups = GroupsDB.getInstance().getParentGroups(doc.getGroupId());
             result.setParentGroups(doc.getGroup(), parentGroups);
         }

@@ -37,6 +37,7 @@ import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
+import sk.iway.iwcm.editor.rest.ParentGroupsResult;
 import sk.iway.iwcm.editor.rest.WebpagesDatatable;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.i18n.Prop;
@@ -260,12 +261,15 @@ class EditorSavePermissionsTest {
         when(user.getEditablePages()).thenReturn("43");
         try (var deployment = mockStatic(InitServlet.class)) {
             deployment.when(InitServlet::isTypeCloud).thenReturn(cloud);
+            groups.getGroup(10).setDomainName(CloudToolsForCore.getDomainName());
             assertFalse(controller.checkItemPerms(page(42, 25), 42L));
             assertFalse(controller.checkItemPerms(page(999, 25), 999L));
             assertFalse(controller.exists(42));
+            assertHiddenLocation(controller.parentGroups(42));
             assertFalse(folders.exists(10));
             for (int id : List.of(-1, 0, 999)) {
                 assertFalse(controller.exists(id));
+                assertHiddenLocation(controller.parentGroups(id));
                 assertFalse(folders.exists(id));
             }
             assertEquals(!cloud, controller.exists(43));
@@ -278,6 +282,35 @@ class EditorSavePermissionsTest {
             groups.getGroup(25).setDomainName("other.example");
             assertEquals(!cloud, controller.exists(42));
             assertEquals(!cloud, folders.exists(25));
+            if (cloud) assertHiddenLocation(controller.parentGroups(42));
+        }
+    }
+
+    /** The tree receives the full path for an accessible page, including across domains outside MultiWeb. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void returnsAccessiblePageLocation(boolean cloud) {
+        var controller = mock(WebpagesRestController.class, CALLS_REAL_METHODS);
+        doReturn(user).when(controller).getUser();
+        GroupDetails parent = groups.getGroup(25);
+        GroupDetails folder = groups.getGroup(26);
+        parent.setFullPath("/News");
+        folder.setFullPath("/News/Local");
+        when(documents.getBasicDocDetails(42, false)).thenReturn(page(42, 26));
+        when(groups.getParentGroups(26)).thenReturn(List.of(folder, parent));
+        constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
+        try (var deployment = mockStatic(InitServlet.class); var translations = mockStatic(Prop.class)) {
+            deployment.when(InitServlet::isTypeCloud).thenReturn(cloud);
+            Prop prop = mock(Prop.class);
+            translations.when(() -> Prop.getInstance(nullable(String.class))).thenReturn(prop);
+            when(prop.getText("config.trash_dir")).thenReturn("/Trash");
+            String domain = cloud ? CloudToolsForCore.getDomainName() : "other.example";
+            folder.setDomainName(domain);
+            ParentGroupsResult location = controller.parentGroups(42);
+            assertTrue(location.isFound());
+            assertEquals(domain, location.getDomain());
+            assertEquals(List.of(25, 26), location.getParents());
+            assertEquals(ParentGroupsResult.JsTreeTab.FOLDER, location.getTab());
         }
     }
 
@@ -363,6 +396,13 @@ class EditorSavePermissionsTest {
         when(user.isEnabledItem(permission)).thenReturn(true);
         assertTrue(EditorService.hasPagePermission(user, original));
         assertDoesNotThrow(() -> editor.checkSavePermissions(user, page(42, 25)));
+    }
+
+    private static void assertHiddenLocation(ParentGroupsResult location) {
+        assertFalse(location.isFound());
+        assertNull(location.getDomain());
+        assertNull(location.getParents());
+        assertNull(location.getTab());
     }
 
     private static DocDetails page(int id, int groupId) {
