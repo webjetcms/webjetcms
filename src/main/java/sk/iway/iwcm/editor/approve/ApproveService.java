@@ -772,7 +772,7 @@ public class ApproveService {
 			for (GroupsApproveEntity assignment : approveRepo.findByGroup(group)) {
 				int mode = assignment.getApproveMode();
 				if (assignment.getUserId().intValue() == currentUser.getUserId()
-					&& (mode == UsersDB.APPROVE_APPROVE || mode == UsersDB.APPROVE_LEVEL2 || mode == UsersDB.APPROVE_NONE)) return true;
+					&& (mode == UsersDB.APPROVE_APPROVE || mode == UsersDB.APPROVE_LEVEL2)) return true;
 			}
 			groupId = group.getParentGroupId();
 		}

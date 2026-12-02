@@ -204,7 +204,7 @@ abstract class GroupSchedulerAccessContract {
     /** Global editors and explicit folder/root approvers retain authority outside editableGroups, without ownership rules. */
     @ParameterizedTest
     @CsvSource({"false,global,0", "true,global,0", "false,12,0", "true,12,0",
-        "false,1,0", "true,1,0", "false,1,2", "true,1,2", "false,12,3", "true,12,3"})
+        "false,1,0", "true,1,0", "false,12,3", "true,12,3"})
     void preservesEditorAndApproverExceptions(boolean editor, String scope, int mode) {
         if (scope.equals("global")) when(user.getEditableGroups(true)).thenReturn("");
         else assign(Integer.parseInt(scope), mode);
@@ -220,6 +220,21 @@ abstract class GroupSchedulerAccessContract {
         Map<Long, String> expected = new LinkedHashMap<>(before);
         expected.remove(2L);
         assertEquals(expected, state(committedRows()));
+    }
+
+    /** A self-approval exemption on the folder or its parent grants no access to another editor's changes. */
+    @ParameterizedTest
+    @ValueSource(ints = {11, 1})
+    void selfApprovalExemptionDoesNotGrantSchedulerAccessOutsideEditableFolders(int assignmentGroupId) {
+        when(user.getEditableGroups(true)).thenReturn("12");
+        assign(assignmentGroupId, UsersDB.APPROVE_NONE);
+        assertIds(read("all", Map.of()), List.of());
+        request.setParameter("selectType", "changeHistory");
+        assertIds(read("search", Map.of()), List.of());
+        assertEquals(ACCESS_ERROR, assertThrows(RuntimeException.class, () -> controller.getOne(4)).getMessage());
+        assertEquals(ACCESS_ERROR, assertThrows(RuntimeException.class, () -> cancel(false, 1, submitted(1))).getMessage());
+        assertEquals(ACCESS_ERROR, assertThrows(RuntimeException.class, () -> cancel(true, 1, submitted(1))).getMessage());
+        assertEquals(before, state(committedRows()));
     }
 
     /** Notification-only, disabled and unrelated approvers cannot borrow authority from a previous evaluation. */
