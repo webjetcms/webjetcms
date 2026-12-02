@@ -1,6 +1,7 @@
 package sk.iway.iwcm.components.multistep_form.rest;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -99,6 +100,8 @@ public class MultistepFormsService {
     private static final String ALL_FILES_SIZE_SESSION_KEY_SUFFIX = "_allFilesSizeInKB";
     private static final String SELECTED_VALUES_SESSION_KEY_SUFFIX = "-selectedValues-";
     private static final String DRAFT_SESSION_KEY_SUFFIX = "-draft-";
+    private static final String CONFIRMED_STEP_SUFFIX = "-confirmedStep-";
+    private static final String ATTEMPT_SUFFIX = "-attempt";
     private static final String VALIDATION_FIELDS_CACHE_PREFIX = "multistep_form.validationFields.";
     private static final int VALIDATION_FIELDS_CACHE_MINUTES = 60;
 
@@ -587,7 +590,14 @@ public class MultistepFormsService {
      * @throws IllegalArgumentException when a configured field contains unsupported JSON values
      */
     public final void saveStepDraft(String formName, Long stepId, HttpServletRequest request) throws SaveFormException, IOException {
-        if(getValidStepEntity(formName, stepId, request) == null) throw new IllegalStateException("Invalid form or step for draft saving.");
+        synchronized (request.getSession()) {
+            saveStepDraftLocked(formName, stepId, request);
+        }
+    }
+
+    private void saveStepDraftLocked(String formName, Long stepId, HttpServletRequest request) throws SaveFormException, IOException {
+        FormStepEntity step = getValidStepEntity(formName, stepId, request);
+        if(step == null) throw new IllegalStateException("Invalid form or step for draft saving.");
         beforeStepSaveCheck(false, request);
         JSONObject received = readLogicalFormValues(formName, request, false);
         JSONObject draft = new JSONObject();
@@ -608,6 +618,9 @@ public class MultistepFormsService {
             }
             draft.put(item.getItemFormId(), value);
         }
+        // A changed draft is still unconfirmed. It cannot leave a previously confirmed route usable.
+        JSONObject confirmed = getConfirmedValues(formName, stepId, request);
+        if (!draft.similar(confirmed)) invalidateStepConfirmations(getSessionKey(formName, request), step.getCurrentPosition(), request.getSession());
         request.getSession().setAttribute(getSessionKey(formName, request) + DRAFT_SESSION_KEY_SUFFIX + stepId, draft.toString());
     }
 
@@ -1214,8 +1227,15 @@ public class MultistepFormsService {
      * @throws IOException       when reading request body fails
      */
     public final void saveFormStep(String formName, Long stepId, HttpServletRequest request, JSONObject response) throws SaveFormException, IOException {
+        // Serialize draft/confirmation/final consumption for this local HTTP session.
+        synchronized (request.getSession()) {
+            saveFormStepLocked(formName, stepId, request, response);
+        }
+    }
+
+    private void saveFormStepLocked(String formName, Long stepId, HttpServletRequest request, JSONObject response) throws SaveFormException, IOException {
         FormStepEntity validStepEntity = getValidStepEntity(formName, stepId, request);
-        if(validStepEntity == null) throw new IllegalStateException("Provided formName: " + formName + " AND stepId: " + stepId + " are INVALID for current domain id: " + CloudToolsForCore.getDomainId());
+        if(validStepEntity == null) throw new UnconfirmedStepException(request);
 
         JSONObject received = readFormValues(formName, request);
 
@@ -1229,6 +1249,16 @@ public class MultistepFormsService {
         /* check like CRSF and Cookies */
         beforeStepSaveCheck(spamProtectionEnabled, request);
 
+        // PERMITTED and a client step ID authorize access, never successful completion of earlier steps.
+        requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, null, request);
+        FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
+        // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
+        if (nextStep == null) SaveFormService.checkSubmissionRate(formSettings, request);
+
+        String attemptKey = getSessionKey(formName, request) + ATTEMPT_SUFFIX;
+        if (request.getSession().getAttribute(attemptKey) == null) request.getSession().setAttribute(attemptKey, java.util.UUID.randomUUID().toString());
+        invalidateStepConfirmations(getSessionKey(formName, request), validStepEntity.getCurrentPosition(), request.getSession());
+
         /* validate required / captcha / XSS (for names and values) */
         List<FormItemEntity> stepItems = getStepItemsForValidation(formName, stepId);
         // Omitted current-step fields are empty, clear values from a previous submission.
@@ -1238,7 +1268,9 @@ public class MultistepFormsService {
                 received.put(fieldId, "");
             }
         }
-        FormConditionsHandler formConditions = new FormConditionsHandler(formName, request);
+        FormConditionsHandler formConditions = new FormConditionsHandler(formName, request,
+            stepItems.stream().map(FormItemEntity::getItemFormId).collect(Collectors.toSet()));
+        String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
         Map<String, Boolean> hiddenByField = new HashMap<>();
         for (FormItemEntity item : stepItems) {
             boolean hidden = Tools.isTrue(formConditions.isFieldHiddenByCondition(item, received));
@@ -1256,6 +1288,13 @@ public class MultistepFormsService {
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
 
+        JSONObject pendingAnswers = new JSONObject();
+        for (FormItemEntity item : stepItems) {
+            if (!"captcha".equals(item.getFieldType())) pendingAnswers.put(item.getItemFormId(), Tools.join(asArray(item.getItemFormId(), received), ","));
+        }
+        // Later-step answers may control earlier requirements. Reject changed dependencies before hooks.
+        requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, pendingAnswers, request);
+
         // GET form processor that can have custom validation / interceptor / form save
         FormProcessorInterface formProcessor = getFormProcessor(request, formName, stepId, formSettings);
 
@@ -1265,28 +1304,29 @@ public class MultistepFormsService {
         if(errors.isEmpty()) {
             // RUN STEP INTERCEPTOR
             customStepInterceptor(formProcessor, formName, formSettings, validStepEntity, received, request, errors);
+        }
 
+        if(errors.isEmpty()) {
             //Save step of form - its LOCAL save into session, NOT db save
             saveStepData(formName, stepId, received, request);
             updateDraftAfterSave(formName, stepId, hiddenFields, request);
+            StepConfirmation confirmation = new StepConfirmation(request.getSession().getId(), getSessionKey(formName, request),
+                (String) request.getSession().getAttribute(attemptKey), validStepEntity.getCurrentPosition(), getConfirmedValues(formName, stepId, request).toString(),
+                formConditions.getSessionDependencies(), validationRules);
+            request.getSession().setAttribute(getSessionKey(formName, request) + CONFIRMED_STEP_SUFFIX + stepId, confirmation);
 
             // Validation success
-            FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
-
             if(nextStep == null) {
                 String forwardOk = formSettings.getForward();
+                // Recheck after processor/session updates, then consume before the first final effect.
+                requireStepConfirmations(formName, validStepEntity, true, spamProtectionEnabled, formSettings, null, request);
+                endFormAttempt(formName, request);
                 // Because we are going save form for real now, add count to attempts of form submission
                 FormSettingsService.tryIncrementResponseAttempts(formName, CloudToolsForCore.getDomainId(), formSettingsRepository);
 
-                // HERE we can run custom saving of form
-                boolean continueWithSaving = customFormSave(formProcessor, formName, request, formSettings, iLastDocId);
-
-                if(continueWithSaving) {
-                    // REAL form save into DB (will join all the steps and save it)
-                    saveFormService.saveFormAnswers(formName, formSettings, iLastDocId, request);
+                if (customFormSave(formProcessor, formName, request, formSettings, iLastDocId)) {
+                    saveFormService.saveFormAnswersAfterRateCheck(formName, formSettings, iLastDocId, request);
                 }
-                clearStepDrafts(formName, request);
-
                 if (Tools.isTrue(formSettings.getForwardAsContent())) {
                     String thankYouHtml = getForwardHtml(forwardOk, request);
                     if (Tools.isNotEmpty(thankYouHtml)) response.put("thankYouHtml", thankYouHtml);
@@ -1315,6 +1355,92 @@ public class MultistepFormsService {
 
             // increment field error count
             tryIncrementFieldErrorCount(formName, CloudToolsForCore.getDomainId(), new ArrayList<>(errors.keySet()));
+        }
+    }
+
+    private record StepConfirmation(String sessionId, String sessionKey, String attemptId, int position, String answers,
+            Map<String, String> dependencies, String rules) implements Serializable { }
+
+    /** A recoverable flow rejection that must not enter the controller's persistent error audit. */
+    public static class UnconfirmedStepException extends SaveFormException {
+        private UnconfirmedStepException(HttpServletRequest request) {
+            super(Prop.getInstance(PageLng.getUserLng(request)).getText("checkform.fail_requiredFields"), false, null);
+        }
+    }
+
+    private void requireStepConfirmations(String formName, FormStepEntity current, boolean includeCurrent,
+            boolean spamProtectionEnabled, FormSettingsEntity settings, JSONObject pendingAnswers, HttpServletRequest request) throws UnconfirmedStepException {
+        String key = getSessionKey(formName, request);
+        HttpSession session = request.getSession();
+        FormConditionsHandler conditions = new FormConditionsHandler(formName, request);
+        int end = current.getCurrentPosition() - (includeCurrent ? 0 : 1);
+        // Positions are the server's actual step model; even an empty/optional step can be confirmed normally.
+        for (int position = 1; position <= end; position++) {
+            FormStepEntity step = formStepsRepository.getStepByPosition(formName, position, CloudToolsForCore.getDomainId()).orElse(null);
+            if (step == null) throw new UnconfirmedStepException(request);
+            Object stored = session.getAttribute(key + CONFIRMED_STEP_SUFFIX + step.getId());
+            if (!(stored instanceof StepConfirmation proof) || !session.getId().equals(proof.sessionId()) || !key.equals(proof.sessionKey())
+                    || !proof.attemptId().equals(session.getAttribute(key + ATTEMPT_SUFFIX))
+                    || position != proof.position() || !new JSONObject(proof.answers()).similar(getConfirmedValues(formName, step.getId(), request))
+                    || !proof.rules().equals(getConfirmationRules(getStepItemsForValidation(formName, step.getId()), conditions, spamProtectionEnabled, settings, request))) {
+                throw new UnconfirmedStepException(request);
+            }
+            for (Entry<String, String> dependency : proof.dependencies().entrySet()) {
+                Object value = pendingAnswers != null && pendingAnswers.has(dependency.getKey())
+                    ? pendingAnswers.get(dependency.getKey()) : session.getAttribute(key + "_" + dependency.getKey());
+                if (!dependency.getValue().equals(value == null ? "" : value.toString())) throw new UnconfirmedStepException(request);
+            }
+        }
+    }
+
+    private String getConfirmationRules(List<FormItemEntity> items, FormConditionsHandler conditions,
+            boolean spamProtectionEnabled, FormSettingsEntity settings, HttpServletRequest request) {
+        JSONArray fields = new JSONArray();
+        for (FormItemEntity item : items) {
+            fields.put(new JSONArray().put(item.getId()).put(item.getItemFormId()).put(item.getFieldType())
+                .put(item.getRequired()).put(item.getRegexValidation()).put(item.getTrimValue()));
+        }
+        return new JSONArray().put(fields).put(conditions.getValidationRules(items)).put(spamProtectionEnabled)
+            .put(getEffectiveCaptchaType()).put(Captcha.isRequired(null, request)).put(settings.getAfterSendInterceptor()).toString();
+    }
+
+    private JSONObject getConfirmedValues(String formName, Long stepId, HttpServletRequest request) {
+        JSONObject values = new JSONObject();
+        String key = getSessionKey(formName, request);
+        for (FormItemEntity item : getStepItemsForValidation(formName, stepId)) {
+            if ("captcha".equals(item.getFieldType())) continue;
+            String id = item.getItemFormId();
+            Object value = request.getSession().getAttribute(key + "_" + id);
+            String[] selections = getSavedSelectedValues(key, id, value, request.getSession());
+            values.put(id, selections == null ? (value == null ? "" : value.toString()) : new JSONArray(selections));
+        }
+        return values;
+    }
+
+    private static void invalidateStepConfirmations(String sessionKey, int fromPosition, HttpSession session) {
+        String prefix = sessionKey + CONFIRMED_STEP_SUFFIX;
+        for (String key : java.util.Collections.list(session.getAttributeNames())) {
+            if (!key.startsWith(prefix)) continue;
+            Object value = session.getAttribute(key);
+            if (!(value instanceof StepConfirmation proof) || proof.position() >= fromPosition) session.removeAttribute(key);
+        }
+    }
+
+    /** Starts a fresh rendered attempt without treating restored answers or drafts as confirmed. */
+    public static void resetStepConfirmations(String sessionKey, HttpSession session) {
+        synchronized (session) {
+            invalidateStepConfirmations(sessionKey, 1, session);
+            session.setAttribute(sessionKey + ATTEMPT_SUFFIX, java.util.UUID.randomUUID().toString());
+        }
+    }
+
+    /** Consumes the attempt before final effects, including custom saves that skip the standard service. */
+    public void endFormAttempt(String formName, HttpServletRequest request) {
+        synchronized (request.getSession()) {
+            invalidateStepConfirmations(getSessionKey(formName, request), 1, request.getSession());
+            request.getSession().removeAttribute(getSessionKey(formName, request) + ATTEMPT_SUFFIX);
+            clearStepDrafts(formName, request);
+            request.getSession().setAttribute(getSessionKey(formName, request) + MultistepFormApp.PERMITTED, Boolean.FALSE);
         }
     }
 
@@ -2089,6 +2215,13 @@ public class MultistepFormsService {
      * @return {@code true} when captcha is valid or captcha validation is disabled
      */
     private boolean checkCaptcha(HttpServletRequest request, String captchaResponse) {
+		if ("none".equals(getEffectiveCaptchaType()) == false)
+			return Captcha.validateResponse(request, captchaResponse, null);
+
+		return true;
+	}
+
+    private String getEffectiveCaptchaType() {
 		String captchaType = Constants.getString("captchaType");
 		if (Tools.isEmpty(captchaType)) captchaType = "none";
 
@@ -2098,10 +2231,7 @@ public class MultistepFormsService {
 				captchaType = "none";
 		}
 
-		if ("none".equals(captchaType) == false)
-			return Captcha.validateResponse(request, captchaResponse, null);
-
-		return true;
+		return captchaType;
 	}
 
     /**

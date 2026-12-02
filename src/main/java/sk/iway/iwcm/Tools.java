@@ -177,10 +177,9 @@ public class Tools
 	 */
 	public static boolean renameFile(String oldFilePath, String newFilePath)
 	{
-		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)))
+		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)) || IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(newFilePath)))
 		{
-			new IwcmFile(oldFilePath).renameTo(new IwcmFile(newFilePath));
-			return true;
+			return new IwcmFile(oldFilePath).renameTo(new IwcmFile(newFilePath));
 		}
 		boolean renamed = false;
 

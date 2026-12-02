@@ -131,14 +131,17 @@ public class FilePropertiesService {
 		{
 			if (!entity.getFileName().equals(entity.getOriginalFileName()))
 			{
-				Adminlog.add(Adminlog.TYPE_FILE_EDIT, "Rename file: oldUrl="+entity.getDirPath()+"/"+entity.getOriginalFileName()+" newUrl="+entity.getDirPath()+"/"+entity.getFileName(), -1, -1);
-
 				String dir = Tools.getRealPath(entity.getDirPath());
-				Tools.renameFile(dir + File.separatorChar + entity.getOriginalFileName(), dir + File.separatorChar + entity.getFileName());
+				if (!Tools.renameFile(dir + File.separatorChar + entity.getOriginalFileName(), dir + File.separatorChar + entity.getFileName()))
+				{
+					throw new IllegalStateException(Prop.getInstance(request).getText("components.file_archiv.rename_error"));
+				}
 
-				//ak existuje full text zmen odkaz
 				String oldUrl = entity.getDirPath()+"/"+entity.getOriginalFileName();
 				String newUrl = entity.getDirPath()+"/"+entity.getFileName();
+				Adminlog.add(Adminlog.TYPE_FILE_EDIT, "Rename file: oldUrl="+oldUrl+" newUrl="+newUrl, -1, -1);
+
+				//ak existuje full text zmen odkaz
 				DocDB docDB = DocDB.getInstance();
 				int docId = docDB.getDocIdFromURLImpl(oldUrl+".html", null);
 				if (docId < 1) docId = docDB.getDocIdFromURLImpl(Tools.replace(oldUrl, ".", "-")+".html", null);
@@ -185,6 +188,8 @@ public class FilePropertiesService {
 								String strankaNova = stranka.replaceAll(oldFile, newFile);
 								if (strankaNova.equals(stranka)==false)
 								{
+									int lastSlash = subor.lastIndexOf('/');
+									if (lastSlash < 0 || !user.isFolderWritable(subor.substring(0, lastSlash + 1))) continue;
 									FileTools.saveFileContent(subor, strankaNova);
 									System.out.println("ZMENENE "+col.getColumn2());
 								}
@@ -192,7 +197,7 @@ public class FilePropertiesService {
 						}
 					}
 					//zmenim udaje na strankach
-					List<DocDetails> replacedPages = docDB.replaceTextAll(oldFile, newFile);
+					List<DocDetails> replacedPages = docDB.replaceTextAll(oldFile, newFile, user);
 					request.setAttribute("replacedPages", replacedPages);
 				}
 			}

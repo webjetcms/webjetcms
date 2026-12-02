@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
@@ -46,7 +47,7 @@ public class CountryRestController extends DatatableRestControllerV2<CountryDTO,
     @Override
     public Page<CountryDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
 
         DatatablePageImpl<CountryDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems(filter));
         return page;
@@ -55,7 +56,7 @@ public class CountryRestController extends DatatableRestControllerV2<CountryDTO,
     @Override
     public Page<CountryDTO> searchItem(Map<String, String> params, Pageable pageable, CountryDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
         DatatablePageImpl<CountryDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems(filter));
         return page;

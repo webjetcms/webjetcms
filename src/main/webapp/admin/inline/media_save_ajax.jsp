@@ -4,7 +4,7 @@
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway"%>
 <%@ taglib uri="/WEB-INF/displaytag.tld" prefix="display" %><iwcm:checkLogon admin="true" perms="menuWebpages"/>
 
-<%@page import="sk.iway.iwcm.i18n.Prop"%>
+<%@page import="sk.iway.iwcm.i18n.Prop,sk.iway.iwcm.doc.DocDB,sk.iway.iwcm.doc.DocDetails,sk.iway.iwcm.doc.GroupsDB,sk.iway.iwcm.editor.service.EditorService"%>
 <%@page import="sk.iway.iwcm.users.UsersDB"%><%
 
 Identity user = UsersDB.getCurrentUser(request);
@@ -50,6 +50,20 @@ if(act.equals("save") && docId>0 && !mediaThumbLink.equals("")){
 	if(mediaId>0){
 		Media media = MediaDB.getMedia(mediaId);
 		if(media!=null){
+			// This inline endpoint only edits live page media; request docId is not authority.
+			Integer mediaDocId = media.getMediaFkId();
+			if (!"documents".equals(media.getMediaFkTableName()) || mediaDocId == null || mediaDocId < 1) {
+				out.clearBuffer();
+				response.setStatus(403);
+				return;
+			}
+			DocDetails mediaDoc = DocDB.getInstance().getDoc(mediaDocId, -1, false);
+			if (mediaDoc == null || GroupsDB.getInstance().getGroup(mediaDoc.getGroupId()) == null ||
+				(!user.isEnabledItem("editor_edit_media_all") && !EditorService.hasPagePermission(user, mediaDoc))) {
+				out.clearBuffer();
+				response.setStatus(403);
+				return;
+			}
 			media.delete();
 		}
 	}

@@ -6,13 +6,18 @@
 
 ## Bug fixes
 
+- Multi-step forms - after temporarily exceeding the submission limit, the visitor can repeat the last step even for forms with email verification. The limit now also applies to processors with self-storage. The allowed attempt will be counted towards the limit even if the subsequent validation of the last step finds an error (#434).
 - Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
 - Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
 - Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
 
 ## Safety
 
+- **None** mode allows self-editing without approval. To read history and cancel planned changes outside of editable folders, the user needs **Approval** or **Approval - second level** permission (#434).
+- The most visited pages and SEO bots graphs show data from the same folders as the corresponding tables. When a page is moved, only views recorded in the allowed folders are counted in the daily traffic (#434).
+- When deleting a folder, File Explorer will check the write permissions for each of its subfolders, including the database storage. If a user lacks any permissions, the entire folder will be preserved (#434).
 - We fixed a bug that allowed code from modified XML to be executed on the server when importing pages, configuration, or archive files. The limit on the size of a single XML file after unpacking (`xmlImportMaxSizeMB`, default 64 MiB) also applies when downloading version lists and modules (#432).
+- Classic forms (FormMail) - return redirection is governed exclusively by the form settings in the administration. Historical parameters `forward`, `forwardFail` and `forwardType` sent in a URL or HTML form are ignored even when AJAX is sent. Before updating, transfer their values ​​to the **Redirect after completion**, **Redirect after error** and **Redirect method** fields. An empty setting will no longer use the value from the submitted form.
 
 ## For the programmer
 

@@ -139,10 +139,19 @@ public class MultistepFormApp extends WebjetComponentAbstract {
 
         // Set docId of current page
         String sessionKey = MultistepFormsService.getNewSessionKey(formName, csrf);
-        request.getSession().setAttribute(sessionKey + DOC_ID, Tools.getIntValue(request.getParameter("docid"), -1));
-        request.getSession().setAttribute(sessionKey + PERMITTED, Boolean.TRUE);
-        request.getSession().setAttribute(sessionKey + START_TIME, Tools.getNow());
-        request.getSession().setAttribute(sessionKey + COUNTER, formCounter);
+        // Use the same session lock as step/draft saving so rendering cannot reset progress
+        // or re-enable form access halfway through a save or completion of this session.
+        synchronized (request.getSession()) {
+            // Each full render starts a fresh attempt, even when the form/CSRF key is reused.
+            // Drop previous validation proofs (including CAPTCHA success) and issue a new attempt ID.
+            // Restored answers or drafts do not prove that this new attempt passed validation.
+            MultistepFormsService.resetStepConfirmations(sessionKey, request.getSession());
+            request.getSession().setAttribute(sessionKey + DOC_ID, Tools.getIntValue(request.getParameter("docid"), -1));
+            // PERMITTED grants form access; only successful step validation confirms progress.
+            request.getSession().setAttribute(sessionKey + PERMITTED, Boolean.TRUE);
+            request.getSession().setAttribute(sessionKey + START_TIME, Tools.getNow());
+            request.getSession().setAttribute(sessionKey + COUNTER, formCounter);
+        }
 
         //Get and set first step id
         model.addAttribute("stepId", formStepsRepository.getFirstStepId(formName, CloudToolsForCore.getDomainId()).orElse(-1L));

@@ -265,7 +265,7 @@ public class Identity extends UserDetails
 	@Override
 	public String getWritableFolders()
 	{
-		if (isDisabledItem("menuFbrowser") && Tools.isEmpty(writableFolders) && Constants.getBoolean("defaultDisableUpload")==false)
+		if (Tools.isEmpty(writableFolders) && isDisabledItem("menuFbrowser") && Constants.getBoolean("defaultDisableUpload")==false)
 		{
 			return "/images/*\n/files/*\n";
 		}

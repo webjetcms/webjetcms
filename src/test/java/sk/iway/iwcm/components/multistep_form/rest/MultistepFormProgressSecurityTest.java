@@ -1,0 +1,681 @@
+package sk.iway.iwcm.components.multistep_form.rest;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpSession;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
+
+import sk.iway.iwcm.*;
+import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.FileIndexerTools;
+import sk.iway.iwcm.components.form_settings.jpa.FormSettingsEntity;
+import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
+import sk.iway.iwcm.components.forms.FormsRepository;
+import sk.iway.iwcm.components.multistep_form.jpa.*;
+import sk.iway.iwcm.components.multistep_form.mvc.MultistepFormApp;
+import sk.iway.iwcm.components.multistep_form.support.FormProcessorInterface;
+import sk.iway.iwcm.components.multistep_form.support.SaveFormException;
+import sk.iway.iwcm.components.upload.XhrFileUploadServlet;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.TemplatesDB;
+import sk.iway.iwcm.form.FormDB;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.i18n.PropDB;
+import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.system.ConfDB;
+import sk.iway.iwcm.system.captcha.Captcha;
+import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
+import sk.iway.iwcm.system.stripes.CSRF;
+import sk.iway.iwcm.users.UsersDB;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Exercises real step/condition/session logic with strict bootstrap and final-effect boundaries. */
+class MultistepFormProgressSecurityTest {
+    private static final String FORM = "f046_dummy";
+    private final List<AutoCloseable> isolation = new ArrayList<>();
+    private final List<FormItemEntity> fields = new ArrayList<>();
+    private final Map<Long, FormStepEntity> sequence = new HashMap<>();
+    private final Map<String, List<FormItemsConditionEntity>> conditions = new HashMap<>();
+    private final List<String> finalEffects = new ArrayList<>();
+    private final List<String> stepHooks = new ArrayList<>();
+    private final List<Map<String, String>> saved = new ArrayList<>();
+    private final Set<String> consumedTokens = new HashSet<>();
+    private final List<String> captchaCalls = new ArrayList<>();
+    private MultistepFormsService service;
+    private MultistepFormsRestController controller;
+    private FormStepsRepository steps;
+    private FormSettingsRepository settingsRepository;
+    private FormSettingsEntity settings;
+    private MockHttpServletRequest request;
+    private MockedStatic<SpamProtection> spamProtection;
+    private int domain = 1;
+    private boolean allowFinal;
+    private boolean csrfValid = true;
+    private boolean interceptorError;
+    private boolean validationError;
+    private boolean customOnly;
+    private boolean failFinal;
+    private String captchaType = "internal";
+    private boolean recaptchaEnabled = true;
+    private static MultistepFormProgressSecurityTest active;
+
+    private <T extends AutoCloseable> T keep(T closeable) { isolation.add(closeable); return closeable; }
+    private static AssertionError forbidden(Object call) { return new AssertionError("Forbidden bootstrap/effect: " + call); }
+
+    @BeforeEach
+    void setup() {
+        // The first WebJET operation blocks every default pool entry, before any factory or service.
+        keep(Mockito.mockStatic(DBPool.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(Constants.class, call -> switch (call.getMethod().getName()) {
+            case "getString" -> switch ((String) call.getArgument(0)) {
+                case "captchaType" -> captchaType;
+                case "spamProtectionJavascript" -> "formmailCsrf";
+                case "reCaptchaSiteKey", "reCaptchaSecret" -> "f046-dummy";
+                default -> "";
+            };
+            case "getBoolean" -> "reCaptchaEnabled".equals(call.getArgument(0)) ? recaptchaEnabled : "spamProtection".equals(call.getArgument(0));
+            case "getInstallName" -> "f046-dummy";
+            default -> throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(UsersDB.class, call -> {
+            if (call.getMethod().getName().equals("getCurrentUser")) return null;
+            throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(GroupsDB.class, call -> { throw forbidden(call.getMethod()); }));
+        DocDB docs = Mockito.mock(DocDB.class, call -> {
+            if (call.getMethod().getName().equals("getDoc")) return null;
+            throw forbidden(call.getMethod());
+        });
+        keep(Mockito.mockStatic(DocDB.class, call -> {
+            if (call.getMethod().getName().equals("getInstance")) return docs;
+            throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(TemplatesDB.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(ConfDB.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(PropDB.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(Adminlog.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(SendMail.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(FileIndexerTools.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(WebjetEventPublisher.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(IwcmFsDB.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(XhrFileUploadServlet.class, call -> { throw forbidden(call.getMethod()); }));
+        keep(Mockito.mockStatic(Logger.class));
+        keep(Mockito.mockStatic(ClusterDB.class, call -> {
+            if (call.getMethod().getName().equals("isPublicNode")) return false;
+            throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(PageLng.class, call -> {
+            if (call.getMethod().getName().equals("getUserLng")) return "en";
+            throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(RequestBean.class, call -> {
+            if (call.getMethod().getName().equals("addAuditValue")) return null;
+            throw forbidden(call.getMethod());
+        }));
+        keep(Mockito.mockStatic(CloudToolsForCore.class, call -> {
+            if (call.getMethod().getName().equals("getDomainId")) return domain;
+            throw forbidden(call.getMethod());
+        }));
+        Prop prop = Mockito.mock(Prop.class, call -> {
+            if (call.getMethod().getName().equals("getText")) {
+                String key = call.getArgument(0);
+                if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox'>";
+                return key;
+            }
+            throw forbidden(call.getMethod());
+        });
+        keep(Mockito.mockStatic(Prop.class, call -> {
+            if (call.getMethod().getName().equals("getInstance")) return prop;
+            throw forbidden(call.getMethod());
+        }));
+        Cache cache = Mockito.mock(Cache.class, call -> switch (call.getMethod().getName()) {
+            case "getObject", "setObject", "setObjectSeconds" -> null;
+            default -> throw forbidden(call.getMethod());
+        });
+        keep(Mockito.mockStatic(Cache.class, call -> {
+            if (call.getMethod().getName().equals("getInstance")) return cache;
+            throw forbidden(call.getMethod());
+        }));
+        FormDB formDB = Mockito.mock(FormDB.class, call -> {
+            if (call.getMethod().getName().equals("getAllRegularExpressionAsEntity")) return List.of();
+            throw forbidden(call.getMethod());
+        });
+        keep(Mockito.mockStatic(FormDB.class, call -> {
+            if (call.getMethod().getName().equals("getInstance")) return formDB;
+            throw forbidden(call.getMethod());
+        }));
+        // Only the provider boundary is doubled. Its tokens are single-use and bound to a dummy session.
+        keep(Mockito.mockStatic(Captcha.class, call -> {
+            if (call.getMethod().getName().equals("isRequired")) return !"none".equals(captchaType);
+            if (!call.getMethod().getName().equals("validateResponse")) throw forbidden(call.getMethod());
+            MockHttpServletRequest current = call.getArgument(0);
+            String token = call.getArgument(1);
+            captchaCalls.add(token);
+            return token.startsWith("ok-" + current.getSession().getId() + "-") && consumedTokens.add(token);
+        }));
+        keep(Mockito.mockStatic(CSRF.class, call -> switch (call.getMethod().getName()) {
+            case "verifyTokenAjax" -> csrfValid && Set.of("f046-token", "other-token").contains(call.getArgument(1));
+            case "getCsrfToken" -> "f046-token";
+            default -> throw forbidden(call.getMethod());
+        }));
+        spamProtection = keep(Mockito.mockStatic(SpamProtection.class));
+        spamProtection.when(() -> SpamProtection.canPost(Mockito.eq("form"), Mockito.isNull(), Mockito.any())).thenReturn(true);
+        keep(Mockito.mockStatic(DocTools.class, call -> {
+            if (call.getMethod().getName().equals("testXss")) return false; // All payloads below are inert dummy strings.
+            throw forbidden(call.getMethod());
+        }));
+
+        settings = new FormSettingsEntity();
+        settings.setFormName(FORM);
+        settings.setAfterSendInterceptor(DummyProcessor.class.getName());
+        settingsRepository = Mockito.mock(FormSettingsRepository.class, call -> switch (call.getMethod().getName()) {
+            case "findByFormNameAndDomainId" -> settings;
+            case "incrementResponseAttempts" -> { effect("counter"); yield 1; }
+            case "incrementFormViewCount" -> 1;
+            default -> throw forbidden(call.getMethod());
+        });
+        FormItemsRepository items = Mockito.mock(FormItemsRepository.class, call -> switch (call.getMethod().getName()) {
+            case "findAllForValidation" -> new ArrayList<>(fields);
+            case "incrementErrorCountByItemFormIds" -> 1;
+            default -> throw forbidden(call.getMethod());
+        });
+        FormItemsConditionsRepository conditionRepository = Mockito.mock(FormItemsConditionsRepository.class, call -> {
+            if (call.getMethod().getName().equals("findAllByFormItemIdAndConditionTypeAndDomainIdOrderBySortPriorityAsc"))
+                return conditions.getOrDefault(call.getArgument(0) + ":" + call.getArgument(1), List.of());
+            throw forbidden(call.getMethod());
+        });
+        steps = Mockito.mock(FormStepsRepository.class, call -> switch (call.getMethod().getName()) {
+            case "getValidStep" -> Optional.ofNullable(sequence.get((Long) call.getArgument(1)));
+            case "getStepByPosition" -> sequence.values().stream().filter(s -> s.getCurrentPosition().equals(call.getArgument(1))).findFirst();
+            case "getFirstStepId" -> Optional.of(1L);
+            default -> throw forbidden(call.getMethod());
+        });
+        keep(Mockito.mockStatic(Tools.class, call -> {
+            String method = call.getMethod().getName();
+            if (method.equals("getSpringBean")) return switch ((String) call.getArgument(0)) {
+                case "formItemsRepository" -> items;
+                case "formItemsConditionsRepository" -> conditionRepository;
+                default -> throw forbidden(call.getArgument(0));
+            };
+            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getNow").contains(method)) return call.callRealMethod();
+            throw forbidden(call.getMethod());
+        }));
+        SaveFormService save = Mockito.mock(SaveFormService.class, call -> {
+            if (call.getMethod().getName().equals("saveFormAnswers")) return call.callRealMethod();
+            if (!call.getMethod().getName().equals("saveFormAnswersAfterRateCheck")) throw forbidden(call.getMethod());
+            effect("save");
+            MockHttpServletRequest current = call.getArgument(3);
+            Map<String, String> values = new TreeMap<>();
+            for (FormItemEntity field : fields) {
+                if (!field.getFieldType().equals("captcha")) values.put(field.getItemFormId(), (String) current.getSession().getAttribute(key(FORM, current) + "_" + field.getItemFormId()));
+            }
+            saved.add(values);
+            return null;
+        });
+        service = new MultistepFormsService(save, null, items, steps, settingsRepository);
+        controller = new MultistepFormsRestController(service);
+        active = this;
+        defineSteps(2);
+        field(1, "name", "text", true).setTrimValue(true);
+        field(1, "captcha", "captcha", false);
+        field(2, "note", "text", false);
+        request = newRequest(new MockHttpSession(), FORM);
+    }
+
+    @AfterEach
+    void cleanup() throws Exception {
+        active = null;
+        Collections.reverse(isolation);
+        for (AutoCloseable closeable : isolation) closeable.close();
+    }
+
+    private void effect(String name) {
+        finalEffects.add(name);
+        if (!allowFinal) throw forbidden(name); // Baseline also stops here, before even a mock final save.
+    }
+
+    /** Uses the public processor contract, without loading a customer implementation or Spring factory. */
+    public static class DummyProcessor implements FormProcessorInterface {
+        public void validateStep(String form, FormSettingsEntity settings, FormStepEntity step, JSONObject values,
+                jakarta.servlet.http.HttpServletRequest request, Map<String, String> errors) {
+            active.stepHooks.add("validate:" + step.getId());
+            if (active.validationError) errors.put("name", "dummy validation rejection");
+        }
+        public void runStepInterceptor(String form, FormSettingsEntity settings, FormStepEntity step, JSONObject values,
+                jakarta.servlet.http.HttpServletRequest request, Map<String, String> errors) {
+            active.stepHooks.add("interceptor:" + step.getId());
+            if (active.interceptorError) errors.put("name", "dummy interceptor rejection");
+        }
+        public boolean handleFormSave(String form, FormSettingsEntity settings, Integer docId, jakarta.servlet.http.HttpServletRequest request) {
+            active.effect("custom");
+            if (active.failFinal) throw new IllegalStateException("dummy final failure");
+            return !active.customOnly;
+        }
+    }
+
+    @Test
+    void rejectsDirectLastStepWithoutAnyStateOrHookChange() throws Exception {
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "direct"));
+        assertTrue(captchaCalls.isEmpty());
+        assertTrue(stepHooks.isEmpty());
+    }
+
+    @Test
+    void draftDoesNotConfirmEarlierStep() throws Exception {
+        draft(1, new JSONObject().put("name", "Dummy").put("captcha", "not retained"));
+        assertFalse(snapshot(request.getSession()).toString().contains("not retained"));
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "draft only"));
+    }
+
+    @Test
+    void unchangedDraftKeepsConfirmationButNeverCreatesOne() throws Exception {
+        submit(1, first("Dummy", token(1)));
+        Map<String, Object> before = snapshot(request.getSession());
+        draft(1, new JSONObject().put("name", "Dummy"));
+        Map<String, Object> expected = new TreeMap<>(before);
+        expected.put(key(FORM, request) + "-draft-1", "{\"name\":\"Dummy\"}");
+        assertEquals(expected, snapshot(request.getSession()));
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "unchanged draft"));
+        assertEquals(1, saved.size());
+        assertEquals(1, captchaCalls.size());
+    }
+
+    @Test
+    void conditionallyHiddenCaptchaDoesNotConsumeAToken() throws Exception {
+        condition(fields.get(1), ConditionType.VISIBILITY, "invoice", "yes");
+        field(1, "invoice", "checkbox", false);
+        submit(1, first("Dummy", "bad"));
+        assertTrue(captchaCalls.isEmpty());
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "hidden captcha"));
+        assertEquals(Map.of("name", "Dummy", "invoice", "", "note", "hidden captcha"), saved.get(0));
+    }
+
+    @Test
+    void newlyEnabledCaptchaRequiresNewEarlierValidation() throws Exception {
+        captchaType = "reCaptchaV3";
+        recaptchaEnabled = false;
+        submit(1, first("Dummy", "disabled"));
+        assertTrue(captchaCalls.isEmpty());
+        recaptchaEnabled = true;
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "enabled now"));
+        submit(1, first("Dummy", token(1)));
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "new validation"));
+        assertEquals(1, captchaCalls.size());
+        assertEquals(1, saved.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cookie", "csrf"})
+    void requestChecksStillRunBeforeConfirmation(String check) throws Exception {
+        setBody(request, first("Dummy", token(1)));
+        if (check.equals("cookie")) request.setCookies((Cookie[]) null);
+        else csrfValid = false;
+        Map<String, Object> before = snapshot(request.getSession());
+        assertThrows(SaveFormException.class, () -> service.saveFormStep(FORM, 1L, request, new JSONObject()));
+        assertEquals(before, snapshot(request.getSession()));
+        assertTrue(finalEffects.isEmpty());
+        assertTrue(stepHooks.isEmpty());
+        assertTrue(captchaCalls.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"required", "captcha"})
+    void failedEarlierValidationDoesNotConfirm(String failure) throws Exception {
+        JSONObject response = submit(1, first(failure.equals("required") ? "" : "Dummy", failure.equals("captcha") ? "bad" : token(1)));
+        assertTrue(response.getJSONObject("fieldErrors").has(failure.equals("required") ? "name" : "captcha"));
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "invalid earlier"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"internal", "reCaptchaV3"})
+    void wholeRouteUsesExactConfirmedValuesAndOneCaptcha(String type) throws Exception {
+        captchaType = type;
+        draft(1, new JSONObject().put("name", "unconfirmed draft"));
+        assertEquals(2, submit(1, first("  Dummy A  ", token(1))).getLong("step-id"));
+        allowFinal = true;
+        Map<String, Object> before = snapshot(request.getSession());
+        assertEquals(-1, submit(2, new JSONObject().put("note", "Exact note")).getLong("step-id"));
+        assertEquals(List.of("counter", "custom", "save"), finalEffects);
+        assertEquals(List.of(Map.of("name", "Dummy A", "note", "Exact note")), saved);
+        spamProtection.verify(() -> SpamProtection.canPost("form", null, request));
+        assertEquals(1, captchaCalls.size());
+        Map<String, Object> expected = new TreeMap<>(before);
+        expected.keySet().removeIf(k -> k.startsWith(key(FORM, request) + "-draft-") || k.startsWith(key(FORM, request) + "-confirmedStep-") || k.equals(key(FORM, request) + "-attempt"));
+        expected.put(key(FORM, request) + MultistepFormApp.PERMITTED, false);
+        expected.put(key(FORM, request) + "_note", "Exact note");
+        assertEquals(expected, snapshot(request.getSession()));
+        finalEffects.clear();
+        allowFinal = false;
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "replay"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"draft", "failed-resubmit", "session-answer", "choices"})
+    void changedEarlierValuesCannotReuseOldConfirmation(String change) throws Exception {
+        if (change.equals("choices")) field(1, "options", "checkbox", false);
+        JSONObject valid = first("Dummy", token(1)).put("options", new JSONArray().put("a,b").put("c"));
+        submit(1, valid);
+        switch (change) {
+            case "draft" -> draft(1, new JSONObject().put("name", "Changed"));
+            case "failed-resubmit" -> assertTrue(submit(1, first("", token(2))).has("fieldErrors"));
+            case "session-answer" -> request.getSession().setAttribute(key(FORM, request) + "_name", "Changed by processor");
+            case "choices" -> request.getSession().setAttribute(key(FORM, request) + "-selectedValues-options", new String[] {"a", "b,c"});
+        }
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "stale"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"session", "form", "domain", "token", "attempt"})
+    void confirmationCannotBeBorrowed(String scope) throws Exception {
+        submit(1, first("Dummy", token(1)));
+        Map<String, Object> source = snapshot(request.getSession());
+        String sourceKey = key(FORM, request);
+        String targetForm = scope.equals("form") ? "f046_other" : FORM;
+        if (scope.equals("domain")) domain = 2;
+        MockHttpServletRequest other = newRequest(scope.equals("session") ? new MockHttpSession() : (MockHttpSession) request.getSession(), targetForm);
+        if (scope.equals("token")) {
+            other.removeHeader("X-CSRF-Token");
+            other.addHeader("X-CSRF-Token", "other-token");
+        }
+        String targetKey = key(targetForm, other);
+        // Simulate even a server-side accidental copy of the receipt and answers, never a client proof.
+        for (var entry : source.entrySet()) if (entry.getKey().startsWith(sourceKey)) other.getSession().setAttribute(targetKey + entry.getKey().substring(sourceKey.length()), entry.getValue());
+        if (scope.equals("attempt")) {
+            MultistepFormsService.resetStepConfirmations(targetKey, other.getSession());
+            source.forEach((k, v) -> { if (k.startsWith(sourceKey + "-confirmedStep-")) other.getSession().setAttribute(k, v); });
+        }
+        assertRejectedUnchanged(targetForm, 2, other, new JSONObject().put("note", "borrowed"));
+    }
+
+    @Test
+    void returnAndReconfirmRequiresAllLaterStepsAgain() throws Exception {
+        defineSteps(3);
+        field(3, "last", "text", false);
+        submit(1, first("Dummy A", token(1)));
+        submit(2, new JSONObject().put("note", "old note"));
+        submit(1, first("Dummy B", token(2)));
+        assertRejectedUnchanged(FORM, 3, request, new JSONObject().put("last", "skip second"));
+        submit(2, new JSONObject().put("note", "new note"));
+        allowFinal = true;
+        submit(3, new JSONObject().put("last", "done"));
+        assertEquals(List.of(Map.of("name", "Dummy B", "note", "new note", "last", "done")), saved);
+        assertEquals(2, captchaCalls.size());
+    }
+
+    @Test
+    void returningPreservesHiddenDraftButClearsConfirmedAnswer() throws Exception {
+        defineSteps(3);
+        field(1, "invoice", "checkbox", false);
+        FormItemEntity company = field(2, "company", "text", true);
+        condition(company, ConditionType.VISIBILITY, "invoice", "yes");
+        field(3, "last", "text", false);
+        submit(1, first("Dummy A", token(1)).put("invoice", "yes"));
+        draft(2, new JSONObject().put("company", "Draft company").put("note", "Draft note"));
+        submit(2, new JSONObject().put("company", "Old company").put("note", "Old note"));
+        Object oldProof = request.getSession().getAttribute(key(FORM, request) + "-confirmedStep-2");
+        submit(1, first("Dummy B", token(2))); // Omitted checkbox clears the deciding earlier answer.
+        draft(2, new JSONObject().put("company", "Hidden draft").put("note", "Draft note"));
+        Map<String, Object> before = snapshot(request.getSession());
+        submit(2, new JSONObject().put("company", "must be cleared").put("note", "Updated"));
+        Object newProof = request.getSession().getAttribute(key(FORM, request) + "-confirmedStep-2");
+        assertNotNull(newProof);
+        assertNotEquals(oldProof, newProof);
+        Map<String, Object> expected = new TreeMap<>(before);
+        expected.put(key(FORM, request) + "-confirmedStep-2", newProof);
+        expected.put(key(FORM, request) + "_company", "");
+        expected.put(key(FORM, request) + "_note", "Updated");
+        JSONObject updatedDraft = new JSONObject().put("company", "Hidden draft").put("note", "Updated");
+        assertTrue(updatedDraft.similar(new JSONObject((String) request.getSession().getAttribute(key(FORM, request) + "-draft-2"))));
+        expected.put(key(FORM, request) + "-draft-2", request.getSession().getAttribute(key(FORM, request) + "-draft-2"));
+        assertEquals(expected, snapshot(request.getSession()));
+
+        allowFinal = true;
+        submit(3, new JSONObject().put("last", "done"));
+        expected.keySet().removeIf(k -> k.startsWith(key(FORM, request) + "-draft-") || k.startsWith(key(FORM, request) + "-confirmedStep-") || k.equals(key(FORM, request) + "-attempt"));
+        expected.put(key(FORM, request) + "_last", "done");
+        expected.put(key(FORM, request) + MultistepFormApp.PERMITTED, false);
+        assertEquals(expected, snapshot(request.getSession()));
+        assertEquals(List.of(Map.of("name", "Dummy B", "invoice", "", "company", "", "note", "Updated", "last", "done")), saved);
+        assertEquals(List.of("counter", "custom", "save"), finalEffects);
+    }
+
+    @Test
+    void singleStepStillValidatesAndSavesOnce() throws Exception {
+        defineSteps(1);
+        fields.removeIf(f -> f.getStepId() == 2);
+        allowFinal = true;
+        assertEquals(-1, submit(1, first("Only step", token(1))).getLong("step-id"));
+        assertEquals(List.of(Map.of("name", "Only step")), saved);
+        assertEquals(List.of("counter", "custom", "save"), finalEffects);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"visibility", "requirement"})
+    void hiddenAndOptionalConditionalFieldsRemainPermitted(String kind) throws Exception {
+        FormItemEntity dependent = field(1, "company", "text", true);
+        field(1, "invoice", "checkbox", false);
+        condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
+        submit(1, first("Dummy", token(1)));
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "conditional"));
+        assertEquals(Map.of("name", "Dummy", "company", "", "invoice", "", "note", "conditional"), saved.get(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"visibility", "requirement"})
+    void activeConditionalRequiredFieldMustPass(String kind) throws Exception {
+        FormItemEntity dependent = field(2, "company", "text", true);
+        field(1, "invoice", "checkbox", false);
+        condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
+        submit(1, first("Dummy", token(1)).put("invoice", "yes"));
+        // A client cannot hide a second-step required field by spoofing a first-step condition value.
+        assertTrue(submit(2, new JSONObject().put("invoice", "no")).getJSONObject("fieldErrors").has("company"));
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        submit(2, new JSONObject().put("company", "Dummy company"));
+        assertEquals("yes", saved.get(0).get("invoice"));
+        assertEquals("Dummy company", saved.get(0).get("company"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"condition-value", "condition-rule", "field-rule"})
+    void changedDecisiveConditionsInvalidateEarlierProof(String change) throws Exception {
+        FormItemEntity dependent = field(1, "company", "text", true);
+        FormItemsConditionEntity rule = condition(dependent, ConditionType.REQUIREMENT, "externalFlag", "yes");
+        request.getSession().setAttribute(key(FORM, request) + "_externalFlag", "no");
+        submit(1, first("Dummy", token(1)));
+        if (change.equals("condition-value")) request.getSession().setAttribute(key(FORM, request) + "_externalFlag", "yes");
+        if (change.equals("condition-rule")) rule.setValue("no");
+        if (change.equals("field-rule")) fields.get(0).setRegexValidation("123");
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "old condition"));
+    }
+
+    @Test
+    void changedLaterDependencyIsRejectedBeforeProcessorOrSave() throws Exception {
+        FormItemEntity dependent = field(1, "company", "text", true);
+        condition(dependent, ConditionType.REQUIREMENT, "note", "yes");
+        // The fake future answer cannot replace the session dependency during validation.
+        submit(1, first("Dummy", token(1)).put("note", "fake"));
+        stepHooks.clear();
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "yes"));
+        assertTrue(stepHooks.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"validation", "interceptor"})
+    void processorErrorCannotCreateConfirmation(String hook) throws Exception {
+        interceptorError = hook.equals("interceptor");
+        validationError = hook.equals("validation");
+        assertTrue(submit(1, first("Dummy", token(1))).has("fieldErrors"));
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "interceptor failed"));
+    }
+
+    /** A temporary rate limit preserves earlier answers and permits exactly one successful final submission. */
+    @ParameterizedTest
+    @ValueSource(strings = {"standard", "processor-and-standard", "processor-only"})
+    void canRetryFinalStepAfterRateLimit(String path) throws Exception {
+        boolean hasProcessor = !path.equals("standard");
+        if (!hasProcessor) settings.setAfterSendInterceptor(null);
+        customOnly = path.equals("processor-only");
+        field(2, "finalCaptcha", "captcha", false);
+        submit(1, first("Dummy", token(1)));
+        stepHooks.clear();
+        JSONObject lastStep = new JSONObject().put("note", "Final answer").put("wjcaptcha", token(2));
+        spamProtection.when(() -> SpamProtection.canPost("form", null, request)).thenReturn(false, true);
+
+        SaveFormException limit = assertThrows(SaveFormException.class, () -> submit(2, lastStep));
+        assertEquals("checkform.fail_probablySpamBot", limit.getMessage());
+        assertFalse(limit.isEndUserTry());
+        assertTrue(finalEffects.isEmpty());
+        assertTrue(stepHooks.isEmpty());
+        assertEquals(List.of(token(1)), captchaCalls);
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, lastStep).getLong("step-id"));
+        assertRejectedUnchanged(FORM, 2, request, lastStep);
+        assertEquals(hasProcessor ? List.of("validate:2", "interceptor:2") : List.of(), stepHooks);
+        var expectedEffects = new ArrayList<>(List.of("counter"));
+        if (hasProcessor) expectedEffects.add("custom");
+        if (!customOnly) expectedEffects.add("save");
+        assertEquals(expectedEffects, finalEffects);
+        assertEquals(customOnly ? List.of() : List.of(Map.of("name", "Dummy", "note", "Final answer")), saved);
+        assertEquals(List.of(token(1), token(2)), captchaCalls);
+        spamProtection.verify(() -> SpamProtection.canPost("form", null, request), Mockito.times(2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"custom-only", "final-failure"})
+    void attemptIsConsumedForEveryFinalProcessorPath(String path) throws Exception {
+        submit(1, first("Dummy", token(1)));
+        customOnly = path.equals("custom-only");
+        failFinal = path.equals("final-failure");
+        allowFinal = true;
+        if (failFinal) assertThrows(SaveFormException.class, () -> submit(2, new JSONObject().put("note", "end")));
+        else submit(2, new JSONObject().put("note", "end"));
+        assertEquals(List.of("counter", "custom"), finalEffects);
+        finalEffects.clear(); allowFinal = false;
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "repeat"));
+    }
+
+    @Test
+    void renderingStartsFreshAttemptAndOldCompletedReceiptCannotReturn() throws Exception {
+        submit(1, first("Dummy", token(1)));
+        Object oldProof = request.getSession().getAttribute(key(FORM, request) + "-confirmedStep-1");
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "completed"));
+        finalEffects.clear(); allowFinal = false;
+        MultistepFormApp app = new MultistepFormApp(steps, settingsRepository, Mockito.mock(FormsRepository.class));
+        app.setFormName(FORM);
+        app.setCssTemplate("");
+        assertEquals("/apps/form/mvc/multistep-form", app.view(new ExtendedModelMap(), request));
+        request.getSession().setAttribute(key(FORM, request) + "-confirmedStep-1", oldProof);
+        assertRejectedUnchanged(FORM, 2, request, new JSONObject().put("note", "old completed proof"));
+        submit(1, first("New attempt", token(2)));
+        allowFinal = true;
+        submit(2, new JSONObject().put("note", "new"));
+        assertEquals(Map.of("name", "New attempt", "note", "new"), saved.get(1));
+    }
+
+    private void assertRejectedUnchanged(String form, long step, MockHttpServletRequest current, JSONObject values) throws Exception {
+        setBody(current, values);
+        Map<String, Object> before = snapshot(current.getSession());
+        int hooks = stepHooks.size();
+        int effects = finalEffects.size();
+        var result = controller.saveForm(form, step, "en", current);
+        assertEquals(400, result.getStatusCode().value());
+        JSONObject response = new JSONObject(result.getBody());
+        assertEquals("checkform.fail_requiredFields", response.getString("err_msg"));
+        assertFalse(response.getBoolean("end_try"));
+        assertEquals(before, snapshot(current.getSession()));
+        assertEquals(hooks, stepHooks.size());
+        assertEquals(effects, finalEffects.size());
+    }
+
+    private JSONObject submit(long step, JSONObject values) throws Exception {
+        setBody(request, values);
+        JSONObject response = new JSONObject();
+        service.saveFormStep(FORM, step, request, response);
+        return response;
+    }
+    private void draft(long step, JSONObject values) throws Exception {
+        setBody(request, values);
+        service.saveStepDraft(FORM, step, request);
+    }
+    private void setBody(MockHttpServletRequest current, JSONObject values) {
+        current.setContent(values.toString().getBytes(StandardCharsets.UTF_8));
+    }
+    private JSONObject first(String name, String token) {
+        return new JSONObject().put("f1-name", name).put(captchaType.equals("internal") ? "wjcaptcha" : "g-recaptcha-response", token);
+    }
+    private String token(int number) { return "ok-" + request.getSession().getId() + "-" + number; }
+    private String key(String form, MockHttpServletRequest current) { return MultistepFormsService.getSessionKey(form, current); }
+    private MockHttpServletRequest newRequest(MockHttpSession session, String form) {
+        MockHttpServletRequest current = new MockHttpServletRequest();
+        current.setSession(session);
+        current.addHeader("X-CSRF-Token", "f046-token");
+        current.setParameter("language", "en");
+        current.setCookies(new Cookie("JSESSIONID", "f046-dummy"));
+        session.setAttribute(key(form, current) + MultistepFormApp.PERMITTED, true);
+        session.setAttribute(key(form, current) + MultistepFormApp.COUNTER, 1);
+        session.setAttribute("unrelated", List.of("sentinel", "bytes"));
+        session.setAttribute("MultistepForm_unrelated_1_token-draft-1", "{\"untouched\":true}");
+        return current;
+    }
+    private Map<String, Object> snapshot(HttpSession session) {
+        Map<String, Object> state = new TreeMap<>();
+        for (String key : Collections.list(session.getAttributeNames())) {
+            Object value = session.getAttribute(key);
+            state.put(key, value instanceof String[] array ? List.of(array.clone()) : value);
+        }
+        return state;
+    }
+    private void defineSteps(int total) {
+        sequence.clear();
+        for (int i = 1; i <= total; i++) {
+            FormStepEntity step = new FormStepEntity();
+            step.setId((long) i); step.setCurrentPosition(i); step.setMaxPosition(total);
+            sequence.put((long) i, step);
+        }
+    }
+    private FormItemEntity field(long step, String id, String type, boolean required) {
+        FormItemEntity field = new FormItemEntity();
+        field.setId(100L + fields.size()); field.setStepId(step); field.setItemFormId(id);
+        field.setLabel(id); field.setFieldType(type); field.setRequired(required);
+        fields.add(field); return field;
+    }
+    private FormItemsConditionEntity condition(FormItemEntity field, ConditionType type, String source, String expected) {
+        FormItemsConditionEntity condition = new FormItemsConditionEntity();
+        condition.setItemFormId(source); condition.setOperator(OperatorType.EQUALS); condition.setValue(expected);
+        conditions.put(field.getId() + ":" + type, List.of(condition));
+        return condition;
+    }
+}

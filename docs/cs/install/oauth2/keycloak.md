@@ -326,14 +326,14 @@ WebJET CMS automaticky:
 
 ### 3.5 Bezpečnostní doporučení
 
-WebJET CMS páruje přihlášeného uživatele s existujícím účtem podle e-mailové adresy z tokenu. Bezpečnost přihlášení proto závisí i na nastavení Keycloak realmu:
+WebJET CMS páruje přihlášeného uživatele se stávajícím účtem podle emailové adresy z tokenu. Bezpečnost přihlášení proto závisí i na nastavení Keycloak realmu:
 
-- V realmu zapněte ověřování e-mailu (**Realm settings** - **Login** - **Verify email**) a funkci `update-email`, aby se změněná adresa uplatnila až po potvrzení. Nastavení **Duplicate emails** ponechte vypnuté.
-- Stejná pravidla musí dodržovat i každý jiný systém, který mění e-mail uživatele přes Keycloak Admin API (např. samoobslužný zákaznický portál).
+- V realmu zapněte ověřování emailu (**Realm settings** - **Login** - **Verify email**) a funkci `update-email`, aby se změněná adresa uplatnila až po potvrzení. Nastavení **Duplicate emails** nechte vypnuté.
+- Stejná pravidla musí dodržovat i každý jiný systém, který mění email uživatele přes Keycloak Admin API (např. samoobslužný zákaznický portál).
 - Pro zákazníky a pro administrátory používejte samostatné realmy a samostatné `client_id`.
-- Role ze zákaznického realmu nesmí odpovídat hodnotě `NTLMAdminGroupName` ani názvům skupin práv ve WebJET CMS. Jinak by zákazník mohl získat administrátorská práva.
+- Role ze zákaznického realmu nesmí odpovídat hodnotě `NTLMAdminGroupName` ani názvem skupin práv ve WebJET CMS. Jinak by zákazník mohl získat administrátorská práva.
 - Pro administrátory vyžadujte vícefaktorové ověření přímo v Keycloak (OTP nebo WebAuthn) a omezte přístup k administraci (`multiDomainAdminHost`, `adminEnableIPs`, pravidla na síťové úrovni).
-- Do tokenu mapujte jen atributy, které WebJET CMS potřebuje. Reálné tokeny nesdílejte v dokumentaci, tiketech ani lozích, vždy je anonymizujte.
+- Do tokenu mapujte pouze atributy, které WebJET CMS potřebuje. Reálné tokeny nesdílejte v dokumentaci, tiketech ani logech, vždy je anonymizujte.
 
 ## 4. Příklad tokenu se zákaznickými atributy
 
@@ -371,11 +371,11 @@ Následující příklad ukazuje strukturu OAuth2 tokenu ze zákaznického Keycl
 
 | Atribut v tokenu | Použití ve WebJET | Poznámka |
 | --- | --- | --- |
-| `email` | E-mail uživatele, identifikace | Povinný, musí být jedinečný a ověřený (`email_verified`) |
+| `email` | Email uživatele, identifikace | Povinný, musí být jedinečný a ověřený (`email_verified`) |
 | `preferred_username` | Login (výchozí) | V tomto případě UUID - nevhodné jako login |
-| `customerNumber` | Login (pokud je nastaveno `oauth2_usernameAttribute=customerNumber`) | Doporučené pro tento typ tokenu |
+| `customerNumber` | Login (pokud nastaveno `oauth2_usernameAttribute=customerNumber`) | Doporučeno pro tento typ tokenu |
 | `resource_access.webjetcms-customers.roles` | Skupiny - extrahuje se `customers` | Automaticky |
-| `given_name` / `family_name` | Jméno a příjmení | Pokud jsou přítomné v tokenu |
+| `given_name` / `family_name` | Jméno a příjmení | Pokud jsou přítomny v tokenu |
 
 ### Konfigurace WebJET pro tento token
 
@@ -393,11 +393,11 @@ oauth2_keycloakIssuerUri=https://login.example.com/realms/customers
 
 oauth2_keycloakUserNameAttributeName=email
 oauth2_keycloakScopes=openid,email,profile
-oauth2_keycloakClientName=Zákaznické přihlášení
+oauth2_keycloakClientName=Zákaznícke prihlásenie
 
 oauth2_clientsWithPermissions=keycloak
 
-# Použít customerNumber jako login místo preferred_username
+# Použiť customerNumber ako login namiesto preferred_username
 oauth2_usernameAttribute=customerNumber
 ```
 
@@ -405,7 +405,7 @@ V tomto případě:
 
 - Login uživatele bude `1000000001` (z `customerNumber`)
 - Uživatel bude přiřazen do skupiny uživatelů `customers` (z `resource_access.webjetcms-customers.roles`)
-- Role `customers` slouží jen pro zákaznickou zónu. Nenastavujte ji jako `NTLMAdminGroupName` a nevytvářejte skupinu práv se stejným názvem (viz [Bezpečnostní doporučení](#35-bezpečnostní-doporučení))
+- Role `customers` slouží pouze pro zákaznickou zónu. Nenastavujte ji jako `NTLMAdminGroupName` a nevytvářejte skupinu práv se stejným názvem (viz [Bezpečnostní doporučení](#35-bezpečnostní-doporučení))
 
 ## 5. Testování
 

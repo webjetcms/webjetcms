@@ -51,6 +51,6 @@ class GroupsTreeTabRootTest {
         }
 
         assertEquals(String.valueOf(expectedFolder), request.getSession().getAttribute(Constants.SESSION_GROUP_ID));
-        verify(tree).getItems(user, 0, showPages, click, null, request);
+        verify(tree).getItems(user, 0, showPages, click, null, request, GroupsTreeScope.ordinary());
     }
 }

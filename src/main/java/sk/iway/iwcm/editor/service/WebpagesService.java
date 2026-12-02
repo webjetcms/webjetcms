@@ -1,7 +1,7 @@
 package sk.iway.iwcm.editor.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,11 +30,11 @@ import sk.iway.iwcm.admin.jstree.JsTreeItem;
 import sk.iway.iwcm.admin.layout.LayoutService;
 import sk.iway.iwcm.admin.settings.AdminSettingsService;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocBasic;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
@@ -860,57 +860,50 @@ public class WebpagesService {
 	 * @return
 	 */
     public static DatatablePageImpl<DocDetails> getAllItems(GetAllItemsDocOptions options) {
-        Page<DocDetails> page = null;
+        DocDetailsRepository repository = options.getDocDetailsRepository();
+        Identity user = options.getCurrentUser();
+        Specification<DocDetails> selection;
 
 		if(options.getGroupId() == Constants.getInt("systemPagesRecentPages")) {
-			Specification<DocDetails> spec = WebpagesService.getRecentPagesConditions(options.getUserId());
-			//Combine spec (recent pages) with columnsSpecification (serch throu columns)
+			selection = getRecentPagesConditions(options.getUserId());
+			// Keep the recent-pages author and domain filters when adding a column search.
 			if(options.getColumnsSpecification() != null) {
-				spec = spec.and(options.getColumnsSpecification());
+				selection = selection.and(options.getColumnsSpecification());
 			}
-			page = options.getDocDetailsRepository().findAll(spec, options.getPageable());
 		} else if(options.isUserGroupIdRequested()) {
-            //chceme vratit stranky podla zadaneho ID skupiny pouzivatelov, pouziva sa na zoznam stranok s danou skupinou
-            page = options.getDocDetailsRepository().findAllByPasswordProtectedLike(""+options.getUserGroupId(), options.getUserGroupId()+",%", "%,"+options.getUserGroupId(), "%," + options.getUserGroupId() + ",%", options.getPageable());
+			// Match the requested user group as a complete token in the page's access-group list.
+			selection = (root, query, builder) -> {
+				List<Predicate> predicates = new ArrayList<>();
+				new SpecSearch<DocDetails>().addSpecSearchPasswordProtected(options.getUserGroupId(), PASSWORD_PROTECTED, predicates, root, builder);
+				return builder.and(predicates.toArray(Predicate[]::new));
+			};
         } else if(options.isTempIdRequested()) {
-			//We want to return web pages that use specific template (by tempId)
-			page = options.getDocDetailsRepository().findAllByTempId(options.getTempId(), options.getPageable());
+			selection = (root, query, builder) -> builder.equal(root.get("tempId"), options.getTempId());
 		} else if("true".equals(options.getRequest().getParameter("auditVersion"))) {
-			/** We want all web pages sorted by date of change **/
+			// The change audit is a global list with its own permission.
+			if(!user.isEnabledItem("cmp_adminlog")) throw new IllegalArgumentException("Access is denied");
+			return preparePage(repository.findAllByOrderByDateCreatedDesc(options.getPageable()), options);
 
-			if(!options.getCurrentUser().isEnabledItem("cmp_adminlog")) throw new IllegalArgumentException("Access is denied");
-			page = options.getDocDetailsRepository().findAllByOrderByDateCreatedDesc(options.getPageable());
-
+		} else if (GroupsDB.isGroupEditable(user, options.getGroupId())) {
+			Map<String, String> params = DatatableRestControllerV2.getParamsMap(options.getRequest());
+			params.put(GROUP_ID, Integer.toString(options.getGroupId()));
+			selection = (root, query, builder) -> {
+				List<Predicate> predicates = new ArrayList<>();
+				addSpecSearch(params, predicates, root, builder, user);
+				return builder.and(predicates.toArray(Predicate[]::new));
+			};
 		} else {
-			if (GroupsDB.isGroupEditable(options.getCurrentUser(), options.getGroupId())) {
-				Map<String, String> params = new HashMap<>();
-				if (options.getRequest()!=null) {
-					params.putAll(DatatableRestControllerV2.getParamsMap(options.getRequest()));
-				}
-				//override groupId from options
-				params.put(GROUP_ID, "" + options.getGroupId());
-
-				@SuppressWarnings("java:S1602")
-				Specification<DocDetails> spec = (Specification<DocDetails>) (root, query, builder) -> {
-					final List<Predicate> predicates = new ArrayList<>();
-					addSpecSearch(params, predicates, root, builder, options.getCurrentUser());
-					return builder.and(predicates.toArray(new Predicate[predicates.size()]));
-				};
-
-				page = options.getDocDetailsRepository().findAll(spec, options.getPageable());
-			} else {
-				//pridaj stranky ak ma specialne nastavene z tohto adresara
-				if (Tools.isNotEmpty(options.getCurrentUser().getEditablePages())) {
-					List<DocDetails> docs = UserTools.getEditablePages(options.getCurrentUser().getEditablePages());
-					List<DocDetails> availableDocs = new ArrayList<>();
-            		for (DocDetails doc : docs) {
-						if (doc.getGroupId() == options.getGroupId()) availableDocs.add(doc);
-					}
-					if (availableDocs.isEmpty()==false) page = new DatatablePageImpl<>(availableDocs);
-				}
-			}
+			// A viewable folder outside the editable tree lists explicitly assigned pages in that folder.
+			List<Long> explicitPages = Arrays.stream(Tools.getTokensInt(user.getEditablePages(), ","))
+				.filter(id -> id > 0).mapToObj(id -> (long) id).toList();
+			selection = (root, query, builder) -> builder.and(
+				builder.equal(root.get(GROUP_ID), options.getGroupId()),
+				JpaTools.in(root.get("id"), explicitPages, builder)
+			);
 		}
 
+		// Intersect the requested selection with the user's scope before the repository counts and pages the rows.
+		Page<DocDetails> page = repository.findAll(selection.and(WebpageReadScope.forUser(user, repository)), options.getPageable());
 		return preparePage(page, options);
     }
 
@@ -1178,6 +1171,7 @@ public class WebpagesService {
 
 					groupId = Tools.getIntValue(id.substring(0, id.length()-1), -1);
 					GroupDetails baseGroup = groupsDB.getGroup(groupId);
+					if (baseGroup == null) continue;
 					//to filter FullTextIndex of files
 					final boolean baseGroupIsFiles = baseGroup.getFullPath().contains("/files");
 					List<GroupDetails> subGroups = groupsDB.getGroupsTree(groupId, true, true);
@@ -1195,7 +1189,8 @@ public class WebpagesService {
 			}
 			if (groupIds.size()==1) {
 				predicates.add(builder.equal(root.get(GROUP_ID), groupIds.get(0)));
-			} else if (groupIds.size()>1) {
+			} else {
+				// An empty selection (for example, a missing recursive root) must match no rows.
 				predicates.add(JpaTools.in(root.get(GROUP_ID), groupIds, builder));
 			}
 
@@ -1221,6 +1216,7 @@ public class WebpagesService {
         Prop prop = Prop.getInstance(request);
 
 		DocDetails doc = editorFacade.getDocForEditor((int) id, historyId, groupId);
+		if (doc == null) return null;
 
         if(id == -1) {
             doc.setGenerateUrlFromTitle(true);
