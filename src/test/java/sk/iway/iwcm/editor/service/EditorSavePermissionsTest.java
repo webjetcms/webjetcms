@@ -42,6 +42,8 @@ import sk.iway.iwcm.editor.rest.WebpagesDatatable;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
+import sk.iway.spirit.MediaDB;
+import sk.iway.spirit.model.Media;
 
 /** Checks authorization against stored pages independently of submitted destinations. */
 class EditorSavePermissionsTest {
@@ -154,6 +156,43 @@ class EditorSavePermissionsTest {
         facade.getDocForEditor(-1, -1, 25);
         verify(media).deleteTempMedia();
         assertEquals("folder.example", request.getSession().getAttribute("preview.editorDomainName"));
+    }
+
+    /** A folder's default page leaves temporary attachments for the editor who added them to a new page. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void folderPageLeavesMediaForDraft(boolean folderTool) {
+        var request = new MockHttpServletRequest();
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        var saves = mock(EditorService.class);
+        var facade = new EditorFacade(saves, mock(MultigroupService.class), new MediaService(null, request), null, request);
+        GroupDetails folder = groups.getGroup(26);
+        folder.setGroupName("Archive");
+        folder.setFullPath("/Archive");
+        groups.getGroup(25).setFullPath("/News");
+        DocDetails draft = stubNewPageSave(saves, groups.getGroup(25), 81);
+        DocDetails folderPage = stubNewPageSave(saves, folder, 82);
+        when(saves.prepareNewDocForEditor(-1, folder)).thenReturn(folderPage);
+
+        Media attachment = new Media();
+        attachment.setMediaFkTableName("documents_temp");
+        attachment.setMediaFkId(user.getUserId());
+        try (var approval = mockStatic(EditorFacade.class); var responseFields = mockConstruction(DocEditorFields.class);
+                var mediaRows = mockStatic(MediaDB.class); var mediaWrites = mockConstruction(MediaDB.class)) {
+            mediaRows.when(() -> MediaDB.getMedia(request.getSession(), "documents_temp", user.getUserId(), null, 0, false))
+                .thenReturn(List.of(attachment));
+
+            try (var tools = mockStatic(AiToolService.class)) {
+                tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(folderTool);
+                assertEquals(82, facade.createEmptyWebPage(folder, null).getDocId());
+            }
+            mediaRows.verifyNoInteractions();
+
+            assertEquals(81, facade.save(draft).getDocId());
+            assertEquals("documents", attachment.getMediaFkTableName());
+            assertEquals(81, attachment.getMediaFkId());
+            verify(mediaWrites.constructed().get(0)).save(attachment);
+        }
     }
 
     /** The incomplete editor payload from a draft create is rejected before touching the editor or media. */
@@ -403,6 +442,19 @@ class EditorSavePermissionsTest {
         assertNull(location.getDomain());
         assertNull(location.getParents());
         assertNull(location.getTab());
+    }
+
+    private static DocDetails stubNewPageSave(EditorService saves, GroupDetails folder, int savedId) {
+        DocDetails doc = page(-1, folder.getGroupId());
+        DocEditorFields fields = new DocEditorFields();
+        fields.setGroupDetails(folder);
+        doc.setEditorFields(fields);
+        when(saves.saveEditedDoc(doc)).thenAnswer(call -> {
+            doc.setDocId(savedId);
+            return -1;
+        });
+        when(saves.getDoc(savedId, -1)).thenReturn(doc);
+        return doc;
     }
 
     private static DocDetails page(int id, int groupId) {

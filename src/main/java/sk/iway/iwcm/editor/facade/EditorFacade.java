@@ -79,6 +79,10 @@ public class EditorFacade {
 	 * @return
 	 */
 	public DocDetails save(DocDetails entity) {
+		return save(entity, !AiToolService.isToolRequest(request, WebpagesRestController.class));
+	}
+
+	private DocDetails save(DocDetails entity, boolean assignTempMedia) {
 		DocEditorFields fields = entity.getEditorFields();
 		if (fields == null || fields.getGroupDetails() == null || fields.getGroupDetails().getGroupId() < 1) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A positive editorFields.groupDetails.groupId is required to save a webpage.");
@@ -130,7 +134,7 @@ public class EditorFacade {
 			TemplatesDB.getInstance(true);
 
 		//ak sa jedna o novu stranku je potrebne zmenit mediam hodnotu -user_id na novo ulozene docId
-		if(docIdOriginal < 1 && !AiToolService.isToolRequest(request, WebpagesRestController.class)) {
+		if (docIdOriginal < 1 && assignTempMedia) {
 			mediaService.assignDocIdToMedia(entity.getDocId());
 		}
 
@@ -221,7 +225,10 @@ public class EditorFacade {
 	 * @return
 	 */
     public DocDetails getDocForEditor(int docId, int historyId, int groupId) {
+        return getDocForEditor(docId, historyId, groupId, true);
+    }
 
+    private DocDetails getDocForEditor(int docId, int historyId, int groupId, boolean clearTempMedia) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 		if (groupId < 1 && docId > 0) {
 			//try to autodetect current groupId
@@ -241,7 +248,7 @@ public class EditorFacade {
 		DocDetails editedDoc;
 
 		boolean toolRequest = AiToolService.isToolRequest(request, WebpagesRestController.class);
-		if (!toolRequest) mediaService.deleteTempMedia();
+		if (clearTempMedia && !toolRequest) mediaService.deleteTempMedia();
 
         //sablona nemoze byt -1 (to je blank page)
 		if (docId < 0 && historyId < 0) {
@@ -297,9 +304,9 @@ public class EditorFacade {
 	 * @return
 	 */
 	public DocDetails createEmptyWebPage(GroupDetails group, String title) {
-		DocDetails doc;
-        if (group.getDefaultDocId()>0 && title==null) doc = getDocForEditor(group.getDefaultDocId(), -1, group.getGroupId());
-        else doc = getDocForEditor(-1, -1, group.getGroupId());
+        int docId = group.getDefaultDocId() > 0 && title == null ? group.getDefaultDocId() : -1;
+        // Temporary media belong to the page open in the editor.
+        DocDetails doc = getDocForEditor(docId, -1, group.getGroupId(), false);
 
         if (Tools.isEmpty(title)) title = group.getGroupName();
 
@@ -310,7 +317,7 @@ public class EditorFacade {
         doc.setTitle(title);
         doc.setNavbar(title);
 
-		save(doc);
+		save(doc, false);
 
         return doc;
 	}
