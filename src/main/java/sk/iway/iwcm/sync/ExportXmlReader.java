@@ -22,6 +22,7 @@ import org.springframework.core.ResolvableType;
 import org.springframework.util.ClassUtils;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
 import sk.iway.iwcm.Constants;
@@ -59,32 +60,38 @@ public final class ExportXmlReader {
 
     /** Reads a single export object, such as the manifest in content.xml. */
     public static <T> T read(InputStream input, Class<T> type) throws IOException {
-        return type.cast(readDocument(input, ResolvableType.forClass(type)));
+        return type.cast(readDocument(input, ResolvableType.forClass(type), false, null));
     }
 
     /** Reads a list and checks the type of every entry before returning it. */
-    @SuppressWarnings("unchecked")
     public static <T> List<T> readList(InputStream input, Class<T> elementType) throws IOException {
-        return (List<T>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, elementType));
+        return readList(input, elementType, null);
+    }
+
+    /** Reads a list using the transport charset when supplied, or XML encoding detection otherwise. */
+    @SuppressWarnings("unchecked")
+    public static <T> List<T> readList(InputStream input, Class<T> elementType, String encoding) throws IOException {
+        return (List<T>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, elementType), false, encoding);
     }
 
     /** Reads media.xml, returning null for the legacy empty-list encoding used after a failed media query. */
     @SuppressWarnings("unchecked")
     public static List<Media> readMediaManifest(InputStream input) throws IOException {
-        return (List<Media>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, Media.class), true);
+        return (List<Media>) readDocument(input, ResolvableType.forClassWithGenerics(List.class, Media.class), true, null);
     }
 
     /** Reads the string-to-string map used for update module metadata. */
-    @SuppressWarnings("unchecked")
     public static Map<String, String> readStringMap(InputStream input) throws IOException {
-        return (Map<String, String>) readDocument(input, ResolvableType.forClassWithGenerics(Map.class, String.class, String.class));
+        return readStringMap(input, null);
     }
 
-    private static Object readDocument(InputStream input, ResolvableType type) throws IOException {
-        return readDocument(input, type, false);
+    /** Reads a module map using the transport charset when supplied, or XML encoding detection otherwise. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, String> readStringMap(InputStream input, String encoding) throws IOException {
+        return (Map<String, String>) readDocument(input, ResolvableType.forClassWithGenerics(Map.class, String.class, String.class), false, encoding);
     }
 
-    private static Object readDocument(InputStream input, ResolvableType type, boolean skipLegacyEmptyList) throws IOException {
+    private static Object readDocument(InputStream input, ResolvableType type, boolean skipLegacyEmptyList, String encoding) throws IOException {
         int limitMiB = Math.max(1, Constants.getInt("xmlImportMaxSizeMB", 64));
         long maxBytes = limitMiB * 1024L * 1024;
         BoundedInputStream bounded = BoundedInputStream.builder().setInputStream(input)
@@ -97,7 +104,9 @@ public final class ExportXmlReader {
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setAttribute("jdk.xml.maxElementDepth", 64);
             factory.setIgnoringComments(true);
-            Element root = factory.newDocumentBuilder().parse(bounded).getDocumentElement();
+            InputSource source = new InputSource(bounded);
+            source.setEncoding(encoding);
+            Element root = factory.newDocumentBuilder().parse(source).getDocumentElement();
             if (bounded.getCount() > maxBytes) throw new SizeLimitExceededException(limitMiB, null);
             element(root, "java", "version", "class");
             require("java.beans.XMLDecoder".equals(root.getAttribute("class")));

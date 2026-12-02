@@ -7,6 +7,7 @@
 ## Oprava chýb
 
 - Import XML overuje typy a vlastnosti údajov v exportoch stránok, konfigurácie a archívu súborov. Pri prekročení limitu zobrazí názov súboru a povolenú veľkosť. Predvolený limit jedného rozbaleného XML súboru je 64 MiB a dá sa upraviť v `xmlImportMaxSizeMB` (#432).
+- Aktualizácia WebJETu uplatňuje limit `xmlImportMaxSizeMB` už pri sťahovaní zoznamov verzií a modulov z aktualizačného servera (#432).
 - Import stránok zachová existujúce médiá, ak ich starší export nedokázal načítať. Nový export pri chybe čítania médií skončí bez vytvorenia ZIP archívu (#432).
 - ZIP export priečinka zahrnie médiá jeho stránok aj pri zapnutom `galleryUseFastLoading`. Stránka umiestnená vo viacerých priečinkoch prenesie svoje médiá aj pri samostatnom exporte jej kópie. V režime MultiWeb export zahrnie iba médiá domény priečinka a obnova prepíše iba médiá cieľovej domény (#432).
 - Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
