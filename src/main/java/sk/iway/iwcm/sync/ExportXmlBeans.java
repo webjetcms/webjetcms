@@ -1,14 +1,25 @@
 package sk.iway.iwcm.sync;
 
+import java.awt.Dimension;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
+import java.beans.Transient;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
+
+import org.springframework.core.annotation.AnnotationUtils;
+import org.springframework.util.ClassUtils;
 
 import sk.iway.iwcm.components.banner.BannerEditorFields;
 import sk.iway.iwcm.components.banner.model.BannerBean;
@@ -24,6 +35,7 @@ import sk.iway.iwcm.doc.PerexGroupBean;
 import sk.iway.iwcm.doc.TemplateDetailEditorFields;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.editor.DocNoteBean;
+import sk.iway.iwcm.editor.rest.GroupSchedulerDto;
 import sk.iway.iwcm.gallery.GalleryBean;
 import sk.iway.iwcm.gallery.GalleryDimension;
 import sk.iway.iwcm.inquiry.AnswerForm;
@@ -42,113 +54,17 @@ final class ExportXmlBeans {
     private static final Map<Class<?>, Map<String, PropertyDescriptor>> PROPERTIES = new HashMap<>();
 
     static {
-        register(DocDetails.class,
-                "authorEmail authorName authorPhoto data dataAsc docLink editorFields editorVirtualPath"
-                + " eventDateDate eventDateString eventTimeString externalLink fieldA fieldB fieldC fieldD fieldE"
-                + " fieldF fieldG fieldH fieldI fieldJ fieldK fieldL fieldM fieldN fieldO fieldP fieldQ fieldR"
-                + " fieldS fieldT fileName fullPath historyApproveDate historyApprovedByName"
-                + " historyDisapprovedByName historySaveDate htmlData htmlHead navbar passwordProtected"
-                + " perexGroupString perexImage perexPlace publishEndDate publishEndString publishEndTimeString"
-                + " publishStartDate publishStartString publishStartStringExtra publishStartTimeString"
-                + " syncDefaultForGroupId syncRemotePath tempName title virtualPath",
-                "authorId available cacheable dateCreated disableAfterEnd docId eventDate followLinks"
-                + " footerDocId forumCount generateUrlFromTitle groupId headerDocId historyActual"
-                + " historyApprovedBy historyAwaitingApprove historyDisapprovedBy historyId id lazyLoaded"
-                + " loggedShowInMenu loggedShowInNavbar loggedShowInSitemap logonPageDocId menuDocId perexGroup"
-                + " perexGroups publicable publishAfterStart publishEnd publishStart requireSsl rightMenuDocId"
-                + " rootGroupL1 rootGroupL2 rootGroupL3 searchable showInMenu showInNavbar showInSitemap"
-                + " sortPriority syncId syncStatus tempFieldADocId tempFieldBDocId tempFieldCDocId tempFieldDDocId"
-                + " tempId urlInheritGroup viewsTotal");
-        register(GroupDetails.class,
-                "domainName editorFields fieldA fieldB fieldC fieldD fullPath groupName htmlHead installName"
-                + " lng navbar navbarName passwordProtected urlDirName",
-                "defaultDocId forceTheUseOfGroupTemplate groupId hiddenInAdmin internal isDelete linkGroupId"
-                + " loggedMenuType loggedShowInNavbar loggedShowInSitemap logonPageDocId menuType"
-                + " newPageDocIdTemplate parentGroupId schedulerId showInNavbar showInSitemap sortPriority syncId"
-                + " syncStatus tempId");
-        register(TemplateDetails.class,
-                "afterBodyData availableGrooupsList availableGroups baseCssPath css editorFields footerDocData"
-                + " forward headerDocData inlineEditingMode lng menuDocData objectADocData objectBDocData"
-                + " objectCDocData objectDDocData rightMenuDocData tempName templateInstallName templatesGroupName",
-                "disableSpamProtection footerDocId headerDocId menuDocId moveStyleToHead objectADocId"
-                + " objectBDocId objectCDocId objectDDocId pocetPouziti rightMenuDocId tempId templatesGroupId"
-                + " urlRemoveSpojkyMode");
-        register(PerexGroupBean.class,
-                "availableGroups fieldA fieldB fieldC fieldD fieldE fieldF perexGroupName perexGroupNameCho"
-                + " perexGroupNameCz perexGroupNameDe perexGroupNameEn perexGroupNameEsp perexGroupNameHu"
-                + " perexGroupNamePl perexGroupNameRu perexGroupNameSk",
-                "perexGroupId");
-        register(UserGroupDetails.class,
-                "userGroupComment userGroupName",
-                "allowUserEdit emailDocId priceDiscount requireApprove requireEmailVerification userGroupId"
-                + " userGroupType");
-        register(DocNoteBean.class, "created note", "docId historyId id rowNum userId");
-        register(Media.class,
-                "fieldA fieldB fieldC fieldD fieldE fieldF groups lastUpdate mediaFkTableName mediaGroup"
-                + " mediaInfoCz mediaInfoDe mediaInfoEn mediaInfoSk mediaLink mediaThumbLink mediaTitleCz"
-                + " mediaTitleDe mediaTitleEn mediaTitleSk",
-                "domainId id mediaFkId mediaId mediaSortOrder rowNum");
-        register(MediaGroupBean.class, "availableGroups mediaGroupName relatedPages", "id mediaGroupId rowNum");
-        register(GalleryBean.class,
-                "allowedDomains author bigDimension bigLength imageName imagePath imageSource longDescription"
-                + " nextImage originalImage prevImage shortDescription uploadDate",
-                "cyclicViewing imageId perexGroup selectedHeight selectedWidth selectedX selectedY sendCount"
-                + " sortPriority");
-        register(GalleryDimension.class,
-                "author galleryDate galleryName galleryPath galleryPerex watermarkPlacement watermarkSaturation",
-                "galleryId galleryViews");
-        register(InquiryBean.class, "answers canAnswer question", "imagesLength multiple totalClicksMultiple");
-        register(AnswerForm.class,
-                "answerString answerTextFail answerTextOk dateFrom dateFromTime dateTo dateToTime group"
-                + " imagePath imgRootDir percentageString questionString url",
-                "active answerClicks answerID hours images multiple percentage questionID selectedAnswers"
-                + " totalClicks");
-        register(BannerBean.class,
-                "bannerGroup bannerLocation bannerRedirect campaignTitle clickTag dateFrom dateTo dayDate"
-                + " descriptionText docIds editorFields fieldA fieldB fieldC fieldD fieldE fieldF groupIds"
-                + " htmlCode imageLink imageLinkMobile name nameLink primaryHeader primaryLinkTarget"
-                + " primaryLinkTitle primaryLinkUrl secondaryHeader secondaryLinkTarget secondaryLinkTitle"
-                + " secondaryLinkUrl statDate target visitorCookieGroup",
-                "active bannerId bannerType clientId domainId frameRate height id maxClicks maxViews"
-                + " onlyWithCampaign priority rowNum statClicks statViews width");
-        register(FileArchivatorBean.class,
-                "category dateInsert dateUploadLater domain emails fieldA fieldB fieldE fileName filePath md5"
-                + " note product productCode referenceToMain validFrom validTo virtualFileName",
-                "domainId extendedDataId fieldC fieldD fileArchiveId fileSize globalId id indexFile orderId"
-                + " priority referenceId rowNum showFile uploaded userId");
-        register(ConfDetails.class, "dateChanged description modules name value");
-        register(VersionBean.class, "note product version");
-        register(UpdateDBBean.class, "author date desc mssql mysql oracle pgsql");
-        register(TemplateDetailEditorFields.class, "", "mergeTemplates mergeToTempId");
-        register(DocEditorFields.class,
-                "attrGroup baseCssLink editingMode editingModeLink fieldsDefinitionAutocompleteUrl"
-                + " fieldsDefinitionClassName fieldsDefinitionKeyPrefix groupCopyDetails groupDetails media"
-                + " redactorNote rowClass statusIcons statusIconsList",
-                "disableAfterEnd emails fieldsDefinitionEntityId permisions plannedHistoryId plannedMedia"
-                + " publishAfterStart requestPublish");
-        register(GroupEditorField.class,
-                "defaultDocDetails fieldsDefinitionAutocompleteUrl fieldsDefinitionClassName"
-                + " fieldsDefinitionKeyPrefix groupSchedulerChangeHistory groupSchedulerPlannedChanges"
-                + " logonPage parentGroupDetails publishDate rowClass statusIconsList",
-                "emails fieldsDefinitionEntityId forceDomainNameChange forceInternalToSubgroups"
-                + " forceLngToSubFolders forceLoggedMenuTypeSubfolders forceLoggedNavbarSubfolders"
-                + " forceLoggedSitemapSubfolders forceMenuTypeSubfolders forceNavbarSubfolders"
-                + " forceNewPageDocIdTemplateSubFolders forcePriorityRecalculation forceSitemapSubfolders"
-                + " forceTemplateToSubgroupsAndPages forceUrlDirNameChange passwordProtectedSubFolders permisions"
-                + " publishPlan useDefaultLogonPage");
-        register(BannerEditorFields.class,
-                "fieldsDefinitionAutocompleteUrl fieldsDefinitionClassName fieldsDefinitionKeyPrefix rowClass"
-                + " statusIconsList",
-                "fieldsDefinitionEntityId viewable");
-        register(BannerWebDocBean.class, "banner", "docId id rowNum");
-        register(BannerWebGroupBean.class, "banner", "groupId id rowNum");
-        register(ExecutionEntry.class,
-                "whatWasExecuted",
-                "maximumExecutionTime memoryConsumptionPeek minimumExecutionTime numberOfCacheHits numberOfHits"
-                + " totalMemoryConsumed totalTimeOfCacheExecutions totalTimeOfExecutions validMemoryMeasurements");
-        register(Content.class, "banners docFiles files galleryImages galleryInfos inquiries");
-        register(Content.File.class, "virtualPath zipPath", "size time");
-        register(Content.GalleryInfo.class, "dim dimNormal info");
+        for (Class<?> type : List.of(
+                DocDetails.class, GroupDetails.class, TemplateDetails.class, PerexGroupBean.class,
+                UserGroupDetails.class, DocNoteBean.class, Media.class, MediaGroupBean.class,
+                GalleryBean.class, GalleryDimension.class, InquiryBean.class, AnswerForm.class,
+                BannerBean.class, FileArchivatorBean.class, ConfDetails.class, TemplateDetailEditorFields.class,
+                DocEditorFields.class, GroupEditorField.class, BannerEditorFields.class, BannerWebDocBean.class,
+                BannerWebGroupBean.class, ExecutionEntry.class, Content.class, Content.File.class,
+                Content.GalleryInfo.class, VersionBean.class, UpdateDBBean.class)) {
+            TYPES.put(type.getName(), type);
+        }
+        for (Class<?> type : TYPES.values()) PROPERTIES.put(type, propertiesFor(type));
 
         TYPES.put("sk.iway.updater.VersionBean", VersionBean.class);
         TYPES.put("sk.iway.iwcm.system.monitoring.ExecutionEntry", ExecutionEntry.class);
@@ -166,34 +82,65 @@ final class ExportXmlBeans {
         return property;
     }
 
-    private static void register(Class<?> type, String writeOnly) {
-        register(type, writeOnly, "");
+    /** Discover paired JavaBeans accessors once, including inherited properties. */
+    static Map<String, PropertyDescriptor> propertiesFor(Class<?> type) {
+        try {
+            var beanInfo = Introspector.getBeanInfo(type, Object.class, Introspector.IGNORE_ALL_BEANINFO);
+            Map<String, PropertyDescriptor> properties = new HashMap<>();
+            for (PropertyDescriptor property : beanInfo.getPropertyDescriptors()) {
+                Method read = property.getReadMethod();
+                Method write = property.getWriteMethod();
+                if (read == null || write == null || Modifier.isStatic(write.getModifiers()) || ignored(write)) continue;
+                if (!isDataType(write.getGenericParameterTypes()[0])) continue;
+
+                String name = property.getName();
+                if (type == GroupDetails.class && "defaultDocId".equals(name)) {
+                    // The normal setter can consult DocDB and rewrite the archived navbar.
+                    write = GroupDetails.class.getMethod("setDefaultDocIdNoNavbar", int.class);
+                    if (ignored(write)) continue;
+                }
+                if (!canReadDefault(read.getReturnType()) || ignored(read)) read = null;
+                properties.put(name, new PropertyDescriptor(name, read, write));
+            }
+            return Map.copyOf(properties);
+        } catch (IntrospectionException | NoSuchMethodException e) {
+            throw new IllegalStateException("Cannot inspect XML properties of " + type.getName(), e);
+        }
     }
 
-    /**
-     * XMLEncoder occasionally references a bean's default value by ID. Only the listed local
-     * value getters may be read. Other bean getters can load live records or file metadata.
-     */
-    private static void register(Class<?> type, String writeOnly, String readableDefaults) {
-        Set<String> writable = Set.of(writeOnly.split(" "));
-        Set<String> readable = Set.of(readableDefaults.split(" "));
-        Map<String, PropertyDescriptor> properties = new HashMap<>();
-        try {
-            for (PropertyDescriptor p : Introspector.getBeanInfo(type, Object.class, Introspector.IGNORE_ALL_BEANINFO).getPropertyDescriptors()) {
-                Method write = p.getWriteMethod();
-                boolean canRead = readable.contains(p.getName());
-                if (write == null || Modifier.isStatic(write.getModifiers()) || (!writable.contains(p.getName()) && !canRead)) continue;
-                if (type == GroupDetails.class && p.getName().equals("defaultDocId")) {
-                    // The normal setter may fetch a live page to generate a navbar during import.
-                    write = GroupDetails.class.getMethod("setDefaultDocIdNoNavbar", int.class);
-                }
-                Method read = canRead ? p.getReadMethod() : null;
-                properties.put(p.getName(), new PropertyDescriptor(p.getName(), read, write));
-            }
-        } catch (IntrospectionException | NoSuchMethodException e) {
-            throw new ExceptionInInitializerError(e);
+    private static boolean ignored(Method method) {
+        Transient transientProperty = AnnotationUtils.findAnnotation(method, Transient.class);
+        return (transientProperty != null && transientProperty.value())
+                || AnnotationUtils.findAnnotation(method, XmlImportIgnore.class) != null;
+    }
+
+    /** Legacy id references read numeric, boolean, character or simple array defaults. */
+    private static boolean canReadDefault(Class<?> type) {
+        if (type.isArray()) {
+            Class<?> component = type.getComponentType();
+            return component == String.class || ClassUtils.isPrimitiveOrWrapper(component);
         }
-        TYPES.put(type.getName(), type);
-        PROPERTIES.put(type, Map.copyOf(properties));
+        return ClassUtils.isPrimitiveOrWrapper(type);
+    }
+
+    /** Property types supported by the legacy XML reader. */
+    private static boolean isDataType(Type type) {
+        if (type instanceof Class<?> c) {
+            if (c == Void.class) return false;
+            if (c.isArray()) return isDataType(c.getComponentType());
+            return ClassUtils.isPrimitiveOrWrapper(c) || c == String.class || c == Date.class
+                    || c == Timestamp.class || c == Dimension.class || find(c.getName()) == c;
+        }
+        if (type instanceof ParameterizedType collection) {
+            Type raw = collection.getRawType();
+            Type[] args = collection.getActualTypeArguments();
+            // Old folder exports include empty scheduler lists. Their entries are not export beans.
+            if (raw == List.class && args[0] == GroupSchedulerDto.class) return true;
+            if (raw == List.class || raw == Collection.class || raw == ArrayList.class) return isDataType(args[0]);
+            if (raw == Map.class || raw == HashMap.class) {
+                return (args[0] == String.class || args[0] == Integer.class) && isDataType(args[1]);
+            }
+        }
+        return false;
     }
 }

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 
 import java.awt.Dimension;
+import java.beans.Transient;
 import java.beans.XMLEncoder;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +18,7 @@ import java.sql.Timestamp;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import sk.iway.iwcm.components.banner.model.BannerBean;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.PerexGroupBean;
 import sk.iway.iwcm.doc.TemplateDetails;
@@ -107,6 +110,85 @@ class ExportXmlReaderTest {
         assertEquals(42, group.getGroupId());
         assertEquals(List.of(), group.getEditorFields().getGroupSchedulerChangeHistory());
         assertEquals(List.of(), group.getEditorFields().getGroupSchedulerPlannedChanges());
+    }
+
+    @Test
+    void restoresTheFoldersDefaultPageIdThroughTheImportSetter() throws IOException {
+        String export = ROOT + """
+            <object class="sk.iway.iwcm.doc.GroupDetails">
+              <void property="navbar"><string>Products</string></void>
+              <void property="defaultDocId"><int>42</int></void>
+              <void property="defaultDocId" id="pageId"/>
+              <void property="logonPageDocId"><object idref="pageId"/></void>
+            </object></java>
+            """;
+        var group = ExportXmlReader.read(xml(export), GroupDetails.class);
+        assertEquals(42, group.getDefaultDocId());
+        assertEquals(42, group.getLogonPageDocId());
+        var property = ExportXmlBeans.property(GroupDetails.class, "defaultDocId");
+        assertEquals("setDefaultDocIdNoNavbar", property.getWriteMethod().getName());
+        assertThrows(IOException.class, () -> ExportXmlBeans.property(GroupDetails.class, "defaultDocIdNoNavbar"));
+        assertNull(ExportXmlBeans.property(GroupDetails.class, "navbar").getReadMethod());
+    }
+
+    @Test
+    void discoversPairedDataPropertiesAndHonoursAccessorExclusions() throws IOException {
+        var automatic = ExportXmlBeans.propertiesFor(TransferExample.class);
+        assertEquals(Set.of("caption", "legacyCaption", "count", "computed"), automatic.keySet());
+        assertNull(automatic.get("caption").getReadMethod());
+        assertEquals("getCount", automatic.get("count").getReadMethod().getName());
+        assertNull(automatic.get("computed").getReadMethod());
+        assertNull(ExportXmlBeans.find(TransferExample.class.getName()));
+
+        var bean = new TransferExample();
+        bean.setCaption("Caption");
+        bean.setLegacyCaption("Old caption");
+        String export = new String(encode(bean).readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(export.contains("property=\"caption\""));
+        assertFalse(export.contains("legacyCaption"));
+    }
+
+    @Test
+    void keepsEditorStylesInJsonAndOutOfPageBackups() throws IOException {
+        var fields = new DocEditorFields();
+        fields.setStyleComboList(List.of(Map.of("name", "Lead")));
+        var json = new tools.jackson.databind.ObjectMapper().valueToTree(fields);
+        assertEquals("Lead", json.at("/styleComboList/0/name").asString());
+        String backup = new String(encode(fields).readAllBytes(), StandardCharsets.UTF_8);
+        assertFalse(backup.contains("styleComboList"));
+        assertThrows(IOException.class, () -> ExportXmlBeans.property(DocEditorFields.class, "styleComboList"));
+    }
+
+    /** Exercises exclusions for each accessor without registering a test bean for XML import. */
+    public static class TransferExample {
+        private String caption;
+        private String legacyCaption;
+        private int count;
+
+        public String getCaption() { return caption; }
+        public void setCaption(String caption) { this.caption = caption; }
+
+        @Transient
+        public String getLegacyCaption() { return legacyCaption; }
+        public void setLegacyCaption(String caption) { this.legacyCaption = caption; }
+
+        public String getIgnored() { throw new AssertionError("Transient getter was called"); }
+        @Transient
+        public void setIgnored(String ignored) {}
+
+        public int getCount() { return count; }
+        public void setCount(int count) { this.count = count; }
+
+        @XmlImportIgnore
+        public int getComputed() { return count + 1; }
+        public void setComputed(int value) { this.count = value - 1; }
+
+        public String getLocalName() { return ""; }
+        @XmlImportIgnore
+        public void setLocalName(String name) {}
+
+        public List<Object> getUntypedValues() { return null; }
+        public void setUntypedValues(List<Object> values) {}
     }
 
     @Test
