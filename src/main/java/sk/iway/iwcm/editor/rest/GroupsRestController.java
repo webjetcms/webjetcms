@@ -828,7 +828,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (!visited.add(ancestorId)) return "editor.parent_group_error_cycle";
 
             GroupDetails ancestor = groupsDB.getGroup(ancestorId);
-            if (ancestor == null) break;
+            if (ancestor == null) return "editor.parent_group_error_missing";
             ancestorId = ancestor.getParentGroupId();
         }
         return null;

@@ -64,6 +64,8 @@ class GroupsRestControllerHierarchyTest {
         tree.put(80, folder(80, 81));
         tree.put(81, folder(81, 80));
         tree.put(90, folder(90, 0));
+        // Folder 91 points to a missing parent.
+        tree.put(91, folder(91, 92));
 
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
@@ -73,15 +75,17 @@ class GroupsRestControllerHierarchyTest {
         controller.setValidator(validators.getValidator());
     }
 
-    /** Both entry points reject a cyclic move before the cached folder or its database row changes. */
+    /** Both entry points reject an invalid destination before the cached folder or its database row changes. */
     @ParameterizedTest
     @CsvSource({
         "10, editor.parent_group_error_same_folder",
         "11, editor.parent_group_error_child_folder",
         "65, editor.parent_group_error_child_folder",
-        "80, editor.parent_group_error_cycle"
+        "80, editor.parent_group_error_cycle",
+        "91, editor.parent_group_error_missing",
+        "92, editor.parent_group_error_missing"
     })
-    void rejectsCyclicMove(int newParent, String errorKey) {
+    void rejectsInvalidMove(int newParent, String errorKey) {
         GroupDetails submitted = submittedMove(newParent);
         var fieldError = validateInEditor(submitted).getFieldError(PARENT_FIELD);
         assertNotNull(fieldError);
