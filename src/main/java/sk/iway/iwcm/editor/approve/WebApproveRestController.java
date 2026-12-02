@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.database.ComplexQuery;
@@ -54,6 +55,20 @@ public class WebApproveRestController extends DatatableRestControllerV2<DocHisto
     public WebApproveRestController(DocHistoryRepository docHistoryRepository) {
         super(docHistoryRepository);
         this.docHistoryRepository = docHistoryRepository;
+    }
+
+    @Override
+    public DocHistory getOneItem(long id) {
+        Identity user = getUser();
+        if (user == null) return null;
+
+        // Authorize the stored history ID before processFromEntity swaps it with docId.
+        Specification<DocHistory> conditions = getToApproveConditions(user.getUserId())
+            .and((root, query, builder) -> builder.equal(root.get("id"), id));
+        DocHistory history = docHistoryRepository.findOne(conditions).orElse(null);
+        if (history == null) return null;
+
+        return processFromEntity(history, ProcessItemAction.GETONE, 1);
     }
 
     @Override

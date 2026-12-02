@@ -143,12 +143,30 @@ public class IwcmFsVolume implements FsVolume
 		//adresar / nedovolime zmazat, to je nezmysel zmazat cely web
 		if (file.isDirectory() && canWrite(file) && "/".equals(file.getVirtualPath())==false)
 		{
+			if (!canDeleteDiskTree(file)) return false;
+
 			//JEEFF FileUtils.deleteDirectory(file);
 			deleted = FileTools.deleteDirTree(file);
 			Adminlog.add(Adminlog.TYPE_FILE_DELETE, "elfinder deleteFolder, path="+file.getVirtualPath()+" deleted="+deleted, -1, -1);
 		}
 
 		return deleted;
+	}
+
+	/** Checks every disk directory before deletion; files use their containing directory's write permission. */
+	private boolean canDeleteDiskTree(IwcmFile directory)
+	{
+		// Apply this preflight only to disk storage.
+		if (IwcmFsDB.useDBStorage(directory.getVirtualPath()) || directory.isJarPackaging()) return true;
+		if (!canWrite(directory)) return false;
+
+		IwcmFile[] children = directory.listFiles();
+		if (children == null) return false;
+		for (IwcmFile child : children)
+		{
+			if (child.isDirectory() && !canDeleteDiskTree(child)) return false;
+		}
+		return true;
 	}
 
 	private boolean canWrite(IwcmFile file)

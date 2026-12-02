@@ -207,6 +207,7 @@ public class IwcmFile
 			catch (Exception ex)
 			{
 				sk.iway.iwcm.Logger.error(ex);
+				return false;
 			}
 			finally
 			{
@@ -565,23 +566,34 @@ public class IwcmFile
 
 	public boolean renameTo(IwcmFile out)
 	{
+		if ((isDBStorage || out.isDBStorage) && !exists()) return false;
 		if (isDBStorage)
 		{
-		if (out.isDBStorage)
-		{
-			if (exists())
+			if (out.isDBStorage)
 			{
+				String newPath = out.getVirtualPath();
+				record RenamedEntry(String path, int id, long modified) {}
+				List<RenamedEntry> entries = new ArrayList<>();
 				Connection db_conn = null;
 				PreparedStatement ps = null;
 				ResultSet rs = null;
 				try
 				{
 					db_conn = DBPool.getConnection();
+					db_conn.setAutoCommit(false);
 					//premenujeme adresar samotny
-					ps = db_conn.prepareStatement("update file_fat  set virtual_path = ? where virtual_path = ? ");
-					ps.setString(1, out.getVirtualPath());
+					ps = db_conn.prepareStatement("update file_fat set virtual_path = ? where virtual_path = ? and is_deleted = ?");
+					ps.setString(1, newPath);
 					ps.setString(2, virtualPath);
-					ps.execute();
+					ps.setBoolean(3, false);
+					if (ps.executeUpdate() == 0)
+					{
+						db_conn.rollback();
+						return false;
+					}
+					// Keep all historical versions at the new path.
+					ps.setBoolean(3, true);
+					ps.executeUpdate();
 					ps.close();
 
 
@@ -591,7 +603,7 @@ public class IwcmFile
 						ps = db_conn
 									.prepareStatement("update file_fat set virtual_path =CONCAT( ?,SUBSTR(virtual_path,?)) where virtual_path like ? ");
 						int index = 1;
-						ps.setString(index++, out.getVirtualPath());
+						ps.setString(index++, newPath);
 						ps.setInt(index++, virtualPath.length()+1);
 						ps.setString(index++, virtualPath +"/"+ "%");
 						ps.executeUpdate();
@@ -605,7 +617,7 @@ public class IwcmFile
 							ps = db_conn
 										.prepareStatement("update file_fat set virtual_path =  ? + SUBSTRING(virtual_path,?,LEN(virtual_path)-?) where virtual_path like ? ");
 							int index = 1;
-							ps.setString(index++, out.getVirtualPath());
+							ps.setString(index++, newPath);
 							ps.setInt(index++, virtualPath.length()+1);
 							ps.setInt(index++, virtualPath.length());
 							ps.setString(index++, virtualPath+"/" + "%");
@@ -614,49 +626,30 @@ public class IwcmFile
 						}
 					}
 
-					ps = fixDepth(out.getVirtualPath(),db_conn);
+					ps = fixDepth(newPath,db_conn);
 
 					// vyberieme vsetky subory a podadresare
-					ps = db_conn.prepareStatement("select * from file_fat where virtual_path like ? ");
-					ps.setString(1,out.getVirtualPath()+"/"+"%");
+					ps = db_conn.prepareStatement("select virtual_path, file_fat_id, last_modified from file_fat where virtual_path like ? and is_deleted = ?");
+					ps.setString(1, newPath + "/%");
+					ps.setBoolean(2, false);
 					rs = ps.executeQuery();
 
+					entries.add(new RenamedEntry(newPath, IwcmFsDB.getFatIdTable().get(virtualPath), IwcmFsDB.getModifiedTable().get(virtualPath)));
 					while (rs.next())
 					{
-						final String newVirtualPath = rs.getString("virtual_path");
-
-						final String oldPath = virtualPath+newVirtualPath.substring(out.getVirtualPath().length());
-						// odstranime stare cesty a vlozime nove
-						IwcmFsDB.getFatIdTable().remove(oldPath);
-						IwcmFsDB.getModifiedTable().remove(oldPath);
-
-						IwcmFsDB.getFatIdTable().put(newVirtualPath,rs.getInt("file_fat_id"));
-						IwcmFsDB.getModifiedTable().put(newVirtualPath,rs.getLong("last_modified") );
-
+						entries.add(new RenamedEntry(rs.getString("virtual_path"), rs.getInt("file_fat_id"), rs.getLong("last_modified")));
 					}
-
-					int dataId = IwcmFsDB.getFatIdTable().get(virtualPath);
-					long lastModified = IwcmFsDB.getModifiedTable().get(virtualPath);
-					//ulozime do hash table novu cestu pre adresar
-					IwcmFsDB.getFatIdTable().remove(virtualPath);
-					IwcmFsDB.getModifiedTable().remove(virtualPath);
-					virtualPath = out.getVirtualPath();
-					fileName = out.getPath();
-					IwcmFsDB.getFatIdTable().put(virtualPath, dataId);
-					IwcmFsDB.getModifiedTable().put(virtualPath, lastModified);
-					ClusterDB.addRefresh(IwcmFsDB.class);
-
-
-					rs.close();
-					ps.close();
-					db_conn.close();
-					rs = null;
-					ps = null;
-					db_conn = null;
+					db_conn.commit();
 				}
 				catch (Exception ex)
 				{
+					if (db_conn != null)
+					{
+						try { db_conn.rollback(); }
+						catch (SQLException rollbackError) { ex.addSuppressed(rollbackError); }
+					}
 					sk.iway.iwcm.Logger.error(ex);
+					return false;
 				}
 				finally
 				{
@@ -674,27 +667,28 @@ public class IwcmFile
 						sk.iway.iwcm.Logger.error(ex2);
 					}
 				}
+				for (RenamedEntry entry : entries)
+				{
+					String oldPath = virtualPath + entry.path().substring(newPath.length());
+					IwcmFsDB.getFatIdTable().remove(oldPath);
+					IwcmFsDB.getModifiedTable().remove(oldPath);
+					IwcmFsDB.getFatIdTable().put(entry.path(), entry.id());
+					IwcmFsDB.getModifiedTable().put(entry.path(), entry.modified());
+				}
+				virtualPath = newPath;
+				fileName = out.getPath();
+				ClusterDB.addRefresh(IwcmFsDB.class);
+				return true;
 			}
+			long sourceLength = length();
+			return sourceLength >= 0 && IwcmFsDB.copyFileToDisk(new File(getAbsolutePath()), new File(out.getAbsolutePath()), true)
+				&& out.length() == sourceLength && delete();
 		}
-		else
+		if (out.isDBStorage)
 		{
-			IwcmFsDB.writeFileToDisk(new File(this.getAbsolutePath()), new File(out.getAbsolutePath()));
-			this.delete();
+			return IwcmFsDB.copyFileToDB(file, new File(out.getAbsolutePath())) && delete();
 		}
-		}
-		else
-		{
-			if (out.isDBStorage)
-			{
-				IwcmFsDB.writeFileToDB(file,new File(out.getAbsolutePath()));
-				this.delete();
-			}
-			else
-			{
-				if(file.renameTo(new File(out.getPath())) == false) return false;
-			}
-		}
-		return true;
+		return file.renameTo(new File(out.getPath()));
 	}
 
 	private static PreparedStatement fixDepth(String path, Connection db_conn) throws SQLException

@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.stat.Column;
@@ -44,7 +45,7 @@ public class LogonUserRestController extends DatatableRestControllerV2<LogonUser
     @Override
     public Page<LogonUserDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
 
 	    List<Column> columns = StatTableDB.getUsrlogon(MAX_ROWS, filter.getDateFrom(), filter.getDateTo());
         DatatablePageImpl<LogonUserDTO> page = new DatatablePageImpl<>(convertColumnsIntoItems(columns));
@@ -54,7 +55,7 @@ public class LogonUserRestController extends DatatableRestControllerV2<LogonUser
     @Override
     public Page<LogonUserDTO> searchItem(Map<String, String> params, Pageable pageable, LogonUserDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         Logger.debug(getClass(), "filter="+filter);
 
 	    List<Column> columns = StatTableDB.getUsrlogon(MAX_ROWS, filter.getDateFrom(), filter.getDateTo());

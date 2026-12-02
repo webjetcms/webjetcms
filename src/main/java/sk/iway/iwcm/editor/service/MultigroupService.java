@@ -2,8 +2,10 @@ package sk.iway.iwcm.editor.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.annotation.RequestScope;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.doc.DocDB;
@@ -19,6 +22,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Web stranky je mozne ukladat do viacerych adresarov, deje sa to pomocou tabulky multigroup_mapping,
@@ -45,6 +49,39 @@ public class MultigroupService {
     }
 
     /**
+     * Checks folder permissions for destinations that would create new multigroup copies.
+     * The master's stored mappings exclude existing shared-copy folders from this check.
+     * Permissions for the master page itself are checked by {@link EditorService#checkSavePermissions}.
+     *
+     * @param masterDocId resolved master ID, or a non-positive ID for a new page
+     * @param otherGroups submitted copy folders; {@code null} leaves the caller's behavior unchanged
+     */
+    public void checkNewCopyGroupPermissions(int masterDocId, List<GroupDetails> otherGroups) {
+        if (otherGroups == null || otherGroups.isEmpty()) return;
+
+        Set<Integer> newGroupIds = new HashSet<>();
+        for (GroupDetails group : otherGroups) {
+            if (group == null || group.getGroupId() < 1) {
+                throw new RuntimeException(editorService.getProp().getText("admin.editPage.error"));
+            }
+            newGroupIds.add(group.getGroupId());
+        }
+        if (masterDocId > 0) {
+            for (Integer docId : MultigroupMappingDB.getSlaveDocIds(masterDocId)) {
+                DocDetails slave = docDB.getBasicDocDetails(docId, true);
+                if (slave != null) newGroupIds.remove(slave.getGroupId());
+            }
+        }
+
+        Identity user = UsersDB.getCurrentUser(request);
+        for (Integer groupId : newGroupIds) {
+            if (groupsDB.getGroup(groupId) == null || !GroupsDB.isGroupEditable(user, groupId)) {
+                throw new RuntimeException(editorService.getProp().getText("admin.editPage.error"));
+            }
+        }
+    }
+
+    /**
 	 * Vyriesi zapis slave mapovani pri ukladani web stranky
 	 * @param editedDoc
 	 * @param docIdOriginal - docid of originally edited doc (aka slave edited docId)
@@ -53,6 +90,8 @@ public class MultigroupService {
 	 * @return true, ak je potrebne refreshnut lave menu (pribudla/zmenila sa niekde polozka)
 	 */
 	public boolean multigroupHandleSlaves(DocDetails editedDoc, int docIdOriginal, List<GroupDetails> otherGroups, boolean redirect) {
+
+		checkNewCopyGroupPermissions(editedDoc.getDocId(), otherGroups);
 
 		boolean refreshMenu = false;
 

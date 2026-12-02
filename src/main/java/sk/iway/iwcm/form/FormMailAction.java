@@ -24,6 +24,7 @@ import sk.iway.iwcm.form.validators.PhoneValidator;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
 import sk.iway.iwcm.system.stripes.CSRF;
@@ -125,6 +126,8 @@ public class FormMailAction extends HttpServlet
 		//sprav upload
 
 		DiskMultiPartRequestHandler multipartHandler = null;
+		// Remember a completed parse so later validation errors do not discard the handler needed for cleanup.
+		boolean multipartParsed = false;
 		List<UploadedFile> formFiles = new ArrayList<>();
 		Map<String, List<UploadedFile>> formFilesTable = new Hashtable<>();
 		String formName = "unknownForm";
@@ -132,6 +135,7 @@ public class FormMailAction extends HttpServlet
 		{
 			multipartHandler = new DiskMultiPartRequestHandler();
 			request = multipartHandler.handleRequest(request);
+			multipartParsed = true;
 
 			formName = DB.internationalToEnglish(request.getParameter("savedb"));
 			FormFileRestriction restriction = null;
@@ -162,56 +166,44 @@ public class FormMailAction extends HttpServlet
 		}
 		catch (Exception ex)
 		{
-			multipartHandler = null;
+			// Non-multipart HTML5 submissions may continue without this parser. A real multipart failure
+			// must reject the submission, otherwise an incomplete file list could pass the combined limit.
+			if (multipartParsed || (request.getContentType() != null && request.getContentType().toLowerCase(Locale.ROOT).startsWith("multipart/"))) {
+				request.setAttribute("invalidFiles", true);
+			}
+			if (!multipartParsed) multipartHandler = null;
 		}
 
 		//je to tu duplicitne ked padne multipart
 		formName = DB.internationalToEnglish(request.getParameter("savedb"));
 
-		request = fillRequestWithDatabaseOptions(formName, request, formFilesTable.get("fillRequestInterceptorFile"));
-
-		String forward = saveForm(request, formFilesTable, formFiles, null);
-
-		//zmaz temp subory z uploadu
-		if (multipartHandler != null) multipartHandler.rollback();
-
-		String forwardType=request.getParameter("forwardType");
-
-		if (forward.indexOf("formfail=")!=-1)
-		{
-			//musime nastavit na redirect, inak sa nespracuje failstatus
-			forwardType = null;
+		String forward;
+		try {
+			request = fillRequestWithDatabaseOptions(formName, request, formFilesTable.get("fillRequestInterceptorFile"));
+			forward = saveForm(request, formFilesTable, formFiles, null);
+		} finally {
+			// Run cleanup even when settings or saving fail. Rollback owns only this parser's temporary
+			// items; HTML5 uploads referenced by keys must remain available after a rejected submission.
+			if (multipartHandler != null) multipartHandler.rollback();
 		}
 
-		if ("forward".equals(forwardType))
+		FormMailNavigation.Result navigation = FormMailNavigation.getResult(request);
+		if ("forward".equals(navigation.type()))
 		{
-			//ziskaj si URL
-			String url = forward;
-			if (forward.indexOf("showdoc.do")==-1)
+			// Both the target and dispatch mode come exclusively from the saved form settings.
+			java.net.URI uri = java.net.URI.create(forward);
+			String path = uri.getRawPath();
+			String contextPath = request.getContextPath();
+			if (Tools.isNotEmpty(contextPath) && path.startsWith(contextPath + "/")) path = path.substring(contextPath.length());
+			String params = uri.getRawQuery() == null ? "" : uri.getRawQuery();
+			String url = path + (params.isEmpty() ? "" : "?" + params);
+			if (!"/showdoc.do".equals(path))
 			{
-				if (forward.indexOf('?')!=-1) url = forward.substring(0, forward.indexOf('?'));
-
-				DocDB docDB = DocDB.getInstance();
-				int docId = docDB.getVirtualPathDocId(url, DocDB.getDomain(request));
-				if (docId > 0) url = Tools.addParametersToUrlNoAmp("/showdoc.do?docid="+docId, forward.substring(forward.indexOf('?')+1));
+				int docId = DocDB.getInstance().getVirtualPathDocId(path, DocDB.getDomain(request));
+				if (docId > 0) url = Tools.addParametersToUrlNoAmp("/showdoc.do?docid=" + docId, params);
 			}
 			request.getRequestDispatcher(url).forward(request, response);
 			return;
-		}
-		if ("addParams".equals(forwardType))
-		{
-			Enumeration<String> parameters = request.getParameterNames();
-			while (parameters.hasMoreElements())
-			{
-				String name = parameters.nextElement();
-				if ("docid".equals(name) || "doShowdocAction".equals(name)) continue;
-
-				String[] values = request.getParameterValues(name);
-				for (int i=0; i<values.length; i++)
-				{
-					forward = Tools.addParameterToUrlNoAmp(forward, name, values[i]);
-				}
-			}
 		}
 
 		response.sendRedirect(forward);
@@ -221,6 +213,7 @@ public class FormMailAction extends HttpServlet
 	{
 		Map<String, String> options = FormSettingsService.load(formName);
 		IwcmRequest wrapped = new IwcmRequest(request);
+		FormMailNavigation.setSavedNavigationSettings(wrapped, options);
 		for(Map.Entry<String, String> entry : options.entrySet())
 		{
 			String paramName = entry.getKey();
@@ -274,25 +267,26 @@ public class FormMailAction extends HttpServlet
 
 	public static String saveForm(HttpServletRequest request, Map<String, List<UploadedFile>> formFilesTable, List<UploadedFile> formFiles, ActionBeanContext context)
 	{
+		FormMailNavigation.loadSavedNavigationSettingsIfMissing(request);
 		Prop prop = Prop.getInstance(PageLng.getUserLng(request));
 		List<IwcmFile> attachs = null;
 		boolean attachFiles = true;
 		String failStatus=null;
 
 		String formName = request.getParameter("savedb");
+		// Collect keys once for both validation and persistence. Repeated fields/values must not count
+		// or move the same temporary upload twice, while preserving the original processing order.
+		Set<String> uploadedFileKeys = new LinkedHashSet<>();
 
 		//skontroluj multiupload subory
 		String[] uploadedFilesParamNameList = request.getParameterValues("Multiupload.formElementName");
 		if (uploadedFilesParamNameList != null && uploadedFilesParamNameList.length>0)
 		{
-			//mame to tu znova keby padlo mulipart parsovanie
-			FormFileRestriction restriction = null;
-			if (FormDB.isThereFileRestrictionFor(formName)) restriction = FormDB.getFileRestrictionFor(formName);
-
-			//over subory uploadnute cez HTML5 upload
+			// Preserve display names; validation below uses the complete multipart + HTML5 set.
 			for (String uploadedFilesParamName : uploadedFilesParamNameList)
 			{
-				if (Tools.isNotEmpty(request.getParameter(uploadedFilesParamName)))
+				// Inspect every value: an empty first value does not mean later values contain no uploads.
+				if (Tools.isNotEmpty(uploadedFilesParamName) && request.getParameterValues(uploadedFilesParamName) != null)
 				{
 					StringBuilder fileNames = new StringBuilder();
 
@@ -301,23 +295,15 @@ public class FormMailAction extends HttpServlet
 
 						for (String fileKey : Tools.getTokens(keys, ";"))
 						{
-							if (restriction!=null)
-							{
-								String filePath = XhrFileUploadServlet.getService().getTempFilePath(fileKey);
-								Logger.debug(FormMailAction.class, "Multiupload, fileKey=" + fileKey + " path=" + filePath);
-								if (filePath != null)
-								{
-									IwcmFile file = new IwcmFile(filePath);
-									if (file.exists())
-									{
-										if (restriction.isSentFileValid(file, prop) != null)
-										{
-											request.setAttribute("invalidFiles", "true");
-										}
-									}
-								}
+							if (Tools.isEmpty(fileKey)) continue;
+							uploadedFileKeys.add(fileKey);
+							String fileName = null;
+							try {
+								fileName = XhrFileUploadServlet.getService().getTempFileName(fileKey);
+							} catch (RuntimeException ex) {
+								// A failed lookup must invalidate the submission rather than silently omit an attachment.
+								request.setAttribute("invalidFiles", true);
 							}
-							String fileName = XhrFileUploadServlet.getService().getTempFileName(fileKey);
 							if (Tools.isNotEmpty(fileName)) {
 								if (fileNames.isEmpty()==false) fileNames.append(", ");
 								fileNames.append(fileName);
@@ -425,10 +411,6 @@ public class FormMailAction extends HttpServlet
 		}
 
 		String forwardDefault = "/";
-		String forwardOk = null;
-		String forwardFail = null;
-		if (request.getParameter("forward") != null) forwardOk = request.getParameter("forward");
-		if (request.getParameter("forwardFail") != null) forwardFail = request.getParameter("forwardFail");
 
 		DocDB docDB = DocDB.getInstance();
 
@@ -583,12 +565,8 @@ public class FormMailAction extends HttpServlet
 							subject = doc.getTitle();
 						}
 
-						if (request.getParameter("forward") == null)
-						{
-							//forward robime podla normalneho lastDocId
-							forwardDefault = docDB.getDocLink(iLastDocId.intValue());
-						}
-						if (forwardFail==null) forwardFail = docDB.getDocLink(iLastDocId.intValue());
+						// Keep the original page as the fallback when no saved return target is configured.
+						forwardDefault = docDB.getDocLink(iLastDocId.intValue());
 
 						if (request.getParameter("savedb") == null)
 						{
@@ -944,6 +922,18 @@ public class FormMailAction extends HttpServlet
 		}
 
 		boolean requiredFieldsOk = checkRequiredFields(request, classNames, labelsTable, context);
+		// Apply the destination's filename/type filters before counting, and reuse this filtered list
+		// for saving. Files that the storage loop skips must not consume the combined byte budget.
+		Identity attachmentUser = UsersDB.getCurrentUser(request);
+		formFiles = formFiles.stream().filter(Objects::nonNull).filter(file -> {
+			String name = file.getFileName() == null ? null : fixFileNameDirPath(file.getFileName().trim());
+			return name != null && name.length() > 1 && FileTools.isFileAllowedForUpload(attachmentUser, name);
+		}).toList();
+		// The final form name is known here. Finish both input branches before the existing invalidFiles
+		// decision so an exceeded limit takes the bad_file path before form, attachment or mail writes.
+		if (!validateAttachments(formName, formFiles, uploadedFileKeys, attachmentUser, prop)) {
+			request.setAttribute("invalidFiles", true);
+		}
 		boolean areFilesOk = request.getAttribute("invalidFiles") == null;
 		boolean isFormNameOk = true;
 		boolean isCsrfCorrect = true;
@@ -964,7 +954,8 @@ public class FormMailAction extends HttpServlet
 				RequestBean.addParameter("formName", formName);
 				RequestBean.addParameter("DBDataNames", toString(db_data_names));
 
-				Adminlog.add(Adminlog.TYPE_FORMMAIL, "", docId, -1);
+				// Even this unknown-form error must not create a DB audit row for rejected attachments.
+				if (areFilesOk) Adminlog.add(Adminlog.TYPE_FORMMAIL, "", docId, -1);
 
 			}
 		}
@@ -990,7 +981,8 @@ public class FormMailAction extends HttpServlet
 			RequestBean.addError(prop.getText("send_mail_error." + failStatus), false);
 			RequestBean.addParameter("formName", request.getParameter("savedb"));
 
-			Adminlog.add(Adminlog.TYPE_FORMMAIL, "", docId, formId);
+			// Attachment rejection is reported through the request/redirect without a DB-backed failure audit.
+			if (areFilesOk) Adminlog.add(Adminlog.TYPE_FORMMAIL, "", docId, formId);
 
 		}
 		else
@@ -1249,44 +1241,27 @@ public class FormMailAction extends HttpServlet
 							}
 						}
 
-						//MBO: kukni ci tam neni nejaky multiupload
-						//je mozne ze boli uploadovane subory
-						if (uploadedFilesParamNameList != null && uploadedFilesParamNameList.length>0)
+						// Persist the validated keys directly. Parsing the request fields again here would allow
+						// duplicate moves and break the agreement between the counted and stored attachment sets.
+						if (!uploadedFileKeys.isEmpty())
 						{
-							for (String uploadedFilesParamName : uploadedFilesParamNameList)
+							String baseDirName = PathFilter.getRealPath(FORM_FILE_DIR + "/");
+							IwcmFile dir = new IwcmFile(baseDirName);
+							if (!dir.exists()) dir.mkdirs();
+							for (String fileKey : uploadedFileKeys)
 							{
-								String baseDirName = PathFilter.getRealPath(FORM_FILE_DIR + "/");
-								IwcmFile dir = new IwcmFile(baseDirName);
-								if (!dir.exists()) dir.mkdirs();
-								if (Tools.isNotEmpty(request.getParameter(uploadedFilesParamName)))
+								String fileName = XhrFileUploadServlet.getService().getOriginalFileName(fileKey);
+								fileName = XhrFileUploadServlet.getService().moveAndReplaceFile(fileKey, baseDirName + File.separator, formId + "_" + fileName);
+								IwcmFile dest = new IwcmFile(dir, fileName);
+								if (dest.exists())
 								{
-									for (String keys : request.getParameterValues(uploadedFilesParamName))
-									{
-										for (String param : Tools.getTokens(keys, ";"))
-										{
-											String fileName = XhrFileUploadServlet.getService().getOriginalFileName(param);
-											if (FileTools.isFileAllowedForUpload(user, fileName) == false) {
-												continue; //not allowed file types
-											}
-											fileName = XhrFileUploadServlet.getService().moveAndReplaceFile(param, baseDirName + File.separator, formId + "_" + fileName);
-											IwcmFile dest = new IwcmFile(dir, fileName);
-											if (dest.exists())
-											{
-												if (fileNames == null)
-												{
-													fileNames = new StringBuilder(dest.getName());
-												} else
-												{
-													fileNames.append(",").append(dest.getName());
-												}
-												if ("false".equals(Constants.getString("useSMTPServer"))) {
-													if (fileNamesSendLater==null) fileNamesSendLater = new StringBuilder();
-													fileNamesSendLater.append(";").append(dest.getVirtualPath()).append(";").append(dest.getName());
-												}
-												attachs.add(dest);
-											}
-										}
+									if (fileNames == null) fileNames = new StringBuilder(dest.getName());
+									else fileNames.append(",").append(dest.getName());
+									if ("false".equals(Constants.getString("useSMTPServer"))) {
+										if (fileNamesSendLater == null) fileNamesSendLater = new StringBuilder();
+										fileNamesSendLater.append(";").append(dest.getVirtualPath()).append(";").append(dest.getName());
 									}
+									attachs.add(dest);
 								}
 							}
 						}
@@ -1714,35 +1689,73 @@ public class FormMailAction extends HttpServlet
 			}
 		} //else isSpam
 
-		String param = "formsend=true";
-		if ("true".equals(request.getParameter("doubleOptIn"))) param = "formsend=trueDoubleOptIn";
+		return FormMailNavigation.buildReturnUrl(request, forwardDefault, failStatus,
+				"true".equals(request.getParameter("doubleOptIn")), beforePostReturnParams);
+	}
 
-		StringBuilder forward = new StringBuilder(forwardDefault);
-		if (failStatus!=null)
-		{
-			param = "formfail="+failStatus;
-			if (Tools.isNotEmpty(forwardFail)) forward = new StringBuilder(forwardFail);
+	/** Validates the classic form's accepted attachments before persistence or mail hooks. */
+	private static boolean validateAttachments(String formName, List<UploadedFile> files, Set<String> uploadKeys, Identity user, Prop prop) {
+		try {
+			// Resolve the server's stored policy; request parameters cannot choose the combined limit.
+			FormFileRestriction restriction = FormDB.getFileRestrictionFor(DB.internationalToEnglish(formName));
+			long limit = combinedLimitInBytes(restriction.getMaxCombinedSizeInKilobytes());
+			long total = 0;
+			// Keep the individual restrictions and add a separate stream-reading pass only for a positive
+			// combined limit. Metadata such as getFileSize() cannot substitute for the actual bytes read.
+			for (UploadedFile file : files) {
+				if (restriction.isSentFileValid(file, prop) != null) return false;
+				if (limit > 0) {
+					try (InputStream stream = file.getInputStream()) {
+						total = countAttachmentBytes(stream, total, limit);
+					}
+				}
+			}
+			// Continue the same total for HTML5 uploads. Reject missing/non-file sources and remove any
+			// globally skipped keys so the later move loop uses exactly the inputs that were counted.
+			Iterator<String> keys = uploadKeys.iterator();
+			while (keys.hasNext()) {
+				String key = keys.next();
+				String path = XhrFileUploadServlet.getService().getTempFilePath(key);
+				if (path == null) return false;
+				IwcmFile file = new IwcmFile(path);
+				if (!file.isFile() || restriction.isSentFileValid(file, prop) != null) return false;
+				String name = XhrFileUploadServlet.getService().getOriginalFileName(key);
+				if (Tools.isEmpty(name)) return false;
+				if (!FileTools.isFileAllowedForUpload(user, name)) {
+					keys.remove();
+					continue;
+				}
+				if (limit > 0) {
+					try (InputStream stream = new IwcmInputStream(file)) {
+						total = countAttachmentBytes(stream, total, limit);
+					}
+				}
+			}
+			return true;
+		} catch (IOException | RuntimeException ex) {
+			// An unreadable or unresolved attachment cannot establish a safe total. Reject the whole
+			// submission without deleting temporary uploads or changing any existing destination.
+			return false;
 		}
-		else
-		{
-			if (Tools.isNotEmpty(forwardOk)) forward = new StringBuilder(forwardOk);
-		}
+	}
 
-		if (forward.indexOf("?")==-1)
-		{
-			forward = forward.append('?').append(param);
-		}
-		else
-		{
-			forward =  forward.append('&').append(param);
-		}
-		if (Tools.isNotEmpty(beforePostReturnParams))
-		{
-			forward =  forward.append('&').append(beforePostReturnParams);
-		}
+	/** Converts KiB to bytes, saturating limits larger than a signed byte counter can represent. */
+	static long combinedLimitInBytes(long kibibytes) {
+		// Preserve unlimited settings; a very large positive value must never wrap to zero or negative.
+		if (kibibytes <= 0) return 0;
+		return kibibytes > Long.MAX_VALUE / 1024 ? Long.MAX_VALUE : kibibytes * 1024;
+	}
 
-		return (forward.toString());
-		//return(mapping.findForward("success"));
+	/** Counts actual bytes, checking the remaining budget before addition to avoid overflow. */
+	static long countAttachmentBytes(InputStream stream, long total, long limit) throws IOException {
+		byte[] buffer = new byte[8192];
+		int read;
+		while ((read = stream.read(buffer)) != -1) {
+			// Check the remaining budget before addition to reject both oversize input and counter overflow.
+			if (total < 0 || total > limit || read > limit - total) throw new IOException("Combined attachment limit exceeded");
+			total += read;
+		}
+		return total;
 	}
 
 	/**

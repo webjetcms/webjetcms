@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
@@ -119,6 +120,21 @@ public class FolderPropertiesService {
             return;
 
         FolderPropertiesRepository folderPropertiesRepository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
-        folderPropertiesRepository.deleteByPathLike(path + "%");
+        // Normalize trailing slashes for matching, while keeping "/" as the root path.
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        // The repository uses LIKE ... ESCAPE '!': !!, !% and !_ match literal !, % and _.
+        // Escape existing '!' first so the escape prefixes added for '%' and '_' are not escaped again.
+        String exactPattern = path.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+            // SQL Server also interprets '[' as the start of a character set/range, such as [ab] or [a-z].
+            // Escape it only here: Oracle permits '!' only before '!', '%' or '_' in a LIKE pattern.
+            exactPattern = exactPattern.replace("[", "![");
+        }
+        // Add the intentional wildcard only after escaping the path. The slash excludes siblings:
+        // "/files/a/%" matches descendants of "/files/a", but not "/files/ab". Root must use "/%", not "//%".
+        String subtreePattern = (exactPattern.endsWith("/") ? exactPattern : exactPattern + "/") + "%";
+        folderPropertiesRepository.deleteByPathOrDescendants(exactPattern, subtreePattern);
     }
 }

@@ -92,15 +92,24 @@ public class SaveFormService {
      * @throws IOException       when an I/O error occurs during file operations
      */
     public final void saveFormAnswers(String formName, FormSettingsEntity formSettings, Integer iLastDocId, HttpServletRequest request) throws SaveFormException, IOException {
+        checkSubmissionRate(formSettings, request);
+        saveFormAnswersAfterRateCheck(formName, formSettings, iLastDocId, request);
+    }
 
-        Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
-        String forwardFail = null;
-        if (Tools.isNotEmpty(formSettings.getForwardFail())) forwardFail = formSettings.getForwardFail();
-
-        if (SpamProtection.canPost("form", null, request) == false) {
+    /** Checks and counts one submission before the form attempt is consumed. */
+    static void checkSubmissionRate(FormSettingsEntity formSettings, HttpServletRequest request) throws SaveFormException {
+        if (!SpamProtection.canPost("form", null, request)) {
+            Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+            String forwardFail = formSettings.getForwardFail();
+            if (Tools.isEmpty(forwardFail)) forwardFail = null;
             throw new SaveFormException(prop.getText("checkform.fail_probablySpamBot"), "probablySpamBot", false, forwardFail);
         }
+    }
 
+    /** Saves a submission after the caller has acquired its rate-limit allowance. */
+    void saveFormAnswersAfterRateCheck(String formName, FormSettingsEntity formSettings, Integer iLastDocId, HttpServletRequest request) throws SaveFormException, IOException {
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        String forwardFail = formSettings.getForwardFail();
         String subject = null;
         //form settings has highest priority
 		if (Tools.isNotEmpty(formSettings.getSubject())) subject = formSettings.getSubject();

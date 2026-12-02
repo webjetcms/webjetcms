@@ -9,9 +9,11 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.gdpr.GdprDataDeleting.GdprDataDeletingType;
 import sk.iway.iwcm.doc.GroupsTreeService;
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.ChartType;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
@@ -175,7 +177,13 @@ public class StatService {
      * @return FilterHeaderDto variable that contain handled params
      */
     public static FilterHeaderDto processMapToStatFilter(Map<String, String> params, String specialDateName, Identity user) {
+        return processMapToStatFilter(params, specialDateName, user, GroupsTreeScope.ordinary());
+    }
+
+    /** The authorized caller supplies its folder scope; hidden UI metadata does not change the data filter. */
+    public static FilterHeaderDto processMapToStatFilter(Map<String, String> params, String specialDateName, Identity user, GroupsTreeScope scope) {
         FilterHeaderDto filter = new FilterHeaderDto();
+        int rootGroupId = -1;
         String stringRange = "";
 
         //Check if we want to look for special named date variable
@@ -197,8 +205,7 @@ public class StatService {
             if(entry.getKey().equalsIgnoreCase(searchDate)) {
                 stringRange = value;
             } else if("searchRootDir".equalsIgnoreCase(entry.getKey())) {
-                String rootGroupIdString = value;
-                filter.setRootGroupId(Tools.getIntValue(rootGroupIdString, -1));
+                rootGroupId = Tools.getIntValue(value, -1);
             } else if("searchFilterBotsOut".equalsIgnoreCase(entry.getKey())) {
                 String filterBotsOutString = value;
                 filter.setFilterBotsOut(Boolean.parseBoolean(filterBotsOutString));
@@ -224,8 +231,7 @@ public class StatService {
         filter.setDateFrom(dateRange[0]);
         filter.setDateTo(dateRange[1]);
 
-        // Safety FIRST
-        filter.setRootGroupId( GroupsTreeService.getDefaultGroupTreeOptionForUser(filter.getRootGroupId(), user).getGroupId());
+        filter.setRootGroupId(GroupsTreeService.getDefaultGroupIdForUser(rootGroupId, user, scope));
 
         return filter;
     }
@@ -241,6 +247,11 @@ public class StatService {
      * @return  FilterHeaderDto variable that contain handled params
      */
     public static FilterHeaderDto processRequestToStatFilter(HttpServletRequest request, String specialDateName) {
+        return processRequestToStatFilter(request, specialDateName, GroupsTreeScope.ordinary());
+    }
+
+    /** Uses the handler's explicit scope without projecting selector metadata. */
+    public static FilterHeaderDto processRequestToStatFilter(HttpServletRequest request, String specialDateName, GroupsTreeScope scope) {
         FilterHeaderDto filter = new FilterHeaderDto();
 
         //Check if we want to look for special named date variable
@@ -260,10 +271,9 @@ public class StatService {
         filter.setDateFrom(dateRange[0]);
         filter.setDateTo(dateRange[1]);
 
-        //Set rootGroupId with query
-        filter.setRootGroupId(Tools.getIntValue(request.getParameter("searchRootDir"), -1));
-        if(filter.getRootGroupId() == -1)
-            filter.setRootGroupId(Tools.getIntValue(request.getParameter("rootDir"), -1));
+        // Preserve the MultiWeb domain default before considering the legacy rootDir alias.
+        int rootGroupId = Tools.getIntValue(request.getParameter("searchRootDir"), -1);
+        if (rootGroupId == -1 && !InitServlet.isTypeCloud()) rootGroupId = Tools.getIntValue(request.getParameter("rootDir"), -1);
 
         //Set filter bots out
         filter.setFilterBotsOut(Tools.getBooleanValue(request.getParameter("searchFilterBotsOut"), false));
@@ -298,9 +308,7 @@ public class StatService {
         if("days".equals( filter.getStatType() ))
             filter.setStatType( Tools.getStringValue(request.getParameter("statType"), "days") );
 
-
-        // Safety FIRST
-        filter.setRootGroupId( GroupsTreeService.getDefaultGroupTreeOptionForUser(filter.getRootGroupId(), UsersDB.getCurrentUser(request)).getGroupId() );
+        filter.setRootGroupId(GroupsTreeService.getDefaultGroupIdForUser(rootGroupId, UsersDB.getCurrentUser(request), scope));
 
         return filter;
     }
