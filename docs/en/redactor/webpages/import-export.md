@@ -12,6 +12,8 @@ First, make sure you are in the directory you want to export. Open the **More Ac
 
 The output should look similar to the following image. At the very end of the output, you will see a link to a downloadable ZIP file. You will download the file to your computer. You can then use this file to import it into another CMS WebJET environment.
 
+The archive contains media associated with pages in the selected folder and its subfolders. If you export only a copy of a page located in multiple folders, the archive also contains media shared with the main page. In MultiWeb mode, the export includes only media from the selected folder's domain. When restored, the media is saved to the target folder's domain. If the media fails to load, WebJET displays an error and exits the export without creating a ZIP file.
+
 ![](exported-window.png)
 
 ## Importing websites from a ZIP archive
@@ -62,6 +64,8 @@ After going through the entire list and selecting the checkboxes for the items y
 ![](imported-zip-window.png)
 
 The images and files used on the website are also exported. If the Banner System, Gallery, or Survey application is used on the page, the basic data of these applications is also exported. You can select the data import options for the given application.
+
+If the media list is missing in the older archive or the export wrote the result of a failed load to the list, the import will preserve the existing media of the overwritten pages.
 
 ## Import structure from Excel file
 

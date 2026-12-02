@@ -1,5 +1,33 @@
 # List of changes version 2026
 
+## 2026.0-SNAPSHOT
+
+> Development version updated from the main repository.
+
+## Bug fixes
+
+- XML ​​import validates data types and properties in page exports, configuration, and file archives. If the limit is exceeded, it displays the file name and allowed size. The default limit for a single extracted XML file is 64 MiB and can be adjusted in `xmlImportMaxSizeMB` (#432).
+- WebJET update applies the `xmlImportMaxSizeMB` limit already when downloading version and module lists from the update server (#432).
+- Importing pages will preserve existing media if an older export failed to load it. New export will fail without creating a ZIP archive if a media reading error occurs (#432).
+- ZIP export of a folder will include media from its pages even when `galleryUseFastLoading` is enabled. A page located in multiple folders will transfer its media even if a copy of it is exported separately. In MultiWeb mode, export will only include media from the folder's domain, and restore will only overwrite media from the target domain (#432).
+- Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
+- Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
+- Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+
+## For the programmer
+
+- Custom extensions that called `SyncDirAction.checkXmlForAttack()` and then `XMLDecoder` must switch to typed reading. For example, `ExportXmlReader.readList(input, ConfDetails.class)` reads a configuration export. Supported types and properties are defined by the code. The configuration variable `XMLDecoderAllowedClasses` is no longer used.
+
+- We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
+
+  If your application gets an error `Only variable expressions returning numbers or booleans are allowed in this context` when rendering the template, check the expressions in both `th:onclick` and `th:attr="onclick=…"`. Store the text value in the `data-*` attribute and read it in the click handler via `this.dataset`. If the value is already in the `id` attribute, just use `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 brings [**new version of PageBuilder**](#websites) with a Structure panel, a clearer block library, and copying blocks between pages. [**Scheduled publishing of pages and files**](#websites) allows you to prepare future content with images and documents that will remain protected until the publication date. The feature is enabled by the administrator.
@@ -429,6 +457,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Safety
 
+- Thymeleaf - update from `3.1.5.RELEASE` to `3.1.7.RELEASE` fixes a bug that allowed bypassing restrictions when evaluating expressions in templates ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Updated libraries `org.json 20260719`, PostgreSQL JDBC updated to `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` to `2.6.1`, Apache Commons Codec `1.23.0`, PDFBox library to `3.0.8` and Swagger UI to `5.34.1` with DOMPurify `3.4.17` (#421).
 - Weather - forecast import will reject XML with `DOCTYPE` declaration. If you use your own source in `weatherSourceApi`, it must provide a forecast without a DTD (#421).
 - Local AI - for `ai.djl:api 0.36.0`, a Dependency Check exception for `CVE-2026-129266` has been added. WebJET AI unpacks and verifies models with its own code. DJL tokenizers receive already verified local files (#421).

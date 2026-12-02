@@ -12,6 +12,8 @@ Nejprve se ujistěte, zda se nacházíte v adresáři, který chcete exportovat.
 
 Výstup by měl vypadat podobně jako na následujícím obrázku. Úplně na konci výstupu se zobrazí odkaz na ZIP soubor ke stažení. Nabídnutý soubor si stáhnete na váš počítač. Tento soubor budete moci následně použít k importu na jiném prostředí CMS WebJET.
 
+Archiv obsahuje média přiřazená ke stránkám zvolené složky a jejím podsložkám. Pokud exportujete pouze kopii stránky umístěné ve více složkách, archiv obsahuje také média sdílená s hlavní stránkou. V režimu MultiWeb export zahrne pouze média domény zvolené složky. Při obnově se média uloží do domény cílové složky. Pokud se média nepodaří načíst, WebJET zobrazí chybu a export ukončí bez vytvoření ZIP souboru.
+
 ![](exported-window.png)
 
 ## Importování web stránek ze ZIP archivu
@@ -62,6 +64,8 @@ Po přejetí celého seznamu a po zvolení zaškrtávacích políček na položk
 ![](imported-zip-window.png)
 
 K webové stránce se exportují i ​​použité obrázky a soubory. Pokud je ve stránce použita aplikace Bannerový systém, Galerie nebo Anketa, exportují se i základní data těchto aplikací. Můžete zvolit možnosti importu dat pro danou aplikaci.
+
+Pokud ve starším archivu chybí seznam médií nebo export do seznamu zapsal výsledek neúspěšného načtení, import zachová existující média přepisovaných stránek.
 
 ## Import struktury z Excel souboru
 
