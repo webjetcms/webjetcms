@@ -124,6 +124,25 @@ class FileDownloadHeadersTest {
         assertNoCache(response);
     }
 
+    /** Login returns to the requested file or thumbnail with its URL encoding and query intact. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/thumb"})
+    void preservesEncodedDownloadUrlForLogin(String prefix) throws Exception {
+        String path = prefix + "/files/protected/ponuka%20%22jar%22%20%26%20leto.png";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/cms" + path);
+        request.setContextPath("/cms");
+        request.setAttribute("path_filter_orig_path", path);
+        request.setQueryString("w=30&h=20");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            if (prefix.isEmpty()) new GetProtectedFileServlet().doGet(request, response);
+            else new ThumbServlet().doGet(request, response);
+        }
+        assertEquals("/components/user/logon.jsp?permsDenied=true", response.getForwardedUrl());
+        assertEquals(path + "?w=30&h=20", request.getSession().getAttribute("afterLogonRedirect"));
+    }
+
     /** Missing planned files and directories return an empty 404 without forwarding to the error page. */
     @ParameterizedTest
     @ValueSource(strings = {"missing.txt", ""})

@@ -73,16 +73,13 @@ public final class ProtectedFileAccess {
         EditForm permissions = PathFilter.isPasswordProtected(path, request);
         boolean protectedFile = policyPath.regionMatches(true, 0, ROOT, 0, ROOT.length());
         if (protectedFile || permissions != null) PathFilter.setNoCacheHeaders(response);
-        if (permissions != null && !permissions.isAccessibleFor(user)) {
-            PathFilter.doFileForbiddenRedirect(permissions, user, path, request, response);
+        if ((protectedFile && user == null) || (permissions != null && !permissions.isAccessibleFor(user))) {
+            // After login, return to the encoded URL the visitor requested, including the thumbnail route.
+            String returnPath = user == null ? request.getRequestURI().substring(request.getContextPath().length()) : path;
+            PathFilter.doFileForbiddenRedirect(permissions, user, returnPath, request, response);
             return false;
         }
-        if (!protectedFile) return true;
-        if (user == null) {
-            PathFilter.doFileForbiddenRedirect(permissions, null, path, request, response);
-            return false;
-        }
-        if (user.isAdmin()) return true;
+        if (!protectedFile || user.isAdmin()) return true;
 
         int slash = policyPath.indexOf('/', ROOT.length());
         if (slash < 0) return true; // Files directly in the protected root require a logged-in user.
