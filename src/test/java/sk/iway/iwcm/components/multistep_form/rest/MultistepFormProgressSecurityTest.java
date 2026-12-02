@@ -540,24 +540,35 @@ class MultistepFormProgressSecurityTest {
     }
 
     /** A temporary rate limit preserves earlier answers and permits exactly one successful final submission. */
-    @Test
-    void canRetryFinalStepAfterRateLimit() throws Exception {
-        settings.setAfterSendInterceptor(null);
+    @ParameterizedTest
+    @ValueSource(strings = {"standard", "processor-and-standard", "processor-only"})
+    void canRetryFinalStepAfterRateLimit(String path) throws Exception {
+        boolean hasProcessor = !path.equals("standard");
+        if (!hasProcessor) settings.setAfterSendInterceptor(null);
+        customOnly = path.equals("processor-only");
+        field(2, "finalCaptcha", "captcha", false);
         submit(1, first("Dummy", token(1)));
-        JSONObject lastStep = new JSONObject().put("note", "Final answer");
+        stepHooks.clear();
+        JSONObject lastStep = new JSONObject().put("note", "Final answer").put("wjcaptcha", token(2));
         spamProtection.when(() -> SpamProtection.canPost("form", null, request)).thenReturn(false, true);
 
         SaveFormException limit = assertThrows(SaveFormException.class, () -> submit(2, lastStep));
         assertEquals("checkform.fail_probablySpamBot", limit.getMessage());
         assertFalse(limit.isEndUserTry());
         assertTrue(finalEffects.isEmpty());
+        assertTrue(stepHooks.isEmpty());
+        assertEquals(List.of(token(1)), captchaCalls);
 
         allowFinal = true;
         assertEquals(-1, submit(2, lastStep).getLong("step-id"));
         assertRejectedUnchanged(FORM, 2, request, lastStep);
-        assertEquals(List.of("counter", "save"), finalEffects);
-        assertEquals(List.of(Map.of("name", "Dummy", "note", "Final answer")), saved);
-        assertEquals(1, captchaCalls.size());
+        assertEquals(hasProcessor ? List.of("validate:2", "interceptor:2") : List.of(), stepHooks);
+        var expectedEffects = new ArrayList<>(List.of("counter"));
+        if (hasProcessor) expectedEffects.add("custom");
+        if (!customOnly) expectedEffects.add("save");
+        assertEquals(expectedEffects, finalEffects);
+        assertEquals(customOnly ? List.of() : List.of(Map.of("name", "Dummy", "note", "Final answer")), saved);
+        assertEquals(List.of(token(1), token(2)), captchaCalls);
         spamProtection.verify(() -> SpamProtection.canPost("form", null, request), Mockito.times(2));
     }
 

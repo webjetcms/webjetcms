@@ -1251,6 +1251,10 @@ public class MultistepFormsService {
 
         // PERMITTED and a client step ID authorize access, never successful completion of earlier steps.
         requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, null, request);
+        FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
+        // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
+        if (nextStep == null) SaveFormService.checkSubmissionRate(formSettings, request);
+
         String attemptKey = getSessionKey(formName, request) + ATTEMPT_SUFFIX;
         if (request.getSession().getAttribute(attemptKey) == null) request.getSession().setAttribute(attemptKey, java.util.UUID.randomUUID().toString());
         invalidateStepConfirmations(getSessionKey(formName, request), validStepEntity.getCurrentPosition(), request.getSession());
@@ -1312,21 +1316,16 @@ public class MultistepFormsService {
             request.getSession().setAttribute(getSessionKey(formName, request) + CONFIRMED_STEP_SUFFIX + stepId, confirmation);
 
             // Validation success
-            FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
-
             if(nextStep == null) {
                 String forwardOk = formSettings.getForward();
                 // Recheck after processor/session updates, then consume before the first final effect.
                 requireStepConfirmations(formName, validStepEntity, true, spamProtectionEnabled, formSettings, null, request);
-                if (formProcessor == null) SaveFormService.checkSubmissionRate(formSettings, request);
                 endFormAttempt(formName, request);
                 // Because we are going save form for real now, add count to attempts of form submission
                 FormSettingsService.tryIncrementResponseAttempts(formName, CloudToolsForCore.getDomainId(), formSettingsRepository);
 
-                if (formProcessor == null) {
+                if (customFormSave(formProcessor, formName, request, formSettings, iLastDocId)) {
                     saveFormService.saveFormAnswersAfterRateCheck(formName, formSettings, iLastDocId, request);
-                } else if (customFormSave(formProcessor, formName, request, formSettings, iLastDocId)) {
-                    saveFormService.saveFormAnswers(formName, formSettings, iLastDocId, request);
                 }
                 if (Tools.isTrue(formSettings.getForwardAsContent())) {
                     String thankYouHtml = getForwardHtml(forwardOk, request);
