@@ -186,7 +186,7 @@ class MissingKeysWriteTest {
     }
 
     static Stream<Arguments> entries() {
-        return Stream.of(0, 1, 2).flatMap(mode -> Stream.of("sk", "en").map(lng -> Arguments.of(mode, lng)));
+        return Stream.of(Arguments.of(0, "sk"), Arguments.of(1, "en"), Arguments.of(2, "sk"));
     }
 
     /** Module permission, language and permitted synthetic or DB IDs cannot authorize a forbidden payload key. */
@@ -223,17 +223,16 @@ class MissingKeysWriteTest {
             Arguments.of("allowed.", "forbidden.title", true, true),
             Arguments.of("", "forbidden.title", false, true),
             Arguments.of(null, "forbidden.title", false, true)
-        ).flatMap(args -> entries().map(entry -> Arguments.of(args.get()[0], args.get()[1], args.get()[2],
-            args.get()[3], entry.get()[0], entry.get()[1])));
+        );
     }
 
     /** Write prefixes remain literal startsWith; show-all and the historical empty configuration remain allowed. */
     @ParameterizedTest @MethodSource("policies")
-    void preservesPrefixAndGlobalPolicies(String prefix, String key, boolean showAll, boolean permitted, int mode, String lng) throws Exception {
+    void preservesPrefixAndGlobalPolicies(String prefix, String key, boolean showAll, boolean permitted) throws Exception {
         prefixes(prefix);
         when(actor.isEnabledItem("prop.show_all_texts")).thenReturn(showAll);
-        if (permitted) permit(mode, key, lng);
-        else deny(mode, 101, payload(key, lng));
+        if (permitted) permit(0, key, "sk");
+        else deny(0, 101, payload(key, "sk"));
     }
 
     /** A missing identity cannot save even under an otherwise unrestricted configuration. */

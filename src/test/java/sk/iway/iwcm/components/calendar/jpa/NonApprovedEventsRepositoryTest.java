@@ -2,65 +2,43 @@ package sk.iway.iwcm.components.calendar.jpa;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.Map;
+import java.util.List;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
-import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 
 import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
 
-/**
- * Opt-in tests against an empty, disposable MariaDB database named f098_test.
- * Set WEBJET_F098_JDBC_URL=jdbc:mariadb://127.0.0.1:PORT/f098_test and optional
- * WEBJET_F098_JDBC_USER / WEBJET_F098_JDBC_PASSWORD. Never use an existing WebJET database.
- */
-@EnabledIfEnvironmentVariable(named = "WEBJET_F098_JDBC_URL", matches = "jdbc:mariadb://127\\.0\\.0\\.1:[0-9]+/f098_test")
-class NonApprovedEventsRepositoryTest {
-    private static LocalContainerEntityManagerFactoryBean factoryBean;
-    private static EntityManagerFactory factory;
+import sk.iway.iwcm.test.BaseWebjetTest;
+import sk.iway.iwcm.test.TemporaryJpaTables;
+
+/** Checks the assignment and pending state in the repository's conditional update. */
+class NonApprovedEventsRepositoryTest extends BaseWebjetTest {
+    private static TemporaryJpaTables tables;
     private EntityManager entityManager;
     private NonApprovedEventsRepository repository;
 
     @BeforeAll
-    static void openFactory() {
-        var source = new DriverManagerDataSource(System.getenv("WEBJET_F098_JDBC_URL"),
-            System.getenv().getOrDefault("WEBJET_F098_JDBC_USER", "root"), System.getenv().getOrDefault("WEBJET_F098_JDBC_PASSWORD", ""));
-        factoryBean = new LocalContainerEntityManagerFactoryBean();
-        factoryBean.setDataSource(source);
-        factoryBean.setJpaVendorAdapter(new EclipseLinkJpaVendorAdapter());
-        factoryBean.setManagedTypes(PersistenceManagedTypes.of(
-            CalendarEventsEntity.class.getName(), NonApprovedEventEntity.class.getName(),
-            CalendarEventsBasic.class.getName(), CalendarTypesEntity.class.getName(),
-            AllowHtmlAttributeConverter.class.getName()));
-        factoryBean.setJpaPropertyMap(Map.of("eclipselink.weaving", "false",
-            "eclipselink.ddl-generation", "create-tables",
-            "eclipselink.target-database", "org.eclipse.persistence.platform.database.MySQLPlatform",
-            "jakarta.persistence.validation.mode", "none"));
-        factoryBean.afterPropertiesSet();
-        factory = factoryBean.getObject();
+    static void openFactory() throws Exception {
+        tables = TemporaryJpaTables.open(List.of("calendar", "calendar_types"), CalendarEventsEntity.class,
+            NonApprovedEventEntity.class, CalendarEventsBasic.class, CalendarTypesEntity.class, AllowHtmlAttributeConverter.class);
     }
 
     @AfterAll
-    static void closeFactory() {
-        if (factoryBean != null) factoryBean.destroy();
+    static void closeFactory() throws Exception {
+        if (tables != null) tables.close();
     }
 
     @BeforeEach
     void insertFixtures() {
-        entityManager = factory.createEntityManager();
+        entityManager = tables.createEntityManager();
         repository = new JpaRepositoryFactory(entityManager).getRepository(NonApprovedEventsRepository.class);
         entityManager.getTransaction().begin();
         sql("INSERT INTO calendar_types (type_id, name, schvalovatel_id, domain_id) VALUES"

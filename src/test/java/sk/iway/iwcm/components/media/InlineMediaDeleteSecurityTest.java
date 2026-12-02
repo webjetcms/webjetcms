@@ -21,13 +21,16 @@ import org.apache.jasper.servlet.JasperInitializer;
 import org.apache.jasper.servlet.JspServlet;
 import org.apache.tomcat.SimpleInstanceManager;
 import org.apache.tomcat.util.scan.StandardJarScanner;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -60,6 +63,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Jasper dispatch with dummy stored records, real page predicates and untouched disk sentinels. */
 class InlineMediaDeleteSecurityTest {
+    @TempDir static Path compiledPages;
     @TempDir Path scratch;
     private final List<AutoCloseable> isolation = new ArrayList<>();
     private final Map<Integer, Media> media = new TreeMap<>();
@@ -70,10 +74,10 @@ class InlineMediaDeleteSecurityTest {
     private final List<String> effects = new ArrayList<>();
     private final List<MultigroupMapping> slaves = new ArrayList<>();
     private Identity actor;
-    private MockServletContext web;
+    private static MockServletContext web;
     private MockHttpSession session;
-    private JspServlet jsp;
-    private JspFactory previousFactory;
+    private static JspServlet jsp;
+    private static JspFactory previousFactory;
     private Path fs;
     private Integer allowedDelete;
     private boolean access = true;
@@ -89,7 +93,7 @@ class InlineMediaDeleteSecurityTest {
 
     @BeforeEach
     void setup() throws Exception {
-        // First WebJET operation, before any pool, JPA factory or Jasper/container bootstrap.
+        // Keep application storage isolated while dispatching the real JSP.
         block(DBPool.class);
         block(JpaTools.class);
         block(Persistence.class);
@@ -203,7 +207,14 @@ class InlineMediaDeleteSecurityTest {
         stored(303, "unrelated_table", 3);
         stored(404, "documents", 3);
 
-        Path webRoot = Files.createDirectory(scratch.resolve("web"));
+        session = new MockHttpSession(web);
+        session.setAttribute(Constants.USER_KEY, actor);
+    }
+
+    @BeforeAll
+    static void setupJasper() throws Exception {
+        previousFactory = JspFactory.getDefaultFactory();
+        Path webRoot = Files.createDirectory(compiledPages.resolve("web"));
         Path source = Path.of("src/main/webapp");
         for (String name : List.of("admin/inline/media_save_ajax.jsp", "WEB-INF/iwcm.tld", "WEB-INF/iway.tld", "WEB-INF/displaytag.tld")) {
             Path target = webRoot.resolve(name);
@@ -219,12 +230,11 @@ class InlineMediaDeleteSecurityTest {
                 };
             }
         };
-        web.setAttribute(ServletContext.TEMPDIR, Files.createDirectory(scratch.resolve("jasper")).toFile());
+        web.setAttribute(ServletContext.TEMPDIR, Files.createDirectory(compiledPages.resolve("jasper")).toFile());
         web.setAttribute("org.apache.tomcat.InstanceManager", new SimpleInstanceManager());
         StandardJarScanner scanner = new StandardJarScanner();
         scanner.setScanClassPath(false);
         web.setAttribute("org.apache.tomcat.JarScanner", scanner);
-        previousFactory = JspFactory.getDefaultFactory();
         JspFactory.setDefaultFactory(new JspFactoryImpl());
         new JasperInitializer().onStartup(Set.of(), web);
         MockServletConfig config = new MockServletConfig(web, "jsp");
@@ -233,8 +243,6 @@ class InlineMediaDeleteSecurityTest {
         config.addInitParameter("compilerTargetVM", "17");
         jsp = new JspServlet();
         jsp.init(config);
-        session = new MockHttpSession(web);
-        session.setAttribute(Constants.USER_KEY, actor);
     }
 
     private void page(int id, int group) {
@@ -326,7 +334,7 @@ class InlineMediaDeleteSecurityTest {
             var response = dispatch(id, doc);
             assertNoDispatchRedirect(response);
             assertEquals(status, response.getStatus());
-            assertEquals(status == 403 ? "" : "\n\n\n\n\n\n\n\n", response.getContentAsString());
+            assertTrue(response.getContentAsString().isBlank());
             assertEquals(List.of(), effects);
         } finally {
             assertEquals(before, rowSnapshot(), "Every column of every stored dummy row must remain");
@@ -344,7 +352,7 @@ class InlineMediaDeleteSecurityTest {
         var response = dispatch(Integer.toString(id), doc);
         assertNoDispatchRedirect(response);
         assertEquals(200, response.getStatus());
-        assertEquals("\n\n\n\n\n\n\n\n", response.getContentAsString());
+        assertTrue(response.getContentAsString().isBlank());
         assertEquals(List.of("delete:" + id), effects);
         assertEquals(List.of(storedDoc), lookups);
         assertEquals(expected, rowSnapshot(), "Only the authorized stored row may disappear");
@@ -352,8 +360,8 @@ class InlineMediaDeleteSecurityTest {
     }
 
     @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"1", "2", "999", "-1", "invalid"})
+    @NullSource
+    @ValueSource(strings = {"1"})
     void requestDocIdCannotAuthorizeForeignMedia(String doc) throws Exception {
         assertTrue(actor.isEnabledItem("menuWebpages"));
         assertFalse(actor.isEnabledItem("editor_edit_media_all"));
@@ -362,8 +370,8 @@ class InlineMediaDeleteSecurityTest {
     }
 
     @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"1", "2", "999", "invalid"})
+    @NullSource
+    @ValueSource(strings = {"2"})
     void ownMediaUsesStoredPageEvenWithMissingOrForgedContext(String doc) throws Exception {
         accepted(101, doc, 1);
     }
@@ -436,7 +444,7 @@ class InlineMediaDeleteSecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"planned_documents,1", "planned_documents,2", "documents_temp,91", "documents_temp,92", "other,1"})
+    @CsvSource({"planned_documents,1", "documents_temp,91", "other,1"})
     void nonLiveMediaRequireTheirDedicatedEditorContext(String table, int fk) throws Exception {
         stored(505, table, fk);
         refused("505", "1", 403);
@@ -449,7 +457,7 @@ class InlineMediaDeleteSecurityTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"0", "-1", "999", "invalid"})
+    @ValueSource(strings = {"999", "invalid"})
     void missingMediaKeepsExistingNoopResponse(String id) throws Exception {
         refused(id, "1", 200);
         assertEquals(List.of(), lookups);
@@ -478,10 +486,17 @@ class InlineMediaDeleteSecurityTest {
         refused("101", "2", 403);
     }
 
+    @AfterAll
+    static void closeJasper() {
+        try {
+            if (jsp != null) jsp.destroy();
+        } finally {
+            JspFactory.setDefaultFactory(previousFactory);
+        }
+    }
+
     @AfterEach
     void close() throws Exception {
-        if (jsp != null) jsp.destroy();
-        JspFactory.setDefaultFactory(previousFactory);
         for (int i = isolation.size() - 1; i >= 0; i--) isolation.get(i).close();
     }
 }

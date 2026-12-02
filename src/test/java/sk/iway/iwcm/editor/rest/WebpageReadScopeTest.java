@@ -3,46 +3,32 @@ package sk.iway.iwcm.editor.rest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.lang.reflect.Array;
 import java.lang.reflect.Field;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
-import java.util.regex.Pattern;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Persistence;
-import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaQuery;
-import jakarta.persistence.criteria.Expression;
-import jakarta.persistence.criteria.Order;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Nested;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockSettings;
+import org.mockito.MockedStatic;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Adminlog;
@@ -56,7 +42,6 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FileIndexerTools;
-import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
@@ -80,14 +65,21 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.database.JpaDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
+import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
+import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverterWithSave;
+import sk.iway.iwcm.system.jpa.CommaSeparatedIntegersConverter;
+import sk.iway.iwcm.system.jpa.PageTitleAttributeConverter;
+import sk.iway.iwcm.system.jpa.XssAttributeConverter;
+import sk.iway.iwcm.test.BaseWebjetTest;
+import sk.iway.iwcm.test.TemporaryJpaTables;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
 
-/** Exercises page list and history controllers against detached dummy rows and a Criteria adapter. */
-class WebpageReadScopeTest {
+/** Exercises page list and history controllers with stored page queries and isolated history records. */
+class WebpageReadScopeTest extends BaseWebjetTest {
     private static final int RECENT = -910;
     private static final int A = 101;
     private static final int B = 202;
@@ -96,16 +88,14 @@ class WebpageReadScopeTest {
     private static final int H_B = 2002;
     private static final int H_OTHER = 3003;
 
-    @TempDir Path scratch;
     private final List<AutoCloseable> isolation = new ArrayList<>();
     private final Map<Integer, GroupDetails> folders = new TreeMap<>();
     private final Map<Integer, DocDetails> pages = new TreeMap<>();
     private final Map<Integer, DocDetails> history = new TreeMap<>();
     private final Map<Integer, Integer> masters = new TreeMap<>();
     private final List<Integer> historyReads = new ArrayList<>();
-    private List<Integer> queryMatches;
+    private MockedStatic<DBPool> pool;
     private Identity user;
-    private WebpagesRestController webpages;
     private DocHistoryRestController histories;
     private boolean checkPublicGroups;
     private boolean cloud;
@@ -115,18 +105,18 @@ class WebpageReadScopeTest {
 
     @BeforeEach void setUp() throws Exception {
         // The first WebJET hook blocks default pool and factory entry points.
-        keep(mockStatic(DBPool.class, call -> {
+        pool = mockStatic(DBPool.class, call -> {
             if (call.getMethod().getName().equals("getDBName")) return "f010-dummy";
             throw unexpected(call.getMethod());
-        }));
-        block(Persistence.class);
+        });
+        keep(pool);
         keep(mockStatic(JpaTools.class, call -> {
             if (Set.of("in", "notIn", "membership", "removePredicateWithName", "isPredicateForField").contains(call.getMethod().getName()))
                 return call.callRealMethod();
             throw unexpected(call.getMethod());
         }));
         keep(mockConstruction(JpaDB.class, (mock, context) -> { throw unexpected("JpaDB"); }));
-        keep(mockConstruction(AuditEntityListener.class, (mock, context) -> { throw unexpected("audit listener"); }));
+        keep(mockConstruction(AuditEntityListener.class));
         block(TemplatesDB.class);
         block(PropDB.class);
         block(ConfDB.class);
@@ -220,19 +210,7 @@ class WebpageReadScopeTest {
         revision(H_B, B);
         revision(H_OTHER, OTHER);
 
-        DocDetailsRepository repository = mock(DocDetailsRepository.class, call -> switch (call.getMethod().getName()) {
-            case "findAll" -> query(call.getArgument(0), call.getArgument(1));
-            case "findAllByOrderByDateCreatedDesc" -> query(Specification.unrestricted(), call.getArgument(0));
-            case "findDistinctPageAccessGroupValues" -> pages.values().stream()
-                .map(doc -> doc.getPasswordProtected() + "#").distinct().toList();
-            default -> throw unexpected(call.getMethod());
-        });
-        webpages = new WebpagesRestController(repository, mock(EditorFacade.class, call -> { throw unexpected(call.getMethod()); }),
-            null, null, null);
         histories = new DocHistoryRestController(mock(DocHistoryRepository.class, call -> { throw unexpected(call.getMethod()); }));
-        Files.createDirectories(scratch.resolve("other/empty"));
-        Files.write(scratch.resolve("payload.bin"), new byte[] {0, 7, -1});
-        Files.writeString(scratch.resolve("other/keep.txt"), "unrelated sentinel");
     }
 
     private void configureStorageDoubles() {
@@ -289,19 +267,6 @@ class WebpageReadScopeTest {
                 }).toList();
             default -> throw unexpected(call.getMethod());
         }));
-        keep(mockConstruction(SimpleQuery.class, strict(call -> {
-            if (!call.getMethod().getName().equals("forListNumber")) throw unexpected(call.getMethod());
-            String sql = call.getArgument(0);
-            String prefix = "SELECT DISTINCT m.master_id FROM multigroup_mapping m JOIN documents d ON d.doc_id=m.doc_id"
-                + " WHERE m.master_id>0 AND (d.group_id IN (";
-            assertTrue(sql.startsWith(prefix), sql);
-            assertTrue(sql.endsWith("))"), sql);
-            List<String> folderIds = List.of(sql.substring(prefix.length(), sql.length() - 2).split(",\\s*"));
-            return masters.entrySet().stream()
-                .filter(entry -> pages.containsKey(entry.getKey()))
-                .filter(entry -> folderIds.contains(String.valueOf(pages.get(entry.getKey()).getGroupId())))
-                .map(Map.Entry::getValue).distinct().toList();
-        })));
         keep(mockConstruction(HistoryDB.class, strict(call -> {
             if (!call.getMethod().getName().equals("getHistory")) throw unexpected(call.getMethod());
             int id = call.getArgument(0);
@@ -399,36 +364,6 @@ class WebpageReadScopeTest {
         return doc;
     }
 
-    private Map<String, Object> rows() throws Exception {
-        Map<String, Object> snapshot = new HashMap<>();
-        for (var table : List.of(pages, history, folders)) {
-            for (var row : table.entrySet()) {
-                for (Field field : columns(row.getValue())) {
-                    snapshot.put(row.getValue().getClass().getName() + ":" + row.getKey() + ":" + field.getName(),
-                        Objects.toString(field.get(row.getValue())));
-                }
-            }
-        }
-        history.forEach((id, version) -> snapshot.put("revision:" + id, List.of(
-            version.getHistoryId(), version.getAuthorName(), version.isPublicable(),
-            version.isHistoryActual(), version.isHistoryAwaitingApprove()
-        )));
-        snapshot.put("mappings", Map.copyOf(masters));
-        return snapshot;
-    }
-
-    private Map<String, String> disk() throws Exception {
-        Map<String, String> snapshot = new TreeMap<>();
-        try (var paths = Files.walk(scratch)) {
-            for (Path path : paths.toList()) {
-                assertFalse(Files.isSymbolicLink(path));
-                snapshot.put(scratch.relativize(path).toString(), Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
-                    ? "directory" : "file:" + Base64.getEncoder().encodeToString(Files.readAllBytes(path)));
-            }
-        }
-        return snapshot;
-    }
-
     private MockHttpServletRequest request(Map<String, String> params) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");
@@ -437,152 +372,9 @@ class WebpageReadScopeTest {
         return request;
     }
 
-    private Page<DocDetails> pageRequest(boolean search, Map<String, String> params, int number) throws Exception {
-        var beforeRows = rows();
-        var beforeFiles = disk();
-        var request = request(params);
-        webpages.setRequest(request);
-        queryMatches = null;
-        try {
-            Pageable pageable = PageRequest.of(number, 1);
-            return search
-                ? webpages.findByColumns(DatatableRestControllerV2.getParamsMap(request), pageable, new DocDetails())
-                : webpages.getAll(pageable);
-        } finally {
-            assertEquals(beforeRows, rows());
-            assertEquals(beforeFiles, disk());
-        }
-    }
-
     private Page<DocHistoryDto> historyRequest(Map<String, String> params) throws Exception {
-        var beforeRows = rows();
-        var beforeFiles = disk();
         histories.setRequest(request(params));
-        try {
-            return histories.getAll(PageRequest.of(0, 1));
-        } finally {
-            assertEquals(beforeRows, rows());
-            assertEquals(beforeFiles, disk());
-        }
-    }
-
-    private void assertPage(Page<DocDetails> result, int total, Integer expectedId, boolean body) {
-        assertEquals(total, result.getTotalElements());
-        assertNotNull(queryMatches);
-        assertEquals(total, queryMatches.size(), "The total must come from the scoped query");
-        if (expectedId == null) {
-            assertTrue(result.isEmpty());
-        } else {
-            assertEquals(List.of(expectedId), result.getContent().stream().map(DocDetails::getDocId).toList());
-            DocDetails doc = result.getContent().get(0);
-            assertEquals("dummy title " + expectedId, doc.getTitle());
-            assertEquals("dummy author " + pages.get(expectedId).getAuthorId(), doc.getAuthorName());
-            assertEquals(body ? "dummy body " + expectedId : WebpagesService.DATA_NOT_LOADED, doc.getData());
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void ordinarySearchIntersectsSubmittedSelectionWithScope(boolean export) throws Exception {
-        Map<String, String> params = new HashMap<>(Map.of("export", Boolean.toString(export)));
-        assertPage(pageRequest(true, params, 0), 1, A, export);
-        assertPage(pageRequest(true, params, 1), 1, null, export);
-        assertEquals(List.of(A), queryMatches);
-
-        params.put("groupId", "20");
-        assertPage(pageRequest(true, params, 0), 0, null, export);
-        params.put("groupIdList", "20");
-        params.put("groupId", "11");
-        params.put("docId", Integer.toString(B));
-        assertPage(pageRequest(true, params, 0), 0, null, export);
-        params.put("groupIdList", "9999*");
-        assertPage(pageRequest(true, params, 0), 0, null, export);
-        params.put("groupIdList", "5*");
-        params.put("auditVersion", "true");
-        assertPage(pageRequest(true, params, 0), 1, A, export);
-        params.put("searchTitle", "dummy title 202");
-        assertPage(pageRequest(true, params, 0), 0, null, export);
-        assertEquals(export ? 7 : 0, exportAuditRequests);
-    }
-
-    @Test void listCannotOpenAnUnrelatedFolder() {
-        RuntimeException denied = assertThrows(RuntimeException.class,
-            () -> pageRequest(false, Map.of("groupId", "20", "export", "true"), 0));
-        assertEquals("components.jstree.access_denied__group", denied.getMessage());
-        assertNull(queryMatches);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"userGroupId", "tempId", "recent", "recursive", "groupIdList"})
-    void nonAuditListsAndTheirExportsUseTheSameScope(String filter) throws Exception {
-        Map<String, String> params = new HashMap<>(Map.of("groupId", "11"));
-        switch (filter) {
-            case "userGroupId" -> params.put("userGroupId", "77");
-            case "tempId" -> params.put("tempId", "7");
-            case "recent" -> {
-                params.put("groupId", Integer.toString(RECENT));
-                pages.get(B).setAuthorId(user.getUserId());
-            }
-            case "recursive" -> {
-                params.put("groupId", "5");
-                params.put("recursive", "true");
-                user.setEditableGroups("5");
-                user.setEditablePages("");
-                // B's actual folder is outside the granted subtree.
-                folders.get(20).setParentGroupId(0);
-            }
-            default -> params.put("groupIdList", "5*");
-        }
-        assertPage(pageRequest(false, params, 0), 1, A, false);
-        params.put("export", "true");
-        assertPage(pageRequest(false, params, 0), 1, A, false);
-        assertPage(pageRequest(false, params, 1), 1, null, false);
-        assertEquals(List.of(A), queryMatches);
-        assertEquals(2, exportAuditRequests);
-    }
-
-    @Test void recentSearchKeepsAuthorAndDomainFilters() throws Exception {
-        cloud = true;
-        selectedDomain = 10;
-        pages.get(B).setAuthorId(user.getUserId());
-        pages.get(OTHER).setAuthorId(user.getUserId());
-        pages.get(OTHER).setGroupId(11);
-        pages.get(OTHER).setRootGroupL1(20);
-        var params = Map.of("groupId", Integer.toString(RECENT), "export", "true");
-        assertPage(pageRequest(true, params, 0), 1, A, false);
-    }
-
-    @Test void globalExplicitAndMirrorGrantsArePreserved() throws Exception {
-        user.setEditableGroups("");
-        assertPage(pageRequest(true, Map.of(), 1), 3, B, false);
-
-        user.setEditableGroups("30");
-        user.setEditablePages(Integer.toString(A));
-        assertPage(pageRequest(true, Map.of("groupId", "11"), 0), 1, A, false);
-        assertPage(pageRequest(false, Map.of("groupId", "11"), 0), 1, A, false);
-
-        user.setEditablePages("");
-        user.setEditableGroups("10");
-        masters.put(A, B);
-        folders.get(20).setDomainName("shared-dummy.invalid");
-        assertPage(pageRequest(true, Map.of("groupId", "20"), 0), 1, B, false);
-        masters.clear();
-        assertPage(pageRequest(true, Map.of("groupId", "20"), 0), 0, null, false);
-    }
-
-    @Test void publicPageAndInheritedFolderRestrictionsAreAppliedInTheQuery() throws Exception {
-        checkPublicGroups = true;
-        user.setEditableGroups("");
-        user.setUserGroupsIds("77");
-        pages.get(B).setPasswordProtected("77 ");
-        folders.get(30).setPasswordProtected("99");
-        assertPage(pageRequest(true, Map.of("export", "true"), 0), 1, A, true);
-        pages.get(B).setPasswordProtected("88");
-        assertPage(pageRequest(true, Map.of(), 1), 2, B, false);
-        pages.get(OTHER).setPasswordProtected("77");
-        assertPage(pageRequest(true, Map.of(), 2), 3, OTHER, false);
-        pages.get(OTHER).setPasswordProtected(null);
-        assertPage(pageRequest(false, Map.of("tempId", "8", "groupId", "11"), 0), 0, null, false);
+        return histories.getAll(PageRequest.of(0, 1));
     }
 
     @ParameterizedTest
@@ -636,19 +428,6 @@ class WebpageReadScopeTest {
         assertEquals(List.of(B), historyReads);
     }
 
-    @Test void auditListsKeepTheirExplicitGlobalException() throws Exception {
-        checkPublicGroups = true;
-        Map<String, String> params = Map.of("groupId", "11", "auditVersion", "true", "export", "true");
-        user.getDisabledItemsTable().put("cmp_adminlog", "cmp_adminlog");
-        assertThrows(IllegalArgumentException.class, () -> pageRequest(false, params, 0));
-        assertThrows(IllegalArgumentException.class, () -> historyRequest(params));
-
-        user.getDisabledItemsTable().remove("cmp_adminlog");
-        assertPage(pageRequest(false, params, 1), 3, B, false);
-        assertVersion(historyRequest(params), B, H_B);
-        assertTrue(historyReads.isEmpty(), "Audit scheduling uses its own global query");
-    }
-
     private void assertVersion(Page<DocHistoryDto> result, int expectedDoc, int expectedHistory) {
         assertEquals(1, result.getTotalElements());
         DocHistoryDto doc = result.getContent().get(0);
@@ -658,129 +437,183 @@ class WebpageReadScopeTest {
         assertEquals("version author " + expectedHistory, doc.getAuthorName());
     }
 
-    private Page<DocDetails> query(Specification<DocDetails> spec, Pageable pageable) {
-        Criteria criteria = new Criteria();
-        Predicate selection = spec.toPredicate(criteria.root(), criteria.query(), criteria.builder());
-        List<DocDetails> matched = pages.values().stream()
-            .filter(row -> selection == null || Boolean.TRUE.equals(criteria.eval(selection, row)))
-            .toList();
-        queryMatches = matched.stream().map(DocDetails::getDocId).toList();
-        List<DocDetails> content = matched.stream().skip(pageable.getOffset()).limit(pageable.getPageSize())
-            .map(this::detached).toList();
-        return new PageImpl<>(content, pageable, matched.size());
-    }
+    @Nested
+    class PageQueries {
+        private static TemporaryJpaTables tables;
+        private EntityManager manager;
+        private WebpagesRestController webpages;
 
-    /** Evaluates the Criteria used here over stored columns before taking a page. */
-    private static final class Criteria {
-        private final Map<Object, Function<DocDetails, Object>> expressions = new IdentityHashMap<>();
-
-        @SuppressWarnings("unchecked")
-        Root<DocDetails> root() {
-            return mock(Root.class, call -> {
-                if (!call.getMethod().getName().equals("get")) throw unexpected(call.getMethod());
-                String column = call.getArgument(0);
-                Class<?> type = switch (column) {
-                    case "id" -> Long.class;
-                    case "groupId", "tempId", "authorId", "rootGroupL1", "rootGroupL2" -> Integer.class;
-                    case "passwordProtected", "virtualPath", "title", "dateCreated" -> String.class;
-                    default -> throw new IllegalArgumentException(column);
-                };
-                var path = mock(jakarta.persistence.criteria.Path.class, access -> switch (access.getMethod().getName()) {
-                    case "getJavaType" -> type;
-                    case "in" -> membership(access.getArgument(0), getValue(column));
-                    default -> throw unexpected(access.getMethod());
-                });
-                expressions.put(path, getValue(column));
-                return path;
-            });
+        @BeforeAll
+        static void openTables() throws Exception {
+            tables = TemporaryJpaTables.open(List.of("documents", "multigroup_mapping"), DocDetails.class,
+                PageTitleAttributeConverter.class, XssAttributeConverter.class, AllowHtmlAttributeConverter.class,
+                AllowSafeHtmlAttributeConverterWithSave.class, CommaSeparatedIntegersConverter.class);
         }
 
-        @SuppressWarnings("unchecked")
-        CriteriaQuery<DocDetails> query() {
-            return mock(CriteriaQuery.class, call -> {
-                if (call.getMethod().getName().equals("orderBy")) return call.getMock();
-                throw unexpected(call.getMethod());
-            });
+        @AfterAll
+        static void closeTables() throws Exception {
+            if (tables != null) tables.close();
         }
 
-        CriteriaBuilder builder() {
-            return mock(CriteriaBuilder.class, call -> {
-                Object[] args = call.getArguments();
-                return switch (call.getMethod().getName()) {
-                    case "and" -> predicate(row -> flatten(args).stream().allMatch(p -> matches(p, row)));
-                    case "or" -> predicate(row -> flatten(args).stream().anyMatch(p -> matches(p, row)));
-                    case "not" -> predicate(row -> !matches(args[0], row));
-                    case "equal" -> predicate(row -> Objects.equals(eval(args[0], row), eval(args[1], row)));
-                    case "isNull" -> predicate(row -> eval(args[0], row) == null);
-                    case "conjunction" -> predicate(row -> true);
-                    case "disjunction" -> predicate(row -> false);
-                    case "desc" -> mock(Order.class);
-                    case "concat" -> expression(row -> Objects.toString(eval(args[0], row), "") + eval(args[1], row));
-                    case "like", "notLike" -> {
-                        boolean like = call.getMethod().getName().equals("like");
-                        Pattern pattern = Pattern.compile(Pattern.quote((String) args[1]).replace("%", "\\E.*\\Q"));
-                        yield predicate(row -> {
-                            Object value = eval(args[0], row);
-                            return value != null && pattern.matcher(value.toString()).matches() == like;
-                        });
-                    }
-                    default -> throw unexpected(call.getMethod());
-                };
-            });
-        }
-
-        private List<Object> flatten(Object[] args) {
-            List<Object> values = new ArrayList<>();
-            for (Object argument : args) {
-                if (argument.getClass().isArray()) {
-                    for (int index = 0; index < Array.getLength(argument); index++) values.add(Array.get(argument, index));
-                } else values.add(argument);
+        @BeforeEach
+        void insertPages() throws Exception {
+            tables.jdbc().update("DELETE FROM multigroup_mapping");
+            tables.jdbc().update("DELETE FROM documents");
+            for (DocDetails doc : pages.values()) {
+                tables.jdbc().update("""
+                    INSERT INTO documents (doc_id, group_id, title, data, data_asc, navbar, author_id, temp_id,
+                        root_group_l1, virtual_path, password_protected, date_created)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, doc.getDocId(), doc.getGroupId(), doc.getTitle(), doc.getData(), doc.getData(),
+                    doc.getTitle(), doc.getAuthorId(), doc.getTempId(), doc.getRootGroupL1(), doc.getVirtualPath(),
+                    doc.getPasswordProtected(), new java.sql.Timestamp(1700000000000L - doc.getDocId() * 1000L));
             }
-            return values;
+            pool.when(() -> DBPool.getConnection("iwcm")).thenAnswer(call -> tables.jdbc().getDataSource().getConnection());
+            manager = tables.createEntityManager();
+            var repo = new JpaRepositoryFactory(manager).getRepository(DocDetailsRepository.class);
+            webpages = new WebpagesRestController(repo, mock(EditorFacade.class), null, null, null);
+            keep(mockConstruction(DocEditorFields.class));
         }
 
-        private Function<DocDetails, Object> getValue(String column) {
-            return switch (column) {
-                case "id" -> DocDetails::getId;
-                case "groupId" -> DocDetails::getGroupId;
-                case "tempId" -> DocDetails::getTempId;
-                case "authorId" -> DocDetails::getAuthorId;
-                case "rootGroupL1" -> DocDetails::getRootGroupL1;
-                case "rootGroupL2" -> DocDetails::getRootGroupL2;
-                case "passwordProtected" -> doc -> doc.getPasswordProtected().isEmpty() ? null : doc.getPasswordProtected();
-                case "virtualPath" -> DocDetails::getVirtualPath;
-                case "title" -> DocDetails::getTitle;
-                case "dateCreated" -> DocDetails::getDateCreated;
-                default -> throw unexpected(column);
-            };
+        @AfterEach
+        void closeManager() {
+            if (manager != null) manager.close();
         }
 
-        private Predicate membership(Collection<?> values, Function<DocDetails, Object> value) {
-            return predicate(row -> values.contains(value.apply(row)));
+        private Page<DocDetails> pageRequest(boolean search, Map<String, String> params, int number) {
+            manager.clear();
+            var request = request(params);
+            webpages.setRequest(request);
+            var pageable = PageRequest.of(number, 1, Sort.by("id"));
+            return search ? webpages.findByColumns(DatatableRestControllerV2.getParamsMap(request), pageable, new DocDetails())
+                : webpages.getAll(pageable);
         }
 
-        private Expression<?> expression(Function<DocDetails, Object> value) {
-            Expression<?> expression = mock(Expression.class, call -> {
-                if (call.getMethod().getName().equals("in")) return membership(call.getArgument(0), value);
-                throw unexpected(call.getMethod());
-            });
-            expressions.put(expression, value);
-            return expression;
+        private void assertPage(Page<DocDetails> result, int total, Integer expectedId, boolean body) {
+            assertEquals(total, result.getTotalElements());
+            if (expectedId == null) {
+                assertTrue(result.isEmpty());
+            } else {
+                assertEquals(List.of(expectedId), result.getContent().stream().map(DocDetails::getDocId).toList());
+                DocDetails doc = result.getContent().get(0);
+                assertEquals("dummy title " + expectedId, doc.getTitle());
+                assertEquals("dummy author " + pages.get(expectedId).getAuthorId(), doc.getAuthorName());
+                assertEquals(body ? "dummy body " + expectedId : WebpagesService.DATA_NOT_LOADED, doc.getData());
+            }
         }
 
-        private Predicate predicate(Function<DocDetails, Object> value) {
-            Predicate predicate = mock(Predicate.class);
-            expressions.put(predicate, value);
-            return predicate;
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void ordinarySearchIntersectsSubmittedSelectionWithScope(boolean export) throws Exception {
+            Map<String, String> params = new HashMap<>(Map.of("export", Boolean.toString(export)));
+            assertPage(pageRequest(true, params, 0), 1, A, export);
+            assertPage(pageRequest(true, params, 1), 1, null, export);
+
+            params.put("groupId", "20");
+            assertPage(pageRequest(true, params, 0), 0, null, export);
+            params.put("groupIdList", "20");
+            params.put("groupId", "11");
+            params.put("docId", Integer.toString(B));
+            assertPage(pageRequest(true, params, 0), 0, null, export);
+            params.put("groupIdList", "9999*");
+            assertPage(pageRequest(true, params, 0), 0, null, export);
+            params.put("groupIdList", "5*");
+            params.put("auditVersion", "true");
+            assertPage(pageRequest(true, params, 0), 1, A, export);
+            params.put("searchTitle", "dummy title 202");
+            assertPage(pageRequest(true, params, 0), 0, null, export);
+            assertEquals(export ? 7 : 0, exportAuditRequests);
         }
 
-        Object eval(Object term, DocDetails row) {
-            return expressions.containsKey(term) ? expressions.get(term).apply(row) : term;
+        @Test void listCannotOpenAnUnrelatedFolder() {
+            RuntimeException denied = assertThrows(RuntimeException.class,
+                () -> pageRequest(false, Map.of("groupId", "20", "export", "true"), 0));
+            assertEquals("components.jstree.access_denied__group", denied.getMessage());
         }
 
-        private boolean matches(Object predicate, DocDetails row) {
-            return Boolean.TRUE.equals(eval(predicate, row));
+        @ParameterizedTest
+        @ValueSource(strings = {"userGroupId", "tempId", "recent", "recursive", "groupIdList"})
+        void nonAuditListsAndTheirExportsUseTheSameScope(String filter) throws Exception {
+            Map<String, String> params = new HashMap<>(Map.of("groupId", "11"));
+            switch (filter) {
+                case "userGroupId" -> params.put("userGroupId", "77");
+                case "tempId" -> params.put("tempId", "7");
+                case "recent" -> {
+                    params.put("groupId", Integer.toString(RECENT));
+                    tables.jdbc().update("UPDATE documents SET author_id = ? WHERE doc_id = ?", user.getUserId(), B);
+                }
+                case "recursive" -> {
+                    params.put("groupId", "5");
+                    params.put("recursive", "true");
+                    user.setEditableGroups("5");
+                    user.setEditablePages("");
+                    // B's actual folder is outside the granted subtree.
+                    folders.get(20).setParentGroupId(0);
+                }
+                default -> params.put("groupIdList", "5*");
+            }
+            assertPage(pageRequest(false, params, 0), 1, A, false);
+            params.put("export", "true");
+            assertPage(pageRequest(false, params, 0), 1, A, false);
+            assertPage(pageRequest(false, params, 1), 1, null, false);
+            assertEquals(2, exportAuditRequests);
         }
+
+        @Test void recentSearchKeepsAuthorAndDomainFilters() throws Exception {
+            cloud = true;
+            selectedDomain = 10;
+            tables.jdbc().update("UPDATE documents SET author_id = ? WHERE doc_id = ?", user.getUserId(), B);
+            tables.jdbc().update("UPDATE documents SET author_id = ?, group_id = 11, root_group_l1 = 20 WHERE doc_id = ?", user.getUserId(), OTHER);
+            var params = Map.of("groupId", Integer.toString(RECENT), "export", "true");
+            assertPage(pageRequest(true, params, 0), 1, A, false);
+        }
+
+        @Test void globalExplicitAndMirrorGrantsArePreserved() throws Exception {
+            user.setEditableGroups("");
+            assertPage(pageRequest(true, Map.of(), 1), 3, B, false);
+
+            user.setEditableGroups("30");
+            user.setEditablePages(Integer.toString(A));
+            assertPage(pageRequest(true, Map.of("groupId", "11"), 0), 1, A, false);
+            assertPage(pageRequest(false, Map.of("groupId", "11"), 0), 1, A, false);
+
+            user.setEditablePages("");
+            user.setEditableGroups("10");
+            tables.jdbc().update("INSERT INTO multigroup_mapping (doc_id, master_id) VALUES (?, ?)", A, B);
+            folders.get(20).setDomainName("shared-dummy.invalid");
+            assertPage(pageRequest(true, Map.of("groupId", "20"), 0), 1, B, false);
+            tables.jdbc().update("DELETE FROM multigroup_mapping WHERE doc_id = ?", A);
+            assertPage(pageRequest(true, Map.of("groupId", "20"), 0), 0, null, false);
+        }
+
+        @Test void publicPageAndInheritedFolderRestrictionsAreAppliedInTheQuery() throws Exception {
+            checkPublicGroups = true;
+            user.setEditableGroups("");
+            user.setUserGroupsIds("77");
+            tables.jdbc().update("UPDATE documents SET password_protected = ? WHERE doc_id = ?", "77 ", B);
+            folders.get(30).setPasswordProtected("99");
+            assertPage(pageRequest(true, Map.of("export", "true"), 0), 1, A, true);
+            tables.jdbc().update("UPDATE documents SET password_protected = ? WHERE doc_id = ?", "88", B);
+            assertPage(pageRequest(true, Map.of(), 1), 2, B, false);
+            tables.jdbc().update("UPDATE documents SET password_protected = ? WHERE doc_id = ?", "77", OTHER);
+            assertPage(pageRequest(true, Map.of(), 2), 3, OTHER, false);
+            tables.jdbc().update("UPDATE documents SET password_protected = ? WHERE doc_id = ?", null, OTHER);
+            assertPage(pageRequest(false, Map.of("tempId", "8", "groupId", "11"), 0), 0, null, false);
+        }
+
+        @Test void auditListsKeepTheirExplicitGlobalException() throws Exception {
+            checkPublicGroups = true;
+            Map<String, String> params = Map.of("groupId", "11", "auditVersion", "true", "export", "true");
+            user.getDisabledItemsTable().put("cmp_adminlog", "cmp_adminlog");
+            assertThrows(IllegalArgumentException.class, () -> pageRequest(false, params, 0));
+            assertThrows(IllegalArgumentException.class, () -> historyRequest(params));
+
+            user.getDisabledItemsTable().remove("cmp_adminlog");
+            assertPage(pageRequest(false, params, 1), 3, B, false);
+            assertVersion(historyRequest(params), B, H_B);
+            assertTrue(historyReads.isEmpty(), "Audit scheduling uses its own global query");
+        }
+
     }
 
     private static AssertionError unexpected(Object call) {

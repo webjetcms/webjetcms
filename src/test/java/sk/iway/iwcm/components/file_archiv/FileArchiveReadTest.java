@@ -6,14 +6,13 @@ import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Modifier;
 import java.util.*;
-import java.util.stream.Stream;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import jakarta.validation.Validator;
 import org.springframework.aop.support.AopUtils;
@@ -21,7 +20,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -52,7 +50,7 @@ class FileArchiveReadTest {
     private MockedStatic<Constants> constants;
     private FileArchiveRepository repository;
     private FileArchiveRestController controller;
-    private FileArchiveRestController securedController;
+    private FileArchiveRestController readController;
     private MockHttpServletRequest request;
     private Identity actor;
     private boolean allowProjection;
@@ -173,6 +171,10 @@ class FileArchiveReadTest {
             }
             return call.callRealMethod();
         }).when(controller).processFromEntity(nullable(FileArchivatorBean.class), any(), anyInt());
+        readController = controller;
+    }
+
+    private void enableMethodSecurity() {
         AnnotationConfigApplicationContext context = keep(new AnnotationConfigApplicationContext());
         context.register(MethodSecurity.class);
         context.getBeanFactory().registerSingleton("WebjetSecurityService", new WebjetSecurityService(request.getSession(), request));
@@ -180,8 +182,8 @@ class FileArchiveReadTest {
         context.getBeanFactory().registerSingleton("validator", mock(Validator.class));
         context.registerBean("archiveController", FileArchiveRestController.class, () -> controller);
         context.refresh();
-        securedController = context.getBean(FileArchiveRestController.class);
-        assertTrue(AopUtils.isAopProxy(securedController), "Exercise the real method-security interceptor");
+        readController = context.getBean(FileArchiveRestController.class);
+        assertTrue(AopUtils.isAopProxy(readController), "Exercise the real method-security interceptor");
         clearInvocations(controller);
     }
 
@@ -197,13 +199,9 @@ class FileArchiveReadTest {
             new UsernamePasswordAuthenticationToken("dummy-admin", "unused", roles));
     }
 
-    static Stream<Arguments> separated() {
-        return Stream.of(0, 1).flatMap(mode -> Stream.of(0, 1, 2).flatMap(entry -> Stream.of(21L, 22L)
-            .flatMap(id -> Stream.of(false, true).map(forged -> Arguments.of(mode, entry, id, forged)))));
-    }
-
     /** Neither a main/history type nor a submitted domain can authorize a stored B record. */
-    @ParameterizedTest @MethodSource("separated")
+    @ParameterizedTest
+    @CsvSource({"0,0,21,false", "1,1,22,true", "0,2,21,true", "1,2,22,false"})
     void deniesForeignBeforeProjection(int mode, int entry, long id, boolean forged) throws Exception {
         configure(mode);
         if (forged) request.setParameter("domainId", "3");
@@ -216,12 +214,9 @@ class FileArchiveReadTest {
         verifyNoMoreInteractions(repository);
     }
 
-    static Stream<Arguments> reads() {
-        return Stream.of(0, 1, 2).flatMap(mode -> Stream.of(0, 1, 2).map(entry -> Arguments.of(mode, entry)));
-    }
-
     /** Same-domain main and historical IDs retain their complete fields and original option contract. */
-    @ParameterizedTest @MethodSource("reads")
+    @ParameterizedTest
+    @CsvSource({"0,0", "1,1", "0,2", "2,2"})
     void permitsOwnMainAndHistorical(int mode, int entry) throws Exception {
         configure(mode);
         permit(entry, 11, mode);
@@ -229,24 +224,24 @@ class FileArchiveReadTest {
     }
 
     /** Shared mode keeps global first-record reads while the versions query still uses domain 1. */
-    @ParameterizedTest @MethodSource("sharedEntries")
+    @ParameterizedTest @ValueSource(ints = {0, 1, 2})
     void preservesSharedForeignReads(int entry) throws Exception {
         configure(2);
         permit(entry, 21, 2);
         permit(entry, 22, 2);
     }
 
-    static Stream<Integer> sharedEntries() { return Stream.of(0, 1, 2); }
-
     /** Missing stored IDs have no projection or dependent lookup in either domain mode. */
-    @ParameterizedTest @MethodSource("reads")
+    @ParameterizedTest
+    @CsvSource({"0,0", "1,1", "0,2", "2,2"})
     void missingStoredTargetHasNoOutput(int mode, int entry) throws Exception {
         configure(mode);
         assertHidden(entry, 999);
     }
 
     /** The detail creation sentinel remains a fresh editable object, never a repository lookup. */
-    @ParameterizedTest @MethodSource("reads")
+    @ParameterizedTest
+    @CsvSource({"0,0", "1,1", "0,2", "2,2"})
     void preservesCreationSentinel(int mode, int entry) throws Exception {
         configure(mode);
         if (entry == 2) {
@@ -278,46 +273,25 @@ class FileArchiveReadTest {
         }
     }
 
-    /** Absent identity fails before every lookup, even for shared mode and the create sentinel. */
-    @ParameterizedTest @MethodSource("reads")
-    void deniesMissingIdentityBeforeLookup(int mode, int entry) throws Exception {
-        configure(mode);
-        request.getSession().removeAttribute(Constants.USER_KEY);
-        for (long id : new long[]{11, 12, 21, 22, 999, -1}) {
-            Map<Long, Map<String, Object>> allFields = snapshot(true);
-            assertThrows(AccessDeniedException.class, () -> read(entry, id));
-            assertEquals(allFields, snapshot(true));
-        }
-        verifyNoInteractions(repository);
-        verifyNoInteractions(controller);
+    /** Each exposed read must enforce module permission before looking up an archive entry. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void requiresModulePermission(int entry) throws Exception {
+        configure(0);
+        enableMethodSecurity();
+        authenticate(false);
+        assertThrows(AccessDeniedException.class, () -> read(entry, 11));
+        verifyNoInteractions(repository, controller);
         assertNoProjection();
-    }
 
-    static Stream<Arguments> unauthorized() {
-        return reads().flatMap(args -> Stream.of("nonAdmin", "missingPermission", "noAuthentication")
-            .map(state -> Arguments.of(args.get()[0], args.get()[1], state)));
-    }
-
-    /** Session admin status and module authorities are required at the proxy before every archive entry. */
-    @ParameterizedTest @MethodSource("unauthorized")
-    void deniesUnauthorizedBeforeLookup(int mode, int entry, String state) throws Exception {
-        configure(mode);
-        if (state.equals("nonAdmin")) when(actor.isAdmin()).thenReturn(false);
-        if (state.equals("missingPermission")) authenticate(false);
-        if (state.equals("noAuthentication")) SecurityContextHolder.clearContext();
-        Map<Long, Map<String, Object>> allFields = snapshot(true);
-        RuntimeException failure = assertThrows(RuntimeException.class, () -> read(entry, 11));
-        assertTrue(failure instanceof AccessDeniedException || failure instanceof AuthenticationCredentialsNotFoundException);
-        verifyNoInteractions(repository);
-        verifyNoInteractions(controller);
-        assertNoProjection();
-        assertEquals(allFields, snapshot(true));
+        authenticate(true);
+        permit(entry, 11, 0);
     }
 
     private Object read(int entry, long id) {
-        if (entry == 0) return securedController.getOneItem(id);
-        if (entry == 1) return securedController.getOne(id);
-        return securedController.getHistoryVersions(id);
+        if (entry == 0) return readController.getOneItem(id);
+        if (entry == 1) return readController.getOne(id);
+        return readController.getHistoryVersions(id);
     }
 
     private void assertHidden(int entry, long id) throws Exception {

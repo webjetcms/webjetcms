@@ -166,8 +166,9 @@ abstract class RecoverTargetContract {
     @AfterEach
     void tearDown() { closeStore(); sqlConnection = null; }
 
-    private static Stream<Arguments> cases(String... modes) {
-        return Stream.of(modes).flatMap(mode -> Stream.of("service", "silent", "facade").map(entry -> Arguments.of(mode, entry)));
+    private static Stream<Arguments> cases(String commonCase, String... serviceOnly) {
+        return Stream.concat(Stream.of("service", "silent", "facade").map(entry -> Arguments.of(commonCase, entry)),
+            Stream.of(serviceOnly).map(mode -> Arguments.of(mode, "service")));
     }
 
     static Stream<Arguments> deniedPages() {

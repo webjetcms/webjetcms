@@ -86,6 +86,7 @@ class HistoryCompareSecurityTest {
 
     @BeforeEach void setup(TestInfo test) throws Exception {
         // First WebJET operation, before default pools, factory creation and Jasper/container bootstrap.
+        previousFactory = JspFactory.getDefaultFactory();
         block(DBPool.class);
         if (System.getProperty("webjet.f079.baseline") != null) {
             assertEquals("refusesForeignPairAndDirectForeignTarget", test.getTestMethod().orElseThrow().getName(),
@@ -262,7 +263,7 @@ class HistoryCompareSecurityTest {
         Files.createDirectories(fs.resolve("unrelated/empty"));
         Files.write(fs.resolve("a.bin"), new byte[]{0, 1, -1}); Files.write(fs.resolve("b.bin"), new byte[]{-128, 7, 0});
         Files.writeString(fs.resolve("unrelated/keep.txt"), "unrelated sentinel");
-        setupJasper();
+        web = new MockServletContext();
         session = new MockHttpSession(web); session.setAttribute(Constants.USER_KEY, actor);
         session.setAttribute("license_checked", "true");
     }
@@ -379,7 +380,7 @@ class HistoryCompareSecurityTest {
         web.setAttribute("org.apache.tomcat.InstanceManager", new SimpleInstanceManager());
         StandardJarScanner scanner = new StandardJarScanner(); scanner.setScanClassPath(false);
         web.setAttribute("org.apache.tomcat.JarScanner", scanner);
-        previousFactory = JspFactory.getDefaultFactory(); JspFactory.setDefaultFactory(new JspFactoryImpl());
+        JspFactory.setDefaultFactory(new JspFactoryImpl());
         new JasperInitializer().onStartup(Set.of(), web);
         MockServletConfig config = new MockServletConfig(web, "jsp");
         config.addInitParameter("classpath", System.getProperty("webjet.f079.classpath", System.getProperty("java.class.path")));
@@ -418,6 +419,7 @@ class HistoryCompareSecurityTest {
         pageRows.forEach((id,row) -> result.put(-id,row.toString())); return result;
     }
     private MockHttpServletResponse dispatch(String endpoint, Map<String,String> params) throws Exception {
+        if (!endpoint.equals("showdoc.do") && jsp == null) setupJasper();
         var before = snapshot(); var files = disk(); renderInputs.clear(); effects.clear();
         var res = new MockHttpServletResponse() {
             private PrintWriter guarded;
@@ -658,8 +660,12 @@ class HistoryCompareSecurityTest {
     }
 
     @AfterEach void close() throws Exception {
-        if (jsp != null) jsp.destroy(); JspFactory.setDefaultFactory(previousFactory);
-        for (int i=isolation.size()-1;i>=0;i--) isolation.get(i).close();
+        try {
+            if (jsp != null) jsp.destroy();
+        } finally {
+            JspFactory.setDefaultFactory(previousFactory);
+            for (int i=isolation.size()-1;i>=0;i--) isolation.get(i).close();
+        }
     }
 
     private List<DocHistory> assignmentRows() {

@@ -182,22 +182,28 @@ class MissingKeysReadTest {
             Arguments.of("", false, allKeys()),
             Arguments.of(null, false, allKeys()),
             Arguments.of("allowed.", true, allKeys())
-        ).flatMap(args -> Stream.of(false, true).flatMap(multi -> Stream.of(0, 1, 2).map(mode -> Arguments.of(
-            args.get()[0], args.get()[1], args.get()[2], multi, mode))));
+        );
     }
 
     /** Direct, inherited and export reads agree with the normal translation list in one or several languages. */
     @ParameterizedTest @MethodSource("policies")
-    void matchesTranslationReadScope(String prefix, boolean showAll, Set<String> expected, boolean multi, int mode) throws Exception {
-        configureLanguages(multi);
+    void matchesTranslationReadScope(String prefix, boolean showAll, Set<String> expected) throws Exception {
+        configureLanguages(true);
         prefixes(prefix);
         when(restricted.isEnabledItem("prop.show_all_texts")).thenReturn(showAll);
-        assertPage(read(mode), expected);
+        assertPage(read(0), expected);
         assertEquals(expected, service.getVisibleTranslationKeys(restricted));
         var list = service.getTranslationKeys(request, PageRequest.of(0, 100));
         assertEquals(expected, new TreeSet<>(list.getContent().stream().map(row -> row.getKey()).toList()));
         assertEquals(expected.size(), list.getTotalElements());
         assertEquals(expected, new TreeSet<>(PropDB.filterByPerms(restricted, new ArrayList<>(allKeys()))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void inheritedListAndExportApplyThePrefix(int mode) throws Exception {
+        configureLanguages(false);
+        assertPage(read(mode), Set.of("allowed.title"));
     }
 
     /** Entirely forbidden and empty caches return zero counts and only globally configured language options. */

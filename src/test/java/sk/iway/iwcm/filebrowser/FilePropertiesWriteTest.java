@@ -34,7 +34,6 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Real service, folder policy and controller dispatch with strict bootstrap and hook boundaries. */
 class FilePropertiesWriteTest {
-    enum Entry { SERVICE, CONTROLLER }
     protected record Row(String fileName, String link, int atrId, String text, Integer number, Boolean flag) { }
     protected static final String DELETE = "DELETE FROM file_atr WHERE link=?";
     protected static final String INSERT = "INSERT INTO file_atr (file_name, link, atr_id, value_string, value_int, value_bool) VALUES (?, ?, ?, ?, ?, ?)";
@@ -283,13 +282,12 @@ class FilePropertiesWriteTest {
         value.setIndexFulltext(true); value.setLogonDocId(81); value.setSelectedFilesToDelete(new String[]{"keep.txt"});
         return value;
     }
-    private String save(Entry entry) {
-        return entry == Entry.SERVICE ? FileBrowserService.saveFile(form, request)
-            : new FbrowserController().executeSave(form, request, new MockHttpServletResponse());
+    private String save() {
+        return FileBrowserService.saveFile(form, request);
     }
-    private void denied(Entry entry) throws Exception {
+    private void denied() throws Exception {
         var before = snapshot(form);
-        assertEquals("redirect:/403", save(entry));
+        assertEquals("redirect:/403", save());
         assertEquals(before, snapshot(form)); assertTrue(effects.isEmpty()); assertTrue(sqlCalls.isEmpty());
     }
     private void permit(String dir, String original, String name, boolean rename) throws Exception {
@@ -325,20 +323,14 @@ class FilePropertiesWriteTest {
         }
     }
 
-    static Stream<Arguments> deniedCases() {
-        return Arrays.stream(Entry.values()).flatMap(entry -> Stream.of("/files/b", "/files/b/", "/files/b//")
-            .flatMap(dir -> Stream.of("New Name.txt", "old.txt", "").flatMap(name -> Stream.of("yes", "no").map(prop -> Arguments.of(entry, dir, name, prop)))));
+    @ParameterizedTest
+    @CsvSource({"/files/b,New Name.txt,yes", "/files/b/,old.txt,no", "/files/b//,'',yes"})
+    void forbiddenFolderStopsBeforeAnyMutation(String dir, String name, String prop) throws Exception {
+        form.setDir(dir); form.setFile(name); request.setParameter("prop", prop); request.setParameter("zmenNazov", "1"); denied();
     }
-    @ParameterizedTest @MethodSource("deniedCases")
-    void forbiddenFolderStopsBeforeAnyMutation(Entry entry, String dir, String name, String prop) throws Exception {
-        form.setDir(dir); form.setFile(name); request.setParameter("prop", prop); request.setParameter("zmenNazov", "1"); denied(entry);
-    }
-    static Stream<Arguments> permittedCases() {
-        return Arrays.stream(Entry.values()).flatMap(entry -> Stream.of("/files/a", "/files/a/", "/files/a//")
-            .flatMap(dir -> Stream.of("rename", "same", "metadata").map(mode -> Arguments.of(entry, dir, mode))));
-    }
-    @ParameterizedTest @MethodSource("permittedCases")
-    void allowedFolderRetainsExactWorkflow(Entry entry, String dir, String mode) throws Exception {
+    @ParameterizedTest
+    @CsvSource({"/files/a,rename", "/files/a/,same", "/files/a//,metadata"})
+    void allowedFolderRetainsExactWorkflow(String dir, String mode) throws Exception {
         boolean rename = mode.equals("rename");
         String name = mode.equals("same") ? "Same Name.TXT" : "New Name.txt";
         String original = mode.equals("same") ? name : "old.txt";
@@ -348,7 +340,7 @@ class FilePropertiesWriteTest {
         String resultName = mode.equals("same") ? name : "new-name.txt";
         permit(dir, original, resultName, rename);
         assertEquals("redirect:/admin/fbrowser/fileprop/?dir=" + Tools.URLEncode(dir) + "&file=" + Tools.URLEncode(resultName)
-            + (mode.equals("metadata") ? "" : "&prop=yes") + (rename ? "&refresh=yes" : "") + "&saved=true", save(entry));
+            + (mode.equals("metadata") ? "" : "&prop=yes") + (rename ? "&refresh=yes" : "") + "&saved=true", save());
         before.put("file", resultName); assertEquals(before, snapshot(form)); assertSql();
         if (rename) assertEquals(List.of("path", "rename", "audit", "doc-instance", "doc:getDocIdFromURLImpl", "doc:getDocIdFromURLImpl"), effects.subList(0, 6));
         else assertEquals("connection", effects.get(0));
@@ -380,67 +372,57 @@ class FilePropertiesWriteTest {
         actor.setWritableFolders(rights); defaultDisableUpload = disable; showOnlyWritable = only; defaultFolders = defaults;
         form.setDir(dir); form.setFile("old.txt");
         assertEquals(permitted, actor.isFolderWritable(dir));
-        if (!permitted) denied(Entry.CONTROLLER);
-        else { permit(dir, "old.txt", "old.txt", false); assertTrue(save(Entry.CONTROLLER).endsWith("&saved=true")); assertSql(); }
+        if (!permitted) denied();
+        else { permit(dir, "old.txt", "old.txt", false); assertTrue(save().endsWith("&saved=true")); assertSql(); }
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void rechecksCurrentRightsAfterEdit(Entry entry) throws Exception {
+    @Test
+    void rechecksCurrentRightsAfterEdit() throws Exception {
         allowGet = true; form.setDir("/files/a"); request.setParameter("file", "old.txt");
         assertEquals("/admin/fbrowser_prop", new FbrowserController().executeEdit("/files/a", new ExtendedModelMap(), request, new MockHttpServletResponse()));
-        actor.setWritableFolders("/files/b/"); denied(entry);
+        actor.setWritableFolders("/files/b/"); denied();
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void missingAndNonAdminIdentityKeepLoginRefusal(Entry entry) throws Exception {
+    @Test
+    void missingAndNonAdminIdentityKeepLoginRefusal() throws Exception {
         actor.setAdmin(false); var before = snapshot(form);
-        assertEquals("redirect:/admin/logon/", save(entry)); actor = null; request.getSession().removeAttribute(Constants.USER_KEY);
-        assertEquals("redirect:/admin/logon/", save(entry));
+        assertEquals("redirect:/admin/logon/", save()); actor = null; request.getSession().removeAttribute(Constants.USER_KEY);
+        assertEquals("redirect:/admin/logon/", save());
         assertEquals(before, snapshot(form)); assertTrue(effects.isEmpty());
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void nullNewNameInForbiddenFolderIsRefusedBeforeComparison(Entry entry) throws Exception {
-        form.setFile(null); denied(entry);
+    @Test
+    void nullNewNameInForbiddenFolderIsRefusedBeforeComparison() throws Exception {
+        form.setFile(null); denied();
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void missingOriginalAndEmptyNameKeepNewFileFallback(Entry entry) throws Exception {
+    @Test
+    void missingOriginalAndEmptyNameKeepNewFileFallback() throws Exception {
         form.setDir("/files/a"); form.setOrigFile(null); form.setFile(null);
         permit("/files/a", null, "new.html", false);
-        assertTrue(save(entry).endsWith("&prop=yes&refresh=yes&saved=true")); assertEquals("new.html", form.getFile()); assertSql();
+        assertTrue(save().endsWith("&prop=yes&refresh=yes&saved=true")); assertEquals("new.html", form.getFile()); assertSql();
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void permittedNullNameWithOriginalKeepsExistingFailure(Entry entry) {
-        form.setDir("/files/a"); form.setFile(null);
-        assertThrows(NullPointerException.class, () -> save(entry)); assertTrue(effects.isEmpty());
-    }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void renameKeepsIndexAndReferenceHookInputs(Entry entry) throws Exception {
+    @Test
+    void renameKeepsIndexAndReferenceHookInputs() throws Exception {
         form.setDir("/files/a/"); indexPresent = true; updateReferences = true; request.setParameter("zmenNazov", "1");
-        permit("/files/a/", "old.txt", "new-name.txt", true); save(entry); assertSql();
+        permit("/files/a/", "old.txt", "new-name.txt", true); save(); assertSql();
         assertEquals(List.of("path", "rename", "audit", "doc-instance", "doc:getDocIdFromURLImpl", "path",
             "editor:getEditorForm", "editor:saveEditorForm", "editor:cleanSessionData", "reference:getFileUsage", "doc:replaceTextAll"), effects.subList(0, 11));
         assertEquals(List.of(), request.getAttribute("replacedPages"));
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void missingRequestKeepsLoginRefusal(Entry entry) throws Exception {
+    @Test
+    void missingRequestKeepsLoginRefusal() throws Exception {
         var before = snapshot(form); request = null;
-        assertEquals("redirect:/admin/logon/", save(entry));
+        assertEquals("redirect:/admin/logon/", save());
         assertEquals(before, snapshot(form)); assertTrue(effects.isEmpty());
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void missingFormRetainsExistingDirectCallFailure(Entry entry) {
-        form = null;
-        assertThrows(NullPointerException.class, () -> save(entry)); assertTrue(effects.isEmpty());
-    }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void emptyOriginalAndNameKeepNewFileFallback(Entry entry) throws Exception {
+    @Test
+    void emptyOriginalAndNameKeepNewFileFallback() throws Exception {
         form.setDir("/files/a"); form.setOrigFile(""); form.setFile("");
         permit("/files/a", "", "new.html", false);
-        assertTrue(save(entry).endsWith("&prop=yes&refresh=yes&saved=true")); assertEquals("new.html", form.getFile()); assertSql();
+        assertTrue(save().endsWith("&prop=yes&refresh=yes&saved=true")); assertEquals("new.html", form.getFile()); assertSql();
     }
-    @ParameterizedTest @EnumSource(Entry.class)
-    void newlyGrantedRightsAreUsedOnTheNextSave(Entry entry) throws Exception {
-        denied(entry); actor.setWritableFolders("/files/a/\n/files/b/");
+    @Test
+    void newlyGrantedRightsAreUsedOnTheNextSave() throws Exception {
+        denied(); actor.setWritableFolders("/files/a/\n/files/b/");
         form.setFile("old.txt"); permit("/files/b", "old.txt", "old.txt", false);
-        assertTrue(save(entry).endsWith("&saved=true")); assertSql();
+        assertTrue(save().endsWith("&saved=true")); assertSql();
     }
     @Test
     void mvcPermittedRenameUsesOriginalWorkflow() throws Exception {

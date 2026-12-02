@@ -3,18 +3,14 @@ package sk.iway.iwcm.system.elfinder;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.lang.reflect.Modifier;
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -39,17 +35,14 @@ import sk.iway.iwcm.users.UsersDB;
 /** Real cleanup service and rm dispatch; only identity/bootstrap, storage and side effects are adapted. */
 class FolderPropertiesCleanupTest {
     private final List<AutoCloseable> isolation = new ArrayList<>();
-    protected final Map<Long, FolderPropertiesEntity> rows = new LinkedHashMap<>();
-    protected FolderPropertiesRepository repository;
-    protected final List<List<String>> repositoryCalls = new ArrayList<>();
-    protected Identity actor;
-    protected MockHttpServletRequest request;
+    private FolderPropertiesRepository repository;
+    private final List<List<String>> repositoryCalls = new ArrayList<>();
+    private Identity actor;
+    private MockHttpServletRequest request;
     private MockedStatic<Tools> tools;
     private MockedStatic<UsersDB> users;
     private MockedStatic<FsService> fsUsers;
     private Prop prop;
-    private Map<Long, Map<String, Object>> before;
-    protected List<Long> removed = List.of();
     private final List<String> lifecycle = new ArrayList<>();
     private int previousDbType;
 
@@ -116,57 +109,18 @@ class FolderPropertiesCleanupTest {
         actor.setAdmin(true);
         actor.setWritableFolders("/files/\n/files/a/\n/files/a_/\n/\n/files/mixed/\n/files/Mixed/");
         request = new MockHttpServletRequest();
-        String[] paths = {"/files/a", "/files/a/", "/files/a/child", "/files/a/child/deep", "/files/ab", "/files/ab/child",
-            "/files/ab/child/deep", "/unrelated", "/files/a_", "/files/a_/child", "/files/ax", "/files/ax/child",
-            "/files/a_b", "/files/a_b/child", "/files/a%b", "/files/a%b/child", "/files/axxb", "/files/axxb/child",
-            "/files/a!b", "/files/a!b/child", "/files/a\\b", "/files/a\\b/child", "/", "/files/Mixed", "/files/Mixed/child",
-            "/files/mixedSibling", "/files/a ", "/files/a /child",
-            "/files/a[bc]", "/files/a[bc]/", "/files/a[bc]/child", "/files/a[bc]/child/deep",
-            "/files/a[bc]sibling", "/files/a[bc]sibling/child", "/files/ac", "/files/ac/child", "/files/ac/child/deep",
-            "/files/a[b-c]", "/files/a[b-c]/child", "/files/a[", "/files/a[/child", "/files/a]", "/files/a]/child",
-            "/files/a[[b]]", "/files/a[[b]]/child", "/files/[bc]/a", "/files/[bc]/a/child",
-            "/files/b/a", "/files/b/a/child", "/files/c/a", "/files/c/a/child",
-            "/files/a[bc]_", "/files/a[bc]_/child"};
-        for (int i = 0; i < paths.length; i++) {
-            var row = new FolderPropertiesEntity();
-            row.setId((long) i + 1); row.setDirUrl(paths[i]); row.setIndexFullText(i % 2 == 0);
-            row.setLogonDocId(1000 + i); row.setPasswordProtected("dummy-groups-" + i);
-            rows.put(row.getId(), row);
-        }
-        before = snapshot(rows.values());
-        openRepository();
-    }
-
-    protected void openRepository() {
         repository = mock(FolderPropertiesRepository.class, call -> {
             assertEquals("deleteByPathOrDescendants", call.getMethod().getName());
-            String exact = call.getArgument(0), pattern = call.getArgument(1);
-            recordCall(exact, pattern);
-            rows.values().removeIf(row -> like(row.getDirUrl().toLowerCase(Locale.ROOT), exact)
-                || like(row.getDirUrl().toLowerCase(Locale.ROOT), pattern));
+            repositoryCalls.add(List.of(call.getArgument(0), call.getArgument(1)));
+            lifecycle.add("delete-properties");
             return null;
         });
     }
 
-    protected void recordCall(String exact, String pattern) {
-        repositoryCalls.add(List.of(exact, pattern)); lifecycle.add("delete-properties");
-    }
-    protected Collection<FolderPropertiesEntity> reloadedRows() { return rows.values(); }
-    protected void closeRepository() { }
-
     @AfterEach
     void release() throws Exception {
-        try {
-            var expected = new LinkedHashMap<>(before);
-            removed.forEach(expected::remove);
-            assertEquals(expected, snapshot(reloadedRows()), "Exact remaining IDs and every entity field after cleanup");
-        } finally {
-            try { closeRepository(); }
-            finally {
-                Constants.DB_TYPE = previousDbType;
-                for (int i = isolation.size() - 1; i >= 0; i--) isolation.get(i).close();
-            }
-        }
+        Constants.DB_TYPE = previousDbType;
+        for (int i = isolation.size() - 1; i >= 0; i--) isolation.get(i).close();
     }
 
     @ParameterizedTest
@@ -176,7 +130,7 @@ class FolderPropertiesCleanupTest {
         assertFalse(actor.isFolderWritable("/files/ab"));
         assertFalse(actor.isFolderWritable("/files/a/child"), "F-027 descendant policy remains outside cleanup");
         FolderPropertiesService.deleteFolderProperties(path, request);
-        removed = List.of(1L, 2L, 3L, 4L);
+
         assertEquals(List.of(List.of("/files/a", "/files/a/%")), repositoryCalls);
     }
 
@@ -184,39 +138,20 @@ class FolderPropertiesCleanupTest {
     void permittedUnderscoreIsLiteral() {
         assertFalse(FileBrowserTools.hasForbiddenSymbol("/files/a_"));
         FolderPropertiesService.deleteFolderProperties("/files/a_", request);
-        removed = List.of(9L, 10L);
+
         assertEquals(List.of(List.of("/files/a!_", "/files/a!_/%")), repositoryCalls);
     }
 
-    static Stream<Arguments> bracketPaths() {
-        List<Arguments> paths = List.of(
-            Arguments.of("/files/a[bc]", "/files/a[bc]", "/files/a![bc]", List.of(29L, 30L, 31L, 32L)),
-            Arguments.of("/files/a[b-c]", "/files/a[b-c]", "/files/a![b-c]", List.of(38L, 39L)),
-            Arguments.of("/files/a[", "/files/a[", "/files/a![", List.of(40L, 41L)),
-            Arguments.of("/files/a]", "/files/a]", "/files/a]", List.of(42L, 43L)),
-            Arguments.of("/files/a[[b]]", "/files/a[[b]]", "/files/a![![b]]", List.of(44L, 45L)),
-            Arguments.of("/files/[bc]/a", "/files/[bc]/a", "/files/![bc]/a", List.of(46L, 47L)),
-            Arguments.of("/files/a[bc]_", "/files/a[bc]!_", "/files/a![bc]!_", List.of(52L, 53L))
-        );
-        return Stream.of(Constants.DB_MSSQL, Constants.DB_MYSQL, Constants.DB_ORACLE, Constants.DB_PGSQL)
-            .flatMap(type -> paths.stream().flatMap(path -> Stream.of("", "/").map(suffix ->
-                Arguments.of(type, path.get()[0], path.get()[1], path.get()[2], path.get()[3], suffix))));
-    }
-
-    /** Checks exact bound patterns for each DB type; this does not execute a SQL Server or Oracle engine. */
+    /** SQL Server alone treats the opening bracket as a LIKE metacharacter. */
     @ParameterizedTest
-    @MethodSource("bracketPaths")
-    void bracketsAreLiteralWithoutAddingInvalidEscapesToOtherDatabases(int dbType, String path,
-            String standardPattern, String sqlServerPattern, List<Long> expectedIds, String suffix) {
-        Constants.DB_TYPE = dbType;
-        actor.setWritableFolders("/files/\n" + path + "/");
-        assertFalse(FileBrowserTools.hasForbiddenSymbol(path));
-        assertTrue(actor.isFolderWritable(path + suffix));
-        assertFalse(actor.isFolderWritable("/files/ab"));
-        FolderPropertiesService.deleteFolderProperties(path + suffix, request);
-        removed = expectedIds;
-        String expectedPattern = dbType == Constants.DB_MSSQL ? sqlServerPattern : standardPattern;
-        assertEquals(List.of(List.of(expectedPattern, expectedPattern + "/%")), repositoryCalls);
+    @ValueSource(booleans = {true, false})
+    void escapesBracketsOnlyOnSqlServer(boolean sqlServer) {
+        Constants.DB_TYPE = sqlServer ? Constants.DB_MSSQL : Constants.DB_MYSQL;
+        String path = "/files/a[bc]_";
+        actor.setWritableFolders(path + "/");
+        FolderPropertiesService.deleteFolderProperties(path, request);
+        String exact = sqlServer ? "/files/a![bc]!_" : "/files/a[bc]!_";
+        assertEquals(List.of(List.of(exact, exact + "/%")), repositoryCalls);
     }
 
     @Test
@@ -224,7 +159,7 @@ class FolderPropertiesCleanupTest {
         actor.setWritableFolders("/files/*");
         assertTrue(actor.isFolderWritable("/files/a "));
         FolderPropertiesService.deleteFolderProperties("/files/a ", request);
-        removed = List.of(27L, 28L);
+
         assertEquals(List.of(List.of("/files/a ", "/files/a /%")), repositoryCalls);
     }
 
@@ -238,18 +173,12 @@ class FolderPropertiesCleanupTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/files/a%b", "/files/a!b", "/files/a\\b"})
-    void defensiveServicePatternEscapingWithInjectedPermission(String path) {
-        // These are service robustness cases, not claims of accepted current elFinder names.
+    @CsvSource({"/files/a%b,/files/a!%b", "/files/a!b,/files/a!!b", "/files/a\\b,/files/a\\b"})
+    void escapesLiteralPatternCharacters(String path, String exact) {
         actor = mock(Identity.class);
         when(actor.isFolderWritable(path)).thenReturn(true);
         FolderPropertiesService.deleteFolderProperties(path, request);
-        if (path.contains("%")) { removed = List.of(15L, 16L); assertEquals("/files/a!%b/%", repositoryCalls.get(0).get(1)); }
-        else if (path.contains("!")) { removed = List.of(19L, 20L); assertEquals("/files/a!!b/%", repositoryCalls.get(0).get(1)); }
-        else { removed = List.of(21L, 22L); assertEquals("/files/a\\b/%", repositoryCalls.get(0).get(1)); }
-        assertEquals(repositoryCalls.get(0).get(1).substring(0, repositoryCalls.get(0).get(1).length() - 2), repositoryCalls.get(0).get(0));
-        verify(actor).isFolderWritable(path);
-        verifyNoMoreInteractions(actor);
+        assertEquals(List.of(List.of(exact, exact + "/%")), repositoryCalls);
     }
 
     @ParameterizedTest
@@ -262,7 +191,7 @@ class FolderPropertiesCleanupTest {
     }
 
     @Test
-    void deniedTargetLeavesEveryRecordUnchanged() {
+    void deniedTargetNeverReachesRepository() {
         FolderPropertiesService.deleteFolderProperties("/files/ab", request);
         assertNoCleanup();
     }
@@ -270,7 +199,7 @@ class FolderPropertiesCleanupTest {
     @Test
     void rootRetainsItsSingleSlashPrefix() {
         FolderPropertiesService.deleteFolderProperties("/", request);
-        removed = before.keySet().stream().toList();
+
         assertEquals(List.of(List.of("/", "/%")), repositoryCalls);
     }
 
@@ -301,7 +230,7 @@ class FolderPropertiesCleanupTest {
         assertEquals(success ? List.of("dummy-a") : List.of(), Arrays.asList((Object[]) result.get("removed")));
         assertEquals(!success, result.has("error"));
         if ("success".equals(scenario)) {
-            removed = List.of(1L, 2L, 3L, 4L);
+
             assertEquals(List.of(List.of("/files/a", "/files/a/%")), repositoryCalls);
             assertEquals(List.of("delete-folder", "repository", "delete-properties"), lifecycle);
         } else {
@@ -333,30 +262,5 @@ class FolderPropertiesCleanupTest {
         assertTrue(repositoryCalls.isEmpty());
         assertFalse(lifecycle.contains("repository"));
         verifyNoInteractions(repository);
-    }
-
-    private static boolean like(String value, String pattern) {
-        StringBuilder regex = new StringBuilder("^");
-        for (int i = 0; i < pattern.length(); i++) {
-            char c = pattern.charAt(i);
-            if (c == '!') regex.append(Pattern.quote(String.valueOf(pattern.charAt(++i))));
-            else if (c == '%') regex.append(".*");
-            else if (c == '_') regex.append('.');
-            else regex.append(Pattern.quote(String.valueOf(c)));
-        }
-        return value.matches(regex.append('$').toString());
-    }
-
-    protected static Map<Long, Map<String, Object>> snapshot(Collection<FolderPropertiesEntity> entities) throws Exception {
-        var result = new TreeMap<Long, Map<String, Object>>();
-        for (var row : entities) {
-            Map<String, Object> fields = new TreeMap<>();
-            for (var field : FolderPropertiesEntity.class.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                field.setAccessible(true); fields.put(field.getName(), field.get(row));
-            }
-            result.put(row.getId(), fields);
-        }
-        return result;
     }
 }

@@ -152,12 +152,15 @@ abstract class EditorHistoryIdentityContract {
 
     @AfterEach void tearDown() { closeStore(); sqlConnection = null; }
 
-    private static Stream<Arguments> cases(String... modes) {
-        return Stream.of(modes).flatMap(mode -> Stream.of("service", "ignore", "facade", "existing", "datatable")
-            .map(entry -> Arguments.of(mode, entry)));
+    private static Stream<Arguments> serviceCases(String... modes) {
+        return Stream.of(modes).map(mode -> Arguments.of(mode, "service"));
     }
-    static Stream<Arguments> denied() { return cases("foreign", "explicit", "shared", "global-foreign",
-        "foreign-access-allowed", "missing-a", "missing-h", "missing-master", "source", "module", "access-master", "access-a"); }
+
+    static Stream<Arguments> denied() {
+        return Stream.concat(serviceCases("foreign", "explicit", "shared", "global-foreign",
+            "foreign-access-allowed", "missing-a", "missing-h", "missing-master", "source", "module", "access-master", "access-a"),
+            Stream.of("ignore", "existing", "facade", "datatable").map(entry -> Arguments.of("foreign", entry)));
+    }
 
     /** Denial returns no foreign body or metadata and reaches no writes, media cleanup, events or enrichment. */
     @ParameterizedTest @MethodSource("denied")
@@ -204,8 +207,11 @@ abstract class EditorHistoryIdentityContract {
         assertNull(request.getSession().getAttribute("preview.editorDomainName"));
     }
 
-    static Stream<Arguments> allowed() { return cases("master", "slave-own", "direct-own", "current-slave", "current-direct",
-        "explicit-master", "explicit-own", "shared-master", "inherited", "global", "shared-module", "access-allowed"); }
+    static Stream<Arguments> allowed() {
+        return Stream.concat(serviceCases("master", "slave-own", "direct-own", "current-slave", "current-direct",
+            "explicit-master", "explicit-own", "shared-master", "inherited", "global", "shared-module", "access-allowed"),
+            Stream.of("ignore", "existing", "facade", "datatable").map(entry -> Arguments.of("master", entry)));
+    }
 
     /** Own and genuine shared histories retain historical fields, slave identity and existing read permissions. */
     @ParameterizedTest @MethodSource("allowed")

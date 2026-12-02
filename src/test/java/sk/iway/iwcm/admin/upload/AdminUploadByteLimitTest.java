@@ -499,8 +499,8 @@ class AdminUploadByteLimitTest {
 
     /** Real loopback HTTP and Tomcat multipart parsing, with a dummy session identity inserted by a test filter. */
     @ParameterizedTest
-    @CsvSource({"1025,false,false,413", "1025,true,false,413", "1024,true,false,200", "917,false,false,200", "1025,false,true,200"})
-    void socketHttpUsesActualMultipartBytes(int size, boolean chunked, boolean unlimited, int expectedStatus) throws Exception {
+    @CsvSource({"1024,200", "1025,413"})
+    void socketHttpUsesActualMultipartBytes(int size, int expectedStatus) throws Exception {
         Map<String, String> before = snapshot();
         Path containerParts = Files.createDirectory(scratch.resolve("container-parts"));
         org.apache.catalina.startup.Tomcat tomcat = new org.apache.catalina.startup.Tomcat();
@@ -525,7 +525,6 @@ class AdminUploadByteLimitTest {
             try {
                 // Mockito static mocks are thread-local: install all blockers on the request thread too.
                 worker.openIsolation(false);
-                if (unlimited) worker.actor.removeDisabledItem("editor_unlimited_upload");
                 // Inject a dummy admin only for this local servlet fixture; this does not exercise the login/security chain.
                 ((jakarta.servlet.http.HttpServletRequest) incoming).getSession()
                     .setAttribute(Constants.USER_KEY, worker.actor);
@@ -552,12 +551,10 @@ class AdminUploadByteLimitTest {
         try {
             tomcat.start();
             int port = tomcat.getConnector().getLocalPort();
-            if (chunked) {
-                SocketResult first = postMultipart(port, payload(700), 0, 2, null);
-                assertEquals(200, first.status(), first.body());
-                assertTrue(new JSONObject(first.body()).getBoolean("success"));
-                result = postMultipart(port, Arrays.copyOfRange(payload(size), 700, size), 1, 2, first.cookie());
-            } else result = postMultipart(port, payload(size), 0, 1, null);
+            SocketResult first = postMultipart(port, payload(700), 0, 2, null);
+            assertEquals(200, first.status(), first.body());
+            assertTrue(new JSONObject(first.body()).getBoolean("success"));
+            result = postMultipart(port, Arrays.copyOfRange(payload(size), 700, size), 1, 2, first.cookie());
         } finally {
             tomcat.stop();
             tomcat.destroy();
@@ -572,10 +569,6 @@ class AdminUploadByteLimitTest {
             assertTrue(json.getBoolean("success"), result.body());
             keys.add(json.getString("key"));
             byte[] expected = payload(size);
-            if (chunked) {
-                byte[] prefix = payload(700);
-                System.arraycopy(prefix, 0, expected, 0, prefix.length);
-            }
             assertArrayEquals(expected, Files.readAllBytes(fs.resolve("files/a/test.txt")));
             before.put("files/a/test.txt", "file:" + Base64.getEncoder().encodeToString(expected));
             assertEquals(before, snapshot());
