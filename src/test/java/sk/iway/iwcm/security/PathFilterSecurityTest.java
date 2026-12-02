@@ -216,6 +216,13 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             "Path traversal with ../ should be blocked");
     }
 
+    /** Both spellings of a percent-encoded dot remain blocked at the request boundary. */
+    @Test
+    void rejectsEncodedDotsInFileNames() throws Exception {
+        assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/document%2epdf"));
+        assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/document%2Epdf"));
+    }
+
     @Test
     void testIsPathSafe_BackslashBlocked() throws Exception {
         assertFalse((Boolean) isPathSafeMethod.invoke(null, "/admin/doc\\file"),
@@ -262,7 +269,7 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             "The decoded servlet path should block an encoded JSPX extension");
         assertFalse((Boolean) isUploadRequestBlockedMethod.invoke(
             null, "/files/document%2epdf", "/files/document.pdf"),
-            "Safe encoded file extensions should remain accessible");
+            "The extension check must distinguish PDF from a forbidden file type");
     }
 
     // --- Tests for resetBlockedPaths ---

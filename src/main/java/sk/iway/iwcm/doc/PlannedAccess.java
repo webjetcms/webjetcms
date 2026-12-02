@@ -58,16 +58,22 @@ public final class PlannedAccess {
      */
     public static boolean isPathAccessible(String path, HttpServletRequest request, HttpServletResponse response) {
         if (!PlannedAssetPaths.containsPlannedPath(path)) return true;
+        try {
+            return isLocalPathAccessible(PlannedAssetPaths.localPath(path), request, response);
+        } catch (IllegalArgumentException ex) {
+            PathFilter.setNoCacheHeaders(response);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return false;
+        }
+    }
+
+    /** Applies planned-folder permissions to an already decoded and validated planned asset path. */
+    static boolean isLocalPathAccessible(String localPath, HttpServletRequest request, HttpServletResponse response) {
         PathFilter.setNoCacheHeaders(response);
         Identity user = UsersDB.getCurrentUser(request);
         if (user != null && user.isAdmin()) {
-            try {
-                String localPath = PlannedAssetPaths.localPath(path);
-                if (localPath.startsWith("/thumb/")) localPath = localPath.substring(6);
-                if (user.isFolderWritable(localPath.substring(0, localPath.lastIndexOf('/') + 1))) return true;
-            } catch (IllegalArgumentException exception) {
-                // Invalid URLs receive the same response as inaccessible files.
-            }
+            if (localPath.startsWith("/thumb/")) localPath = localPath.substring(6);
+            if (user.isFolderWritable(localPath.substring(0, localPath.lastIndexOf('/') + 1))) return true;
         }
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
         return false;

@@ -30,6 +30,7 @@ import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -821,7 +822,12 @@ public class PathFilter implements Filter
 				if (doFileForbiddenRedirect(ef, user, path, req, res)) return;
 			}
 
-			if (path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
+			// These servlets check permissions on the resolved source before sending any file or cached image.
+			HttpServletMapping mapping = req.getHttpServletMapping();
+			boolean servletServesFile = mapping != null &&
+				("GetProtectedFile".equals(mapping.getServletName()) || "thumbServlet".equals(mapping.getServletName()));
+
+			if (!servletServesFile && path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
 			{
 				//otestuj, ci existuje JSP nahrada
 				File f = new File(Tools.getRealPath(path+".jsp"));
@@ -847,7 +853,7 @@ public class PathFilter implements Filter
 			}
 
 			//nastav kodovanie JS suborom
-			if (path.indexOf("admin/")==-1 && path.endsWith(".js"))
+			if (!servletServesFile && path.indexOf("admin/")==-1 && path.endsWith(".js"))
 			{
 				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
 
@@ -917,7 +923,7 @@ public class PathFilter implements Filter
 			}
 
          	setDownloadHeaders(path, req, res);
-			boolean staticHeadersSet = setStaticContentHeaders(path, user, req, res);
+			boolean staticHeadersSet = !servletServesFile && setStaticContentHeaders(path, user, req, res);
 			if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 			{
 				if (writeAndCacheFile(path, res)) return;
@@ -1170,7 +1176,7 @@ public class PathFilter implements Filter
 					return;
 				}
 			}*/
-			if (path.endsWith(".php") || path.endsWith(".asp"))
+			if (!servletServesFile && (path.endsWith(".php") || path.endsWith(".asp")))
 			{
 				//skus najst JSP verziu stranky
 				String jspPath = path.substring(0, path.length() - 4) + ".jsp";
@@ -1186,7 +1192,7 @@ public class PathFilter implements Filter
 					return;
 				}
 			}
-			if (customPath != null)
+			if (!servletServesFile && customPath != null)
 			{
 				//skontroluj, ci pozadovany subor nie je custom
 				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
@@ -1229,7 +1235,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
+			if (!servletServesFile && FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
 			{
 				//externy adresar pre cloudStaticFilesDir folder
 				boolean fileWritten = FilePathTools.writeFileOut(path, req, res);
@@ -2886,7 +2892,8 @@ public class PathFilter implements Filter
 
 		if (path.indexOf('\'')!=-1 || path.indexOf('"')!=-1 || path.indexOf('\r')!=-1 || path.indexOf('\n')!=-1 ||
 			path.contains("%0D") || path.contains("%0A") || path.contains("%0d") || path.contains("%0a") || //crlf utok
-			path.indexOf('\\')!=-1 || path.indexOf("/../")!=-1
+			path.indexOf('\\')!=-1 || path.indexOf("/../")!=-1 ||
+			path.indexOf("%2E")!=-1 || path.indexOf("%2e")!=-1 //dot encoding in /files/protected/users/tester/%2e%2e/%2e%2e/admin/error-log.txt
 		) return false;
 
 		return true;

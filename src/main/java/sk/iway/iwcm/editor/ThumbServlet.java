@@ -4,6 +4,7 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -19,6 +20,8 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.util.UriUtils;
+
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
@@ -31,7 +34,7 @@ import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.GalleryDBTools;
 import sk.iway.iwcm.common.ImageTools;
 import sk.iway.iwcm.common.WriteTagToolsForCore;
-import sk.iway.iwcm.filebrowser.EditForm;
+import sk.iway.iwcm.doc.ProtectedFileAccess;
 import sk.iway.iwcm.gallery.GalleryBean;
 import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.io.IwcmFile;
@@ -90,8 +93,6 @@ public class ThumbServlet extends HttpServlet
 			path = path.substring(7);
 		}
 
-		path = Tools.replace(path, "%20", " ");
-
 		getThumbImage(path, request, response);
 	}
 
@@ -110,13 +111,15 @@ public class ThumbServlet extends HttpServlet
 			response.getWriter().print("<html><body>404 - not found</body></html>");
 			return;
 		}
-		if (imagePath.startsWith("//")) imagePath = imagePath.substring(2);
-		if (imagePath.startsWith("/")) imagePath = imagePath.substring(1);
-
-		if (ContextFilter.isRunning(request) && imagePath.length()>request.getContextPath().length()+3)
-		{
-			imagePath = ContextFilter.removeContextPath(request.getContextPath(), "/"+imagePath).substring(1);
+		String path = imagePath.startsWith("/") ? imagePath : "/" + imagePath;
+		int sessionIdIndex = path.indexOf(";jsessionid=");
+		if (sessionIdIndex >= 0 && path.indexOf('/', sessionIdIndex) < 0) {
+			path = path.substring(0, sessionIdIndex);
 		}
+		if (ContextFilter.isRunning(request)) path = ContextFilter.removeContextPath(request.getContextPath(), path);
+		path = ProtectedFileAccess.normalizePath(path, response);
+		if (path == null) return;
+		imagePath = path.substring(1);
 
 		if (Constants.getBoolean("multiDomainEnabled") && Constants.getBoolean("enableStaticFilesExternalDir")==false)
 		{
@@ -129,16 +132,12 @@ public class ThumbServlet extends HttpServlet
 			}
 		}
 
-        if (sk.iway.iwcm.doc.PlannedAccess.isPathAccessible("/" + imagePath, request, response)==false) {
-			// user is probably not logged, cant show planned images
-			return;
-		}
 		String ext = FileTools.getFileExtension(imagePath).toLowerCase();
 		if (ImageTools.isResizableImage(imagePath) == false)
 		{
-			//sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
+			if (!ProtectedFileAccess.isAccessible("/"+imagePath, request, response)) return;
 			response.setStatus(302);
-			response.setHeader("Location", "/"+imagePath);
+			response.setHeader("Location", UriUtils.encodePath("/"+imagePath, StandardCharsets.UTF_8));
 			response.getWriter().print("<html><body>404 - not found</body></html>");
 			return;
 		}
@@ -151,27 +150,12 @@ public class ThumbServlet extends HttpServlet
 			return;
 		}
 
-		//ak nemame zadanu width ako parameter budeme resizovat z maleho obrazku (ak existuje), je to rychlejsie
-		int sessionIdIndex = imagePath.indexOf(";jsessionid");
-		if (sessionIdIndex != -1)
-		{
-			imagePath = imagePath.substring(0, sessionIdIndex);
-		}
-
 		if (imagePath != null && imagePath.length()>3)
 		{
 			//pridaj installName (ak cesta neobsahuje) ak je to asset v /templates adresari
          if (imagePath.startsWith("templates/")) imagePath = WriteTagToolsForCore.getCustomPage("/"+imagePath, request).substring(1);
 
-			//kontrolujem prava
-			EditForm ef = PathFilter.isPasswordProtected(imagePath.startsWith("/") == false ? "/"+imagePath : imagePath, request, request.getSession());
 			Identity user = UsersDB.getCurrentUser(request);
-			if (ef != null && (user == null || ef.isAccessibleFor(user)==false))
-			{
-				if (PathFilter.doFileForbiddenRedirect(ef, user, imagePath.startsWith("/") == false ? "/"+imagePath : imagePath, request, response)) return;
-			}
-
-			//Logger.debug(ThumbServlet.class, "imagePath="+imagePath+" realPath"+realPath);
 
 			//nie je v cache, vygeneruj
 			int width = Constants.getInt("imageThumbsWidth");
@@ -227,13 +211,16 @@ public class ThumbServlet extends HttpServlet
 				}
 			}
 
-			String realPath = PathFilter.getRealPath("/"+imagePath);
+			String sourcePath = ProtectedFileAccess.normalizePath("/"+imagePath, response);
+			if (sourcePath == null || !ProtectedFileAccess.isAccessible(sourcePath, request, response)) return;
+			imagePath = sourcePath.substring(1);
+			String realPath = PathFilter.getRealPath(sourcePath);
 			IwcmFile imageFile = new IwcmFile(realPath);
 			if (imageFile.exists()==false)
 			{
 				//kukni ci neexistuje presmerovanie k danemu obrazku, pouzitie thumbServletMissingImg_/images/cesta/ibrazok.jpg je stary format,
 				//je potrebne pouzit konstantu thumbServletMissingImg kde na kazdom riadku je cesta|cesta-k-obrazku.jpg
-				boolean return404 = true;
+
 				String imgDirPath = "/"+imagePath.substring(0, imagePath.lastIndexOf("/")+1);
 				String replaceForMissingPath = Constants.getString("thumbServletMissingImg_"+imgDirPath);
 
@@ -258,36 +245,17 @@ public class ThumbServlet extends HttpServlet
 							}
 						}
 					}
-					if (bestMatch != null) {
-						//nafejkuj, ze tento obrazo mame nastaveny a existuje, potom z neho normalne spravi thumb
-						imagePath = bestMatch.substring(1); //odstran prve lomitko, taky je format
-						realPath = PathFilter.getRealPath("/"+imagePath);
-						imageFile = new IwcmFile(realPath);
-						if (imageFile.exists()) return404 = false;
-					}
+					replaceForMissingPath = bestMatch;
 				}
-				else
-				{
-					Logger.debug(ThumbServlet.class, "Replace for missing path '"+imgDirPath+"' - '"+replaceForMissingPath+"'");
-
-					IwcmFile replaceForMissingFile = new IwcmFile(PathFilter.getRealPath("/"+replaceForMissingPath));
-					if (replaceForMissingFile.exists())
-					{
-						Logger.debug(ThumbServlet.class, "Replace image found.");
-
-						imageFile = replaceForMissingFile;
-						imagePath = replaceForMissingPath;
-						realPath = Tools.replace(PathFilter.getRealPath("/"+replaceForMissingPath), "//", "/");
-						return404 = false;
-					}
-					else
-					{
-						Logger.debug(ThumbServlet.class, "replace image is missing. path="+replaceForMissingFile.getVirtualPath()+";realPath="+replaceForMissingFile.getAbsolutePath());
-					}
+				if (Tools.isNotEmpty(replaceForMissingPath)) {
+					String replacement = replaceForMissingPath.startsWith("/") ? replaceForMissingPath : "/" + replaceForMissingPath;
+					sourcePath = ProtectedFileAccess.normalizePath(replacement, response);
+					if (sourcePath == null || !ProtectedFileAccess.isAccessible(sourcePath, request, response)) return;
+					imagePath = sourcePath.substring(1);
+					realPath = PathFilter.getRealPath(sourcePath);
+					imageFile = new IwcmFile(realPath);
 				}
-
-				//
-				if (return404)
+				if (!imageFile.exists())
 				{
 					Logger.debug(ThumbServlet.class, "Image doesn't exists, imagePath="+imagePath+" realPath="+realPath+" qs="+request.getQueryString()+" uri="+request.getRequestURI());
 					sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
@@ -325,6 +293,17 @@ public class ThumbServlet extends HttpServlet
 				return;
 			}
 
+			long sourceLastModified = imageFile.lastModified();
+			// A cached crop can contain the gallery original. Its own file permissions still apply on a cache hit.
+			if (ip > 0) {
+				String original = GalleryDB.getImagePathOriginal(sourcePath);
+				if (!original.equals(sourcePath)) {
+					if (!ProtectedFileAccess.isAccessible(original, request, response)) return;
+					imageFile = IwcmFile.fromVirtualPath(original);
+					sourceLastModified = Math.max(sourceLastModified, imageFile.lastModified());
+				}
+			}
+
 			String realPathSmall = realPathSmall(imagePath, width, height, ip, noIp, fillColor, q);
 
 			//skontroluj cache
@@ -339,12 +318,13 @@ public class ThumbServlet extends HttpServlet
 				realPathSmall = realPathSmall("/components/_common/mime/big_unknown.gif", width, height, -1, noIp, null, q);
 				realPath = Tools.getRealPath("/components/_common/mime/big_unknown.gif");
 				imageFile = new IwcmFile(realPath);
+				sourceLastModified = imageFile.lastModified();
 				smallImageFile = new IwcmFile(realPathSmall);
 			}
 
 			String imgPath = null;
 
-			if (smallImageFile.exists() && imageFile.lastModified() < smallImageFile.lastModified())
+			if (smallImageFile.exists() && sourceLastModified < smallImageFile.lastModified())
 			{
 				//pouzijeme cache
 				imgPath = realPathSmall;
@@ -388,7 +368,7 @@ public class ThumbServlet extends HttpServlet
 				{
 					//toto sa deje na sport24 kde public nody nemaju write pravo, musim teda spravit get na CMS nod aby sa obrazok vygeneroval
 					//sprav get na thumb servlet
-					String url = thumbWriteServer + imagePath + "?" + request.getQueryString();
+					String url = thumbWriteServer + UriUtils.encodePath(imagePath, StandardCharsets.UTF_8) + "?" + request.getQueryString();
 					downloadFromAdminNode(imagePath, url, request, response);
 					return;
 				}
@@ -402,25 +382,14 @@ public class ThumbServlet extends HttpServlet
 					}
 					else
 					{
-						String testPath = "/"+imagePath;
-
-						GalleryBean bean = GalleryDB.getGalleryBean("/"+imagePath, request);
-
-						//ziskajme orig obrazok, kedze v galerii sa nastavuje crop na orig obrazku
-						String origPath = GalleryDB.getImagePathOriginal("/"+imagePath);
-						IwcmFile origPathFile = new IwcmFile(Tools.getRealPath(origPath));
-						if (origPathFile.exists())
-						{
-							imageFile = origPathFile;
-							testPath = origPath;
-						}
+						GalleryBean bean = GalleryDB.getGalleryBean(sourcePath, request);
 
 						int imageQuality = GalleryDB.getImageQuality(request, width);
 
 						int cleft = 0;
 						int ctop = 0;
 						//w a h urcime na zaklade aktualneho obrazku (akoze zvoleny cely obrazok)
-						int[] imageSize = GalleryDBTools.getImageSize(new IwcmFile(PathFilter.getRealPath(testPath)));
+						int[] imageSize = GalleryDBTools.getImageSize(imageFile);
 
 						int cwidth = imageSize[0];
 						int cheight = imageSize[1];
@@ -644,7 +613,7 @@ public class ThumbServlet extends HttpServlet
             response.setContentType(mimeType);
 
             // Cache placeholders by the same policy to avoid repeated conversion attempts on reload.
-            PathFilter.setStaticContentHeaders(imagePath, UsersDB.getCurrentUser(request), request, response);
+            setThumbnailCacheHeaders(imagePath, user, request, response);
 
             ServletOutputStream out = response.getOutputStream();
             byte[] buff = new byte[64000];
@@ -662,6 +631,13 @@ public class ThumbServlet extends HttpServlet
          {
          	response.setStatus(HttpServletResponse.SC_NOT_FOUND);
          }
+		}
+	}
+
+	private static void setThumbnailCacheHeaders(String path, Identity user, HttpServletRequest request, HttpServletResponse response) {
+		String cacheControl = response.getHeader("Cache-Control");
+		if (cacheControl == null || !cacheControl.contains("no-store")) {
+			PathFilter.setStaticContentHeaders(path, user, request, response);
 		}
 	}
 
@@ -700,7 +676,7 @@ public class ThumbServlet extends HttpServlet
 				if (Tools.isNotEmpty(cacheControl) && cacheControl.contains("no-store")) {
 					response.setHeader("Cache-Control", cacheControl);
 				} else {
-					PathFilter.setStaticContentHeaders("/"+imagePath, null, request, response);
+					setThumbnailCacheHeaders("/"+imagePath, null, request, response);
 				}
 
 				BufferedInputStream is = new BufferedInputStream(conn.getInputStream());
