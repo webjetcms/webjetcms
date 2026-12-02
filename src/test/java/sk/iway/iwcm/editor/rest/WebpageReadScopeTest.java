@@ -193,7 +193,7 @@ class WebpageReadScopeTest {
             default -> throw unexpected(call.getMethod());
         }));
         Modules modules = mock(Modules.class, call -> {
-            if (call.getMethod().getName().equals("isAvailable")) return true;
+            if (Set.of("isAvailable", "isAllowedForDomain").contains(call.getMethod().getName())) return true;
             throw unexpected(call.getMethod());
         });
         keep(mockStatic(Modules.class, call -> {

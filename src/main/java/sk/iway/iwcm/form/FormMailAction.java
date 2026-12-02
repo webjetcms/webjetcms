@@ -1695,6 +1695,7 @@ public class FormMailAction extends HttpServlet
 
 	/** Validates the classic form's accepted attachments before persistence or mail hooks. */
 	private static boolean validateAttachments(String formName, List<UploadedFile> files, Set<String> uploadKeys, Identity user, Prop prop) {
+		if (files.isEmpty() && uploadKeys.isEmpty()) return true;
 		try {
 			// Resolve the server's stored policy; request parameters cannot choose the combined limit.
 			FormFileRestriction restriction = FormDB.getFileRestrictionFor(DB.internationalToEnglish(formName));

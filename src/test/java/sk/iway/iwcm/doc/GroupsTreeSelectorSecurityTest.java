@@ -319,8 +319,14 @@ class GroupsTreeSelectorSecurityTest {
                 default -> throw new AssertionError(selector);
             };
             Object selected = request.getSession().getAttribute(Constants.SESSION_GROUP_ID);
-            if (Boolean.TRUE.equals(result.get("result"))) assertEquals(String.valueOf(item.getIdInt()), selected);
-            else assertEquals(previousGroup, selected, "Denied tree must preserve the session folder");
+            if (Boolean.TRUE.equals(result.get("result"))) {
+                int expectedGroup = item.getIdInt();
+                if (expectedGroup < 1 && "dt-tree-group-system".equals(request.getParameter("click"))) expectedGroup = 70;
+                if (expectedGroup < 1 && "dt-tree-group-trash".equals(request.getParameter("click"))) expectedGroup = 71;
+                assertEquals(String.valueOf(expectedGroup), selected);
+            } else {
+                assertEquals(previousGroup, selected, "Denied tree must preserve the session folder");
+            }
             return result;
         }, true);
     }

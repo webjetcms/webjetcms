@@ -13,6 +13,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.*;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -288,7 +289,7 @@ class FilePropertiesWriteTest {
     }
     private void denied(Entry entry) throws Exception {
         var before = snapshot(form);
-        assertEquals("/admin/fbrowser_editor", save(entry));
+        assertEquals("redirect:/403", save(entry));
         assertEquals(before, snapshot(form)); assertTrue(effects.isEmpty()); assertTrue(sqlCalls.isEmpty());
     }
     private void permit(String dir, String original, String name, boolean rename) throws Exception {
@@ -454,18 +455,21 @@ class FilePropertiesWriteTest {
     }
     @Test
     void getRefusesSameFolderWithoutEnrichment() {
-        assertEquals("/admin/fbrowser_editor", new FbrowserController().executeEdit("/files/b", new ExtendedModelMap(), request, new MockHttpServletResponse()));
+        assertEquals("redirect:/403", new FbrowserController().executeEdit("/files/b", new ExtendedModelMap(), request, new MockHttpServletResponse()));
         assertTrue(effects.isEmpty());
     }
     @Test
     void mvcBindingDispatchesToRealControllerAndService() throws Exception {
         // Standalone MVC with an injected identity; no login, method-security proxy or CSRF claim.
-        var mvc = MockMvcBuilders.standaloneSetup(new FbrowserController()).build();
+        FbrowserController controller = spy(new FbrowserController());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         var result = mvc.perform(post("/admin/fbrowser/fileprop/").sessionAttr(Constants.USER_KEY, actor).param("dir", "/files/b")
             .param("origFile", "old.txt").param("file", "New Name.txt").param("prop", "yes").param("atr_1", "forbidden"))
             .andReturn();
-        assertEquals("/admin/fbrowser_editor", result.getModelAndView().getViewName());
-        EditForm bound = (EditForm) result.getModelAndView().getModel().get("fbrowserEditForm");
+        assertEquals("/403", result.getResponse().getRedirectedUrl());
+        ArgumentCaptor<EditForm> formArgument = ArgumentCaptor.forClass(EditForm.class);
+        verify(controller).executeSave(formArgument.capture(), any(), any());
+        EditForm bound = formArgument.getValue();
         assertEquals("New Name.txt", bound.getFile()); assertEquals("old.txt", bound.getOrigFile()); assertEquals("/files/b", bound.getDir());
         assertTrue(effects.isEmpty());
     }

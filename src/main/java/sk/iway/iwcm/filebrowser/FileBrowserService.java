@@ -127,7 +127,7 @@ public class FileBrowserService {
 		{
 			return SpringUrlMapping.redirectToLogon();
 		}
-		if (user.isFolderWritable(dir)==false) return "/admin/fbrowser_editor";
+		if (user.isFolderWritable(dir)==false) return SpringUrlMapping.redirectTo403();
 
 		String file = request.getParameter("file");
 		// writeOutFile(dir,file);
@@ -172,7 +172,7 @@ public class FileBrowserService {
 			return SpringUrlMapping.redirectToLogon();
 		}
 
-		if (user.isFolderWritable(editForm.getDir())==false) return "/admin/fbrowser_editor";
+		if (user.isFolderWritable(editForm.getDir())==false) return SpringUrlMapping.redirectTo403();
 
 		//ak je to novy subor, alebo nazov nie je rovnaky ako povodny, skontroluj ho
 		if (editForm.getOrigFile() == null || editForm.getOrigFile().compareTo(editForm.getFile()) != 0)

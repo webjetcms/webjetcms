@@ -107,7 +107,7 @@ class LegacyConfigurationReadSecurityTest {
                 assertEquals(0, call.getArguments().length);
                 yield rows;
             }
-            case "filterConfDetailsByPerms", "isKeyVisibleToUser" -> call.callRealMethod();
+            case "filterConfDetailsByPerms", "canViewAllKeys", "isKeyVisibleToUser" -> call.callRealMethod();
             default -> throw forbidden(call.getMethod());
         }));
         keep(Mockito.mockStatic(SyncDirAction.class, call -> {
@@ -133,14 +133,18 @@ class LegacyConfigurationReadSecurityTest {
             throw forbidden(call.getMethod());
         }));
         Modules modules = Mockito.mock(Modules.class, call -> {
-            if (call.getMethod().getName().equals("isAvailable")) return true;
+            if (Set.of("isAvailable", "isAllowedForDomain").contains(call.getMethod().getName())) return true;
             throw forbidden(call.getMethod());
         });
         keep(Mockito.mockStatic(Modules.class, call -> {
             if (call.getMethod().getName().equals("getInstance")) return modules;
             throw forbidden(call.getMethod());
         }));
-        for (Class<?> type : List.of(InitServlet.class, GroupsDB.class, DocDB.class, TemplatesDB.class,
+        keep(Mockito.mockStatic(InitServlet.class, call -> {
+            if (call.getMethod().getName().equals("isWebjetInitialized")) return false;
+            throw forbidden(call.getMethod());
+        }));
+        for (Class<?> type : List.of(GroupsDB.class, DocDB.class, TemplatesDB.class,
                 PropDB.class, Cache.class, Adminlog.class, FileIndexerTools.class, SendMail.class,
                 WebjetEventPublisher.class, FileTools.class, IwcmFsDB.class, Logger.class)) block(type);
 

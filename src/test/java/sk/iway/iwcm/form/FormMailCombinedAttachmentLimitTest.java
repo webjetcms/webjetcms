@@ -194,7 +194,7 @@ class FormMailCombinedAttachmentLimitTest {
             if (name.equals("getRealPath")) return fs.resolve(((String) call.getArgument(0)).replaceFirst("^/", "")).toString();
             // Only pure helpers used by this classic form and the real upload/type predicates.
             if (Set.of("isEmpty", "isNotEmpty", "getTokens", "replace", "getRequestParameter", "escapeHtml",
-                    "getIntValue", "getStringValue", "getParameter", "htmlToText", "safeLongToInt").contains(name)) return call.callRealMethod();
+                    "getIntValue", "getStringValue", "getParameter", "htmlToText", "safeLongToInt", "removeNbsp").contains(name)) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
         keep(Mockito.mockStatic(DB.class, call -> {

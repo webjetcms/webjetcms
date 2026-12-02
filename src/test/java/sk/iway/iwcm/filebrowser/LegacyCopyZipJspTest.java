@@ -123,7 +123,7 @@ class LegacyCopyZipJspTest {
             throw forbidden(call.getMethod());
         }));
         Modules modules = Mockito.mock(Modules.class, call -> {
-            if (call.getMethod().getName().equals("isAvailable")) return true;
+            if (Set.of("isAvailable", "isAllowedForDomain").contains(call.getMethod().getName())) return true;
             throw forbidden(call.getMethod());
         });
         keep(Mockito.mockStatic(Modules.class, call -> {

@@ -41,6 +41,7 @@ class WebjetSecurityServiceTest {
     private final List<AutoCloseable> isolation = new ArrayList<>();
     private MockHttpServletRequest request;
     private WebjetSecurityService service;
+    private Modules catalog;
 
     private <T extends AutoCloseable> T keep(T resource) { isolation.add(resource); return resource; }
 
@@ -72,6 +73,9 @@ class WebjetSecurityServiceTest {
         request = new MockHttpServletRequest();
         request.getServletContext().setAttribute("springContext", new Object());
         constants.when(Constants::getServletContext).thenReturn(request.getServletContext());
+        catalog = mock(Modules.class);
+        when(catalog.isAllowedForDomain(anyString())).thenReturn(true);
+        request.getServletContext().setAttribute(Modules.CONTEXT_KEY, catalog);
         service = new WebjetSecurityService(request.getSession(), request);
         SecurityContextHolder.clearContext();
     }
@@ -147,10 +151,7 @@ class WebjetSecurityServiceTest {
         when(identity.getUserGroupsNames()).thenReturn("");
         ModuleInfo module = new ModuleInfo();
         module.setItemKey(PERMISSION);
-        Modules catalog = mock(Modules.class);
         when(catalog.getAvailableModules()).thenReturn(List.of(module));
-        var modules = keep(mockStatic(Modules.class));
-        modules.when(Modules::getInstance).thenReturn(catalog);
         // Isolate the provider's permission-copy constructor from its legacy DB/cache bootstrap.
         try (var copies = mockConstruction(Identity.class)) {
             Authentication authentication = LogonTools.setUserToSession(request.getSession(), identity);

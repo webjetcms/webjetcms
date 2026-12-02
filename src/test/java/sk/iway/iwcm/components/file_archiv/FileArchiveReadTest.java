@@ -35,6 +35,7 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.i18n.PropDB;
 import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
@@ -68,6 +69,9 @@ class FileArchiveReadTest {
         constants.when(Constants::getInstallName).thenReturn("f029-dummy");
         constants.when(() -> Constants.getString("fileArchivDefaultDirPath")).thenReturn("files/archiv/a/");
         init = keep(mockStatic(InitServlet.class));
+        Modules modules = mock(Modules.class);
+        when(modules.isAllowedForDomain("cmp_file_archiv")).thenReturn(true);
+        keep(mockStatic(Modules.class)).when(Modules::getInstance).thenReturn(modules);
         keep(mockStatic(GroupsDB.class, call -> {
             assertEquals("getDomainId", call.getMethod().getName(), "No group bootstrap/cache");
             assertEquals("a.invalid", call.getArgument(0));

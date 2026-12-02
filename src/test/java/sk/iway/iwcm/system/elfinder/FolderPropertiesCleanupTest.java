@@ -71,7 +71,7 @@ class FolderPropertiesCleanupTest {
         previousDbType = Constants.DB_TYPE;
         Constants.DB_TYPE = Constants.DB_MYSQL;
         keep(mockStatic(InitServlet.class, call -> {
-            if (call.getMethod().getName().equals("isTypeCloud")) return false;
+            if (Set.of("isTypeCloud", "isWebjetInitialized").contains(call.getMethod().getName())) return false;
             throw forbidden(call.getMethod());
         }));
         keep(mockStatic(GroupsDB.class, call -> { throw forbidden(call.getMethod()); }));

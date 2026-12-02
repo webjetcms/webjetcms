@@ -214,12 +214,13 @@ class ModulesDomainTest {
 
     @Test
     void checksCachedRestPermissionsAfterEveryDomainSwitch() {
+        user.setAdmin(true);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
             "admin", "password", List.of(new SimpleGrantedAuthority("ROLE_Group_admin"),
                 new SimpleGrantedAuthority("ROLE_Permission_cmp_multiweb"),
                 new SimpleGrantedAuthority("ROLE_Permission_cmp_external"),
                 new SimpleGrantedAuthority("ROLE_Permission_editor"))));
-        WebjetSecurityService security = new WebjetSecurityService(null, null);
+        WebjetSecurityService security = adminSessionSecurity();
 
         assertFalse(security.hasPermission("cmp_multiweb"));
         assertFalse(security.hasPermission("cmp_multiweb&editor"));
@@ -244,7 +245,7 @@ class ModulesDomainTest {
                 (identity, context) -> identity.setDisabledItemsTable(new Hashtable<>()))) {
             Authentication authentication = WebjetAuthentificationProvider.authenticate(user);
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            WebjetSecurityService security = new WebjetSecurityService(null, null);
+            WebjetSecurityService security = adminSessionSecurity();
 
             assertFalse(security.hasPermission("cmp_multiweb"));
             cloudTools.when(CloudToolsForCore::getDomainName).thenReturn("admin.example.com");
@@ -259,6 +260,12 @@ class ModulesDomainTest {
 
         assertFalse(user.isEnabledItem("cmp_multiweb"));
         assertTrue(modules.getAvailableModules().isEmpty());
+    }
+
+    private WebjetSecurityService adminSessionSecurity() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        return new WebjetSecurityService(request.getSession(), request);
     }
 
     private boolean hasModuleInPermissionTree() {
