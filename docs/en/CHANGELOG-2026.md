@@ -6,17 +6,17 @@
 
 ## Bug fixes
 
-- XML ​​import validates data types and properties in page exports, configuration, and file archives. If the limit is exceeded, it displays the file name and allowed size. The default limit for a single extracted XML file is 64 MiB and can be adjusted in `xmlImportMaxSizeMB` (#432).
-- WebJET update applies the `xmlImportMaxSizeMB` limit already when downloading version and module lists from the update server (#432).
-- Importing pages will preserve existing media if an older export failed to load it. New export will fail without creating a ZIP archive if a media reading error occurs (#432).
-- ZIP export of a folder will include media from its pages even when `galleryUseFastLoading` is enabled. A page located in multiple folders will transfer its media even if a copy of it is exported separately. In MultiWeb mode, export will only include media from the folder's domain, and restore will only overwrite media from the target domain (#432).
 - Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
 - Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
 - Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
 
+## Safety
+
+- We fixed a bug that allowed code from modified XML to be executed on the server when importing pages, configuration, or archive files. The limit on the size of a single XML file after unpacking (`xmlImportMaxSizeMB`, default 64 MiB) also applies when downloading version lists and modules (#432).
+
 ## For the programmer
 
-- Custom extensions that called `SyncDirAction.checkXmlForAttack()` and then `XMLDecoder` must switch to typed reading. For example, `ExportXmlReader.readList(input, ConfDetails.class)` reads a configuration export. Supported types and properties are defined by the code. The configuration variable `XMLDecoderAllowedClasses` is no longer used.
+- In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
 
 - We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
 

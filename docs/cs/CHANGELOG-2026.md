@@ -6,17 +6,17 @@
 
 ## Oprava chyb
 
-- Import XML ověřuje typy a vlastnosti údajů v exportech stránek, konfigurace a archivu souborů. Při překročení limitu zobrazí název souboru a povolenou velikost. Výchozí limit jednoho rozbaleného XML souboru je 64 MiB a lze jej upravit v `xmlImportMaxSizeMB` (#432).
-- Aktualizace WebJETu uplatňuje limit `xmlImportMaxSizeMB` již při stahování seznamů verzí a modulů z aktualizačního serveru (#432).
-- Import stránek zachová stávající média, pokud je starší export nedokázal načíst. Nový export při chybě čtení médií skončí bez vytvoření ZIP archivu (#432).
-- ZIP export složky zahrne média jeho stránek i při zapnutém `galleryUseFastLoading`. Stránka umístěná ve více složkách přenese svá média i při samostatném exportu její kopie. V režimu MultiWeb export zahrne pouze média domény složky a obnova přepíše pouze média cílové domény (#432).
 - Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
 - Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
 
+## Bezpečnost
+
+- Opravili jsme chybu, která při importu stránek, konfigurace nebo archivu souborů umožňovala spustit na serveru kód z upraveného XML. Limit velikosti jednoho XML souboru po rozbalení (`xmlImportMaxSizeMB`, ve výchozím nastavení 64 MiB) platí i při stahování seznamů verzí a modulů (#432).
+
 ## Pro programátora
 
-- Vlastní rozšíření, která volali `SyncDirAction.checkXmlForAttack()` a následně `XMLDecoder`, musí přejít na typované čtení. Například `ExportXmlReader.readList(input, ConfDetails.class)` načte konfigurační export. Podporované typy a vlastnosti definuje kód. Konfigurační proměnná `XMLDecoderAllowedClasses` se již nepoužívá.
+- Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
 
 - Opravili jsme zobrazení formuláře pro rezervaci času a seznamu objednávek. Po aktualizaci na **Thymeleaf** `3.1.7.RELEASE` se tyto komponenty přestaly zobrazovat, protože jejich šablony vkládaly textovou hodnotu z modelu přímo do atributu `onclick`.
 

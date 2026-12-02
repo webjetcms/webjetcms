@@ -29,4 +29,15 @@ If you need to work with HTML code, you need to annotate the attribute:
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - ​​allows only basic HTML formatting according to [OWASP](https://owasp.org/www-project-java-html-sanitizer/) recommendations. It sanitizes the value **when loading via JPA**, does not change the database write. It is used, for example, for a simple WYSIWYG editor of the ```DataTableColumnType.QUILL``` type.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - ​​uses the same HTML policy on **save and load**. It preserves `null` and the protection is not disabled by the value `jpaentity` in the `xssHtmlAllowedFields` configuration. Read-only sanitization also protects older records and values ​​written outside of JPA.
 
-The fields `title` and `navbar` in `DocBasic` use `PageTitleAttributeConverter`. This decodes the older WebJET HTML notation `*|...|*` via `Tools.convertToHtmlTags` before cleaning. The protection is also in the setters and in the older JDBC storage via `EditorDB`. `DocDetails` and `DocHistory` inherit annotations from `DocBasic`.
+The fields `title` and `navbar` in `DocBasic` use `PageTitleAttributeConverter`. This decodes the older WebJET HTML notation `*|...|*` via `Tools.convertToHtmlTags` before cleaning. The protection is also in `setter` and in the older JDBC storage via `EditorDB`. `DocDetails` and `DocHistory` inherit annotations from `DocBasic`.
+
+## Properties in XML backups
+
+A new property in a class registered in `ExportXmlBeans` simply exposes the public `getter` and `setter` with a supported data type. This also applies to inherited properties and `setter` generated via Lombok. When adding `setter`, check that it can be safely called with the value from the backup when it is loaded.
+
+- If the property does not belong to the XML backup, mark the **setter** with the `@java.beans.Transient` annotation. The exporter will skip it and the import will reject the entry. If you want to continue restoring the value from older backups, put this annotation only on the **getter**.
+- If the property should remain in the export, but the import must not call a specific method, mark it with `@XmlImportIgnore`. At `setter` it prevents writing. At `getter` it prevents reading the default value, while the value specified in the backup can still be set by the import.
+
+The `@java.beans.Transient` annotation is also taken into account by Jackson. For example, an editor needs a list of CSS styles in JSON, so it has both a `DocEditorFields.styleComboList` and a `@JsonIgnore(false)` setter.
+
+The import calls the getter when it references default values ​​in older backups (`id`, `idref`). This way it can read primitive values, their wrapper types, and simple arrays of these types or strings. The getter that accesses the database, files, or configuration is marked `@XmlImportIgnore`. An example is `GalleryDimension.getWatermarkSaturation()`, which reads the gallery settings when the value is zero.
