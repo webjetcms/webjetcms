@@ -201,6 +201,19 @@ public class CloudToolsForCore {
     }
 
     /**
+     * Resolves the domain partition of a selected folder. The virtual root uses the current domain.
+     * @param groupId selected folder ID
+     * @return the folder's domain ID, or 1 on installations without domain partitioning
+     * @throws IllegalStateException if the folder's domain cannot be resolved on a partitioned installation
+     */
+    public static int getDomainIdForGroup(int groupId) {
+        if (!InitServlet.isTypeCloud() && !Constants.getBoolean("enableStaticFilesExternalDir")) return 1;
+        int domainId = groupId > 0 ? GroupsDB.getDomainId(GroupsDB.getInstance().getDomain(groupId)) : getDomainId();
+        if (domainId < 1) throw new IllegalStateException("Cannot determine the domain for folder " + groupId);
+        return domainId;
+    }
+
+    /**
      * Vrati prefix a  ".domain_id=[cislo]" pre Cloud WebJet. Bodku pred domain_id prida samo.
      * MBO: ak je vypnuty cloud, zameni vsetky klauzuly domain_id=? za 1=1
      * @param addAnd  ak je true prida " AND " pred domain_id=[cislo]

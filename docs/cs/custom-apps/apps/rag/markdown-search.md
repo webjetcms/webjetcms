@@ -139,7 +139,7 @@ Ke zpracování všech kořenů se stejnou doménou použijte:
 |www.example.sk
 ```
 
-S prázdným polem **Parametry** úloha zpracuje všechny kořeny z `ragMarkdownFolders`. V režimu jedné domény použije doménu `1`. Pokud v režimu MultiWeb/cloud existuje jediná doména, při prázdných parametrech použije jejího asistenta a zaznamená u ní spotřebu. Při více doménách zadejte `|název-domény`. Pokud v režimu MultiWeb/cloud zadáte konkrétní kořen, vždy uveďte také existující doménu. Zadaný kořen musí být uveden v globálním `ragMarkdownFolders`.
+S prázdným polem **Parametry** úloha zpracuje všechny kořeny z `ragMarkdownFolders`. V jednodoménovém režimu použije doménu `1`. Pokud v režimu MultiWeb/cloud existuje jediná doména, u prázdných parametrů použije její asistenta a jí zapíše spotřebu. Pro více domén zadejte `|názov-domény`. Pokud v režimu MultiWeb/cloud zadáte konkrétní kořen, vždy uveďte i existující doménu. Zadaný kořen musí být uveden v globálním `ragMarkdownFolders`.
 
 Při existujících úlohách odstraňte starší parametr jazyka a nastavte parametry v pořadí `koreň|doména`. Například `sk|file:/docs/sk/admin/users` nebo `sk||file:/docs/sk/admin/users` změňte na `file:/docs/sk/admin/users|www.example.sk`. Pokud úloha měla pouze parametr `sk`, nastavte pro zpracování všech kořenů `|www.example.sk`. Nahraďte příklad názvem skutečné domény, které má být zaznamenána spotřeba.
 
@@ -217,7 +217,7 @@ Nové vyhledávání v podadresáři se omezí na adresář aktuální stránky 
 
 ### Statistika vyhledávání
 
-Hledané výrazy se zobrazí pod vyhledávačem **WebJET** i při prázdném výsledku nebo výsledku z cache. Záznamy vyhledávání v souborech Markdown nemají přiřazenou webovou stránku. [Statistika → Vyhledávače](../../../redactor/apps/stat/README.md#vyhledávače)
+Hledané výrazy se zobrazí pod vyhledávačem **WebJET** i při prázdném výsledku nebo výsledku z cache. Záznamy vyhledávání v Markdown souborech nemají přiřazenou webovou stránku. [Statistika → Vyhledávače](../../../redactor/apps/stat/README.md#vyhledávače)
 
 ### Serverová cache vyhledávání
 

@@ -1,5 +1,33 @@
 # Seznam změn verze 2026
 
+## 2026.0-SNAPSHOT
+
+> Vývojová verze aktualizovaná z main repozitáře.
+
+## Oprava chyb
+
+- Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
+- Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
+- Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
+
+## Bezpečnost
+
+- Opravili jsme chybu, která při importu stránek, konfigurace nebo archivu souborů umožňovala spustit na serveru kód z upraveného XML. Limit velikosti jednoho XML souboru po rozbalení (`xmlImportMaxSizeMB`, ve výchozím nastavení 64 MiB) platí i při stahování seznamů verzí a modulů (#432).
+
+## Pro programátora
+
+- Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
+
+- Opravili jsme zobrazení formuláře pro rezervaci času a seznamu objednávek. Po aktualizaci na **Thymeleaf** `3.1.7.RELEASE` se tyto komponenty přestaly zobrazovat, protože jejich šablony vkládaly textovou hodnotu z modelu přímo do atributu `onclick`.
+
+  Pokud se ve vlastní aplikaci při vykreslení šablony objeví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, zkontrolujte výrazy v `th:onclick` i v `th:attr="onclick=…"`. Textovou hodnotu uložte do atributu `data-*` av obsluze kliknutí ji přečtěte přes `this.dataset`. Pokud je hodnota již v atributu `id`, stačí použít `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 přináší [**novou verzi PageBuildera**](#webové-stránky) s panelem Struktura, přehlednější knihovnou bloků a kopírováním bloků mezi stránkami. [**Plánované publikování stránek i se soubory**](#webové-stránky) umožňuje připravit budoucí obsah s obrázky a dokumenty, které zůstanou chráněny až do termínu zveřejnění. Funkci zapíná správce.
@@ -429,6 +457,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Bezpečnost
 
+- Thymeleaf - aktualizace z `3.1.5.RELEASE` na `3.1.7.RELEASE` opravuje chybu, která umožňovala obejít omezení při vyhodnocování výrazů v šablonách ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Aktualizované knihovny`org.json 20260719`, PostgreSQL JDBC aktualizován na `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` na `2.6.1`, Apache Commons Codec `1.23.0`, knihovna PDFBox na `3.0.8` a Swagger UI na @@ (#421).
 - Počasí - import předpovědi odmítne XML s deklarací `DOCTYPE`. Pokud používáte vlastní zdroj v `weatherSourceApi`, musí poskytovat předpověď bez DTD (#421).
 - Lokální AI - pro `ai.djl:api 0.36.0` přibyla výjimka Dependency Check pro `CVE-2026-129266`. WebJET AI rozbaluje a ověřuje modely vlastním kódem. Tokenizéry DJL dostávají již ověřené lokální soubory (#421).

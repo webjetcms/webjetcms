@@ -10,7 +10,13 @@
 - Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.
 
+## Bezpečnosť
+
+- Opravili sme chybu, ktorá pri importe stránok, konfigurácie alebo archívu súborov umožňovala spustiť na serveri kód z upraveného XML. Limit veľkosti jedného XML súboru po rozbalení (`xmlImportMaxSizeMB`, predvolene 64 MiB) platí aj pri sťahovaní zoznamov verzií a modulov (#432).
+
 ## Pre programátora
+
+- Vo vlastných rozšíreniach nahraďte volania `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čítaním. Konfiguračný export načítate cez `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čítačka a nastavenie `XMLDecoderAllowedClasses` už nemá účinok (#432).
 
 - Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
 

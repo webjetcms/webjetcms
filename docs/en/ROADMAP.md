@@ -15,6 +15,7 @@ Explanation of the pictograms used:
 ## 2027
 
 - [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
+- [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
 
 ## 2026
 
