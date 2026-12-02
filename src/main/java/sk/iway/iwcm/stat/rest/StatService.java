@@ -313,6 +313,10 @@ public class StatService {
         return filter;
     }
 
+    public static int getReportingRootGroupId(int rootGroupId, Identity user) {
+        return GroupsTreeService.getDefaultGroupIdForUser(rootGroupId, user, GroupsTreeScope.reporting(user));
+    }
+
     public static List<SearchEnginesDTO> getSearchEnginesTableData(FilterHeaderDto filter) {
         List<Column> columns;
 

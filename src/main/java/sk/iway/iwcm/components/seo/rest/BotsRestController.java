@@ -59,7 +59,8 @@ public class BotsRestController extends DatatableRestControllerV2<BotsDTO, Long>
                 @RequestParam("rootDir") int rootGroupId) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        return SeoService.getBotsPieChartData(dateRangeArr[0], dateRangeArr[1], rootGroupId);
+        int permittedRootGroupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        return SeoService.getBotsPieChartData(dateRangeArr[0], dateRangeArr[1], permittedRootGroupId);
     }
 
     @RequestMapping(
@@ -71,7 +72,8 @@ public class BotsRestController extends DatatableRestControllerV2<BotsDTO, Long>
                 @RequestParam("rootDir") int rootGroupId) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        return SeoService.getLineChartData(dateRangeArr[0], dateRangeArr[1], rootGroupId);
+        int permittedRootGroupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        return SeoService.getLineChartData(dateRangeArr[0], dateRangeArr[1], permittedRootGroupId);
     }
 
     @Override

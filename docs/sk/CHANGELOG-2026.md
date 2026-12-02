@@ -12,6 +12,7 @@
 
 ## Bezpečnosť
 
+- Grafy najnavštevovanejších stránok a SEO robotov zobrazujú údaje z rovnakých priečinkov ako príslušné tabuľky. Pri presunutej stránke sa do dennej návštevnosti započítajú len zobrazenia zaznamenané v povolených priečinkoch (#434).
 - Prieskumník súborov pri mazaní priečinka overí právo zápisu do každého jeho podpriečinka aj na databázovom úložisku. Ak používateľovi niektoré právo chýba, celý priečinok zostane zachovaný (#434).
 - Opravili sme chybu, ktorá pri importe stránok, konfigurácie alebo archívu súborov umožňovala spustiť na serveri kód z upraveného XML. Limit veľkosti jedného XML súboru po rozbalení (`xmlImportMaxSizeMB`, predvolene 64 MiB) platí aj pri sťahovaní zoznamov verzií a modulov (#432).
 - Klasické formuláre (FormMail) - návratové presmerovanie sa riadi výhradne nastaveniami formulára v administrácii. Historické parametre `forward`, `forwardFail` a `forwardType` odoslané v URL alebo HTML formulári sa ignorujú aj pri AJAX odoslaní. Pred aktualizáciou preneste ich hodnoty do polí **Presmerovanie po vyplnení**, **Presmerovanie po chybe** a **Spôsob presmerovania**. Prázdne nastavenie už nepoužije hodnotu z odoslaného formulára.

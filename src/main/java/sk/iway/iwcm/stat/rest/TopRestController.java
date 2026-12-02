@@ -139,7 +139,8 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
                 @RequestParam("filterBotsOut") boolean filterBotsOut) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        Map<String,  Map<Date, Number>> hashTableData = StatGraphNewDB.getTimeData(5, dateRangeArr[0], dateRangeArr[1], rootGroupId, null, "top5", filterBotsOut);
+        int permittedRootGroupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        Map<String,  Map<Date, Number>> hashTableData = StatGraphNewDB.getTimeData(5, dateRangeArr[0], dateRangeArr[1], permittedRootGroupId, null, "top5", filterBotsOut);
         return hashtableToLineChartData(hashTableData);
     }
 
