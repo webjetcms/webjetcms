@@ -324,20 +324,20 @@ WebJET CMS automatically:
 - Removes old assignments and sets new ones (full synchronization)
 - In the admin zone, set the admin flag if oauth2 groups contain a group from `NTLMAdminGroupName`
 
-### 3.5 Security recommendations
+### 3.5 Safety recommendations
 
-WebJET CMS matches the logged-in user to an existing account by the email address from the token. The security of the login therefore also depends on the Keycloak realm settings:
+WebJET CMS matches the logged in user with an existing account based on the email address from the token. Therefore, login security also depends on the Keycloak realm settings:
 
-- Enable email verification in the realm (**Realm settings** - **Login** - **Verify email**) and the `update-email` feature, so that a changed address takes effect only after confirmation. Keep **Duplicate emails** disabled.
-- Any other system that changes the user's email through the Keycloak Admin API (e.g. a self-service customer portal) must follow the same rules.
-- Use separate realms and separate `client_id` values for customers and for administrators.
-- Roles from the customer realm must not match the value of `NTLMAdminGroupName` or the names of permission groups in WebJET CMS. Otherwise a customer could obtain administrator rights.
-- Require multi-factor authentication for administrators directly in Keycloak (OTP or WebAuthn) and restrict access to the administration (`multiDomainAdminHost`, `adminEnableIPs`, network-level rules).
-- Map only the attributes WebJET CMS needs into the token. Never share real tokens in documentation, tickets or logs; always anonymize them.
+- In Realm, enable email verification (**Realm settings** - **Login** - **Verify email**) and the `update-email` function so that the changed address only takes effect after confirmation. Leave the **Duplicate emails** setting disabled.
+- Any other system that changes a user's email via the Keycloak Admin API (e.g. a self-service customer portal) must follow the same rules.
+- Use separate realms and separate `client_id` for customers and for administrators.
+- Roles from the customer realm must not match the value `NTLMAdminGroupName` or the names of the rights groups in WebJET CMS. Otherwise, the customer could gain administrator rights.
+- For administrators, require multi-factor authentication directly in Keycloak (OTP or WebAuthn) and restrict access to administration (`multiDomainAdminHost`, `adminEnableIPs`, network-level rules).
+- Map only the attributes that WebJET CMS needs to the token. Do not share real tokens in documentation, tickets or logs, always anonymize them.
 
-## 4. Example token with customer attributes
+## 4. Example of a token with customer attributes
 
-The following example shows the structure of an OAuth2 token from a customer Keycloak realm. All values are fictitious. WebJET CMS automatically extracts and processes the relevant attributes:
+The following example shows the structure of an OAuth2 token from a customer Keycloak realm. All values ​​are fictitious. WebJET CMS automatically extracts and processes the relevant attributes:
 
 ```json
 {
@@ -393,19 +393,19 @@ oauth2_keycloakIssuerUri=https://login.example.com/realms/customers
 
 oauth2_keycloakUserNameAttributeName=email
 oauth2_keycloakScopes=openid,email,profile
-oauth2_keycloakClientName=Customer Login
+oauth2_keycloakClientName=Zákaznícke prihlásenie
 
 oauth2_clientsWithPermissions=keycloak
 
-# Use customerNumber as login instead of preferred_username
+# Použiť customerNumber ako login namiesto preferred_username
 oauth2_usernameAttribute=customerNumber
 ```
 
 In this case:
 
 - User login will be `1000000001` (from `customerNumber`)
-- The user will be assigned to the user group `customers` (from `resource_access.webjetcms-customers.roles`)
-- The `customers` role is meant for the customer zone only. Do not set it as `NTLMAdminGroupName` and do not create a permission group with the same name (see [Security recommendations](#35-security-recommendations))
+- The user will be assigned to user group `customers` (from `resource_access.webjetcms-customers.roles`)
+- The role `customers` is only for the customer zone. Do not set it as `NTLMAdminGroupName` and do not create a rights group with the same name (see [Security Recommendations](#35-security-recommendations))
 
 ## 5. Testing
 
