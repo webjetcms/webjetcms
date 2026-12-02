@@ -244,7 +244,7 @@ Repeat for each custom attribute. Once created, the attribute will appear in the
    - **Temporary**: `OFF`
 5. **Groups** tab - **Join group** - add the user to the created groups (e.g. `webjet-admin`)
 6. **Role mapping** tab - **Assign role** - Filter by clients - assign client role (e.g. `customerAdmin`)
-7. For custom attributes: **Details** tab - scroll down, fill in the attribute value (e.g. **Customer Number**: `0134416700`) - click **Save**
+7. For custom attributes: **Details** tab - scroll down, fill in the attribute value (e.g. **Customer Number**: `1000000001`) - click **Save**
 
 ## 3. WebJET CMS Configuration
 
@@ -302,7 +302,7 @@ By default, the `preferred_username` attribute from the OIDC token is used for t
 oauth2_usernameAttribute=customerNumber
 ```
 
-**Example**: If the token contains `"customerNumber": "0134416700"`, the user's login will be set to `0134416700`.
+**Example**: If the token contains `"customerNumber": "1000000001"`, the user's login will be set to `1000000001`.
 
 If the configuration variable is not set, the default value `preferred_username` is used. If the given attribute does not exist in the token either, the part of the email before the at sign is used as a fallback.
 
@@ -324,42 +324,46 @@ WebJET CMS automatically:
 - Removes old assignments and sets new ones (full synchronization)
 - In the admin zone, set the admin flag if oauth2 groups contain a group from `NTLMAdminGroupName`
 
-## 4. Example of a real token (Orange SK)
+### 3.5 Security recommendations
 
-The following example shows the real structure of an OAuth2 token from a production Keycloak server (Orange SK). WebJET CMS automatically extracts and processes the relevant attributes:
+WebJET CMS matches the logged-in user to an existing account by the email address from the token. The security of the login therefore also depends on the Keycloak realm settings:
+
+- Enable email verification in the realm (**Realm settings** - **Login** - **Verify email**) and the `update-email` feature, so that a changed address takes effect only after confirmation. Keep **Duplicate emails** disabled.
+- Any other system that changes the user's email through the Keycloak Admin API (e.g. a self-service customer portal) must follow the same rules.
+- Use separate realms and separate `client_id` values for customers and for administrators.
+- Roles from the customer realm must not match the value of `NTLMAdminGroupName` or the names of permission groups in WebJET CMS. Otherwise a customer could obtain administrator rights.
+- Require multi-factor authentication for administrators directly in Keycloak (OTP or WebAuthn) and restrict access to the administration (`multiDomainAdminHost`, `adminEnableIPs`, network-level rules).
+- Map only the attributes WebJET CMS needs into the token. Never share real tokens in documentation, tickets or logs; always anonymize them.
+
+## 4. Example token with customer attributes
+
+The following example shows the structure of an OAuth2 token from a customer Keycloak realm. All values are fictitious. WebJET CMS automatically extracts and processes the relevant attributes:
 
 ```json
 {
-    "exp": 1769439584,
-    "iat": 1769439284,
-    "auth_time": 1769439284,
-    "jti": "e684c242-b216-4ff7-8c67-b66abe80a829",
-    "iss": "https://login.oct.orange.sk/auth/realms/orange",
-    "sub": "91b45b5d-a09b-4eca-a8df-ca375088dcac",
+    "exp": 1767225900,
+    "iat": 1767225600,
+    "auth_time": 1767225600,
+    "jti": "00000000-0000-0000-0000-000000000001",
+    "iss": "https://login.example.com/realms/customers",
+    "sub": "00000000-0000-0000-0000-000000000002",
     "typ": "Bearer",
-    "azp": "CMS_Orange_OSK",
-    "sid": "f51c29f3-6545-410b-946e-904388add257",
+    "azp": "webjetcms-customers",
+    "sid": "00000000-0000-0000-0000-000000000003",
     "resource_access": {
-        "CMS_Orange_OSK": {
+        "webjetcms-customers": {
             "roles": [
-                "customerAdmin"
+                "customers"
             ]
         }
     },
-    "scope": "openid email profile orange",
-    "identityName": "421907575887",
-    "email_verified": false,
-    "preferred_username": "d7e3b085-0df5-49f2-a98c-0401403c7d41",
-    "orangeUserSN": "0907575887",
-    "customerNumber": "0134416700",
-    "orangeUser": "3543568",
-    "identityId": 2955399,
-    "billId": "1347513",
-    "custId": 1347513,
-    "orangeUserCN": "0134416700",
-    "partyId": "C008ED5577FAC9E4FBB33E99586FF52BFB168831",
-    "identity_type": "B2C",
-    "email": "sebenova.lena@gmail.com"
+    "scope": "openid email profile",
+    "email_verified": true,
+    "preferred_username": "00000000-0000-0000-0000-000000000004",
+    "customerNumber": "1000000001",
+    "given_name": "Ján",
+    "family_name": "Vzorový",
+    "email": "jan.vzorovy@example.com"
 }
 ```
 
@@ -367,10 +371,10 @@ The following example shows the real structure of an OAuth2 token from a product
 
 | Attribute in token | Use in WebJET | Note |
 | --- | --- | --- |
-| `email` | User email, identification | Required, must be unique |
+| `email` | User email, identification | Required, must be unique and verified (`email_verified`) |
 | `preferred_username` | Login (default) | In this case UUID - unsuitable as a login |
 | `customerNumber` | Login (if `oauth2_usernameAttribute=customerNumber` is set) | Recommended for this token type |
-| `resource_access.CMS_Orange_OSK.roles` | Groups - `customerAdmin` is extracted | Automatically |
+| `resource_access.webjetcms-customers.roles` | Groups - `customers` is extracted | Automatically |
 | `given_name` / `family_name` | Name and surname | If present in the token |
 
 ### WebJET configuration for this token
@@ -378,33 +382,30 @@ The following example shows the real structure of an OAuth2 token from a product
 ```properties
 oauth2_clients=keycloak
 
-oauth2_keycloakClientId=CMS_Orange_OSK
+oauth2_keycloakClientId=webjetcms-customers
 oauth2_keycloakClientSecret=YOUR-SECRET
 
-oauth2_keycloakAuthorizationUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/auth
-oauth2_keycloakTokenUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/token
-oauth2_keycloakUserInfoUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/userinfo
-oauth2_keycloakJwkSetUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/certs
-oauth2_keycloakIssuerUri=https://login.oct.orange.sk/auth/realms/orange
+oauth2_keycloakAuthorizationUri=https://login.example.com/realms/customers/protocol/openid-connect/auth
+oauth2_keycloakTokenUri=https://login.example.com/realms/customers/protocol/openid-connect/token
+oauth2_keycloakUserInfoUri=https://login.example.com/realms/customers/protocol/openid-connect/userinfo
+oauth2_keycloakJwkSetUri=https://login.example.com/realms/customers/protocol/openid-connect/certs
+oauth2_keycloakIssuerUri=https://login.example.com/realms/customers
 
 oauth2_keycloakUserNameAttributeName=email
-oauth2_keycloakScopes=openid,email,profile,orange
-oauth2_keycloakClientName=Orange Login
+oauth2_keycloakScopes=openid,email,profile
+oauth2_keycloakClientName=Customer Login
 
 oauth2_clientsWithPermissions=keycloak
 
-# Použiť customerNumber ako login namiesto preferred_username
+# Use customerNumber as login instead of preferred_username
 oauth2_usernameAttribute=customerNumber
-
-# Admin skupina - musí existovať vo WebJET s rovnakým názvom
-NTLMAdminGroupName=customerAdmin
 ```
 
 In this case:
 
-- User login will be `0134416700` (from `customerNumber`)
-- The user will be assigned to group `customerAdmin` (from `resource_access.CMS_Orange_OSK.roles`)
-- If the login is via the admin zone and `NTLMAdminGroupName=customerAdmin`, the user will receive admin rights
+- User login will be `1000000001` (from `customerNumber`)
+- The user will be assigned to the user group `customers` (from `resource_access.webjetcms-customers.roles`)
+- The `customers` role is meant for the customer zone only. Do not set it as `NTLMAdminGroupName` and do not create a permission group with the same name (see [Security recommendations](#35-security-recommendations))
 
 ## 5. Testing
 
@@ -481,7 +482,7 @@ Decode the resulting access token at [jwt.io](https://jwt.io) and verify the pre
 ### Login is a UUID instead of a human-readable name
 
 - `preferred_username` in the token contains a UUID (e.g. Keycloak internal identifier)
-- **Solution**: Set `oauth2_usernameAttribute` to an appropriate attribute (e.g. `customerNumber`, `identityName`)
+- **Solution**: Set `oauth2_usernameAttribute` to an appropriate attribute (e.g. `customerNumber`)
 
 ### Keycloak endpoints are not accessible from the WebJET server
 
