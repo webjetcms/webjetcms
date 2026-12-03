@@ -186,8 +186,22 @@ public class SpamProtection
 	}
 
 	/**
-	 * Checks and counts a post. Set cancellable when field validation may still reject it.
-	 * Only the latest cancellable check for this module on the request can be cancelled.
+	 * Checks the minimum interval and hourly limit for posts from the request's IP address
+	 * to the given module. When tracking is enabled, an allowed post counts immediately.
+	 *
+	 * <p>For example, the final step of a form calls {@code canPost("form", request, true)}
+	 * before verifying a single-use CAPTCHA. If the check denies the post, the CAPTCHA
+	 * remains available for a retry. If the check allows the post but field validation
+	 * returns an error, the caller uses {@code cancelPost("form", request)} so that
+	 * this attempt does not delay a correction.</p>
+	 *
+	 * @param module module name used to group posts and look up its configured limits
+	 * @param request HTTP request used to resolve the client IP address
+	 * @param cancellable {@code true} to let {@link #cancelPost(String, HttpServletRequest)}
+	 *        undo this count on the same request. Only the latest cancellable check for
+	 *        the same module and request can be undone. Use {@code false} for a final count.
+	 * @return {@code true} if the post may proceed, including when its IP is exempt,
+	 *         or {@code false} if the IP is missing or a limit blocks the post
 	 */
 	public static boolean canPost(String module, HttpServletRequest request, boolean cancellable)
 	{
