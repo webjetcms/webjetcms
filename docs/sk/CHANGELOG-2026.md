@@ -52,6 +52,9 @@ Sledovanie zariadení sa dá vypnúť nastavením konfiguračnej premennej `admi
 
 ### Webové stránky
 
+- Editor stránok - nový panel [Kontrola prístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-prístupnosti-a-seo) vyhodnocuje neuložený náhľad stránky. Zobrazuje zistené problémy, odporúčania a ukážku výsledku vyhľadávania s URL podľa aktuálne zvoleného priečinka a nastavení adresy (#58890).
+- Editor stránok - zjednotený vzhľad ikon, panelov nástrojov, ponúk a dialógových okien textového editora. Pri zapnutom Grid Editore zostávajú dostupné ovládacie prvky rozloženia a prepínanie zariadení (#58890).
+
 - Editor stránok - nová ponuka [Štýly](redactor/webpages/working-in-editor/README.md#práca-so-štýlmi-a-formátovanie-textu). Zobrazuje aktívne štýly s možnosťou ich odobratia a umožňuje vybrať upravovaný odsek, stĺpec či celú sekciu. Pre správnu funkčnosť je potrebné mať správne nastavené [CSS selektory](frontend/page-builder/blocks.md#selektory-štruktúry) a vytvorené [doplnkové komentáre](frontend/examples/template-bare/README.md#vyhľadávanie-a-skupiny-štýlov) v CSS súbore web stránky. (#356).
 
 <div class="video-container">
