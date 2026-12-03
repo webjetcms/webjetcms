@@ -12,6 +12,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocBasic.FollowLinksMode;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.doc.ProtectedFileAccess;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.doc.ninja.Ninja;
@@ -232,21 +233,8 @@ public class PathFilter implements Filter
                 res.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
-			if (path.contains("//"))
-			{
-				path = Tools.replace(path, "/////", "/");
-				path = Tools.replace(path, "////", "/");
-				path = Tools.replace(path, "///", "/");
-				path = Tools.replace(path, "//", "/");
-				res.setStatus(302);
-
-				StringBuilder redir = new StringBuilder();
-				redir.append(Tools.sanitizeHttpHeaderParam(path));
-				String qs = req.getQueryString();
-				if (Tools.isNotEmpty(qs)) redir.append('?').append(qs);
-
-				res.setHeader("Location", redir.toString());
-				//res.sendRedirect(path);
+			if (redirectToNormalizedPath(req, res)) {
+				// redirect path containing // or %2e (.) to /normalized.path
 				return;
 			}
 
@@ -324,7 +312,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (req.getRequestURI().indexOf("//")!=-1 || isPathSafe(path)==false)
+			if (isPathSafe(path)==false)
 			{
 				if (DocTools.isXssStrictUrlException(path, "xssProtectionStrictGetUrlException")==false)
 				{
@@ -2902,13 +2890,58 @@ public class PathFilter implements Filter
 		return isJspFromStaticFiles(requestPath) || isJspFromStaticFiles(servletPath);
 	}
 
+	/**
+	 * Redirects a GET such as {@code /files//catalog%2Epdf} to {@code /files/catalog.pdf}
+	 * in one step, preserving the context path and query string.
+	 * @return true if the filter sent a redirect or a 403, false if the path needs no change
+	 */
+	private static boolean redirectToNormalizedPath(HttpServletRequest request, HttpServletResponse response) {
+		String path = request.getRequestURI();
+		String target = path.replace("%2e", ".").replace("%2E", ".");
+		if (target.contains("//")) target = target.replaceAll("/{2,}", "/");
+		if (target.equals(path)) return false;
+
+		if (!"GET".equals(request.getMethod()) || path.startsWith("//") || !hasSafeDecodedPathSegments(target)) {
+			Adminlog.add(Adminlog.TYPE_XSS, "XSS path="+path, -1, -1);
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			forwardSafely("/403.jsp", request, response);
+			return true;
+		}
+
+		String query = request.getQueryString();
+		if (query != null) target += "?" + query;
+		response.setStatus(HttpServletResponse.SC_FOUND);
+		response.setHeader("Location", Tools.sanitizeHttpHeaderParam(target));
+		return true;
+	}
+
+	/**
+	 * Checks the decoded path segments before the caller sends the redirect.
+	 * The caller has already collapsed repeated slashes and replaced encoded dots.
+	 * For example, {@code /files/price%20list%2Epdf} becomes {@code /files/price%20list.pdf}.
+	 * Its filename passes validation and the redirect keeps {@code %20} in the Location header.
+	 * In {@code /files/.%2E}, the replacement produces {@code /files/..}. The final segment
+	 * refers to the parent directory, so {@link PlannedAssetPaths#localPath(String)} rejects it.
+	 *
+	 * @param path candidate redirect path before the query string is appended
+	 * @return true if the decoded path passes the segment and character checks
+	 */
+	private static boolean hasSafeDecodedPathSegments(String path) {
+		if (!path.startsWith("/")) return false;
+		try {
+			return isPathSafe(PlannedAssetPaths.localPath(path));
+		} catch (IllegalArgumentException ex) {
+			return false;
+		}
+	}
+
 	private static boolean isPathSafe(String path) {
 		if (path == null || path.isEmpty()) return true;
 
-		if (path.indexOf('\'')!=-1 || path.indexOf('"')!=-1 || path.indexOf('\r')!=-1 || path.indexOf('\n')!=-1 ||
+		if (path.contains("'") || path.contains("\"") || path.contains("\r") || path.contains("\n") ||
 			path.contains("%0D") || path.contains("%0A") || path.contains("%0d") || path.contains("%0a") || //crlf utok
-			path.indexOf('\\')!=-1 || path.indexOf("/../")!=-1 ||
-			path.indexOf("%2E")!=-1 || path.indexOf("%2e")!=-1 //dot encoding in /files/protected/users/tester/%2e%2e/%2e%2e/admin/error-log.txt
+			path.contains("\\") || path.contains("/../") || path.endsWith("/..") ||
+			path.contains("%2E") || path.contains("%2e") //dot encoding in /files/protected/users/tester/%2e%2e/%2e%2e/admin/error-log.txt
 		) return false;
 
 		return true;

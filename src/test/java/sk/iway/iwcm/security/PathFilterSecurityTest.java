@@ -3,6 +3,9 @@ package sk.iway.iwcm.security;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -214,13 +217,42 @@ class PathFilterSecurityTest extends BaseWebjetTest {
     void testIsPathSafe_PathTraversalBlocked() throws Exception {
         assertFalse((Boolean) isPathSafeMethod.invoke(null, "/admin/../../etc/passwd"),
             "Path traversal with ../ should be blocked");
+        assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/.."),
+            "The final parent directory segment should also be blocked");
     }
 
-    /** Both spellings of a percent-encoded dot remain blocked at the request boundary. */
-    @Test
-    void rejectsEncodedDotsInFileNames() throws Exception {
-        assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/document%2epdf"));
-        assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/document%2Epdf"));
+    /** A single redirect fixes dots, repeated slashes, or both, and preserves the context and query. */
+    @ParameterizedTest
+    @ValueSource(strings = { "/cms/files/price%20list%2ev2%2Epdf", "/cms/files//price%20list.v2.pdf",
+        "/cms//files//////price%20list%2ev2%2Epdf" })
+    void redirectsToNormalizedPath(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setContextPath("/cms");
+        request.setQueryString("version=1%2E0&folder=a//b");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        new PathFilter().doFilter(request, response, chain);
+
+        assertEquals(302, response.getStatus());
+        assertEquals("/cms/files/price%20list.v2.pdf?version=1%2E0&folder=a//b", response.getHeader("Location"));
+        verifyNoInteractions(chain);
+    }
+
+    /** Other methods and unsafe redirect targets must stop at the filter. */
+    @ParameterizedTest
+    @CsvSource({ "POST, /files/document%2epdf", "HEAD, /files/document%2epdf", "PUT, /files/document%2epdf",
+        "POST, /files//document.pdf", "POST, /files//document%2epdf", "GET, /files//%2e/document.pdf",
+        "GET, /files/.%2E", "GET, //example.org/document%2Epdf", "GET, /files/price%09list%2Epdf" })
+    void rejectsUnsafePathRedirects(String method, String path) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
+            new PathFilter().doFilter(new MockHttpServletRequest(method, path), response, chain);
+        }
+        assertEquals(403, response.getStatus());
+        assertNull(response.getHeader("Location"));
+        verifyNoInteractions(chain);
     }
 
     @Test
