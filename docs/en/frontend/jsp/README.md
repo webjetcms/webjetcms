@@ -59,3 +59,5 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 
 </html>
 ```
+
+In the administration, you can use, for example, `<iwcm:combine type="js" set="adminStandardJs"/>`. For your own set, create a configuration variable, for example `combine-adminProjektJs`, and enter the paths to the files as a value separated by a comma. Then use `set="adminProjektJs"` in the tag. Include only files intended for non-logged-in visitors in such a set. When calling `/admin/scripts/combine.jsp` directly, the `set` parameter must contain the name of the set. If the name or list of paths is unknown, the server returns HTTP 404.

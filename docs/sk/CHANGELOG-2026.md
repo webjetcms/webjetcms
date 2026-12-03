@@ -18,6 +18,8 @@
 
 ## Bezpečnosť
 
+- Prieskumník súborov vyžaduje oprávnenie **Indexovanie súborov** na ručné spustenie indexovania aj na zmenu nastavenia indexovania priečinka. Používateľ bez tohto oprávnenia môže uložiť ostatné vlastnosti priečinka a pôvodné nastavenie indexovania sa zachová (#437).
+- Administrácia pri spájaní JavaScript a CSS súborov prijíma iba pomenované sady. Diagnostiku pamäte JVM môže zobraziť správca s oprávnením **Ovládací panel - Monitorovanie servera**. Stránka klonovania overuje oprávnenie na klonovanie štruktúry už pri otvorení (#437).
 - WebJET ukladá exportné ZIP súbory, rozbalené importy stránok a údaje na vrátenie synchronizácie do adresára nastaveného v `syncExportStorageDir`. Importný dialóg používa v odkaze UUID. ZIP si môže opakovane stiahnuť administrátor s právom na synchronizáciu a prístupom k exportovanému priečinku. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP súbory aj rozbalené importy staršie ako 24 hodín. Pri aktualizácii [presuňte staršie zálohy](redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) (#435).
 - Pri sťahovaní chráneného súboru aj zobrazení jeho náhľadu sa prístupové práva overujú podľa dekódovanej cesty k súboru. Kontrola platí aj pre priame odkazy s doménovým aliasom. Po prihlásení sa zachová pôvodný odkaz (#435).
 - Pri otvorení odkazu ako `/files//cennik%2Epdf` sa vykoná presmerovanie na `/files/cennik.pdf`. Pri POST s takouto cestou WebJET vráti chybu 403, je potrebné použiť štandardné znaky v URL adrese (#435).

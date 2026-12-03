@@ -81,34 +81,18 @@ public class FolderPropertiesService {
             return;
 
         Identity loggedUser = UsersDB.getCurrentUser(request);    
-        if(loggedUser.isFolderWritable(srcPath) == false) 
+        if (!loggedUser.isFolderWritable(srcPath) || !loggedUser.isFolderWritable(newPath))
             return;
 
         FolderPropertiesRepository folderPropertiesRepository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
         FolderPropertiesEntity fromEntity = folderPropertiesRepository.findByDirUrl(srcPath).orElse(null);
-        FolderPropertiesEntity toEntity = folderPropertiesRepository.findByDirUrl(newPath).orElse(null);
+        if (fromEntity == null) return;
 
-        if(fromEntity != null && toEntity != null) {
-            //SWAP values
+        folderPropertiesRepository.saveForDirectory(newPath, null, toEntity -> {
             toEntity.setLogonDocId(fromEntity.getLogonDocId());
-            toEntity.setIndexFullText(fromEntity.isIndexFullText());
             toEntity.setPasswordProtected(fromEntity.getPasswordProtected());
-
-            folderPropertiesRepository.save(toEntity);
-        } else if(fromEntity != null && toEntity == null) {
-            //Create new entity for new path
-            fromEntity.setId(null);
-            fromEntity.setDirUrl(newPath);
-
-            folderPropertiesRepository.save(fromEntity);
-        } else if(fromEntity == null && toEntity == null) {
-            //BOTH null, create empty entity for new path
-            toEntity = new FolderPropertiesEntity();
-            toEntity.setDirUrl(newPath);
-            toEntity.setLogonDocId(-1);
-
-            folderPropertiesRepository.save(toEntity);
-        }
+            if (loggedUser.isEnabledItem("fileIndexer")) toEntity.setIndexFullText(fromEntity.isIndexFullText());
+        });
     }
 
     public static void deleteFolderProperties(String path, HttpServletRequest request) {

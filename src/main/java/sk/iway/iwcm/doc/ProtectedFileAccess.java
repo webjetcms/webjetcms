@@ -29,8 +29,8 @@ public final class ProtectedFileAccess {
     /**
      * Decodes the local asset path once for use by both authorization and file lookup.
      * @param rawPath encoded, application-relative URI path
-     * @param response receives a non-cacheable 404 when the path is invalid
-     * @return the validated path, or null if the caller must stop processing
+     * @param response receives a non-cacheable 404 for an invalid path, or {@code null} to skip the HTTP response update
+     * @return the validated path, or {@code null} if the path is invalid
      */
     public static String normalizePath(String rawPath, HttpServletResponse response) {
         try {
@@ -42,10 +42,12 @@ public final class ProtectedFileAccess {
                 }
             }
         } catch (IllegalArgumentException ex) {
-            // Invalid paths receive the same response as missing assets.
+            // Handle malformed paths below.
         }
-        PathFilter.setNoCacheHeaders(response);
-        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        if (response != null) {
+            PathFilter.setNoCacheHeaders(response);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        }
         return null;
     }
 
