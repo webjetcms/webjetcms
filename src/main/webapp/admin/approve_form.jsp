@@ -56,9 +56,9 @@ if (authorizedHistory == null) {
 			}
 
 			//stranka je v kosi
-			String trashPath = sk.iway.iwcm.doc.GroupsTreeService.getTrashDirPath();
 			DocDetails currentDoc = docDB.getBasicDocDetails(doc.getDocId(), false);
-			if (currentDoc == null || currentDoc.getGroup().getFullPath().contains(trashPath) || doc.getGroup().getFullPath().contains(trashPath)) {
+			sk.iway.iwcm.doc.GroupsDB groups = sk.iway.iwcm.doc.GroupsDB.getInstance();
+			if (currentDoc == null || groups.isInTrash(currentDoc.getGroupId()) || groups.isInTrash(doc.getGroupId())) {
 				request.setAttribute("isInTrash", "true");
 			}
 		}

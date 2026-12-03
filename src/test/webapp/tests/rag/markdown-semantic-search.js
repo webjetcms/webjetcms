@@ -13,6 +13,7 @@ const status = '.documentation-search-status';
 const scope = '.documentation-search-scope';
 const resultLinks = '.documentation-search-results > li > div > a';
 const userQuestion = 'Ako vytvorím nového používateľa?';
+const userGuideTitle = 'Zoznam používateľov';
 let requests;
 let lastSearchAt = Date.now();
 
@@ -80,22 +81,22 @@ Scenario('Search finds relevant documents, opens a result and accepts a new ques
  */
 Scenario('Parent-folder search includes descendants and can switch to all folders and back', async ({ I }) => {
     openDocument(I, 'admin/README', 'Manuál pre správcu');
-    await search(I, userQuestion);
-    await checkResults(I, userQuestion, '/sk/admin/');
+    await search(I, userGuideTitle);
+    await checkResults(I, userGuideTitle, '/sk/admin/');
     I.seeElement(resultLinks + '[href*="/admin/users/"]');
     I.see('/sk/admin/', '.documentation-search-scope-label');
     const pageUrl = await I.grabCurrentUrl();
 
     await waitForSearchCooldown(I);
     I.click(scope);
-    await checkResults(I, userQuestion);
+    await checkResults(I, userGuideTitle);
     I.see('Celá dokumentácia · Slovenčina', '.documentation-search-scope-label');
     I.seeElement(resultLinks + ':not([href*="/latest/sk/admin/"])');
     I.seeCurrentUrlEquals(pageUrl);
 
     await waitForSearchCooldown(I);
     I.click(scope);
-    await checkResults(I, userQuestion, '/sk/admin/');
+    await checkResults(I, userGuideTitle, '/sk/admin/');
     I.see('/sk/admin/', '.documentation-search-scope-label');
     I.seeCurrentUrlEquals(pageUrl);
     I.stopMockingRoute(searchRoute);
@@ -106,15 +107,15 @@ Scenario('Parent-folder search includes descendants and can switch to all folder
  * Moving from users to scheduled tasks must replace the previous folder filter and results.
  */
 Scenario('Navigating between documentation subfolders updates the search scope', async ({ I }) => {
-    openDocument(I, 'admin/users/README', 'Zoznam používateľov');
-    await search(I, userQuestion);
-    await checkResults(I, userQuestion, '/sk/admin/users/');
+    openDocument(I, 'admin/users/README', userGuideTitle);
+    await search(I, userGuideTitle);
+    await checkResults(I, userGuideTitle, '/sk/admin/users/');
     I.click('.documentation-search-close');
     I.waitForInvisible(dialog, 10);
 
     I.click(locate('.sidebar-nav a').withText('Automatizované úlohy'));
     I.waitForText('Automatizované úlohy', 30, '.markdown-section h1');
-    const question = 'Ako nastavím automatizované úlohy?';
+    const question = 'Automatizované úlohy';
     await search(I, question);
     await checkResults(I, question, '/sk/admin/settings/cronjob/');
     I.see('/sk/admin/settings/cronjob/', '.documentation-search-scope-label');
@@ -132,19 +133,19 @@ Scenario('Empty folder results offer expansion to the complete documentation', a
     I.amOnPage(documentationUrl + 'autotest-missing-search-folder/');
     I.waitForVisible('.markdown-section h1', 30);
     I.waitForVisible(input, 30);
-    await search(I, userQuestion);
+    await search(I, userGuideTitle);
     await waitForSearch(I);
     I.see('Neboli nájdené žiadne výsledky.', status);
     I.seeNumberOfElements('.documentation-search-results > li', 0);
     I.dontSeeElement('.documentation-search-answer');
     I.dontSeeElement(scope);
     I.assertDeepEqual(requests[requests.length - 1], {
-        query: userQuestion, language: 'sk', directory: '/sk/autotest-missing-search-folder/'
+        query: userGuideTitle, language: 'sk', directory: '/sk/autotest-missing-search-folder/'
     });
 
     await waitForSearchCooldown(I);
     I.click('.documentation-search-expand');
-    await checkResults(I, userQuestion);
+    await checkResults(I, userGuideTitle);
     I.see('Celá dokumentácia · Slovenčina', '.documentation-search-scope-label');
     I.seeElement(resultLinks + '[href*="/admin/users/"]');
     I.stopMockingRoute(searchRoute);

@@ -1630,7 +1630,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 				//delete(id, datatableRequest.getData().get(id));
 				Map<String, Object> body = re.getBody();
 				if (body == null || body.get("result") == null || body.get("result").equals(Boolean.TRUE)==false) {
-					throwError("editor.delete_error");
+					throwError("editor.delete_error", hasNotify());
 				}
 			}
 		}

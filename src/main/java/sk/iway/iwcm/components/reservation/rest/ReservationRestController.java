@@ -44,6 +44,7 @@ import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.NotifyBean.NotifyType;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UsersDB;
 
 @RestController
@@ -340,7 +341,7 @@ public class ReservationRestController extends DatatableRestControllerV2<Reserva
             }
 
             if (!reservationObject.checkPasswordAndHashEquality((String) password, reservationObject.getPassword())) {
-                String errorText = getProp().getText("reservation.reservations.password_for_delete.error_bad_password_1") + " <b>" + reservationObject.getName() + " </b> ";
+                String errorText = getProp().getText("reservation.reservations.password_for_delete.error_bad_password_1") + " <b>" + ResponseUtils.filter(reservationObject.getName()) + " </b> ";
                 errorText += getProp().getText("reservation.reservations.password_for_delete.error_bad_password_2") + " <b>" + id + " </b> ";
                 errorText += getProp().getText("reservation.reservations.password_for_delete.error_bad_password_3");
                 addNotify(new NotifyBean(errorTitle, errorText, NotifyType.ERROR, 15000));

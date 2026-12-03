@@ -77,28 +77,40 @@ public class SaveFormService {
     }
 
     /**
-     * Saves answers of a multi-step form and sends the notification email.
-     * <p>
-     * This method performs spam protection, resolves recipients, prepares the {@link FormsEntity},
-     * stores uploaded files, optionally generates a PDF summary, and finally sends the email.
-     * If an error occurs and {@code forwardFail} is configured in {@code formSettings},
-     * the thrown {@link SaveFormException} will contain a forward target.
+     * Checks the submission rate, saves the form answers from the session and sends the
+     * configured notifications. A tracked submission remains counted if saving fails.
+     * Callers that already checked the rate for this submission use
+     * {@link #saveFormAnswersAfterRateCheck(String, FormSettingsEntity, Integer, HttpServletRequest)}
+     * to avoid counting it twice.
      *
-     * @param formName      technical name of the form (used for session and persistence)
-     * @param formSettings  form configuration containing recipients, subject and options
-     * @param iLastDocId    optional doc ID used to derive subject and context; may be {@code null}
-     * @param request       current HTTP request (used for session and user context)
-     * @throws SaveFormException when validation fails or sending logic requires forwarding on failure
-     * @throws IOException       when an I/O error occurs during file operations
+     * @param formName technical form name used to locate the answers and identify the saved submission
+     * @param formSettings settings for storing answers, handling attachments and sending notifications
+     * @param iLastDocId ID of the page associated with the form, or {@code null} if unknown.
+     *        Its title supplies the email subject when the form has no configured subject.
+     * @param request HTTP request providing the client IP address, session answers and current user
+     * @throws SaveFormException if the rate check rejects the submission, notification fails,
+     *         or a save error is reported with the configured failure redirect
+     * @throws IOException if an I/O error propagates while processing the submission
      */
     public final void saveFormAnswers(String formName, FormSettingsEntity formSettings, Integer iLastDocId, HttpServletRequest request) throws SaveFormException, IOException {
-        checkSubmissionRate(formSettings, request);
+        checkSubmissionRate(formSettings, request, false);
         saveFormAnswersAfterRateCheck(formName, formSettings, iLastDocId, request);
     }
 
-    /** Checks and counts one submission before the form attempt is consumed. */
-    static void checkSubmissionRate(FormSettingsEntity formSettings, HttpServletRequest request) throws SaveFormException {
-        if (!SpamProtection.canPost("form", null, request)) {
+    /**
+     * Applies the shared {@code form} rate limit before the final step verifies CAPTCHA
+     * or runs a custom processor. A rate rejection leaves the form attempt open for a retry.
+     *
+     * @param formSettings form settings supplying the optional failure redirect
+     * @param request HTTP request used to identify the submitting IP and localize the error message
+     * @param cancellable {@code true} when field validation is still pending and the caller
+     *        may use {@link SpamProtection#cancelPost(String, HttpServletRequest)} on a field error.
+     *        Use {@code false} when proceeding directly to the standard save.
+     * @throws SaveFormException if spam protection denies the post, with error code
+     *         {@code probablySpamBot} and the failure redirect if configured
+     */
+    static void checkSubmissionRate(FormSettingsEntity formSettings, HttpServletRequest request, boolean cancellable) throws SaveFormException {
+        if (!SpamProtection.canPost("form", request, cancellable)) {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             String forwardFail = formSettings.getForwardFail();
             if (Tools.isEmpty(forwardFail)) forwardFail = null;
@@ -140,17 +152,17 @@ public class SaveFormService {
     }
 
     /**
-     * Internal save operation that persists form data, processes uploaded files,
-     * generates optional PDF, and sends the notification email.
+     * Persists the answers from the session, stores uploaded files and sends the configured
+     * notifications. If PDF output is enabled, the generated PDF is included in the submission's files.
      *
-     * @param formName     technical name of the form
-     * @param formSettings form configuration
-     * @param docId        resolved document ID for context/subject; {@code -1} if unknown
-     * @param subject      email subject to be used
-     * @param request      current HTTP request
-     * @return unused value (returns {@code null}); present for legacy compatibility
-     * @throws SaveFormException when validation or email sending fails
-     * @throws IOException       when file operations fail
+     * @param formName technical form name used to read session answers and identify the saved submission
+     * @param formSettings settings for storing answers, rendering the submission and sending notifications
+     * @param docId resolved page ID stored with the submission, or {@code -1} if unknown
+     * @param subject email subject already resolved from the form settings, page title or default
+     * @param request HTTP request supplying the session answers, current user and page context
+     * @return {@code null} on completion
+     * @throws SaveFormException if the mail service rejects the submission or cannot send a notification
+     * @throws IOException if an I/O error occurs while processing the submission
      */
     private final String saveFormAnswers(String formName, FormSettingsEntity formSettings, int docId, String subject, HttpServletRequest request) throws SaveFormException, IOException {
         FormHtmlHandler formHtmlHandler = new FormHtmlHandler(formName, request);
