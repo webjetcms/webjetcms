@@ -65,6 +65,7 @@ public class CloudToolsForCore {
         "cmp_attributes",
         "export_offline",
         "cmp_clone_structure",
+        "cmp_stat_seeallgroups",
 
         "menuGDPRregexp",
         "menuGDPRDelete",
@@ -895,7 +896,7 @@ public class CloudToolsForCore {
     }
 
     /**
-     * In MultiWeb for null/-1 groupId returns domainId
+     * Uses the current MultiWeb domain root for an unspecified, missing or foreign folder.
      * @param rootGroupId
      * @return
      */
@@ -905,7 +906,7 @@ public class CloudToolsForCore {
                 return CloudToolsForCore.getDomainId();
             } else {
                 GroupDetails group = GroupsDB.getInstance().getGroup(rootGroupId);
-                if (group==null || group.getDomainName().equals(CloudToolsForCore.getDomainName())==false) {
+                if (group == null || !getDomainName().equals(group.getDomainName())) {
                     return CloudToolsForCore.getDomainId();
                 }
             }

@@ -14,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 public interface FolderPropertiesRepository extends JpaRepository<FolderPropertiesEntity, Long>, JpaSpecificationExecutor<FolderPropertiesEntity> {
     Optional<FolderPropertiesEntity> findByDirUrl(String dirUrl);
 
+    // Both arguments are LIKE patterns escaped by the caller; parameter binding alone does not escape wildcards.
+    // Keep ESCAPE '!' aligned with FolderPropertiesService; only subtreePattern adds an intentional trailing '%'.
     @Transactional
     @Modifying
-    @Query(value = "DELETE FROM FolderPropertiesEntity fpe WHERE (lower(fpe.dirUrl) LIKE :dirUrl)")
-    public void deleteByPathLike(@Param("dirUrl")String path);
+    @Query(value = "DELETE FROM FolderPropertiesEntity fpe WHERE lower(fpe.dirUrl) LIKE :dirUrl ESCAPE '!' OR lower(fpe.dirUrl) LIKE :subtree ESCAPE '!'")
+    public void deleteByPathOrDescendants(@Param("dirUrl") String exactPattern, @Param("subtree") String subtreePattern);
 }

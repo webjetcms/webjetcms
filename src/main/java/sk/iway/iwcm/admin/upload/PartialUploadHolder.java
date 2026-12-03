@@ -13,13 +13,17 @@ public class PartialUploadHolder implements Serializable {
     private String name;
 
     private List<String> partPaths;
+    // Server-counted bytes from fully stored Parts, carried across chunk requests in the session.
+    // A long prevents the cumulative count from wrapping at the int-sized configured upload limit.
+    private long receivedBytes;
     private FileArchiveBulkUploadOptions fileArchiveBulkUploadOptions;
 
     public PartialUploadHolder(int chunks, String name)
     {
         this.chunks = chunks;
         this.name = name;
-        partPaths = new ArrayList<>(chunks);
+        // Grow only as chunks arrive; the client-provided total must not trigger a large upfront allocation.
+        partPaths = new ArrayList<>();
     }
 
     public int getChunks()
@@ -50,6 +54,14 @@ public class PartialUploadHolder implements Serializable {
     public void setPartPaths(List<String> partPaths)
     {
         this.partPaths = partPaths;
+    }
+
+    long getReceivedBytes() {
+        return receivedBytes;
+    }
+
+    void setReceivedBytes(long receivedBytes) {
+        this.receivedBytes = receivedBytes;
     }
 
     FileArchiveBulkUploadOptions getFileArchiveBulkUploadOptions()

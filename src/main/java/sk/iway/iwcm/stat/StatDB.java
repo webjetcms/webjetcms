@@ -432,26 +432,14 @@ public class StatDB extends DB
 	 */
 	public static String getRootGroupWhere(String column, int rootGroupId)
 	{
-		if (InitServlet.isTypeCloud())
-		{
-            if (rootGroupId<1)
-			{
-                rootGroupId = CloudToolsForCore.getDomainId();
-            } else {
-                GroupDetails group = GroupsDB.getInstance().getGroup(rootGroupId);
-                if (group==null || group.getDomainName().equals(CloudToolsForCore.getDomainName())==false)
-				{
-                    rootGroupId = CloudToolsForCore.getDomainId();
-                }
-            }
-        }
-
+		rootGroupId = FilterHeaderDto.resolveQueryRootGroupId(rootGroupId);
 		if (rootGroupId < 1)
 		{
 			return("");
 		}
 		//najdi child grupy
 		GroupsDB groupsDB = GroupsDB.getInstance();
+		if (groupsDB.getGroup(rootGroupId) == null) return " AND 1=0 ";
 		List<GroupDetails> searchGroupsArray = groupsDB.getGroupsTree(rootGroupId, true, true);
 
 		return getRootGroupWhereHelp(column, searchGroupsArray);
@@ -473,7 +461,8 @@ public class StatDB extends DB
 		List<GroupDetails> searchGroupsArray = new ArrayList<>();
 		for(int groupId: groupsIdArray)
 		{
-			searchGroupsArray.addAll(groupsDB.getGroupsTree(groupId, true, true));
+			if (groupId > 0 && groupsDB.getGroup(groupId) != null)
+				searchGroupsArray.addAll(groupsDB.getGroupsTree(groupId, true, true));
 		}
 
 		return getRootGroupWhereHelp(column, searchGroupsArray);
@@ -487,7 +476,8 @@ public class StatDB extends DB
 	 */
 	private static String getRootGroupWhereHelp(String column, List<GroupDetails> searchGroupsArray)
 	{
-		String ret = "";
+		// A selected subtree may disappear between authorization and query construction.
+		String ret = " AND 1=0 ";
 		try
 		{
 			StringBuilder searchGroups = null;

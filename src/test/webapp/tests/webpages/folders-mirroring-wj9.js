@@ -1,9 +1,31 @@
-Feature('webpages.folders-mirroring-wj9');
+Feature('webpages.folders-mirroring-wj9').config('Playwright', { waitForNavigation: 'domcontentloaded', restart: 'session' });
 
 const WebjetDteJsTree = require("../../pages/WebjetDteJsTree");
 
 var auto_folder_sk, auto_folder_en, auto_folder_de, auto_subfolder1_sk, auto_subfolder2_sk, test_folder, elfinder_folder, randomNumber;
 var skID, enID, deID;
+const configName = 'structureMirroringConfig';
+const readyTreeNode = '#SomStromcek li.jstree-node:not(.jstree-loading) > a.jstree-anchor';
+let originalConfig;
+let restoreGermanRoot = false;
+
+async function readMirroringConfig(I, DT) {
+     I.amOnPage('/admin/v9/settings/configuration/');
+     I.click('#SomStromcek li[data-configuration-view="all"] > a');
+     DT.waitForLoader('configurationDatatable');
+     DT.filterEquals('name', configName);
+     return I.executeScript(name => {
+          const row = window.configurationDatatable.rows().data().toArray().find(item => item.name === name);
+          if (!row) throw new Error('Mirroring configuration row not found');
+          return { stored: row.databaseValuePresent ? row.value : null, active: row.displayValue };
+     }, configName);
+}
+
+function setMirroringRoots(Document, ids, temporary) {
+     if (originalConfig === undefined || !ids.every(id => Number(id) > 0)) throw new Error('Mirroring fixture is not ready');
+     const mapping = ids.join(',') + ':mirroring.tau27.iway.sk';
+     Document.setConfigValue(configName, [originalConfig.active, mapping].filter(Boolean).join('\n'), temporary);
+}
 
 Before(({ I, login }) => {
      login('admin');
@@ -21,6 +43,7 @@ Before(({ I, login }) => {
      }
      I.resizeWindow(1600, 1200);
      I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=9811');
+     I.waitForVisible(readyTreeNode, 30);
      //I.wait(1);
      //I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0');
      // prepnutie na domenu mirroring.tau27.iway.sk
@@ -158,7 +181,7 @@ Scenario('reset nastavenej domeny', ({ I }) => {
      I.logout();
  });
 
-Scenario('Zrkadlenie priecinkov', async ({ I, DTE, Document }) => {
+Scenario('Zrkadlenie priecinkov', async ({ I, DT, Document }) => {
      // vytvorenie mirroring hlavneho priecinka
      I.wj9CreateMirroringFolder(randomNumber, true);
 
@@ -182,7 +205,9 @@ Scenario('Zrkadlenie priecinkov', async ({ I, DTE, Document }) => {
 
      // nastavenie konfiguracnej premennej
      I.say('Nastavujem createMirroringStructure');
-     Document.setConfigValue("structureMirroringConfig", skID + ',' + enID + ',' + deID + ':mirroring.tau27.iway.sk');
+     originalConfig = await readMirroringConfig(I, DT);
+     // Saving initializes sync IDs on the existing roots and their home pages.
+     setMirroringRoots(Document, [skID, enID, deID], false);
 
 });
 Scenario('vytvorenie 2 podpriecinkov do sk adresara', ({ I, DTE, DT }) => {
@@ -267,9 +292,11 @@ Scenario('presun hlavneho priecinka sk do ineho priecinka TEST', ({ I, DTE, DT }
 
 Scenario('vypnutie synchronizacie na DE a overenie ze sa nezmeni', ({ I, DT, DTE, Document }) => {
      I.say('Nastavujem createMirroringStructure');
-     Document.setConfigValue("structureMirroringConfig", skID + ',' + enID + ':mirroring.tau27.iway.sk');
+     restoreGermanRoot = true;
+     setMirroringRoots(Document, [skID, enID], true);
 
      I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=9811');
+     I.waitForVisible(readyTreeNode, 30);
      DT.waitForLoader();
      I.jstreeWaitForLoader();
 
@@ -300,7 +327,13 @@ Scenario('vypnutie synchronizacie na DE a overenie ze sa nezmeni', ({ I, DT, DTE
      I.seeInField("#DTE_Field_sortPriority", "10");
      DTE.cancel();
 
-     Document.setConfigValue("structureMirroringConfig", skID + ',' + enID + ',' + deID + ':mirroring.tau27.iway.sk');
+});
+
+After(({ Document }) => {
+     if (restoreGermanRoot) {
+          setMirroringRoots(Document, [skID, enID, deID], true);
+          restoreGermanRoot = false;
+     }
 });
 
 Scenario('vymazanie hlavneho sk priecinka z test priecinka', ({ I, DT, DTE }) => {
@@ -314,4 +347,23 @@ Scenario('vymazanie testovacieho priecinka TEST', ({ I, DT }) => {
 
 Scenario('odhlasenie', ({ I }) => {
      I.logout();
+});
+
+AfterSuite(async ({ I, DT, Document }) => {
+     if (!originalConfig) return;
+     I.relogin('admin');
+     if (originalConfig.stored === null) {
+          const current = await readMirroringConfig(I, DT);
+          if (current.stored !== null) {
+               I.seeNumberOfElements('#configurationDatatable tbody tr[id]', 1);
+               I.clickCss('#configurationDatatable tbody td.dt-select-td');
+               I.clickCss('#configurationDatatable_wrapper button.buttons-remove');
+               I.click('Zmazať', 'div.DTE_Action_Remove');
+               DT.waitForLoader('configurationDatatable');
+          }
+     } else {
+          Document.setConfigValue(configName, originalConfig.stored);
+     }
+     if (originalConfig.active !== originalConfig.stored) Document.setConfigValue(configName, originalConfig.active, true);
+     I.assertDeepEqual(await readMirroringConfig(I, DT), originalConfig);
 });

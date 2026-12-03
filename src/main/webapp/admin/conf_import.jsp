@@ -258,6 +258,11 @@ else
 
 		if(request.getAttribute("successful").equals("true"))
 		{
+			// Apply the read policy only to preview; legacy write authorization is a separate contract.
+			sk.iway.iwcm.Identity previewUser = sk.iway.iwcm.users.UsersDB.getCurrentUser(request);
+			allInOne = ConfDB.filterConfDetailsByPerms(previewUser, allInOne);
+			confSearch = ConfDB.filterConfDetailsByPerms(previewUser, confSearch);
+			updates = ConfDB.filterConfDetailsByPerms(previewUser, updates);
 			%>
 			<div class="padding10" style="padding:0px;">
 			<div style="height: 463px; overflow: auto;">

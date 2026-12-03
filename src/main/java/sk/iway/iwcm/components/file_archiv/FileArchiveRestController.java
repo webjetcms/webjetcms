@@ -153,8 +153,7 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
             entity = new FileArchivatorBean();
             processFromEntity(entity, ProcessItemAction.CREATE, 1);
         } else {
-            entity = repository.findById(id).orElse(null);
-            processFromEntity(entity, ProcessItemAction.EDIT, 1);
+            entity = super.getOneItem(id);
         }
 
         return entity;
@@ -284,6 +283,31 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
             throwError(fas.getErrorList().get(0));
 
         return  entity;
+    }
+
+    /**
+     * Preserves the stored version thread when merging a historical upload request.
+     *
+     * <p>Both {@code validateEditor} and {@code editItem} merge submitted values into the loaded
+     * record before calling the service. Preserve its {@code referenceId} for {@code history_version}
+     * so a client cannot redirect the upload into another document's history during that merge.
+     *
+     * <p>{@link FileArchiveService#moveBehind(int)} still checks that {@code saveAfterId} belongs
+     * to the same document. Its repository lookup may reuse the modified managed instance in the
+     * same JPA context, so the stored reference must survive the merge. Other operations use the
+     * default merge rules.
+     *
+     * @param entity submitted archive values, including the requested upload operation
+     * @param original server-loaded archive record updated in place by the merge
+     */
+    @Override
+    protected void copyEntityIntoOriginal(FileArchivatorBean entity, FileArchivatorBean original) {
+        Long storedReferenceId = original.getReferenceId();
+        super.copyEntityIntoOriginal(entity, original);
+        String uploadType = entity.getEditorFields() == null ? null : entity.getEditorFields().getUploadType();
+        if(uploadType != null && "history_version".equalsIgnoreCase(uploadType.trim())) {
+            original.setReferenceId(storedReferenceId);
+        }
     }
 
     @Override
@@ -439,7 +463,14 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
         List<String> result = new ArrayList<>();
 
         //Add main file as option
-        FileArchivatorBean main = repository.findById(id).orElse(null);
+        FileArchivatorBean main;
+        if(isCheckDomainId()) {
+            main = repository.findFirstByIdAndDomainId(id, CloudToolsForCore.getDomainId()).orElse(null);
+        } else {
+            main = repository.findById(id).orElse(null);
+        }
+        // Preserve the -1 sentinel query; stored IDs require an accessible target first.
+        if(main == null && id != -1) return result;
         if(main != null) result.add( main.toStringForOption() );
 
         List<FileArchivatorBean> historyFiles = repository.findAllByReferenceIdAndUploadedAndDomainId(id, -1, CloudToolsForCore.getDomainId());

@@ -35,13 +35,14 @@
         window.location.href="/apps/stat/admin/search-engines-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (searchEnginesQueryDataTable.DATA.columns[1].searchVal);
     }
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.showLoader();
 
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#searchEnginesQueryDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         searchEnginesQueryDataTable = WJ.DataTable({
             url: searchEnginesQueryUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -49,7 +50,7 @@
             id: "searchEnginesQueryDataTable",
             idAutoOpener: false,
             autoHeight: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
                 data.fixed_searchWebPage = $('#webPageSelect').val();
@@ -58,7 +59,6 @@
         });
 
         //Init all selects
-        ChartTools.initGroupIdSelect();
         ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
         ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), $('#searchEngineSelect').val());
 
@@ -76,7 +76,7 @@
             id: "searchEnginesDataTable",
             idAutoOpener: false,
             autoHeight: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchDayDate = ChartTools.getDateRange(null),
                 data.fixed_searchRootDir = $('#rootDir').val();

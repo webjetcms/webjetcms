@@ -111,6 +111,8 @@ configurations {
     compileOnly.extendsFrom(localAi)
     runtimeClasspath.extendsFrom(localAi)
     testImplementation.extendsFrom(localAi)
+    // Reuse Gretty's Jasper runtime for isolated legacy JSP dispatch tests.
+    testImplementation.extendsFrom(grettyRunnerTomcat11)
 
     // Use only published dependencies when packaging client distributions.
     distributionRuntimeClasspath {

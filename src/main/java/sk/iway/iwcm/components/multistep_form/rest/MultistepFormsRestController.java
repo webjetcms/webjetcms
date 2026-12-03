@@ -65,8 +65,14 @@ public class MultistepFormsRestController {
             return ResponseEntity.ok(response.toString());
         }
 
+        catch (MultistepFormsService.UnconfirmedStepException e) {
+            response.put("err_msg", e.getLocalizedMessage());
+            response.put("end_try", false);
+            return ResponseEntity.badRequest().body(response.toString());
+        }
+
         catch (SaveFormException sfe) {
-            if(sfe.isEndUserTry()) multistepFormsService.clearStepDrafts(formName, request);
+            if(sfe.isEndUserTry()) multistepFormsService.endFormAttempt(formName, request);
             Logger.error(MultistepFormsRestController.class, "saveForm() failed. " + sfe.getLocalizedMessage(), sfe);
             response.put("err_msg", sfe.getLocalizedMessage());
             response.put("end_try", sfe.isEndUserTry());

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Tools;
@@ -50,7 +51,7 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
     @Override
     public Page<DocNewDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         int docId = Tools.getIntValue(getRequest().getParameter("docId"), -1);
 
         List<Column> aVariantColumns = getAvariantColumns(docId, filter);
@@ -61,7 +62,7 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
     @Override
     public Page<DocNewDTO> searchItem(Map<String, String> params, Pageable pageable, DocNewDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         int docId = Tools.getIntValue(getRequest().getParameter("docId"), -1);
 
         List<Column> aVariantColumns = getAvariantColumns(docId, filter);

@@ -68,12 +68,14 @@ public class UserDetailsEditorFields extends BaseEditorFields {
     @DataTableColumn(inputType = DataTableColumnType.JSON, title="user.editableGroups.label", tab = "rightsTab", visible=false, filter=false, orderable=false, className = "dt-tree-group-array-alldomains", editor = {
         @DataTableColumnEditor(attr = {
             @DataTableColumnEditorAttr(key = "data-dt-field-headline", value = "user.group.rights"),
+            @DataTableColumnEditorAttr(key = "data-dt-field-dt-url", value = "/admin/rest/groups/tree/users"),
             @DataTableColumnEditorAttr(key = "data-dt-json-addbutton", value = "editor.json.addGroup") })
     })
     private List<GroupDetails> editableGroups;
 
     @DataTableColumn(inputType = DataTableColumnType.JSON, title="user.editablePages.label", tab = "rightsTab", visible=false, filter=false, orderable=false, className = "dt-tree-page-array-alldomains", editor = {
         @DataTableColumnEditor(attr = {
+            @DataTableColumnEditorAttr(key = "data-dt-field-dt-url", value = "/admin/rest/groups/tree/users"),
             @DataTableColumnEditorAttr(key = "data-dt-json-addbutton", value = "editor.json.addPage") })
     })
     private List<DocDetails> editablePages;

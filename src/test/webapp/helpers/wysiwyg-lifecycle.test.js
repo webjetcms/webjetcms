@@ -113,6 +113,7 @@ function fixture(t, editExisting = false) {
             let hiddenHtml = '<p>Stale hidden content</p>';
             conf.wjeditor = Object.assign(Object.create(Editor.prototype), {
                 editingMode: 'pageBuilder', options: { fieldid: conf._id },
+                myWindow: window,
                 setJson: RichTextEditor.prototype.setJson,
                 resizeEditor() {},
                 ckEditorInstance: {
