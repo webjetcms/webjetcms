@@ -65,6 +65,8 @@ Po prejdení celého zoznamu a po zvolení zaškrtávacích políčok na položk
 
 ![](imported-zip-window.png)
 
+Pri importe v klastri dostanú ostatné uzly požiadavky na obnovu cache po skončení importu. Ak sa import skončí chybou, požiadavky sa odošlú aj pre dovtedy uložené zmeny.
+
 K web stránke sa exportujú aj použité obrázky a súbory. Ak je v stránke použitá aplikácia Bannerový systém, Galéria alebo Anketa, exportujú sa aj základné dáta týchto aplikácií. Môžete zvoliť možnosti importu dát pre danú aplikáciu.
 
 Ak v staršom archíve chýba zoznam médií alebo export do zoznamu zapísal výsledok neúspešného načítania, import zachová existujúce médiá prepisovaných stránok.

@@ -54,6 +54,7 @@ import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.UrlRedirectDB;
 import sk.iway.iwcm.system.context.ContextFilter;
@@ -1849,7 +1850,7 @@ public class EditorDB
 			if (my_form.getGroupId() == Constants.getInt("tempGroupId") || my_form.getGroupId() == Constants.getInt("menuGroupId") || my_form.getGroupId() == Constants.getInt("headerFooterGroupId"))
 			{
 				//v system adresari pre istotu spravim klasicky refresh
-				docDB = DocDB.getInstance(true);
+				docDB = PageImportCache.refreshDocumentsAfterSave();
 				dt.diff("after DocDB.getInstance");
 				/*spravime update dokumentu v indexe */
 				docDB.updateInternalCaches(my_form.getDocId());

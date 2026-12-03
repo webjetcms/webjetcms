@@ -74,6 +74,7 @@ import sk.iway.iwcm.sync.inport.ContentInquiryBean;
 import sk.iway.iwcm.sync.inport.GalleryImporter;
 import sk.iway.iwcm.sync.inport.InquiryImporter;
 import sk.iway.iwcm.sync.inport.Numbered;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserGroupDetails;
@@ -272,27 +273,7 @@ public class SyncDirAction extends WebJETActionBean
 			getRemoteDocs();
 			loadAdditionalExportFiles();
 
-			//FOLDER SYNC
-			List<Integer> historyGroupsIds = new ArrayList<>();
-			Date start = new Date();
-			foldersSync(request, writer);
-			historyGroupsIds = getNewGroups(start);
-
-			//prepare mediaGroups mapping
-			remoteToLocalMediaGroups = prepareRemoteToLocalMediaGroupMap();
-
-			//WEB PAGE SYNC
-			List<Integer> historyIds = pagesSync(request, writer);
-			saveRollbackJson(historyIds, historyGroupsIds);
-
-			//FILE IMPORT
-			Content content = getRemoteContent();
-			importingFiles(content, request, writer);
-
-			// import komponentov
-			BannerImporter.importBanners(request, content, writer);
-			InquiryImporter.importInquiries(request, content, writer);
-			GalleryImporter.importGalleries(request, content, writer);
+			PageImportCache.run(() -> importSelectedContent(request, writer));
 		}
 		catch (UncheckedIOException ex)
 		{
@@ -306,6 +287,21 @@ public class SyncDirAction extends WebJETActionBean
 		}
 
 		return new ForwardResolution("/components/maybeError.jsp");
+	}
+
+	private void importSelectedContent(HttpServletRequest request, PrintWriter writer) {
+		Date start = new Date();
+		foldersSync(request, writer);
+		List<Integer> historyGroupsIds = getNewGroups(start);
+		remoteToLocalMediaGroups = prepareRemoteToLocalMediaGroupMap();
+		List<Integer> historyIds = pagesSync(request, writer);
+		saveRollbackJson(historyIds, historyGroupsIds);
+
+		Content content = getRemoteContent();
+		importingFiles(content, request, writer);
+		BannerImporter.importBanners(request, content, writer);
+		InquiryImporter.importInquiries(request, content, writer);
+		GalleryImporter.importGalleries(request, content, writer);
 	}
 
 	private void loadAdditionalExportFiles()
