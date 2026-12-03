@@ -68,8 +68,14 @@ public class FilePropertiesService {
     }
 
     public static void indexFile(String dir, String file, HttpServletRequest request, HttpServletResponse response, Identity user) throws IOException {
-        int last = file.lastIndexOf("/");
-        if (last > 0) dir = file.substring(0, last);
+        if (Tools.isNotEmpty(file)) {
+            file = FileIndexer.validateFilePathForIndexing(dir, file);
+            if (file == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return;
+            }
+            dir = file.substring(0, file.lastIndexOf('/') + 1);
+        }
 
         List<ResultBean> indexedFiles = new ArrayList<>();
         response.setContentType("text/html; charset=" + SetCharacterEncodingFilter.getEncoding());
@@ -80,8 +86,6 @@ public class FilePropertiesService {
         if(user.isFolderWritable(dir)) {
 
             if(Tools.isNotEmpty(file)) {
-                if(file.indexOf('/') == -1)
-                    file = dir + "/" + file;
                 Logger.println(FileIndexer.class,"indexujem subor: " + file);
                 out.println(file);
                 out.println("<script type='text/javascript'>window.scrollBy(0, 1000);</script>");

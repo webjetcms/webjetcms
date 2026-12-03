@@ -325,6 +325,16 @@ public class FileIndexer
 		return FileIndexerTools.findGroup(groups,parentGroupId,name);
 	}
 
+	/** Returns the absolute virtual file path for manual indexing, or null if the path is invalid. */
+	public static String validateFilePathForIndexing(String dir, String file) {
+		if (Tools.isEmpty(file)) return null;
+		if (file.indexOf('/') == -1 && Tools.isNotEmpty(dir)) file = dir + "/" + file;
+		// getRealPath decodes percent escapes, so reject alternate separators before checking the parent.
+		String lowerPath = file.toLowerCase(Locale.ROOT);
+		if (!file.startsWith("/") || file.indexOf('\\') >= 0 || lowerPath.contains("%2f") || lowerPath.contains("%5c")) return null;
+		return file;
+	}
+
 	/**
 	 * Index file or folder. If user is not logged redirect to logon.
 	 *
@@ -346,10 +356,8 @@ public class FileIndexer
 		}
 
 		if (Tools.isNotEmpty(file)) {
-			if (file.indexOf('/') == -1 && Tools.isNotEmpty(dir)) file = dir + "/" + file;
-			// getRealPath decodes percent escapes, so reject alternate separators before checking the parent.
-			String lowerPath = file.toLowerCase(Locale.ROOT);
-			if (!file.startsWith("/") || file.indexOf('\\') >= 0 || lowerPath.contains("%2f") || lowerPath.contains("%5c")) {
+			file = validateFilePathForIndexing(dir, file);
+			if (file == null) {
 				response.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
 			}
