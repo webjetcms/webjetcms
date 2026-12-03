@@ -20,6 +20,8 @@ Archív obsahuje médiá priradené k stránkam zvoleného priečinka a jeho pod
 
 Najprv sa uistite, či sa nachádzate v adresári, do ktorého chcete import aplikovať. Otvorte ponuku **Ďalšie akcie** a vyberte **Import/Export**. V okne zvoľte možnosť **Importovať web stránky zo ZIP archívu (xml)** a stlačte tlačidlo s textom **OK**. Budete vyzvaný k nahratiu ZIP súboru, ktorý by mal byť v rovnakom stave ako keď bol vyexportovaný cez možnosť **Exportovať web stránky do ZIP archívu (xml)**. Akékoľvek experimentovanie s jeho obsahom môže mať za následok nesprávne fungovanie importu s dôsledkom poškodenia výsledného obsahu web sídla.
 
+Pri prenose medzi doménami určuje cieľ importu priečinok, v ktorom ste otvorili **Import/Export**. WebJET v jeho doméne vyhľadá alebo vytvorí podpriečinky a v každom z nich porovná stránky z archívu s miestnymi stránkami.
+
 Máte taktiež možnosť zvoliť hodnotu **Synchronizovať stránky podľa**, ktorou rozhodnete, podľa akého parametra sa bude kontrolovať, či stránka už existuje alebo nie.
 Na výber máte možnosti:
 - **Názvu stránky alebo URL adresy**, považuje sa za existujúcu, ak sa zhoduje v názve alebo URL adrese s inou existujúcou stránkou

@@ -100,8 +100,6 @@ public class SyncDirAction extends WebJETActionBean
 	private int remoteGroupId;
 	private String localDomain;
 
-	private GroupDetails localSrcGroup;
-
 	private List<GroupDetails> remoteGroups = null;
 	private List<DocDetails> remoteDocs = null;
 	private List<TemplateDetails> remoteTemps = null;
@@ -274,12 +272,6 @@ public class SyncDirAction extends WebJETActionBean
 			getRemoteDocs();
 			loadAdditionalExportFiles();
 
-			GroupDetails localGroup = getLocalRootGroup();
-			if (localGroup != null && Tools.isNotEmpty(localGroup.getDomainName()))
-			{
-				setLocalDomain(localGroup.getDomainName());
-			}
-
 			//FOLDER SYNC
 			List<Integer> historyGroupsIds = new ArrayList<>();
 			Date start = new Date();
@@ -353,7 +345,7 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		GroupsDB groupsDB = GroupsDB.getInstance();
 		String localPath = getLocalPath(remoteGroup);
-		GroupDetails localGroup = groupsDB.getGroupByPath(localPath);
+		GroupDetails localGroup = getLocalGroup(localPath);
 		if (localGroup == null)
 		{
 			//treba ulozit, ziskaj parenta
@@ -362,7 +354,7 @@ public class SyncDirAction extends WebJETActionBean
 			{
 				String localParentPath = localPath.substring(0, i);
 				Logger.debug(SyncDirAction.class, "localPath: "+localPath+" localParentPath: "+localParentPath+" remotePath: "+remoteGroup.getFullPath());
-				GroupDetails localParentGroup = groupsDB.getCreateGroup(localParentPath);
+				GroupDetails localParentGroup = resolveLocalGroup(localParentPath, true);
 				if (localParentGroup!=null)
 				{
 					//uprav mapovanie user group skupin
@@ -397,8 +389,7 @@ public class SyncDirAction extends WebJETActionBean
 						if (localTempId>0) remoteGroup.setTempId(localTempId);
 					}
 					remoteGroup.setPasswordProtected(localUserGroups);
-					if(Tools.isNotEmpty(localDomain))
-						remoteGroup.setDomainName(localDomain);
+					remoteGroup.setDomainName(getLocalDomain());
 
 					if("cloud".equals(Constants.getInstallName()))
 					{
@@ -1164,12 +1155,49 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public GroupDetails getLocalGroup(String localPath)
 	{
-		String domain = localSrcGroup == null ? null : localSrcGroup.getDomainName();
-		try {
-			return GroupsDB.getInstance().getGroupByPathAndDomain(localPath, domain);
-		} catch (ConcurrentModificationException ex) {
-			return GroupsDB.getInstance(true).getGroupByPathAndDomain(localPath, domain);
+		return resolveLocalGroup(localPath, false);
+	}
+
+	/** Resolves the path below the selected folder, including any unselected parents needed for an import. */
+	private GroupDetails resolveLocalGroup(String localPath, boolean createMissing)
+	{
+		GroupDetails parent = getLocalRootGroup();
+		if (parent == null) return null;
+		String rootPath = parent.getFullPath();
+		if (rootPath.equals(localPath)) return parent;
+		if (!localPath.startsWith(rootPath + "/")) return null;
+
+		String domain = getLocalDomain();
+		for (String name : Tools.getTokens(localPath.substring(rootPath.length()), "/"))
+		{
+			GroupDetails child = findLocalChild(parent.getGroupId(), name, domain);
+			if (child == null)
+			{
+				if (!createMissing) return null;
+				GroupsDB groups = GroupsDB.getInstance();
+				child = groups.getNewGroupDetails(name, parent.getGroupId());
+				child.setDomainName(domain);
+				if (!groups.setGroup(child)) return null;
+			}
+			parent = child;
 		}
+		return parent;
+	}
+
+	private GroupDetails findLocalChild(int parentId, String name, String domain)
+	{
+		List<GroupDetails> children;
+		try {
+			children = GroupsDB.getInstance().getGroups(parentId);
+		} catch (ConcurrentModificationException ex) {
+			children = GroupsDB.getInstance(true).getGroups(parentId);
+		}
+		for (GroupDetails child : children)
+		{
+			if (name.equals(child.getGroupName()) && (!Constants.getBoolean("multiDomainEnabled")
+					|| Tools.isEmpty(child.getDomainName()) || child.getDomainName().equals(domain))) return child;
+		}
+		return null;
 	}
 
 	/**
@@ -1566,12 +1594,12 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		this.localGroupId = localGroupId;
 
-		this.localSrcGroup = GroupsDB.getInstance().getGroup(localGroupId);
+		this.localRootGroup = GroupsDB.getInstance().getGroup(localGroupId);
 	}
 
 	public GroupDetails getLocalSrcGroup()
 	{
-		return localSrcGroup;
+		return getLocalRootGroup();
 	}
 
 	public int getRemoteGroupId()
@@ -1631,7 +1659,10 @@ public class SyncDirAction extends WebJETActionBean
 
 	public String getLocalDomain()
 	{
-		return localDomain;
+		if (localRootGroup == null) return localDomain;
+		if (Tools.isEmpty(localRootGroup.getDomainName()) && Constants.getBoolean("multiDomainEnabled"))
+			return GroupsDB.getInstance().getDomain(localRootGroup.getGroupId());
+		return localRootGroup.getDomainName();
 	}
 
 	public void setLocalDomain(String localDomain)
