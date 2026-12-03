@@ -1,18 +1,18 @@
 package sk.iway.iwcm.stripes;
 
-import java.io.BufferedOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -44,7 +44,6 @@ import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.SearchTools;
@@ -63,10 +62,10 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmInputStream;
-import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.sync.export.Content;
+import sk.iway.iwcm.sync.export.SyncExportStorage;
+import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.sync.inport.BannerImporter;
 import sk.iway.iwcm.sync.inport.ContentBannerBean;
 import sk.iway.iwcm.sync.inport.ContentFileBean;
@@ -75,6 +74,7 @@ import sk.iway.iwcm.sync.inport.ContentInquiryBean;
 import sk.iway.iwcm.sync.inport.GalleryImporter;
 import sk.iway.iwcm.sync.inport.InquiryImporter;
 import sk.iway.iwcm.sync.inport.Numbered;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserGroupDetails;
@@ -101,8 +101,6 @@ public class SyncDirAction extends WebJETActionBean
 	private int remoteGroupId;
 	private String localDomain;
 
-	private GroupDetails localSrcGroup;
-
 	private List<GroupDetails> remoteGroups = null;
 	private List<DocDetails> remoteDocs = null;
 	private List<TemplateDetails> remoteTemps = null;
@@ -119,7 +117,7 @@ public class SyncDirAction extends WebJETActionBean
 	private boolean createMissingTemplates = true;
 	private boolean createMissingUserGroups = true;
 
-	private String syncDir = null; // if null use remoteServer else use local files for sync
+	private Path importDirectory;
 
 	private Map<Integer, DocNoteBean> remoteNotesMap = null;
 
@@ -275,33 +273,7 @@ public class SyncDirAction extends WebJETActionBean
 			getRemoteDocs();
 			loadAdditionalExportFiles();
 
-			GroupDetails localGroup = getLocalRootGroup();
-			if (localGroup != null && Tools.isNotEmpty(localGroup.getDomainName()))
-			{
-				setLocalDomain(localGroup.getDomainName());
-			}
-
-			//FOLDER SYNC
-			List<Integer> historyGroupsIds = new ArrayList<>();
-			Date start = new Date();
-			foldersSync(request, writer);
-			historyGroupsIds = getNewGroups(start);
-
-			//prepare mediaGroups mapping
-			remoteToLocalMediaGroups = prepareRemoteToLocalMediaGroupMap();
-
-			//WEB PAGE SYNC
-			List<Integer> historyIds = pagesSync(request, writer);
-			saveRollbackJson(historyIds, historyGroupsIds);
-
-			//FILE IMPORT
-			Content content = getRemoteContent();
-			importingFiles(content, request, writer);
-
-			// import komponentov
-			BannerImporter.importBanners(request, content, writer);
-			InquiryImporter.importInquiries(request, content, writer);
-			GalleryImporter.importGalleries(request, content, writer);
+			PageImportCache.run(() -> importSelectedContent(request, writer));
 		}
 		catch (UncheckedIOException ex)
 		{
@@ -315,6 +287,21 @@ public class SyncDirAction extends WebJETActionBean
 		}
 
 		return new ForwardResolution("/components/maybeError.jsp");
+	}
+
+	private void importSelectedContent(HttpServletRequest request, PrintWriter writer) {
+		Date start = new Date();
+		foldersSync(request, writer);
+		List<Integer> historyGroupsIds = getNewGroups(start);
+		remoteToLocalMediaGroups = prepareRemoteToLocalMediaGroupMap();
+		List<Integer> historyIds = pagesSync(request, writer);
+		saveRollbackJson(historyIds, historyGroupsIds);
+
+		Content content = getRemoteContent();
+		importingFiles(content, request, writer);
+		BannerImporter.importBanners(request, content, writer);
+		InquiryImporter.importInquiries(request, content, writer);
+		GalleryImporter.importGalleries(request, content, writer);
 	}
 
 	private void loadAdditionalExportFiles()
@@ -334,6 +321,8 @@ public class SyncDirAction extends WebJETActionBean
 		String message;
 		if (cause instanceof ExportXmlReader.SizeLimitExceededException sizeError) {
 			message = prop.getText("components.sync.xmlImportSizeLimitExceeded", safeFilename, Integer.toString(sizeError.getLimitMiB()));
+		} else if (importDirectory == null) {
+			message = prop.getText("components.sync.importArchiveUnavailable");
 		} else {
 			message = prop.getText("components.sync.errorReadingZipFile", " " + safeFilename);
 		}
@@ -352,7 +341,7 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		GroupsDB groupsDB = GroupsDB.getInstance();
 		String localPath = getLocalPath(remoteGroup);
-		GroupDetails localGroup = groupsDB.getGroupByPath(localPath);
+		GroupDetails localGroup = getLocalGroup(localPath);
 		if (localGroup == null)
 		{
 			//treba ulozit, ziskaj parenta
@@ -361,7 +350,7 @@ public class SyncDirAction extends WebJETActionBean
 			{
 				String localParentPath = localPath.substring(0, i);
 				Logger.debug(SyncDirAction.class, "localPath: "+localPath+" localParentPath: "+localParentPath+" remotePath: "+remoteGroup.getFullPath());
-				GroupDetails localParentGroup = groupsDB.getCreateGroup(localParentPath);
+				GroupDetails localParentGroup = resolveLocalGroup(localParentPath, true);
 				if (localParentGroup!=null)
 				{
 					//uprav mapovanie user group skupin
@@ -396,8 +385,7 @@ public class SyncDirAction extends WebJETActionBean
 						if (localTempId>0) remoteGroup.setTempId(localTempId);
 					}
 					remoteGroup.setPasswordProtected(localUserGroups);
-					if(Tools.isNotEmpty(localDomain))
-						remoteGroup.setDomainName(localDomain);
+					remoteGroup.setDomainName(getLocalDomain());
 
 					if("cloud".equals(Constants.getInstallName()))
 					{
@@ -774,21 +762,27 @@ public class SyncDirAction extends WebJETActionBean
 		}
 	}
 
-	private boolean createLocalContentFile(Content.File remoteFile)
+	private void createLocalContentFile(Content.File remoteFile)
 	{
-		String tempPath = Tools.getRealPath(syncDir + "/content/" + remoteFile.getZipPath());
-		String localPath = Tools.getRealPath(remoteFile.getVirtualPath());
-		IwcmFile tempFile = new IwcmFile(tempPath);
-		IwcmFile localFile = new IwcmFile(localPath);
 		try
 		{
-			FileTools.copyFile(tempFile, localFile);
-			localFile.setLastModified(remoteFile.getTime());
-			return true;
+			Path content = importDirectory.resolve("content");
+			Path source = content.resolve(remoteFile.getZipPath()).toRealPath();
+			if (!source.startsWith(content)) throw new IOException("Invalid content file path");
+			IwcmFile localFile = IwcmFile.fromVirtualPath(remoteFile.getVirtualPath());
+			try (InputStream input = Files.newInputStream(source))
+			{
+				if (FileTools.copyFile(input, localFile)) localFile.setLastModified(remoteFile.getTime());
+			}
+		}
+		catch (NoSuchFileException ex)
+		{
+			// Older exports may list a referenced file that was missing when the ZIP was created.
+			Logger.debug(SyncDirAction.class, "Missing imported content file: " + remoteFile.getZipPath());
 		}
 		catch (Exception ex)
 		{
-			return false;
+			Logger.error(ex);
 		}
 	}
 
@@ -1157,12 +1151,49 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public GroupDetails getLocalGroup(String localPath)
 	{
-		String domain = localSrcGroup == null ? null : localSrcGroup.getDomainName();
-		try {
-			return GroupsDB.getInstance().getGroupByPathAndDomain(localPath, domain);
-		} catch (ConcurrentModificationException ex) {
-			return GroupsDB.getInstance(true).getGroupByPathAndDomain(localPath, domain);
+		return resolveLocalGroup(localPath, false);
+	}
+
+	/** Resolves the path below the selected folder, including any unselected parents needed for an import. */
+	private GroupDetails resolveLocalGroup(String localPath, boolean createMissing)
+	{
+		GroupDetails parent = getLocalRootGroup();
+		if (parent == null) return null;
+		String rootPath = parent.getFullPath();
+		if (rootPath.equals(localPath)) return parent;
+		if (!localPath.startsWith(rootPath + "/")) return null;
+
+		String domain = getLocalDomain();
+		for (String name : Tools.getTokens(localPath.substring(rootPath.length()), "/"))
+		{
+			GroupDetails child = findLocalChild(parent.getGroupId(), name, domain);
+			if (child == null)
+			{
+				if (!createMissing) return null;
+				GroupsDB groups = GroupsDB.getInstance();
+				child = groups.getNewGroupDetails(name, parent.getGroupId());
+				child.setDomainName(domain);
+				if (!groups.setGroup(child)) return null;
+			}
+			parent = child;
 		}
+		return parent;
+	}
+
+	private GroupDetails findLocalChild(int parentId, String name, String domain)
+	{
+		List<GroupDetails> children;
+		try {
+			children = GroupsDB.getInstance().getGroups(parentId);
+		} catch (ConcurrentModificationException ex) {
+			children = GroupsDB.getInstance(true).getGroups(parentId);
+		}
+		for (GroupDetails child : children)
+		{
+			if (name.equals(child.getGroupName()) && (!Constants.getBoolean("multiDomainEnabled")
+					|| Tools.isEmpty(child.getDomainName()) || child.getDomainName().equals(domain))) return child;
+		}
+		return null;
 	}
 
 	/**
@@ -1546,24 +1577,8 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		super.setContext(context);
 
-		Identity user = getUser();
-		if (user != null)
-		{
-			// ak je true synchrozujeme s xml subormi v syncdir a nastavime fake loginy, ktore sa ale nikde nepouzije, su tam len kvoli valid a pod.
-			if (Tools.isNotEmpty( context.getRequest().getParameter("syncDir")))
-			{
-				setSyncDir(context.getRequest().getParameter("syncDir"));
-			}
-		}
-
-		//Set comapreBy
 		this.compareBy = context.getRequest().getParameter("compareBy");
 		if(this.compareBy == null) this.compareBy = "nameOrUrl";
-	}
-
-	public void setSyncDir(String syncDir)
-	{
-		this.syncDir = syncDir;
 	}
 
 	public int getLocalGroupId()
@@ -1575,12 +1590,12 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		this.localGroupId = localGroupId;
 
-		this.localSrcGroup = GroupsDB.getInstance().getGroup(localGroupId);
+		this.localRootGroup = GroupsDB.getInstance().getGroup(localGroupId);
 	}
 
 	public GroupDetails getLocalSrcGroup()
 	{
-		return localSrcGroup;
+		return getLocalRootGroup();
 	}
 
 	public int getRemoteGroupId()
@@ -1620,12 +1635,17 @@ public class SyncDirAction extends WebJETActionBean
 
 	private <T> T readLocalFile(String filename, IOFunction<InputStream, T> reader, T ifMissing)
 	{
-		IwcmFile file = new IwcmFile(Tools.getRealPath(syncDir), filename);
-		if (!file.exists()) return ifMissing;
-
-		try (InputStream input = new IwcmInputStream(file))
+		try
 		{
-			return reader.apply(input);
+			if (importDirectory == null) {
+				importDirectory = SyncImportStorage.findDirectory(getCurrentUser(), localGroupId, getRequest().getParameter("importId"));
+			}
+			if (importDirectory == null) return ifMissing;
+			Path file = importDirectory.resolve(filename);
+			if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return ifMissing;
+			try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+				return reader.apply(input);
+			}
 		}
 		catch (IOException ex)
 		{
@@ -1633,35 +1653,12 @@ public class SyncDirAction extends WebJETActionBean
 		}
 	}
 
-	public void cleanFiles()
-	{
-		if (!Tools.isEmpty(syncDir))
-		{
-			Content content = getRemoteContent();
-			if (content!=null && content.getFiles()!=null) {
-				String tmpDir = Tools.getRealPath(syncDir);
-				for (Content.File file : content.getFiles())
-				{
-					new IwcmFile(tmpDir + java.io.File.separatorChar + "/content/" + file.getZipPath().replace("/", File.separator)).delete();
-				}
-				new IwcmFile(tmpDir + java.io.File.separatorChar + "/content").delete();
-				for (String filename : new String[]{ "docs.xml", "groups.xml", "temps.xml", "perexgroups.xml", "usergroups.xml", "content.xml" })
-				{
-					new IwcmFile(tmpDir + java.io.File.separatorChar + filename).delete();
-				}
-				new IwcmFile(tmpDir).delete();
-			}
-		}
-	}
-
-	private Identity getUser()
-	{
-		return (Identity) context.getRequest().getSession().getAttribute(Constants.USER_KEY);
-	}
-
 	public String getLocalDomain()
 	{
-		return localDomain;
+		if (localRootGroup == null) return localDomain;
+		if (Tools.isEmpty(localRootGroup.getDomainName()) && Constants.getBoolean("multiDomainEnabled"))
+			return GroupsDB.getInstance().getDomain(localRootGroup.getGroupId());
+		return localRootGroup.getDomainName();
 	}
 
 	public void setLocalDomain(String localDomain)
@@ -1790,11 +1787,13 @@ public class SyncDirAction extends WebJETActionBean
 		return lng;
 	}
 
+	/**
+	 * Saves the history records needed to undo synchronization of the selected local folder.
+	 * @param historyIds document history record IDs
+	 * @param historyGroupsIds folder history record IDs
+	 */
 	private void saveRollbackJson(List<Integer> historyIds, List<Integer> historyGroupsIds)
 	{
-		String archivePath = "/files/protected/backup/"; //NOSONAR
-		String archiveName = localGroupId + "_" + new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss").format(new Date())+".json";
-		BufferedOutputStream output = null;
 		try
 		{
 			JSONArray docs = new JSONArray();
@@ -1817,28 +1816,9 @@ public class SyncDirAction extends WebJETActionBean
 			result.put("docs", docs);
 			result.put("groups", groups);
 
-			IwcmFile dir = IwcmFile.fromVirtualPath(archivePath);
-			Logger.debug(SyncDirAction.class, "Archive directory: "+dir.getAbsolutePath()+" exists: "+dir.exists());
-			if(!dir.exists())
-			{
-				Logger.debug(SyncDirAction.class, "Creating directory: "+dir.getAbsolutePath());
-				dir.mkdirs();
-			}
-
-			output = new BufferedOutputStream(new IwcmOutputStream(new IwcmFile(PathFilter.getRealPath(archivePath), archiveName)));
-			output.write(result.toString(3).getBytes(StandardCharsets.UTF_8));
-			output.close();
-			output = null;
+			SyncExportStorage.writeRollback(localGroupId, result.toString(3));
 		}
 		catch(Exception e)	{sk.iway.iwcm.Logger.error(e);}
-		finally
-		{
-			if(output!=null)
-			{
-				try						{output.close();}
-				catch (Exception ex)	{sk.iway.iwcm.Logger.error(ex);}
-			}
-		}
 	}
 
 	private List<Integer> getNewGroups(Date start)

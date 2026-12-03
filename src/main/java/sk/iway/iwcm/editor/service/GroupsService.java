@@ -26,6 +26,7 @@ import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.rest.GroupSchedulerDto;
 import sk.iway.iwcm.editor.rest.GroupSchedulerDtoRepository;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
@@ -250,6 +251,11 @@ public class GroupsService extends NotifyService {
         return sorted;
     }
 
+	/** ZIP imports and folder clones supply the folder name and page title independently. */
+	private static boolean isTitleSyncEnabled() {
+		return !PageImportCache.isImporting() && !MirroringService.isCloneAction() && Constants.getBoolean("syncGroupAndWebpageTitle");
+	}
+
 	/**
 	 * Check if title is syncable between group and webpage
 	 * @param docId
@@ -258,8 +264,7 @@ public class GroupsService extends NotifyService {
 	 */
 	public static boolean canSyncTitle(Integer docId, Integer groupId) {
 
-		// Preserve distinct source folder and page titles during cloning without disabling title sync globally.
-		if(MirroringService.isCloneAction() || Constants.getBoolean("syncGroupAndWebpageTitle")==false) return false;
+		if (!isTitleSyncEnabled()) return false;
 
 		if(docId == null || docId.intValue() < 1) return true;
 
@@ -282,8 +287,7 @@ public class GroupsService extends NotifyService {
 	 */
 	public static boolean canSyncTitle(GroupDetails toSaveGroup) {
 
-		// Preserve distinct source folder and page titles during cloning without disabling title sync globally.
-		if(MirroringService.isCloneAction() || Constants.getBoolean("syncGroupAndWebpageTitle")==false) return false;
+		if (!isTitleSyncEnabled()) return false;
 
 		if(toSaveGroup == null) return false;
 

@@ -34,6 +34,10 @@ public final class TemporaryJpaTables implements AutoCloseable {
     }
 
     public static TemporaryJpaTables open(List<String> tables, Class<?>... mappings) throws SQLException {
+        return open(tables, Map.of(), mappings);
+    }
+
+    public static TemporaryJpaTables open(List<String> tables, Map<String, ?> jpaProperties, Class<?>... mappings) throws SQLException {
         TemporaryJpaTables fixture = new TemporaryJpaTables(DBPool.getConnection());
         try {
             String product = fixture.connection.getMetaData().getDatabaseProductName();
@@ -51,6 +55,7 @@ public final class TemporaryJpaTables implements AutoCloseable {
             fixture.factory.setJpaPropertyMap(Map.of("eclipselink.weaving", "false", "eclipselink.cache.shared.default", "false",
                 "eclipselink.target-database", "org.eclipse.persistence.platform.database.MySQLPlatform",
                 "jakarta.persistence.validation.mode", "none"));
+            fixture.factory.getJpaPropertyMap().putAll(jpaProperties);
             fixture.factory.afterPropertiesSet();
             return fixture;
         } catch (SQLException | RuntimeException | Error failure) {

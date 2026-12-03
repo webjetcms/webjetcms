@@ -5143,8 +5143,15 @@ public class DocDB extends DB
 				doc.setFieldC(DB.getDbString(rs, "field_c"));
 				doc.setPerexImage(DB.getDbString(rs, "perex_image"));
 
+				GroupsDB groupsDB = GroupsDB.getInstance();
+				GroupDetails group = groupsDB.getGroup(doc.getGroupId());
+				// A per-page refresh can follow a full reload. Keep generated URLs for legacy rows.
+				if (group != null && Tools.isEmpty(doc.getVirtualPath()))
+				{
+					String groupDiskPath = getGroupDiskPath(groupsDB.getGroupsAll(), group.getGroupId());
+					doc.setVirtualPath(getURLForStoredDoc(doc, group, groupDiskPath));
+				}
 				//POZOR: do fieldT si neskor ulozime DOMENU
-				GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
 				if (group != null && Tools.isNotEmpty(group.getDomainName()))
 				{
 					doc.setFieldT(group.getDomainName());

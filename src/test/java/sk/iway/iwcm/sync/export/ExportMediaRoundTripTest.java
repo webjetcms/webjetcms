@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.*;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -12,10 +11,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipFile;
 
 import jakarta.persistence.EntityManager;
 import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.action.FileBean;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -27,6 +26,7 @@ import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
@@ -40,6 +40,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -47,6 +48,7 @@ import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.gallery.GalleryDB;
+import sk.iway.iwcm.stripes.SyncArchiveActionBean;
 import sk.iway.iwcm.stripes.SyncDirAction;
 import sk.iway.iwcm.system.jpa.JpaTools;
 import sk.iway.iwcm.system.jpa.WebJETPersistenceProvider;
@@ -93,13 +95,13 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
 
     @ParameterizedTest
     @CsvSource({"true, false, standard", "false, true, standard", "false, false, external", "true, true, cloud", "false, true, external"})
-    void restoresOnlyTheSelectedDomainsAttachments(boolean fastLoading, boolean exportCopy, String mode, @TempDir Path root) throws Exception {
+    void restoresOnlyTheSelectedDomainsAttachments(boolean fastLoading, boolean exportCopy, String mode, @TempDir Path root, @TempDir Path storage) throws Exception {
         int folderId = nextId("SELECT MAX(group_id) FROM groups");
         int targetFolderId = folderId + 2;
         boolean separateDomains = !"standard".equals(mode);
         int sourceDomainId = separateDomains ? 71 : 1;
         int targetDomainId = separateDomains ? 92 : 1;
-        int master = nextId("SELECT MAX(doc_id) FROM documents");
+        int master = Math.max(nextId("SELECT MAX(doc_id) FROM documents"), nextId("SELECT MAX(doc_id) FROM multigroup_mapping"));
         int selectedPage = exportCopy ? master + 1 : master;
         int localMaster = master + 2;
         int localCopy = master + 3;
@@ -135,19 +137,25 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
         doNothing().when(daoManager).close();
         var servletContext = new MockServletContext(root.toUri().toString());
         var request = new MockHttpServletRequest(servletContext);
-        request.getSession().setAttribute(Constants.USER_KEY, new Identity());
+        Identity admin = mock(Identity.class);
+        when(admin.isAdmin()).thenReturn(true);
+        when(admin.isEnabledItem("cmp_sync")).thenReturn(true);
+        request.getSession().setAttribute(Constants.USER_KEY, admin);
         var folder = new GroupDetails();
         folder.setGroupId(folderId);
         GroupsDB cache = mock(GroupsDB.class);
+        when(cache.getGroup(folderId)).thenReturn(folder);
         when(cache.getGroupsTree(folderId, true, true)).thenReturn(new ArrayList<>(List.of(folder)));
 
         when(cache.getDomain(folderId)).thenReturn("source.example");
         when(cache.getDomain(targetFolderId)).thenReturn("target.example");
 
         var docCache = mock(DocDB.class);
+        when(docCache.getPerexGroups()).thenReturn(new ArrayList<>());
         when(docCache.getDocLink(anyInt(), any(), isNull())).thenReturn("/");
         try (var spring = new StaticApplicationContext();
              var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var domains = mockStatic(CloudToolsForCore.class, CALLS_REAL_METHODS);
              var pool = mockStatic(DBPool.class);
              var jpa = mockStatic(JpaTools.class);
              var keys = mockStatic(PkeyGenerator.class);
@@ -160,6 +168,10 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
              var audit = mockStatic(Adminlog.class)) {
             spring.getBeanFactory().registerSingleton("mediaRepository", new JpaRepositoryFactory(em).getRepository(MediaRepository.class));
             servletContext.setAttribute("springContext", spring);
+            config.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(sourceDomainId);
+            domains.when(CloudToolsForCore::getDomainName).thenReturn("source.example");
+            groups.when(() -> GroupsDB.isGroupEditable(admin, folderId)).thenReturn(true);
             config.when(Constants::getServletContext).thenReturn(servletContext);
             config.when(() -> Constants.getBoolean("galleryUseFastLoading")).thenReturn(fastLoading);
             config.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn("external".equals(mode));
@@ -172,6 +184,7 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
             keys.when(() -> PkeyGenerator.getNextValue("media")).thenReturn(id + 9);
             groups.when(() -> GroupsDB.getDomainId("source.example")).thenReturn(sourceDomainId);
             groups.when(() -> GroupsDB.getDomainId("target.example")).thenReturn(targetDomainId);
+            pool.when(DBPool::getConnection).thenAnswer(call -> jdbc.getConnection());
             pool.when(DBPool::getConnectionReadUncommited).thenAnswer(call -> jdbc.getConnection());
             pool.when(() -> DBPool.getConnection("iwcm")).thenAnswer(call -> jdbc.getConnection());
             jpa.when(JpaTools::getEntityManager).thenReturn(daoManager);
@@ -184,9 +197,46 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
             notes.when(() -> DocNoteDB.getInstance().getCurrentDocNotes()).thenReturn(new ArrayList<>());
 
             ExportManager.create(request, request.getSession()).exportGroup(folderId);
-            Path archive = root.resolve(((String) request.getAttribute("zipfile")).substring(1));
-            unpackTestArchive(archive, root);
-            restorePageMedia(request, selectedPage, exportCopy ? localCopy : localMaster, targetFolderId);
+            String link = (String) request.getAttribute("zipfile");
+            String exportId = link.substring(link.indexOf("?exportId=") + "?exportId=".length());
+            Path archive = SyncExportStorage.findArchive(admin, exportId).path();
+            assertTrue(archive.startsWith(storage));
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(targetDomainId);
+            domains.when(CloudToolsForCore::getDomainName).thenReturn("target.example");
+            when(cache.getGroup(targetFolderId)).thenReturn(new GroupDetails());
+            groups.when(() -> GroupsDB.isGroupEditable(admin, targetFolderId)).thenReturn(true);
+            request.setParameter("localGroupId", Integer.toString(targetFolderId));
+            var upload = new SyncArchiveActionBean();
+            var uploadContext = new ActionBeanContext();
+            uploadContext.setRequest(request);
+            upload.setContext(uploadContext);
+            upload.setArchive(new FileBean(archive.toFile(), "application/zip", "pages.zip"));
+            upload.sync();
+            String importId = (String) request.getAttribute("importId");
+            Path workspace = SyncImportStorage.findDirectory(admin, targetFolderId, importId);
+            assertNotNull(workspace);
+            assertEquals(storage.toRealPath(), workspace.getParent());
+            Path content = workspace.resolve("content");
+            try (var files = Files.list(content)) {
+                assertEquals(List.of("0000_first.pdf", "0001_second.pdf"), files.map(f -> f.getFileName().toString()).sorted().toList());
+            }
+            assertEquals("first.pdf", Files.readString(content.resolve("0000_first.pdf")));
+            assertEquals("second.pdf", Files.readString(content.resolve("0001_second.pdf")));
+            request.setParameter("importId", importId);
+            var preview = importAction(request, targetFolderId);
+            preview.btnLoadData();
+            assertNull(request.getAttribute("errorText"));
+            assertEquals(2, preview.getRemoteContentFiles().size());
+
+            Files.writeString(root.resolve("files/first.pdf"), "old attachment");
+            Files.writeString(root.resolve("files/second.pdf"), "keep this attachment");
+            request.setParameter("file_options", "file_0,");
+            var sync = importAction(request, targetFolderId);
+            sync.btnSync();
+            assertNull(request.getAttribute("errorText"));
+            assertEquals("first.pdf", Files.readString(root.resolve("files/first.pdf")));
+            assertEquals("keep this attachment", Files.readString(root.resolve("files/second.pdf")));
+            restorePageMedia(sync, selectedPage, exportCopy ? localCopy : localMaster, targetFolderId);
             em.flush();
             assertEquals(List.of("First", "Second"), em.createNativeQuery(
                     "SELECT media_title_sk FROM media WHERE media_fk_id=? AND media_fk_table_name='documents' AND domain_id=? ORDER BY media_id")
@@ -199,27 +249,18 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
         }
     }
 
-    private void unpackTestArchive(Path archive, Path root) throws Exception {
-        try (var zip = new ZipFile(archive.toFile())) {
-            List<String> files = zip.stream().map(entry -> entry.getName()).filter(name -> name.startsWith("content/")).toList();
-            assertEquals(List.of("content/0000_first.pdf", "content/0001_second.pdf"), files);
-            for (String file : files) {
-                try (var input = zip.getInputStream(zip.getEntry(file))) {
-                    assertEquals(file.substring(file.indexOf('_') + 1), new String(input.readAllBytes(), StandardCharsets.UTF_8));
-                }
-            }
-            try (var xml = zip.getInputStream(zip.getEntry("media.xml"))) {
-                Files.copy(xml, root.resolve("media.xml"));
-            }
-        }
-    }
-
-    private void restorePageMedia(MockHttpServletRequest request, int selectedPage, int targetPage, int targetFolderId) {
+    private SyncDirAction importAction(MockHttpServletRequest request, int targetFolderId) {
         var action = new SyncDirAction();
         var context = new ActionBeanContext();
         context.setRequest(request);
+        context.setResponse(new MockHttpServletResponse());
         action.setContext(context);
-        action.setSyncDir("/");
+        action.setLocalGroupId(targetFolderId);
+        action.setRemoteGroupId(targetFolderId);
+        return action;
+    }
+
+    private void restorePageMedia(SyncDirAction action, int selectedPage, int targetPage, int targetFolderId) {
         List<Media> manifest = action.getRemoteMedia();
         assertEquals(List.of("/files/first.pdf", "/files/second.pdf"), manifest.stream().map(Media::getMediaLink).toList());
         assertTrue(manifest.stream().allMatch(item -> item.getMediaFkId() == selectedPage));

@@ -12,6 +12,8 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocBasic.FollowLinksMode;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.PlannedAssetPaths;
+import sk.iway.iwcm.doc.ProtectedFileAccess;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.doc.ninja.Ninja;
 import sk.iway.iwcm.filebrowser.EditForm;
@@ -30,6 +32,7 @@ import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -204,6 +207,11 @@ public class PathFilter implements Filter
 		HttpServletRequest req = (HttpServletRequest) servletRequest;
 		HttpServletResponse res = (HttpServletResponse) servletResponse;
 
+		// Servlet mapping has already decoded the path, including any encoded directory names.
+		String mappedPath = req.getServletPath();
+		if (req.getPathInfo() != null) mappedPath += req.getPathInfo();
+		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.removeDomainAlias(mappedPath));
+
 		try
 		{
 			if (passwordProtected==null) reloadProtectedDirs();
@@ -225,21 +233,8 @@ public class PathFilter implements Filter
                 res.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
-			if (path.contains("//"))
-			{
-				path = Tools.replace(path, "/////", "/");
-				path = Tools.replace(path, "////", "/");
-				path = Tools.replace(path, "///", "/");
-				path = Tools.replace(path, "//", "/");
-				res.setStatus(302);
-
-				StringBuilder redir = new StringBuilder();
-				redir.append(Tools.sanitizeHttpHeaderParam(path));
-				String qs = req.getQueryString();
-				if (Tools.isNotEmpty(qs)) redir.append('?').append(qs);
-
-				res.setHeader("Location", redir.toString());
-				//res.sendRedirect(path);
+			if (redirectToNormalizedPath(req, res)) {
+				// redirect path containing // or %2e (.) to /normalized.path
 				return;
 			}
 
@@ -317,7 +312,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (req.getRequestURI().indexOf("//")!=-1 || isPathSafe(path)==false)
+			if (isPathSafe(path)==false)
 			{
 				if (DocTools.isXssStrictUrlException(path, "xssProtectionStrictGetUrlException")==false)
 				{
@@ -365,7 +360,7 @@ public class PathFilter implements Filter
 			}
 
 			//pred bypass NESMIE byt citany ziaden parameter!!!
-			if ("true".equals(servletRequest.getAttribute("PathFilter.bypass")))
+			if (!aliasedProtectedFile && "true".equals(servletRequest.getAttribute("PathFilter.bypass")))
 			{
 				//request ziadno nemodifikujeme
 				try
@@ -437,7 +432,7 @@ public class PathFilter implements Filter
 
             ///// SPRING INTEGRACIA
             // ak sa nezacina na /spring (aby sa to necyklilo) a ak je to url ktoru pozna spring, forwardne to na spring servlet
-            if (dynamicForwards!=null && !dynamicForwards.isEmpty())
+            if (!aliasedProtectedFile && dynamicForwards!=null && !dynamicForwards.isEmpty())
             {
                 boolean adminAccessAllowed = checkAccessToAdmin(path, req, res);
                 boolean privateAccessAllowed = true;
@@ -814,6 +809,14 @@ public class PathFilter implements Filter
 				}
 			}
 
+			if (aliasedProtectedFile) {
+				// A named dispatch keeps the original URI for authorization, file lookup and login redirects.
+				RequestDispatcher dispatcher = req.getServletContext().getNamedDispatcher("GetProtectedFile");
+				if (dispatcher == null) res.sendError(HttpServletResponse.SC_NOT_FOUND);
+				else dispatcher.forward(req, res);
+				return;
+			}
+
 			//skontroluj password protected
 			EditForm ef = isPasswordProtected(path, req);
 			if (ef != null && ef.isAccessibleFor(user)==false)
@@ -821,7 +824,12 @@ public class PathFilter implements Filter
 				if (doFileForbiddenRedirect(ef, user, path, req, res)) return;
 			}
 
-			if (path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
+			// These servlets check permissions on the resolved source before sending any file or cached image.
+			HttpServletMapping mapping = req.getHttpServletMapping();
+			boolean servletServesFile = mapping != null &&
+				("GetProtectedFile".equals(mapping.getServletName()) || "thumbServlet".equals(mapping.getServletName()));
+
+			if (!servletServesFile && path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
 			{
 				//otestuj, ci existuje JSP nahrada
 				File f = new File(Tools.getRealPath(path+".jsp"));
@@ -847,7 +855,7 @@ public class PathFilter implements Filter
 			}
 
 			//nastav kodovanie JS suborom
-			if (path.indexOf("admin/")==-1 && path.endsWith(".js"))
+			if (!servletServesFile && path.indexOf("admin/")==-1 && path.endsWith(".js"))
 			{
 				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
 
@@ -917,7 +925,7 @@ public class PathFilter implements Filter
 			}
 
          	setDownloadHeaders(path, req, res);
-			boolean staticHeadersSet = setStaticContentHeaders(path, user, req, res);
+			boolean staticHeadersSet = !servletServesFile && setStaticContentHeaders(path, user, req, res);
 			if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 			{
 				if (writeAndCacheFile(path, res)) return;
@@ -1170,7 +1178,7 @@ public class PathFilter implements Filter
 					return;
 				}
 			}*/
-			if (path.endsWith(".php") || path.endsWith(".asp"))
+			if (!servletServesFile && (path.endsWith(".php") || path.endsWith(".asp")))
 			{
 				//skus najst JSP verziu stranky
 				String jspPath = path.substring(0, path.length() - 4) + ".jsp";
@@ -1186,7 +1194,7 @@ public class PathFilter implements Filter
 					return;
 				}
 			}
-			if (customPath != null)
+			if (!servletServesFile && customPath != null)
 			{
 				//skontroluj, ci pozadovany subor nie je custom
 				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
@@ -1229,7 +1237,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
+			if (!servletServesFile && FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
 			{
 				//externy adresar pre cloudStaticFilesDir folder
 				boolean fileWritten = FilePathTools.writeFileOut(path, req, res);
@@ -1293,11 +1301,12 @@ public class PathFilter implements Filter
 		}
 		catch (RuntimeException rex)
 		{
+			if (aliasedProtectedFile) throw rex;
 			sk.iway.iwcm.Logger.error(rex);
 		}
 		catch (Exception ex)
 		{
-			if (ex.getClass().getCanonicalName().startsWith("org.spring")) throw ex;
+			if (aliasedProtectedFile || ex.getClass().getCanonicalName().startsWith("org.spring")) throw ex;
 			else
 			{
 				sk.iway.iwcm.Logger.error(ex);
@@ -2881,12 +2890,58 @@ public class PathFilter implements Filter
 		return isJspFromStaticFiles(requestPath) || isJspFromStaticFiles(servletPath);
 	}
 
+	/**
+	 * Redirects a GET such as {@code /files//catalog%2Epdf} to {@code /files/catalog.pdf}
+	 * in one step, preserving the context path and query string.
+	 * @return true if the filter sent a redirect or a 403, false if the path needs no change
+	 */
+	private static boolean redirectToNormalizedPath(HttpServletRequest request, HttpServletResponse response) {
+		String path = request.getRequestURI();
+		String target = path.replace("%2e", ".").replace("%2E", ".");
+		if (target.contains("//")) target = target.replaceAll("/{2,}", "/");
+		if (target.equals(path)) return false;
+
+		if (!"GET".equals(request.getMethod()) || path.startsWith("//") || !hasSafeDecodedPathSegments(target)) {
+			Adminlog.add(Adminlog.TYPE_XSS, "XSS path="+path, -1, -1);
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			forwardSafely("/403.jsp", request, response);
+			return true;
+		}
+
+		String query = request.getQueryString();
+		if (query != null) target += "?" + query;
+		response.setStatus(HttpServletResponse.SC_FOUND);
+		response.setHeader("Location", Tools.sanitizeHttpHeaderParam(target));
+		return true;
+	}
+
+	/**
+	 * Checks the decoded path segments before the caller sends the redirect.
+	 * The caller has already collapsed repeated slashes and replaced encoded dots.
+	 * For example, {@code /files/price%20list%2Epdf} becomes {@code /files/price%20list.pdf}.
+	 * Its filename passes validation and the redirect keeps {@code %20} in the Location header.
+	 * In {@code /files/.%2E}, the replacement produces {@code /files/..}. The final segment
+	 * refers to the parent directory, so {@link PlannedAssetPaths#localPath(String)} rejects it.
+	 *
+	 * @param path candidate redirect path before the query string is appended
+	 * @return true if the decoded path passes the segment and character checks
+	 */
+	private static boolean hasSafeDecodedPathSegments(String path) {
+		if (!path.startsWith("/")) return false;
+		try {
+			return isPathSafe(PlannedAssetPaths.localPath(path));
+		} catch (IllegalArgumentException ex) {
+			return false;
+		}
+	}
+
 	private static boolean isPathSafe(String path) {
 		if (path == null || path.isEmpty()) return true;
 
-		if (path.indexOf('\'')!=-1 || path.indexOf('"')!=-1 || path.indexOf('\r')!=-1 || path.indexOf('\n')!=-1 ||
+		if (path.contains("'") || path.contains("\"") || path.contains("\r") || path.contains("\n") ||
 			path.contains("%0D") || path.contains("%0A") || path.contains("%0d") || path.contains("%0a") || //crlf utok
-			path.indexOf('\\')!=-1 || path.indexOf("/../")!=-1
+			path.contains("\\") || path.contains("/../") || path.endsWith("/..") ||
+			path.contains("%2E") || path.contains("%2e") //dot encoding in /files/protected/users/tester/%2e%2e/%2e%2e/admin/error-log.txt
 		) return false;
 
 		return true;
