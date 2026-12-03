@@ -12,7 +12,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -307,6 +309,64 @@ class SyncDirComparisonTest {
             });
             assertTrue(GroupsService.canSyncTitle(target));
             assertTrue(GroupsService.canSyncTitle(81, 43));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mapsSiblingHomePagesAfterBothSavesOrOnlyTheMissingPage(boolean retryMissingPage) {
+        GroupDetails sourceRoot = folder(67, 0, "/Source", "source.example");
+        GroupDetails sourceSibling = folder(226, 67, "/Source/Members", "source.example");
+        GroupDetails sourceOwner = folder(228, 67, "/Source/News", "source.example");
+        sourceSibling.setDefaultDocIdNoNavbar(272);
+        sourceOwner.setDefaultDocIdNoNavbar(274);
+        DocDetails members = new DocDetails();
+        members.setDocId(272);
+        members.setGroupId(228);
+        DocDetails news = new DocDetails();
+        news.setDocId(274);
+        news.setGroupId(228);
+
+        GroupDetails targetRoot = folder(42, 0, "/Target", "target.example");
+        GroupDetails sibling = folder(43, 42, "/Target/Members", "target.example");
+        GroupDetails owner = folder(44, 42, "/Target/News", "target.example");
+        Map<Integer, Integer> savedDefaults = new HashMap<>();
+        if (retryMissingPage) {
+            // Both folders pointed at the one surviving page after the faulty import.
+            sibling.setDefaultDocIdNoNavbar(82);
+            owner.setDefaultDocIdNoNavbar(82);
+            savedDefaults.put(owner.getGroupId(), 82);
+            savedDefaults.put(sibling.getGroupId(), 82);
+        }
+
+        var action = spy(new SyncDirAction());
+        doReturn(List.of(sourceRoot, sourceSibling, sourceOwner)).when(action).getRemoteGroups();
+        var groups = mock(GroupsDB.class);
+        when(groups.getGroup(42)).thenReturn(targetRoot);
+        when(groups.getGroup(44)).thenReturn(owner);
+        when(groups.getGroups(42)).thenReturn(List.of(sibling, owner));
+        when(groups.setGroup(any())).thenAnswer(call -> {
+            GroupDetails saved = call.getArgument(0);
+            savedDefaults.put(saved.getGroupId(), saved.getDefaultDocId());
+            return true;
+        });
+        var docs = mock(DocDB.class);
+        when(docs.getBasicDocDetails(81, false)).thenReturn(members);
+        when(docs.getBasicDocDetails(82, false)).thenReturn(news);
+        try (var groupCache = mockStatic(GroupsDB.class); var docCache = mockStatic(DocDB.class, RETURNS_DEEP_STUBS)) {
+            groupCache.when(GroupsDB::getInstance).thenReturn(groups);
+            docCache.when(DocDB::getInstance).thenReturn(docs);
+            action.setLocalGroupId(42);
+            assertSame(owner, action.getLocalGroup(members.getGroupId()));
+            assertSame(owner, action.getLocalGroup(news.getGroupId()));
+
+            EditorDB.setDefaultDocId(owner.getGroupId(), 81);
+            ReflectionTestUtils.invokeMethod(action, "fixDefaultDocId", members, 81);
+            if (!retryMissingPage) {
+                EditorDB.setDefaultDocId(owner.getGroupId(), 82);
+                ReflectionTestUtils.invokeMethod(action, "fixDefaultDocId", news, 82);
+            }
+            assertEquals(Map.of(sibling.getGroupId(), 81, owner.getGroupId(), 82), savedDefaults);
         }
     }
 

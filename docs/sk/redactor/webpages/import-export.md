@@ -69,6 +69,8 @@ Pri importe v klastri dostanú ostatné uzly požiadavky na obnovu cache po skon
 
 K web stránke sa exportujú aj použité obrázky a súbory. Ak je v stránke použitá aplikácia Bannerový systém, Galéria alebo Anketa, exportujú sa aj základné dáta týchto aplikácií. Môžete zvoliť možnosti importu dát pre danú aplikáciu.
 
+Ak v cieľovej doméne už existuje banner s rovnakou skupinou a názvom, jeho označením v dialógu aktualizujete existujúci banner. Chýbajúci banner sa po označení vytvorí. Ak uloženie zlyhá, dialóg zobrazí skupinu a názov bannera a pokračuje ďalším vybraným bannerom.
+
 Ak v staršom archíve chýba zoznam médií alebo export do zoznamu zapísal výsledok neúspešného načítania, import zachová existujúce médiá prepisovaných stránok.
 
 ## Import štruktúry z Excel súboru
