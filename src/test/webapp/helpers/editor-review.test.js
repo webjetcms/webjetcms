@@ -80,6 +80,23 @@ test('Source markers stay in the preview copy and distinguish identical repeated
     assert.doesNotMatch(f.editor.get('data'), /data-wj-review-node/);
 });
 
+test('Review serializes custom multiselects as strings while retaining collection fields and live values', t => {
+    const f = fixture(t);
+    f.editor.add(['fieldA', 'fieldJ', 'fieldT', 'perexGroups'].map(name => ({ name, type: 'checkbox',
+        options: ['First', 'Second', 'true'] })));
+    f.editor.set('fieldA', ['First', 'Second']);
+    f.editor.set('fieldJ', []);
+    f.editor.set('fieldT', ['true']);
+    f.editor.set('perexGroups', ['First', 'Second']);
+    const snapshot = f.reviewSnapshot(f.editor);
+    assert.equal(snapshot.fieldA, 'First|Second');
+    assert.equal(snapshot.fieldJ, '');
+    assert.equal(snapshot.fieldT, 'true');
+    assert.deepEqual(Array.from(snapshot.perexGroups), ['First', 'Second']);
+    assert.deepEqual(f.editor.get('fieldA'), ['First', 'Second']);
+    assert.deepEqual(f.editor.get('fieldJ'), []);
+});
+
 test('Word and keyphrase checks handle diacritics, sibling blocks and hidden code without a minimum word penalty', t => {
     const f = fixture(t, '<main><h1>Žltý kôň</h1><p>Žltý kôň</p><p>beží.</p><script>hidden secret</script><div hidden>hidden text</div></main>');
     assert.equal(f.analyze().metrics.words, 5);
@@ -173,6 +190,28 @@ test('Closing while the preview is pending aborts work and prevents stale result
     assert.equal(f.review.lastSnapshot, null);
     assert.match(f.review.status.textContent, /intro/);
     assert.equal(f.intervals.size, 1);
+});
+
+test('SEO and WCAG inspect rendered app output from the preview rather than the include stored in the editor', async t => {
+    const include = '!INCLUDE(/components/news/news-velocity.jsp, groupIds=24)!';
+    const f = fixture(t, include);
+    f.preview.body.innerHTML = '<main><h1>Rendered news</h1><p>Article from application</p><img src="news.jpg"><a href="/article/">Read article</a></main>';
+    f.review.phrase.value = 'Rendered news';
+    let inspected;
+    f.engine.run = async doc => {
+        inspected = doc;
+        return { violations: [{ id: 'image-alt', help: 'App image needs alternate text',
+            nodes: [{ html: doc.querySelector('img').outerHTML, target: ['main img'] }] }], incomplete: [], passes: [] };
+    };
+    const run = f.review.run(); await tick();
+    assert.equal(JSON.parse(f.requests[0].options.data).data, include);
+    f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({}); await run;
+    assert.equal(inspected, f.preview);
+    assert.match(f.review.results.textContent, /seo\.wordCount\.js 7/);
+    assert.match(f.review.results.textContent, /seo\.imagesCount\.js 1, 0/);
+    assert.match(f.review.results.textContent, /App image needs alternate text/);
+    assert.equal(f.editor.get('data'), include);
 });
 
 test('Accessibility engine failure keeps SEO results but never reports passing accessibility checks', async t => {

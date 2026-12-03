@@ -17,7 +17,7 @@ const button = (label, action, className = 'btn btn-sm btn-outline-secondary', s
 /**
  * Reads unsaved values, retaining configured-out fields without submitting or modifying the Editor.
  * @param {Object} editor - DataTables Editor with currentJson and live fields.
- * @returns {Object} Detached page payload with nested fields and boolean checkboxes normalized.
+ * @returns {Object} Detached page payload with nested fields, custom multiselects and boolean checkboxes normalized.
  */
 export function reviewSnapshot(editor) {
     const snapshot = JSON.parse(JSON.stringify(editor.currentJson || {}));
@@ -26,7 +26,9 @@ export function reviewSnapshot(editor) {
         if (parts.some(part => ['__proto__', 'constructor', 'prototype'].includes(part))) continue;
         let parent = snapshot;
         for (const part of parts.slice(0, -1)) parent = parent[part] ??= {};
-        parent[parts[parts.length - 1]] = editor.get(name);
+        const value = editor.get(name);
+        // Match DataTables' prepareCustomFieldsDataBeforeSend without triggering submission.
+        parent[parts[parts.length - 1]] = /^field[A-T]$/.test(name) && Array.isArray(value) ? value.join('|') : value;
     }
     return JSON.parse(JSON.stringify(snapshot, (key, value) => {
         if (Array.isArray(value) && value.length === 1 && [true, false, 'true', 'false'].includes(value[0])) {
