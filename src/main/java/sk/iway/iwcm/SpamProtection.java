@@ -180,15 +180,42 @@ public class SpamProtection
 	 */
 	public static boolean canPost(String module, String post, HttpServletRequest request)
 	{
+		return reservePost(module, request) != null;
+	}
+
+	/** A counted post. Release it only when validation returns field errors before submission. */
+	public static final class PostReservation {
+		private static final PostReservation UNTRACKED = new PostReservation(0, null, null);
+		private final long time;
+		private final UserTrackRecord owner;
+		private final Object lock;
+
+		private PostReservation(long time, UserTrackRecord owner, Object lock) {
+			this.time = time;
+			this.owner = owner;
+			this.lock = lock;
+		}
+
+		public void release() {
+			if (owner == null) return;
+			synchronized (lock) {
+				owner.records.remove(this);
+			}
+		}
+	}
+
+	/** Checks the same limits as canPost and returns this post's reservation, or null when denied. */
+	public static PostReservation reservePost(String module, HttpServletRequest request)
+	{
 		String ip = Tools.getRemoteIP(request);
 
 		if (Tools.isEmpty(ip))
-			return false;
+			return null;
 
 		String enabledIPs = Constants.getString("spamProtectionDisabledIPs");
 		if(Tools.isNotEmpty(enabledIPs)) {
 			if (Tools.checkIpAccess(request, "spamProtectionDisabledIPs")) {
-				return true;
+				return PostReservation.UNTRACKED;
 			}
 		}
 
@@ -203,7 +230,8 @@ public class SpamProtection
 		int ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests-"+module, -1);
 		if (ignoreRequests == -1) ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests", 0);
 
-		synchronized(locks[hashCode % LOCKS_COUNT])
+		Object lock = locks[hashCode % LOCKS_COUNT];
+		synchronized(lock)
 		{
 			trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
 
@@ -226,11 +254,11 @@ public class SpamProtection
 				if ((now - lastPost) <= timeout)
 				{
 					RequestBean.addError(String.format("SpamProtection limit timeout (limit: %d, IP: %s, timeout: %d)", LOCKS_COUNT, ip, timeout));
-					return false;
+					return null;
 				}
 			}
+			return trackRecord.reserve(module, lock);
 		}
-		return trackRecord.getToken(module);
 	}
 
 	/**
@@ -342,14 +370,14 @@ public class SpamProtection
 
 	protected static void fakeFirstPostTimeForTesting(String module, String ip, long time) {
 		UserTrackRecord trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
-		trackRecord.records.add(0, time);
+		trackRecord.records.add(0, new PostReservation(time, null, null));
 	}
 
 
 	private static class UserTrackRecord
 	{
 
-		final List<Long> records;
+		final List<PostReservation> records;
 
 		private UserTrackRecord(String module,String userIp)
 		{
@@ -379,27 +407,27 @@ public class SpamProtection
 
 			while(!records.isEmpty())
 			{
-				if (records.get(0) < hourAgo)
+				if (records.get(0).time < hourAgo)
 					records.remove(0);
 				else
 					break;
 			}
 		}
 
-		public boolean getToken(String module)
+		private PostReservation reserve(String module, Object lock)
 		{
 			int hourlyLimit = getHourlyPostLimit(module);
 			//limit je vypnuty pri nastaveni na -2
-			if (hourlyLimit < 1) return true;
+			if (hourlyLimit < 1) return PostReservation.UNTRACKED;
 
 			if (records.size() >= hourlyLimit)
 			{
 				RequestBean.addError("SpamProtection limit pocet");
-				return false;
+				return null;
 			}
-			long now = System.currentTimeMillis();
-			records.add(now);
-			return true;
+			PostReservation reservation = new PostReservation(System.currentTimeMillis(), this, lock);
+			records.add(reservation);
+			return reservation;
 		}
 
 		public long getWaitTime(String module){
@@ -424,7 +452,7 @@ public class SpamProtection
 			if (records.size() == 0 || records.size() <= ignoreRequests) {
 				return 0;
 			}
-			return records.get( records.size() - 1 );
+			return records.get( records.size() - 1 ).time;
 		}
 
 		/*public long getLastPostTime()
@@ -438,7 +466,7 @@ public class SpamProtection
 		{
 			if (records.size() == 0)
 				return 0;
-			return records.get(0);
+			return records.get(0).time;
 		}
 
 		/*public List<Long> getRecordsForLast(Long time) {

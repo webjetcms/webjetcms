@@ -22,6 +22,7 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.reservation.jpa.*;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.EditorException;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 
 /** Exercises both deletion entry points against stored targets rather than submitted editor metadata. */
@@ -146,8 +147,9 @@ class ReservationDeleteTest {
         rows.put(7L, submitted(7L, false, 99L));
         rows.put(8L, submitted(8L, false, 99L));
         rows.put(9L, submitted(9L, false, 99L));
-        assertEquals("editor.delete_error", assertThrows(RuntimeException.class,
-            () -> controller.handleEditor(request, editorRequest(rows))).getMessage());
+        EditorException error = assertThrows(EditorException.class, () -> controller.handleEditor(request, editorRequest(rows)));
+        assertEquals("editor.delete_error", error.getMessage());
+        assertEquals("reservation.reservations.password_for_delete.error_title", error.getNotifyBeans().get(0).getTitle());
         verify(reservations).delete(same(unprotected));
         verify(reservations, times(1)).delete(any(ReservationEntity.class));
         verify(reservations, never()).delete(same(untouched));

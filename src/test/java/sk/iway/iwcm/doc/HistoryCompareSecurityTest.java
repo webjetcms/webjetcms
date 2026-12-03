@@ -126,6 +126,7 @@ class HistoryCompareSecurityTest {
         }));
         GroupsDB groups = mock(GroupsDB.class, call -> switch (call.getMethod().getName()) {
             case "getGroup" -> folders.get((Integer) call.getArgument(0));
+            case "isInTrash" -> folders.get((Integer) call.getArgument(0)).getFullPath().contains("/System/Trash");
             case "getParents" -> "";
             default -> throw forbidden(call.getMethod());
         });
@@ -534,6 +535,15 @@ class HistoryCompareSecurityTest {
         selectedDomain=10; allowed("doc_diff.jsp",1,101);
         when(folders.get(10).getFullPath()).thenReturn("/System/Trash/Deleted");
         denied("doc_diff.jsp",Map.of("docid","1","historyid","101"));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"approve_form.jsp", "approve_form_delete.jsp"})
+    void authorizedReaderSeesTrashMessageWithoutApprovalControls(String endpoint) throws Exception {
+        when(folders.get(10).getFullPath()).thenReturn("/System/Trash/Deleted");
+        var response = dispatch(endpoint, Map.of("docid", "1", "historyid", "101"));
+        assertEquals(200, response.getStatus());
+        assertTrue(response.getContentAsString().contains("webpage.is_in_trash"));
+        assertFalse(response.getContentAsString().contains("<form "));
     }
     @Test void realPublicAccessGroupDenialAppliesToEditorAndAssignedApprover() throws Exception {
         protectedPages.add(1); denied("doc_diff.jsp",Map.of("docid","1","historyid","101"));

@@ -477,6 +477,9 @@ public class ApproveService {
 
 		UserDetails actor = UsersDB.getUserCached(currentUser.getUserId());
 		if (actor == null || !actor.isAdmin() || !actor.isAuthorized()) return denyDocHistoryDecision();
+		Long currentGroupId = documents.getGroupId(history.getDocId());
+		if (currentGroupId == null || groupsDB.isInTrash(currentGroupId.intValue()) || groupsDB.isInTrash(history.getGroupId()))
+			return denyDocHistoryDecision();
 		// Re-evaluate real approval authority. APPROVE_NONE exempts the actor's own edits only.
 		loadApproveTables(history.getGroupId(), true);
 		if (!selfApproved && !canApproveFirstLevel) return denyDocHistoryDecision();

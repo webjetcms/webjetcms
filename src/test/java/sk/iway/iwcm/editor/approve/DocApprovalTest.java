@@ -177,7 +177,7 @@ class DocApprovalTest {
     static Stream<Arguments> deniedCases() {
         Stream<Arguments> common = Stream.of("other", "substring", "empty", "null", "commas", "invalid-assignment",
             "missing", "actual", "approved", "unrequested", "rejected", "type", "removed", "none", "notify", "disabled",
-            "missing-group").map(reason -> Arguments.of("edit-approve", reason));
+            "missing-group", "live-in-trash", "revision-in-trash").map(reason -> Arguments.of("edit-approve", reason));
         return Stream.concat(common, Stream.of(Arguments.of("edit-reject", "other"),
             Arguments.of("delete-approve", "type"), Arguments.of("delete-reject", "other")));
     }
@@ -212,6 +212,15 @@ class DocApprovalTest {
                 users.when(() -> UsersDB.getUserCached(42)).thenReturn(disabled);
             }
             case "missing-group" -> history.setGroupId(999);
+            case "live-in-trash" -> {
+                pages.get(history.getDocId()).setGroupId(13);
+                when(GroupsDB.getInstance().isInTrash(13)).thenReturn(true);
+            }
+            case "revision-in-trash" -> {
+                history.setGroupId(1);
+                assign(1, 42, UsersDB.APPROVE_APPROVE);
+                when(GroupsDB.getInstance().isInTrash(1)).thenReturn(true);
+            }
             default -> fail(reason);
         }
         replace(history);
@@ -492,6 +501,10 @@ class DocApprovalTest {
         pageFixtures().forEach(page -> pages.put(page.getDocId(), copy(page)));
         histories = mock(DocHistoryRepository.class);
         documents = mock(DocDetailsRepository.class);
+        when(documents.getGroupId(anyInt())).thenAnswer(call -> {
+            DocDetails page = pages.get(call.<Integer>getArgument(0));
+            return page == null ? null : Long.valueOf(page.getGroupId());
+        });
         when(histories.findById(anyLong())).thenAnswer(call -> Optional.ofNullable(rows.get(call.getArgument(0))).map(DocApprovalTest::copy));
         when(histories.saveAndFlush(any())).thenAnswer(call -> {
             DocHistory row = call.getArgument(0);

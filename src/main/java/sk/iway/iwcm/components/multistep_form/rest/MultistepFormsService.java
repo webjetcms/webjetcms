@@ -37,6 +37,7 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
+import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
@@ -1253,7 +1254,7 @@ public class MultistepFormsService {
         requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, null, request);
         FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
         // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
-        if (nextStep == null) SaveFormService.checkSubmissionRate(formSettings, request);
+        SpamProtection.PostReservation submission = nextStep == null ? SaveFormService.reserveSubmission(formSettings, request) : null;
 
         String attemptKey = getSessionKey(formName, request) + ATTEMPT_SUFFIX;
         if (request.getSession().getAttribute(attemptKey) == null) request.getSession().setAttribute(attemptKey, java.util.UUID.randomUUID().toString());
@@ -1339,6 +1340,8 @@ public class MultistepFormsService {
             response.put("step-id", nextStep == null ? -1L : nextStep.getId()); // -1L means that form ends, there is no more steps
 
         } else {
+            // Correcting field errors is still part of the same unsubmitted form.
+            if (submission != null) submission.release();
             // Use custom Error mesages
             Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
             for(FormItemEntity stepItem : stepItems) {

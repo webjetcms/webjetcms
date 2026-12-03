@@ -86,6 +86,21 @@ public class SpamProtectionTest extends BaseWebjetTest {
     }
 
     @Test
+    public void releasingARejectedPostPreservesOtherSubmissions() {
+        HttpServletRequest request = mockRequest();
+        Constants.setInt(SpamProtection.HOURLY_LIMIT_KEY + "-" + MODULE, 2);
+        Constants.setInt(SpamProtection.TIMEOUT_KEY + "-" + MODULE, -2);
+        SpamProtection.PostReservation invalid = SpamProtection.reservePost(MODULE, request);
+        assertThat(invalid, notNullValue());
+        assertThat(SpamProtection.canPost(MODULE, "another submission", request), is(true));
+        assertThat(SpamProtection.canPost(MODULE, "full", request), is(false));
+        invalid.release();
+        assertThat(SpamProtection.canPost(MODULE, "corrected", request), is(true));
+        invalid.release();
+        assertThat(SpamProtection.canPost(MODULE, "full again", request), is(false));
+    }
+
+    @Test
     public void testCanPost_TimeoutBlocksRapidPosts() {
         HttpServletRequest request = mockRequest();
         assertThat(SpamProtection.canPost(MODULE, "post1", request), is(true));
