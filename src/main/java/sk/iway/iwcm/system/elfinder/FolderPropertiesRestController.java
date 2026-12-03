@@ -91,6 +91,16 @@ public class FolderPropertiesRestController extends DatatableRestControllerV2<Fo
 		PathFilter.reloadProtectedDirs();
     }
 
+    @Override
+    public boolean beforeDelete(FolderPropertiesEntity entity) {
+        return false;
+    }
+
+    @Override
+    public void beforeDuplicate(FolderPropertiesEntity entity) {
+        throwError("config.not_permitted_action_err");
+    }
+
     @GetMapping("/fulltext-index")
     @PreAuthorize("@WebjetSecurityService.hasPermission('menuFbrowser&fileIndexer')")
     public void indexFolder(@RequestParam(required = true) String dir) {
