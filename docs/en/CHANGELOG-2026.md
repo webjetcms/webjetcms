@@ -18,6 +18,8 @@
 
 ## Safety
 
+- File Explorer requires the **Index Files** permission to both manually start indexing and to change a folder's indexing settings. A user without this permission can save other folder properties and the original indexing settings will be preserved (#437).
+- Administration only accepts named sets when merging JavaScript and CSS files. JVM memory diagnostics can be viewed by an administrator with **Control Panel - Server Monitoring** permission. The cloning page verifies permission to clone a structure when opened (#437).
 - WebJET stores export ZIP files, unpacked page imports, and data for restoring synchronization in the directory set in `syncExportStorageDir`. The import dialog uses the UUID in the link. The ZIP can be downloaded repeatedly by an administrator with synchronization rights and access to the exported folder. The scheduled task `AiTempFileRemover` deletes finished ZIP files and unpacked imports older than 24 hours. When updating [move older backups](redactor/webpages/import-export.md#úlojisko-exportov-obnovy) (#435).
 - When downloading a protected file or viewing its preview, access rights are verified based on the decoded file path. The check also applies to direct links with a domain alias. After logging in, the original link (#435) is preserved.
 - When opening a link like `/files//cennik%2Epdf`, a redirection to `/files/cennik.pdf` is performed. When POSTing with such a path, WebJET returns a 403 error, it is necessary to use standard characters in the URL address (#435).
