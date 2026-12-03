@@ -7,6 +7,7 @@
 ## Oprava chýb
 
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
+- Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Klasický formulár bez príloh sa dá odoslať aj pri nedostupnom nastavení limitov súborov (#434).
 - Prieskumník súborov pri otvorení alebo uložení vlastností súboru v priečinku bez práva zápisu presmeruje používateľa na stránku 403 (#434).
 - Viackrokové formuláre - po dočasnom prekročení limitu odoslaní môže návštevník zopakovať posledný krok aj pri formulári s overením e-mailu. Limit po novom platí aj pre procesory s vlastným ukladaním. Povolený pokus sa do limitu započíta aj vtedy, keď následná validácia posledného kroku nájde chybu (#434).

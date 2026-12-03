@@ -27,17 +27,23 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.action.ForwardResolution;
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.components.media.MediaRepository;
+import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
+import sk.iway.iwcm.editor.service.GroupsService;
+import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.spirit.model.Media;
 
@@ -256,6 +262,51 @@ class SyncDirComparisonTest {
             verify(groups).setGroup(targetChild);
             verify(groups, never()).setGroup(sourceChild);
             verify(action, never()).getLocalDocs(sourceChild);
+        }
+    }
+
+    @Test
+    void firstImportedPageKeepsItsTitleWhenTemporarilyAssignedAsHomePage() throws Exception {
+        GroupDetails target = folder(43, 42, "/Target/News", "target.example");
+        DocDetails first = new DocDetails();
+        first.setDocId(81);
+        first.setGroupId(43);
+        first.setTitle("Members only");
+        DocDetails home = new DocDetails();
+        home.setTitle("News");
+        SyncDirAction action = new SyncDirAction();
+
+        var groups = mock(GroupsDB.class);
+        var documents = mock(DocDB.class);
+        var connection = mock(Connection.class);
+        when(connection.prepareStatement(anyString())).thenReturn(mock(PreparedStatement.class));
+        try (var groupCache = mockStatic(GroupsDB.class);
+             var docCache = mockStatic(DocDB.class);
+             var pool = mockStatic(DBPool.class);
+             var queries = mockConstruction(SimpleQuery.class);
+             var diffs = mockConstruction(BeanDiffPrinter.class);
+             var audit = mockStatic(Adminlog.class);
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            config.when(() -> Constants.getBoolean("syncGroupAndWebpageTitle")).thenReturn(true);
+            groupCache.when(GroupsDB::getInstance).thenReturn(groups);
+            groupCache.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            docCache.when(DocDB::getInstance).thenReturn(documents);
+            when(documents.getDoc(81)).thenReturn(first);
+            when(groups.getGroup(43)).thenReturn(target);
+            pool.when(DBPool::getConnection).thenReturn(connection);
+            doCallRealMethod().when(groups).setGroup(target, false, false);
+            when(groups.setGroup(target)).thenAnswer(call -> groups.setGroup(target, false, false));
+            target.setNavbar("<a href='/news/'>News</a>");
+
+            PageImportCache.run(() -> {
+                EditorDB.setDefaultDocId(43, 81);
+                assertEquals(81, target.getDefaultDocId());
+                assertNull(action.findLocalDoc(home, List.of(first)), "The second page needs its own record");
+                assertEquals("Members only", first.getTitle());
+                assertFalse(GroupsService.canSyncTitle(81, 43));
+            });
+            assertTrue(GroupsService.canSyncTitle(target));
+            assertTrue(GroupsService.canSyncTitle(81, 43));
         }
     }
 

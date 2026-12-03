@@ -20,6 +20,14 @@ public final class PageImportCache {
     private PageImportCache() {}
 
     /**
+     * Identifies editor saves that run as part of a ZIP import.
+     * @return true while the calling thread has an active import batch
+     */
+    public static boolean isImporting() {
+        return ACTIVE.get() != null;
+    }
+
+    /**
      * Runs the import on the calling thread. Nested calls share that thread's batch.
      * The outermost call reloads the affected local caches and releases the batch
      * before sending its notifications, so {@link ClusterDB} can enqueue them normally.
@@ -29,7 +37,7 @@ public final class PageImportCache {
      * @param importContent synchronous work that saves the selected import items
      */
     public static void run(Runnable importContent) {
-        if (ACTIVE.get() != null) {
+        if (isImporting()) {
             importContent.run();
             return;
         }
