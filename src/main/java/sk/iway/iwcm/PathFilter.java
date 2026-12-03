@@ -210,7 +210,7 @@ public class PathFilter implements Filter
 		// Servlet mapping has already decoded the path, including any encoded directory names.
 		String mappedPath = req.getServletPath();
 		if (req.getPathInfo() != null) mappedPath += req.getPathInfo();
-		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.getPolicyPath(mappedPath));
+		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.removeDomainAlias(mappedPath));
 
 		try
 		{

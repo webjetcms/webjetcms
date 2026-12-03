@@ -64,7 +64,7 @@ public final class ProtectedFileAccess {
      * @param path decoded application-relative path, possibly null
      * @return path used for permission checks, or null if the input is null
      */
-    public static String getPolicyPath(String path) {
+    public static String removeDomainAlias(String path) {
         if (!StringUtils.startsWithIgnoreCase(path, FILES_ROOT)) return path;
         if (StringUtils.startsWithIgnoreCase(path, ROOT)) return path;
         if (!Constants.getBoolean("multiDomainEnabled")) return path;
@@ -93,7 +93,7 @@ public final class ProtectedFileAccess {
      */
     public static boolean isAccessible(String path, HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        String policyPath = getPolicyPath(path);
+        String policyPath = removeDomainAlias(path);
         if (!path.equals(policyPath)) {
             String alias = path.substring(FILES_ROOT.length(), path.indexOf('/', FILES_ROOT.length()));
             if (!alias.equals(MultiDomainFilter.getDomainAlias(DocDB.getDomain(request)))) {

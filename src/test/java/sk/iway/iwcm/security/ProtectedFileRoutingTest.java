@@ -57,7 +57,7 @@ class ProtectedFileRoutingTest {
     void mapsAliasForPermissionChecks(String path, String expected) {
         try (var config = mockStatic(Constants.class)) {
             config.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
-            assertEquals(expected, ProtectedFileAccess.getPolicyPath(path));
+            assertEquals(expected, ProtectedFileAccess.removeDomainAlias(path));
         }
     }
 

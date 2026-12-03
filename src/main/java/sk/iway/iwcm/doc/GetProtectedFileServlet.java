@@ -35,7 +35,7 @@ public class GetProtectedFileServlet extends HttpServlet
         if (ContextFilter.isRunning(request)) url = ContextFilter.removeContextPath(request.getContextPath(), url);
         String path = ProtectedFileAccess.normalizePath(url, response);
         if (path == null) return;
-        String policyPath = ProtectedFileAccess.getPolicyPath(path);
+        String policyPath = ProtectedFileAccess.removeDomainAlias(path);
         if (!policyPath.startsWith(DIR_NAME + "/")) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return;
