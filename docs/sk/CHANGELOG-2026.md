@@ -13,7 +13,7 @@
 ## Bezpečnosť
 
 - Export webových stránok ukladá ZIP a údaje na vrátenie synchronizácie do adresára nastaveného v `syncExportStorageDir`. ZIP si môže opakovane stiahnuť administrátor s právom na synchronizáciu a prístupom k exportovanému priečinku. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP súbory staršie ako 24 hodín. Pri aktualizácii [presuňte staršie zálohy](redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) (#435).
-- Pri sťahovaní chráneného súboru aj zobrazení jeho náhľadu sa prístupové práva overujú podľa dekódovanej cesty k súboru. Po prihlásení sa zachová pôvodný odkaz (#435).
+- Pri sťahovaní chráneného súboru aj zobrazení jeho náhľadu sa prístupové práva overujú podľa dekódovanej cesty k súboru. Kontrola platí aj pre priame odkazy s doménovým aliasom. Po prihlásení sa zachová pôvodný odkaz (#435).
 - Opravili sme chybu, ktorá pri importe stránok, konfigurácie alebo archívu súborov umožňovala spustiť na serveri kód z upraveného XML. Limit veľkosti jedného XML súboru po rozbalení (`xmlImportMaxSizeMB`, predvolene 64 MiB) platí aj pri sťahovaní zoznamov verzií a modulov (#432).
 
 ## Pre programátora

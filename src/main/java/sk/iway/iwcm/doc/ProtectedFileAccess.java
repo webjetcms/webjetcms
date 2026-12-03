@@ -5,6 +5,7 @@ import java.io.IOException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.util.StringUtils;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
@@ -20,6 +21,7 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Resolves local asset paths and enforces the same read permissions for originals and thumbnails. */
 public final class ProtectedFileAccess {
+    private static final String FILES_ROOT = "/files/";
     private static final String ROOT = GetProtectedFileServlet.DIR_NAME + "/";
 
     private ProtectedFileAccess() { }
@@ -48,6 +50,39 @@ public final class ProtectedFileAccess {
     }
 
     /**
+     * Removes the domain alias from a protected file path for permission checks.
+     * The original path is used to locate the file. {@link #isAccessible} checks the alias against the current domain.
+     *
+     * <p>Examples with {@code multiDomainEnabled=true}</p>
+     * <pre>{@code
+     * /files/shop/protected/users/anna/Invoice.pdf -> /files/protected/users/anna/Invoice.pdf
+     * /files/protected/users/anna/Invoice.pdf      -> /files/protected/users/anna/Invoice.pdf
+     * /files/shop/public/catalog.pdf               -> /files/shop/public/catalog.pdf
+     * }</pre>
+     * With {@code multiDomainEnabled=false}, the first example returns {@code /files/shop/protected/users/anna/Invoice.pdf}.
+     *
+     * @param path decoded application-relative path, possibly null
+     * @return path used for permission checks, or null if the input is null
+     */
+    public static String getPolicyPath(String path) {
+        if (!StringUtils.startsWithIgnoreCase(path, FILES_ROOT)) return path;
+        if (StringUtils.startsWithIgnoreCase(path, ROOT)) return path;
+        if (!Constants.getBoolean("multiDomainEnabled")) return path;
+
+        String pathUnderFiles = path.substring(FILES_ROOT.length());
+        String[] parts = pathUnderFiles.split("/", 3);
+        if (parts.length != 3) return path;
+
+        String domainAlias = parts[0];
+        String folderAfterAlias = parts[1];
+        String pathWithinFolder = parts[2];
+        if (domainAlias.isEmpty()) return path;
+        if (!"protected".equalsIgnoreCase(folderAfterAlias)) return path;
+
+        return ROOT + pathWithinFolder;
+    }
+
+    /**
      * Checks read permission before serving an original file or a cached thumbnail.
      * @param path validated virtual path returned by {@link #normalizePath}
      * @param request request providing the current domain and user session
@@ -58,19 +93,13 @@ public final class ProtectedFileAccess {
      */
     public static boolean isAccessible(String path, HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        String policyPath = path;
-        // A multidomain installation can store /files/protected/ under /files/<domain alias>/protected/.
-        if (Constants.getBoolean("multiDomainEnabled") && path.regionMatches(true, 0, "/files/", 0, "/files/".length())
-                && !path.regionMatches(true, 0, ROOT, 0, ROOT.length())) {
-            int slash = path.indexOf('/', "/files/".length());
-            if (slash > 0 && path.regionMatches(true, slash, "/protected/", 0, "/protected/".length())) {
-                String alias = path.substring("/files/".length(), slash);
-                if (!alias.equals(MultiDomainFilter.getDomainAlias(DocDB.getDomain(request)))) {
-                    PathFilter.setNoCacheHeaders(response);
-                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                    return false;
-                }
-                policyPath = "/files" + path.substring(slash);
+        String policyPath = getPolicyPath(path);
+        if (!path.equals(policyPath)) {
+            String alias = path.substring(FILES_ROOT.length(), path.indexOf('/', FILES_ROOT.length()));
+            if (!alias.equals(MultiDomainFilter.getDomainAlias(DocDB.getDomain(request)))) {
+                PathFilter.setNoCacheHeaders(response);
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return false;
             }
         }
         if (AiChatPaths.isPrivate(policyPath)) {
@@ -84,7 +113,7 @@ public final class ProtectedFileAccess {
 
         Identity user = UsersDB.getCurrentUser(request);
         EditForm permissions = PathFilter.isPasswordProtected(path, request);
-        boolean protectedFile = policyPath.regionMatches(true, 0, ROOT, 0, ROOT.length());
+        boolean protectedFile = StringUtils.startsWithIgnoreCase(policyPath, ROOT);
         if (protectedFile || permissions != null) PathFilter.setNoCacheHeaders(response);
         if ((protectedFile && user == null) || (permissions != null && !permissions.isAccessibleFor(user))) {
             // After login, return to the encoded URL the visitor requested, including the thumbnail route.

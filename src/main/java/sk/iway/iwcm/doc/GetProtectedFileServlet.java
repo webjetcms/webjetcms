@@ -35,13 +35,14 @@ public class GetProtectedFileServlet extends HttpServlet
         if (ContextFilter.isRunning(request)) url = ContextFilter.removeContextPath(request.getContextPath(), url);
         String path = ProtectedFileAccess.normalizePath(url, response);
         if (path == null) return;
-        if (!path.startsWith(DIR_NAME + "/")) {
+        String policyPath = ProtectedFileAccess.getPolicyPath(path);
+        if (!policyPath.startsWith(DIR_NAME + "/")) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         if (!ProtectedFileAccess.isAccessible(path, request, response)) return;
 
-        boolean planned = PlannedAssetPaths.containsPlannedPath(path);
+        boolean planned = PlannedAssetPaths.containsPlannedPath(policyPath);
         if (!planned) request.getSession().setAttribute("afterLogonRedirect", url);
         IwcmFile file = IwcmFile.fromVirtualPath(path);
         if (file.isFile()) {

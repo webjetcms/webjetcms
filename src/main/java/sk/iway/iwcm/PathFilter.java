@@ -12,6 +12,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocBasic.FollowLinksMode;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.ProtectedFileAccess;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.doc.ninja.Ninja;
 import sk.iway.iwcm.filebrowser.EditForm;
@@ -205,6 +206,11 @@ public class PathFilter implements Filter
 		HttpServletRequest req = (HttpServletRequest) servletRequest;
 		HttpServletResponse res = (HttpServletResponse) servletResponse;
 
+		// Servlet mapping has already decoded the path, including any encoded directory names.
+		String mappedPath = req.getServletPath();
+		if (req.getPathInfo() != null) mappedPath += req.getPathInfo();
+		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.getPolicyPath(mappedPath));
+
 		try
 		{
 			if (passwordProtected==null) reloadProtectedDirs();
@@ -366,7 +372,7 @@ public class PathFilter implements Filter
 			}
 
 			//pred bypass NESMIE byt citany ziaden parameter!!!
-			if ("true".equals(servletRequest.getAttribute("PathFilter.bypass")))
+			if (!aliasedProtectedFile && "true".equals(servletRequest.getAttribute("PathFilter.bypass")))
 			{
 				//request ziadno nemodifikujeme
 				try
@@ -438,7 +444,7 @@ public class PathFilter implements Filter
 
             ///// SPRING INTEGRACIA
             // ak sa nezacina na /spring (aby sa to necyklilo) a ak je to url ktoru pozna spring, forwardne to na spring servlet
-            if (dynamicForwards!=null && !dynamicForwards.isEmpty())
+            if (!aliasedProtectedFile && dynamicForwards!=null && !dynamicForwards.isEmpty())
             {
                 boolean adminAccessAllowed = checkAccessToAdmin(path, req, res);
                 boolean privateAccessAllowed = true;
@@ -813,6 +819,14 @@ public class PathFilter implements Filter
 					res.setStatus(HttpServletResponse.SC_FORBIDDEN);
 					return;
 				}
+			}
+
+			if (aliasedProtectedFile) {
+				// A named dispatch keeps the original URI for authorization, file lookup and login redirects.
+				RequestDispatcher dispatcher = req.getServletContext().getNamedDispatcher("GetProtectedFile");
+				if (dispatcher == null) res.sendError(HttpServletResponse.SC_NOT_FOUND);
+				else dispatcher.forward(req, res);
+				return;
 			}
 
 			//skontroluj password protected
@@ -1299,11 +1313,12 @@ public class PathFilter implements Filter
 		}
 		catch (RuntimeException rex)
 		{
+			if (aliasedProtectedFile) throw rex;
 			sk.iway.iwcm.Logger.error(rex);
 		}
 		catch (Exception ex)
 		{
-			if (ex.getClass().getCanonicalName().startsWith("org.spring")) throw ex;
+			if (aliasedProtectedFile || ex.getClass().getCanonicalName().startsWith("org.spring")) throw ex;
 			else
 			{
 				sk.iway.iwcm.Logger.error(ex);
