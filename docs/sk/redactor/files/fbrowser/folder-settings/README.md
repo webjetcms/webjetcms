@@ -21,7 +21,7 @@ Karta **Indexovanie** sa zobrazí IBA ak URL adresa daného priečinka začína 
 
 ![](folder_settings_index.png)
 
-Po stlačení tlačidla "Indexuj" sa spustí indexovanie, ktoré môže trvať niekoľko minút.
+Po stlačení tlačidla "Indexuj" sa spustí indexovanie, ktoré môže trvať niekoľko minút. Podpriečinky, do ktorých nemáte právo zápisu, sa preskočia.
 
 Indexovanie nie je povolené, alebo sa nenašli súbory k indexovaniu |  Indexovanie je povolené a našli sa súbory k indexovaniu
 :-----------------------------------------------------------------:|:-----------------------------------------------------------------:
