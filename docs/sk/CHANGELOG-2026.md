@@ -15,6 +15,7 @@
 
 ## Bezpečnosť
 
+- Prieskumník súborov vyžaduje oprávnenie **Indexovanie súborov** na ručné spustenie indexovania aj na zmenu nastavenia indexovania priečinka. Používateľ bez tohto oprávnenia môže uložiť ostatné vlastnosti priečinka a pôvodné nastavenie indexovania sa zachová (#437).
 - Administrácia pri spájaní JavaScript a CSS súborov prijíma iba pomenované sady. Diagnostiku pamäte JVM môže zobraziť správca s oprávnením **Ovládací panel - Monitorovanie servera**. Stránka klonovania overuje oprávnenie na klonovanie štruktúry už pri otvorení (#437).
 - Režim **Žiadna** umožňuje vlastné úpravy bez schválenia. Na čítanie histórie a rušenie plánovaných zmien mimo editovateľných priečinkov potrebuje používateľ oprávnenie **Schválenie** alebo **Schválenie - druhá úroveň** (#434).
 - Grafy najnavštevovanejších stránok a SEO robotov zobrazujú údaje z rovnakých priečinkov ako príslušné tabuľky. Pri presunutej stránke sa do dennej návštevnosti započítajú len zobrazenia zaznamenané v povolených priečinkoch (#434).

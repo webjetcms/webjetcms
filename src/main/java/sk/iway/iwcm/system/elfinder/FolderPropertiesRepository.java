@@ -1,6 +1,7 @@
 package sk.iway.iwcm.system.elfinder;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -13,6 +14,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public interface FolderPropertiesRepository extends JpaRepository<FolderPropertiesEntity, Long>, JpaSpecificationExecutor<FolderPropertiesEntity> {
     Optional<FolderPropertiesEntity> findByDirUrl(String dirUrl);
+
+    /** Applies a folder dialog's changes to the current row in one transaction. */
+    @Transactional
+    default FolderPropertiesEntity saveForDirectory(String dirUrl, Long expectedId, Consumer<FolderPropertiesEntity> changes) {
+        FolderPropertiesEntity stored = findByDirUrl(dirUrl).orElseGet(FolderPropertiesEntity::new);
+        if (expectedId != null && expectedId > 0 && !expectedId.equals(stored.getId())) {
+            throw new IllegalArgumentException("Folder properties ID does not match the directory");
+        }
+        if (stored.getId() == null) stored.setDirUrl(dirUrl);
+        changes.accept(stored);
+        return save(stored);
+    }
 
     // Both arguments are LIKE patterns escaped by the caller; parameter binding alone does not escape wildcards.
     // Keep ESCAPE '!' aligned with FolderPropertiesService; only subtreePattern adds an intentional trailing '%'.
