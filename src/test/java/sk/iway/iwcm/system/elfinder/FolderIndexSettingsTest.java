@@ -21,7 +21,7 @@ import sk.iway.iwcm.filebrowser.FbrowserDirController;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.test.TemporaryJpaTables;
 
-/** Covers the legacy folder form and both elFinder save operations against the real repository. */
+/** Covers folder index settings when saving or copying folder properties against the real repository. */
 class FolderIndexSettingsTest extends BaseWebjetTest {
     private static final String DIR = "/files/index-settings-test/child";
 
@@ -92,6 +92,45 @@ class FolderIndexSettingsTest extends BaseWebjetTest {
                 }
                 assertEquals(indexedAncestor ? 2 : 1, repository.count());
                 manager.getTransaction().commit();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void copiesIndexSettingOnlyWithPermission(boolean canIndex, boolean sourceIndexed) throws Exception {
+        try (var tables = TemporaryJpaTables.open(List.of("dirprop"), FolderPropertiesEntity.class);
+                var manager = tables.createEntityManager()) {
+            tables.jdbc().execute("ALTER TABLE dirprop MODIFY id INT AUTO_INCREMENT PRIMARY KEY, ADD UNIQUE (dir_url)");
+            boolean destinationIndexed = !sourceIndexed;
+            tables.jdbc().update("""
+                INSERT INTO dirprop (dir_url, index_fulltext, logon_doc_id, password_protected)
+                VALUES ('/files/source/docs', ?, 17, '42'), ('/files/existing/docs', ?, -1, NULL), ('/files/parent', ?, -1, NULL)
+                """, sourceIndexed, destinationIndexed, destinationIndexed);
+            var repository = new JpaRepositoryFactory(manager).getRepository(FolderPropertiesRepository.class);
+            var actor = mock(Identity.class);
+            when(actor.isFolderWritable(anyString())).thenReturn(true);
+            when(actor.isEnabledItem("fileIndexer")).thenReturn(canIndex);
+            var request = new MockHttpServletRequest();
+            request.getSession().setAttribute(Constants.USER_KEY, actor);
+
+            try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+                tools.when(() -> Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class)).thenReturn(repository);
+                manager.getTransaction().begin();
+                FolderPropertiesService.copyFolderProperties("/files/source/docs", "/files/existing/docs", request);
+                FolderPropertiesService.copyFolderProperties("/files/source/docs", "/files/parent/docs", request);
+                FolderPropertiesService.copyFolderProperties("/files/source/empty", "/files/parent/empty", request);
+                manager.getTransaction().commit();
+                manager.clear();
+
+                for (String target : List.of("/files/existing/docs", "/files/parent/docs")) {
+                    var stored = repository.findByDirUrl(target).orElseThrow();
+                    assertEquals(canIndex ? sourceIndexed : destinationIndexed, stored.isIndexFullText(), target);
+                    assertEquals(17, stored.getLogonDocId());
+                    assertEquals("42", stored.getPasswordProtected());
+                }
+                assertTrue(repository.findByDirUrl("/files/parent/empty").isEmpty());
+                assertEquals(sourceIndexed, repository.findByDirUrl("/files/source/docs").orElseThrow().isIndexFullText());
             }
         }
     }
