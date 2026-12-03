@@ -3,6 +3,7 @@ package sk.iway.iwcm.tags;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -121,6 +122,20 @@ class AdminCombineJspTest extends BaseWebjetTest {
             config.when(() -> Constants.getString("combine-adminTheme")).thenReturn(paths);
             assertEquals(paths, CombineTag.getNamedSetFiles("adminTheme"));
             assertEquals(paths, CombineTag.getFiles(paths));
+        }
+    }
+
+    /** A configured localized asset uses the JavaScript locale or the installation default. */
+    @Test
+    void localizesConfiguredSets() throws Exception {
+        String file = "/admin/skins/webjet8/assets/global/plugins/bootstrap-datepicker/js/locales/bootstrap-datepicker.USERLANG.js";
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            config.when(() -> Constants.getString("combine-adminDatepicker")).thenReturn(file);
+            config.when(() -> Constants.getString("defaultLanguage")).thenReturn("sk");
+            var czech = render(COMBINE, Map.of("set", "adminDatepicker", "lng", "cz"), null);
+            assertTrue(czech.getContentAsString().contains("bootstrap-datepicker.cs.js"));
+            var fallback = render(COMBINE, Map.of("set", "adminDatepicker", "lng", "s,"), null);
+            assertTrue(fallback.getContentAsString().contains("bootstrap-datepicker.sk.js"));
         }
     }
 

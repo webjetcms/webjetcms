@@ -251,10 +251,14 @@ public final class CombineTag extends BodyTagSupport
 		return newSet;
 	}
 
+	/**
+	 * Expands the tag's trusted template value, which may contain a literal file list.
+	 * @param set bundle name or file list from the template
+	 * @return the files to link individually when combining is disabled
+	 */
 	public static String getFiles(String set)
 	{
-		String files = getNamedSetFiles(set);
-		return files == null ? set : files;
+		return resolveSetFiles(set, set);
 	}
 
 	/**
@@ -265,8 +269,12 @@ public final class CombineTag extends BodyTagSupport
 	public static String getNamedSetFiles(String set)
 	{
 		if (set == null || !SET_NAME.matcher(set).matches()) return null;
+		return resolveSetFiles(set, null);
+	}
 
-		String files = null;
+	private static String resolveSetFiles(String set, String defaultFiles)
+	{
+		String files = defaultFiles;
 
 		if ("adminJqueryJs".equals(set))
 		{

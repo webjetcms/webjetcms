@@ -1,11 +1,11 @@
 <%@ page pageEncoding="utf-8" import="java.io.File,java.util.StringTokenizer" %><%@
-page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.SetCharacterEncodingFilter,sk.iway.iwcm.Tools" %><%@
+page import="sk.iway.iwcm.Constants,sk.iway.iwcm.FileTools,sk.iway.iwcm.SetCharacterEncodingFilter,sk.iway.iwcm.Tools" %><%@
 page import="sk.iway.iwcm.common.WriteTagToolsForCore,sk.iway.iwcm.filebrowser.BrowseAction,sk.iway.iwcm.i18n.Prop,sk.iway.iwcm.tags.CombineTag" %><%
 
 String files = CombineTag.getNamedSetFiles(Tools.getRequestParameter(request, "set"));
 if (Tools.isEmpty(files))
 {
-	response.sendError(HttpServletResponse.SC_NOT_FOUND);
+	response.setStatus(HttpServletResponse.SC_NOT_FOUND);
 	return;
 }
 
@@ -19,7 +19,7 @@ sk.iway.iwcm.PathFilter.setStaticContentHeaders("/cache/forceCache/admin-combine
 
 String lng = Tools.getRequestParameter(request, "lng");
 if (lng == null || lng.length() != 2) lng = CombineTag.getLng(pageContext, request);
-if (!lng.matches("[a-zA-Z]{2,3}")) lng = "sk";
+if (!lng.matches("[a-zA-Z]{2,3}")) lng = Constants.getString("defaultLanguage");
 files = Tools.replace(files, "USERLANG", Prop.getLngForJavascript(lng));
 
 StringTokenizer st = new StringTokenizer(files, ",");
