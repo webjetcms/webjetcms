@@ -528,8 +528,9 @@ export class DatatablesCkEditor {
 
 				//console.log("dialogName: "+dialogName);
 
-				if (['tableProperties', 'table', 'fontawesomeDialog'].includes(dialogName)) {
-					bindDialogSelects(dialogDefinition.dialog);
+				let refreshDialogSelects;
+				if (['tableProperties', 'table', 'fontawesomeDialog', 'form', 'textfield', 'textarea', 'select', 'checkbox', 'radio', 'button', 'hiddenfield', 'file', 'labelDialog', 'webjetformbuttonDialog'].includes(dialogName)) {
+					refreshDialogSelects = bindDialogSelects(dialogDefinition.dialog);
 				}
 
 				if ( dialogName == 'tableProperties' || dialogName == 'table')
@@ -1337,8 +1338,8 @@ export class DatatablesCkEditor {
 				}
 				else if ( dialogName == 'form')
 				{
-					dialogDefinition.minWidth = 600;
-					dialogDefinition.minHeight = 445;
+					dialogDefinition.minWidth = 640;
+					dialogDefinition.minHeight = 0;
 
 					dialogDefinition.addContents(
 					{
@@ -1456,7 +1457,7 @@ export class DatatablesCkEditor {
 									data = $.trim(data);
 									if(data.indexOf('true') == 0)
 									{
-										$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName));
+										$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName), refreshDialogSelects);
 										$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
 									}
 									else
@@ -1471,7 +1472,7 @@ export class DatatablesCkEditor {
 													//alert('ok');
 												}
 											});
-											$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName));
+											$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName), refreshDialogSelects);
 											$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
 
 										}
@@ -2024,7 +2025,7 @@ export class DatatablesCkEditor {
 							if (element.getAttribute('data-cke-pa-onclick').indexOf(onclickPrint) != -1)
 							{
 								var infoType = document.getElementById(this.getContentElement("info", "type")._.inputId);
-								setTimeout(function() { infoType.selectedIndex = 3; }, 300);
+								setTimeout(function() { infoType.selectedIndex = 3; $(infoType).selectpicker('refresh'); }, 300);
 							}
 						}
 

@@ -647,11 +647,11 @@ div.wj-picture-url-input {
 }
 
 // CKEditor's reset and the Page Builder template both apply inside this dialog.
-.cke_table_properties_dialog, .cke_fontawesome_dialog {
+.cke_table_properties_dialog, .cke_fontawesome_dialog, .cke_forms_dialog {
     // The container already stacks the dialog above the page. Keep its popup above the table.
     > table.cke_dialog { z-index: 0 !important; }
     .dropdown.bootstrap-select { position: relative; display: block; }
-    .bootstrap-select > select.cke_dialog_ui_input_select {
+    .bootstrap-select > select {
         position: absolute !important;
         inset: 0 auto auto 0;
         width: 1px !important;
@@ -725,5 +725,57 @@ div.wj-picture-url-input {
             color: inherit;
         }
         .dropdown-item .text { margin-inline-end: 24px; }
+    }
+}
+
+
+// Form settings and file limits are loaded after the CKEditor dialog opens.
+.cke_forms_dialog {
+    #attributesContent, #restrictionsContent {
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        font: 14px/20px Asap, system-ui, sans-serif;
+        table, tbody, tr, td, div, label { font: 14px/20px Asap, system-ui, sans-serif; }
+        table { width: 100%; table-layout: fixed; }
+        td { padding: 6px; white-space: normal; font: inherit; }
+        label { color: $secondary; font: inherit; white-space: normal; text-align: start; }
+        input[type=text], textarea, select {
+            min-height: 32px;
+            padding: 5px 8px;
+            border: 1px solid $nice-gray-300;
+            border-radius: 6px;
+            box-shadow: none;
+            font: inherit;
+        }
+        input[type=text], textarea { width: 100%; }
+        input[type=button] {
+            min-height: 32px;
+            padding: 4px 8px;
+            border: 1px solid $nice-gray-300;
+            border-radius: 6px;
+            background: white;
+            font: inherit;
+            &:hover { background: $nice-gray; }
+        }
+        td:has(> input[type=button]) {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            input[type=text] { min-width: 0; }
+        }
+        .formFileAttributes .form-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            .col-xs-6 { width: auto; float: none; }
+            input[size="6"] { width: 100px; }
+        }
+    }
+    #attributesContent {
+        max-height: min(520px, calc(100vh - 220px));
+        overflow: auto;
     }
 }

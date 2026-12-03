@@ -35,33 +35,41 @@ export function bindDialogSelects(dialog) {
         }
     }
 
-    dialog.on('show', () => {
+    function initializePickers() {
         const root = dialog.getElement().$;
         root.ownerDocument.addEventListener('pointerdown', outsidePointer);
         root.ownerDocument.defaultView.addEventListener('keydown', pickerKeydown, true);
+        const fields = new Map();
         dialog.foreach(field => {
-            if (field.type !== 'select' || field.notAllowed) return;
-            const select = field.getInputElement().$;
+            if (field.type === 'select' && !field.notAllowed) fields.set(field.getInputElement().$, field);
+        });
+        root.querySelectorAll('select').forEach(select => {
+            // Editable option lists must keep their visible rows and selection API.
+            if (select.multiple || select.size > 1) return;
+            const field = fields.get(select);
             const $select = window.jQuery(select);
-            initSelectPicker(select, { container: root, liveSearch: false, width: '100%', style: 'btn-outline-secondary' });
+            if ($select.data('selectpicker')) return;
+            initSelectPicker(select, { container: root, liveSearch: false, width: '100%', style: 'btn-outline-secondary', placeholder: null });
             const picker = $select.data('selectpicker');
             if (!picker) return;
             pickers.push(picker);
             picker.$newElement.removeClass('cke_dialog_ui_input_select');
 
-            const label = select.labels[0];
+            const label = select.labels[0] || select.closest('tr')?.querySelector('td');
             if (label) picker.$button.attr('aria-label', label.textContent.trim());
 
             // Page Builder's iframe cannot use the admin document's delegated click handler.
             picker.$button.removeAttr('data-bs-toggle').on('click.bs.dropdown.data-api', event => {
                 event.stopPropagation();
                 picker.dropdown.toggle();
-            }).on('focus', () => field.fire('focus'));
+            }).on('focus', () => field?.fire('focus'));
             picker.$menuInner.on('click', '[role=option]', () => picker.dropdown.hide());
             $select.on('shown.bs.select', () => { openPicker = picker; })
                 .on('hidden.bs.select', () => { if (openPicker === picker) openPicker = null; });
         });
-    }, null, null, 20);
+    }
+
+    dialog.on('show', initializePickers, null, null, 20);
 
     dialog.on('selectPage', closeMenu);
     dialog.on('hide', () => {
@@ -75,4 +83,7 @@ export function bindDialogSelects(dialog) {
         }
         pickers.length = 0;
     });
+    return () => {
+        if (dialog.getElement().isVisible()) initializePickers();
+    };
 }
