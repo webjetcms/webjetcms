@@ -80,3 +80,17 @@ Pred importom sa uistite, či sa nachádzate v adresári, do ktorého chcete imp
 Po nahratí súboru a prípadne úprave nastavení importu sa proces spustí stlačením tlačidla s textom **OK**. Podľa štruktúry v Excel súbore sa na-importuje adresárová štruktúra a vytvoria sa prázdne stránky v každom adresáre s názvom rovnakým ako názov adresára.Postupne budú vypísané jednotlivé vytvorené stránky (aj s celou adresou v štruktúre). Čakajte, kým celý proces neskončí a nebude vypísané hlásenie o ukončení importu.
 
 ![](imported-excel-window.png)
+
+### Úložisko exportov a obnovy
+
+Odkaz na hotový ZIP funguje pre prihláseného administrátora s právom na synchronizáciu (`cmp_sync`) a prístupom k exportovanému priečinku v danej doméne.
+
+Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplánovaná úloha `AiTempFileRemover` (predvolene denne o 04:22) pri každom spustení odstráni hotové ZIP súbory staršie ako 24 hodín podľa času posledného zápisu. Históriu na vrátenie synchronizácie uchováva WebJET samostatne.
+
+Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Zadajte absolútnu cestu alebo použite makro `{ROOT_PATH}`, ako v predvolenej hodnote `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Ak majú zálohy prežiť opätovné nasadenie aplikácie, nastavte trvalý adresár mimo nasadenej aplikácie, napríklad `/var/lib/webjet/sync-export`. WebJET doň potrebuje zapisovať. Umiestnite ho mimo adresárov sprístupnených cez HTTP. V klastri použite rovnaké zdieľané úložisko na všetkých uzloch.
+
+Pri aktualizácii presuňte existujúce exporty webových stránok z `/files/protected/backup/` aj z adresárov jednotlivých domén. Presun vykonáva správca pri nasadení. Pred presunom identifikujte doménu a priečinok, ku ktorým export patrí.
+
+- ZIP súbory určené na dlhodobé uchovanie presuňte do samostatného neverejného archívu. Ak má byť starší ZIP dočasne dostupný cez aplikáciu, vytvorte preň v úložisku adresár s vlastným UUID (malými písmenami). Pred pôvodný názov ZIP súboru pridajte predponu s ID domény a priečinka, napríklad `<UUID>/d1-g42-web.zip`. Použite názov ZIP súboru zložený z písmen bez diakritiky, číslic, bodiek, pomlčiek a podčiarkovníkov. Odkaz má tvar `/export.sync?exportId=<UUID>`. Administrátor dostane súbor pod pôvodným názvom `web.zip`. Čistenie zohľadňuje čas posledného zápisu aj pri presunutých súboroch.
+- Súbory obnovy presuňte do `rollback/`. Napríklad snímku `42_01-01-2024_12-00-00.json` pre doménu 1 premenujte na `d1-g42_01-01-2024_12-00-00.json`. Použite ID prislúchajúce doméne priečinka. Na jednodoménovej inštalácii bez delenia dát použite `1`. V dialógu vrátenia synchronizácie overte, že WebJET ponúka pôvodné verzie.
+- Po overení presunu odstráňte z pôvodného webového adresára kópie týchto ZIP a JSON súborov aj pracovné XML súbory starých exportov. Staré priame odkazy nahraďte odkazmi na autorizované stiahnutie.

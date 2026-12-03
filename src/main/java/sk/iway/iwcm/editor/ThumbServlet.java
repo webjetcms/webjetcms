@@ -634,6 +634,13 @@ public class ThumbServlet extends HttpServlet
 		}
 	}
 
+	/**
+	 * Applies static caching headers unless the source file's access check disabled storage.
+	 * @param path source image path
+	 * @param user current user, or null for a public request
+	 * @param request thumbnail request
+	 * @param response thumbnail response carrying the source file's cache policy
+	 */
 	private static void setThumbnailCacheHeaders(String path, Identity user, HttpServletRequest request, HttpServletResponse response) {
 		String cacheControl = response.getHeader("Cache-Control");
 		if (cacheControl == null || !cacheControl.contains("no-store")) {

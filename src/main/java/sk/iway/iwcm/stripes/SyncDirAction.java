@@ -1,18 +1,15 @@
 package sk.iway.iwcm.stripes;
 
-import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -44,7 +41,6 @@ import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.SearchTools;
@@ -64,9 +60,9 @@ import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
-import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.sync.export.Content;
+import sk.iway.iwcm.sync.export.SyncExportStorage;
 import sk.iway.iwcm.sync.inport.BannerImporter;
 import sk.iway.iwcm.sync.inport.ContentBannerBean;
 import sk.iway.iwcm.sync.inport.ContentFileBean;
@@ -1790,11 +1786,13 @@ public class SyncDirAction extends WebJETActionBean
 		return lng;
 	}
 
+	/**
+	 * Saves the history records needed to undo synchronization of the selected local folder.
+	 * @param historyIds document history record IDs
+	 * @param historyGroupsIds folder history record IDs
+	 */
 	private void saveRollbackJson(List<Integer> historyIds, List<Integer> historyGroupsIds)
 	{
-		String archivePath = "/files/protected/backup/"; //NOSONAR
-		String archiveName = localGroupId + "_" + new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss").format(new Date())+".json";
-		BufferedOutputStream output = null;
 		try
 		{
 			JSONArray docs = new JSONArray();
@@ -1817,28 +1815,9 @@ public class SyncDirAction extends WebJETActionBean
 			result.put("docs", docs);
 			result.put("groups", groups);
 
-			IwcmFile dir = IwcmFile.fromVirtualPath(archivePath);
-			Logger.debug(SyncDirAction.class, "Archive directory: "+dir.getAbsolutePath()+" exists: "+dir.exists());
-			if(!dir.exists())
-			{
-				Logger.debug(SyncDirAction.class, "Creating directory: "+dir.getAbsolutePath());
-				dir.mkdirs();
-			}
-
-			output = new BufferedOutputStream(new IwcmOutputStream(new IwcmFile(PathFilter.getRealPath(archivePath), archiveName)));
-			output.write(result.toString(3).getBytes(StandardCharsets.UTF_8));
-			output.close();
-			output = null;
+			SyncExportStorage.writeRollback(localGroupId, result.toString(3));
 		}
 		catch(Exception e)	{sk.iway.iwcm.Logger.error(e);}
-		finally
-		{
-			if(output!=null)
-			{
-				try						{output.close();}
-				catch (Exception ex)	{sk.iway.iwcm.Logger.error(ex);}
-			}
-		}
 	}
 
 	private List<Integer> getNewGroups(Date start)

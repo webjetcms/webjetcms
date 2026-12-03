@@ -16,6 +16,7 @@ Vysvetlenie použitých piktogramov:
 
 - [ ] Refaktorovať kód na `Modulith` architektúru, umožní lepšie oddeliť jednotlivé sekcie/moduly.
 - [ ] Analyzovať používanie JS funkcie `eval` v `ajax_form_send.js.jsp`.
+- [ ] Odstrániť starú `PathFilter.getCustomPath()`.
 
 ## 2026
 

@@ -75,7 +75,12 @@ public final class PlannedAssetPaths {
         return decodeLocalPath(path);
     }
 
-    /** Decodes and validates the path component after it has been separated from the rest of the URI. */
+    /**
+     * Decodes the path component, preserving literal plus signs and validating its segments.
+     * @param rawPath encoded absolute virtual path with query and fragment already removed
+     * @return decoded virtual path
+     * @throws IllegalArgumentException if the encoding or path is invalid
+     */
     static String decodeLocalPath(String rawPath) {
         String path = URLDecoder.decode(rawPath.replace("+", "%2B"), StandardCharsets.UTF_8);
         if (!path.startsWith("/") || path.contains("\\") || path.contains("%") || path.contains(";") ||

@@ -67,7 +67,13 @@ public final class PlannedAccess {
         }
     }
 
-    /** Applies planned-folder permissions to an already decoded and validated planned asset path. */
+    /**
+     * Checks whether the current administrator can write to the planned asset's folder.
+     * @param localPath decoded and validated planned asset or thumbnail path
+     * @param request request providing the administrator session
+     * @param response receives no-cache headers and a 404 when access is denied
+     * @return whether the asset may be served
+     */
     static boolean isLocalPathAccessible(String localPath, HttpServletRequest request, HttpServletResponse response) {
         PathFilter.setNoCacheHeaders(response);
         Identity user = UsersDB.getCurrentUser(request);

@@ -24,7 +24,12 @@ public final class ProtectedFileAccess {
 
     private ProtectedFileAccess() { }
 
-    /** Returns the decoded virtual path used for both authorization and storage, or sends a 404. */
+    /**
+     * Decodes the local asset path once for use by both authorization and file lookup.
+     * @param rawPath encoded, application-relative URI path
+     * @param response receives a non-cacheable 404 when the path is invalid
+     * @return the validated path, or null if the caller must stop processing
+     */
     public static String normalizePath(String rawPath, HttpServletResponse response) {
         try {
             if (rawPath != null && rawPath.startsWith("/")) {
@@ -42,7 +47,15 @@ public final class ProtectedFileAccess {
         return null;
     }
 
-    /** Checks access to a normalized asset path before any content or cached thumbnail is served. */
+    /**
+     * Checks read permission before serving an original file or a cached thumbnail.
+     * @param path validated virtual path returned by {@link #normalizePath}
+     * @param request request providing the current domain and user session
+     * @param response receives the cache policy and any login or denial response
+     * @return whether the caller may serve the asset
+     * @throws IOException if the denial response cannot be written
+     * @throws ServletException if forwarding to the login page fails
+     */
     public static boolean isAccessible(String path, HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         String policyPath = path;

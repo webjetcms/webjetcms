@@ -40,6 +40,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.components.media.MediaRepository;
 import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -99,7 +100,7 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
         boolean separateDomains = !"standard".equals(mode);
         int sourceDomainId = separateDomains ? 71 : 1;
         int targetDomainId = separateDomains ? 92 : 1;
-        int master = nextId("SELECT MAX(doc_id) FROM documents");
+        int master = Math.max(nextId("SELECT MAX(doc_id) FROM documents"), nextId("SELECT MAX(doc_id) FROM multigroup_mapping"));
         int selectedPage = exportCopy ? master + 1 : master;
         int localMaster = master + 2;
         int localCopy = master + 3;
@@ -135,10 +136,14 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
         doNothing().when(daoManager).close();
         var servletContext = new MockServletContext(root.toUri().toString());
         var request = new MockHttpServletRequest(servletContext);
-        request.getSession().setAttribute(Constants.USER_KEY, new Identity());
+        Identity admin = mock(Identity.class);
+        when(admin.isAdmin()).thenReturn(true);
+        when(admin.isEnabledItem("cmp_sync")).thenReturn(true);
+        request.getSession().setAttribute(Constants.USER_KEY, admin);
         var folder = new GroupDetails();
         folder.setGroupId(folderId);
         GroupsDB cache = mock(GroupsDB.class);
+        when(cache.getGroup(folderId)).thenReturn(folder);
         when(cache.getGroupsTree(folderId, true, true)).thenReturn(new ArrayList<>(List.of(folder)));
 
         when(cache.getDomain(folderId)).thenReturn("source.example");
@@ -148,6 +153,7 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
         when(docCache.getDocLink(anyInt(), any(), isNull())).thenReturn("/");
         try (var spring = new StaticApplicationContext();
              var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var domains = mockStatic(CloudToolsForCore.class, CALLS_REAL_METHODS);
              var pool = mockStatic(DBPool.class);
              var jpa = mockStatic(JpaTools.class);
              var keys = mockStatic(PkeyGenerator.class);
@@ -160,6 +166,10 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
              var audit = mockStatic(Adminlog.class)) {
             spring.getBeanFactory().registerSingleton("mediaRepository", new JpaRepositoryFactory(em).getRepository(MediaRepository.class));
             servletContext.setAttribute("springContext", spring);
+            config.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(root.resolve("private").toString());
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(sourceDomainId);
+            domains.when(CloudToolsForCore::getDomainName).thenReturn("source.example");
+            groups.when(() -> GroupsDB.isGroupEditable(admin, folderId)).thenReturn(true);
             config.when(Constants::getServletContext).thenReturn(servletContext);
             config.when(() -> Constants.getBoolean("galleryUseFastLoading")).thenReturn(fastLoading);
             config.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn("external".equals(mode));
@@ -184,7 +194,10 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
             notes.when(() -> DocNoteDB.getInstance().getCurrentDocNotes()).thenReturn(new ArrayList<>());
 
             ExportManager.create(request, request.getSession()).exportGroup(folderId);
-            Path archive = root.resolve(((String) request.getAttribute("zipfile")).substring(1));
+            String link = (String) request.getAttribute("zipfile");
+            String exportId = link.substring(link.indexOf("?exportId=") + "?exportId=".length());
+            Path archive = SyncExportStorage.findArchive(admin, exportId).path();
+            assertTrue(archive.startsWith(root.resolve("private")));
             unpackTestArchive(archive, root);
             restorePageMedia(request, selectedPage, exportCopy ? localCopy : localMaster, targetFolderId);
             em.flush();
