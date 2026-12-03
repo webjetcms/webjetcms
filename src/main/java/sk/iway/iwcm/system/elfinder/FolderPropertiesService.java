@@ -81,7 +81,7 @@ public class FolderPropertiesService {
             return;
 
         Identity loggedUser = UsersDB.getCurrentUser(request);    
-        if(loggedUser.isFolderWritable(srcPath) == false) 
+        if (!loggedUser.isFolderWritable(srcPath) || !loggedUser.isFolderWritable(newPath))
             return;
 
         FolderPropertiesRepository folderPropertiesRepository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
