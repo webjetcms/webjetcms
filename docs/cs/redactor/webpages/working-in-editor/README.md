@@ -215,9 +215,11 @@ Po kliknutí na ikonku se vám zobrazí dialogové okno pro vložení obrázku:
 
 ![](image_dialog.png)
 
-Při procházení stromovou strukturou jsou zobrazeny pouze obrázky, videa a zvukové soubory. Stejné omezení platí i při nahrávání, včetně složky **Soubory**. Výběr souborů v počítači je omezen na tyto typy. Pokud například PDF nebo ZIP přesunete do dialogu, zobrazí se chyba **Nepovolený typ souboru** ještě před odesláním souboru. Soubory, jejichž typ prohlížeč nerozpozná, zkontroluje server před uložením. Při nahrávání více souborů se podporované soubory nahrají au ostatních se zobrazí upozornění.
+Dialog ve výchozím nastavení zobrazuje pouze obrázky, videa a zvukové soubory. Stejné omezení platí i při nahrávání, včetně složky **Soubory**. Výběr souborů v počítači je omezen na tyto typy. Pokud například PDF nebo ZIP přesunete do dialogu, zobrazí se chyba **Nepovolený typ souboru** ještě před odesláním souboru. Soubory, jejichž typ prohlížeč nerozpozná, zkontroluje server před uložením. Při nahrávání více souborů se podporované soubory nahrají au ostatních se zobrazí upozornění.
 
 PDF a další dokumenty můžete nahrát přes dialog pro vložení odkazu, kartu **Média** nebo **Průzkumník**.
+
+Chcete-li spravovat dokumenty přímo v dialogu **Vlastnosti obrázku**, v části **Nastavení → Konfigurace** nastavte `editorImageDialogAllowAllFiles` na `true`. Ve složce **Soubory** pak uvidíte i existující PDF a další soubory. Nové soubory můžete nahrát tlačítkem **Nahrát soubory** nebo přetažením do složky. I zde platí oprávnění uživatele a běžná omezení nahrávání. Chcete-li na dokument odkázat ze stránky, použijte dialog **Odkaz**.
 
 ### Karta Obsah
 

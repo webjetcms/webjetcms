@@ -2,6 +2,7 @@ package sk.iway.iwcm.doc;
 
 import gnu.trove.TIntObjectHashMap;
 import gnu.trove.TObjectIntHashMap;
+import net.sourceforge.stripes.controller.StripesFilterIway;
 
 import org.json.JSONObject;
 import sk.iway.Html2Text;
@@ -15,6 +16,7 @@ import sk.iway.iwcm.components.perex_groups.PerexGroupsEntity;
 import sk.iway.iwcm.components.perex_groups.PerexGroupsService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.editor.*;
+import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
@@ -2320,7 +2322,7 @@ public class DocDB extends DB
 		Logger.debug(DocDB.class, "after getAllGroups");
 		Logger.debugMemInfo();
 
-		String fileName;
+		String virtualPath;
 		int counter=0;
 		timer.diff("loading doc table");
 		TIntObjectHashMap<List<DocDetails>> basicAllDocsInGroupTableLocal = null;
@@ -2376,26 +2378,19 @@ public class DocDB extends DB
 				for (DocDetails doc : docs)
 				{
 
-					fileName = doc.getVirtualPath();
-					if (Tools.isEmpty(fileName))
+					virtualPath = doc.getVirtualPath();
+					if (Tools.isEmpty(virtualPath))
 					{
 						if (groupDiskPathDomain == null) groupDiskPathDomain = GroupsDB.getURLPathDomainGroup(allGroups, group.getGroupId());
 						String groupDiskPath = DocTools.removeCharsDir(DB.internationalToEnglish(groupDiskPathDomain[0])).toLowerCase() + "/"; //NOSONAR
 						//aby to nevytvorilo root stranky pre taketo typy URL
-						int lastDefaulDocId = group.getDefaultDocId();
-						if (group.getDefaultDocId()!=doc.getDocId())
-						{
-							//fakt uz netusim preco je tu toto, hlavne ta 4...
-							group.setDefaultDocIdNoNavbar(4);
-						}
-						fileName = getURL(doc, group, groupDiskPath);
-						group.setDefaultDocIdNoNavbar(lastDefaulDocId);
+						virtualPath = getURLForStoredDoc(doc, group, groupDiskPath);
 						//Logger.debug(DocDB.class, "Empty VP: docId="+doc.getDocId()+" vp="+doc.getVirtualPath()+" grp="+group.getGroupId()+" gdp="+groupDiskPath+" new url="+fileName);
 
-						doc.setVirtualPath(fileName);
+						doc.setVirtualPath(virtualPath);
 					}
 					//Logger.println(this,doc.getDocId() + ": " + fileName);
-					urlsByUrl.put(fileName, doc.getDocId());
+					urlsByUrl.put(virtualPath, doc.getDocId());
 
 					//POZOR: TUTO MAME ULOZENU DOMENU
 					doc.setFieldT(domain);
@@ -2886,6 +2881,18 @@ public class DocDB extends DB
 	 */
 	public static String getURL(DocDetails doc, GroupDetails group, String groupDiskPath)
 	{
+		return getURL(doc, group, groupDiskPath, null);
+	}
+
+	/** Resolves a persisted page's URL using the same legacy default-page rule as the URL index. */
+	public static String getURLForStoredDoc(DocDetails doc, GroupDetails group, String groupDiskPath)
+	{
+		int defaultDocId = group.getDefaultDocId() == doc.getDocId() ? group.getDefaultDocId() : 4;
+		return getURL(doc, group, groupDiskPath, defaultDocId);
+	}
+
+	private static String getURL(DocDetails doc, GroupDetails group, String groupDiskPath, Integer defaultDocIdOverride)
+	{
 		if (Tools.isEmpty(doc.getVirtualPath()) || doc.getVirtualPath().indexOf('/')==-1)
 		{
 			String htmlFileName = doc.getVirtualPath();
@@ -2904,7 +2911,8 @@ public class DocDB extends DB
 			{
 				return "/page-"+doc.getDocId()+".html";
 			}
-			if (Tools.isEmpty(doc.getVirtualPath()) && ((group.getDefaultDocId()<=0 && !"-".equals(group.getUrlDirName())) || group.getDefaultDocId()==doc.getDocId()))
+			int defaultDocId = defaultDocIdOverride == null ? group.getDefaultDocId() : defaultDocIdOverride;
+			if (Tools.isEmpty(doc.getVirtualPath()) && ((defaultDocId<=0 && !"-".equals(group.getUrlDirName())) || defaultDocId==doc.getDocId()))
 			{
 				//ak adresar nema default stranku, alebo je to prave nasa, nemusi to koncit na .html
 				if (fileName.toString().endsWith("/")==false) fileName.append('/');
@@ -3093,14 +3101,20 @@ public class DocDB extends DB
 
 
 	/**
-	 * Replace oldText na newText vo vsetkych strankach
-	 * @param oldText
-	 * @param newText
-	 * @return
+	 * Replaces text only in persisted pages editable by the supplied request actor.
+	 * Each page is reloaded without the document cache before its write permission is checked.
+	 *
+	 * @param oldText text to replace
+	 * @param newText replacement text
+	 * @param user current request identity
+	 * @return pages whose content was changed by a successful update
 	 */
-	public List<DocDetails> replaceTextAll(String oldText, String newText)
+	public List<DocDetails> replaceTextAll(String oldText, String newText, Identity user)
 	{
 		List<DocDetails> docs = new ArrayList<>();
+		if (user == null || !user.isAdmin()) return docs;
+		List<Integer> docIds = new ArrayList<>();
+		EditorService editorService = new EditorService();
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 		ResultSet rs = null;
@@ -3108,39 +3122,41 @@ public class DocDB extends DB
 		{
 			//ziskaj udaje z db
 			db_conn = DBPool.getConnection(serverName);
-			ps = db_conn.prepareStatement("SELECT * FROM documents WHERE data LIKE ?");
+			ps = db_conn.prepareStatement("SELECT doc_id FROM documents WHERE data LIKE ?");
 			ps.setString(1, "%"+oldText+"%");
 			rs = ps.executeQuery();
 			while (rs.next())
 			{
-				DocDetails doc = new DocDetails();
-				doc.setDocId(rs.getInt("doc_id"));
-				doc.setTitle(getDbString(rs, "title"));
-				doc.setData(DB.getDbString(rs, "data"));
-
-				//Logger.println(this,"mam: " + doc.getTitle());
-
-				docs.add(doc);
+				docIds.add(rs.getInt("doc_id"));
 			}
 			rs.close();
 			ps.close();
+			rs = null;
+			ps = null;
 
 			//ok, mame zoznam, updatni to
-			for (DocDetails doc : docs)
+			for (int docId : docIds)
 			{
+				DocDetails doc = getDoc(docId, -1, false);
+				if (doc == null || !editorService.isPageEditable(user, doc, false)) continue;
+				String data = Tools.replace(doc.getData(), oldText, newText);
+				if (Objects.equals(data, doc.getData())) continue;
 				Logger.println(this,"updating link in: "+doc.getTitle());
-
-				doc.setData(Tools.replace(doc.getData(), oldText, newText));
 
 				ps = db_conn.prepareStatement("UPDATE documents SET data=?, data_asc=?, sync_status=1 WHERE doc_id=?");
 				//ps.setString(1, doc.getData());
 				//ps.setString(2, DB.internationalToEnglish(doc.getData()).toLowerCase());
-				DB.setClob(ps, 1, doc.getData());
-				DB.setClob(ps, 2, DB.internationalToEnglish(doc.getData()).toLowerCase());
+				DB.setClob(ps, 1, data);
+				DB.setClob(ps, 2, DB.internationalToEnglish(data).toLowerCase());
 
 				ps.setInt(3, doc.getDocId());
-				ps.executeUpdate();
+				if (ps.executeUpdate() > 0)
+				{
+					doc.setData(data);
+					docs.add(doc);
+				}
 				ps.close();
+				ps = null;
 
 				//DocDB.updateDataClob(db_conn, doc.getDocId(), -1, doc.getData(), DB.internationalToEnglish(doc.getData()).toLowerCase());
 			}
@@ -5064,6 +5080,7 @@ public class DocDB extends DB
 
 	public synchronized void updateInternalCaches(int docId)
 	{
+		boolean clusterRefresh = ClusterRefresher.THREAD_NAME.equals(Thread.currentThread().getName());
 		//najskor vyber z DB rovnako ako pre loadUrls
 		java.sql.Connection db_conn = null;
 		java.sql.PreparedStatement ps = null;
@@ -5084,6 +5101,15 @@ public class DocDB extends DB
 
 			if (rs.next())
 			{
+				boolean available = rs.getBoolean("available");
+				boolean searchable = rs.getBoolean("searchable");
+				String externalLink = DB.getDbString(rs, "external_link");
+				boolean needsAppRendering = clusterRefresh && available && searchable && Tools.isEmpty(externalLink)
+						&& Constants.getBoolean("luceneIncrementalDocumentIndexing") && Constants.getBoolean("fulltextExecuteApps");
+				// Defer before changing the cached document or publishing its refresh event.
+				if (needsAppRendering && (!InitServlet.isWebjetInitialized() || !StripesFilterIway.ensureInitialized()))
+					throw new IllegalStateException("Application rendering is not ready for indexing document " + docId);
+
 				doc = getBasicDocDetails(docId, false);
 				if (doc == null)
 				{
@@ -5100,11 +5126,11 @@ public class DocDB extends DB
 				doc.setTitle(DB.getDbString(rs, "title"));
 				String navbar = DB.getDbString(rs, "navbar");
 				if (doc.getTitle().equals(navbar)==false) doc.setNavbar(navbar);
-				doc.setExternalLink(DB.getDbString(rs, "external_link"));
+				doc.setExternalLink(externalLink);
 				doc.setGroupId(rs.getInt("group_id"));
 				doc.setVirtualPath(normalizeVirtualPath(DB.getDbString(rs, "virtual_path")));
-				doc.setAvailable(rs.getBoolean("available"));
-				doc.setSearchable(rs.getBoolean("searchable"));
+				doc.setAvailable(available);
+				doc.setSearchable(searchable);
 				try { doc.setFollowLinks(rs.getInt("follow_links")); } catch (Exception ex) { doc.setFollowLinks(0); }
 				doc.setShowInMenu(rs.getBoolean("show_in_menu"));
 				doc.setSortPriority(rs.getInt("sort_priority"));
@@ -5251,7 +5277,7 @@ public class DocDB extends DB
 		catch (Exception ex)
 		{
 			Logger.error(DocDB.class, ex);
-			if (ClusterRefresher.THREAD_NAME.equals(Thread.currentThread().getName()))
+			if (clusterRefresh)
 			{
 				throw new IllegalStateException("Cannot refresh document " + docId, ex);
 			}

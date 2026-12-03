@@ -127,7 +127,7 @@ public class FileBrowserService {
 		{
 			return SpringUrlMapping.redirectToLogon();
 		}
-		if (user.isFolderWritable(dir)==false) return "/admin/fbrowser_editor";
+		if (user.isFolderWritable(dir)==false) return SpringUrlMapping.redirectTo403();
 
 		String file = request.getParameter("file");
 		// writeOutFile(dir,file);
@@ -171,6 +171,8 @@ public class FileBrowserService {
 		{
 			return SpringUrlMapping.redirectToLogon();
 		}
+
+		if (user.isFolderWritable(editForm.getDir())==false) return SpringUrlMapping.redirectTo403();
 
 		//ak je to novy subor, alebo nazov nie je rovnaky ako povodny, skontroluj ho
 		if (editForm.getOrigFile() == null || editForm.getOrigFile().compareTo(editForm.getFile()) != 0)
@@ -253,6 +255,8 @@ public class FileBrowserService {
 								String strankaNova = stranka.replaceAll(oldFile, newFile);
 								if (strankaNova.equals(stranka)==false)
 								{
+									int lastSlash = subor.lastIndexOf('/');
+									if (lastSlash < 0 || !user.isFolderWritable(subor.substring(0, lastSlash + 1))) continue;
 									FileTools.saveFileContent(subor, strankaNova);
 									System.out.println("ZMENENE "+col.getColumn2());
 								}
@@ -260,7 +264,7 @@ public class FileBrowserService {
 						}
 					}
 					//zmenim udaje na strankach
-					List<DocDetails> replacedPages = docDB.replaceTextAll(oldFile, newFile);
+					List<DocDetails> replacedPages = docDB.replaceTextAll(oldFile, newFile, user);
 					request.setAttribute("replacedPages", replacedPages);
 				}
 			}

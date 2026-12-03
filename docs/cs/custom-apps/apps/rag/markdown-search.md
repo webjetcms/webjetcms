@@ -139,7 +139,7 @@ Ke zpracování všech kořenů se stejnou doménou použijte:
 |www.example.sk
 ```
 
-V MultiWeb/cloud režimu je název domény povinen a musí patřit stávající doméně. Úloha sama nemá doménový kontext, proto se spotřeba nemůže odvodit z uživatele, který ji vytvořil. V režimu jedné domény lze druhý parametr vynechat; použije se doména `1`. Samotný kořen `file:/docs/sk/admin/users` nebo prázdné parametry tak zůstávají platné pouze v režimu jedné domény. Složka musí být přesně uvedena v globálním `ragMarkdownFolders`.
+S prázdným polem **Parametry** úloha zpracuje všechny kořeny z `ragMarkdownFolders`. V jednodoménovém režimu použije doménu `1`. Pokud v režimu MultiWeb/cloud existuje jediná doména, u prázdných parametrů použije její asistenta a jí zapíše spotřebu. Pro více domén zadejte `|názov-domény`. Pokud v režimu MultiWeb/cloud zadáte konkrétní kořen, vždy uveďte i existující doménu. Zadaný kořen musí být uveden v globálním `ragMarkdownFolders`.
 
 Při existujících úlohách odstraňte starší parametr jazyka a nastavte parametry v pořadí `koreň|doména`. Například `sk|file:/docs/sk/admin/users` nebo `sk||file:/docs/sk/admin/users` změňte na `file:/docs/sk/admin/users|www.example.sk`. Pokud úloha měla pouze parametr `sk`, nastavte pro zpracování všech kořenů `|www.example.sk`. Nahraďte příklad názvem skutečné domény, které má být zaznamenána spotřeba.
 
@@ -214,6 +214,10 @@ Náhled nalezené části dokumentu zachovává Markdown formátování: nadpisy
 V záhlaví dialogu je otázka v upravitelném poli. Po úpravě spustíte nové vyhledávání klávesou Enter nebo ikonou lupy na konci pole, bez zavření dialogu. Zachová se aktuální rozsah i jazyk a otázka se aktualizuje iv postranním panelu. Pod polem je rozsah vyhledávání a jazyk. Odpověď AI je v jemně fialové kartě nad seznamem **Nalezené dokumenty** s počtem zobrazených výsledků. Zachovává formátování asistenta: postupy mají zvýrazněná čísla kroků, pole mohou být v kompaktní tabulce a ukázky kódu jsou v samostatných panelech. Delší volitelné příklady může asistent vložit do rozbalovacích detailů. Pokud chybí `answerHtml`, zobrazí se původní text. Nový výchozí asistent používá pro postupy číslované kroky, zvýrazněné názvy polí, tabulky s popisem polí a krátké ukázky kódu. Stávající asistenti si zachovají uložené instrukce; stejný styl lze nastavit jejich úpravou. Dokumenty jsou v samostatných kartách s ikonou, náhledem a cestou k sekci nebo zdrojovému adresáři. Pokud odpověď není dostupná, karta AI se nezobrazuje. Otázka zůstává viditelná i během načítání, při prázdných výsledcích a při chybě. Při posouvání výsledků zůstává záhlaví s otázkou a tlačítkem pro zavření na místě.
 
 Nové vyhledávání v podadresáři se omezí na adresář aktuální stránky a všechny jeho podadresáře: `/latest/sk/admin/README` i `/latest/sk/admin/` odešlou `/sk/admin/`. Odkaz **vyhledat ve všech adresářích** zopakuje stejnou otázku bez `directory` ; opačný odkaz obnoví adresářový filtr. V kořenovém adresáři jazyka, například `/latest/sk/` nebo `/latest/sk/README`, se zobrazí **Celá dokumentace · Čeština**, filtr `directory` se neposílá a odkaz na rozšíření rozsahu se nezobrazuje. Vyhledávání zůstává omezeno na vybraný jazyk a přístupné kořeny. Přepnutí rozsahu zachová otázku i jazyk, nahradí výsledky i odpověď AI a nemění otevřenou stránku. Odkazy fungují i ​​při prázdných výsledcích.
+
+### Statistika vyhledávání
+
+Hledané výrazy se zobrazí pod vyhledávačem **WebJET** i při prázdném výsledku nebo výsledku z cache. Záznamy vyhledávání v Markdown souborech nemají přiřazenou webovou stránku. [Statistika → Vyhledávače](../../../redactor/apps/stat/README.md#vyhledávače)
 
 ### Serverová cache vyhledávání
 

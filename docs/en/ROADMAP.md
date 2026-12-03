@@ -12,6 +12,11 @@ Explanation of the pictograms used:
 - [ ] +if it starts with ```+``` the task was added to the list after the initial plan was created, such tasks are typically requested by customers and if they are implemented they will affect the schedule. This means that some other tasks may not be implemented in the given version due to lack of time.
 - [ ] ~~crossed out~~ task moved to another version, or solved in a different way, or canceled. The description always includes the version number it was moved to or the reason for cancellation.
 
+## 2027
+
+- [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
+- [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
+
 ## 2026
 
 - [x] Semantic search - use AI to improve search with `RAG` (#211).
@@ -68,7 +73,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [x] +Websites - before deleting a page or folder, show a warning with a list of mirrored items that will be deleted along with the selection (#58846).
 - [x] +Add support for AVIF images and animations (#371).
 - [x] + Possibility to change the order of fields in the datatables editor, the tab in which the field is located, or even create a new tab in which the fields are inserted. That is, to configure the values ​​that are currently set for annotations (#366).
-- [ ] +In the window of pre-prepared blocks, add the option to edit a block that is loaded from a web page (open the editor with the block's docid in a new tab) (#NNCZ-4456).
+- [x] +Pre-made blocks - add the ability to edit the selected web page in the dialog and return to the block in progress (#430).
 - [ ] +When I create a large ZIP file, the connection to the server is often interrupted (if there is a proxy, for example), an error is displayed, but after some time the ZIP is created. Either edit the error message so that the user knows that the connection was only interrupted, or somehow maintain the connection from the server by sending some status info so that the proxy does not interrupt the connection.
 
 ## 2025

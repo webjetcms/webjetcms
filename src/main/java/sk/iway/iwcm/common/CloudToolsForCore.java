@@ -65,6 +65,7 @@ public class CloudToolsForCore {
         "cmp_attributes",
         "export_offline",
         "cmp_clone_structure",
+        "cmp_stat_seeallgroups",
 
         "menuGDPRregexp",
         "menuGDPRDelete",
@@ -197,6 +198,19 @@ public class CloudToolsForCore {
             //pre neexistujuce domeny vratime default domenu pri multidomain WJ
             if (domainId == -1 && Constants.getBoolean("enableStaticFilesExternalDir")==true) domainId = 1;
         }
+        return domainId;
+    }
+
+    /**
+     * Resolves the domain partition of a selected folder. The virtual root uses the current domain.
+     * @param groupId selected folder ID
+     * @return the folder's domain ID, or 1 on installations without domain partitioning
+     * @throws IllegalStateException if the folder's domain cannot be resolved on a partitioned installation
+     */
+    public static int getDomainIdForGroup(int groupId) {
+        if (!InitServlet.isTypeCloud() && !Constants.getBoolean("enableStaticFilesExternalDir")) return 1;
+        int domainId = groupId > 0 ? GroupsDB.getDomainId(GroupsDB.getInstance().getDomain(groupId)) : getDomainId();
+        if (domainId < 1) throw new IllegalStateException("Cannot determine the domain for folder " + groupId);
         return domainId;
     }
 
@@ -882,7 +896,7 @@ public class CloudToolsForCore {
     }
 
     /**
-     * In MultiWeb for null/-1 groupId returns domainId
+     * Uses the current MultiWeb domain root for an unspecified, missing or foreign folder.
      * @param rootGroupId
      * @return
      */
@@ -892,7 +906,7 @@ public class CloudToolsForCore {
                 return CloudToolsForCore.getDomainId();
             } else {
                 GroupDetails group = GroupsDB.getInstance().getGroup(rootGroupId);
-                if (group==null || group.getDomainName().equals(CloudToolsForCore.getDomainName())==false) {
+                if (group == null || !getDomainName().equals(group.getDomainName())) {
                     return CloudToolsForCore.getDomainId();
                 }
             }

@@ -181,7 +181,7 @@ Scenario('Overenie otvarania podla groupid a docid', ({ I, DTE }) => {
 });
 
 
-Scenario('Zapamatanie priecinka web', ({ I, DT }) => {
+Scenario('Zapamatanie priecinka web', async ({ I, DT }) => {
     //web stranky si maju zapamatat naposledy otvoreny priecinok
     //vynimka je zadanie ?groupid=0 kedy sa resetuje stav
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=0");
@@ -202,19 +202,27 @@ Scenario('Zapamatanie priecinka web', ({ I, DT }) => {
     //
     I.say("check SYSTEM tab");
     I.clickCss("#pills-system-tab");
+    I.waitForFunction(() => window.lastGroup?.groupName.toLowerCase() === 'system', 10);
     DT.waitForLoader();
+    I.jstreeWaitForLoader();
     I.see("Hlavičky", ".tree-col");
     I.see("Pätičky", ".tree-col");
     I.dontSee("Jet portal 4", ".tree-col");
     I.dontSee("Zo sveta financií", ".tree-col");
+    const rootFolders = "#SomStromcek > ul > li.jstree-node:not([id^='docId-'])";
+    const systemFolderIds = (await I.grabAttributeFromAll(rootFolders, "id")).sort();
+    const systemGroupId = await I.executeScript(() => webpagesDatatableGroupId);
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
     DT.waitForLoader();
+    I.jstreeWaitForLoader();
     I.see("Systémové", ".nav-link.active")
     I.see("Hlavičky", ".tree-col");
     I.see("Pätičky", ".tree-col");
     I.dontSee("Jet portal 4", ".tree-col");
     I.dontSee("Zo sveta financií", ".tree-col");
+    I.assertDeepEqual((await I.grabAttributeFromAll(rootFolders, "id")).sort(), systemFolderIds);
+    I.assertEqual(await I.executeScript(() => webpagesDatatableGroupId), systemGroupId);
 
     //
     I.say("check TRASH tab");

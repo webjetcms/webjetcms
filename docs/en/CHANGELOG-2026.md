@@ -1,5 +1,38 @@
 # List of changes version 2026
 
+## 2026.0-SNAPSHOT
+
+> Development version updated from the main repository.
+
+## Bug fixes
+
+- Multi-step forms - after temporarily exceeding the submission limit, the visitor can repeat the last step even for forms with email verification. The limit now also applies to processors with self-storage. The allowed attempt will be counted towards the limit even if the subsequent validation of the last step finds an error (#434).
+- Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
+- Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
+- Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+
+## Safety
+
+- **None** mode allows self-editing without approval. To read history and cancel planned changes outside of editable folders, the user needs **Approval** or **Approval - second level** permission (#434).
+- The most visited pages and SEO bots graphs show data from the same folders as the corresponding tables. When a page is moved, only views recorded in the allowed folders are counted in the daily traffic (#434).
+- When deleting a folder, File Explorer will check the write permissions for each of its subfolders, including the database storage. If a user lacks any permissions, the entire folder will be preserved (#434).
+- We fixed a bug that allowed code from modified XML to be executed on the server when importing pages, configuration, or archive files. The limit on the size of a single XML file after unpacking (`xmlImportMaxSizeMB`, default 64 MiB) also applies when downloading version lists and modules (#432).
+- Classic forms (FormMail) - return redirection is governed exclusively by the form settings in the administration. Historical parameters `forward`, `forwardFail` and `forwardType` sent in a URL or HTML form are ignored even when AJAX is sent. Before updating, transfer their values ​​to the **Redirect after completion**, **Redirect after error** and **Redirect method** fields. An empty setting will no longer use the value from the submitted form.
+
+## For the programmer
+
+- In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
+
+- We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
+
+  If your application gets an error `Only variable expressions returning numbers or booleans are allowed in this context` when rendering the template, check the expressions in both `th:onclick` and `th:attr="onclick=…"`. Store the text value in the `data-*` attribute and read it in the click handler via `this.dataset`. If the value is already in the `id` attribute, just use `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 brings [**new version of PageBuilder**](#websites) with a Structure panel, a clearer block library, and copying blocks between pages. [**Scheduled publishing of pages and files**](#websites) allows you to prepare future content with images and documents that will remain protected until the publication date. The feature is enabled by the administrator.
@@ -276,6 +309,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 - Document Manager - **Product** and **Category** fields normalize hard spaces, tabs, and line breaks, merge repeating spaces, and remove trailing spaces and distracting invisible characters from copied text when saving, renaming, and bulk uploading. **Warning:** When resaving an existing document, hard spaces in the title, products, and so on are removed. Filters in the application in websites are not automatically updated. If they use the original name with hard or repeating spaces or invisible characters, the document may not appear in the filtered list after saving. Correct the names in all affected documents and set the filters in the applications to the new values. Saving one document will not correct other documents with the same product or category name (#360).
 - Document Manager - in [website application](redactor/files/file-archive/file-archive-app.md#tab---advanced) added sorting by validity start and end, product code, product, category, file name and document size (#359, #osk791).
 - Document Manager - the configuration variable `fileArchivCheckHistoryValid=false` can be used to enable downloading of historical versions even outside the validity period; historical versions of documents will then also be displayed in the application on the website. The dates remain displayed in the archive; the default value `true` maintains the validity check from and to. More in [documentation](redactor/files/file-archive/README.md#validity-and-downloading-historical-versions) (#380).
+- In the **Pre-made Blocks** application, use the pencil next to the **Doc ID** field to open the [source page editor directly in the block dialog](redactor/apps/htmlbox/README.md#web-page) (#430).
 
 ### Gallery
 
@@ -362,6 +396,10 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Bug fixes
 
+- Websites - after renaming or moving a folder, its subfolders can be immediately searched for by the new full path (#428).
+- Websites - bulk changes to folder properties, such as menu display, will also apply to subfolders just created on another cluster node (#428).
+- Web pages - when deleting a page just created on another cluster node, a confirmation window with a list of mirrored pages opens even before the local cache is synchronized (#428).
+- Websites - when changing the availability of a folder in bulk, integrations will receive the `AFTER_SAVE` event only after subfolders have been updated. After republishing, their pages can also be indexed and these pages will appear again in searches limited to that folder (#425).
 - Rights groups - if an editor has only individual pages assigned to them through a group, after logging in, their editing rights will be limited to these pages (#419).
 - [Forms](redactor/apps/form/README.md) - the editor can open a multi-step form even before the first submission, if he has the right to edit at least one page on which the form is embedded. The author can edit an empty form immediately after creation or duplication (#419).
 - Multi-step forms - when opening the **Form Items** or **Form Statistics** tab without access to the given form, an error message (#419) appears.
@@ -376,7 +414,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 - Page Builder - inserted cards will receive their own ID even when copied before initialization is complete, so that their links do not link to the original block.
 - Data tables - entering the ID will open the record even after previous filtering without results.
 - Websites - fixed [export to ZIP archive](redactor/webpages/import-export.md) for images inserted via `/thumb/` that were not originally added to the export (#389).
-- Web pages - the insert image dialog limits file selection to images, videos, and audio files, even in the Files folder. Unsupported types recognized by the browser will be rejected before submission. Additionally, the server will validate the extension before saving (#375).
+- Web pages - the image insertion dialog limits file selection to images, videos, and audio files, even in the Files folder. Unsupported types recognized by the browser are rejected before submission. Additionally, the server validates the extension before saving. You can change the behavior by setting the configuration variable `editorImageDialogAllowAllFiles` to `true`, which will cause all files to be displayed without filtering (#375, #430).
 - Websites - page redirection is not saved in the browser cache for the logged-in administrator so that its change or cancellation will be reflected the next time the page is opened (#372).
 - Spring applications - [error creating or executing application](custom-apps/spring-mvc/README.md#error-executing-application) will replace only its `INCLUDE` tag. Surrounding text, JSP applications, and other Spring applications will remain on the page, and the message will state the name of the application that failed (#384).
 - Redis session - fixed uploading files in parts, consuming one-time CSRF tokens, and updating logged-in user data after editing profile via registration form. Changed objects are written back to session.
@@ -418,11 +456,13 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Performance
 
+- Cluster - in [automatic mode](install/config/README.md#auto-mode) the node skips its own cache refresh notification after saving the change. It processes changes from other nodes even if the shortened name matches. The sender is indicated by the node name and the instance UUID in a new column `cluster_refresher.node_source` with a capacity of 64 characters (#428).
 - Multi-step forms - accelerated repeated field checks during filling (#58794).
 - Optimized loading of template groups when displaying a page and searching for optional fields. The group is cached and reused without having to read it from the database (#311).
 
 ### Safety
 
+- Thymeleaf - update from `3.1.5.RELEASE` to `3.1.7.RELEASE` fixes a bug that allowed bypassing restrictions when evaluating expressions in templates ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Updated libraries `org.json 20260719`, PostgreSQL JDBC updated to `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` to `2.6.1`, Apache Commons Codec `1.23.0`, PDFBox library to `3.0.8` and Swagger UI to `5.34.1` with DOMPurify `3.4.17` (#421).
 - Weather - forecast import will reject XML with `DOCTYPE` declaration. If you use your own source in `weatherSourceApi`, it must provide a forecast without a DTD (#421).
 - Local AI - for `ai.djl:api 0.36.0`, a Dependency Check exception for `CVE-2026-129266` has been added. WebJET AI unpacks and verifies models with its own code. DJL tokenizers receive already verified local files (#421).
@@ -447,6 +487,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Documentation
 
+- Application overview compares WebJET CMS editions and lists Community modules under Apache 2.0 license. Module names and descriptions in administration are loaded from translation keys (#406).
 - AI skills - added [WebJET skills overview](developer/guidelines/ai-skills.md#webjet-skills-overview) with purpose and usage examples. The same table is automatically transferred to the README of the `webjetcms/skills` distribution. Export checks the completeness of the list (#376).
 - Forms - supplemented guide [Form Encryption](redactor/apps/form/encryption.md) with creation and setting of keys, decryption of records, scope of protection and technical description of algorithms (#376).
 - Datatables - added explanation of [notifications about unsaved changes](redactor/datatables/README.md#notifications-about-unsaved-changes) when refreshing or leaving the page and when closing the editor with the Cancel button (#339).
@@ -800,6 +841,8 @@ Redesigned application properties settings in the editor from the old code in `J
 
 > A patch version of the original version 2026.0.
 
+- Search - fixed form target and Lucene pagination when session ID is missing. Without a term or language, completion returns an empty list of suggestions (#427).
+- Search - scheduled tasks are only run after WebJET initialization is complete. If executing applications during indexing is enabled (`fulltextExecuteApps`) and Stripes is not available, the existing Lucene index of pages will be preserved when reindexing is attempted.
 - `/thumb` - ​​fixed generation of previews at `ip=1/2` when only width or height is specified in the URL. The limit `imageMaxThumbsWidth` or `imageMaxThumbsHeight` for the second dimension is checked only after it is calculated from the aspect ratio, before generating the image. The format of cache keys and allowed dimensions records is unchanged (#408).
 - Search - the deleted web page is removed by ID from all existing local language Lucene indexes even without data in the database or cache. With continuous indexing enabled, retained notifications of changes to specific pages are processed even after a cluster node restart. In case of a deletion error, the cluster notification is not confirmed and processing is repeated (#403).
 - Search - preparing an application preview for the index as part of cluster synchronization will prepare a replacement `request` object for a better way to display applications for the search index (#404).
@@ -831,6 +874,7 @@ Redesigned application properties settings in the editor from the old code in `J
 - Files - fixed the name of the configuration variable `elfinderMetadataAutopopup`, which automatically displays the metadata dialog after uploading a file. The variable was declared with a typo as `elfinerMetadataAutopopup`, which was not read anywhere, so changing it in the administration had no effect. The default value `false` remains. If you set a variable with a typo, set it to `elfinderMetadataAutopopup` instead (#410).
 - Fixed looping in HTTP redirects during file downloads, user settings loading, primary key generator initialization, and database file cache refresh. Added retry exit conditions. If the primary key generator remains unavailable after one attempt to create a record and refresh the cache, the `PkeyGenerator.getNextValue(String)` and `getNextValueAsLong(String)` methods throw `IllegalStateException`. The caller must abort the operation requiring the identifier and pass the error to its exception handler (#412).
 - Menu - fixed generation of `class` attribute on `<li>` item when using Menu Info setting (`menuInfoDirName`). Class `menu-info-li` is added to other CSS classes of the item.
+- Document Manager - when editing metadata and when uploading a new file, the folder name, including prefixes, is preserved, for example `-pre-`.
 
 ## 2026.0.40
 
