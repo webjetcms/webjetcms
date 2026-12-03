@@ -16,6 +16,7 @@ Explanation of the pictograms used:
 
 - [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
 - [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
+- [ ] Delete old `PathFilter.getCustomPath()`.
 
 ## 2026
 

@@ -2539,7 +2539,7 @@ public class Constants {
 
 		// kvoli performance, toto nemoze byt prefixovane
 		if ("multiDomainUseAliasAsInstallName".equals(name) || "constantsAliasSearch".equals(name)
-				|| name.startsWith("multiDomainAlias:"))
+				|| "syncExportStorageDir".equals(name) || name.startsWith("multiDomainAlias:"))
 			return name;
 
 		// multiDomainAlias - pouziva sa v MultiDomainFilter.getDomainAlias

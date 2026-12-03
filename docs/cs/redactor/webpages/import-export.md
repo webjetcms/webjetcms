@@ -20,6 +20,8 @@ Archiv obsahuje média přiřazená ke stránkám zvolené složky a jejím pods
 
 Nejprve se ujistěte, zda se nacházíte v adresáři, do kterého chcete import aplikovat. Otevřete nabídku **Další akce** a vyberte **Import/Export**. V okně zvolte možnost **Importovat web stránky ze ZIP archivu (xml)** a stiskněte tlačítko s textem **OK**. Budete vyzváni k nahrání ZIP souboru, který by měl být ve stejném stavu jako když byl vyexportován přes možnost **Exportovat web stránky do ZIP archivu (xml)**. Jakékoli experimentování s jeho obsahem může mít za následek nesprávné fungování importu s důsledkem poškození výsledného obsahu web sídla.
 
+Při přenosu mezi doménami určuje cíl importu složku, ve které jste otevřeli **Import/Export**. WebJET v jeho doméně vyhledá nebo vytvoří podsložky av každém z nich porovná stránky z archivu s místními stránkami.
+
 Máte také možnost zvolit hodnotu **Synchronizovat stránky podle**, kterou rozhodnete, podle jakého parametru se bude kontrolovat, zda stránka již existuje nebo ne.
 Na výběr máte možnosti:
 - **Název stránky nebo URL adresy**, považuje se za existující, pokud se shoduje v názvu nebo URL adrese s jinou existující stránkou
@@ -63,7 +65,11 @@ Po přejetí celého seznamu a po zvolení zaškrtávacích políček na položk
 
 ![](imported-zip-window.png)
 
+Při importu v clusteru dostanou ostatní uzly požadavky na obnovu cache po skončení importu. Pokud import skončí chybou, požadavky se odešlou i pro dosud uložené změny.
+
 K webové stránce se exportují i ​​použité obrázky a soubory. Pokud je ve stránce použita aplikace Bannerový systém, Galerie nebo Anketa, exportují se i základní data těchto aplikací. Můžete zvolit možnosti importu dat pro danou aplikaci.
+
+Pokud v cílové doméně již existuje banner se stejnou skupinou a názvem, jeho označením v dialogu aktualizujete stávající banner. Chybějící banner se po označení vytvoří. Pokud uložení selže, dialog zobrazí skupinu a název banneru a pokračuje dalším vybraným bannerem.
 
 Pokud ve starším archivu chybí seznam médií nebo export do seznamu zapsal výsledek neúspěšného načtení, import zachová existující média přepisovaných stránek.
 
@@ -80,3 +86,19 @@ Před importem se ujistěte, zda se nacházíte v adresáři, do kterého chcete
 Po nahrání souboru a případně úpravě nastavení importu se proces spustí stisknutím tlačítka s textem **OK**. Podle struktury v Excel souboru se na-importuje adresářová struktura a vytvoří se prázdné stránky v každém adresáře s názvem stejným jako název adresáře. Postupně budou vypsány jednotlivé vytvořené stránky (is celou adresou ve struktuře). Čekejte, dokud celý proces neskončí a nebude vypsáno hlášení o ukončení importu.
 
 ![](imported-excel-window.png)
+
+### Úložiště exportů a obnovy
+
+Odkaz na hotový ZIP funguje pro přihlášeného administrátora s právem na synchronizaci (`cmp_sync`) a přístupem k exportované složce v dané doméně.
+
+Pokud se stahování přeruší, můžete jej zopakovat přes tentýž odkaz. Naplánovaná úloha `AiTempFileRemover` (výchozí den ve 04:22) při každém spuštění odstraní hotové exportní ZIP soubory i rozbalené importy starší 24 hodin. Při exportu rozhoduje čas posledního zápisu ZIP souboru, při importu čas dokončení rozbalení. Pokud již čištění odstranilo rozpracovaný import, nahrajte ZIP znovu. Historii pro vrácení synchronizace uchovává WebJET samostatně.
+
+Konfigurační proměnná `syncExportStorageDir` určuje společný fyzický adresář pro všechny domény. WebJET uloží každý export do vlastního adresáře `<UUID>/` a historii obnovy do `rollback/`. Při importu rozbalí ZIP do adresáře `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Při porovnání a potvrzení importu server najde tento adresář podle parametru `importId` v požadavku.
+
+Jako hodnotu `syncExportStorageDir` zadejte absolutní cestu nebo použijte makro `{ROOT_PATH}`, jako ve výchozí hodnotě `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Pokud mají zálohy přežít opětovné nasazení aplikace, nastavte trvalý adresář mimo nasazenou aplikaci, například `/var/lib/webjet/sync-export`. WebJET do něj potřebuje zapisovat. Umístěte jej mimo adresáře zpřístupněné přes HTTP. V clusteru použijte stejné sdílené úložiště na všech uzlech.
+
+Při aktualizaci přesuňte stávající exporty webových stránek z `/files/protected/backup/` iz adresářů jednotlivých domén. Přesun provádí správce při nasazení. Před přesunem identifikujte doménu a složku, ke kterým export patří.
+
+- ZIP soubory určené k dlouhodobému uchování přesuňte do samostatného neveřejného archivu. Pokud má být starší ZIP dočasně dostupný přes aplikaci, vytvořte pro něj v úložišti adresář s vlastním UUID (malými písmeny). Před původní název ZIP souboru přidejte předponu s ID domény a složky, například `<UUID>/d1-g42-web.zip`. Použijte název ZIP souboru složený z písmen bez diakritiky, číslic, teček, pomlček a podtržítek. Odkaz má tvar `/export.sync?exportId=<UUID>`. Administrátor obdrží soubor pod původním názvem `web.zip`. Čištění zohledňuje čas posledního zápisu i při přesunutých souborech.
+- Přesuňte soubory obnovy do `rollback/`. Například snímek `42_01-01-2024_12-00-00.json` pro doménu 1 přejmenujte na `d1-g42_01-01-2024_12-00-00.json`. Použijte ID příslušející doméně složky. Na jednodoménové instalaci bez dělení dat použijte `1`. V dialogu vrácení synchronizace ověřte, že WebJET nabízí původní verze.
+- Po ověření přesunu odstraňte z původního webového adresáře kopie těchto ZIP a JSON souborů i pracovní XML soubory starých exportů. Staré přímé odkazy nahraďte odkazy na autorizované stažení.

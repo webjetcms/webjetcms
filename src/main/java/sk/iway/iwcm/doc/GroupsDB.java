@@ -16,6 +16,7 @@ import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
 import sk.iway.iwcm.tags.support.ResponseUtils;
@@ -1011,7 +1012,7 @@ public class GroupsDB extends DB
 			//premenovanie nazvu hlavnej stranky Grupy, podla nazvu Grupy
 			if(newGroup.getDefaultDocId() > 0 && GroupsService.canSyncTitle(newGroup)) {
 				changeDocTitle(newGroup);
-				DocDB.getInstance(true);
+				PageImportCache.refreshDocumentsAfterSave();
 			}
 
 			Logger.println(this,"GroupsDB.setGroup: " + newGroup.getGroupName());
