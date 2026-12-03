@@ -11,7 +11,7 @@ Nastavenie priečinka zobrazíte kliknutím pravým tlačidlom na priečinok a v
 
 Karta **Základné** poskytuje základné informácie o priečinku ako aj možnosť obmedziť prístupové práva pomocou Skupiny používateľov.
 
-Možnosťou **Indexovať súbory pre vyhľadávanie** povoľujete indexovanie súborov daného priečinka. Na zmenu nastavenia aj na ručné spustenie indexovania potrebujete oprávnenie **Indexovanie súborov**. Ak ho nemáte, pri uložení ostatných vlastností sa pôvodné nastavenie indexovania zachová.
+Možnosťou **Indexovať súbory pre vyhľadávanie** povoľujete indexovanie súborov daného priečinka. Na zmenu nastavenia aj na ručné spustenie indexovania potrebujete oprávnenie **Indexovanie súborov**. Ak ho nemáte, pri prvom uložení vlastností sa do priečinka skopíruje nastavenie indexovania z najbližšieho nadradeného priečinka s uloženými vlastnosťami. Ak také nastavenie chýba, indexovanie zostane vypnuté. Neskoršia zmena nadradeného priečinka už uloženú hodnotu neovplyvní.
 
 ![](folder_settings_basic.png)
 

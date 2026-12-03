@@ -7,7 +7,7 @@ import java.util.List;
 
 import jakarta.validation.Validator;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -23,15 +23,15 @@ import sk.iway.iwcm.test.TemporaryJpaTables;
 
 /** Covers the legacy folder form and both elFinder save operations against the real repository. */
 class FolderIndexSettingsTest extends BaseWebjetTest {
-    private static final String DIR = "/files/index-settings-test";
+    private static final String DIR = "/files/index-settings-test/child";
 
     enum Dialog { JSP, CREATE, EDIT }
 
     private record SaveCase(boolean canIndex, Boolean submitted, boolean expected) { }
 
     @ParameterizedTest
-    @EnumSource(Dialog.class)
-    void onlyAnIndexerCanChangeTheStoredFlag(Dialog dialog) throws Exception {
+    @CsvSource({"JSP, false", "CREATE, false", "EDIT, false", "JSP, true", "CREATE, true"})
+    void onlyAnIndexerCanChangeTheStoredFlag(Dialog dialog, boolean indexedAncestor) throws Exception {
         try (var tables = TemporaryJpaTables.open(List.of("dirprop"), FolderPropertiesEntity.class);
                 var manager = tables.createEntityManager()) {
             tables.jdbc().execute("ALTER TABLE dirprop MODIFY id INT AUTO_INCREMENT PRIMARY KEY, ADD UNIQUE (dir_url)");
@@ -49,23 +49,32 @@ class FolderIndexSettingsTest extends BaseWebjetTest {
             try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS); var filter = mockStatic(PathFilter.class)) {
                 tools.when(() -> Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class)).thenReturn(repository);
                 manager.getTransaction().begin();
-                // EDIT needs an existing row. The two create-capable dialogs must start new folders with indexing off.
+                if (indexedAncestor) {
+                    var ancestor = new FolderPropertiesEntity();
+                    ancestor.setDirUrl("/files");
+                    ancestor.setIndexFullText(true);
+                    ancestor.setLogonDocId(-1);
+                    repository.save(ancestor);
+                }
+                // EDIT needs an existing row. The other dialogs save the folder properties for the first time.
                 if (dialog == Dialog.EDIT) {
                     var initial = new FolderPropertiesEntity();
                     initial.setDirUrl(DIR);
                     initial.setLogonDocId(-1);
                     repository.save(initial);
                 } else {
-                    save(dialog, null, true, 1, request, response, rest);
+                    // The restricted editor omits the checkbox. Also cover a submitted value when no ancestor is configured.
+                    save(dialog, null, indexedAncestor ? null : Boolean.TRUE, 1, request, response, rest);
                 }
                 manager.flush();
                 manager.clear();
                 var stored = repository.findByDirUrl(DIR).orElseThrow();
                 long id = stored.getId();
-                assertFalse(stored.isIndexFullText());
+                assertEquals(indexedAncestor, stored.isIndexFullText());
+                if (dialog != Dialog.EDIT) assertEquals("42", stored.getPasswordProtected());
 
                 var saves = List.of(
-                    new SaveCase(false, true, false),
+                    new SaveCase(false, true, indexedAncestor),
                     new SaveCase(true, true, true),
                     new SaveCase(false, null, true),
                     new SaveCase(false, false, true),
@@ -81,7 +90,7 @@ class FolderIndexSettingsTest extends BaseWebjetTest {
                     assertEquals(logonDocId, stored.getLogonDocId());
                     assertEquals("42", stored.getPasswordProtected());
                 }
-                assertEquals(1, repository.count());
+                assertEquals(indexedAncestor ? 2 : 1, repository.count());
                 manager.getTransaction().commit();
             }
         }

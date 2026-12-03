@@ -1,5 +1,6 @@
 package sk.iway.iwcm.system.elfinder;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -10,6 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+
+import sk.iway.iwcm.common.FileIndexerTools;
 
 @Repository
 public interface FolderPropertiesRepository extends JpaRepository<FolderPropertiesEntity, Long>, JpaSpecificationExecutor<FolderPropertiesEntity> {
@@ -22,7 +25,18 @@ public interface FolderPropertiesRepository extends JpaRepository<FolderProperti
         if (expectedId != null && expectedId > 0 && !expectedId.equals(stored.getId())) {
             throw new IllegalArgumentException("Folder properties ID does not match the directory");
         }
-        if (stored.getId() == null) stored.setDirUrl(dirUrl);
+        if (stored.getId() == null) {
+            stored.setDirUrl(dirUrl);
+            List<String> directories = FileIndexerTools.getDirectoryAndParents(dirUrl);
+            // The new directory has no settings yet, so start with its parent.
+            for (int i = 1; i < directories.size(); i++) {
+                Optional<FolderPropertiesEntity> parent = findByDirUrl(directories.get(i));
+                if (parent.isPresent()) {
+                    stored.setIndexFullText(parent.get().isIndexFullText());
+                    break;
+                }
+            }
+        }
         changes.accept(stored);
         return save(stored);
     }

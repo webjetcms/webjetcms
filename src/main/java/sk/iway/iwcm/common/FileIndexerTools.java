@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
@@ -725,11 +726,8 @@ public class FileIndexerTools {
             return Tools.isTrue(validateFile.getIndexFile());
         }
 
-        String testDir = fileUrl;
-
-        int i = testDir.lastIndexOf("/");
-        if (i>0) testDir = testDir.substring(0, i);
-        else return false;
+        int slash = fileUrl.lastIndexOf('/');
+        if (slash <= 0) return false;
 
         Cache c = Cache.getInstance();
         String key = "FileIndexerTools.shouldIndexDir";
@@ -739,23 +737,26 @@ public class FileIndexerTools {
             cachedMap = new HashMap<>();
             c.setObjectSeconds(key, cachedMap, 300);
         }
-
-        int failsafe = 0;
-        while (testDir.length() > 0 && failsafe++<50) {
-
-            Logger.debug(FileIndexerTools.class, "Checking dirprop for dir_url: " + testDir);
-
-            Boolean isIndexed = (new SimpleQuery()).forBooleanWithNull("SELECT index_fulltext FROM dirprop WHERE dir_url=?", testDir);
+        for (String dir : getDirectoryAndParents(fileUrl.substring(0, slash))) {
+            Logger.debug(FileIndexerTools.class, "Checking dirprop for dir_url: " + dir);
+            Boolean isIndexed = new SimpleQuery().forBooleanWithNull("SELECT index_fulltext FROM dirprop WHERE dir_url=?", dir);
             if (isIndexed != null) {
-                cachedMap.put(testDir, isIndexed);
-                return isIndexed.booleanValue();
+                cachedMap.put(dir, isIndexed);
+                return isIndexed;
             }
-
-            i = testDir.lastIndexOf("/");
-            if (i>0) testDir = testDir.substring(0, i);
-            else testDir = "";
         }
-
         return false;
+    }
+
+    /** Lists up to 50 directories for the index setting lookup, starting with the given directory. */
+    public static List<String> getDirectoryAndParents(String dir) {
+        List<String> directories = new ArrayList<>();
+        while (!dir.isEmpty() && directories.size() < 50) {
+            directories.add(dir);
+            int slash = dir.lastIndexOf('/');
+            if (slash <= 0) break;
+            dir = dir.substring(0, slash);
+        }
+        return directories;
     }
 }
