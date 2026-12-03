@@ -15,7 +15,7 @@
 
 ## Bezpečnosť
 
-- Export webových stránok ukladá ZIP a údaje na vrátenie synchronizácie do adresára nastaveného v `syncExportStorageDir`. ZIP si môže opakovane stiahnuť administrátor s právom na synchronizáciu a prístupom k exportovanému priečinku. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP súbory staršie ako 24 hodín. Pri aktualizácii [presuňte staršie zálohy](redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) (#435).
+- WebJET ukladá exportné ZIP súbory, rozbalené importy stránok a údaje na vrátenie synchronizácie do adresára nastaveného v `syncExportStorageDir`. Importný dialóg používa v odkaze UUID. ZIP si môže opakovane stiahnuť administrátor s právom na synchronizáciu a prístupom k exportovanému priečinku. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP súbory aj rozbalené importy staršie ako 24 hodín. Pri aktualizácii [presuňte staršie zálohy](redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) (#435).
 - Pri sťahovaní chráneného súboru aj zobrazení jeho náhľadu sa prístupové práva overujú podľa dekódovanej cesty k súboru. Kontrola platí aj pre priame odkazy s doménovým aliasom. Po prihlásení sa zachová pôvodný odkaz (#435).
 - Pri otvorení odkazu ako `/files//cennik%2Epdf` sa vykoná presmerovanie na `/files/cennik.pdf`. Pri POST s takouto cestou WebJET vráti chybu 403, je potrebné použiť štandardné znaky v URL adrese (#435).
 - Režim **Žiadna** umožňuje vlastné úpravy bez schválenia. Na čítanie histórie a rušenie plánovaných zmien mimo editovateľných priečinkov potrebuje používateľ oprávnenie **Schválenie** alebo **Schválenie - druhá úroveň** (#434).

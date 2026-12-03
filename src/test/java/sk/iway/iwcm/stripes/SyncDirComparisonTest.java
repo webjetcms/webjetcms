@@ -58,7 +58,7 @@ class SyncDirComparisonTest {
         context.setRequest(request);
         SyncDirAction action = new SyncDirAction();
         action.setContext(context);
-        action.setSyncDir("/");
+        ReflectionTestUtils.setField(action, "importDirectory", archive);
         EditorForm page = new EditorForm();
         page.setDocId(42);
         Media first = mock(Media.class);
@@ -116,7 +116,7 @@ class SyncDirComparisonTest {
         context.setResponse(new MockHttpServletResponse());
         var action = spy(new SyncDirAction());
         action.setContext(context);
-        action.setSyncDir("/");
+        ReflectionTestUtils.setField(action, "importDirectory", archive);
         action.setRemoteGroupId(42);
         doReturn(true).when(action).isAdminLoggedWithPerms("cmp_sync");
 

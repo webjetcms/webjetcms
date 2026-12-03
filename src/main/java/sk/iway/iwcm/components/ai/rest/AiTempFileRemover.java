@@ -3,7 +3,7 @@ package sk.iway.iwcm.components.ai.rest;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.sync.export.SyncExportStorage;
 
-/** Scheduled cleanup of temporary AI files and completed page exports. */
+/** Scheduled cleanup of temporary AI files and temporary page import/export data. */
 public class AiTempFileRemover {
 
     private static final int REMOVE_OLDER_THAN_HOURS = 24;

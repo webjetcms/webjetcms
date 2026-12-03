@@ -18,6 +18,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.util.FileSystemUtils;
+
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
@@ -32,7 +34,7 @@ import sk.iway.iwcm.doc.GroupsDB;
  * Synchronization rollback history is kept separately in the rollback subdirectory.
  */
 public final class SyncExportStorage {
-    private static final Pattern EXPORT_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    static final Pattern UUID_PATTERN = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final Pattern ARCHIVE_NAME = Pattern.compile("(?<scope>d[0-9]+-g(?<groupId>[0-9]+))-(?<filename>[a-zA-Z0-9._-]+\\.zip)");
     private static final Pattern CONFIG_MACRO = Pattern.compile("\\{[A-Z_]+\\}");
     private static final DateTimeFormatter ROLLBACK_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss");
@@ -99,27 +101,34 @@ public final class SyncExportStorage {
     }
 
     /**
-     * Opens the immediate UUID directories used for cloud cache lookup and scheduled cleanup.
+     * Opens the immediate UUID directories used for cloud cache lookup.
      * @param root installation-wide storage directory
      * @return directory stream to close after iteration
      * @throws IOException if the directory cannot be opened
      */
     private static DirectoryStream<Path> exportDirectories(Path root) throws IOException {
-        return Files.newDirectoryStream(root, path -> EXPORT_ID.matcher(path.getFileName().toString()).matches()
+        return Files.newDirectoryStream(root, path -> UUID_PATTERN.matcher(path.getFileName().toString()).matches()
                 && Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS));
     }
 
     /**
-     * Removes finished ZIPs older than the retention period and their directories when empty.
-     * @param hours number of hours to retain an export after its last write
+     * Removes expired import workspaces and finished export ZIPs, including empty export directories.
+     * @param hours number of hours to retain archives after their last write
      */
     public static void removeOldExports(int hours) {
         if (hours <= 0) throw new IllegalArgumentException("Export retention must be positive");
         Instant cutoff = Instant.now().minus(hours, ChronoUnit.HOURS);
-        try (var directories = exportDirectories(storageRoot())) {
+        try (var directories = Files.newDirectoryStream(storageRoot())) {
             for (Path dir : directories) {
                 try {
-                    removeExpiredZips(dir, cutoff);
+                    if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
+                    String name = dir.getFileName().toString();
+                    if (UUID_PATTERN.matcher(name).matches()) {
+                        removeExpiredZips(dir, cutoff);
+                    } else if (SyncImportStorage.DIRECTORY_NAME.matcher(name).matches()
+                            && Files.getLastModifiedTime(dir, LinkOption.NOFOLLOW_LINKS).toInstant().isBefore(cutoff)) {
+                        FileSystemUtils.deleteRecursively(dir);
+                    }
                 } catch (NoSuchFileException ignored) {
                     // A cleanup on another cluster node may have already removed this export.
                 } catch (IOException e) {
@@ -170,7 +179,7 @@ public final class SyncExportStorage {
      */
     static Archive findArchive(Identity user, String exportId) throws IOException {
         if (!hasSyncPermission(user)) throw new AccessDeniedException("Page export");
-        if (exportId == null || !EXPORT_ID.matcher(exportId).matches()) return null;
+        if (exportId == null || !UUID_PATTERN.matcher(exportId).matches()) return null;
         Path directory = storageRoot().resolve(exportId);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null;
         try (var files = Files.newDirectoryStream(directory, "*.zip")) {
@@ -223,7 +232,7 @@ public final class SyncExportStorage {
      */
     public static Pattern rollbackNames(int groupId) {
         return Pattern.compile(scopePrefix(groupId) + "_[0-9]{2}-[0-9]{2}-[0-9]{4}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:-"
-                + EXPORT_ID.pattern() + ")?\\.json");
+                + UUID_PATTERN.pattern() + ")?\\.json");
     }
 
     /**

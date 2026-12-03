@@ -1,10 +1,13 @@
 package sk.iway.iwcm.stripes;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -59,10 +62,10 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.sync.export.Content;
 import sk.iway.iwcm.sync.export.SyncExportStorage;
+import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.sync.inport.BannerImporter;
 import sk.iway.iwcm.sync.inport.ContentBannerBean;
 import sk.iway.iwcm.sync.inport.ContentFileBean;
@@ -115,7 +118,7 @@ public class SyncDirAction extends WebJETActionBean
 	private boolean createMissingTemplates = true;
 	private boolean createMissingUserGroups = true;
 
-	private String syncDir = null; // if null use remoteServer else use local files for sync
+	private Path importDirectory;
 
 	private Map<Integer, DocNoteBean> remoteNotesMap = null;
 
@@ -330,6 +333,8 @@ public class SyncDirAction extends WebJETActionBean
 		String message;
 		if (cause instanceof ExportXmlReader.SizeLimitExceededException sizeError) {
 			message = prop.getText("components.sync.xmlImportSizeLimitExceeded", safeFilename, Integer.toString(sizeError.getLimitMiB()));
+		} else if (importDirectory == null) {
+			message = prop.getText("components.sync.importArchiveUnavailable");
 		} else {
 			message = prop.getText("components.sync.errorReadingZipFile", " " + safeFilename);
 		}
@@ -770,21 +775,27 @@ public class SyncDirAction extends WebJETActionBean
 		}
 	}
 
-	private boolean createLocalContentFile(Content.File remoteFile)
+	private void createLocalContentFile(Content.File remoteFile)
 	{
-		String tempPath = Tools.getRealPath(syncDir + "/content/" + remoteFile.getZipPath());
-		String localPath = Tools.getRealPath(remoteFile.getVirtualPath());
-		IwcmFile tempFile = new IwcmFile(tempPath);
-		IwcmFile localFile = new IwcmFile(localPath);
 		try
 		{
-			FileTools.copyFile(tempFile, localFile);
-			localFile.setLastModified(remoteFile.getTime());
-			return true;
+			Path content = importDirectory.resolve("content");
+			Path source = content.resolve(remoteFile.getZipPath()).toRealPath();
+			if (!source.startsWith(content)) throw new IOException("Invalid content file path");
+			IwcmFile localFile = IwcmFile.fromVirtualPath(remoteFile.getVirtualPath());
+			try (InputStream input = Files.newInputStream(source))
+			{
+				if (FileTools.copyFile(input, localFile)) localFile.setLastModified(remoteFile.getTime());
+			}
+		}
+		catch (NoSuchFileException ex)
+		{
+			// Older exports may list a referenced file that was missing when the ZIP was created.
+			Logger.debug(SyncDirAction.class, "Missing imported content file: " + remoteFile.getZipPath());
 		}
 		catch (Exception ex)
 		{
-			return false;
+			Logger.error(ex);
 		}
 	}
 
@@ -1542,24 +1553,8 @@ public class SyncDirAction extends WebJETActionBean
 	{
 		super.setContext(context);
 
-		Identity user = getUser();
-		if (user != null)
-		{
-			// ak je true synchrozujeme s xml subormi v syncdir a nastavime fake loginy, ktore sa ale nikde nepouzije, su tam len kvoli valid a pod.
-			if (Tools.isNotEmpty( context.getRequest().getParameter("syncDir")))
-			{
-				setSyncDir(context.getRequest().getParameter("syncDir"));
-			}
-		}
-
-		//Set comapreBy
 		this.compareBy = context.getRequest().getParameter("compareBy");
 		if(this.compareBy == null) this.compareBy = "nameOrUrl";
-	}
-
-	public void setSyncDir(String syncDir)
-	{
-		this.syncDir = syncDir;
 	}
 
 	public int getLocalGroupId()
@@ -1616,43 +1611,22 @@ public class SyncDirAction extends WebJETActionBean
 
 	private <T> T readLocalFile(String filename, IOFunction<InputStream, T> reader, T ifMissing)
 	{
-		IwcmFile file = new IwcmFile(Tools.getRealPath(syncDir), filename);
-		if (!file.exists()) return ifMissing;
-
-		try (InputStream input = new IwcmInputStream(file))
+		try
 		{
-			return reader.apply(input);
+			if (importDirectory == null) {
+				importDirectory = SyncImportStorage.findDirectory(getCurrentUser(), localGroupId, getRequest().getParameter("importId"));
+			}
+			if (importDirectory == null) return ifMissing;
+			Path file = importDirectory.resolve(filename);
+			if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return ifMissing;
+			try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+				return reader.apply(input);
+			}
 		}
 		catch (IOException ex)
 		{
 			throw new UncheckedIOException(filename, ex);
 		}
-	}
-
-	public void cleanFiles()
-	{
-		if (!Tools.isEmpty(syncDir))
-		{
-			Content content = getRemoteContent();
-			if (content!=null && content.getFiles()!=null) {
-				String tmpDir = Tools.getRealPath(syncDir);
-				for (Content.File file : content.getFiles())
-				{
-					new IwcmFile(tmpDir + java.io.File.separatorChar + "/content/" + file.getZipPath().replace("/", File.separator)).delete();
-				}
-				new IwcmFile(tmpDir + java.io.File.separatorChar + "/content").delete();
-				for (String filename : new String[]{ "docs.xml", "groups.xml", "temps.xml", "perexgroups.xml", "usergroups.xml", "content.xml" })
-				{
-					new IwcmFile(tmpDir + java.io.File.separatorChar + filename).delete();
-				}
-				new IwcmFile(tmpDir).delete();
-			}
-		}
-	}
-
-	private Identity getUser()
-	{
-		return (Identity) context.getRequest().getSession().getAttribute(Constants.USER_KEY);
 	}
 
 	public String getLocalDomain()

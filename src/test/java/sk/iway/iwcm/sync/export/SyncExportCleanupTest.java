@@ -27,12 +27,12 @@ import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 class SyncExportCleanupTest {
 
     /**
-     * Deletes only completed, expired exports across domains and leaves rollback history intact.
+     * Expires completed exports and entire import directories across domains while preserving rollback history.
      * @param temp isolated filesystem root for the scheduled job
      * @throws Exception if the fixture cannot be created or inspected
      */
     @Test
-    void cronExpiresOnlyCompletedZipsInExportDirectories(@TempDir Path temp) throws Exception {
+    void cronExpiresCompletedZipsAndUnpackedImports(@TempDir Path temp) throws Exception {
         Path root = temp.resolve("private");
         Path expired = oldFile(root.resolve(UUID.randomUUID().toString()), "d1-g42-site.zip");
         Path recent = Files.createFile(Files.createDirectories(root.resolve(UUID.randomUUID().toString())).resolve("d1-g42-new.zip"));
@@ -43,6 +43,14 @@ class SyncExportCleanupTest {
         Files.createSymbolicLink(root.resolve(UUID.randomUUID().toString()), outside.getParent());
         Path mixed = oldFile(root.resolve(UUID.randomUUID().toString()), "d2-g43-old.zip");
         Path note = oldFile(mixed.getParent(), "unrelated.zip");
+        Path expiredImport = root.resolve("import-d2-g43-" + UUID.randomUUID());
+        oldFile(expiredImport.resolve("content/nested"), "image.png");
+        Files.createSymbolicLink(expiredImport.resolve("linked"), outside.getParent());
+        Files.setLastModifiedTime(expiredImport, Files.getLastModifiedTime(expired));
+        Path recentImport = oldFile(root.resolve("import-d1-g42-" + UUID.randomUUID()), "groups.xml");
+        Path manual = oldFile(root.resolve("import-d1-g42-manual"), "groups.xml");
+        Files.setLastModifiedTime(manual.getParent(), Files.getLastModifiedTime(expired));
+
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var groups = mockStatic(GroupsDB.class);
              var images = mockStatic(AiTempFileStorage.class)) {
@@ -53,7 +61,8 @@ class SyncExportCleanupTest {
             images.verify(() -> AiTempFileStorage.removeOldTempFiles(24), times(2));
             assertFalse(Files.exists(expired.getParent()));
             assertFalse(Files.exists(mixed));
-            for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note)) {
+            assertFalse(Files.exists(expiredImport));
+            for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note, recentImport, manual)) {
                 assertTrue(Files.isRegularFile(retained), retained.toString());
             }
         }

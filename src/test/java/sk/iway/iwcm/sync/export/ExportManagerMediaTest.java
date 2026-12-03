@@ -10,7 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -19,6 +22,8 @@ import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
@@ -49,6 +54,37 @@ class ExportManagerMediaTest {
         when(admin.isEnabledItem("cmp_sync")).thenReturn(true);
         request.getSession().setAttribute(Constants.USER_KEY, admin);
         return admin;
+    }
+
+    @Test
+    void isolatesUploadsAndAcceptsOnlyTheOriginalFoldersImportId(@TempDir Path storage) throws IOException {
+        Identity admin = syncAdmin(new MockHttpServletRequest());
+        var archive = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(archive)) {
+            zip.putNextEntry(new ZipEntry("groups.xml"));
+        }
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var groups = mockStatic(GroupsDB.class)) {
+            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            var cache = mock(GroupsDB.class);
+            groups.when(GroupsDB::getInstance).thenReturn(cache);
+            when(cache.getGroup(anyInt())).thenReturn(new GroupDetails());
+            groups.when(() -> GroupsDB.isGroupEditable(eq(admin), anyInt())).thenReturn(true);
+
+            String first = SyncImportStorage.unpack(admin, 42, new ByteArrayInputStream(archive.toByteArray()));
+            String second = SyncImportStorage.unpack(admin, 42, new ByteArrayInputStream(archive.toByteArray()));
+            assertNotEquals(first, second);
+            Path directory = SyncImportStorage.findDirectory(admin, 42, first);
+            assertTrue(Files.isRegularFile(directory.resolve("groups.xml")));
+            assertNull(SyncImportStorage.findDirectory(admin, 42, directory.toString()));
+            assertNull(SyncImportStorage.findDirectory(admin, 43, first));
+            assertThrows(IOException.class, () -> SyncImportStorage.unpack(admin, 42, InputStream.nullInputStream()));
+            try (var directories = Files.list(storage)) {
+                assertEquals(2, directories.count());
+            }
+            when(admin.isEnabledItem("cmp_sync")).thenReturn(false);
+            assertNull(SyncImportStorage.findDirectory(admin, 42, first));
+        }
     }
 
     /**

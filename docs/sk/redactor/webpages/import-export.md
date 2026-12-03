@@ -85,9 +85,11 @@ Po nahratí súboru a prípadne úprave nastavení importu sa proces spustí stl
 
 Odkaz na hotový ZIP funguje pre prihláseného administrátora s právom na synchronizáciu (`cmp_sync`) a prístupom k exportovanému priečinku v danej doméne.
 
-Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplánovaná úloha `AiTempFileRemover` (predvolene denne o 04:22) pri každom spustení odstráni hotové ZIP súbory staršie ako 24 hodín podľa času posledného zápisu. Históriu na vrátenie synchronizácie uchováva WebJET samostatne.
+Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplánovaná úloha `AiTempFileRemover` (predvolene denne o 04:22) pri každom spustení odstráni hotové exportné ZIP súbory aj rozbalené importy staršie ako 24 hodín. Pri exporte rozhoduje čas posledného zápisu ZIP súboru, pri importe čas dokončenia rozbalenia. Ak už čistenie odstránilo rozpracovaný import, nahrajte ZIP znova. Históriu na vrátenie synchronizácie uchováva WebJET samostatne.
 
-Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Zadajte absolútnu cestu alebo použite makro `{ROOT_PATH}`, ako v predvolenej hodnote `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Ak majú zálohy prežiť opätovné nasadenie aplikácie, nastavte trvalý adresár mimo nasadenej aplikácie, napríklad `/var/lib/webjet/sync-export`. WebJET doň potrebuje zapisovať. Umiestnite ho mimo adresárov sprístupnených cez HTTP. V klastri použite rovnaké zdieľané úložisko na všetkých uzloch.
+Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Pri importe rozbalí ZIP do adresára `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Pri porovnaní a potvrdení importu server nájde tento adresár podľa parametra `importId` v požiadavke.
+
+Ako hodnotu `syncExportStorageDir` zadajte absolútnu cestu alebo použite makro `{ROOT_PATH}`, ako v predvolenej hodnote `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Ak majú zálohy prežiť opätovné nasadenie aplikácie, nastavte trvalý adresár mimo nasadenej aplikácie, napríklad `/var/lib/webjet/sync-export`. WebJET doň potrebuje zapisovať. Umiestnite ho mimo adresárov sprístupnených cez HTTP. V klastri použite rovnaké zdieľané úložisko na všetkých uzloch.
 
 Pri aktualizácii presuňte existujúce exporty webových stránok z `/files/protected/backup/` aj z adresárov jednotlivých domén. Presun vykonáva správca pri nasadení. Pred presunom identifikujte doménu a priečinok, ku ktorým export patrí.
 
