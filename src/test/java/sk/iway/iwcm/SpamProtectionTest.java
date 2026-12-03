@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.test.BaseWebjetTest;
 
@@ -87,17 +88,32 @@ public class SpamProtectionTest extends BaseWebjetTest {
 
     @Test
     public void releasingARejectedPostPreservesOtherSubmissions() {
-        HttpServletRequest request = mockRequest();
+        MockHttpServletRequest invalid = new MockHttpServletRequest();
+        invalid.setRemoteAddr(IP);
+        HttpServletRequest other = mockRequest();
         Constants.setInt(SpamProtection.HOURLY_LIMIT_KEY + "-" + MODULE, 2);
         Constants.setInt(SpamProtection.TIMEOUT_KEY + "-" + MODULE, -2);
-        SpamProtection.PostReservation invalid = SpamProtection.reservePost(MODULE, request);
-        assertThat(invalid, notNullValue());
-        assertThat(SpamProtection.canPost(MODULE, "another submission", request), is(true));
-        assertThat(SpamProtection.canPost(MODULE, "full", request), is(false));
-        invalid.release();
-        assertThat(SpamProtection.canPost(MODULE, "corrected", request), is(true));
-        invalid.release();
-        assertThat(SpamProtection.canPost(MODULE, "full again", request), is(false));
+        assertThat(SpamProtection.canPost(MODULE, invalid, true), is(true));
+        assertThat(SpamProtection.canPost(MODULE, "another submission", other), is(true));
+        assertThat(SpamProtection.canPost(MODULE, "full", other), is(false));
+        SpamProtection.cancelPost(MODULE, invalid);
+        assertThat(SpamProtection.canPost(MODULE, "corrected", other), is(true));
+        SpamProtection.cancelPost(MODULE, invalid);
+        assertThat(SpamProtection.canPost(MODULE, "full again", other), is(false));
+    }
+
+    @Test
+    public void correctingAnInvalidPostDoesNotStartTheCooldown() {
+        MockHttpServletRequest invalid = new MockHttpServletRequest();
+        invalid.setRemoteAddr(IP);
+        HttpServletRequest correction = mockRequest();
+        Constants.setInt(SpamProtection.TIMEOUT_KEY + "-" + MODULE, 30);
+
+        assertThat(SpamProtection.canPost(MODULE, invalid, true), is(true));
+        assertThat(SpamProtection.canPost(MODULE, "while validating", correction), is(false));
+        SpamProtection.cancelPost(MODULE, invalid);
+        assertThat(SpamProtection.canPost(MODULE, "corrected", correction), is(true));
+        assertThat(SpamProtection.canPost(MODULE, "after success", correction), is(false));
     }
 
     @Test

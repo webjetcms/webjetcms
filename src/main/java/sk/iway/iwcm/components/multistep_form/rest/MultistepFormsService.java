@@ -1254,7 +1254,7 @@ public class MultistepFormsService {
         requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, null, request);
         FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
         // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
-        SpamProtection.PostReservation submission = nextStep == null ? SaveFormService.reserveSubmission(formSettings, request) : null;
+        if (nextStep == null) SaveFormService.checkSubmissionRate(formSettings, request, true);
 
         String attemptKey = getSessionKey(formName, request) + ATTEMPT_SUFFIX;
         if (request.getSession().getAttribute(attemptKey) == null) request.getSession().setAttribute(attemptKey, java.util.UUID.randomUUID().toString());
@@ -1341,7 +1341,7 @@ public class MultistepFormsService {
 
         } else {
             // Correcting field errors is still part of the same unsubmitted form.
-            if (submission != null) submission.release();
+            if (nextStep == null) SpamProtection.cancelPost("form", request);
             // Use custom Error mesages
             Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
             for(FormItemEntity stepItem : stepItems) {

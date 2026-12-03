@@ -41,6 +41,8 @@ public class SpamProtection
 
 	public static final String TIMEOUT_KEY = "spamProtectionTimeout";
 
+	private static final String COUNTED_POST_ATTRIBUTE = SpamProtection.class.getName() + ".countedPost.";
+
 	private static final int LOCKS_COUNT = 16;
 
 	private static Object[] locks;
@@ -180,65 +182,38 @@ public class SpamProtection
 	 */
 	public static boolean canPost(String module, String post, HttpServletRequest request)
 	{
-		return reservePost(module, request) != null;
+		return canPost(module, request, false);
 	}
 
-	/** A counted post. Release it only when validation returns field errors before submission. */
-	public static final class PostReservation {
-		private static final PostReservation UNTRACKED = new PostReservation(0, null, null);
-		private final long time;
-		private final UserTrackRecord owner;
-		private final Object lock;
-
-		private PostReservation(long time, UserTrackRecord owner, Object lock) {
-			this.time = time;
-			this.owner = owner;
-			this.lock = lock;
-		}
-
-		public void release() {
-			if (owner == null) return;
-			synchronized (lock) {
-				owner.records.remove(this);
-			}
-		}
-	}
-
-	/** Checks the same limits as canPost and returns this post's reservation, or null when denied. */
-	public static PostReservation reservePost(String module, HttpServletRequest request)
+	/**
+	 * Checks and counts a post. Set cancellable when field validation may still reject it.
+	 * Only the latest cancellable check for this module on the request can be cancelled.
+	 */
+	public static boolean canPost(String module, HttpServletRequest request, boolean cancellable)
 	{
+		if (cancellable) replaceCancellation(module, request, null);
 		String ip = Tools.getRemoteIP(request);
 
 		if (Tools.isEmpty(ip))
-			return null;
+			return false;
 
 		String enabledIPs = Constants.getString("spamProtectionDisabledIPs");
 		if(Tools.isNotEmpty(enabledIPs)) {
 			if (Tools.checkIpAccess(request, "spamProtectionDisabledIPs")) {
-				return PostReservation.UNTRACKED;
+				return true;
 			}
-		}
-
-		UserTrackRecord trackRecord;
-
-		int hashCode = ip.hashCode();
-
-		if (hashCode < 0) {
-			hashCode *= -1;
 		}
 
 		int ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests-"+module, -1);
 		if (ignoreRequests == -1) ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests", 0);
 
-		Object lock = locks[hashCode % LOCKS_COUNT];
-		synchronized(lock)
+		Runnable cancellation;
+		Object lock = locks[Math.abs(ip.hashCode() % LOCKS_COUNT)];
+		synchronized (lock)
 		{
-			trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
+			UserTrackRecord trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
 
-			long timeout = Constants.getInt(TIMEOUT_KEY+"-"+module);
-			if (timeout < 1 && timeout >= -1) {
-				timeout = Constants.getInt(TIMEOUT_KEY);
-			}
+			long timeout = getTimeout(module);
 
 			if (timeout > 0)
 			{
@@ -254,10 +229,42 @@ public class SpamProtection
 				if ((now - lastPost) <= timeout)
 				{
 					RequestBean.addError(String.format("SpamProtection limit timeout (limit: %d, IP: %s, timeout: %d)", LOCKS_COUNT, ip, timeout));
-					return null;
+					return false;
 				}
 			}
-			return trackRecord.reserve(module, lock);
+			int hourlyLimit = getHourlyPostLimit(module);
+			if (hourlyLimit < 1) return true;
+			if (trackRecord.records.size() >= hourlyLimit) {
+				RequestBean.addError("SpamProtection limit pocet");
+				return false;
+			}
+
+			Long time = System.currentTimeMillis();
+			trackRecord.records.add(time);
+			if (!cancellable) return true;
+			// Validation may finish after the tracking map has been cleared.
+			cancellation = () -> {
+				synchronized (lock) {
+					trackRecord.records.remove(time);
+				}
+			};
+		}
+		replaceCancellation(module, request, cancellation);
+		return true;
+	}
+
+	/** Cancels the post counted for this request and module when validation returns field errors. */
+	public static void cancelPost(String module, HttpServletRequest request) {
+		Runnable cancel = replaceCancellation(module, request, null);
+		if (cancel != null) cancel.run();
+	}
+
+	private static Runnable replaceCancellation(String module, HttpServletRequest request, Runnable cancellation) {
+		String key = COUNTED_POST_ATTRIBUTE + module;
+		synchronized (request) {
+			Runnable previous = (Runnable) request.getAttribute(key);
+			request.setAttribute(key, cancellation);
+			return previous;
 		}
 	}
 
@@ -370,14 +377,14 @@ public class SpamProtection
 
 	protected static void fakeFirstPostTimeForTesting(String module, String ip, long time) {
 		UserTrackRecord trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
-		trackRecord.records.add(0, new PostReservation(time, null, null));
+		trackRecord.records.add(0, time);
 	}
 
 
 	private static class UserTrackRecord
 	{
 
-		final List<PostReservation> records;
+		final List<Long> records;
 
 		private UserTrackRecord(String module,String userIp)
 		{
@@ -407,27 +414,11 @@ public class SpamProtection
 
 			while(!records.isEmpty())
 			{
-				if (records.get(0).time < hourAgo)
+				if (records.get(0) < hourAgo)
 					records.remove(0);
 				else
 					break;
 			}
-		}
-
-		private PostReservation reserve(String module, Object lock)
-		{
-			int hourlyLimit = getHourlyPostLimit(module);
-			//limit je vypnuty pri nastaveni na -2
-			if (hourlyLimit < 1) return PostReservation.UNTRACKED;
-
-			if (records.size() >= hourlyLimit)
-			{
-				RequestBean.addError("SpamProtection limit pocet");
-				return null;
-			}
-			PostReservation reservation = new PostReservation(System.currentTimeMillis(), this, lock);
-			records.add(reservation);
-			return reservation;
 		}
 
 		public long getWaitTime(String module){
@@ -452,7 +443,7 @@ public class SpamProtection
 			if (records.size() == 0 || records.size() <= ignoreRequests) {
 				return 0;
 			}
-			return records.get( records.size() - 1 ).time;
+			return records.get( records.size() - 1 );
 		}
 
 		/*public long getLastPostTime()
@@ -466,7 +457,7 @@ public class SpamProtection
 		{
 			if (records.size() == 0)
 				return 0;
-			return records.get(0).time;
+			return records.get(0);
 		}
 
 		/*public List<Long> getRecordsForLast(Long time) {

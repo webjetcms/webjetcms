@@ -73,7 +73,6 @@ class MultistepFormProgressSecurityTest {
     private FormSettingsEntity settings;
     private MockHttpServletRequest request;
     private MockedStatic<SpamProtection> spamProtection;
-    private SpamProtection.PostReservation reservation;
     private int domain = 1;
     private boolean allowFinal;
     private boolean csrfValid = true;
@@ -185,8 +184,7 @@ class MultistepFormProgressSecurityTest {
             default -> throw forbidden(call.getMethod());
         }));
         spamProtection = keep(Mockito.mockStatic(SpamProtection.class));
-        reservation = Mockito.mock(SpamProtection.PostReservation.class);
-        spamProtection.when(() -> SpamProtection.reservePost(Mockito.eq("form"), Mockito.any())).thenReturn(reservation);
+        spamProtection.when(() -> SpamProtection.canPost(Mockito.eq("form"), Mockito.any(), Mockito.eq(true))).thenReturn(true);
         keep(Mockito.mockStatic(DocTools.class, call -> {
             if (call.getMethod().getName().equals("testXss")) return false; // All payloads below are inert dummy strings.
             throw forbidden(call.getMethod());
@@ -368,8 +366,8 @@ class MultistepFormProgressSecurityTest {
         assertEquals(-1, submit(2, new JSONObject().put("note", "Exact note")).getLong("step-id"));
         assertEquals(List.of("counter", "custom", "save"), finalEffects);
         assertEquals(List.of(Map.of("name", "Dummy A", "note", "Exact note")), saved);
-        spamProtection.verify(() -> SpamProtection.reservePost("form", request));
-        Mockito.verifyNoInteractions(reservation);
+        spamProtection.verify(() -> SpamProtection.canPost("form", request, true));
+        spamProtection.verify(() -> SpamProtection.cancelPost("form", request), Mockito.never());
         assertEquals(1, captchaCalls.size());
         Map<String, Object> expected = new TreeMap<>(before);
         expected.keySet().removeIf(k -> k.startsWith(key(FORM, request) + "-draft-") || k.startsWith(key(FORM, request) + "-confirmedStep-") || k.equals(key(FORM, request) + "-attempt"));
@@ -545,21 +543,21 @@ class MultistepFormProgressSecurityTest {
     /** A user can correct a final field or processor validation error without consuming a submission. */
     @ParameterizedTest
     @ValueSource(strings = {"field", "validation", "interceptor"})
-    void finalValidationErrorReleasesSubmission(String error) throws Exception {
+    void canImmediatelyCorrectFinalValidationError(String error) throws Exception {
         field(2, "requiredNote", "text", true);
         submit(1, first("Dummy", token(1)));
         JSONObject answers = new JSONObject().put("requiredNote", error.equals("field") ? "" : "Valid");
         validationError = error.equals("validation");
         interceptorError = error.equals("interceptor");
         assertTrue(submit(2, answers).has("fieldErrors"));
-        Mockito.verify(reservation).release();
+        spamProtection.verify(() -> SpamProtection.cancelPost("form", request));
         assertTrue(finalEffects.isEmpty());
 
         validationError = false;
         interceptorError = false;
         allowFinal = true;
         assertEquals(-1, submit(2, answers.put("requiredNote", "Valid")).getLong("step-id"));
-        Mockito.verifyNoMoreInteractions(reservation);
+        spamProtection.verify(() -> SpamProtection.cancelPost("form", request));
     }
 
     /** A temporary rate limit preserves earlier answers and permits exactly one successful final submission. */
@@ -573,7 +571,7 @@ class MultistepFormProgressSecurityTest {
         submit(1, first("Dummy", token(1)));
         stepHooks.clear();
         JSONObject lastStep = new JSONObject().put("note", "Final answer").put("wjcaptcha", token(2));
-        spamProtection.when(() -> SpamProtection.reservePost("form", request)).thenReturn(null, reservation);
+        spamProtection.when(() -> SpamProtection.canPost("form", request, true)).thenReturn(false, true);
 
         SaveFormException limit = assertThrows(SaveFormException.class, () -> submit(2, lastStep));
         assertEquals("checkform.fail_probablySpamBot", limit.getMessage());
@@ -592,7 +590,7 @@ class MultistepFormProgressSecurityTest {
         assertEquals(expectedEffects, finalEffects);
         assertEquals(customOnly ? List.of() : List.of(Map.of("name", "Dummy", "note", "Final answer")), saved);
         assertEquals(List.of(token(1), token(2)), captchaCalls);
-        spamProtection.verify(() -> SpamProtection.reservePost("form", request), Mockito.times(2));
+        spamProtection.verify(() -> SpamProtection.canPost("form", request, true), Mockito.times(2));
     }
 
     @ParameterizedTest

@@ -92,20 +92,18 @@ public class SaveFormService {
      * @throws IOException       when an I/O error occurs during file operations
      */
     public final void saveFormAnswers(String formName, FormSettingsEntity formSettings, Integer iLastDocId, HttpServletRequest request) throws SaveFormException, IOException {
-        reserveSubmission(formSettings, request);
+        checkSubmissionRate(formSettings, request, false);
         saveFormAnswersAfterRateCheck(formName, formSettings, iLastDocId, request);
     }
 
     /** Checks and counts one submission before the form attempt is consumed. */
-    static SpamProtection.PostReservation reserveSubmission(FormSettingsEntity formSettings, HttpServletRequest request) throws SaveFormException {
-        SpamProtection.PostReservation reservation = SpamProtection.reservePost("form", request);
-        if (reservation == null) {
+    static void checkSubmissionRate(FormSettingsEntity formSettings, HttpServletRequest request, boolean cancellable) throws SaveFormException {
+        if (!SpamProtection.canPost("form", request, cancellable)) {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             String forwardFail = formSettings.getForwardFail();
             if (Tools.isEmpty(forwardFail)) forwardFail = null;
             throw new SaveFormException(prop.getText("checkform.fail_probablySpamBot"), "probablySpamBot", false, forwardFail);
         }
-        return reservation;
     }
 
     /** Saves a submission after the caller has acquired its rate-limit allowance. */
