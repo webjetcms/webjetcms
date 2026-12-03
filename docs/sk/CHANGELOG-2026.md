@@ -15,6 +15,7 @@
 
 ## Bezpečnosť
 
+- Administrácia pri spájaní JavaScript a CSS súborov prijíma iba pomenované sady. Diagnostika pamäte JVM vyžaduje prihlásenie správcu a stránka klonovania overuje oprávnenie na klonovanie štruktúry už pri otvorení.
 - Režim **Žiadna** umožňuje vlastné úpravy bez schválenia. Na čítanie histórie a rušenie plánovaných zmien mimo editovateľných priečinkov potrebuje používateľ oprávnenie **Schválenie** alebo **Schválenie - druhá úroveň** (#434).
 - Grafy najnavštevovanejších stránok a SEO robotov zobrazujú údaje z rovnakých priečinkov ako príslušné tabuľky. Pri presunutej stránke sa do dennej návštevnosti započítajú len zobrazenia zaznamenané v povolených priečinkoch (#434).
 - Prieskumník súborov pri mazaní priečinka overí právo zápisu do každého jeho podpriečinka aj na databázovom úložisku. Ak používateľovi niektoré právo chýba, celý priečinok zostane zachovaný (#434).

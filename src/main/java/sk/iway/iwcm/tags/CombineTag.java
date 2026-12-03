@@ -1,6 +1,7 @@
 package sk.iway.iwcm.tags;
 
 import java.util.Date;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.JspException;
@@ -31,6 +32,7 @@ public final class CombineTag extends BodyTagSupport
 	private static Date versionDateTime = new Date();
 
 	private static final long serialVersionUID = -7352999434842740830L;
+	private static final Pattern SET_NAME = Pattern.compile("[a-zA-Z0-9_.-]+");
 
 	public static String FILES_ADMIN_JQUERY_JS = "/admin/skins/webjet8/assets/global/plugins/jquery.min.js,"+
 				"/admin/skins/webjet8/assets/global/plugins/jquery-migrate-3.3.0.min.js,"+
@@ -251,7 +253,20 @@ public final class CombineTag extends BodyTagSupport
 
 	public static String getFiles(String set)
 	{
-		String files = set;
+		String files = getNamedSetFiles(set);
+		return files == null ? set : files;
+	}
+
+	/**
+	 * Resolves a built-in bundle or a server-configured combine-<em>name</em> bundle.
+	 * @param set bundle name supplied by the caller
+	 * @return the configured file list, or null if the name is invalid or unknown
+	 */
+	public static String getNamedSetFiles(String set)
+	{
+		if (set == null || !SET_NAME.matcher(set).matches()) return null;
+
+		String files = null;
 
 		if ("adminJqueryJs".equals(set))
 		{

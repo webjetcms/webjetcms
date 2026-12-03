@@ -1,5 +1,13 @@
-<%@page import="sk.iway.iwcm.FileTools"%>
-<%@page import="sk.iway.iwcm.Identity"%><%@page import="sk.iway.iwcm.SetCharacterEncodingFilter"%><%
+<%@ page pageEncoding="utf-8" import="java.io.File,java.util.StringTokenizer" %><%@
+page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.SetCharacterEncodingFilter,sk.iway.iwcm.Tools" %><%@
+page import="sk.iway.iwcm.common.WriteTagToolsForCore,sk.iway.iwcm.filebrowser.BrowseAction,sk.iway.iwcm.i18n.Prop,sk.iway.iwcm.tags.CombineTag" %><%
+
+String files = CombineTag.getNamedSetFiles(Tools.getRequestParameter(request, "set"));
+if (Tools.isEmpty(files))
+{
+	response.sendError(HttpServletResponse.SC_NOT_FOUND);
+	return;
+}
 
 String type = "js";
 if ("css".equals(Tools.getRequestParameter(request, "t"))) type = "css";
@@ -8,30 +16,13 @@ if ("css".equals(type)) sk.iway.iwcm.Encoding.setResponseEnc(request, response, 
 else {type="js"; sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/javascript"); }
 
 sk.iway.iwcm.PathFilter.setStaticContentHeaders("/cache/forceCache/admin-combine."+type, null, request, response);
-%><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Tools" %><%@
-taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld" %><%@
-taglib prefix="iway" uri="/WEB-INF/iway.tld" %><%@
-taglib prefix="display" uri="/WEB-INF/displaytag.tld" %><%@
-taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%><%@
-taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %><%@page import="sk.iway.iwcm.common.WriteTagToolsForCore"%><%@page import="sk.iway.iwcm.filebrowser.BrowseAction"%><%@page import="sk.iway.iwcm.tags.CombineTag"%>
-<%@ page import="sk.iway.iwcm.users.UsersDB" %>
-<%@ page import="java.io.File" %>
-<%@ page import="java.util.StringTokenizer" %>
-<%
 
-String lng = CombineTag.getLng(pageContext, request);
-if (Tools.getRequestParameter(request, "lng")!=null && Tools.getRequestParameter(request, "lng").length()==2)
-{
-	lng = Tools.getRequestParameter(request, "lng");
-}
-String files = Tools.replace( CombineTag.getFiles(Tools.getRequestParameter(request, "set")), "USERLANG", Tools.replace(lng, "cz", "cs"));
-
-
-if (Tools.isEmpty(files)) return;
+String lng = Tools.getRequestParameter(request, "lng");
+if (lng == null || lng.length() != 2) lng = CombineTag.getLng(pageContext, request);
+if (!lng.matches("[a-zA-Z]{2,3}")) lng = "sk";
+files = Tools.replace(files, "USERLANG", Prop.getLngForJavascript(lng));
 
 StringTokenizer st = new StringTokenizer(files, ",");
-
-Identity user = UsersDB.getCurrentUser(request);
 
 while (st.hasMoreTokens())
 {

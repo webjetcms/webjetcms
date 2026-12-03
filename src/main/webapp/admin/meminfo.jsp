@@ -1,5 +1,7 @@
 <%@ page import="java.lang.management.*" %>
 <%@ page import="java.util.*" %>
+<%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
+<iwcm:checkLogon admin="true"/>
 <html>
     <head><title>Memory</title></head>
 <body>
