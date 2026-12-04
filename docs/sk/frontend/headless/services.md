@@ -67,6 +67,8 @@ curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
 
 Pole `body` obsahuje kompletné HTML telo stránky vrátane všetkých WebJET komponentov (news, formuláre, …) tak, ako by sa zobrazilo v klasickom režime. Frontend ho môže vložiť priamo do DOM alebo použiť len časti.
 
+S hlavičkou `Accept: text/html` dostane klient vykreslené HTML priamo v tele odpovede. Platí to aj pre náhľad podľa ID.
+
 ---
 
 ### GET `/rest/headless/v1/preview/pages/by-id`

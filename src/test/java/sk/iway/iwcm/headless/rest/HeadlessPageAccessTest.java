@@ -40,6 +40,7 @@ import sk.iway.iwcm.users.UserGroupsDB;
 /** Exercises the headless HTTP access rules with in-memory page and folder fixtures. */
 class HeadlessPageAccessTest {
     private static final String API = "/rest/headless/v1";
+    private static final String RENDERED_BODY = "<p>Vykreslený obsah</p>";
     private final DocDB documents = mock(DocDB.class);
     private final GroupsDB folders = mock(GroupsDB.class);
     private final HeadlessPageService pages = spy(new HeadlessPageService());
@@ -74,7 +75,7 @@ class HeadlessPageAccessTest {
 
         root = folder(1, 0);
         page = defaultPage(root);
-        doReturn("Rendered page body").when(pages).extractBody(any(), any());
+        doReturn(RENDERED_BODY).when(pages).extractBody(any(), any());
         mvc = MockMvcBuilders.standaloneSetup(new HeadlessPageRestController(pages, new HeadlessNavigationService()))
                 .setControllerAdvice(new HeadlessExceptionHandler()).build();
     }
@@ -120,9 +121,15 @@ class HeadlessPageAccessTest {
     @Test
     void publicPageHiddenFromMenuCanStillBeReadByPathInBothFormats() throws Exception {
         page.setShowInMenu(false);
-        mvc.perform(pageRequest()).andExpect(status().isOk()).andExpect(content().string(containsString("Rendered page body")));
-        mvc.perform(pageRequest().accept("text/html")).andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith("text/html")).andExpect(content().string(page.getData()));
+        mvc.perform(pageRequest()).andExpect(status().isOk()).andExpect(content().string(containsString(RENDERED_BODY)));
+        assertRendersHtmlOnce(pageRequest());
+    }
+
+    @Test
+    void adminCanReadRenderedHtmlOfUnpublishedPageById() throws Exception {
+        page.setAvailable(false);
+        login("", true);
+        assertRendersHtmlOnce(previewByIdRequest());
     }
 
     @Test
@@ -268,10 +275,21 @@ class HeadlessPageAccessTest {
         return get(API + "/pages/by-path").param("path", page.getVirtualPath()).param("lng", "sk").session(session);
     }
 
+    private MockHttpServletRequestBuilder previewByIdRequest() {
+        return get(API + "/preview/pages/by-id").param("docId", String.valueOf(page.getDocId())).param("lng", "sk").session(session);
+    }
+
+    private void assertRendersHtmlOnce(MockHttpServletRequestBuilder request) throws Exception {
+        HttpServletRequest htmlRequest = mvc.perform(request.accept("text/html")).andExpect(status().isOk())
+                .andExpect(content().contentType("text/html;charset=UTF-8"))
+                .andExpect(content().string(RENDERED_BODY)).andReturn().getRequest();
+        verify(pages).extractBody(same(page), same(htmlRequest));
+        verify(pages, never()).renderPageBody(anyInt(), any(), any());
+    }
+
     private void assertPreviewStatus(String accept, ResultMatcher expectedStatus) throws Exception {
         mvc.perform(pageRequest().param("preview", "true").accept(accept)).andExpect(expectedStatus);
-        mvc.perform(get(API + "/preview/pages/by-id").param("docId", String.valueOf(page.getDocId()))
-                .param("lng", "sk").session(session).accept(accept)).andExpect(expectedStatus);
+        mvc.perform(previewByIdRequest().accept(accept)).andExpect(expectedStatus);
     }
 
     private JsonNode navigation(String parameter, String value) throws Exception {

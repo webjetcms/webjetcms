@@ -102,10 +102,9 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         String acceptHeader = request.getHeader("Accept");
         if (isHtmlRequest(acceptHeader)) {
-            String htmlBody = headlessPageService.renderPageBody(pageResponse.getDocId(), request, response);
             response.setContentType(MediaType.TEXT_HTML_VALUE);
             response.setCharacterEncoding("UTF-8");
-            return htmlBody;
+            return pageResponse.getBody();
         }
 
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -166,10 +165,9 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         String acceptHeader = request.getHeader("Accept");
         if (isHtmlRequest(acceptHeader)) {
-            String htmlBody = headlessPageService.renderPageBody(docId, request, response);
             response.setContentType(MediaType.TEXT_HTML_VALUE);
             response.setCharacterEncoding("UTF-8");
-            return htmlBody;
+            return pageResponse.getBody();
         }
 
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
