@@ -18,8 +18,8 @@ import sk.iway.iwcm.database.ComplexQuery;
  * {@link LogonTools} can then find the active attempt on the same thread while verifying
  * credentials and before storing the identity in the session.
  *
- * <p>The thread-local value lasts only for the block. The account's database row and
- * the administrator 2FA policy determine whether the login is allowed.</p>
+ * <p>The thread-local value lasts only for the block. The administrator 2FA policy
+ * applies to both the stored account and the identity supplied by the login provider.</p>
  */
 public final class NonInteractiveLogin implements AutoCloseable {
     private static final ThreadLocal<NonInteractiveLogin> threads = new ThreadLocal<>();
@@ -69,9 +69,8 @@ public final class NonInteractiveLogin implements AutoCloseable {
 
     /**
      * Checks the identity immediately before WebJET stores it in the session.
-     * If this attempt already checked the same account, its ID suffices. For an identity
-     * supplied by a custom login provider, an unchecked ID is looked up in the database
-     * and evaluated by {@link #allows(ResultSet)}.
+     * Checks mandatory 2FA for the identity's administrator role before reusing a previous
+     * account check. An unchecked account ID is evaluated by {@link #allows(ResultSet)}.
      *
      * @param user identity to store, or null when clearing the session identity
      * @throws BadCredentialsException if the account requires 2FA or its eligibility cannot be confirmed
@@ -79,10 +78,13 @@ public final class NonInteractiveLogin implements AutoCloseable {
     static void checkAllowed(Identity user) {
         NonInteractiveLogin login = threads.get();
         if (login == null || user == null) return;
-        if (user.getUserId() > 0 && user.getUserId() == login.allowedUserId) return;
-        boolean allowed = new ComplexQuery().setSql("SELECT mobile_device, is_admin, user_id FROM users WHERE user_id=?")
-            .setParams(user.getUserId()).list(NonInteractiveLogin::allows).contains(Boolean.TRUE);
-        if (allowed) return;
+        boolean requiresAdmin2FA = user.isAdmin() && Constants.getBoolean("isGoogleAuthRequiredForAdmin");
+        if (!requiresAdmin2FA) {
+            if (user.getUserId() > 0 && user.getUserId() == login.allowedUserId) return;
+            boolean allowed = new ComplexQuery().setSql("SELECT mobile_device, is_admin, user_id FROM users WHERE user_id=?")
+                .setParams(user.getUserId()).list(NonInteractiveLogin::allows).contains(Boolean.TRUE);
+            if (allowed) return;
+        }
         LogonTools.setLoginBlocked(login.request);
         Adminlog.add(Adminlog.TYPE_USER_LOGON, user.getUserId(), "Non-interactive login rejected", -1, -1);
         throw new BadCredentialsException("Bad credentials");

@@ -10,10 +10,13 @@ import java.sql.ResultSet;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -21,7 +24,9 @@ import jakarta.servlet.FilterChain;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.ApiTokenAuthFilter;
 import sk.iway.iwcm.system.spring.WebjetAuthentificationProvider;
@@ -46,6 +51,40 @@ class NonInteractiveLoginTest {
                 assertEquals(allowed, NonInteractiveLogin.allows(account));
             }
             assertTrue(NonInteractiveLogin.allows(account));
+        }
+    }
+
+    /** A provider-assigned administrator role requires 2FA even if the stored account was already allowed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mandatory2FARejectsProviderAdminBeforeStoringTheSession(boolean accountAlreadyChecked) throws Exception {
+        var request = new MockHttpServletRequest();
+        var session = request.getSession();
+        var identity = new Identity();
+        identity.setUserId(7);
+        identity.setAdmin(true);
+
+        try (var audit = mockStatic(Adminlog.class); var logon = mockStatic(LogonTools.class);
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS); var lookup = mockConstruction(ComplexQuery.class);
+             var attempt = new NonInteractiveLogin(request)) {
+            config.when(() -> Constants.getBoolean("isGoogleAuthRequiredForAdmin")).thenReturn(true);
+            logon.when(() -> LogonTools.setUserToSession(session, identity)).thenCallRealMethod();
+            if (accountAlreadyChecked) {
+                var account = mock(ResultSet.class);
+                when(account.getInt("user_id")).thenReturn(identity.getUserId());
+                when(account.getBoolean("is_admin")).thenReturn(false);
+                assertTrue(NonInteractiveLogin.allows(account));
+            }
+
+            assertThrows(BadCredentialsException.class, () -> LogonTools.setUserToSession(session, identity));
+            assertTrue(lookup.constructed().isEmpty());
+            assertNull(session.getAttribute(Constants.USER_KEY));
+            assertNull(session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+            logon.verify(() -> LogonTools.setLoginBlocked(request));
+            audit.verify(() -> Adminlog.add(Adminlog.TYPE_USER_LOGON, identity.getUserId(), "Non-interactive login rejected", -1, -1));
+        } finally {
+            SecurityContextHolder.clearContext();
         }
     }
 
