@@ -58,6 +58,7 @@ class HeadlessPageAccessTest {
         docDB = mockStatic(DocDB.class);
         docDB.when(DocDB::getInstance).thenReturn(documents);
         docDB.when(() -> DocDB.getDomain(any(HttpServletRequest.class))).thenReturn("example.test");
+        docDB.when(() -> DocDB.isPageVisibleToUser(nullable(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccess(nullable(String.class), nullable(Identity.class))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccess(any(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccess(any(DocDetails.class), nullable(Identity.class), anyBoolean())).thenCallRealMethod();

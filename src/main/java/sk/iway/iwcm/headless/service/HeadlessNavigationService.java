@@ -96,7 +96,7 @@ public class HeadlessNavigationService {
         if (docId <= 0) return 0;
         DocDetails doc = docs.getDoc(docId);
         Identity user = UsersDB.getCurrentUser(session);
-        if (HeadlessPageService.isVisibleToVisitor(doc, user) && isVisibleRoot(doc.getGroupId(), session, user)) {
+        if (DocDB.isPageVisibleToUser(doc, user) && isVisibleRoot(doc.getGroupId(), session, user)) {
             return doc.getGroupId();
         }
         return 0;
@@ -122,7 +122,7 @@ public class HeadlessNavigationService {
     }
 
     private boolean hasVisibleDefaultPage(GroupDetails group, DocDetails doc, Identity user) {
-        return group.getDefaultDocId() <= 0 || HeadlessPageService.isVisibleToVisitor(doc, user);
+        return group.getDefaultDocId() <= 0 || DocDB.isPageVisibleToUser(doc, user);
     }
 
     private List<NavigationItem> getVisibleChildren(int parentId, String lng, int level, int depth, HttpSession session, Identity user) {

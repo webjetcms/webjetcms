@@ -212,7 +212,11 @@ Headless API pre novinky teraz povoľuje načítať iba adresáre nakonfigurovan
 
 ### GET `/rest/headless/v1/actions/search`
 
-Fulltextové vyhľadávanie v dokumentoch.
+Vyhľadáva v publikovaných stránkach so zapnutým vyhľadávaním. Pre každú zhodu platia rovnaké prístupové práva ako pri čítaní detailu stránky. Ak stránka nemá vlastné skupiny používateľov, rozhodujú skupiny jej priečinka. Ak sú obe nastavenia prázdne, použije sa `passwordProtectedAutoId`.
+
+Počet `totalElements` a z neho odvodený `totalPages` vychádzajú z databázového vyhľadávania pred kontrolou práv priečinka. Ak má strana desať zhôd a jedna patrí do neprístupného priečinka, v `items` dostanete deväť položiek. Ak sú neprístupné všetky, `items` bude prázdne aj na strane, po ktorej nasledujú ďalšie výsledky. Na prechod na ďalšiu stranu použite `page` a `totalPages`. Pri zapnutom `searchActionOptimize` môže byť celkový počet odhadnutý.
+
+Ak frontend volá službu zo servera, pri vyhľadávaní prihláseného návštevníka pošlite aj cookie jeho relácie. Odpoveď obsahuje hlavičku `Cache-Control: no-store`.
 
 ![](search.png)
 
@@ -248,7 +252,7 @@ curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&s
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 3,
+  "totalElements": 1,
   "totalPages": 1
 }
 ```

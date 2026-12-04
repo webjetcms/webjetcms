@@ -4111,6 +4111,30 @@ public class DocDB extends DB
 		return(maxP);
 	}
 
+    /**
+     * Checks whether a visitor may read the published page on the current domain.
+     * Page groups take precedence over folder groups and the site default.
+     * @param doc page to check, or null if the page was not found
+     * @param user current identity, or null for an anonymous visitor
+     * @return whether the page can be shown to this visitor
+     */
+    public static boolean isPageVisibleToUser(DocDetails doc, Identity user) {
+        if (doc == null || !doc.isAvailable() || doc.getGroupId() <= 0 || !CloudToolsForCore.isGroupFromMyDomain(doc.getGroupId())) {
+            return false;
+        }
+        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
+        if (group == null || (group.isInternal() && !Constants.getBoolean("webpagesAvailableInInternalFolders"))) {
+            return false;
+        }
+        if (Constants.getBoolean("showOnlyActualPublishedDoc") && !getInstance().canBeShown(doc)) {
+            return false;
+        }
+        String permissions = doc.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = group.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = Constants.getString("passwordProtectedAutoId");
+        return canAccess(permissions, user);
+    }
+
 	/**
 	 * Otestuje, ci stranka je pristupna aktualne prihlasenemu clovekovi
 	 * @param doc

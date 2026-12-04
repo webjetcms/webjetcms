@@ -68,7 +68,7 @@ public class HeadlessPageService {
                     || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId()) || !DocDB.canAccess(doc, currentUser)) {
                 return null;
             }
-        } else if (!isVisibleToVisitor(doc, currentUser)) {
+        } else if (!DocDB.isPageVisibleToUser(doc, currentUser)) {
             return null;
         }
 
@@ -89,24 +89,6 @@ public class HeadlessPageService {
         pageResponse.setSeo(seo);
 
         return pageResponse;
-    }
-
-    /** Applies the publication and access rules before returning page content or a navigation link. */
-    static boolean isVisibleToVisitor(DocDetails doc, Identity user) {
-        if (doc == null || !doc.isAvailable() || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId())) {
-            return false;
-        }
-        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
-        if (group == null || (group.isInternal() && !Constants.getBoolean("webpagesAvailableInInternalFolders"))) {
-            return false;
-        }
-        if (Constants.getBoolean("showOnlyActualPublishedDoc") && !DocDB.getInstance().canBeShown(doc)) {
-            return false;
-        }
-        String permissions = doc.getPasswordProtected();
-        if (Tools.isEmpty(permissions)) permissions = group.getPasswordProtected();
-        if (Tools.isEmpty(permissions)) permissions = Constants.getString("passwordProtectedAutoId");
-        return DocDB.canAccess(permissions, user);
     }
 
     /**
