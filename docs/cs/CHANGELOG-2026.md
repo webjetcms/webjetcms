@@ -18,6 +18,7 @@
 
 ## Bezpečnost
 
+- Opravili jsme chybu při přihlašování přes OAuth2, která umožňovala převzít účet pomocí neověřené e-mailové adresy. Při přihlášení administrátora WebJET kontroluje i povoleného poskytovatele a vyžaduje nastavené dvoustupňové ověření. [Bezpečnostní pravidla přihlašování přes OAuth2](install/oauth2/oauth2.md#omezení-oauth2-procesů) (#439).
 - Účty se zapnutým nebo povinným dvoustupňovým ověřováním se přes HTTP Basic, `x-auth-token`, `doFilterLogon` ani `wjlogontoken` nepřihlásí. [Možnosti přihlášení](redactor/admin/logon.md#dvoustupňové-ověřování) (#438).
 - Veřejné REST služby i monitorování serveru porovnávají celé IP adresy přesně. Pokud lokální integrace využívala výchozí povolení pro `127.0.0.1`, při aktualizaci povolte tuto adresu na příslušném REST kontroléru. [Nastavení REST služeb](custom-apps/spring/public-services.md) · [Vzdálené monitorování](sysadmin/monitoring/README.md#vzdálené-monitorování-běhu-serveru) (#438).
 - Headless API kontroluje práva při čtení stránek, v navigaci a při `adminCheckUserGroups=true` i v náhledu. Zveřejněnou přihlašovací stránku zpřístupní i nepřihlášenému návštěvníkovi chráněného webu. Databázové vyhledávání vynechá nepřístupné stránky. [Headless REST služby](frontend/headless/services.md) · [Práva při vyhledávání](redactor/apps/search/README.md#nastavení-typu-vyhledávání) (#438).

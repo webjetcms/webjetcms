@@ -30,6 +30,7 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
         try {
+            beginLocalLogin(request.getSession());
             Object principal = authentication.getPrincipal();
             String email = null;
             OAuth2User oauth2User = null;
@@ -46,8 +47,36 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
-            UserDetails userDetails = UsersDB.getUserByEmail(email, 1);
+            // Only clients allowed for administration may log in here (oauth2_clientsIncludeAdmin),
+            // otherwise e.g. a customer identity provider could be used to log in as an administrator
+            String providerId = getProviderId(authentication);
+            if (OAuth2LoginHelper.isClientAllowedForAdmin(providerId) == false) {
+                Logger.warn(OAuth2AdminSuccessHandler.class, "OAuth2 provider '" + providerId + "' is not allowed for admin login (oauth2_clientsIncludeAdmin), email: " + email);
+                handleError(request, response, "oauth2_login_not_allowed", "/admin/logon/");
+                return;
+            }
+
+            if (isEmailVerified(oauth2User, providerId) == false) {
+                Logger.warn(OAuth2AdminSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "', email: " + email);
+                handleError(request, response, "oauth2_email_not_verified", "/admin/logon/");
+                return;
+            }
+
+            List<UserDetails> matches = UsersDB.getUsersByEmail(email);
+            UserDetails userDetails = matches.isEmpty() ? null : matches.get(0);
+            if (matches.size() > 1 || (userDetails != null && !isSameEmail(email, userDetails))) {
+                Logger.warn(OAuth2AdminSuccessHandler.class, "No unique matching account for OAuth2 email: " + email);
+                handleError(request, response, "oauth2_login_not_allowed", "/admin/logon/");
+                return;
+            }
+
             if (userDetails == null) {
+                // Without permission synchronization a new account can never get admin rights, so do not create it
+                if (shouldSyncPermissions(providerId) == false) {
+                    Logger.warn(OAuth2AdminSuccessHandler.class, "User with email " + email + " not found and provider '" + providerId + "' does not synchronize permissions, user is not created");
+                    handleError(request, response, "accessDenied", "/admin/logon/");
+                    return;
+                }
                 // Create new user
                 userDetails = createNewUserFromOAuth2(authentication, oauth2User, email);
                 if (userDetails == null) {
@@ -62,7 +91,6 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
 
             // Apply permissions from OAuth2 only for configured providers
-            String providerId = getProviderId(authentication);
             if (shouldSyncPermissions(providerId)) {
                 Logger.info(OAuth2AdminSuccessHandler.class, "Applying OAuth2 permissions for provider: " + providerId);
                 applyOAuth2Permissions(oauth2User, userDetails);
@@ -81,6 +109,7 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
 
             Identity identity = new Identity(userDetails);
             identity.setValid(true);
+            if (requireAdminTwoFactor(identity, request, response, true)) return;
 
             LogonTools.logonUserWithAllChecks(identity, request);
 
