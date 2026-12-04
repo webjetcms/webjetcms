@@ -4143,6 +4143,13 @@ public class DocDB extends DB
 			}
 		}
 
+		if (Tools.isNotEmpty(passwordProtected)) Logger.debug(DocDB.class, "doc("+doc.getDocId()+").getPasswordProtected()="+passwordProtected);
+		return canAccess(passwordProtected, user);
+	}
+
+	/** Checks membership in the effective page or folder permissions, including email-only groups. */
+	public static boolean canAccess(String passwordProtected, Identity user)
+	{
 		if (Tools.isEmpty(passwordProtected)) return(true);
 
 		if (user == null)
@@ -4151,7 +4158,6 @@ public class DocDB extends DB
 			user = new Identity();
 		}
 
-		Logger.debug(DocDB.class, "doc("+doc.getDocId()+").getPasswordProtected()="+passwordProtected);
 		//zisti ci dany user ma pravo na skupinu pre web stranku
 		boolean canAccess = false;
 		if (Tools.isNotEmpty(user.getUserGroupsIds()))

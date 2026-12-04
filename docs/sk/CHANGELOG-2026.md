@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- [Headless REST služby](frontend/headless/services.md) pri čítaní stránky kontrolujú jej dostupnosť aj prístupové práva. Navigácia vynechá neprístupné vetvy vrátane priečinkov s nedostupnou hlavnou stránkou. Požiadavka z nepovolenej IP adresy vráti HTTP `401`.
 - [Verejné REST služby](custom-apps/spring/public-services.md) používajúce `restAllowedIpAddresses` sú predvolene zatvorené aj pre localhost. Pri aktualizácii povoľte lokálnym integráciám `127.0.0.1` na príslušnom kontroléri. Úplná IP adresa povoľuje iba presnú zhodu, čiastočné zápisy ako `192.168.` naďalej fungujú ako prefixy.
 - Účty s [dvojstupňovým overovaním](redactor/admin/logon.md#dvojstupňové-overovanie) odmietnu prihlásenie cez HTTP Basic, `x-auth-token`, `doFilterLogon` a `wjlogontoken`. Platí to aj pri povinnom dvojstupňovom overovaní administrátorov.
 - Prieskumník súborov vyžaduje oprávnenie **Indexovanie súborov** na ručné spustenie indexovania aj na zmenu nastavenia indexovania priečinka. Používateľ bez tohto oprávnenia môže uložiť ostatné vlastnosti priečinka a pôvodné nastavenie indexovania sa zachová (#437).

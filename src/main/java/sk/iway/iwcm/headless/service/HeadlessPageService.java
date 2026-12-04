@@ -62,13 +62,13 @@ public class HeadlessPageService {
 
         // Load full document details
         DocDetails doc = docDB.getDoc(docId, -1, !preview);
-        if (doc == null) {
-            return null;
-        }
-
-        // Check access permissions
-        Identity currentUser = UsersDB.getCurrentUser(request.getSession());
-        if (!DocDB.canAccess(doc, currentUser)) {
+        Identity currentUser = UsersDB.getCurrentUser(request);
+        if (preview) {
+            if (doc == null || currentUser == null || !currentUser.isAdmin()
+                    || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId()) || !DocDB.canAccess(doc, currentUser)) {
+                return null;
+            }
+        } else if (!isVisibleToVisitor(doc, currentUser)) {
             return null;
         }
 
@@ -89,6 +89,24 @@ public class HeadlessPageService {
         pageResponse.setSeo(seo);
 
         return pageResponse;
+    }
+
+    /** Applies the publication and access rules before returning page content or a navigation link. */
+    static boolean isVisibleToVisitor(DocDetails doc, Identity user) {
+        if (doc == null || !doc.isAvailable() || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId())) {
+            return false;
+        }
+        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
+        if (group == null || (group.isInternal() && !Constants.getBoolean("webpagesAvailableInInternalFolders"))) {
+            return false;
+        }
+        if (Constants.getBoolean("showOnlyActualPublishedDoc") && !DocDB.getInstance().canBeShown(doc)) {
+            return false;
+        }
+        String permissions = doc.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = group.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = Constants.getString("passwordProtectedAutoId");
+        return DocDB.canAccess(permissions, user);
     }
 
     /**
@@ -139,9 +157,12 @@ public class HeadlessPageService {
     }
 
     /**
-     * Gets the document data (htmlData) from the database.
+     * Uses the authorized page snapshot when rendering a resolved page.
      */
     private String getDocData(int docId, HttpServletRequest request) {
+        if (request.getAttribute("docDetails") instanceof DocDetails doc && doc.getDocId() == docId) {
+            return doc.getData();
+        }
         try (Connection conn = DBPool.getConnection(request)) {
             java.sql.PreparedStatement ps = conn.prepareStatement(
                     "SELECT doc_data FROM documents WHERE doc_id=? AND domain_id=?");

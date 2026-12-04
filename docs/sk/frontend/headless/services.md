@@ -6,7 +6,9 @@ Všetky služby sú dostupné pod základnou cestou:
 /rest/headless/v1/
 ```
 
-Odpovede sú vo formáte JSON. Chybové odpovede majú štruktúru:
+Ak zdrojová IP adresa nemá povolený prístup k danému kontroléru, služba vráti HTTP `401`. Platí to aj pre prihláseného administrátora. Pozrite si [nastavenie prístupu k verejným REST službám](../../custom-apps/spring/public-services.md).
+
+Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Chybové odpovede majú štruktúru:
 
 ```json
 {
@@ -23,6 +25,10 @@ Odpovede sú vo formáte JSON. Chybové odpovede majú štruktúru:
 ### GET `/rest/headless/v1/pages/by-path`
 
 Vráti obsah stránky podľa jej virtuálnej cesty.
+
+Pre JSON aj HTML platia rovnaké pravidlá. Ak má stránka vypnuté **Zobrazovať** alebo návštevník nemá právo na jej čítanie, služba vráti HTTP `404`. Prístup určujú skupiny používateľov nastavené na stránke. Ak stránka nemá vlastné skupiny, použijú sa skupiny jej priečinka a pri prázdnom nastavení oboch sa použije `passwordProtectedAutoId`. Verejná stránka skrytá z menu zostáva dostupná cez svoju cestu.
+
+Stránky v interných priečinkoch sú dostupné cez cestu iba pri `webpagesAvailableInInternalFolders=true`. Pri `showOnlyActualPublishedDoc=true` služba vráti `404` aj pred začiatkom alebo po skončení publikovania. Pri vypnutej kontrole dátumov zostáva dostupná napríklad archívna stránka so zapnutým **Zobrazovať**.
 
 ![](gallery.png)
 
@@ -67,6 +73,8 @@ Pole `body` obsahuje kompletné HTML telo stránky vrátane všetkých WebJET ko
 
 Vráti obsah stránky podľa `docId` (ID dokumentu). Určené pre CMS editor – náhľad pred uverejnením.
 
+Náhľad podľa ID aj parameter `preview=true` pri čítaní podľa cesty vyžadujú prihlásenie do administrácie. Bez neho služba vráti HTTP `403`. Administrátor môže zobraziť aj nezverejnenú stránku aktuálnej domény. Pri bežnej požiadavke podľa cesty sa aj pre administrátora kontroluje stav zverejnenia.
+
 **Parametre:**
 
 | Parameter | Povinný | Popis |
@@ -80,7 +88,9 @@ Vráti obsah stránky podľa `docId` (ID dokumentu). Určené pre CMS editor –
 
 ### GET `/rest/headless/v1/navigation`
 
-Vráti stromovú štruktúru navigácie.
+Vráti strom priečinkov pre aktuálneho návštevníka. Vynechá interné priečinky, priečinky skryté v menu a vetvy, ku ktorým návštevník nemá prístup. Ak má priečinok nastavenú hlavnú stránku a návštevník ju nemôže zobraziť, vynechá sa celý priečinok aj s potomkami. Priečinok bez nastavenej hlavnej stránky môže v strome zostať ako položka bez odkazu.
+
+Pri zadaní `rootGroupId` sa kontrolujú aj nadradené priečinky. Ak je vybraný priečinok v skrytej alebo neprístupnej vetve, služba vráti prázdne pole `[]`. Pri neznámej alebo neprístupnej ceste `rootPath` sa použije predvolený koreň domény a rovnaké pravidlá viditeľnosti.
 
 **Parametre:**
 
