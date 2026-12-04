@@ -6,6 +6,7 @@
 
 ## Oprava chýb
 
+- [Headless REST služby](frontend/headless/services.md) sprístupnia neprihlásenému návštevníkovi zverejnenú stránku s prihlasovacím formulárom aj vtedy, keď ju chránia skupiny priečinka alebo celého webu (#438).
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).

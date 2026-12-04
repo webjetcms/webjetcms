@@ -61,6 +61,7 @@ class HeadlessPageAccessTest {
         docDB.when(DocDB::getInstance).thenReturn(documents);
         docDB.when(() -> DocDB.getDomain(any(HttpServletRequest.class))).thenReturn("example.test");
         docDB.when(() -> DocDB.isPageVisibleToUser(nullable(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
+        docDB.when(() -> DocDB.getLogonPageDocId(any(DocDetails.class), same(folders))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccessPageGroups(any(DocDetails.class), any(GroupDetails.class), nullable(Identity.class))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccess(nullable(String.class), nullable(Identity.class))).thenCallRealMethod();
         when(documents.canBeShown(any(DocDetails.class))).thenCallRealMethod();
@@ -170,6 +171,30 @@ class HeadlessPageAccessTest {
     }
 
     @Test
+    void protectedFolderAllowsAnonymousAccessOnlyToItsPublishedLoginPage() throws Exception {
+        GroupDetails members = folder(2, root.getGroupId());
+        members.setPasswordProtected("10");
+        DocDetails form = defaultPage(members);
+        DocDetails otherPage = document(200, members);
+        root.setLogonPageDocId(form.getDocId());
+        when(folders.getRecursiveLogonPageDocId(members.getGroupId())).thenCallRealMethod();
+
+        mvc.perform(pageRequest(form)).andExpect(status().isOk()).andExpect(content().string(containsString(RENDERED_BODY)));
+        mvc.perform(pageRequest(otherPage)).andExpect(status().isNotFound());
+        try (MockedStatic<CloudToolsForCore> domain = mockStatic(CloudToolsForCore.class)) {
+            domain.when(() -> CloudToolsForCore.isGroupFromMyDomain(members.getGroupId())).thenReturn(false);
+            mvc.perform(pageRequest(form)).andExpect(status().isNotFound());
+        }
+        form.setAvailable(false);
+        mvc.perform(pageRequest(form)).andExpect(status().isNotFound());
+
+        form.setAvailable(true);
+        root.setLogonPageDocId(otherPage.getDocId());
+        mvc.perform(pageRequest(form)).andExpect(status().isNotFound());
+        mvc.perform(pageRequest(otherPage)).andExpect(status().isOk());
+    }
+
+    @Test
     void unavailablePagesRequireExplicitAdminPreviewOnTheCurrentDomain() throws Exception {
         page.setAvailable(false);
         login("10", false);
@@ -272,7 +297,11 @@ class HeadlessPageAccessTest {
     }
 
     private MockHttpServletRequestBuilder pageRequest() {
-        return get(API + "/pages/by-path").param("path", page.getVirtualPath()).param("lng", "sk").session(session);
+        return pageRequest(page);
+    }
+
+    private MockHttpServletRequestBuilder pageRequest(DocDetails doc) {
+        return get(API + "/pages/by-path").param("path", doc.getVirtualPath()).param("lng", "sk").session(session);
     }
 
     private MockHttpServletRequestBuilder previewByIdRequest() {
@@ -311,12 +340,17 @@ class HeadlessPageAccessTest {
         group.setParentGroupId(parent);
         group.setNavbarName("Folder " + id);
         when(folders.getGroup(id)).thenReturn(group);
+        when(folders.findGroup(id)).thenReturn(group);
         return group;
     }
 
     private DocDetails defaultPage(GroupDetails group) {
         int id = 100 + group.getGroupId();
         group.setDefaultDocId(id);
+        return document(id, group);
+    }
+
+    private DocDetails document(int id, GroupDetails group) {
         DocDetails doc = new DocDetails();
         doc.setDocId(id);
         doc.setGroupId(group.getGroupId());

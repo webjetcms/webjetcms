@@ -133,6 +133,15 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
         assertSearchPages(null, "30", List.of(2, 3, 4), List.of());
     }
 
+    @Test
+    void protectedSiteUsesTheFolderLoginPageEvenWithLegacyDocumentValues() throws Exception {
+        try (Statement statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE documents SET logon_page_doc_id = 3 WHERE doc_id IN (3, 4)");
+        }
+        when(folders.getRecursiveLogonPageDocId(2)).thenReturn(4);
+        assertSearchPages(null, "30", List.of(2, 3, 4), List.of(4));
+    }
+
     private void assertSearchPages(String membership, String siteDefault, List<Integer> sqlIds, List<Integer> visibleIds) throws Exception {
         if (membership != null) {
             Identity visitor = new Identity();
@@ -155,6 +164,7 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
             docs.when(DocDB::getDocumentFields).thenCallRealMethod();
             docs.when(() -> DocDB.getDocumentFields(true)).thenCallRealMethod();
             docs.when(() -> DocDB.isPageVisibleToUser(nullable(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
+            docs.when(() -> DocDB.getLogonPageDocId(any(DocDetails.class), same(folders))).thenCallRealMethod();
             docs.when(() -> DocDB.canAccessPageGroups(any(DocDetails.class), any(GroupDetails.class), nullable(Identity.class))).thenCallRealMethod();
             docs.when(() -> DocDB.canAccess(nullable(String.class), nullable(Identity.class))).thenCallRealMethod();
             docs.when(() -> DocDB.getDocDetails(any(), any(), eq(false), eq(true))).thenCallRealMethod();

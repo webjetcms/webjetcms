@@ -4114,6 +4114,7 @@ public class DocDB extends DB
     /**
      * Checks whether a visitor may read the published page on the current domain.
      * Page groups take precedence over folder groups and the site default.
+     * The configured login page is readable so visitors can sign in to a protected section.
      * @param doc page to check, or null if the page was not found
      * @param user current identity, or null for an anonymous visitor
      * @return whether the page can be shown to this visitor
@@ -4122,14 +4123,40 @@ public class DocDB extends DB
         if (doc == null || !doc.isAvailable() || doc.getGroupId() <= 0 || !CloudToolsForCore.isGroupFromMyDomain(doc.getGroupId())) {
             return false;
         }
-        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
+        GroupsDB groupsDB = GroupsDB.getInstance();
+        GroupDetails group = groupsDB.getGroup(doc.getGroupId());
         if (group == null || (group.isInternal() && !Constants.getBoolean("webpagesAvailableInInternalFolders"))) {
             return false;
         }
         if (Constants.getBoolean("showOnlyActualPublishedDoc") && !getInstance().canBeShown(doc)) {
             return false;
         }
-        return canAccessPageGroups(doc, group, user);
+        if (canAccessPageGroups(doc, group, user)) {
+            return true;
+        }
+
+        // Visitors need to open the configured login page before they can sign in to the protected section.
+        int logonPageDocId = getLogonPageDocId(doc, groupsDB);
+        if (logonPageDocId > 0) {
+            if (logonPageDocId == doc.getDocId()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Resolves the login page configured on the document's folder or its nearest configured
+     * ancestor. A positive login page ID supplied on the document at runtime takes precedence,
+     * as in classic page rendering.
+     *
+     * @param doc the document whose login page is being resolved
+     * @param groupsDB the folder hierarchy to search
+     * @return the login page ID, or -1 if no login page is configured
+     */
+    public static int getLogonPageDocId(DocDetails doc, GroupsDB groupsDB) {
+        int logonPageDocId = doc.getLogonPageDocId();
+        return logonPageDocId > 0 ? logonPageDocId : groupsDB.getRecursiveLogonPageDocId(doc.getGroupId());
     }
 
     /**

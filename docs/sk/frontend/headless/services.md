@@ -30,6 +30,8 @@ Pre JSON aj HTML platia rovnaké pravidlá. Ak má stránka vypnuté **Zobrazova
 
 Stránky v interných priečinkoch sú dostupné cez cestu iba pri `webpagesAvailableInInternalFolders=true`. Pri `showOnlyActualPublishedDoc=true` služba vráti `404` aj pred začiatkom alebo po skončení publikovania. Pri vypnutej kontrole dátumov zostáva dostupná napríklad archívna stránka so zapnutým **Zobrazovať**.
 
+Zverejnenú prihlasovaciu stránku môže na aktuálnej doméne otvoriť aj neprihlásený návštevník. Vyberte ju v karte **Prístup** priečinka v poli **Stránka s formulárom pre prihlásenie**. Ak pole necháte prázdne, použije sa nastavenie najbližšieho nadradeného priečinka, ktorý má prihlasovaciu stránku nastavenú. Ostatné stránky v chránenej sekcii naďalej vyžadujú členstvo v prístupovej skupine.
+
 ![](gallery.png)
 
 **Parametre (query string):**
