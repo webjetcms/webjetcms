@@ -219,13 +219,14 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      * Checks whether the OAuth2 provider confirmed that the user owns the email address.
      * Accounts are matched by email, so an unverified address must not be trusted:
      * anyone could register it at the provider and take over the WebJET account with the same email.
-     * Claim email_verified=false is always rejected. A missing claim is rejected
-     * unless oauth2_requireEmailVerified is set to false (for providers that do not send the claim).
+     * Only registrations listed in oauth2_clientsAllowMissingEmailVerified may omit the claim.
+     * An explicit false or invalid value is always rejected.
      *
      * @param oauth2User authenticated OAuth2 user
+     * @param providerId client registration ID from the OAuth2 authentication
      * @return true if the email can be used to match a WebJET account
      */
-    protected boolean isEmailVerified(OAuth2User oauth2User) {
+    protected boolean isEmailVerified(OAuth2User oauth2User, String providerId) {
         if (oauth2User == null) return false;
 
         Object verified = oauth2User.getAttribute(EMAIL_VERIFIED_ATTRIBUTE);
@@ -240,7 +241,8 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
             return false;
         }
 
-        return Constants.getBoolean("oauth2_requireEmailVerified") == false;
+        return !oauth2User.getAttributes().containsKey(EMAIL_VERIFIED_ATTRIBUTE)
+                && Tools.containsOneItem(Constants.getArray("oauth2_clientsAllowMissingEmailVerified"), providerId);
     }
 
     /**

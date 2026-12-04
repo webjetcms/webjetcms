@@ -53,7 +53,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
 
             String providerId = getProviderId(authentication);
-            if (isEmailVerified(oauth2User) == false) {
+            if (isEmailVerified(oauth2User, providerId) == false) {
                 Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "', email: " + email);
                 handleError(request, response, "oauth2_email_not_verified", "/");
                 return;

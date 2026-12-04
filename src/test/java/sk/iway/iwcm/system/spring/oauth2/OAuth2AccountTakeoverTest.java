@@ -146,22 +146,32 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
 
     @Test
     void emailVerifiedClaim() {
-        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", true))));
-        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "true"))));
-        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "TRUE"))));
-        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", false))));
-        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "false"))));
-        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", 1))), "Unsupported type is not trusted");
-        assertFalse(adminHandler.isEmailVerified(null));
+        Constants.setString("oauth2_clientsAllowMissingEmailVerified", "facebook");
+        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", true)), ADMIN_CLIENT));
+        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "true")), ADMIN_CLIENT));
+        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "TRUE")), ADMIN_CLIENT));
+        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", false)), "facebook"));
+        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", "false")), "facebook"));
+        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", 1)), "facebook"));
+        Map<String, Object> explicitNull = attributes("a@example.com", null);
+        explicitNull.put("email_verified", null);
+        assertFalse(adminHandler.isEmailVerified(oauth2User(explicitNull), "facebook"));
+        assertFalse(adminHandler.isEmailVerified(null, "facebook"));
+    }
 
-        // Missing claim is rejected by default
-        assertTrue(Constants.getBoolean("oauth2_requireEmailVerified"), "Email verification must be required by default");
-        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", null))));
+    @Test
+    void missingEmailVerifiedRequiresAnExplicitRegistrationId() {
+        OAuth2User user = oauth2User(attributes("a@example.com", null));
+        assertFalse(adminHandler.isEmailVerified(user, "facebook"));
 
-        // Missing claim is accepted only if explicitly configured, explicit false is still rejected
-        Constants.setBoolean("oauth2_requireEmailVerified", false);
-        assertTrue(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", null))));
-        assertFalse(adminHandler.isEmailVerified(oauth2User(attributes("a@example.com", false))));
+        Constants.setString("oauth2_clientsAllowMissingEmailVerified", "internal,facebook");
+        assertTrue(adminHandler.isEmailVerified(user, "facebook"));
+        assertFalse(adminHandler.isEmailVerified(user, ADMIN_CLIENT));
+        assertFalse(adminHandler.isEmailVerified(user, "face"));
+        assertFalse(adminHandler.isEmailVerified(user, null));
+
+        Constants.setString("oauth2_clientsAllowMissingEmailVerified", "*");
+        assertFalse(adminHandler.isEmailVerified(user, "facebook"));
     }
 
     @Test
@@ -225,6 +235,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
 
     @Test
     void adminLoginRejectsMissingEmailVerified() throws IOException {
+        Constants.setString("oauth2_clientsAllowMissingEmailVerified", "facebook");
         assertAdminLoginRejectedBeforeLookup(attributes("editor@example.com", null));
     }
 

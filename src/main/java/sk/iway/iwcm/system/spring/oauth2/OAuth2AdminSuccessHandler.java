@@ -56,7 +56,7 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
-            if (isEmailVerified(oauth2User) == false) {
+            if (isEmailVerified(oauth2User, providerId) == false) {
                 Logger.warn(OAuth2AdminSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "', email: " + email);
                 handleError(request, response, "oauth2_email_not_verified", "/admin/logon/");
                 return;

@@ -5,11 +5,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
@@ -27,6 +31,7 @@ import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -247,59 +252,48 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /**
-     * Test kompletného flow s vytvorením nového používateľa
-     */
-    @Test
-    void testCompleteOAuth2FlowWithNewUserCreation() throws IOException {
-        // Nastavenie Facebook OAuth2
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void facebookCustomerLoginRequiresExplicitEmailVerificationException(boolean allowFacebook) throws IOException {
         Constants.setString("oauth2_clients", "facebook");
         Constants.setString("oauth2_facebookClientId", "fb-client-id");
         Constants.setString("oauth2_facebookClientSecret", "fb-client-secret");
+        if (allowFacebook) Constants.setString("oauth2_clientsAllowMissingEmailVerified", "facebook");
 
-        // Test konfigurácie
         ClientRegistrationRepository repository = springSecurityConf.clientRegistrationRepository();
         ClientRegistration facebookReg = repository.findByRegistrationId("facebook");
-
-        assertNotNull(facebookReg);
-        assertEquals("fb-client-id", facebookReg.getClientId());
-
-        // Príprava OAuth2 používateľa
-        Map<String, Object> attributes = new HashMap<>();
-        attributes.put("email", "newuser.integration@example.com");
-        attributes.put("email_verified", true);
-        attributes.put("given_name", "NewUser");
-        attributes.put("family_name", "Integration");
-        attributes.put("id", "facebook-new-user-id");
-
+        String email = "customer@example.com";
         OAuth2User oauth2User = new DefaultOAuth2User(
             List.of(new SimpleGrantedAuthority("ROLE_USER")),
-            attributes,
-            "email"
+            Map.of("id", "facebook-user-id", "name", "Facebook Customer", "email", email),
+            facebookReg.getProviderDetails().getUserInfoEndpoint().getUserNameAttributeName()
         );
-        when(authentication.getPrincipal()).thenReturn(oauth2User);
+        OAuth2AuthenticationToken token = new OAuth2AuthenticationToken(oauth2User, oauth2User.getAuthorities(), facebookReg.getRegistrationId());
+        UserDetails customer = new UserDetails();
+        customer.setUserId(42);
+        customer.setEmail(email);
+        customer.setLogin(email);
 
         try (MockedStatic<UsersDB> usersDBMock = mockStatic(UsersDB.class);
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
+             MockedStatic<AdminDeviceService> devices = mockStatic(AdminDeviceService.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
-
-            // Používateľ neexistuje
-            usersDBMock.when(() -> UsersDB.getUsersByEmail("newuser.integration@example.com")).thenReturn(List.of());
-            usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
-
+            usersDBMock.when(() -> UsersDB.getUsersByEmail(email)).thenReturn(List.of(customer));
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
 
-            // Spustenie OAuth2 success handlera
-            successHandler.onAuthenticationSuccess(request, response, authentication);
+            new OAuth2UserSuccessHandler().onAuthenticationSuccess(request, response, token);
 
-            // Facebook nesynchronizuje práva, nový používateľ by nikdy nemal admin práva - presmeruje sa na logon
-            verify(session).setAttribute("oauth2_logon_error", "accessDenied");
-            verify(response).sendRedirect("/admin/logon/");
-
-            // Používateľ sa v admin prihlásení nevytvorí
-            usersDBMock.verify(() -> UsersDB.getUsersByEmail("newuser.integration@example.com"), times(1));
-            usersDBMock.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
+            if (allowFacebook) {
+                logonToolsMock.verify(() -> LogonTools.setUserToSession(eq(session), argThat(user -> user.getUserId() == 42)));
+                verify(session, never()).setAttribute(eq("oauth2_logon_error"), any());
+            } else {
+                verify(session).setAttribute("oauth2_logon_error", "oauth2_email_not_verified");
+                usersDBMock.verify(() -> UsersDB.getUsersByEmail(email), never());
+                logonToolsMock.verify(() -> LogonTools.setUserToSession(eq(session), any(Identity.class)), never());
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
         }
     }
 
