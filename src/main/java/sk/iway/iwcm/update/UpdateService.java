@@ -1,17 +1,16 @@
 package sk.iway.iwcm.update;
 
-import java.beans.XMLDecoder;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
@@ -22,6 +21,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.io.function.IOBiFunction;
+import org.apache.http.entity.ContentType;
 import org.springframework.web.multipart.MultipartFile;
 
 import sk.iway.iwcm.Constants;
@@ -35,8 +36,7 @@ import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.editor.rest.WebPagesListener;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.stripes.SyncDirAction;
-import sk.iway.iwcm.sync.WarningListener;
+import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.system.ModuleInfo;
 import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.spring.SpringUrlMapping;
@@ -52,7 +52,6 @@ public class UpdateService {
 
 	/************************************************** GET VERSIONS LOGIC SECTION *******************************************************************/
 
-	@SuppressWarnings("unchecked")
     public static List<VersionBean> getUpdateVersionsData(HttpServletRequest request) {
         try {
             //HttpServletRequest request = event.getSource().getRequest();
@@ -60,7 +59,7 @@ public class UpdateService {
             String lng = PageLng.getUserLng(request);
 
             if (user.isEnabledItem("modUpdate")) {
-                List<VersionBean> versions = (List<VersionBean>) downloadObject("type=VersionList", lng);
+                List<VersionBean> versions = downloadVersions(lng);
 				if (versions != null) {
 					Logger.debug(UpdateService.class,"Mam versions: " + versions.size());
 
@@ -109,7 +108,6 @@ public class UpdateService {
 		prepareUpdateLogic(inputVersion, inputVersionDir, request, response);
 	}
 
-	@SuppressWarnings("unchecked")
 	private static void prepareUpdateLogic(String version, String versionDir, HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
 		//Check's first
 		if(request == null) {
@@ -146,7 +144,7 @@ public class UpdateService {
 		//stiahni zoznam verzii
 		Map<String, String> modules = null;
 		try {
-			modules = (Map<String, String>)downloadObject("type=ModList", lng);
+			modules = downloadModules(lng);
 			if (modules != null) modules.put("cmp__common", "true");
 		}
 		catch (Exception ex) {
@@ -743,35 +741,25 @@ public class UpdateService {
 
 	/************************************************** Shared logic SECTION *******************************************************************/
 
-	/**
-    /**
-	 * Stiahne a dekoduje objekt zo vzdialeneho servera
-	 * @param params
-	 * @return
-	 */
-	@SuppressWarnings("resource")
-	private static Object downloadObject(String params, String lng) {
-		String updateRemoteServer = Constants.getString("updateRemoteServer");
-		updateRemoteServer += "/getObject.do?licenseId=" + InitServlet.getLicenseId() + "&";
-		Logger.debug(UpdateService.class,"SYNC: downloadObject url="+updateRemoteServer+params);
+	static List<VersionBean> downloadVersions(String lng) throws IOException {
+		return downloadMetadata("VersionList", lng, (input, encoding) -> ExportXmlReader.readList(input, VersionBean.class, encoding));
+	}
 
-		try {
-			String data = Tools.downloadUrl(updateRemoteServer + params + "&lng=" + lng + "&UTF8=true&JAR="+Constants.getBoolean("enableJspJarPackaging"), "utf-8");
-			data = Tools.replace(data, "sk.iway.updater.", "sk.iway.iwcm.update.");
+	static Map<String, String> downloadModules(String lng) throws IOException {
+		return downloadMetadata("ModList", lng, ExportXmlReader::readStringMap);
+	}
 
-			InputStream bais = new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
-			bais = SyncDirAction.checkXmlForAttack(bais);
-			XMLDecoder decoder = new XMLDecoder(bais, null, new WarningListener());
-			Object obj = decoder.readObject();
-			decoder.close();
-			bais.close();
-
-			return obj;
+	private static <T> T downloadMetadata(String type, String lng, IOBiFunction<InputStream, String, T> reader) throws IOException {
+		String url = Constants.getString("updateRemoteServer") + "/getObject.do?licenseId=" + InitServlet.getLicenseId()
+				+ "&type=" + type + "&lng=" + lng + "&UTF8=true&JAR=" + Constants.getBoolean("enableJspJarPackaging");
+		HttpURLConnection connection = Tools.openDownloadConnection(url);
+		try (InputStream input = connection.getInputStream()) {
+			if (Tools.isNotEmpty(connection.getHeaderField("Location"))) throw new IOException("Unexpected redirect in update metadata");
+			String contentType = connection.getHeaderField("Content-Type");
+			Charset charset = contentType == null ? null : ContentType.parse(contentType).getCharset();
+			return reader.apply(input, charset == null ? null : charset.name());
+		} finally {
+			connection.disconnect();
 		}
-		catch (Exception e) {
-			sk.iway.iwcm.Logger.error(e);
-		}
-
-		return null;
 	}
 }

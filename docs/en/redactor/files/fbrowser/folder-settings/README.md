@@ -11,7 +11,7 @@ To view folder settings, right-click on a folder and select Folder Settings. The
 
 The **Basic** tab provides basic information about the folder as well as the ability to restrict access rights using User Groups.
 
-The "Index files for search" option enables indexing of files in the given folder.
+The **Index files for search** option enables indexing of files in the given folder. To change the setting or to start indexing manually, you need the **Index files** permission. If you do not have it, the first time you save the properties, the indexing settings from the next parent folder with saved properties are copied to the folder. If such a setting is missing, indexing remains disabled. Changing the parent folder later will not affect the saved value.
 
 ![](folder_settings_basic.png)
 
@@ -21,7 +21,7 @@ The **Indexing** tab is displayed ONLY if the URL of the given folder starts wit
 
 ![](folder_settings_index.png)
 
-After pressing the "Index" button, indexing will start, which may take several minutes.
+After pressing the "Index" button, indexing will start, which may take several minutes. Subfolders to which you do not have write access will be skipped.
 
 Indexing is not enabled or no files were found to index | Indexing is enabled and files were found to index
 :-----------------------------------------------------------------:|:-----------------------------------------------------------------:

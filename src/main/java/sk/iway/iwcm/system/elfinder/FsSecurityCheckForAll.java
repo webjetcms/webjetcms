@@ -97,9 +97,7 @@ public class FsSecurityCheckForAll implements FsSecurityChecker
 
 		int selectedType = iwcmFsService.getSelectedType();
 		if (selectedType != sk.iway.iwcm.system.elfinder.FsService.TYPE_LINK &&
-			selectedType != sk.iway.iwcm.system.elfinder.FsService.TYPE_IMAGES &&
-			selectedType != sk.iway.iwcm.system.elfinder.FsService.TYPE_MULTIMEDIA &&
-			selectedType != sk.iway.iwcm.system.elfinder.FsService.TYPE_VIDEOS)
+			!sk.iway.iwcm.system.elfinder.FsService.isMediaPicker(selectedType))
 		{
 			return false;
 		}

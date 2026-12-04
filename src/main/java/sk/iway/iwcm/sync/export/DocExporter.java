@@ -31,6 +31,11 @@ public class DocExporter
 	 */
 	public static void export(DocDetails doc, ContentBuilder callback)
 	{
+		export(doc, callback, MediaDB.getMedia(null, "documents", doc.getDocId(), null, 0, false));
+	}
+
+	static void export(DocDetails doc, ContentBuilder callback, List<Media> media)
+	{
 		callback.setDoc(doc);
 		
 		String externalLink = doc.getExternalLink();
@@ -60,7 +65,6 @@ public class DocExporter
 		}
 		
 		//pridaj media
-		List<Media> media = MediaDB.getMedia(null, "documents", doc.getDocId(), null, 0, false);
 		for (Media m : media)
 		{
 			if (m.getMediaLink()!=null && (m.getMediaLink().startsWith("/files") || m.getMediaLink().startsWith("/images")))

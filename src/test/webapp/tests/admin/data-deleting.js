@@ -16,7 +16,9 @@ Scenario("overenie prvotneho zoznamu", async ({ I, DT, DTE }) => {
   I.seeElement("div.toast-message");
   I.toastrClose();
   I.click({css: "#dateDependentEntriesTable_extfilter button.filtrujem"});
-  DT.waitForLoader();
+  // Counting records across all cleanup tables can exceed the generic 40-second wait on production data.
+  I.waitForInvisible("#dateDependentEntriesTable_processing", 90);
+  DT.waitForLoader("dateDependentEntriesTable");
   I.dontSeeElement("div.toast-message");
 
   //chybne stranky
@@ -30,21 +32,38 @@ Scenario("overenie prvotneho zoznamu", async ({ I, DT, DTE }) => {
   I.assertAbove(rows+1, 20, "Nedostatocny pocet zaznamov");
 });
 
-Scenario('cache-objects', ({ I, DT }) => {
+Scenario('cache-objects', async ({ I, DT }) => {
+  // A public request with its own User-Agent creates a fresh BrowserDetector cache entry.
+  const userAgent = 'cache-objects-autotest-' + I.getRandomText();
+  await I.sendGetRequest('/test-stavov/test_volnych_poli_sablony.html', {
+    'User-Agent': userAgent,
+    'x-auth-token': ''
+  });
+  I.seeResponseCodeIs(200);
   I.amOnPage("/admin/v9/settings/cache-objects/");
   I.waitForText('Čistenie databázy', 10);
   I.waitForText('Cache objekty', 10, '.nav-link.active');
-  DT.filterContains("name", "browser");
-  I.see("browserDetector-");
-  DT.filterContains("name", "AdminlogNotifyEmail");
-  // Audit cache keys depend on the activity performed before this scenario.
-  I.see("AdminlogNotifyEmails.type", "#datatableInit tbody");
+  DT.filterContains("name", userAgent);
+  I.see(userAgent, "#datatableInit tbody td.dt-row-edit");
+  // Audit notification caches can be cleared by other tests and are not a fixture of this screen.
+  DT.filterContains("name", "missing-cache-autotest-" + I.getRandomText());
+  I.seeElement("#datatableInit tbody td.dt-empty");
+  DT.filterContains("name", userAgent);
+  I.see(userAgent, "#datatableInit tbody td.dt-row-edit");
 
   I.amOnPage("/admin/v9/settings/persistent-cache-objects/");
   I.waitForText('Persistent cache objekty', 10, '.nav-link.active');
-  I.see(I.getDefaultDomainName()+"/admin/mem.jsp");
-  //check there is current date on update field, so the data was updated tody
-  I.see(I.formatDate(new Date()), "#datatableInit tbody tr:nth-child(1) td:nth-child(5)");
+  const cacheRow = locate('#datatableInit tbody tr').withText(I.getDefaultDomainName() + '/admin/mem.jsp');
+  I.waitForVisible(cacheRow);
+  const intervalText = await I.grabTextFrom(cacheRow.find('td').at(4));
+  const refreshMinutes = Number(intervalText.replace(/\s/g, ''));
+  const nextRefresh = I.parseDateTime(await I.grabTextFrom(cacheRow.find('td').at(5)));
+  I.assertAbove(refreshMinutes, 0, 'The fixture must have a refresh interval.');
+  I.assertTrue(nextRefresh !== null, 'The next refresh must be a date and time.');
+  // The table shows the next scheduled refresh, which can fall after midnight.
+  const lastRefresh = nextRefresh.getTime() - refreshMinutes * 60000;
+  const age = Date.now() - lastRefresh;
+  I.assertTrue(age >= 0 && age < 24 * 60 * 60000, 'The cache entry must have been refreshed in the past 24 hours.');
 });
 
 Scenario('test permissions', ({ I }) => {

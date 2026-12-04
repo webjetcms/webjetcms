@@ -194,6 +194,11 @@ block content
                 } catch (error) {
                     // For an iframe from another domain the application title stays displayed in this window.
                 }
+                $("#modalIframe").off(".componentDialog").on("show.bs.modal.componentDialog hidden.bs.modal.componentDialog", function(event) {
+                    const open = event.type === "show";
+                    dialogBodyElements.toggleClass("DTE_nested_modal_open", open);
+                    dialogBodyElements.find(".cke_dialog_footer, .cke_dialog_close_button").prop("inert", open);
+                });
                 //iterate over if and try to find one with iframe
                 dialogBodyElements.each(function(index, element) {
                     var $this = $(element);

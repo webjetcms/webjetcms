@@ -642,6 +642,21 @@ private static String combineCss(String cssStyle)
             return;
         }
 
+        DocDetails authorizedHistory = null;
+        if (historyId > 0 && user.isAdmin())
+        {
+            // History parsing previously left doc_id at its default and discarded the page context.
+            String requestedDocId = request.getParameter("docid");
+            if (requestedDocId == null) requestedDocId = (String) request.getAttribute("docid");
+            doc_id = Tools.getIntValue(requestedDocId, -1);
+            authorizedHistory = HistoryAccess.getHistory(doc_id, historyId, user);
+            if (authorizedHistory == null)
+            {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
+
         DocDB docDB = DocDB.getInstance();
         TemplatesDB tempDB = TemplatesDB.getInstance();
         TemplateDetails temp;
@@ -720,7 +735,7 @@ private static String combineCss(String cssStyle)
             {
                 if (historyId > 0)
                 {
-                    doc = docDB.getDoc(-1, historyId);
+                    doc = user.isAdmin() ? authorizedHistory : docDB.getDoc(-1, historyId);
                     if (doc != null) PlannedAccess.historyPreview(doc, request, response);
                 }
                 else

@@ -87,7 +87,7 @@ Scenario("REST api call", ({ I }) => {
 });
 
 Scenario("404 page", ({ I }) => {
-    const url = '//apps/spring-app/not-exist-url?name=' + encodeURIComponent(testText);
+    const url = '/apps/spring-app/not-exist-url?name=' + encodeURIComponent(testText);
     I.amOnPage(url);
     I.waitForText("Stránka nenájdená ľščťžýáíé", 10, "article p");
     I.see(testText, "article p.name-param");

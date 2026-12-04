@@ -1229,6 +1229,7 @@ CREATE TABLE `cluster_refresher` (
   `node_name` varchar(255) DEFAULT NULL,
   `class_name` varchar(255) DEFAULT NULL,
   `refresh_time` datetime DEFAULT NULL,
+  `node_source` varchar(64) DEFAULT NULL,
   PRIMARY KEY (`cluster_refresh_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -4702,6 +4703,7 @@ CREATE TABLE `users` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `mobile_device` varchar(255) DEFAULT NULL,
   `api_key` varchar(255) DEFAULT NULL,
+  `webauthn_user_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `IX_login_name` (`login`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -4866,6 +4868,7 @@ ALTER TABLE templates ADD COLUMN url_remove_spojky_mode TINYINT NOT NULL DEFAULT
 ALTER TABLE templates ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0;
 ALTER TABLE templates_group ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0;
 ALTER TABLE templates ADD COLUMN heatmap_container_selector VARCHAR(255);
+ALTER TABLE gallery_dimension ADD COLUMN resize_mode_normal VARCHAR(1) NULL;
 
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

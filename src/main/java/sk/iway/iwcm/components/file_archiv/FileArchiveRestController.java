@@ -24,7 +24,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.admin.upload.AdminUploadServlet;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
@@ -153,8 +153,7 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
             entity = new FileArchivatorBean();
             processFromEntity(entity, ProcessItemAction.CREATE, 1);
         } else {
-            entity = repository.findById(id).orElse(null);
-            processFromEntity(entity, ProcessItemAction.EDIT, 1);
+            entity = super.getOneItem(id);
         }
 
         return entity;
@@ -286,6 +285,31 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
         return  entity;
     }
 
+    /**
+     * Preserves the stored version thread when merging a historical upload request.
+     *
+     * <p>Both {@code validateEditor} and {@code editItem} merge submitted values into the loaded
+     * record before calling the service. Preserve its {@code referenceId} for {@code history_version}
+     * so a client cannot redirect the upload into another document's history during that merge.
+     *
+     * <p>{@link FileArchiveService#moveBehind(int)} still checks that {@code saveAfterId} belongs
+     * to the same document. Its repository lookup may reuse the modified managed instance in the
+     * same JPA context, so the stored reference must survive the merge. Other operations use the
+     * default merge rules.
+     *
+     * @param entity submitted archive values, including the requested upload operation
+     * @param original server-loaded archive record updated in place by the merge
+     */
+    @Override
+    protected void copyEntityIntoOriginal(FileArchivatorBean entity, FileArchivatorBean original) {
+        Long storedReferenceId = original.getReferenceId();
+        super.copyEntityIntoOriginal(entity, original);
+        String uploadType = entity.getEditorFields() == null ? null : entity.getEditorFields().getUploadType();
+        if(uploadType != null && "history_version".equalsIgnoreCase(uploadType.trim())) {
+            original.setReferenceId(storedReferenceId);
+        }
+    }
+
     @Override
     public void afterSave(FileArchivatorBean entity, FileArchivatorBean saved) {
         FileArchiveService fas = new FileArchiveService(getUser(), getProp(), saved, repository);
@@ -343,8 +367,10 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
 
         if(entity.getEditorFields() == null) {
             entity.setEditorFields( new FileArchivatorEditorFields() );
-        } else {
-            entity.setFilePath( DocTools.removeCharsDir(entity.getEditorFields().getDir()) );
+        } else if (Tools.isNotEmpty(entity.getEditorFields().getFile())) {
+            String dir = entity.getEditorFields().getDir();
+            if (dir == null || FileBrowserTools.hasForbiddenSymbol(dir)) throwError("components.file_archiv.upload.file_upload_error");
+            entity.setFilePath(dir);
         }
 
         if(entity.getDateInsert() == null) entity.setDateInsert( new Date() );
@@ -437,7 +463,14 @@ public class FileArchiveRestController extends DatatableRestControllerV2<FileArc
         List<String> result = new ArrayList<>();
 
         //Add main file as option
-        FileArchivatorBean main = repository.findById(id).orElse(null);
+        FileArchivatorBean main;
+        if(isCheckDomainId()) {
+            main = repository.findFirstByIdAndDomainId(id, CloudToolsForCore.getDomainId()).orElse(null);
+        } else {
+            main = repository.findById(id).orElse(null);
+        }
+        // Preserve the -1 sentinel query; stored IDs require an accessible target first.
+        if(main == null && id != -1) return result;
         if(main != null) result.add( main.toStringForOption() );
 
         List<FileArchivatorBean> historyFiles = repository.findAllByReferenceIdAndUploadedAndDomainId(id, -1, CloudToolsForCore.getDomainId());

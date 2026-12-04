@@ -243,7 +243,7 @@ Opakujte pre každý vlastný atribút. Po vytvorení sa atribút objaví v deta
    - **Temporary**: `OFF`
 5. Záložka **Groups** - **Join group** - pridajte používateľa do vytvorených skupín (napr. `webjet-admin`)
 6. Záložka **Role mapping** - **Assign role** - Filter by clients - priraďte client role (napr. `customerAdmin`)
-7. Pre vlastné atribúty: záložka **Details** - zrolujte nadol, vyplňte hodnotu atribútu (napr. **Customer Number**: `0134416700`) - kliknite **Save**
+7. Pre vlastné atribúty: záložka **Details** - zrolujte nadol, vyplňte hodnotu atribútu (napr. **Customer Number**: `1000000001`) - kliknite **Save**
 
 ## 3. Konfigurácia WebJET CMS
 
@@ -301,7 +301,7 @@ O rozlíšenie sa stará `OAuth2DynamicSuccessHandler` na základe session atrib
 oauth2_usernameAttribute=customerNumber
 ```
 
-**Príklad**: Ak token obsahuje `"customerNumber": "0134416700"`, login používateľa bude nastavený na `0134416700`.
+**Príklad**: Ak token obsahuje `"customerNumber": "1000000001"`, login používateľa bude nastavený na `1000000001`.
 
 Ak konfiguračná premenná nie je nastavená, použije sa predvolená hodnota `preferred_username`. Ak ani daný atribút v tokene neexistuje, použije sa ako fallback časť emailu pred zavináčom.
 
@@ -323,42 +323,46 @@ WebJET CMS automaticky:
 - Odstráni staré priradenia a nastaví nové (úplná synchronizácia)
 - V admin zóne nastaví admin flag ak oauth2 skupiny obsahujú skupinu z `NTLMAdminGroupName`
 
-## 4. Príklad reálneho tokenu (Orange SK)
+### 3.5 Bezpečnostné odporúčania
 
-Nasledujúci príklad ukazuje reálnu štruktúru OAuth2 tokenu z produkčného Keycloak servera (Orange SK). WebJET CMS automaticky extrahuje a spracuje relevantné atribúty:
+WebJET CMS páruje prihláseného používateľa s existujúcim účtom podľa emailovej adresy z tokenu. Bezpečnosť prihlásenia preto závisí aj od nastavenia Keycloak realmu:
+
+- V realme zapnite overovanie emailu (**Realm settings** - **Login** - **Verify email**) a funkciu `update-email`, aby sa zmenená adresa uplatnila až po potvrdení. Nastavenie **Duplicate emails** nechajte vypnuté.
+- Rovnaké pravidlá musí dodržiavať aj každý iný systém, ktorý mení email používateľa cez Keycloak Admin API (napr. samoobslužný zákaznícky portál).
+- Pre zákazníkov a pre administrátorov používajte samostatné realmy a samostatné `client_id`.
+- Roly zo zákazníckeho realmu nesmú zodpovedať hodnote `NTLMAdminGroupName` ani názvom skupín práv vo WebJET CMS. Inak by zákazník mohol získať administrátorské práva.
+- Pre administrátorov vyžadujte viacfaktorové overenie priamo v Keycloak (OTP alebo WebAuthn) a obmedzte prístup k administrácii (`multiDomainAdminHost`, `adminEnableIPs`, pravidlá na sieťovej úrovni).
+- Do tokenu mapujte len atribúty, ktoré WebJET CMS potrebuje. Reálne tokeny nezdieľajte v dokumentácii, tiketoch ani logoch, vždy ich anonymizujte.
+
+## 4. Príklad tokenu so zákazníckymi atribútmi
+
+Nasledujúci príklad ukazuje štruktúru OAuth2 tokenu zo zákazníckeho Keycloak realmu. Všetky hodnoty sú vymyslené. WebJET CMS automaticky extrahuje a spracuje relevantné atribúty:
 
 ```json
 {
-    "exp": 1769439584,
-    "iat": 1769439284,
-    "auth_time": 1769439284,
-    "jti": "e684c242-b216-4ff7-8c67-b66abe80a829",
-    "iss": "https://login.oct.orange.sk/auth/realms/orange",
-    "sub": "91b45b5d-a09b-4eca-a8df-ca375088dcac",
+    "exp": 1767225900,
+    "iat": 1767225600,
+    "auth_time": 1767225600,
+    "jti": "00000000-0000-0000-0000-000000000001",
+    "iss": "https://login.example.com/realms/customers",
+    "sub": "00000000-0000-0000-0000-000000000002",
     "typ": "Bearer",
-    "azp": "CMS_Orange_OSK",
-    "sid": "f51c29f3-6545-410b-946e-904388add257",
+    "azp": "webjetcms-customers",
+    "sid": "00000000-0000-0000-0000-000000000003",
     "resource_access": {
-        "CMS_Orange_OSK": {
+        "webjetcms-customers": {
             "roles": [
-                "customerAdmin"
+                "customers"
             ]
         }
     },
-    "scope": "openid email profile orange",
-    "identityName": "421907575887",
-    "email_verified": false,
-    "preferred_username": "d7e3b085-0df5-49f2-a98c-0401403c7d41",
-    "orangeUserSN": "0907575887",
-    "customerNumber": "0134416700",
-    "orangeUser": "3543568",
-    "identityId": 2955399,
-    "billId": "1347513",
-    "custId": 1347513,
-    "orangeUserCN": "0134416700",
-    "partyId": "C008ED5577FAC9E4FBB33E99586FF52BFB168831",
-    "identity_type": "B2C",
-    "email": "sebenova.lena@gmail.com"
+    "scope": "openid email profile",
+    "email_verified": true,
+    "preferred_username": "00000000-0000-0000-0000-000000000004",
+    "customerNumber": "1000000001",
+    "given_name": "Ján",
+    "family_name": "Vzorový",
+    "email": "jan.vzorovy@example.com"
 }
 ```
 
@@ -366,10 +370,10 @@ Nasledujúci príklad ukazuje reálnu štruktúru OAuth2 tokenu z produkčného 
 
 | Atribút v tokene | Použitie vo WebJET | Poznámka |
 | --- | --- | --- |
-| `email` | Email používateľa, identifikácia | Povinný, musí byť jedinečný |
+| `email` | Email používateľa, identifikácia | Povinný, musí byť jedinečný a overený (`email_verified`) |
 | `preferred_username` | Login (predvolene) | V tomto prípade UUID - nevhodné ako login |
 | `customerNumber` | Login (ak nastavené `oauth2_usernameAttribute=customerNumber`) | Odporúčané pre tento typ tokenu |
-| `resource_access.CMS_Orange_OSK.roles` | Skupiny - extrahuje sa `customerAdmin` | Automaticky |
+| `resource_access.webjetcms-customers.roles` | Skupiny - extrahuje sa `customers` | Automaticky |
 | `given_name` / `family_name` | Meno a priezvisko | Ak sú prítomné v tokene |
 
 ### Konfigurácia WebJET pre tento token
@@ -377,33 +381,30 @@ Nasledujúci príklad ukazuje reálnu štruktúru OAuth2 tokenu z produkčného 
 ```properties
 oauth2_clients=keycloak
 
-oauth2_keycloakClientId=CMS_Orange_OSK
+oauth2_keycloakClientId=webjetcms-customers
 oauth2_keycloakClientSecret=YOUR-SECRET
 
-oauth2_keycloakAuthorizationUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/auth
-oauth2_keycloakTokenUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/token
-oauth2_keycloakUserInfoUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/userinfo
-oauth2_keycloakJwkSetUri=https://login.oct.orange.sk/auth/realms/orange/protocol/openid-connect/certs
-oauth2_keycloakIssuerUri=https://login.oct.orange.sk/auth/realms/orange
+oauth2_keycloakAuthorizationUri=https://login.example.com/realms/customers/protocol/openid-connect/auth
+oauth2_keycloakTokenUri=https://login.example.com/realms/customers/protocol/openid-connect/token
+oauth2_keycloakUserInfoUri=https://login.example.com/realms/customers/protocol/openid-connect/userinfo
+oauth2_keycloakJwkSetUri=https://login.example.com/realms/customers/protocol/openid-connect/certs
+oauth2_keycloakIssuerUri=https://login.example.com/realms/customers
 
 oauth2_keycloakUserNameAttributeName=email
-oauth2_keycloakScopes=openid,email,profile,orange
-oauth2_keycloakClientName=Orange Login
+oauth2_keycloakScopes=openid,email,profile
+oauth2_keycloakClientName=Zákaznícke prihlásenie
 
 oauth2_clientsWithPermissions=keycloak
 
 # Použiť customerNumber ako login namiesto preferred_username
 oauth2_usernameAttribute=customerNumber
-
-# Admin skupina - musí existovať vo WebJET s rovnakým názvom
-NTLMAdminGroupName=customerAdmin
 ```
 
 V tomto prípade:
 
-- Login používateľa bude `0134416700` (z `customerNumber`)
-- Používateľ bude priradený do skupiny `customerAdmin` (z `resource_access.CMS_Orange_OSK.roles`)
-- Ak je prihlásenie cez admin zónu a `NTLMAdminGroupName=customerAdmin`, používateľ dostane admin práva
+- Login používateľa bude `1000000001` (z `customerNumber`)
+- Používateľ bude priradený do skupiny používateľov `customers` (z `resource_access.webjetcms-customers.roles`)
+- Rola `customers` slúži len pre zákaznícku zónu. Nenastavujte ju ako `NTLMAdminGroupName` a nevytvárajte skupinu práv s rovnakým názvom (pozri [Bezpečnostné odporúčania](#35-bezpečnostné-odporúčania))
 
 ## 5. Testovanie
 
@@ -480,7 +481,7 @@ Výsledný access token dekódujte na [jwt.io](https://jwt.io) a overte prítomn
 ### Login je UUID namiesto čitateľného mena
 
 - `preferred_username` v tokene obsahuje UUID (napr. Keycloak interný identifikátor)
-- **Riešenie**: Nastavte `oauth2_usernameAttribute` na vhodný atribút (napr. `customerNumber`, `identityName`)
+- **Riešenie**: Nastavte `oauth2_usernameAttribute` na vhodný atribút (napr. `customerNumber`)
 
 ### Keycloak endpointy nie sú prístupné z WebJET servera
 

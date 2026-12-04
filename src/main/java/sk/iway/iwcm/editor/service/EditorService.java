@@ -565,6 +565,26 @@ public class EditorService {
 		if (editedDoc == null) {
 			return(null);
 		} else {
+			// A history lookup selects its stored page independently of the requested docId.
+			// For a slave (masterId > 0), the code below replaces that ID with the requested slave ID,
+			// so the caller's later permission check would no longer see the real history source.
+			// Current reads already select the resolved page ID; unmapped histories keep their source ID.
+			if (historyId > 0 && masterId > 0) {
+				// Require live pages and accept only the slave's own history or its stored master's history.
+				DocDetails requested = docDB.getDoc(docIdOriginal, -1, false);
+				DocDetails master = docDB.getDoc(masterId, -1, false);
+				if (requested == null || master == null ||
+						(editedDoc.getDocId() != docIdOriginal && editedDoc.getDocId() != masterId)) return null;
+
+				// Permission on the slave, including an explicit page grant, also permits its shared master content.
+				// Requiring the master's folder permission would break this supported multigroup access.
+				// Still check access-group restrictions on the live content source before enrichment and ID replacement.
+				DocDetails source = editedDoc.getDocId() == docIdOriginal ? requested : master;
+				if (!hasPagePermission(currentUser, requested) ||
+						(Constants.getBoolean("adminCheckUserGroups") && !DocDB.canAccess(source, currentUser, true))) {
+					return null;
+				}
+			}
 			WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
 
 			//ak nacitavam slave clanok a chcem zachovat sort priority, tak NEnacitavam sort priority mastra
@@ -792,7 +812,8 @@ public class EditorService {
 	 * group of an existing page. It replicates the same uniqueness loop used by
 	 * {@link #setVirtualPath(DocDetails)} and stores the resulting
 	 * value into {@link DocDetails#setVirtualPath(String)} on the supplied
-	 * {@code editedDoc} instance.</p>
+	 * {@code editedDoc} instance. When a collision changes an inherited URL,
+	 * it also stores the assigned suffix if it can regenerate that URL.</p>
 	 *
 	 * <p>The return value is the {@code docId} of an existing page whose virtual path
 	 * conflicts with the one being computed, or {@code -1} if the computed virtual path
@@ -834,7 +855,18 @@ public class EditorService {
 			int allreadyDocId = DocDB.getDocIdFromURL(virtualPath, domain);
 			Logger.debug(EditorService.class, "setVirtualPath: allreadyDocId for virtualPath: " + virtualPath + " ,docid: " + allreadyDocId);
 
-			if (allreadyDocId <= 0 || allreadyDocId == editedDoc.getDocId()) { break; }
+			if (allreadyDocId <= 0 || allreadyDocId == editedDoc.getDocId()) {
+				if (virtualPathConflictDocId > 0 && Boolean.TRUE.equals(editedDoc.getUrlInheritGroup())) {
+					String assignedPath = DocDB.normalizeVirtualPath(virtualPath);
+					int end = assignedPath.endsWith("/") ? assignedPath.length() - 1 : assignedPath.length();
+					String suffix = assignedPath.substring(assignedPath.lastIndexOf('/', end - 1) + 1, end);
+					doc.setVirtualPath(suffix);
+					if (Tools.isNotEmpty(suffix) && assignedPath.equals(DocDB.getURL(doc, groupDiskPath))) {
+						editedDoc.setEditorVirtualPath(suffix);
+					}
+				}
+				break;
+			}
 
 			//lebo moze kolidovat uz z hora
 			if (virtualPathConflictDocId < 1) virtualPathConflictDocId = allreadyDocId;
@@ -1465,6 +1497,11 @@ public class EditorService {
 	 */
 	public void approveDocHistory(DocHistory editedHistory) {
         boolean plannedChange = sk.iway.iwcm.doc.PlannedAccess.enabled() && Boolean.TRUE.equals(editedHistory.getPublicable());
+		// Immediate approval must authorize both the persisted page and the proposed destination before any effects.
+		if (!plannedChange) {
+			checkSavePermissions(currentUser, DocDetailsToDocHistoryMapper.INSTANCE.docHistoryToDocDetails(editedHistory));
+		}
+
 		//Set actual informations
 		editedHistory.setApprovedBy(currentUser.getUserId());
 		editedHistory.setDisapprovedBy(null);
@@ -1498,9 +1535,6 @@ public class EditorService {
 		Logger.println(this,"ApproveAction.approve");
 
 		(new WebjetEvent<>(editedDoc, WebjetEventType.ON_START)).publishEvent();
-
-		//Check perms
-		checkPermissions(currentUser, editedDoc, false);
 
 		//Do update itself
 		updateWebpage(editedDoc, dt);
@@ -1866,6 +1900,12 @@ public class EditorService {
 
         if(recoveredDoc.getGroup() == null) {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
+            return;
+        }
+
+        // Page-specific access to the trash source does not authorize its historical destination.
+        if (!GroupsDB.isGroupEditable(currentUser, recoveredDoc.getGroupId())) {
+            addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
             return;
         }
 

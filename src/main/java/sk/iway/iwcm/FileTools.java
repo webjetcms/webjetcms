@@ -40,6 +40,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.filebrowser.UnusedFile;
 import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmFileFilter;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -254,10 +255,13 @@ public class FileTools
 
 			if (origFile.renameTo(destFile)) return true;
 
+			// A failed database move must keep its file history and original storage entry.
+			if (IwcmFsDB.useDBStorage(origFile.getVirtualPath()) || IwcmFsDB.useDBStorage(destFile.getVirtualPath())) return false;
+
 			Logger.debug(FileTools.class, "moveFile "+origFile.getAbsolutePath()+" to "+destFile.getAbsolutePath()+" fail, trying copy");
 
 			//premenovanie sa nepodarilo, subor moze byt locknuty, sprav kopiu
-			copyFile(origFile, destFile);
+			if (!copyFile(origFile, destFile)) return false;
 			boolean deleted = origFile.delete();
 
 			Logger.debug(FileTools.class, "moveFile "+origFile.getAbsolutePath()+" deleted="+deleted);
@@ -728,9 +732,14 @@ public class FileTools
 				conn.connect();
 
 				int responseCode = conn.getResponseCode();
-				if ((responseCode / 100) == 3 && redirectCounter < 10) {
+				if ((responseCode / 100) == 3) {
+					if (redirectCounter >= 10) {
+						conn.disconnect();
+						return false;
+					}
 					String newLocation = conn.getHeaderField( "Location" );
-					return downloadFile(newLocation, localPath, reqProperty, redirectCounter++, timeOutSeconds);
+					conn.disconnect();
+					return downloadFile(newLocation, localPath, reqProperty, redirectCounter + 1, timeOutSeconds);
 				}
 
 				BufferedInputStream is = new BufferedInputStream(conn.getInputStream());

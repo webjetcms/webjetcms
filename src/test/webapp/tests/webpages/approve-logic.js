@@ -804,13 +804,14 @@ function disApproveDelete(I, pageName) {
 function deletePage(I, DT, pageName, checkDelete) {
     I.say("deletePage "+pageName)
     //Filter page
-    DT.filterContains("title", pageName);
-    //Check we see page
-    I.see(pageName);
-    //Bevare of delete, normal selector will delete whole folder
-    I.clickCss("#datatableInit_wrapper div.dt-scroll-head button.buttons-select-all.dt-filter-id");
+    DT.filterEquals("title", pageName);
+    const row = locate("#datatableInit tbody tr").withText(pageName);
+    I.waitForVisible(row, 10);
+    I.click(row.find("td.dt-select-td"));
     I.click(DT.btn.delete_button);
     I.click("Zmazať", "div.DTE_Action_Remove");
+    // Wait for the server to acknowledge the request before logging out as the requester.
+    I.waitForInvisible("#datatableInit_modal", 30);
 
     if(checkDelete) {
         //Check we dont see page
@@ -945,6 +946,13 @@ async function verifyPageInTrashIsNotApprovable(docId, historyId, I, DT, DTE) {
     let title = await I.grabValueFrom("#DTE_Field_title");
     DTE.cancel();
 
+    // This reader has access to the page and its history, including in Trash.
+    I.amOnPage("/admin/approve.jsp?docid="+docId+"&historyid="+historyId);
+    I.switchTo("#approveFormId");
+    I.waitForText("Stránka je v koši", 10, "span.error");
+    I.dontSeeElement("form");
+    I.switchTo();
+
     I.relogin("tester3");
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
 
@@ -956,12 +964,6 @@ async function verifyPageInTrashIsNotApprovable(docId, historyId, I, DT, DTE) {
         I.wait(1);
         I.dontSee(title, "#datatableInit_wrapper div.dt-scroll-body");
     }
-
-    I.say("Check email link");
-    I.amOnPage("/admin/approve.jsp?docid="+docId+"&historyid="+historyId);
-    I.switchTo("#approveFormId");
-    I.waitForText("Stránka je v koši", 10, "span.error");
-    I.switchTo();
 }
 
 Scenario("webpage or group in trash - should not be able to approve it", async ({ I, DT, DTE }) => {
