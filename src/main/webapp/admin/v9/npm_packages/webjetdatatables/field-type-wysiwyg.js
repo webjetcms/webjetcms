@@ -126,7 +126,7 @@ export function typeWysiwyg() {
                 var head = document.getElementsByTagName('head')[0];
                 var script = document.createElement('script');
                 script.type = 'text/javascript';
-                script.src = "/admin/skins/webjet8/ckeditor/dist/ckeditor.js";
+                script.src = window.wjCkEditorUrl || "/admin/skins/webjet8/ckeditor/dist/ckeditor.js";
 
                 head.appendChild(script);
             }, 2000);
@@ -155,17 +155,23 @@ export function typeWysiwyg() {
                     <iframe id="${id}-pageBuilderIframe" class="md-pageBuilder" src="about:blank"></iframe>
                 </div>
                 <div class="exit-inline-editor" id="${id}-editorTypeSelector">
-                    <label for="${id}-editorTypeSelect-select">${WJ.translate("editor.type_select.label.js")}</label><br/>
-                    <select id="${id}-editorTypeSelect-select" onchange="window.switchEditorType(this)" data-hide-disabled="true">
-                        <option value="">${WJ.translate("editor.type_select.standard.js")}</option>
-                        <option value="html">${WJ.translate("editor.type_select.html.js")}</option>
-                        <option value="pageBuilder">${WJ.translate("editor.type_select.page_builder.js")}</option>
-                    </select>
-                    <br/>
-                    ${WJ.translate("pagebuilder.modal.tab.size")}:
-                    <a href="javascript:pbSetWindowSize('phone')" title="${WJ.translate('pagebuilder.modal.visibility.sm')}" data-toggle="tooltip"><span class="ti ti-device-mobile"></span></a>
-                    <a href="javascript:pbSetWindowSize('tablet')" title="${WJ.translate('pagebuilder.modal.visibility.md')}" data-toggle="tooltip"><span class="ti ti-device-tablet"></span></a>
-                    <a href="javascript:pbSetWindowSize('desktop')" title="${WJ.translate('pagebuilder.modal.visibility.xl')}" data-toggle="tooltip"><span class="ti ti-device-desktop"></span></a>
+                    <div class="wj-editor-controls">
+                        <label for="${id}-editorTypeSelect-select">${WJ.translate("editor.type_select.label.js")}</label>
+                        <select id="${id}-editorTypeSelect-select" onchange="window.switchEditorType(this)" data-hide-disabled="true">
+                            <option value="">${WJ.translate("editor.type_select.standard.js")}</option>
+                            <option value="html">${WJ.translate("editor.type_select.html.js")}</option>
+                            <option value="pageBuilder">${WJ.translate("editor.type_select.page_builder.js")}</option>
+                        </select>
+                        <span id="${id}-previewSizeLabel">${WJ.translate("pagebuilder.modal.tab.size")}:</span>
+                        <div class="wj-editor-controls__devices" role="group" onkeydown="if (event.key === ' ') { event.preventDefault(); event.target.click(); }" aria-labelledby="${id}-previewSizeLabel">
+                            <a href="javascript:pbSetWindowSize('phone')" role="button" data-device="phone" aria-pressed="false"
+                                aria-label="${WJ.translate('pagebuilder.modal.visibility.sm')}" data-bs-title="${WJ.translate('pagebuilder.modal.visibility.sm')}" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-mobile" aria-hidden="true"></span></a>
+                            <a href="javascript:pbSetWindowSize('tablet')" role="button" data-device="tablet" aria-pressed="false"
+                                aria-label="${WJ.translate('pagebuilder.modal.visibility.md')}" data-bs-title="${WJ.translate('pagebuilder.modal.visibility.md')}" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-tablet" aria-hidden="true"></span></a>
+                            <a href="javascript:pbSetWindowSize('desktop')" role="button" data-device="desktop" aria-pressed="true"
+                                aria-label="${WJ.translate('pagebuilder.modal.visibility.xl')}" data-bs-title="${WJ.translate('pagebuilder.modal.visibility.xl')}" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-desktop" aria-hidden="true"></span></a>
+                        </div>
+                    </div>
                 </div>
                 `;
             let htmlCodeElement = $(htmlCode);
@@ -275,7 +281,7 @@ export function typeWysiwyg() {
                         //zrus spodny padding na tab-pane
                         $("#"+id).parents(".tab-pane").css("padding-bottom", "0px");
 
-                        WJ.initTooltip($('div.exit-inline-editor a[data-toggle*="tooltip"]'));
+                        WJ.initTooltip(htmlCodeElement.find(".wj-editor-controls__devices a"), "wj-editor-controls-tooltip");
 
                         //console.log("editor constructed");
                     });
@@ -422,10 +428,9 @@ export function typeWysiwyg() {
             }
 
             window.pbSetWindowSize = function(size) {
-                var iframeElement = null;
-
-                if ("pageBuilder"==window.editorTypeForced) iframeElement = $("iframe.md-pageBuilder");
-                else iframeElement = $("iframe.cke_wysiwyg_frame.cke_reset");
+                const pageBuilder = $("iframe.md-pageBuilder:visible");
+                const classic = $(".wysiwyg_textarea:visible");
+                const iframeElement = pageBuilder.length ? pageBuilder : classic.find("iframe.cke_wysiwyg_frame");
 
                 //console.log("iframeElement=", iframeElement, "size=", size);
                 var maxWidth = "";
@@ -445,7 +450,14 @@ export function typeWysiwyg() {
                 }
 
                 //console.log("Setting width: ", maxWidth);
-                iframeElement.css("max-width", maxWidth);
+                if (pageBuilder.length) {
+                    pageBuilder.css("max-width", maxWidth);
+                } else {
+                    classic.css("--wj-editor-preview-width", maxWidth || "none");
+                    classic.siblings(".exit-inline-editor").find(".wj-editor-controls__devices a").each(function() {
+                        this.setAttribute("aria-pressed", String(this.dataset.device === size));
+                    });
+                }
             }
 
             return htmlCodeElement;

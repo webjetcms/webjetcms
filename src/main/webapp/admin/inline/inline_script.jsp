@@ -48,7 +48,7 @@ if (doc.getData().startsWith("!INCLUDE") && doc.getData().endsWith(")!") && doc.
 <script type="text/javascript">
     window.CKEDITOR_BASEPATH = "/admin/skins/webjet8/ckeditor/dist/";
 </script>
-<script type="text/javascript" src="/admin/skins/webjet8/ckeditor/dist/ckeditor.js?t=f3e1"></script>
+<script type="text/javascript" src="<%=Tools.getPathWithTimestamp("/admin/skins/webjet8/ckeditor/dist/ckeditor.js")%>"></script>
 <% } %>
 <script>
     var isFullpageNews = <%=isFullpageNews%>;

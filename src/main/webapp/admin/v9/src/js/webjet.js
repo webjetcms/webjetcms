@@ -1493,7 +1493,7 @@ const WJ = (() => {
      * Inicializuje tooltip na zadanom element
      * @param {jQuery element} $element
      */
-    function initTooltip($element, customClass = null) {
+    function initTooltip($element, customClass = null, container = null) {
         $element.each(function (key, el) {
             var $el = $(el);
             var tooltipText = $el.attr("title");
@@ -1505,7 +1505,8 @@ const WJ = (() => {
                 delay: { "show": 300, "hide": 150 }
             };
             // PageBuilder controls belong to an iframe, while WJ runs in the administration window.
-            if (el.ownerDocument !== document) conf.container = el.ownerDocument.body;
+            if (container) conf.container = container;
+            else if (el.ownerDocument !== document) conf.container = el.ownerDocument.body;
 
             if (typeof tooltipText != "undefined" && tooltipText.length > 0) {
                 //console.log("Tooltiptext=", tooltipText);
@@ -1922,9 +1923,7 @@ const WJ = (() => {
         parseMarkdown: (markdownText, options) => {
             return parseMarkdown(markdownText, options);
         },
-        initTooltip: ($el, customClass = null) => {
-            return initTooltip($el, customClass);
-        },
+        initTooltip,
         focusWithoutTooltip: (element) => {
             return focusWithoutTooltip(element);
         },

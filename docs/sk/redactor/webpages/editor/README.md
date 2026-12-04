@@ -14,6 +14,21 @@ Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo �
 - HTML editor - pri otvorení sa zobrazí HTML kód stránky. Je určený pre špeciálne stránky, ktorých kód by bol pokazený pri editore typu `WYSIWYG`, napr. stránky pre hromadný email, ktoré obsahujú celý HTML kód vrátane hlavičky a pätičky. Kód je v takomto prípade typicky dodaný z externej agentúry a je len vložený do stránky bez potreby jeho zmien.
 - Page Builder - režim skladania web stránky z [pripravených blokov](../pagebuilder.md), umožňuje jednoducho bloky upravovať, pridávať, presúvať poradie atď. Je určený na vytváranie komplexných web stránok.
 
+## Kontrola prístupnosti a SEO
+
+Tlačidlo **Kontrola** v hlavičke editora otvorí bočný panel a skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
+
+Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete ho upravovať aj počas zobrazenej kontroly. Po zatvorení panela editor opäť využije celú šírku.
+
+- **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Nájde napríklad chýbajúce textové alternatívy obrázkov, nepomenované odkazy a tlačidlá, formulárové polia bez popisu či nedostatočný kontrast. Nejednoznačné výsledky sú v časti **Vyžaduje overenie**. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG: ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
+- **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta tagoch a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. Zobrazuje tiež ukážku výsledku vyhľadávania, počet slov, obrázkov a odkazov a odporúčania pre čitateľnosť. Voliteľná **Kľúčová fráza** umožní overiť jej výskyt v titulku, popise, hlavnom nadpise a úvode; zostáva len počas práce v otvorenej administrácii. Odporúčané dĺžky sú pomôckou, nie podmienkou hodnotenia vo vyhľadávači.
+
+Pri náleze v upravovanom obsahu použite **Ukázať v obsahu**. Editor prejde na príslušný prvok a krátko ho zvýrazní. V HTML režime je potrebné prepnúť na vizuálny editor. Tlačidlo **Otvoriť nastavenie** prepne na príslušné pole stránky. Problémy v šablóne alebo aplikácii sú označené samostatne a môžu vyžadovať zásah vývojára.
+
+Po úprave obsahu alebo nastavení panel upozorní na neaktuálne výsledky. Použite **Skontrolovať znova**. Ak kontrola zlyhá, panel nezobrazí úspešný výsledok. Panel zavriete krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape, keď je fokus v paneli.
+
+Kontrola pracuje v prehliadači nad náhľadom aktuálnej stránky. Nekontroluje celý web, dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Náhľad načítava bežné zdroje šablóny a aplikácií; text sa neposiela externej SEO alebo WCAG službe. Dynamické stavy po interakcii, napríklad otvorené menu, overte samostatne.
+
 ## Karta základné
 
 Najdôležitejším parametrom každej web stránky je jej titulok (nadpis). Titulok sa zadáva do textového poľa v karte Základné. Pokiaľ vytvárate novú web stránku v prázdnom priečinku, tak si systém automaticky preberie titulok z názvu tohto priečinka. V opačnom prípade je tam pri vytvorení novej web stránky text "Nová web stránka", ktorý samozrejme musíte zmeniť na zmysluplný názov definujúci obsah web stránky. Titulok sa zadáva normálne s diakritikou aj medzerami ako obyčajný text.
