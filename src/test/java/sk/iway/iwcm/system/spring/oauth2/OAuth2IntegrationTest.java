@@ -121,7 +121,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("integration@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("integration@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -136,7 +136,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
             logonToolsMock.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), eq(request)));
 
             // Overenie, že používateľ bol načítaný, nie vytvorený
-            usersDBMock.verify(() -> UsersDB.getUserByEmail("integration@example.com", 1), times(1));
+            usersDBMock.verify(() -> UsersDB.getUsersByEmail("integration@example.com"), times(1));
         }
     }
 
@@ -216,7 +216,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("keycloak.integration@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("keycloak.integration@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
 
             // Mock načítania skupín
@@ -284,7 +284,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
             // Používateľ neexistuje
-            usersDBMock.when(() -> UsersDB.getUserByEmail("newuser.integration@example.com", 1)).thenReturn(null);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("newuser.integration@example.com")).thenReturn(List.of());
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
 
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
@@ -298,7 +298,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
             verify(response).sendRedirect("/admin/logon/");
 
             // Používateľ sa v admin prihlásení nevytvorí
-            usersDBMock.verify(() -> UsersDB.getUserByEmail("newuser.integration@example.com", 1), times(1));
+            usersDBMock.verify(() -> UsersDB.getUsersByEmail("newuser.integration@example.com"), times(1));
             usersDBMock.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
         }
     }

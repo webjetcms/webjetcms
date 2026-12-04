@@ -363,7 +363,7 @@ if (userDetails.isAdmin() != isAdmin) {
 
 1. **Konfigurovateľná synchronizácia** - Synchronizácia skupín a admin práv funguje iba pre OAuth2 poskytovateľov nakonfigurovaných v `oauth2_clientsWithPermissions`
 2. **Email validácia** - Každý používateľ musí mať platný email atribút
-3. **Jedinečnosť emailu** - Email musí byť jedinečný v systéme
+3. **Jedinečnosť e-mailu** - Ak databáza nájde pre e-mail viac účtov, WebJET odmietne prihlásenie ešte pred vytvorením alebo aktualizáciou používateľa. Odporúčanie pre správcu nájdete v časti [Bezpečnostné testy](../../sysadmin/pentests/README.md#jedinečnosť-e-mailu-pri-prihlásení-cez-oauth2).
 4. **Overený email** - Email musí byť overený poskytovateľom (`email_verified`), inak by si ktokoľvek mohol u poskytovateľa vytvoriť účet s cudzím emailom a prihlásiť sa ako jeho vlastník. Chýbajúci atribút je povolený len pri `oauth2_requireEmailVerified=false`
 5. **Presná zhoda emailu** - Vyhľadanie v databáze nerozlišuje diakritiku (napr. PostgreSQL alebo MariaDB s kolaciou `utf8mb4_general_ci`). Prihlásenie sa preto odmietne, ak sa email nájdeného používateľa líši od emailu z OAuth2 inak ako veľkosťou písmen
 6. **Poskytovatelia pre administráciu** - Do administrácie sa dá prihlásiť iba cez poskytovateľov z `oauth2_clientsIncludeAdmin`
@@ -472,7 +472,7 @@ if (oauth2LogonError != null) {
 - `oauth2_exception` - Všeobecná chyba počas OAuth2 procesu
 - `accessDenied` - Používateľ nemá admin práva po synchronizácii práv, alebo neexistuje a poskytovateľ nesynchronizuje práva
 - `oauth2_email_not_verified` - Poskytovateľ neoveril email (`email_verified` je `false` alebo chýba)
-- `oauth2_login_not_allowed` - Poskytovateľ nie je povolený pre prihlásenie do administrácie, alebo sa email nájdeného používateľa presne nezhoduje s emailom z OAuth2
+- `oauth2_login_not_allowed` - Poskytovateľ nemá povolené prihlásenie do administrácie, databáza našla viac účtov pre rovnaký e-mail alebo sa e-mail nájdeného používateľa líši od e-mailu z OAuth2 aj po zohľadnení veľkosti písmen.
 
 ### Prekladové kľúče
 

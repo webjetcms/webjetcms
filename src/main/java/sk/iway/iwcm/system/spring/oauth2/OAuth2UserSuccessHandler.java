@@ -58,9 +58,10 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
-            UserDetails userDetails = UsersDB.getUserByEmail(email, 1);
-            if (userDetails != null && isSameEmail(email, userDetails) == false) {
-                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email '" + email + "' does not exactly match email of user " + userDetails.getUserId());
+            List<UserDetails> matches = UsersDB.getUsersByEmail(email);
+            UserDetails userDetails = matches.isEmpty() ? null : matches.get(0);
+            if (matches.size() > 1 || (userDetails != null && !isSameEmail(email, userDetails))) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "No unique matching account for OAuth2 email: " + email);
                 handleError(request, response, "oauth2_login_not_allowed", "/");
                 return;
             }

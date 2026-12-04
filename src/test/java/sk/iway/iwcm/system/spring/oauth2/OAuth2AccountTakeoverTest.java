@@ -195,7 +195,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
 
             verify(session).setAttribute("oauth2_logon_error", "oauth2_login_not_allowed");
             verify(response).sendRedirect("/admin/logon/");
-            usersDB.verify(() -> UsersDB.getUserByEmail(anyString(), anyInt()), never());
+            usersDB.verify(() -> UsersDB.getUsersByEmail(anyString()), never());
             usersDB.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
             logonTools.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), any()), never());
         }
@@ -213,7 +213,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
             adminHandler.onAuthenticationSuccess(request, response, authentication);
 
             verify(session).setAttribute("oauth2_logon_error", "oauth2_login_not_allowed");
-            usersDB.verify(() -> UsersDB.getUserByEmail(anyString(), anyInt()), never());
+            usersDB.verify(() -> UsersDB.getUsersByEmail(anyString()), never());
             logonTools.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), any()), never());
         }
     }
@@ -238,7 +238,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
 
             verify(session).setAttribute("oauth2_logon_error", "oauth2_email_not_verified");
             verify(response).sendRedirect("/admin/logon/");
-            usersDB.verify(() -> UsersDB.getUserByEmail(anyString(), anyInt()), never());
+            usersDB.verify(() -> UsersDB.getUsersByEmail(anyString()), never());
             usersDB.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
             logonTools.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), any()), never());
         }
@@ -253,7 +253,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class)) {
 
             // Database returns the account because the lookup ignores accents
-            usersDB.when(() -> UsersDB.getUserByEmail("editór@example.com", 1)).thenReturn(editor);
+            usersDB.when(() -> UsersDB.getUsersByEmail("editór@example.com")).thenReturn(List.of(editor));
 
             adminHandler.onAuthenticationSuccess(request, response, token(oauth2User, ADMIN_CLIENT));
 
@@ -275,7 +275,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class);
              MockedStatic<AdminDeviceService> devices = mockStatic(AdminDeviceService.class)) {
 
-            usersDB.when(() -> UsersDB.getUserByEmail("Editor@Example.com", 1)).thenReturn(editor);
+            usersDB.when(() -> UsersDB.getUsersByEmail("Editor@Example.com")).thenReturn(List.of(editor));
             devices.when(() -> AdminDeviceService.getAfterLoginRedirect(request)).thenReturn("/admin/v9/");
 
             adminHandler.onAuthenticationSuccess(request, response, token(oauth2User, ADMIN_CLIENT));
@@ -296,7 +296,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
         try (MockedStatic<UsersDB> usersDB = mockStatic(UsersDB.class);
              MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class)) {
 
-            usersDB.when(() -> UsersDB.getUserByEmail("new@example.com", 1)).thenReturn(null);
+            usersDB.when(() -> UsersDB.getUsersByEmail("new@example.com")).thenReturn(List.of());
 
             adminHandler.onAuthenticationSuccess(request, response, token(oauth2User, "google"));
 
@@ -318,7 +318,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
         try (MockedStatic<UsersDB> usersDB = mockStatic(UsersDB.class);
              MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class)) {
 
-            usersDB.when(() -> UsersDB.getUserByEmail("editor@example.com", 1)).thenReturn(editor);
+            usersDB.when(() -> UsersDB.getUsersByEmail("editor@example.com")).thenReturn(List.of(editor));
 
             userHandler.onAuthenticationSuccess(request, response, token(oauth2User, CUSTOMER_CLIENT));
 
@@ -340,7 +340,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
             userHandler.onAuthenticationSuccess(request, response, token(oauth2User, CUSTOMER_CLIENT));
 
             verify(session).setAttribute("oauth2_logon_error", "oauth2_email_not_verified");
-            usersDB.verify(() -> UsersDB.getUserByEmail(anyString(), anyInt()), never());
+            usersDB.verify(() -> UsersDB.getUsersByEmail(anyString()), never());
             usersDB.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
             logonTools.verify(() -> LogonTools.setUserToSession(any(HttpSession.class), any(Identity.class)), never());
         }
@@ -354,7 +354,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
         try (MockedStatic<UsersDB> usersDB = mockStatic(UsersDB.class);
              MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class)) {
 
-            usersDB.when(() -> UsersDB.getUserByEmail("zakaznik@example.com", 1)).thenReturn(customer);
+            usersDB.when(() -> UsersDB.getUsersByEmail("zakaznik@example.com")).thenReturn(List.of(customer));
 
             userHandler.onAuthenticationSuccess(request, response, token(oauth2User, CUSTOMER_CLIENT));
 
@@ -373,7 +373,7 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
              MockedStatic<AdminDeviceService> devices = mockStatic(AdminDeviceService.class);
              MockedStatic<WebjetAuthentificationProvider> authProvider = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDB.when(() -> UsersDB.getUserByEmail("customer@example.com", 1)).thenReturn(customer);
+            usersDB.when(() -> UsersDB.getUsersByEmail("customer@example.com")).thenReturn(List.of(customer));
             authProvider.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class))).thenReturn(mock(Authentication.class));
 
             userHandler.onAuthenticationSuccess(request, response, token(oauth2User, CUSTOMER_CLIENT));
@@ -415,6 +415,34 @@ class OAuth2AccountTakeoverTest extends BaseWebjetTest {
         }
 
         assertEditorUnchanged(editorId);
+    }
+
+    /** Both login handlers reject a verified email shared by two local accounts. */
+    @Test
+    void duplicateEmailRejectedByBothHandlersDb() throws IOException {
+        String email = prefix + "@example.com";
+        insertUser("editor", email, true, "1");
+        insertUser("customer", email, false, "");
+        Map<String, Object> attributes = attributes(email, true);
+        attributes.put("given_name", "Updated");
+        OAuth2AuthenticationToken authentication = token(oauth2User(attributes), ADMIN_CLIENT);
+
+        try (MockedStatic<LogonTools> logonTools = mockStatic(LogonTools.class)) {
+            adminHandler.onAuthenticationSuccess(request, response, authentication);
+            userHandler.onAuthenticationSuccess(request, response, authentication);
+
+            verify(session, times(2)).setAttribute("oauth2_logon_error", "oauth2_login_not_allowed");
+            verify(response).sendRedirect("/admin/logon/");
+            verify(response).sendRedirect("/");
+            logonTools.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), any()), never());
+            logonTools.verify(() -> LogonTools.setUserToSession(any(HttpSession.class), any(Identity.class)), never());
+        }
+
+        List<UserDetails> matches = UsersDB.getUsersByEmail(email);
+        assertEquals(2, matches.size());
+        for (UserDetails user : matches) {
+            assertEquals("Editor", user.getFirstName());
+        }
     }
 
     /**

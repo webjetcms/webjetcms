@@ -108,7 +108,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("admin@example.com", 1)).thenReturn(adminUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("admin@example.com")).thenReturn(List.of(adminUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -163,7 +163,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(regularUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(regularUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -218,7 +218,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(user);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(user));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -266,7 +266,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(user);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(user));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -313,7 +313,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("admin@example.com", 1)).thenReturn(adminUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("admin@example.com")).thenReturn(List.of(adminUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -420,7 +420,7 @@ class OAuth2DynamicSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(user);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(user));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
