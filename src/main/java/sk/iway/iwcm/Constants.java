@@ -1203,7 +1203,7 @@ public class Constants {
 
 		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
-				"Zoznam IP adries z ktorych je dostupna komponenta monitor.jsp pre monitorovanie servera");
+				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp a /admin/mem.jsp. Úplná IP adresa povoľuje iba presnú zhodu.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,

@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- [Monitorovanie servera](sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera) porovnáva úplné IP adresy v `serverMonitoringEnableIPs` presne. Prefixy ako `192.168.` povoľujú pôvodný rozsah. Zmena zoznamu sa na danom uzle uplatní pri ďalšom volaní `monitor.jsp` aj `mem.jsp`.
 - [Headless REST služby](frontend/headless/services.md) pri čítaní stránky kontrolujú jej dostupnosť aj prístupové práva. Navigácia vynechá neprístupné vetvy vrátane priečinkov s nedostupnou hlavnou stránkou. Požiadavka z nepovolenej IP adresy vráti HTTP `401`.
 - [Verejné REST služby](custom-apps/spring/public-services.md) používajúce `restAllowedIpAddresses` sú predvolene zatvorené aj pre localhost. Pri aktualizácii povoľte lokálnym integráciám `127.0.0.1` na príslušnom kontroléri. Úplná IP adresa povoľuje iba presnú zhodu, čiastočné zápisy ako `192.168.` naďalej fungujú ako prefixy.
 - Účty s [dvojstupňovým overovaním](redactor/admin/logon.md#dvojstupňové-overovanie) odmietnu prihlásenie cez HTTP Basic, `x-auth-token`, `doFilterLogon` a `wjlogontoken`. Platí to aj pri povinnom dvojstupňovom overovaní administrátorov.
