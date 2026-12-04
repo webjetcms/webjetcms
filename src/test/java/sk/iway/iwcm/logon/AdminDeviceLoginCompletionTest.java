@@ -1,6 +1,8 @@
 package sk.iway.iwcm.logon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,11 +35,19 @@ import org.mockito.MockedStatic;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.web.DefaultSecurityFilterChain;
+import org.springframework.security.web.FilterChainProxy;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.ui.ModelMap;
 import org.springframework.validation.BindingResult;
 
@@ -59,6 +69,7 @@ import sk.iway.iwcm.system.googleauth.GoogleAuthenticator;
 import sk.iway.iwcm.system.spring.WebjetAuthentificationProvider;
 import sk.iway.iwcm.system.spring.oauth2.OAuth2DynamicSuccessHandler;
 import sk.iway.iwcm.system.spring.oauth2.OAuth2LoginHelper;
+import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.devices.AdminDeviceService;
@@ -273,6 +284,44 @@ class AdminDeviceLoginCompletionTest {
         }
     }
 
+    /** A failure after the local session is established leaves the redirected request anonymous. */
+    @ParameterizedTest
+    @CsvSource({"true,/admin/logon/", "false,/"})
+    void clearsOAuth2LoginOnCompletionFailure(boolean adminSection, String errorRedirect) throws Exception {
+        var session = request.getSession();
+        var authentication = UsernamePasswordAuthenticationToken.authenticated("editor", null, List.of());
+        staticMock(WebjetAuthentificationProvider.class).when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
+            .thenReturn(authentication);
+        logon.when(() -> LogonTools.setUserToSession(eq(session), any(Identity.class))).thenCallRealMethod();
+        logon.when(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), eq(request))).thenCallRealMethod();
+        logon.when(() -> LogonTools.afterSuccessLogon(request, response)).thenAnswer(invocation -> {
+            assertNotNull(session.getAttribute(Constants.USER_KEY));
+            var saved = assertInstanceOf(SecurityContext.class, session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+            assertEquals(authentication, saved.getAuthentication());
+            throw new IllegalStateException("Simulated post-login failure");
+        });
+
+        startOAuth2AdminLogin(adminSection, false, null);
+        logon.verify(() -> LogonTools.afterSuccessLogon(request, response));
+        assertEquals("oauth2_exception", session.getAttribute("oauth2_logon_error"));
+        assertEquals(errorRedirect, response.getRedirectedUrl());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+
+        var nextRequest = new MockHttpServletRequest(request.getServletContext(), "GET", errorRedirect);
+        nextRequest.setSession(session);
+        var nextResponse = new MockHttpServletResponse();
+        var filters = new FilterChainProxy(new DefaultSecurityFilterChain(AnyRequestMatcher.INSTANCE,
+            new SecurityContextHolderFilter(new HttpSessionSecurityContextRepository()),
+            new AnonymousAuthenticationFilter("test")));
+        filters.doFilter(nextRequest, nextResponse, (req, res) -> {
+            assertInstanceOf(AnonymousAuthenticationToken.class, SecurityContextHolder.getContext().getAuthentication());
+            assertNull(UsersDB.getCurrentUser(session));
+            assertFalse(new WebjetSecurityService(session, nextRequest).isLogged());
+            nextResponse.setStatus(204);
+        });
+        assertEquals(204, nextResponse.getStatus());
+    }
+
     /** A different completed enrollment cannot be overwritten by an older pending QR code. */
     @Test
     void rejectsSupersededEnrollment() {
@@ -384,6 +433,7 @@ class AdminDeviceLoginCompletionTest {
         var principal = new DefaultOAuth2User(List.of(), Map.of("email", user.getEmail(), "email_verified", true), "email");
         var authentication = new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "test-provider");
         var session = request.getSession();
+        users.when(() -> UsersDB.getCurrentUser(session)).thenCallRealMethod();
         if (adminSection) OAuth2LoginHelper.setAdminLogin(request);
         session.setAttribute("afterLogonRedirect", "/members/");
         session.setAttribute("QRURL", "previous enrollment");

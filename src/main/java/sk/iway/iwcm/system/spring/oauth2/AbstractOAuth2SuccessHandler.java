@@ -450,6 +450,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      */
     protected void handleError(HttpServletRequest request, HttpServletResponse response, String errorCode, String redirectUrl) throws IOException {
         HttpSession session = request.getSession();
+        LogonTools.clearUserFromSession(session);
         session.setAttribute("oauth2_logon_error", errorCode);
         response.sendRedirect(redirectUrl);
     }
