@@ -6,7 +6,9 @@ Všechny služby jsou dostupné pod základní cestou:
 /rest/headless/v1/
 ```
 
-Odpovědi jsou ve formátu JSON. Chybové odpovědi mají strukturu:
+Pokud zdrojová IP adresa nemá povolený přístup k danému kontroléru, služba vrátí HTTP `401`. Platí to i pro přihlášeného administrátora. Viz [nastavení přístupu k veřejným REST službám](../../custom-apps/spring/public-services.md).
+
+Odpovědi jsou ve formátu JSON. Detail stránky podporuje také HTML. Chybové odpovědi mají strukturu:
 
 ```json
 {
@@ -23,6 +25,10 @@ Odpovědi jsou ve formátu JSON. Chybové odpovědi mají strukturu:
 ### GET `/rest/headless/v1/pages/by-path`
 
 Vrátí obsah stránky podle její virtuální cesty.
+
+Pro JSON i HTML platí stejná pravidla. Pokud má stránka vypnuto **Zobrazovat** nebo návštěvník nemá právo na její čtení, služba vrátí HTTP `404`. Přístup určují skupiny uživatelů nastavené na stránce. Pokud stránka nemá vlastní skupiny, použijí se skupiny její složky a při prázdném nastavení obou se použije `passwordProtectedAutoId`. Veřejná stránka skrytá z menu zůstává dostupná přes svou cestu.
+
+Stránky v interních složkách jsou dostupné přes cestu pouze u `webpagesAvailableInInternalFolders=true`. Při `showOnlyActualPublishedDoc=true` služba vrátí `404` i před začátkem nebo po skončení publikování. Při vypnuté kontrole dat zůstává dostupná například archivní stránka se zapnutým **Zobrazovat**.
 
 ![](gallery.png)
 
@@ -67,6 +73,8 @@ Pole `body` obsahuje kompletní HTML tělo stránky včetně všech WebJET kompo
 
 Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – náhled před uveřejněním.
 
+Náhled podle ID i parametr `preview=true` při čtení podle cesty vyžadují přihlášení do administrace. Bez něj služba vrátí HTTP `403`. Administrátor může také zobrazit nezveřejněnou stránku aktuální domény. Při běžném požadavku podle cesty se i pro administrátora kontroluje stav zveřejnění.
+
 **Parametry:**
 
 | Parametr | Povinný | Popis |
@@ -80,7 +88,9 @@ Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – 
 
 ### GET `/rest/headless/v1/navigation`
 
-Vrátí stromovou strukturu navigace.
+Vrátí strom složek pro aktuálního návštěvníka. Vynechá interní složky, složky skryté v menu a větve, ke kterým návštěvník nemá přístup. Má-li složku nastavenou hlavní stránku a návštěvník ji nemůže zobrazit, vynechá se celá složka is potomky. Složka bez nastavené hlavní stránky může ve stromu zůstat jako položka bez odkazu.
+
+Při zadání `rootGroupId` se kontrolují i ​​nadřazené složky. Pokud je vybraná složka ve skryté nebo nepřístupné větvi, služba vrátí prázdné pole `[]`. Při neznámé nebo nepřístupné cestě `rootPath` se použije výchozí kořen domény a stejná pravidla viditelnosti.
 
 **Parametry:**
 
@@ -202,7 +212,11 @@ Headless API pro novinky nyní povoluje načíst pouze adresáře nakonfigurovan
 
 ### GET `/rest/headless/v1/actions/search`
 
-Fulltextové vyhledávání v dokumentech.
+Vyhledává v publikovaných stránkách se zapnutým vyhledáváním. Pro každou shodu platí stejná přístupová práva jako při čtení detailu stránky. Pokud stránka nemá vlastní skupiny uživatelů, rozhodují skupiny její složky. Pokud jsou obě nastavení prázdná, použije se `passwordProtectedAutoId`.
+
+Počet `totalElements` az něj odvozený `totalPages` vycházejí z databázového vyhledávání před kontrolou práv složky. Pokud má strana deset shod a jedna patří do nepřístupné složky, v `items` dostanete devět položek. Pokud jsou nepřístupné všechny, `items` bude prázdné i na straně, po které následují další výsledky. Pro přechod na další stranu použijte `page` a `totalPages`. Při zapnutém `searchActionOptimize` může být celkový počet odhadnut.
+
+Pokud frontend volá službu ze serveru, při vyhledávání přihlášeného návštěvníka pošlete i cookie jeho relace. Odpověď obsahuje hlavičku `Cache-Control: no-store`.
 
 ![](search.png)
 
@@ -238,7 +252,7 @@ curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&s
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 3,
+  "totalElements": 1,
   "totalPages": 1
 }
 ```

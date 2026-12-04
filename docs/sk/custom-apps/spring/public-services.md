@@ -3,7 +3,7 @@
 Verejné REST služby opísané na tejto stránke sú predvolene zatvorené aj pre `127.0.0.1`. V časti **Nastavenia → Konfigurácia** povoľte iba služby a zdrojové adresy, ktoré vaša integrácia potrebuje. Ak napríklad server `192.168.1.5` číta text webových stránok, ponechajte globálny zoznam prázdny a nastavte `restAllowedIpAddresses-DocRestController=192.168.1.5`.
 
 - `restAllowedIpAddresses` - spoločný zoznam pre všetky služby používajúce túto kontrolu. Použije sa, keď konkrétny kontrolér nemá vlastný zoznam. Predvolene je prázdny.
-- `restAllowedIpAddresses-DocRestController` - povolené IP adresy pre volanie služby získania textu web stránky
+- `restAllowedIpAddresses-DocRestController` - povolené IP adresy na čítanie celého objektu `DocDetails` cez `/rest/documents`
 - `restAllowedIpAddresses-PropertiesRestController` - povolené IP adresy pre volanie služby prekladových kľúčov
 - `restAllowedIpAddresses-MarkdownSearchRestController` - povolené IP adresy pre [vyhľadávanie v Markdown dokumentácii](../apps/rag/markdown-search.md)
 
@@ -23,7 +23,9 @@ Vo vlastnej REST službe, ktorá rozširuje triedu [RestController](../../../../
 
 ## Text web stránky
 
-Na získanie `DocDetails` objektu slúži nasledujúci koncový bod typu `GET` :
+Pri čítaní verejnej stránky cez službu `/rest/documents` dostane volajúci z povolenej IP adresy aj bez prihlásenia celý objekt `DocDetails` vo formáte JSON. Odpoveď obsahuje aj e-mail autora stránky (`authorEmail`) a hodnoty používateľských polí `fieldA` až `fieldT`. Pri stránkach chránených skupinami používateľov služba kontroluje aj práva návštevníka.
+
+Pred povolením služby skontrolujte, čo vo vašom projekte ukladáte do polí `fieldA` až `fieldT` a kto smie tieto hodnoty aj e-mail autora čítať. Ak údaje posielate priamo do mobilnej aplikácie, používateľ ich môže získať z odpovede aj vtedy, keď ich aplikácia na obrazovke nezobrazuje.
 
 ```java
     @RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)
