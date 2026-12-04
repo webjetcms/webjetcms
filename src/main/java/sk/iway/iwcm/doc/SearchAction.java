@@ -420,7 +420,7 @@ public class SearchAction
 
 			if (Constants.DB_TYPE == Constants.DB_MSSQL)
 			{
-				int limit = index + (perPage * 3);
+				long limit = index + 3L * perPage;
 				sql.append("SELECT TOP ")
 					.append(limit)
 					.append(' ').append(D_DOCUMENT_FIELDS).append(", data_asc FROM documents d"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE (CONTAINS(data_asc, ?) ");
@@ -746,7 +746,7 @@ public class SearchAction
 				{
 					for (i = 0; i < index; i++)
 					{
-						rs.next();
+						if (!rs.next()) break;
 					}
 				}
 			}
@@ -911,9 +911,9 @@ public class SearchAction
 
 		totalResults = getResultsCount(sqlTotalResults, input, words, wordsAscii, wordsMysql, aList.size(), hasAnotherPage);
 		output.setWords(words);
-		output.setResults(aList);
 		if (aList.isEmpty())
 		{
+			output.setTotalResults(totalResults);
 			output.setWrong(true);
 			output.setNotFound(true);
 			return output;
@@ -973,6 +973,9 @@ public class SearchAction
 			output.setPrevHref("search.do?index=" + (index - perPage) + paramsLink);
 		}
 
+		// Filter the selected page after calculating its original total and navigation links.
+		aList.removeIf(doc -> !DocDB.isPageVisibleToUser(doc, user));
+		output.setResults(aList);
 		return output;
 	}
 
@@ -1337,11 +1340,10 @@ public class SearchAction
 
 	private static int getResultsCount(String sqlTotalResults, SearchActionInput input, String words, String wordsAscii, String wordsMysql, int fetchedCount, boolean hasAnotherPage)
 	{
-		if (fetchedCount == 0)
-			return 0;
+		int index = input.getIntValue("index", 0);
+		if (fetchedCount == 0 && index <= 0) return 0;
 
-		int resultsPerPage = Integer.parseInt(getParamAttribute("perpage", input, "10"));
-		int index = input.getParameter("index") != null ? Integer.parseInt(input.getParameter("index")) : 0;
+		int resultsPerPage = Tools.getIntValue(getParamAttribute("perpage", input, "10"), 10);
 
 		if (Constants.getBoolean("searchActionOptimize") && hasAnotherPage)
 			return index + resultsPerPage + resultsPerPage;

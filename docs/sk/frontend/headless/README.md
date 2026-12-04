@@ -30,17 +30,15 @@ Nastavenia sa konfigurujú v administrácii WebJET CMS → **Nastavenia → Konf
 | --- | --- | --- |
 | `accessControlAllowOriginUrls` | Cesty (URL vzory), pre ktoré sa nastavuje CORS hlavička `Access-Control-Allow-Origin`. Oddeľte čiarkou. | `/rest/headless/*,/rest/*` |
 | `accessControlAllowOriginValue` | Povolené origin domény pre CORS. Môže obsahovať viac hodnôt oddelených čiarkou – backend automaticky vyberie zhodu podľa `Referer` hlavičky požiadavky. | `https://frontend.example.com` |
-| `restAllowedIpAddresses` | IP adresy z ktorých je možné volať [verejné REST služby](../../custom-apps/spring/public-services.md) | `127.0.0.1` |
+| `restAllowedIpAddresses` | Spoločný zoznam pre [verejné REST služby](../../custom-apps/spring/public-services.md). Predvolene nepovoľuje žiadnu IP adresu. | prázdna hodnota |
 
-ak nechcete povoliť všetky REST služby môžete nastaviť povolenie na IP adresu len pre REST služby headless režimu:
+Globálny zoznam ponechajte prázdny. Pre každú headless službu, ktorú frontend volá, nastavte IP adresu jeho servera. V tomto príklade beží frontend na rovnakom serveri a pripája sa cez IPv4.
 
-`txt
-restAllowedIpAddresses-HeadlessPageRestController
-restAllowedIpAddresses-HeadlessNewsRestController
-restAllowedIpAddresses-HeadlessActionsRestController
-`
-
-všetky nastavte na IP adresu, z ktorej budú volané, napríklad `127.0.0.1`.
+```properties
+restAllowedIpAddresses-HeadlessPageRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessNewsRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessActionsRestController=127.0.0.1
+```
 
 ### Príklad nastavenia CORS
 

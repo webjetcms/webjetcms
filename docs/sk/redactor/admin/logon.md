@@ -146,6 +146,8 @@ Ak používate overovanie voči `ActiveDirectory/SSO` serveru, môžete funkcion
 
 !>**Upozornenie:** ak chcete každého administrátora donútiť k využívaniu **dvojstupňového overovania**, stačí ak nastavíte konfiguračnú premennú `isGoogleAuthRequiredForAdmin` na hodnotu `true`.
 
+Účet so zapnutým dvojstupňovým overovaním sa cez HTTP Basic, API kľúč (`x-auth-token`), `doFilterLogon` ani `wjlogontoken` neprihlási. Použite prihlasovací formulár. Pri povinnom dvojstupňovom overovaní to platí aj pre administrátora, ktorý si ešte nenastavil autentifikačnú aplikáciu.
+
 ### Nastavenie dvojstupňového overovania
 
 Nastavenie `2FA` nájdete kliknutím na meno používateľa v pravej hornej časti
