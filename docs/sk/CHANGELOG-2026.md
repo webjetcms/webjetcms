@@ -1,8 +1,15 @@
 # Zoznam zmien verzia 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Vývojová verzia aktualizovaná z main repozitára.
+
+### Nástroje AI asistentov
+
+- V [AI Čete](redactor/ai/chat/README.md#volania-nástrojov) môže asistent vyhľadať záznam alebo vykonať zmenu s oprávneniami prihláseného používateľa. Môže napríklad vytvoriť pracovnú verziu stránky z prílohy v zvolenom priečinku. Pri odpovedi vidíte volané nástroje a výsledok zápisu (#401).
+- V [nastaveniach asistenta](redactor/ai/settings/README.md#karta---inštrukcie) môžete priradiť jednotlivé nástroje, celé skupiny alebo [zručnosti](redactor/ai/settings/README.md#zručnosti) so spoločným postupom pre viacerých asistentov. [Katalóg](redactor/ai/settings/README.md#katalóg-nástrojov) zobrazuje dostupné operácie, ich vstupy a odpovede (#401).
+- V [audite](sysadmin/audit/README.md) môžete podľa názvu nástroja vyhľadať jeho volania aj súvisiace zmeny záznamov. Pri volaní vidíte asistenta, cieľovú REST operáciu a stavový kód HTTP (#401).
+- Vývojári môžu anotáciou [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupniť operácie vlastného REST kontroléra. Pre zoznamy stránkované v prehliadači nastavte `@Datatable(clientSidePaging = true)`, aby schéma nástroja zodpovedala parametrom, ktoré kontrolér spracuje (#401).
 
 ## Oprava chýb
 

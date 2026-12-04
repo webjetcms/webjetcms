@@ -67,7 +67,8 @@ public class GroupsTreeService {
 
         List<GroupDetails> groups = getGroups(id, treeSearchValue, request);
 
-        final boolean checkGroupsPerms = !scope.canSeeAllGroups();
+        boolean writableOnly = Tools.getBooleanValue(request.getParameter("writableOnly"), false);
+        final boolean checkGroupsPerms = writableOnly || !scope.canSeeAllGroups();
         if (checkGroupsPerms) groups = filterByPerms(groups, user);
         groups = groups.stream().filter(g -> scope.isVisible(g, user)).collect(Collectors.toList());
 
@@ -114,7 +115,7 @@ public class GroupsTreeService {
                     if (checkGroupsPerms) filesGroups = filterByPerms(filesGroups, user);
 
                     if(Tools.isNotEmpty(treeSearchValue) == true) {
-                        filteredFilesGroupsTree = getFilteredGroupsTree(filesGroups, treeSearchValue, user, showPages, request, scope);
+                        filteredFilesGroupsTree = getFilteredGroupsTree(filesGroups, treeSearchValue, user, showPages, request, checkGroupsPerms);
                         // This file groups is fully prepared tree with parents -> add at end
                     } else {
                         groups.addAll(filesGroups);
@@ -198,6 +199,14 @@ public class GroupsTreeService {
                 Set<String> visibleIds = items.stream().map(JsTreeItem::getId).collect(Collectors.toSet());
                 for (JsTreeItem item : items) {
                     if (!visibleIds.contains(item.getParent())) item.setParent("#");
+                }
+            }
+        }
+
+        if (writableOnly) {
+            for (JsTreeItem item : items) {
+                if (!(item instanceof GroupsJsTreeItem folder) || !GroupsDB.isGroupEditable(user, folder.getGroup().getGroupId())) {
+                    item.getState().setDisabled(true);
                 }
             }
         }
@@ -777,7 +786,7 @@ public class GroupsTreeService {
      * @param request
      * @return
      */
-    private List<JsTreeItem> getFilteredGroupsTree(List<GroupDetails> fileGroups, String searchValue, Identity user, boolean showPages, HttpServletRequest request, GroupsTreeScope scope) {
+    private List<JsTreeItem> getFilteredGroupsTree(List<GroupDetails> fileGroups, String searchValue, Identity user, boolean showPages, HttpServletRequest request, boolean checkGroupsPerms) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 
         // From fileGroups get all groups expanded -> direction down (children)
@@ -798,7 +807,7 @@ public class GroupsTreeService {
         List<JsTreeItem> items = new ArrayList<>();
         items.addAll(
             filtered.stream()
-            .map(g -> new GroupsJsTreeItem(g, user, showPages, !scope.canSeeAllGroups()))
+            .map(g -> new GroupsJsTreeItem(g, user, showPages, checkGroupsPerms))
             .collect(Collectors.toList())
         );
 
@@ -809,7 +818,7 @@ public class GroupsTreeService {
             while(true) {
                 GroupDetails g = allGroupsExpanded.get(idToAdd);
                 if(g != null && filteredWithParents.containsKey(g.getGroupId()) == false) {
-                    filteredWithParents.putIfAbsent(g.getGroupId(), new GroupsJsTreeItem(g, user, showPages, !scope.canSeeAllGroups()));
+                    filteredWithParents.putIfAbsent(g.getGroupId(), new GroupsJsTreeItem(g, user, showPages, checkGroupsPerms));
                     idToAdd = g.getParentGroupId();
                 } else {
                     break;

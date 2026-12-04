@@ -16,9 +16,13 @@ Kliknutím na asistenta sa spustí jeho vykonanie. Ak má povolené postupné na
 
 ![](textarea-waiting.png)
 
-Po úspešnom dokončení sa výsledný text automaticky vloží do poľa. V okne sa zobrazí potvrdenie a informácia o spotrebe tokenov. Ak výsledok nevyhovuje, pomocou tlačidla <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušiť zmenu</button> vrátite pôvodnú hodnotu.
+Pri bežnom generovaní textu sa výsledok po dokončení automaticky vloží do poľa. V okne sa zobrazí potvrdenie a informácia o spotrebe tokenov. Ak výsledok nevyhovuje, pomocou tlačidla <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušiť zmenu</button> vrátite pôvodnú hodnotu.
 
 ![](textarea-done.png)
+
+### Asistent so zápisovým nástrojom
+
+Ak má textový asistent priradený [nástroj na zápis](../settings/README.md#karta---inštrukcie), môže napríklad vytvoriť stránku z označeného textu. Odpoveď sa zobrazí v okne asistenta a obsah poľa sa zachová. Pri zápise uvidíte názov nástroja, výsledok a podľa odpovede aj ID záznamu. Ak je výsledok neistý, pred ďalším spustením skontrolujte záznam v príslušnej tabuľke. Hlásenie **Nevykonali sa žiadne zmeny.** znamená, že asistent pri spracovaní požiadavky nevykonal zápis.
 
 ### Vstup od používateľa
 
@@ -139,7 +143,7 @@ Po kliknutí sa otvorí okno so všetkými dostupnými asistentmi pre dané pole
 
 ![](page_builder-assistants.png)
 
-Kliknutím na asistenta sa spustí jeho vykonanie. Každý blok sa považuje za samostatný text/obsah a spracováva sa samostatne. Okno bude postupne aktualizovať stav, koľko blokov z celkového počtu už bolo spracovaných.
+Kliknutím na asistenta sa spustí jeho vykonanie. Pri bežnej úprave textu sa každý blok spracuje samostatne. Asistent so zápisovým nástrojom sa spustí raz pre celý výber alebo obsah zdrojového poľa. Okno bude postupne aktualizovať stav, koľko blokov z celkového počtu už bolo spracovaných.
 
 ![](page_builder-loading.png)
 
