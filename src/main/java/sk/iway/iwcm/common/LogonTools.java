@@ -223,7 +223,7 @@ public class LogonTools {
                                         }
                                     }
                                 }
-                                if (passok)
+                                if (passok && NonInteractiveLogin.allows(db_result))
                                 {
                                     user.setAuthorized(db_result.getBoolean("authorized"));
 
@@ -301,7 +301,7 @@ public class LogonTools {
 
                         Adminlog.add(Adminlog.TYPE_USER_LOGON, "LogonAction - user unknown: name= " + username, -1, -1);
                     }
-                    else
+                    else if (err.isEmpty())
                     {
                         //nacitaj pristupove prava
                         UsersDB.setDisabledItems(user);
@@ -582,7 +582,7 @@ public class LogonTools {
                                 String salt = db_result.getString("password_salt");
 
                                 //skontroluj heslo
-                                if (isPasswordCorrect(password, salt, passwordInDb))
+                                if (isPasswordCorrect(password, salt, passwordInDb) && NonInteractiveLogin.allows(db_result))
                                 {
                                     passok = true;
 
@@ -1096,6 +1096,7 @@ public class LogonTools {
      * @param user
      */
     public static Authentication setUserToSession(HttpSession session, Identity user) {
+        NonInteractiveLogin.checkAllowed(user);
         if (session != null) session.setAttribute(Constants.USER_KEY, user);
 
         try

@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.codec.binary.Base64;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.filter.GenericFilterBean;
 
 import sk.iway.iwcm.Constants;
@@ -20,6 +21,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.common.NonInteractiveLogin;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.AdminLogonController;
 import sk.iway.iwcm.users.UsersDB;
@@ -52,7 +54,8 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
 			if (springSecurityAllowedAuths == null || springSecurityAllowedAuths.contains("api-token")==false) return false;
 
 			String loginToken = request.getHeader(Constants.getString("logonTokenHeaderName"));
-			if (Tools.isNotEmpty(loginToken)) {
+			if (Tools.isEmpty(loginToken)) return false;
+			try (var loginAttempt = new NonInteractiveLogin(request)) {
 				try{
 					if (Base64.isBase64(loginToken)) {
 						Base64 b64 = new Base64();
@@ -93,6 +96,8 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
 					return true;
 				}
 			}
+		} catch (BadCredentialsException ex) {
+			return false;
 		} catch (Exception ex) {
 			Logger.error(ApiTokenAuthFilter.class, ex);
 		}

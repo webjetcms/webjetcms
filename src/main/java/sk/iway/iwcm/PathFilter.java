@@ -1,5 +1,7 @@
 package sk.iway.iwcm;
 
+import org.springframework.security.authentication.BadCredentialsException;
+
 import sk.iway.iwcm.analytics.AnalyticsHelper;
 import sk.iway.iwcm.common.*;
 import sk.iway.iwcm.components.abtesting.ABTesting;
@@ -654,10 +656,9 @@ public class PathFilter implements Filter
 			}
 
 			//skus prihlasit usera (ak treba)
-			if ("true".equals(req.getParameter("doFilterLogon")) || "redir".equals(req.getParameter("doFilterLogon")) || Tools.isNotEmpty(req.getHeader("wjlogontoken")))
+			if (user == null && ("true".equals(req.getParameter("doFilterLogon")) || "redir".equals(req.getParameter("doFilterLogon")) || Tools.isNotEmpty(req.getHeader("wjlogontoken"))))
 			{
-				if (user == null)
-				{
+				try (var loginAttempt = new NonInteractiveLogin(req)) {
 					String username = req.getParameter("username");
 					String password = req.getParameter("password");
 
@@ -723,6 +724,12 @@ public class PathFilter implements Filter
 							res.sendRedirect(path);
 							return;
 						}
+					}
+				} catch (BadCredentialsException ex) {
+					user = null;
+					if ("redir".equals(req.getParameter("doFilterLogon"))) {
+						res.sendRedirect(path);
+						return;
 					}
 				}
 			}
