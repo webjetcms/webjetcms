@@ -1,17 +1,25 @@
 # Verejné služby
 
-WebJET ponúka niekoľko "verejných služieb" cez REST služby, ktoré môžete využiť pri programovaní zákazníckych aplikácií.
+Verejné REST služby opísané na tejto stránke sú predvolene zatvorené aj pre `127.0.0.1`. V časti **Nastavenia → Konfigurácia** povoľte iba služby a zdrojové adresy, ktoré vaša integrácia potrebuje. Ak napríklad server `192.168.1.5` číta text webových stránok, ponechajte globálny zoznam prázdny a nastavte `restAllowedIpAddresses-DocRestController=192.168.1.5`.
 
-Volanie týchto služieb musí byť povolené, inak sú služby nedostupné. Povolenie pre IP adresy sa nastavuje cez konfiguračné premenné:
-
-- `restAllowedIpAddresses` - spoločný zoznam povolených IP adries pre verejné služby, ktorý sa použije pri prázdnom nastavení konkrétneho controllera
+- `restAllowedIpAddresses` - spoločný zoznam pre všetky služby používajúce túto kontrolu. Použije sa, keď konkrétny kontrolér nemá vlastný zoznam. Predvolene je prázdny.
 - `restAllowedIpAddresses-DocRestController` - povolené IP adresy pre volanie služby získania textu web stránky
 - `restAllowedIpAddresses-PropertiesRestController` - povolené IP adresy pre volanie služby prekladových kľúčov
 - `restAllowedIpAddresses-MarkdownSearchRestController` - povolené IP adresy pre [vyhľadávanie v Markdown dokumentácii](../apps/rag/markdown-search.md)
 
-Zadaním znaku `*` sa povolia všetky IP adresy, môžete zadať viaceré začiatky IP adries oddelené čiarkou, napríklad: `192.168.,62.65.161.4,10.10.0.`.
+Neprázdny zoznam konkrétneho kontroléra má prednosť pred globálnym. Viac položiek oddeľte čiarkou. Samostatná hodnota `*` povoľuje všetky adresy.
 
-Ak máte vlastnú REST službu, ktorá rozširuje triedu [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) použije sa meno triedy pre získanie špeciálneho kľúča pre kontrolu povolenia IP adresy.
+| Položka | Povolené adresy |
+| --- | --- |
+| `192.168.1.5` | Iba táto adresa. Volanie z `192.168.1.50` sa zamietne. |
+| `192.168.` | Všetky adresy začínajúce na `192.168.` |
+| `192.168.1.` | Všetky adresy v sieti `192.168.1.0/24` |
+
+Staršie čiastočné zápisy sa naďalej porovnávajú ako textové prefixy. Napríklad `192.168.1` zahŕňa aj `192.168.10.8`. Pri zadávaní siete IPv4 ukončite prefix bodkou. Úplnú IPv6 adresu zadajte v tvare, v akom ju WebJET CMS zaznamená v audite.
+
+**Pri aktualizácii** skontrolujte integrácie volajúce služby z rovnakého servera. Ak využívali predtým predvolené povolenie `127.0.0.1`, pridajte túto adresu do nastavenia príslušného kontroléra. Skontrolujte aj už uložené globálne povolenia vrátane `*`, ktoré platia aj po aktualizácii.
+
+Vo vlastnej REST službe, ktorá rozširuje triedu [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java), zavolajte `isIpAddressAllowed(request)`. Názov triedy určuje konfiguračný kľúč `restAllowedIpAddresses-<Controller>`.
 
 ## Text web stránky
 

@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- [Verejné REST služby](custom-apps/spring/public-services.md) používajúce `restAllowedIpAddresses` sú predvolene zatvorené aj pre localhost. Pri aktualizácii povoľte lokálnym integráciám `127.0.0.1` na príslušnom kontroléri. Úplná IP adresa povoľuje iba presnú zhodu, čiastočné zápisy ako `192.168.` naďalej fungujú ako prefixy.
 - Účty s [dvojstupňovým overovaním](redactor/admin/logon.md#dvojstupňové-overovanie) odmietnu prihlásenie cez HTTP Basic, `x-auth-token`, `doFilterLogon` a `wjlogontoken`. Platí to aj pri povinnom dvojstupňovom overovaní administrátorov.
 - Prieskumník súborov vyžaduje oprávnenie **Indexovanie súborov** na ručné spustenie indexovania aj na zmenu nastavenia indexovania priečinka. Používateľ bez tohto oprávnenia môže uložiť ostatné vlastnosti priečinka a pôvodné nastavenie indexovania sa zachová (#437).
 - Administrácia pri spájaní JavaScript a CSS súborov prijíma iba pomenované sady. Diagnostiku pamäte JVM môže zobraziť správca s oprávnením **Ovládací panel - Monitorovanie servera**. Stránka klonovania overuje oprávnenie na klonovanie štruktúry už pri otvorení (#437).
