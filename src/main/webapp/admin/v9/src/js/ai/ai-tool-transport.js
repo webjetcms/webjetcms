@@ -1,7 +1,15 @@
 const maxCalls = 12;
 const maxResultBytes = 32 * 1024;
+// The 2 MiB tool history includes the page read result, edit arguments and edit result.
+const maxWebpageBytes = 512 * 1024;
 const maxCatalogBytes = 1024 * 1024;
-const catalogTools = new Set(['ai_tools_preview', 'ai_tools_details', 'ai_tools_load_skill']);
+const toolResultLimits = new Map([
+    ['webpages_get_one', maxWebpageBytes],
+    ['webpages_edit', maxWebpageBytes],
+    ['ai_tools_preview', maxCatalogBytes],
+    ['ai_tools_details', maxCatalogBytes],
+    ['ai_tools_load_skill', maxCatalogBytes]
+]);
 const toolName = /^[A-Za-z0-9_-]{1,64}$/;
 
 function canonicalArguments(value) {
@@ -26,7 +34,7 @@ function emptyToolResult(response, responseType) {
 async function readToolResult(response, name, responseType) {
     if (response.status === 204 || response.status === 205) return null;
     if (!response.body) return emptyToolResult(response, responseType);
-    const limit = catalogTools.has(name) ? maxCatalogBytes : maxResultBytes;
+    const limit = toolResultLimits.get(name) ?? maxResultBytes;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let size = 0;

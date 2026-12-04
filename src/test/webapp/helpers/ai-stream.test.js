@@ -118,6 +118,50 @@ test('tool calls distinguish declared empty results from unreadable JSON', async
     }
 });
 
+test('a title edit preserves large HTML in both webpage tool responses', async () => {
+    const page = { id: 42, title: 'Old', data: '<p>' + 'ž'.repeat(200_000) + '</p>', editorFields: { groupDetails: { groupId: 7 } } };
+    const { runToolSteps } = loadTransport((url, options) => {
+        if (url.endsWith('/webpages_get_one/call')) return Response.json(page);
+        assert.ok(url.endsWith('/webpages_edit/call'));
+        const { body } = JSON.parse(options.body);
+        assert.deepEqual(body, { ...page, title: 'New' });
+        return Response.json(body);
+    });
+    const answer = await runToolSteps(7, observations => {
+        if (observations.length === 0) return toolCall('webpages_get_one', { id: page.id });
+        const { result } = observations.at(-1);
+        assert.ok(result.data === page.data, 'The tool must return the complete HTML.');
+        if (observations.length === 1) {
+            return { toolCall: { name: 'webpages_edit', arguments: { id: page.id, body: { ...result, title: 'New' } }, write: true } };
+        }
+        assert.equal(result.title, 'New');
+        return { ...done };
+    });
+    assert.equal(answer.toolProblem, false);
+});
+
+for (const [name, limitKiB] of [
+    ['webpages_get_one', 512], ['webpages_edit', 512],
+    ['webpages_get_all', 32], ['groups_get_one', 32], ['ai_tools_details', 1024]
+]) {
+    test(name + ' accepts responses up to ' + limitKiB + ' KiB in UTF-8', async () => {
+        const limit = limitKiB * 1024;
+        const data = 'ž' + 'x'.repeat(limit - Buffer.byteLength(JSON.stringify({ data: 'ž' })));
+        for (const extra of ['', 'x']) {
+            const { runToolSteps } = loadTransport(() => Response.json({ data: data + extra }));
+            const write = name === 'webpages_edit';
+            await runToolSteps(7, observations => {
+                if (!observations.length) return { toolCall: { name, arguments: {}, write } };
+                const [observation] = observations;
+                if (extra) assert.equal(observation.result.error, 'Endpoint response exceeded ' + limitKiB + ' KiB.');
+                else assert.ok(observation.result.data === data);
+                assert.equal(observation.uncertain, write && extra.length > 0);
+                return { ...done };
+            });
+        }
+    });
+}
+
 function delta(text) {
     return JSON.stringify({ type: 'delta', text }) + '\n';
 }
