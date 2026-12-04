@@ -28,6 +28,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -54,6 +55,7 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
+import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.util.EditorUtils;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -556,8 +558,11 @@ public class EditorService {
 		DocDetails editedDoc = null;
 		if (historyId > 0) {
 			editedDoc = getDoc(-1, historyId);
-			if (editedDoc != null && docId > 0 && editedDoc.getDocId() != docId && editedDoc.getDocId() != docIdOriginal)
+			if (editedDoc != null && docId > 0 && editedDoc.getDocId() != docId && editedDoc.getDocId() != docIdOriginal) {
+				// The editor handles a denied multigroup read like an unavailable page.
+				if (masterId > 0 && !AiToolService.isToolRequest(request, WebpagesRestController.class)) return null;
 				throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+			}
 		} else {
 			editedDoc = getDoc(docId, -1);
 		}
@@ -570,11 +575,10 @@ public class EditorService {
 			// so the caller's later permission check would no longer see the real history source.
 			// Current reads already select the resolved page ID; unmapped histories keep their source ID.
 			if (historyId > 0 && masterId > 0) {
-				// Require live pages and accept only the slave's own history or its stored master's history.
+				// Both pages in the mapping must still exist.
 				DocDetails requested = docDB.getDoc(docIdOriginal, -1, false);
 				DocDetails master = docDB.getDoc(masterId, -1, false);
-				if (requested == null || master == null ||
-						(editedDoc.getDocId() != docIdOriginal && editedDoc.getDocId() != masterId)) return null;
+				if (requested == null || master == null) return null;
 
 				// Permission on the slave, including an explicit page grant, also permits its shared master content.
 				// Requiring the master's folder permission would break this supported multigroup access.
