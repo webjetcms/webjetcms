@@ -99,6 +99,7 @@ Device tracking can be disabled by setting the configuration variable `adminNewD
 
 ### Websites
 
+- Statistics - restored the [Click map](redactor/apps/stat/heat-map.md) with support for different window widths, fixed-width containers and previews of historical page versions. Measurement is enabled in the template or template group and respects statistical cookie consent (#318).
 - Page editor - new menu [Styles](redactor/webpages/working-in-editor/README.md#working-with-styles-and-text-formatting). It displays active styles with the option to remove them and allows you to select the edited paragraph, column or entire section. For proper functionality, it is necessary to have correctly set [CSS selectors](frontend/page-builder/blocks.md#structure-selectors) and created [additional comments](frontend/examples/template-bare/README.md#searching-and-style-groups) in the CSS file of the website. (#356).
 
 <div class="video-container">
@@ -512,6 +513,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 #### Groundbreaking changes
 
+- Click map – search pages, including shared headers and footers, for `sk.iway.iwcm.components.stat.StatApp` and `/components/stat/heat_map_tracker.jsp`. Move the old `container` selector to the relevant template, remove the entire legacy include, and publish the pages. Enable **Statistics + click map** in the template or template group. [Migration guide](redactor/apps/stat/heat-map.md#migrate-from-the-legacy-component)
 - Forms - for classic forms and the Form application, the encryption key is easily loaded exclusively from the form's server settings. If it was previously entered only in the HTML field `encryptKey`, transfer it to the **Encryption key** field in the administration. The parameter sent by the visitor no longer affects encryption. More in the [Form encryption] guide (redactor/apps/form/encryption.md#setting-up-the-public-key-for-a-form) (#376).
 - Databases - the minimum supported version is MariaDB 10.11 LTS or MySQL 8.4 LTS. Before updating WebJET CMS on an older server, update the database according to the manufacturer's instructions. Details and requirements for the updated JDBC driver are in the [installation guide](install/setup/README.md#basic-requirements-for-server) (#349).
 - Statistics - browsers are saved without version numbers after updating, which change very often these days. After deploying this version, it is necessary to start the migration of historical statistics to URL `/admin/v9/settings/stat-browser-migration/`, without completing it, historical data will remain divided by browser version number (#303).
