@@ -29,7 +29,7 @@ v takomto prípade sa pre administráciu zobrazí iba `keycloak` a pre zákazní
 
 Hodnota `oauth2_clientsIncludeAdmin` sa vynucuje aj pri samotnom prihlásení, nielen pri zobrazení tlačidiel. Cez poskytovateľa, ktorý v nej nie je uvedený, sa nie je možné prihlásiť do administrácie a v zákazníckej zóne sa cez neho neprihlási ani používateľ s admin právami.
 
-!> **Upozornenie:** ak používate poskytovateľa, v ktorom si môže účet vytvoriť ktokoľvek (napr. zákaznícky Keycloak realm, Google, Facebook), nastavte `oauth2_clientsIncludeAdmin` len na poskytovateľov pre administrátorov. Pri hodnote `*` je možné prihlásiť sa do administrácie cez ktoréhokoľvek nakonfigurovaného poskytovateľa.
+!> **Upozornenie:** ak používate poskytovateľa, v ktorom si môže účet vytvoriť ktokoľvek (napr. zákaznícky Keycloak realm, Google, Facebook), nastavte `oauth2_clientsIncludeAdmin` len na poskytovateľov pre administrátorov. Hodnota `*` aj prázdna hodnota povoľujú pre administráciu všetky nakonfigurované registrácie. [Príklad oddelenia interného a zákazníckeho realmu](#interný-a-zákaznícky-realm-v-keycloaku)
 
 Používatelia sa párujú podľa emailu, preto prihlásenie vyžaduje, aby poskytovateľ email overil (atribút `email_verified=true`). Hodnota `email_verified=false` sa odmietne vždy. Ak poskytovateľ atribút `email_verified` neposiela a email overuje iným spôsobom, môžete nastaviť `oauth2_requireEmailVerified=false`.
 
@@ -698,6 +698,26 @@ NTLMAdminGroupName=webjet-admin
 - Prihláste sa cez OAuth2 na admin stránke: `https://your-domain.com/admin/logon/`
 - Overte synchronizáciu skupín v admin rozhraní WebJET
 - Skontrolujte logy pre detailné informácie o synchronizácii
+
+### Interný a zákaznícky realm v Keycloaku
+
+Ak sa editori prihlasujú na `admin.example.sk` a zákazníci na `www.example.sk`, v každom realme vytvorte samostatného klienta. Vo WebJETe použite pre interný realm registráciu `keycloak` a pre zákaznícky realm registráciu `keycloakpublic`.
+
+```properties
+oauth2_clients=keycloak,keycloakpublic
+oauth2_clientsIncludeAdmin=keycloak
+oauth2_clientsIncludeUser=keycloakpublic
+oauth2_clientsWithPermissions=keycloak
+```
+
+WebJET ponúkne zákazníkom na prihlasovacej stránke `keycloakpublic`. Účet s administrátorskými právami sa aj pri vstupe cez zákaznícku zónu môže prihlásiť iba cez `keycloak`. Iba z tejto registrácie sa synchronizujú skupiny a práva.
+
+V Keycloaku nastavte každému klientovi v poli **Valid Redirect URIs** iba presnú návratovú adresu jeho hosta. Názvy domén nahraďte vlastnými.
+
+| Klient v Keycloaku | Valid Redirect URIs |
+| --- | --- |
+| Klient v internom realme | `https://admin.example.sk/login/oauth2/code/keycloak` |
+| Klient v zákazníckom realme | `https://www.example.sk/login/oauth2/code/keycloakpublic` |
 
 ### Google OAuth2
 
