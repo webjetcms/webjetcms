@@ -27,8 +27,8 @@ import sk.iway.iwcm.logon.AdminLogonController;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
- * SpringSecurity filter na prihlasovanie sa pomocou API tokenu
- * Pridany do chain je v V9SpringConfig.configureSecurity
+ * Authenticates a request using the configured API token header. After a successful
+ * login, the session is invalidated when the downstream filter chain returns normally.
  */
 public class ApiTokenAuthFilter extends GenericFilterBean {
 
@@ -41,12 +41,14 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
 		}
     }
 
-    /**
-	 * Prihlasenie pouzivatela pomocou tokenu v HTTP hlavicke
-	 * Token je vo formate base64(login:token) a v DB je ulozeny v api_key ako salt|hash
-	 * @param request
-	 * @param response
-	 * @return
+	/**
+	 * Opens a {@link NonInteractiveLogin} while checking the header credentials and
+	 * establishing the session identity. An account requiring 2FA follows the normal
+	 * credential failure path. The attempt closes before the downstream filters run.
+	 *
+	 * @param request request containing the configured API token header
+	 * @param response current HTTP response
+	 * @return true if the filter authenticated this request, false otherwise
 	 */
 	private static boolean logUserViaApiKey(HttpServletRequest request, HttpServletResponse response) {
 		try {
