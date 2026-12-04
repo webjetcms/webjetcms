@@ -63,12 +63,8 @@ public class HeadlessPageService {
         // Load full document details
         DocDetails doc = docDB.getDoc(docId, -1, !preview);
         Identity currentUser = UsersDB.getCurrentUser(request);
-        if (preview) {
-            if (doc == null || currentUser == null || !currentUser.isAdmin()
-                    || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId()) || !DocDB.canAccess(doc, currentUser)) {
-                return null;
-            }
-        } else if (!DocDB.isPageVisibleToUser(doc, currentUser)) {
+        boolean canRead = preview ? canPreviewPage(doc, currentUser) : DocDB.isPageVisibleToUser(doc, currentUser);
+        if (!canRead) {
             return null;
         }
 
@@ -89,6 +85,15 @@ public class HeadlessPageService {
         pageResponse.setSeo(seo);
 
         return pageResponse;
+    }
+
+    /** Checks whether an administrator may preview the page, including unpublished content. */
+    public boolean canPreviewPage(DocDetails doc, Identity user) {
+        if (doc == null || user == null || !user.isAdmin() || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId())) {
+            return false;
+        }
+        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
+        return group != null && DocDB.canAccessPageGroups(doc, group, user);
     }
 
     /**

@@ -148,10 +148,7 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         // Load document with cache bypass (preview should show latest draft)
         DocDetails doc = DocDB.getInstance().getDoc(docId, -1, false);
-        if (doc == null) {
-            return createErrorResponse(404, "Not Found", "Document not found: " + docId);
-        }
-        if (HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId()) == false) {
+        if (!headlessPageService.canPreviewPage(doc, user)) {
             return createErrorResponse(404, "Not Found", "Document not found: " + docId);
         }
 

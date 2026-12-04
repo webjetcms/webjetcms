@@ -4129,6 +4129,25 @@ public class DocDB extends DB
         if (Constants.getBoolean("showOnlyActualPublishedDoc") && !getInstance().canBeShown(doc)) {
             return false;
         }
+        return canAccessPageGroups(doc, group, user);
+    }
+
+    /**
+     * Checks whether the page's effective access groups allow the visitor to read it.
+     * Public page requests and headless previews share this check so they apply the same
+     * group rules while handling publication status separately.
+     *
+     * <p>The first non-empty group list applies, in order from the page to its containing
+     * folder to the site default ({@code passwordProtectedAutoId}). If all three are empty,
+     * group access is unrestricted. {@link #canAccess(String, Identity)} evaluates the
+     * selected list and applies the {@code adminCheckUserGroups} setting for administrators.
+     *
+     * @param doc the page whose access groups are checked
+     * @param group the folder that directly contains the page
+     * @param user the current visitor, or {@code null} for an anonymous visitor
+     * @return {@code true} if the group rules allow access to the page
+     */
+    public static boolean canAccessPageGroups(DocDetails doc, GroupDetails group, Identity user) {
         String permissions = doc.getPasswordProtected();
         if (Tools.isEmpty(permissions)) permissions = group.getPasswordProtected();
         if (Tools.isEmpty(permissions)) permissions = Constants.getString("passwordProtectedAutoId");

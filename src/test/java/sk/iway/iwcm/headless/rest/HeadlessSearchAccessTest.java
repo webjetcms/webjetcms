@@ -155,6 +155,7 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
             docs.when(DocDB::getDocumentFields).thenCallRealMethod();
             docs.when(() -> DocDB.getDocumentFields(true)).thenCallRealMethod();
             docs.when(() -> DocDB.isPageVisibleToUser(nullable(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
+            docs.when(() -> DocDB.canAccessPageGroups(any(DocDetails.class), any(GroupDetails.class), nullable(Identity.class))).thenCallRealMethod();
             docs.when(() -> DocDB.canAccess(nullable(String.class), nullable(Identity.class))).thenCallRealMethod();
             docs.when(() -> DocDB.getDocDetails(any(), any(), eq(false), eq(true))).thenCallRealMethod();
             config.when(() -> Constants.getString("restAllowedIpAddresses-HeadlessActionsRestController")).thenReturn("127.0.0.1");

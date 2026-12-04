@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -59,9 +60,8 @@ class HeadlessPageAccessTest {
         docDB.when(DocDB::getInstance).thenReturn(documents);
         docDB.when(() -> DocDB.getDomain(any(HttpServletRequest.class))).thenReturn("example.test");
         docDB.when(() -> DocDB.isPageVisibleToUser(nullable(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
+        docDB.when(() -> DocDB.canAccessPageGroups(any(DocDetails.class), any(GroupDetails.class), nullable(Identity.class))).thenCallRealMethod();
         docDB.when(() -> DocDB.canAccess(nullable(String.class), nullable(Identity.class))).thenCallRealMethod();
-        docDB.when(() -> DocDB.canAccess(any(DocDetails.class), nullable(Identity.class))).thenCallRealMethod();
-        docDB.when(() -> DocDB.canAccess(any(DocDetails.class), nullable(Identity.class), anyBoolean())).thenCallRealMethod();
         when(documents.canBeShown(any(DocDetails.class))).thenCallRealMethod();
         groupsDB = mockStatic(GroupsDB.class);
         groupsDB.when(GroupsDB::getInstance).thenReturn(folders);
@@ -165,21 +165,45 @@ class HeadlessPageAccessTest {
     @Test
     void unavailablePagesRequireExplicitAdminPreviewOnTheCurrentDomain() throws Exception {
         page.setAvailable(false);
-        MockHttpServletRequestBuilder previewById = get(API + "/preview/pages/by-id")
-                .param("docId", String.valueOf(page.getDocId())).param("lng", "sk").session(session);
         login("10", false);
-        mvc.perform(pageRequest().param("preview", "true")).andExpect(status().isForbidden());
-        mvc.perform(previewById).andExpect(status().isForbidden());
+        assertPreviewStatus("application/json", status().isForbidden());
         login("", true);
         mvc.perform(pageRequest()).andExpect(status().isNotFound());
-        mvc.perform(pageRequest().param("preview", "true")).andExpect(status().isOk());
-        mvc.perform(previewById).andExpect(status().isOk());
+        assertPreviewStatus("application/json", status().isOk());
 
         try (MockedStatic<CloudToolsForCore> domain = mockStatic(CloudToolsForCore.class)) {
             domain.when(() -> CloudToolsForCore.isGroupFromMyDomain(root.getGroupId())).thenReturn(false);
-            mvc.perform(pageRequest().param("preview", "true")).andExpect(status().isNotFound());
-            mvc.perform(previewById).andExpect(status().isNotFound());
+            assertPreviewStatus("application/json", status().isNotFound());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "text/html"})
+    void previewChecksEffectiveGroupsForUnpublishedPages(String accept) throws Exception {
+        page.setAvailable(false);
+        config.when(() -> Constants.getString("passwordProtectedAutoId")).thenReturn("10");
+        config.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(true);
+
+        login("", true);
+        assertPreviewStatus(accept, status().isNotFound());
+        verify(pages, never()).extractBody(any(), any());
+        verify(pages, never()).renderPageBody(anyInt(), any(), any());
+        login("10", true);
+        assertPreviewStatus(accept, status().isOk());
+
+        root.setPasswordProtected("20");
+        assertPreviewStatus(accept, status().isNotFound());
+        login("20", true);
+        assertPreviewStatus(accept, status().isOk());
+
+        page.setPasswordProtected("30");
+        assertPreviewStatus(accept, status().isNotFound());
+        login("30", true);
+        assertPreviewStatus(accept, status().isOk());
+
+        config.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(false);
+        login("", true);
+        assertPreviewStatus(accept, status().isOk());
     }
 
     @Test
@@ -242,6 +266,12 @@ class HeadlessPageAccessTest {
 
     private MockHttpServletRequestBuilder pageRequest() {
         return get(API + "/pages/by-path").param("path", page.getVirtualPath()).param("lng", "sk").session(session);
+    }
+
+    private void assertPreviewStatus(String accept, ResultMatcher expectedStatus) throws Exception {
+        mvc.perform(pageRequest().param("preview", "true").accept(accept)).andExpect(expectedStatus);
+        mvc.perform(get(API + "/preview/pages/by-id").param("docId", String.valueOf(page.getDocId()))
+                .param("lng", "sk").session(session).accept(accept)).andExpect(expectedStatus);
     }
 
     private JsonNode navigation(String parameter, String value) throws Exception {

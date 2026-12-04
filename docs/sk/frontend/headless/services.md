@@ -75,6 +75,8 @@ Vráti obsah stránky podľa `docId` (ID dokumentu). Určené pre CMS editor –
 
 Náhľad podľa ID aj parameter `preview=true` pri čítaní podľa cesty vyžadujú prihlásenie do administrácie. Bez neho služba vráti HTTP `403`. Administrátor môže zobraziť aj nezverejnenú stránku aktuálnej domény. Pri bežnej požiadavke podľa cesty sa aj pre administrátora kontroluje stav zverejnenia.
 
+Pri `adminCheckUserGroups=true` oba náhľady kontrolujú prístupové skupiny. Prednosť má nastavenie stránky, potom jej priečinka a nakoniec `passwordProtectedAutoId`. Ak administrátor nemá právo stránku čítať, služba vráti HTTP `404`.
+
 **Parametre:**
 
 | Parameter | Povinný | Popis |
