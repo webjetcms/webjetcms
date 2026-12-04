@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.CacheControl;
@@ -21,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.doc.SearchActionOutput;
+import sk.iway.iwcm.doc.SearchDetails;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.headless.dto.SearchResultItem;
 import sk.iway.iwcm.headless.dto.SearchResults;
@@ -96,18 +97,19 @@ public class HeadlessActionsRestController extends sk.iway.iwcm.rest.RestControl
         Pageable pageable = PageRequest.of(page, size);
 
         // Execute search via service
-        Page<sk.iway.iwcm.doc.DocDetails> docPage = headlessSearchService.searchDocuments(
+        SearchActionOutput output = headlessSearchService.searchDocuments(
                 q.trim(), pageable, scope, lng, UsersDB.getCurrentUser(httpRequest));
 
         // Build response
         SearchResults searchResults = new SearchResults();
         searchResults.setPage(page);
         searchResults.setSize(size);
-        searchResults.setTotalElements(docPage.getTotalElements());
-        searchResults.setTotalPages(docPage.getTotalPages());
+        int total = Tools.getIntValue(output.getTotalResults());
+        searchResults.setTotalElements(total);
+        searchResults.setTotalPages((int) Math.ceil((double) total / size));
 
         List<SearchResultItem> items = new ArrayList<>();
-        for (sk.iway.iwcm.doc.DocDetails doc : docPage.getContent()) {
+        for (SearchDetails doc : output.getResults()) {
             SearchResultItem item = new SearchResultItem();
             item.setDocId(doc.getDocId());
             item.setTitle(doc.getTitle());

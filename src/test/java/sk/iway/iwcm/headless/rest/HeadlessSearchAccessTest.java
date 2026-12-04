@@ -98,6 +98,21 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
     }
 
     @Test
+    void invalidScopeReturnsEmptyItemsAndZeroTotals() throws Exception {
+        try (MockedStatic<Constants> config = mockStatic(Constants.class)) {
+            config.when(() -> Constants.getString("restAllowedIpAddresses-HeadlessActionsRestController")).thenReturn("127.0.0.1");
+            String json = mvc.perform(get("/rest/headless/v1/actions/search")
+                    .param("q", "matchingword").param("scope", "invalid"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            JsonNode result = new ObjectMapper().readTree(json);
+            assertTrue(result.get("items").isArray());
+            assertEquals(0, result.get("items").size());
+            assertEquals(0, result.get("totalElements").asInt());
+            assertEquals(0, result.get("totalPages").asInt());
+        }
+    }
+
+    @Test
     void explicitlyScopedInternalFolderIsHiddenFromBothSearches() throws Exception {
         folders.getGroup(1).setInternal(true);
         assertSearchPages(null, "", List.of(2, 3, 4), List.of());
