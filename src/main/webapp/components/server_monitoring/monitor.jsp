@@ -1,36 +1,7 @@
-<%@page import="java.util.Set"%><%@page import="java.util.HashSet"%><%@page import="sk.iway.iwcm.doc.TemplatesDB"%><%@page import="sk.iway.iwcm.database.SimpleQuery"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%
+<%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*,sk.iway.iwcm.components.monitoring.rest.MonitoringManager,sk.iway.iwcm.doc.TemplatesDB,sk.iway.iwcm.database.SimpleQuery" %><%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/plain");
-%><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*" %><%@
-taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld" %><%@
-taglib prefix="iway" uri="/WEB-INF/iway.tld" %><%@
-taglib prefix="display" uri="/WEB-INF/displaytag.tld" %><%@
-taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%><%@
-taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %><%!
 
-private static Set<String> allowedIps = new HashSet<String>();
-
-private boolean isIpAllowed(String remoteIp)
-{
-	if (allowedIps == null) allowedIps = new HashSet<String>();
-	if (allowedIps.contains(remoteIp)) return true;
-
-	String[] ips = Tools.getTokens(Constants.getString("serverMonitoringEnableIPs"), ",");
-	for (String ip : ips)
-	{
-		if (remoteIp.startsWith(ip))
-		{
-			allowedIps.add(remoteIp);
-			return true;
-		}
-	}
-
-	return false;
-}
-
-
-%><%
-
-if (isIpAllowed(Tools.getRemoteIP(request))==false)
+if (!MonitoringManager.isIpAllowed(Tools.getRemoteIP(request)))
 {
 	System.out.println("monitor.jsp, forbidden for IP "+Tools.getRemoteIP(request));
 
