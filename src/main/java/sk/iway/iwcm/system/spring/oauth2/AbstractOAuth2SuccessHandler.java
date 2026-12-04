@@ -34,6 +34,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected static final String RESOURCE_ACCESS_ATTRIBUTE = "resource_access";
     protected static final String REALM_ACCESS_ATTRIBUTE = "realm_access";
     protected static final String EMAIL_ATTRIBUTE = "email";
+    protected static final String EMAIL_VERIFIED_ATTRIBUTE = "email_verified";
     protected static final String GIVEN_NAME_ATTRIBUTE = "given_name";
     protected static final String FAMILY_NAME_ATTRIBUTE = "family_name";
     protected static final String USERNAME_ATTRIBUTE_DEFAULT = "preferred_username";
@@ -190,6 +191,49 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         }
         Logger.debug(this.getClass(), "Could not detect OAuth2 provider ID from authentication");
         return null;
+    }
+
+    /**
+     * Checks whether the OAuth2 provider confirmed that the user owns the email address.
+     * Accounts are matched by email, so an unverified address must not be trusted:
+     * anyone could register it at the provider and take over the WebJET account with the same email.
+     * Claim email_verified=false is always rejected. A missing claim is rejected
+     * unless oauth2_requireEmailVerified is set to false (for providers that do not send the claim).
+     *
+     * @param oauth2User authenticated OAuth2 user
+     * @return true if the email can be used to match a WebJET account
+     */
+    protected boolean isEmailVerified(OAuth2User oauth2User) {
+        if (oauth2User == null) return false;
+
+        Object verified = oauth2User.getAttribute(EMAIL_VERIFIED_ATTRIBUTE);
+        if (verified instanceof Boolean) {
+            return ((Boolean) verified).booleanValue();
+        }
+        if (verified instanceof String) {
+            return "true".equalsIgnoreCase(((String) verified).trim());
+        }
+        if (verified != null) {
+            Logger.warn(this.getClass(), "Unsupported type of OAuth2 attribute " + EMAIL_VERIFIED_ATTRIBUTE + ": " + verified.getClass().getName());
+            return false;
+        }
+
+        return Constants.getBoolean("oauth2_requireEmailVerified") == false;
+    }
+
+    /**
+     * Checks that the account found in the database has exactly the email from the OAuth2 token.
+     * Database lookup by email is case and accent insensitive (e.g. on PostgreSQL or with MariaDB collation),
+     * so editor@example.com could otherwise be matched by an address like editór@example.com.
+     * Only letter case is ignored, as email providers treat it as the same address.
+     *
+     * @param oauth2Email email from the OAuth2 token
+     * @param userDetails account found by email
+     * @return true if the emails are the same, ignoring case and surrounding spaces
+     */
+    protected boolean isSameEmail(String oauth2Email, UserDetails userDetails) {
+        if (oauth2Email == null || userDetails == null || userDetails.getEmail() == null) return false;
+        return oauth2Email.trim().equalsIgnoreCase(userDetails.getEmail().trim());
     }
 
     /**

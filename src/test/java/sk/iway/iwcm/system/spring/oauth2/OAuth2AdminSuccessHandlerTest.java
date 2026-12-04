@@ -121,10 +121,11 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
     }
 
     /**
-     * Test vytvorenia nového používateľa cez OAuth2 (non-Keycloak)
+     * Admin login through a provider without permission synchronization (Google) must not create a new user,
+     * because such a user could never get admin rights
      */
     @Test
-    void testCreateNewUserFromOAuth2NonKeycloak() throws IOException {
+    void testNoNewUserFromOAuth2NonKeycloak() throws IOException {
         // Príprava OAuth2 používateľa (Google - non-Keycloak)
         Map<String, Object> attributes = createGoogleOAuth2Attributes("newuser@example.com", "Jane", "Smith");
         OAuth2User oauth2User = new DefaultOAuth2User(
@@ -141,27 +142,18 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
             // Používateľ neexistuje
             usersDBMock.when(() -> UsersDB.getUserByEmail("newuser@example.com", 1)).thenReturn(null);
 
-            // Zachytenie volania na vytvorenie používateľa
-            ArgumentCaptor<UserDetails> userCaptor = ArgumentCaptor.forClass(UserDetails.class);
-            usersDBMock.when(() -> UsersDB.saveUser(userCaptor.capture())).thenReturn(true);
+            usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
 
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
 
             // Spustenie testu
-            handler.onAuthenticationSuccess(request, response, authentication);
+            handler.onAuthenticationSuccess(request, response, createOAuth2AuthenticationToken(oauth2User, "google"));
 
-            // Overenie vytvorenia používateľa
-            UserDetails capturedUser = userCaptor.getValue();
-            assertEquals("newuser@example.com", capturedUser.getEmail());
-            assertEquals("Jane", capturedUser.getFirstName());
-            assertEquals("Smith", capturedUser.getLastName());
-            assertEquals("newuser", capturedUser.getLogin());
-            assertTrue(capturedUser.isAuthorized());
-            // Nový používateľ cez non-Keycloak provider NEMÁ automaticky admin práva
-            assertFalse(capturedUser.isAdmin());
+            // Používateľ sa nevytvorí a nie je prihlásený
+            usersDBMock.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
+            logonToolsMock.verify(() -> LogonTools.logonUserWithAllChecks(any(Identity.class), any()), never());
 
-            // Používateľ nemá admin práva, preto sa presmeruje na logon
             verify(session).setAttribute("oauth2_logon_error", "accessDenied");
             verify(response).sendRedirect("/admin/logon/");
         }
@@ -379,8 +371,8 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
             // Vytvorenie používateľa ZLYHÁ
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(false);
 
-            // Spustenie testu
-            handler.onAuthenticationSuccess(request, response, authentication);
+            // Spustenie testu - Keycloak synchronizuje práva, preto sa používateľ vytvára
+            handler.onAuthenticationSuccess(request, response, createOAuth2AuthenticationToken(oauth2User, "keycloak"));
 
             // Overenie
             verify(session).setAttribute("oauth2_logon_error", "oauth2_user_create_failed");
@@ -571,8 +563,8 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
             // Vytvorenie zlyhá
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(false);
 
-            // Spustenie testu
-            handler.onAuthenticationSuccess(request, response, authentication);
+            // Spustenie testu - Keycloak synchronizuje práva, preto sa používateľ vytvára
+            handler.onAuthenticationSuccess(request, response, createOAuth2AuthenticationToken(oauth2User, "keycloak"));
 
             // Overenie presmerovanie na chybovú stránku
             verify(session).setAttribute("oauth2_logon_error", "oauth2_user_create_failed");
@@ -687,6 +679,7 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
     private Map<String, Object> createGoogleOAuth2Attributes(String email, String givenName, String familyName) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "google-user-id");
@@ -697,6 +690,7 @@ class OAuth2AdminSuccessHandlerTest extends BaseWebjetTest {
                                                                List<String> realmRoles, List<String> groups) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "keycloak-user-id");

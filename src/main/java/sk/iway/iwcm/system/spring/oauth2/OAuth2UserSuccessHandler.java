@@ -51,7 +51,28 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
+            String providerId = getProviderId(authentication);
+            if (isEmailVerified(oauth2User) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "', email: " + email);
+                handleError(request, response, "oauth2_email_not_verified", "/");
+                return;
+            }
+
             UserDetails userDetails = UsersDB.getUserByEmail(email, 1);
+            if (userDetails != null && isSameEmail(email, userDetails) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email '" + email + "' does not exactly match email of user " + userDetails.getUserId());
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
+            // Session of an administrator account grants access to the administration,
+            // so it must not be created through a client that is not allowed for admin login
+            if (userDetails != null && userDetails.isAdmin() && OAuth2LoginHelper.isClientAllowedForAdmin(providerId) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 provider '" + providerId + "' is not allowed for admin login (oauth2_clientsIncludeAdmin), admin user " + userDetails.getUserId() + " is not logged in");
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
             if (userDetails == null) {
                 // Create new user
                 userDetails = createNewUserFromOAuth2(authentication,oauth2User, email);
@@ -67,7 +88,6 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
 
             // Apply user groups from OAuth2 only for configured providers
-            String providerId = getProviderId(authentication);
             if (shouldSyncPermissions(providerId)) {
                 Logger.info(OAuth2UserSuccessHandler.class, "Applying OAuth2 user groups for provider: " + providerId);
                 applyOAuth2UserGroups(oauth2User, userDetails);

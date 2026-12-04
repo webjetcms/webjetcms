@@ -27,6 +27,12 @@ oauth2_clientsIncludeUser=google,facebook
 
 v takomto prípade sa pre administráciu zobrazí iba `keycloak` a pre zákaznícku zónu `google` a `facebook`. Zadaný poskytovatelia musia byť nakonfigurovaní v `oauth2_clients` aby sa zobrazili v prihlasovacej stránke. Predvolene je nastavená hodnota `*`, čo znamená že sa zobrazí každý nakonfigurovaný poskytovateľ.
 
+Hodnota `oauth2_clientsIncludeAdmin` sa vynucuje aj pri samotnom prihlásení, nielen pri zobrazení tlačidiel. Cez poskytovateľa, ktorý v nej nie je uvedený, sa nie je možné prihlásiť do administrácie a v zákazníckej zóne sa cez neho neprihlási ani používateľ s admin právami.
+
+!> **Upozornenie:** ak používate poskytovateľa, v ktorom si môže účet vytvoriť ktokoľvek (napr. zákaznícky Keycloak realm, Google, Facebook), nastavte `oauth2_clientsIncludeAdmin` len na poskytovateľov pre administrátorov. Pri hodnote `*` je možné prihlásiť sa do administrácie cez ktoréhokoľvek nakonfigurovaného poskytovateľa.
+
+Používatelia sa párujú podľa emailu, preto prihlásenie vyžaduje, aby poskytovateľ email overil (atribút `email_verified=true`). Hodnota `email_verified=false` sa odmietne vždy. Ak poskytovateľ atribút `email_verified` neposiela a email overuje iným spôsobom, môžete nastaviť `oauth2_requireEmailVerified=false`.
+
 ### Preddefinovaní poskytovatelia
 
 Pre populárnych poskytovateľov stačí nastaviť `clientId` a `clientSecret`. Pomocou hodnoty `oauth2_{provider}DefaultGroups` môžete definovat skupiny používateľov, ktoré sa pridelia novovytvorenému používateľovi pri prvom prihlásení cez daného poskytovateľa. Hodnota je zoznam ID skupín oddelený čiarkou (napr. `1,3`). Tieto skupiny sa neaplikujú pre už existujúcich používateľov, čiže po prvom prihlásení môžete používateľom nastaviť práva ako potrebujete priamo v administrácii WebJET CMS a tieto práva zostanú zachované pre ďalšie prihlásenia. Ak používate viacerých poskytovateľov, môžete definovat rôzne skupiny pre každého poskytovateľa aby ste vedeli rozlíšiť používateľov pre poskytovateľov.
@@ -152,6 +158,8 @@ Keď sa používateľ prihlási prvýkrát cez OAuth2:
 2. **Vytvorenie používateľa** - Vytvorí sa nový používateľ v WebJET databáze
 3. **Nastavenie prihlasovacieho mena** - Prihlasovacie meno sa nastaví prednostne z atribútu určeného konfiguračnou premennou `oauth2_usernameAttribute` (predvolene `preferred_username`), ak nie je dostupný použije sa časť emailu pred zavináčom
 4. **Autorizácia** - Používateľ sa označí ako autorizovaný
+
+Pri prihlásení do administrácie sa nový používateľ vytvorí iba pre poskytovateľa uvedeného v `oauth2_clientsWithPermissions`. Pre ostatných poskytovateľov by nový používateľ nikdy nezískal admin práva, preto sa nevytvorí a prihlásenie skončí chybou `accessDenied`.
 
 Vytvorenie používateľa prebieha v `AbstractOAuth2SuccessHandler.createNewUserFromOAuth2()`:
 
@@ -356,6 +364,9 @@ if (userDetails.isAdmin() != isAdmin) {
 1. **Konfigurovateľná synchronizácia** - Synchronizácia skupín a admin práv funguje iba pre OAuth2 poskytovateľov nakonfigurovaných v `oauth2_clientsWithPermissions`
 2. **Email validácia** - Každý používateľ musí mať platný email atribút
 3. **Jedinečnosť emailu** - Email musí byť jedinečný v systéme
+4. **Overený email** - Email musí byť overený poskytovateľom (`email_verified`), inak by si ktokoľvek mohol u poskytovateľa vytvoriť účet s cudzím emailom a prihlásiť sa ako jeho vlastník. Chýbajúci atribút je povolený len pri `oauth2_requireEmailVerified=false`
+5. **Presná zhoda emailu** - Vyhľadanie v databáze nerozlišuje diakritiku (napr. PostgreSQL alebo MariaDB s kolaciou `utf8mb4_general_ci`). Prihlásenie sa preto odmietne, ak sa email nájdeného používateľa líši od emailu z OAuth2 inak ako veľkosťou písmen
+6. **Poskytovatelia pre administráciu** - Do administrácie sa dá prihlásiť iba cez poskytovateľov z `oauth2_clientsIncludeAdmin`
 
 ### Spracovanie chýb
 
@@ -445,6 +456,8 @@ if (oauth2LogonError != null) {
         case "oauth2_email_not_found" -> prop.getText("logon.err.oauth2_email_not_found");
         case "oauth2_user_create_failed" -> prop.getText("logon.err.oauth2_user_create_failed");
         case "oauth2_exception" -> prop.getText("logon.err.oauth2_exception");
+        case "oauth2_email_not_verified" -> prop.getText("logon.err.oauth2_email_not_verified");
+        case "oauth2_login_not_allowed" -> prop.getText("logon.err.oauth2_login_not_allowed");
         default -> prop.getText("logon.err.oauth2_unknown");
     };
     model.addAttribute("errors", errorMessage);
@@ -457,7 +470,9 @@ if (oauth2LogonError != null) {
 - `oauth2_email_not_found` - OAuth2 provider nevrátil email atribút
 - `oauth2_user_create_failed` - Zlyhalo vytvorenie nového používateľa v databáze
 - `oauth2_exception` - Všeobecná chyba počas OAuth2 procesu
-- `accessDenied` - Používateľ nemá admin práva po synchronizácii práv
+- `accessDenied` - Používateľ nemá admin práva po synchronizácii práv, alebo neexistuje a poskytovateľ nesynchronizuje práva
+- `oauth2_email_not_verified` - Poskytovateľ neoveril email (`email_verified` je `false` alebo chýba)
+- `oauth2_login_not_allowed` - Poskytovateľ nie je povolený pre prihlásenie do administrácie, alebo sa email nájdeného používateľa presne nezhoduje s emailom z OAuth2
 
 ### Prekladové kľúče
 
@@ -469,6 +484,8 @@ logon.err.oauth2_email_not_found=OAuth2 prihlásenie zlyhalo: email sa nepodaril
 logon.err.oauth2_user_create_failed=OAuth2 prihlásenie zlyhalo: nepodarilo sa vytvoriť používateľa
 logon.err.oauth2_exception=OAuth2 prihlásenie zlyhalo: vyskytla sa neočakávaná chyba
 logon.err.oauth2_unknown=OAuth2 prihlásenie zlyhalo: neznáma chyba
+logon.err.oauth2_email_not_verified=OAuth2 prihlásenie zlyhalo: poskytovateľ neoveril e-mailovú adresu
+logon.err.oauth2_login_not_allowed=OAuth2 prihlásenie zlyhalo: prihlásenie týmto spôsobom nie je povolené
 ```
 
 ## OAuth2 Login Helper

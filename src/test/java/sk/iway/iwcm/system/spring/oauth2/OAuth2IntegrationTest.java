@@ -95,6 +95,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
         // Príprava OAuth2 používateľa
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", "integration@example.com");
+        attributes.put("email_verified", true);
         attributes.put("given_name", "Integration");
         attributes.put("family_name", "Test");
         attributes.put("sub", "google-integration-user");
@@ -171,6 +172,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
         // Príprava Keycloak OAuth2 používateľa s rolami
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", "keycloak.integration@example.com");
+        attributes.put("email_verified", true);
         attributes.put("given_name", "Keycloak");
         attributes.put("family_name", "Integration");
         attributes.put("preferred_username", "keycloak.integration");
@@ -265,6 +267,7 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
         // Príprava OAuth2 používateľa
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", "newuser.integration@example.com");
+        attributes.put("email_verified", true);
         attributes.put("given_name", "NewUser");
         attributes.put("family_name", "Integration");
         attributes.put("id", "facebook-new-user-id");
@@ -290,13 +293,13 @@ class OAuth2IntegrationTest extends BaseWebjetTest {
             // Spustenie OAuth2 success handlera
             successHandler.onAuthenticationSuccess(request, response, authentication);
 
-            // Nový používateľ nemá admin práva, preto bude presmerovaný na logon
+            // Facebook nesynchronizuje práva, nový používateľ by nikdy nemal admin práva - presmeruje sa na logon
             verify(session).setAttribute("oauth2_logon_error", "accessDenied");
             verify(response).sendRedirect("/admin/logon/");
 
-            // Overenie vytvorenia používateľa
+            // Používateľ sa v admin prihlásení nevytvorí
             usersDBMock.verify(() -> UsersDB.getUserByEmail("newuser.integration@example.com", 1), times(1));
-            usersDBMock.verify(() -> UsersDB.saveUser(any(UserDetails.class)), times(1));
+            usersDBMock.verify(() -> UsersDB.saveUser(any(UserDetails.class)), never());
         }
     }
 

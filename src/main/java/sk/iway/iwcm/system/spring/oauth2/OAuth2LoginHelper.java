@@ -130,6 +130,32 @@ public class OAuth2LoginHelper {
     }
 
     /**
+     * Checks whether the OAuth2 client registration may be used to log in to the administration.
+     * Enforced by the success handlers, not only by the login page, because the authorization
+     * endpoint /oauth2/authorization/{registrationId} is reachable for every configured client.
+     *
+     * @param registrationId OAuth2 client registration ID, e.g. keycloak
+     * @return true if the client is listed in oauth2_clientsIncludeAdmin, or the variable is empty or *
+     */
+    public static boolean isClientAllowedForAdmin(String registrationId) {
+        return isClientIncluded(Constants.getArray("oauth2_clientsIncludeAdmin"), registrationId);
+    }
+
+    /**
+     * Checks whether the registration ID is included in the configured list of clients
+     *
+     * @param includeClients configured client list, empty or a single * means all clients
+     * @param registrationId OAuth2 client registration ID
+     * @return true if the client is included
+     */
+    static boolean isClientIncluded(String[] includeClients, String registrationId) {
+        if (includeClients == null || includeClients.length == 0 || (includeClients.length == 1 && "*".equals(includeClients[0]))) {
+            return true;
+        }
+        return registrationId != null && Tools.containsOneItem(includeClients, registrationId);
+    }
+
+    /**
      * Gets logon URLs for configured OAuth2 clients to display on login page
      * @param request HTTP request
      * @return map of client names to authorization URLs
@@ -164,10 +190,6 @@ public class OAuth2LoginHelper {
                 request.getSession().removeAttribute("afterLogonRedirect");
             }
 
-            if (includeClients.length == 0 || (includeClients.length == 1 && "*".equals(includeClients[0]))) {
-                includeClients = null; // include all clients
-            }
-
             Map<String, String> oauth2AuthenticationUrls = new HashMap<>();
             String authorizationRequestBaseUri = "/oauth2/authorization";
 
@@ -184,7 +206,7 @@ public class OAuth2LoginHelper {
                     if (clientRegistrations != null) {
                         for (ClientRegistration registration : clientRegistrations) {
                             // Filter clients based on configuration
-                            if (includeClients != null && !Tools.containsOneItem(includeClients, registration.getRegistrationId())) {
+                            if (!isClientIncluded(includeClients, registration.getRegistrationId())) {
                                 Logger.debug(OAuth2LoginHelper.class, "Skipping OAuth2 client '" + registration.getRegistrationId() + "' as it's not included in configuration");
                                 continue;
                             }

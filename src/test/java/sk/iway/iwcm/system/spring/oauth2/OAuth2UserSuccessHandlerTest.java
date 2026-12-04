@@ -656,6 +656,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
     private Map<String, Object> createGoogleOAuth2Attributes(String email, String givenName, String familyName) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "google-user-id");
@@ -666,6 +667,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
                                                                List<String> realmRoles, List<String> groups) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "keycloak-user-id");

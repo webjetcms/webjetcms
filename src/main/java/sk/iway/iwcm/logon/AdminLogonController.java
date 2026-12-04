@@ -293,6 +293,8 @@ public class AdminLogonController {
                 case "oauth2_email_not_found" -> prop.getText("logon.err.oauth2_email_not_found");
                 case "oauth2_user_create_failed" -> prop.getText("logon.err.oauth2_user_create_failed");
                 case "oauth2_exception" -> prop.getText("logon.err.oauth2_exception");
+                case "oauth2_email_not_verified" -> prop.getText("logon.err.oauth2_email_not_verified");
+                case "oauth2_login_not_allowed" -> prop.getText("logon.err.oauth2_login_not_allowed");
                 default -> prop.getText("logon.err.oauth2_unknown");
             };
             model.addAttribute("errors", errorMessage);
