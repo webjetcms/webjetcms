@@ -314,6 +314,7 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
         request.setAttribute("heatMapPreview", Boolean.TRUE);
         request.setAttribute("heatMapPreviewBasePath", "/folder/page.html");
         request.setAttribute("doc_id", 123);
+        request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, "[data-name=\"article\"]");
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "public,max-age=3600");
@@ -322,7 +323,8 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
 
         String html = response.getContentAsString();
         assertTrue(html.contains("<head><base href=\"/folder/page.html\"><script"));
-        assertTrue(html.contains("<title>İstanbul</title><meta name=\"webjet-heatmap-preview\" content=\"123\"></Head>"));
+        assertTrue(html.contains("<title>İstanbul</title><meta name=\"webjet-heatmap-preview\" content=\"123\""
+                + " data-container-selector=\"[data-name=&quot;article&quot;]\"></Head>"));
         assertFalse(html.contains("wj-heatmap-tracker"));
         assertEquals("no-store", response.getHeader("Cache-Control"));
         assertEquals(List.of("sandbox allow-same-origin"), response.getHeaders("Content-Security-Policy"));

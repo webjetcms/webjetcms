@@ -22,6 +22,7 @@ test("container groups restore their offset at the representative viewport and h
         hotspotsOther: "Other: {clicks} clicks · {percent}%", hotspotResult: "{name}: {clicks} of {total} clicks · {percent}%"};
     let versions = [];
     let matching = true;
+    let templateSelector = "";
     let sizing = "max-width:1140px;width:100%";
     const tiles = [];
     const hotspotRequests = [];
@@ -52,8 +53,8 @@ test("container groups restore their offset at the representative viewport and h
             // Exercise the iframe attribute on its own and the response policy on a direct visit.
             headers: route.request().frame() === page.mainFrame() ? {"Content-Security-Policy": "sandbox allow-same-origin"} : {},
             body:
-            '<!doctype html><meta name="webjet-heatmap-preview" content="11"><style>html{scrollbar-width:none}body{margin:0;background:white}header,nav{top:0;height:64px;background:white}'
-            + 'header{position:fixed;left:20%;width:20%}nav{position:sticky;margin-left:60%;width:20%}.container{' + sizing + ';margin:auto;height:3000px}</style>'
+            '<!doctype html><meta name="webjet-heatmap-preview" content="11" data-container-selector="' + templateSelector + '"><style>html{scrollbar-width:none}body{margin:0;background:white}header,nav{top:0;height:64px;background:white}'
+            + 'header{position:fixed;left:20%;width:20%}nav{position:sticky;margin-left:60%;width:20%}#article{' + sizing + ';margin:auto;height:3000px}</style>'
             + '<header></header><nav></nav><div id="article" class="' + (matching ? "container" : "changed") + '">Content</div>'
             + '<script>document.getElementById("article").textContent = "Script ran";</script>'});
         if (url.pathname.endsWith("/binary/tile")) {
@@ -140,6 +141,11 @@ test("container groups restore their offset at the representative viewport and h
     assert.equal(await page.locator("#heatMapTiles img").count(), 0);
     assert.equal(await page.locator("#heatMapHotspotLayer").isVisible(), false);
     assert.equal(await page.locator("#heatMapHotspotList button").first().isDisabled(), true);
+    templateSelector = "#article";
+    await page.locator("#heatMapReload").click();
+    await page.locator("#heatMapTiles img").first().waitFor();
+    assert.equal(await page.locator("#heatMapTiles").evaluate(el => el.style.transform), "translate(114.5px, 0px)",
+        "The preview template can select a container that the domain selector does not match");
     await page.selectOption("#heatMapWidth", "1140");
     await page.locator("#heatMapTiles img").first().waitFor();
     assert.equal(await page.locator("#heatMapOverlay").isVisible(), true, "Exact-coordinate fallback remains usable without a container");

@@ -22,6 +22,14 @@ Kliknutia sa zaznamenávajú iba so súhlasom so štatistickými cookies. V exis
 
 Potom na webe povoľte štatistické cookies. Nové inštalácie už definíciu obsahujú.
 
+V editore šablóny na karte **Základné** nastavte **CSS selektor kontajnera mapy kliknutí**, napríklad `#article`. Každá šablóna môže merať inú oblasť. Ak pole necháte prázdne, použije sa hodnota `statHeatMapMainContainerSelector` z **Nastavenia → Konfigurácia** (predvolene `.container`). Ak je prázdna aj tá, meria sa celá stránka.
+
+### Prechod zo staršieho komponentu
+
+1. V stránkach vrátane spoločných hlavičiek a pätičiek vyhľadajte výraz `sk.iway.iwcm.components.stat.StatApp` a cestu `/components/stat/heat_map_tracker.jsp`. Zistite, ktorý selektor bol uložený v parametri `container`.
+2. V príslušných šablónach nastavte selektor podľa aktuálneho rozloženia stránky a zapnite **Štatistika + mapa kliknutí** v šablóne alebo skupine šablón. Odstráňte celé pôvodné vloženie aplikácie a stránky publikujte. WebJET pridá skript automaticky.
+3. Na stránke z každej dotknutej šablóny povoľte štatistické cookies, kliknite do meranej oblasti a prejdite na ďalšiu stránku. V administrácii otvorte mapu kliknutí a overte polohu kliknutia.
+
 ## Výber šírky a náhľad
 
 Náhľad zobrazuje mapu kliknutí a panel najklikanejších oblastí.
@@ -32,7 +40,7 @@ Náhľad zobrazuje mapu kliknutí a panel najklikanejších oblastí.
 
 ![Mapa pre kontajner so šírkou 1760 pixelov](heat-map-width.png)
 
-Rozsah merania určuje CSS selektor `statHeatMapMainContainerSelector` (predvolene `.container`). Zaznamenávajú sa iba kliknutia v zodpovedajúcich kontajneroch. Prázdna hodnota meria celú stránku; neplatný selektor alebo chýbajúci kontajner znamená, že sa kliknutia nezaznamenávajú. Selektor musí používať štandardnú CSS syntax bez rozšírení jQuery.
+Pri nastavenom selektore sa zaznamenávajú iba kliknutia v zodpovedajúcich kontajneroch. Použite štandardný CSS selektor. Pri neplatnom selektore alebo chýbajúcom kontajneri sa kliknutia nezaznamenajú.
 
 Ak nemožno spoľahlivo určiť pevnú šírku kontajnera, použije sa šírka okna. Ak v náhľade chýba zodpovedajúci kontajner, zobrazí sa upozornenie a mapa sa skryje; uložené údaje zostávajú zachované.
 

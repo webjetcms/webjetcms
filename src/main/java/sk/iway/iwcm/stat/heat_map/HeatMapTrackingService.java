@@ -25,6 +25,7 @@ import sk.iway.iwcm.tags.support.ResponseUtils;
 /** Captures immutable click cookies on ordinary requests and supplies a cache-safe tracker bootstrap. */
 public final class HeatMapTrackingService {
     public static final String PREVIEW_ATTRIBUTE = "heatMapPreview";
+    public static final String TEMPLATE_SELECTOR_ATTRIBUTE = "heatMapTemplateContainerSelector";
     public static final String COOKIE_PREFIX = "wj_hm_";
     public static final int MAX_PENDING_EVENTS = 16;
     public static final int MAX_COOKIE_BYTES = 2048;
@@ -52,13 +53,20 @@ public final class HeatMapTrackingService {
     public static String bootstrap(HttpServletRequest request) {
         if (!isEnabledForRequest(request)) return "";
         int docId = Tools.getIntValue(String.valueOf(request.getAttribute("doc_id")), -1);
+        String selector = templateContainerSelector(request);
+        if (selector.isEmpty()) selector = Constants.getString("statHeatMapMainContainerSelector");
         return "<script id=\"wj-heatmap-tracker\" type=\"module\" src=\"/components/stat/heat-map-tracker.js\" data-doc-id=\"" + docId
                 + "\" data-cookie-name=\"" + escapeAttribute(Constants.getString("gdprCookieName"))
-                + "\" data-container-selector=\"" + escapeAttribute(Constants.getString("statHeatMapMainContainerSelector"))
+                + "\" data-container-selector=\"" + escapeAttribute(selector)
                 + "\" data-allow-all=\"" + Constants.getBoolean("gdprAllowAllCookies")
                 + "\" data-before-consent=\"" + Constants.getBoolean("gdprInsertAllScriptsBeforeAccept")
                 + "\" data-decline-name=\"" + escapeAttribute(Constants.getString("disableCookiesCookieName"))
                 + "\" data-decline-value=\"" + escapeAttribute(Constants.getString("disableCookiesCookieValue")) + "\"></script>";
+    }
+
+    /** Returns the rendered template's override, including in a historical preview. */
+    public static String templateContainerSelector(HttpServletRequest request) {
+        return request.getAttribute(TEMPLATE_SELECTOR_ATTRIBUTE) instanceof String selector ? selector : "";
     }
 
     public static String insertBeforeBodyEnd(String html, String script) {

@@ -125,6 +125,16 @@ public class TemplateDetails {
 
     public void setStatisticsMode(Integer statisticsMode) { this.statisticsMode = statisticsMode; }
 
+    @jakarta.validation.constraints.Size(max = 255)
+    @DataTableColumn(inputType = DataTableColumnType.TEXT, title = "components.stat.heatmap.containerSelector", tab = "basic",
+        visible = false, editor = @DataTableColumnEditor(message = "components.stat.heatmap.containerSelector.help"))
+    private String heatMapContainerSelector;
+
+    public String getHeatMapContainerSelector() { return heatMapContainerSelector; }
+
+    public void setHeatMapContainerSelector(String selector) {
+        heatMapContainerSelector = selector == null ? null : selector.strip();
+    }
 
     @DataTableColumn(
             inputType = DataTableColumnType.SELECT,

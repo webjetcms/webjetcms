@@ -18,11 +18,19 @@ Kliknutí se zaznamenávají pouze se souhlasem se statistickými cookies. V exi
 
 Potom na webu povolte statistické cookies. Nové instalace již definici obsahují.
 
+V editoru šablony na kartě **Základní** nastavte **CSS selektor kontejneru mapy kliknutí**, například `#article`. Každá šablona může měřit jinou oblast. Pokud pole ponecháte prázdné, použije se hodnota `statHeatMapMainContainerSelector` z **Nastavení → Konfigurace** (výchozí hodnota `.container`). Pokud je prázdná i ta, měří se celá stránka.
+
+### Přechod ze starší komponenty
+
+1. Na stránkách včetně společných záhlaví a zápatí vyhledejte výraz `sk.iway.iwcm.components.stat.StatApp` a cestu `/components/stat/heat_map_tracker.jsp`. Zjistěte, jaký selektor byl uložen v parametru `container`.
+2. V příslušných šablonách nastavte selektor podle aktuálního rozložení stránky a zapněte **Statistika + mapa kliknutí** v šabloně nebo skupině šablon. Odstraňte celé původní vložení aplikace a stránky publikujte. WebJET přidá skript automaticky.
+3. Na stránce z každé dotčené šablony povolte statistické cookies, klikněte do měřené oblasti a přejděte na další stránku. V administraci otevřete mapu kliknutí a ověřte polohu kliknutí.
+
 ## Náhled
 
 Náhled zobrazuje mapu kliknutí a panel nejklikanějších oblastí. **Šířka mapy** nabízí skupiny s počty kliknutí; ve výchozím nastavení vybere nejpoužívanější. Pevné vycentrované kontejnery seskupuje podle šířky kontejneru, ostatní podle přesné šířky okna. Skupiny zůstávají oddělené i při stejné číselné šířce. Obnovené počty mohou mít zpoždění do 30 sekund.
 
-Rozsah měření určuje CSS selektor `statHeatMapMainContainerSelector` (výchozí hodnota `.container`). Zaznamenávají se pouze kliknutí v odpovídajících kontejnerech. Prázdná hodnota měří celou stránku; neplatný selektor nebo chybějící kontejner znamená, že se kliknutí nezaznamenávají. Selektor musí používat standardní CSS syntaxi bez rozšíření jQuery.
+Pokud zadáte selektor, zaznamenávají se pouze kliknutí v odpovídajících kontejnerech. Použijte standardní CSS selektor. Při neplatném selektoru nebo chybějícím kontejneru se kliknutí nezaznamenají.
 
 Pokud nelze spolehlivě určit pevnou šířku kontejneru, použije se šířka okna. Pokud v náhledu chybí odpovídající kontejner, zobrazí se upozornění a mapa se skryje; uložené údaje zůstávají zachovány.
 

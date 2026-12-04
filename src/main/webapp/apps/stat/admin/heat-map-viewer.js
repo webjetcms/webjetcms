@@ -307,7 +307,7 @@ export class HeatMapViewer {
                 preview.tileSize = metadata.tileSize;
                 // Container groups can have different representative viewports per version.
                 if (!this.comparing) preview.width = metadata.previewWidth || preview.groupWidth;
-                preview.containerSelector = metadata.containerSelector || "";
+                preview.domainContainerSelector = metadata.containerSelector || "";
                 const notes = [];
                 if (metadata.historicalUnavailable && metadata.source === "current") notes.push(this.texts.fallback);
                 if (metadata.multipleVersions) notes.push(this.texts.multiple);
@@ -461,9 +461,11 @@ class HeatMapPreview {
             if (loadedUrl.href === "about:blank") return;
             if (loadedUrl.pathname === this.viewer.api + "/html/preview" && loadedUrl.searchParams.get("previewRevision") !== String(this.revision)) return;
             clearTimeout(this.previewTimer);
-            if (doc.querySelector('meta[name="webjet-heatmap-preview"]')?.content !== String(this.viewer.docId)) {
+            const marker = doc.querySelector('meta[name="webjet-heatmap-preview"]');
+            if (marker?.content !== String(this.viewer.docId)) {
                 throw new Error("Unexpected preview document");
             }
+            this.containerSelector = marker.dataset.containerSelector || this.domainContainerSelector;
             this.frameReady = true;
             this.nodes.Viewport.classList.remove("d-none");
             let message = "";

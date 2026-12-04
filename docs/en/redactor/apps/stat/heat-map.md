@@ -18,11 +18,19 @@ Clicks are recorded only with statistical cookie consent. In existing installati
 
 Then allow statistical cookies on the website. New installations already include the definition.
 
+In the template editor, open the **Basic** tab and set **Click map container CSS selector**, for example `#article`. Each template can measure a different area. Leave the field blank to use `statHeatMapMainContainerSelector` from **Settings → Configuration** (default `.container`). If both values are empty, the tracker measures the entire page.
+
+### Migrate from the legacy component
+
+1. Search pages, including shared headers and footers, for `sk.iway.iwcm.components.stat.StatApp` and `/components/stat/heat_map_tracker.jsp`. Check the selector saved in the old `container` parameter.
+2. Set the selector for each affected template to match its current layout and enable **Statistics + click map** in the template or template group. Remove the entire legacy include and publish the pages. WebJET inserts the tracker automatically.
+3. On a page from each affected template, allow statistical cookies, click in the area you want to measure, and visit another page. Open the click map in the administration and check the position of the click.
+
 ## Preview
 
 The preview shows the click map and top hotspots. **Map width** lists groups with click counts and defaults to the most popular. Fixed, centered containers are grouped by container width; others use exact window width. Groups remain separate even at the same numeric width. Refreshed counts may lag by up to 30 seconds.
 
-The CSS selector `statHeatMapMainContainerSelector` (default `.container`) limits recording to clicks inside matching containers. An empty value measures the whole page; an invalid selector or missing container prevents recording. Use standard CSS syntax without jQuery extensions.
+When a selector is set, the tracker records clicks inside matching containers. Use standard CSS selector syntax. An invalid selector or a missing container prevents recording.
 
 If a fixed container width cannot be reliably determined, window width is used. If a matching container is missing from the preview, a warning appears and the map is hidden; stored data is preserved.
 

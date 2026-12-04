@@ -50,6 +50,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.StatDB;
+import sk.iway.iwcm.stat.heat_map.HeatMapTrackingService;
 import sk.iway.iwcm.system.ntlm.AuthenticationFilter;
 import sk.iway.iwcm.system.spring.WebjetComponentParserInterface;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -1225,7 +1226,7 @@ private static String combineCss(String cssStyle)
             }
         }
 
-        //Logger.println(this,"session temp="+temp.getTempId()+" "+temp.getTempName());
+        request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, temp.getHeatMapContainerSelector());
         List<DocDetails> localDocsInGroup = null;
 
         if(Constants.getBoolean("templatesUseRecursiveSystemFolder") && Constants.getBoolean("templatesUseDomainLocalSystemFolder"))
@@ -1816,7 +1817,8 @@ private static String combineCss(String cssStyle)
                 int headEnd = Strings.CI.lastIndexOf(capturedContent, "</head>");
                 if (headEnd >= 0) {
                     String marker = "<meta name=\"webjet-heatmap-preview\" content=\""
-                            + request.getAttribute("doc_id") + "\">";
+                            + request.getAttribute("doc_id") + "\" data-container-selector=\""
+                            + org.apache.commons.text.StringEscapeUtils.escapeHtml4(HeatMapTrackingService.templateContainerSelector(request)) + "\">";
                     capturedContent = capturedContent.substring(0, headEnd) + marker + capturedContent.substring(headEnd);
                 }
                 if (request.getAttribute("heatMapPreviewBasePath") instanceof String basePath

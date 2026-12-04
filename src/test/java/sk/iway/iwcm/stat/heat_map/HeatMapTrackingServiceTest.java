@@ -14,6 +14,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.StatisticsMode;
 
@@ -210,6 +211,13 @@ class HeatMapTrackingServiceTest {
             assertTrue(script.contains("data-doc-id=\"123\""));
             assertTrue(script.contains("type=\"module\""));
             assertTrue(script.contains("data-container-selector=\"[data-name=&quot;A&amp;B&quot;]\""));
+            TemplateDetails template = new TemplateDetails();
+            template.setHeatMapContainerSelector("  #article  ");
+            request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, template.getHeatMapContainerSelector());
+            assertTrue(HeatMapTrackingService.bootstrap(request).contains("data-container-selector=\"#article\""));
+            template.setHeatMapContainerSelector("   ");
+            request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, template.getHeatMapContainerSelector());
+            assertEquals(script, HeatMapTrackingService.bootstrap(request));
             request.setAttribute(HeatMapTrackingService.PREVIEW_ATTRIBUTE, true);
             assertEquals("", HeatMapTrackingService.bootstrap(request));
             request.removeAttribute(HeatMapTrackingService.PREVIEW_ATTRIBUTE);
