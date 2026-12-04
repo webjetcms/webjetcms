@@ -48,6 +48,7 @@ import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.editor.service.EditorService;
+import sk.iway.iwcm.editor.service.WebpageReadScope;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
@@ -266,6 +267,12 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     }
 
     @Override
+    protected Specification<DocDetails> getSearchConditions(Map<String, String> properties, Map<String, String> params, DocDetails search) {
+        return super.getSearchConditions(properties, params, search)
+            .and(WebpageReadScope.forUser(getUser(), docDetailsRepository));
+    }
+
+    @Override
     public DocDetails processFromEntity(DocDetails entity, ProcessItemAction action, int rowCount) {
         return (DocDetails)WebpagesService.processFromEntity(entity, action, getRequest(), rowCount == 1);
     }
@@ -288,8 +295,8 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             final Map<String, String> searchProperties = new HashMap<>();
             getSearchProperties(params, searchProperties, searchWrapped, null, false);
 
-            //Get specification from columns params
-            Specification<DocDetails> columnsSpecification = getSearchConditions(searchProperties, params, search);
+            // Use the base search filters here. WebpagesService adds the read scope when it builds the recent-pages query.
+            Specification<DocDetails> columnsSpecification = super.getSearchConditions(searchProperties, params, search);
 
             GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
 

@@ -22,7 +22,11 @@ if (Tools.isNotEmpty(file))
 		if (BrowseAction.hasForbiddenSymbol(file)==false && (file.startsWith("/images") || file.startsWith("/files")) && user.isFolderWritable(file.substring(0, file.lastIndexOf("/"))) )
 		{
 			IwcmFile f = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(file));
-			if (f.exists())
+			// This legacy endpoint deletes both files and directories.
+			// Directory deletion requires fbrowser_delete_directory, except for names containing "tempfolder".
+			// Keep this IwcmFsVolume.deleteFolder exception so ZIP cleanup can remove its temporary directory
+			// even when the user cannot delete ordinary directories; the parent write check above still applies.
+			if (f.exists() && (f.isDirectory()==false || user.isDisabledItem("fbrowser_delete_directory")==false || f.getName().contains("tempfolder")))
 			{
 				System.out.println("DELETING FILE: "+file);
 				Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file "+file, -1, -1);

@@ -48,6 +48,7 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.GroupsTreeService;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteMirrorsService;
@@ -160,17 +161,19 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByUserGroupId(int groupId, HttpServletRequest request, int userGroupId) {
         Identity user = UsersDB.getCurrentUser(request);
+        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
         WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
 
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(ws.getGroupsByPasswordProtected(userGroupId));
+        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByPasswordProtected(userGroupId), user));
         return page;
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByTempId(int groupId, HttpServletRequest request, int tempId) {
         Identity user = UsersDB.getCurrentUser(request);
+        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
         WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
 
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(ws.getGroupsByTemplateId(tempId));
+        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByTemplateId(tempId), user));
         return page;
     }
 

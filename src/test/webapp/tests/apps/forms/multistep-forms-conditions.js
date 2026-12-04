@@ -362,7 +362,7 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         waitForInvisible(I, "input#f1-adresa-1", 5);
 
         I.clickCss("button[type='submit']");
-        I.waitForText("Formulár bol úspešne odoslaný", 10);
+        I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 });
 
 Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {

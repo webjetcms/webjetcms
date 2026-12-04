@@ -6,15 +6,14 @@ import sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.stripes.SyncDirAction;
+import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.system.cluster.ClusterRefresher;
 
-import java.beans.XMLDecoder;
 import java.beans.XMLEncoder;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -111,7 +110,7 @@ public class MonitoringDB
 		XMLEncoder encoder = new XMLEncoder(out);
 		encoder.writeObject(stats);
 		encoder.close();
-		String content = new String(out.toByteArray(), 0, out.size());
+		String content = out.toString(StandardCharsets.UTF_8);
 		return content.replaceAll("version=\"[0-9.-]+\"", "version=\"1.0\"");
 	}
 
@@ -158,19 +157,8 @@ public class MonitoringDB
 		return Collections.emptyList();
 	}
 
-	@SuppressWarnings("unchecked")
 	private static List<ExecutionEntry> deserialize(String content) throws IOException {
-		//Bug FIX, our ExecutionEntry is in different package than original one
-		//We need to replace old package with new one
-		content = content.replace("sk.iway.iwcm.system.monitoring.ExecutionEntry", "sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry");
-
-		InputStream in = new ByteArrayInputStream(content.getBytes());
-		InputStream in2 = SyncDirAction.checkXmlForAttack(in);
-		XMLDecoder decoder = new XMLDecoder(in2);
-		List<ExecutionEntry> records = (List<ExecutionEntry>)decoder.readObject();
-		decoder.close();
-		try { in.close(); } catch (Exception ex) {};
-		try { in2.close(); } catch (Exception ex) {};
+		List<ExecutionEntry> records = ExportXmlReader.readList(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), ExecutionEntry.class);
 		Logger.println(MonitoringDB.class, String.format("Node stats contains %d records", records.size()));
 		return records;
 	}

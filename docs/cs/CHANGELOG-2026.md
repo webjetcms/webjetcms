@@ -1,5 +1,52 @@
 # Seznam změn verze 2026
 
+## 2026.0-SNAPSHOT
+
+> Vývojová verze aktualizovaná z main repozitáře.
+
+## Oprava chyb
+
+- Import web stránek ze ZIP archivu vyhledává a vytváří podsložky v doméně zvolené složky. Při stejné cestě na dvou doménách aktualizuje stránky pouze v cílové doméně (#435).
+- Při importu ze ZIP archivu si první stránka v prázdné složce zachová svůj název. Pokud za ní následuje stránka s názvem složky, import uloží obě stránky (#435).
+- Import web stránek ze ZIP archivu vytvoří vybrané bannery v cílové doméně. Pokud se banner nepodaří uložit, dialog zobrazí jeho skupinu a název (#435).
+- Klasický formulář bez příloh lze odeslat i při nedostupném nastavení limitů souborů (#434).
+- Průzkumník souborů při otevření nebo uložení vlastností souboru ve složce bez práva zápisu přesměruje uživatele na stránku 403 (#434).
+- Vícekrokové formuláře - po dočasném překročení limitu odeslání může návštěvník zopakovat poslední krok iu formuláře s ověřením e-mailu. Limit nově platí i pro procesory s vlastním ukládáním. Povolený pokus se do limitu započte i tehdy, když následná validace posledního kroku najde chybu (#434).
+- Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
+- Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
+- Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
+
+## Bezpečnost
+
+- Průzkumník souborů vyžaduje oprávnění **Indexování souborů** pro ruční spuštění indexování i pro změnu nastavení indexování složky. Uživatel bez tohoto oprávnění může uložit ostatní vlastnosti složky a původní nastavení indexování se zachová (#437).
+- Administrace při spojování JavaScript a CSS souborů přijímá pouze pojmenované sady. Diagnostiku paměti JVM může zobrazit správce s oprávněním **Ovládací panely - Monitorování serveru**. Stránka klonování ověřuje oprávnění ke klonování struktury již při otevření (#437).
+- WebJET ukládá exportní ZIP soubory, rozbalené importy stránek a údaje pro vrácení synchronizace do adresáře nastaveného v `syncExportStorageDir`. Importní dialog používá v odkazu UUID. ZIP si může opakovaně stáhnout administrátor s právem na synchronizaci a přístupem k exportované složce. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP soubory i rozbalené importy starší 24 hodin. Při aktualizaci [přesuňte starší zálohy](redactor/webpages/import-export.md#úložiště-exportů-a-obnovy) (#435).
+- Při stahování chráněného souboru i zobrazení jeho náhledu se přístupová práva ověřují podle dekódované cesty k souboru. Kontrola platí i pro přímé odkazy s doménovým aliasem. Po přihlášení se zachová původní odkaz (#435).
+- Při otevření odkazu jako `/files//cennik%2Epdf` se provede přesměrování na `/files/cennik.pdf`. Při POST s takovou cestou WebJET vrátí chybu 403, je třeba použít standardní znaky v URL adrese (#435).
+- Režim **Žádná** umožňuje vlastní úpravy bez schválení. Ke čtení historie a rušení plánovaných změn mimo editovatelné složky potřebuje uživatel oprávnění **Schválení** nebo **Schválení - druhá úroveň** (#434).
+- Grafy nejnavštěvovanějších stránek a SEO robotů zobrazují údaje ze stejných složek jako příslušné tabulky. Při přesunuté stránce se do denní návštěvnosti započítají pouze zobrazení zaznamenaná v povolených složkách (#434).
+- Průzkumník souborů při mazání složky ověří právo zápisu do každé jeho podsložky i na databázovém úložišti. Pokud uživateli některé právo chybí, celá složka zůstane zachována (#434).
+- Opravili jsme chybu, která při importu stránek, konfigurace nebo archivu souborů umožňovala spustit na serveru kód z upraveného XML. Limit velikosti jednoho XML souboru po rozbalení (`xmlImportMaxSizeMB`, ve výchozím nastavení 64 MiB) platí i při stahování seznamů verzí a modulů (#432).
+- Klasické formuláře (FormMail) - návratové přesměrování se řídí výhradně nastaveními formuláře v administraci. Historické parametry `forward`, `forwardFail` a `forwardType` odeslané v URL nebo HTML formuláři se ignorují i ​​při AJAX odeslání. Před aktualizací přeneste jejich hodnoty do polí **Přesměrování po vyplnění**, **Přesměrování po chybě** a **Způsob přesměrování**. Prázdné nastavení již nepoužije hodnotu z odeslaného formuláře.
+
+## Výkon
+
+- Při importu web stránek ze ZIP archivu se úplná obnova cache složek a stránek provede na konci importu. Opakované požadavky na tutéž obnovu dostanou ostatní uzly clusteru pouze jednou (#435).
+
+## Pro programátora
+
+- Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
+
+- Opravili jsme zobrazení formuláře pro rezervaci času a seznamu objednávek. Po aktualizaci na **Thymeleaf** `3.1.7.RELEASE` se tyto komponenty přestaly zobrazovat, protože jejich šablony vkládaly textovou hodnotu z modelu přímo do atributu `onclick`.
+
+  Pokud se ve vlastní aplikaci při vykreslení šablony objeví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, zkontrolujte výrazy v `th:onclick` i v `th:attr="onclick=…"`. Textovou hodnotu uložte do atributu `data-*` av obsluze kliknutí ji přečtěte přes `this.dataset`. Pokud je hodnota již v atributu `id`, stačí použít `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 přináší [**novou verzi PageBuildera**](#webové-stránky) s panelem Struktura, přehlednější knihovnou bloků a kopírováním bloků mezi stránkami. [**Plánované publikování stránek i se soubory**](#webové-stránky) umožňuje připravit budoucí obsah s obrázky a dokumenty, které zůstanou chráněny až do termínu zveřejnění. Funkci zapíná správce.
@@ -429,6 +476,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Bezpečnost
 
+- Thymeleaf - aktualizace z `3.1.5.RELEASE` na `3.1.7.RELEASE` opravuje chybu, která umožňovala obejít omezení při vyhodnocování výrazů v šablonách ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Aktualizované knihovny`org.json 20260719`, PostgreSQL JDBC aktualizován na `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` na `2.6.1`, Apache Commons Codec `1.23.0`, knihovna PDFBox na `3.0.8` a Swagger UI na @@ (#421).
 - Počasí - import předpovědi odmítne XML s deklarací `DOCTYPE`. Pokud používáte vlastní zdroj v `weatherSourceApi`, musí poskytovat předpověď bez DTD (#421).
 - Lokální AI - pro `ai.djl:api 0.36.0` přibyla výjimka Dependency Check pro `CVE-2026-129266`. WebJET AI rozbaluje a ověřuje modely vlastním kódem. Tokenizéry DJL dostávají již ověřené lokální soubory (#421).

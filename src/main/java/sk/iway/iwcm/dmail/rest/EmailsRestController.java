@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
@@ -92,6 +94,9 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
 
     @Override
     public EmailsEntity editItem(EmailsEntity entity, long id) {
+        Long campainId = Tools.getLongValue(getRequest().getParameter("campainId"), -1L);
+        CampaingsEntity campaign = getRecipientCampaign(campainId);
+
         /*Extract email - ONLY IF importing
          * Example: from "Janko Tester <tester@test.sk>" do JUST "tester@test.sk"
         */
@@ -113,9 +118,6 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
         //This is replacement for raw/hand insert of emails (not thru CSV/Excel)
         Set<String> emailsTable = new HashSet<>();
         Set<String> unsubscribedEmails = DmailUtil.getUnsubscribedEmails();
-
-        Long campainId = Long.valueOf(Tools.getIntValue(getRequest().getParameter("campainId"), -1));
-        CampaingsEntity campaign = (campainId > 0L) ? campaingsRepository.getReferenceById(campainId) : null;
 
         //Load allready pushed emails in DB
         for (String email : emailsRepository.getAllCampainEmails( DmailService.getCampaignId(campaign, getUser()), CloudToolsForCore.getDomainId()) ) {
@@ -193,6 +195,25 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
         return editItem(entity, -1);
     }
 
+    /**
+     * Resolves a saved recipient target using the same domain scope as DataTable reads.
+     * Non-positive IDs represent the current user's unsaved campaign.
+     * @param campaignId requested campaign ID
+     * @return stored permitted campaign, or null for an unsaved campaign
+     */
+    private CampaingsEntity getRecipientCampaign(Long campaignId) {
+        if (campaignId <= 0) return null;
+
+        CampaingsEntity campaign;
+        if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")) {
+            campaign = campaingsRepository.findFirstByIdAndDomainId(campaignId, getDomainId()).orElse(null);
+        } else {
+            campaign = campaingsRepository.findById(campaignId).orElse(null);
+        }
+        if (campaign == null) throwError("datatables.error.recordIsNotEditable");
+        return campaign;
+    }
+
     @Override
     public boolean beforeDelete(EmailsEntity entity) {
         statClicksRepository.deleteByEmailId( entity.getId() );
@@ -247,7 +268,7 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
 
                 CampaingsEntity campain;
                 if(campaingId > 0) {
-                    campain = campaingsRepository.getReferenceById(campaingId);
+                    campain = getRecipientCampaign(campaingId);
                 } else {
                     //Problem we dont have campain yet (create fake)
                     campain = new CampaingsEntity();
@@ -274,7 +295,7 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
 
                 if(campaingId > 0) {
                     //Update campain user groups (if campain is allready created)
-                    campaingsRepository.updateUserGroups(selectedGroupsString, campaingId, CloudToolsForCore.getDomainId());
+                    campaingsRepository.updateUserGroups(selectedGroupsString, campaingId, campain.getDomainId());
                 }
 
                 //concert userGroupIds to names
@@ -301,6 +322,7 @@ public class EmailsRestController extends DatatableRestControllerV2<EmailsEntity
 
             } catch (Exception ex) {
                 sk.iway.iwcm.Logger.error(ex);
+                return false;
             }
         }
 

@@ -1871,6 +1871,8 @@ public class InitServlet extends HttpServlet
 		files.add("/admin/conf_editor_popup.jsp");
 		files.add("/admin/conf_prepared_editor.jsp");
 		files.add("/admin/conf_prepared_editor_delete.jsp");
+		// Remove the retired legacy copy endpoint from existing installations during update.
+		files.add("/admin/copy_file.jsp");
 		files.add("/admin/create_directory.jsp");
 		files.add("/admin/css/webjet5.css");
 		files.add("/admin/directory_tree.jsp");

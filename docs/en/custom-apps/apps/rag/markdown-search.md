@@ -139,7 +139,7 @@ To process all roots with the same domain, use:
 |www.example.sk
 ```
 
-Leave **Parameters** empty to scan every root in `ragMarkdownFolders`. In single-domain mode, the task uses domain `1`. In MultiWeb/cloud mode with a single configured domain, an empty parameter field uses that domain's assistant and records usage there. With multiple domains, enter `|domain-name`. If you specify a root in MultiWeb/cloud mode, also specify an existing domain. The root must be listed in the global `ragMarkdownFolders` setting.
+With an empty **Parameters** field, the task will process all roots from `ragMarkdownFolders`. In single-domain mode, it will use the domain `1`. If there is a single domain in MultiWeb/cloud mode, with empty parameters, it will use its assistant and write its consumption. For multiple domains, enter `|názov-domény`. If you enter a specific root in MultiWeb/cloud mode, always specify the existing domain as well. The specified root must be specified in the global `ragMarkdownFolders`.
 
 For existing jobs, remove the older language parameter and set the parameters in the order `koreň|doména`. For example, change `sk|file:/docs/sk/admin/users` or `sk||file:/docs/sk/admin/users` to `file:/docs/sk/admin/users|www.example.sk`. If the job only had the parameter `sk`, set `|www.example.sk` to process all roots. Replace the example with the name of the actual domain whose consumption you want to record.
 
@@ -217,7 +217,7 @@ A new search in a subdirectory will be limited to the current page directory and
 
 ### Search statistics
 
-Search terms appear under **WebJET**, including searches with no results and those served from the cache. Markdown searches have no associated CMS page. [Statistics → Search engines](../../../redactor/apps/stat/README.md#search-engines)
+Search terms will be displayed under the **WebJET** search engine even if the result is empty or cached. Search entries in Markdown files do not have an associated web page. [Statistics → Search Engines](../../../redactor/apps/stat/README.md#searchengines)
 
 ### Server search cache
 

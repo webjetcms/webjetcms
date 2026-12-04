@@ -160,6 +160,14 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	}
 
 	/**
+	 * Returns whether this controller uses domain-scoped repository operations.
+	 * @return true when domain separation is enabled and the repository supports it
+	 */
+	protected boolean isCheckDomainId() {
+		return checkDomainId;
+	}
+
+	/**
 	 * Returns the domain ID used by domain-aware repository operations.
 	 * @return effective repository domain ID
 	 */
@@ -1625,7 +1633,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 				//delete(id, datatableRequest.getData().get(id));
 				Map<String, Object> body = re.getBody();
 				if (body == null || body.get("result") == null || body.get("result").equals(Boolean.TRUE)==false) {
-					throwError("editor.delete_error");
+					throwError("editor.delete_error", hasNotify());
 				}
 			}
 		}

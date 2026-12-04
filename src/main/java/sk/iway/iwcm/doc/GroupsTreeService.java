@@ -1,9 +1,11 @@
 package sk.iway.iwcm.doc;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
@@ -41,6 +43,10 @@ public class GroupsTreeService {
      * @return
      */
     public List<JsTreeItem> getItems(Identity user, int id, boolean showPages, String click, String requestedDomain, HttpServletRequest request) {
+        return getItems(user, id, showPages, click, requestedDomain, request, GroupsTreeScope.ordinary());
+    }
+
+    public List<JsTreeItem> getItems(Identity user, int id, boolean showPages, String click, String requestedDomain, HttpServletRequest request, GroupsTreeScope scope) {
         GroupsDB groupsDB = GroupsDB.getInstance();
         DocDB docDB = DocDB.getInstance();
         int idOriginal = id;
@@ -54,24 +60,17 @@ public class GroupsTreeService {
         List<JsTreeItem> items = new ArrayList<>();
         GroupDetails group = groupsDB.getGroup(id);
         if (group == null && id != 0) return items;
+        if (!scope.isVisible(group, user)) return items;
         final int groupDefaultDocId = (group != null) ? group.getDefaultDocId() : -1;
 
         boolean parentEditable = GroupsDB.isGroupEditable(user, id);
 
         List<GroupDetails> groups = getGroups(id, treeSearchValue, request);
 
-        //Special case -> if we want tree items for STAT section AND user have cmp_stat_seeallgroups right, we do not filter by perms but RETURN ALL ITEMS
-        String uri = request.getRequestURI();
         boolean writableOnly = Tools.getBooleanValue(request.getParameter("writableOnly"), false);
-        final boolean checkGroupsPerms;
-        //Referer -> that we call from stat section
-        //Uri -> that it's called from GroupTreeRestController NOT from WebPagesListener
-        if (!writableOnly && GroupsTreeService.canSeeAllGroups(request, user) && uri != null && uri.contains("/admin/rest/groups/tree/tree")) {
-            checkGroupsPerms = false;
-        } else {
-            checkGroupsPerms = true;
-            groups = filterByPerms(groups, user); //Filter groups by perms
-        }
+        final boolean checkGroupsPerms = writableOnly || !scope.canSeeAllGroups();
+        if (checkGroupsPerms) groups = filterByPerms(groups, user);
+        groups = groups.stream().filter(g -> scope.isVisible(g, user)).collect(Collectors.toList());
 
         if (click.contains("alldomains")==false || requestedDomain!=null) groups = filterByDomain(groups, requestedDomain);
 
@@ -116,7 +115,7 @@ public class GroupsTreeService {
                     if (checkGroupsPerms) filesGroups = filterByPerms(filesGroups, user);
 
                     if(Tools.isNotEmpty(treeSearchValue) == true) {
-                        filteredFilesGroupsTree = getFilteredGroupsTree(filesGroups, treeSearchValue, user, showPages, request);
+                        filteredFilesGroupsTree = getFilteredGroupsTree(filesGroups, treeSearchValue, user, showPages, request, checkGroupsPerms);
                         // This file groups is fully prepared tree with parents -> add at end
                     } else {
                         groups.addAll(filesGroups);
@@ -147,7 +146,7 @@ public class GroupsTreeService {
                         if (request.getParameter("click")!=null) item.setChildren(null);
 
                         item.setParent("#");
-                        List<JsTreeItem> subGroups = this.getItems(user, Tools.getIntValue(item.getId(), -1), showPages, click, requestedDomain, request);
+                        List<JsTreeItem> subGroups = this.getItems(user, Tools.getIntValue(item.getId(), -1), showPages, click, requestedDomain, request, scope);
                         for (JsTreeItem sub : subGroups) {
                             sub.setParent(item.getId());
                         }
@@ -190,6 +189,17 @@ public class GroupsTreeService {
             List<DocDetails> approve = docDB.getDocsForApprove(user.getUserId());
             if (approve != null && approve.size() > 0) {
                 items.addAll(approve.stream().map(doc -> new DocumentsJsTreeItem(doc, groupDefaultDocId)).collect(Collectors.toList()));
+            }
+        }
+
+        // Search parents and System/files additions must not reintroduce hidden selector metadata.
+        if (scope.isSelector()) {
+            items.removeIf(item -> item instanceof GroupsJsTreeItem folder && !scope.isVisible(folder.getGroup(), user));
+            if (Tools.isNotEmpty(treeSearchValue)) {
+                Set<String> visibleIds = items.stream().map(JsTreeItem::getId).collect(Collectors.toSet());
+                for (JsTreeItem item : items) {
+                    if (!visibleIds.contains(item.getParent())) item.setParent("#");
+                }
             }
         }
 
@@ -489,7 +499,14 @@ public class GroupsTreeService {
         EditorDB.cleanSessionData(request);
     }
 
-    private static List<GroupDetails> filterByPerms(List<GroupDetails> groups, Identity user) {
+    /**
+     * Filters folder metadata using the same read scope as the administration tree.
+     *
+     * @param groups folders already selected for the requested context
+     * @param user current non-null identity
+     * @return editable or viewable folders, respecting the hidden-folder permission
+     */
+    public static List<GroupDetails> filterByPerms(List<GroupDetails> groups, Identity user) {
         List<GroupDetails> filtered = groups.stream().filter(g->{
             boolean editable = GroupsDB.isGroupEditable(user, g.getGroupId());
             boolean viewable = GroupsDB.isGroupViewable(user, g.getGroupId());
@@ -658,39 +675,51 @@ public class GroupsTreeService {
      * @return
      */
     public static GroupDetails getDefaultGroupTreeOptionForUser(int groupId, Identity user) {
-        GroupsDB groupsDB = GroupsDB.getInstance();
+        return getDefaultGroupTreeOptionForUser(groupId, user, GroupsTreeScope.ordinary());
+    }
 
-        //User can edit all groups -> so return group (no check needed)
-        //OR user have right cmp_stat_seeallgroups (in stat section ONLY)
-        RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-        String referer = null;
-        if (rb != null) {
-            referer = rb.getReferrer();
+    /** Returns selector metadata, hiding an unavailable hidden default without choosing All. */
+    public static GroupDetails getDefaultGroupTreeOptionForUser(int groupId, Identity user, GroupsTreeScope scope) {
+        // Tree callers use non-positive IDs for their virtual root.
+        GroupDetails group = resolveDefaultGroup(groupId > 0 ? groupId : -1, user, scope, scope.isReporting());
+        return scope.isVisible(group, user) ? group : null;
+    }
+
+    /** Resolves the statistics root or denies the read when no permitted folder exists. */
+    public static int getDefaultGroupIdForUser(int groupId, Identity user, GroupsTreeScope scope) {
+        GroupDetails group = resolveDefaultGroup(groupId, user, scope, true);
+        if (group == null) throw new AccessDeniedException("No permitted statistics folder");
+        return group.getGroupId();
+    }
+
+    private static GroupDetails resolveDefaultGroup(int groupId, Identity user, GroupsTreeScope scope, boolean statisticsFilter) {
+        String editableGroups = user.getEditableGroups(true);
+        boolean unrestricted = scope.canSeeAllGroups() || Tools.isEmpty(editableGroups);
+        if (unrestricted && statisticsFilter && InitServlet.isTypeCloud()) {
+            groupId = CloudToolsForCore.fixRootGroupId(groupId);
+            if (groupId < 1) return null;
         }
-        if( Tools.isEmpty(user.getEditableGroups(true)) || canSeeAllGroups(referer, user)) {
-            if(groupId > 0) return groupsDB.findGroup(groupId);
-
-            GroupDetails rootGroup = new GroupDetails();
-            rootGroup.setGroupId(-1);
-            return rootGroup;
+        if (unrestricted && groupId == -1) {
+            GroupDetails all = new GroupDetails();
+            all.setGroupId(-1);
+            return all;
         }
 
-        //Can handle default group ?
-        boolean parentEditable = GroupsDB.isGroupEditable(user, groupId);
-        boolean parentViewable = GroupsDB.isGroupViewable(user, groupId);
-
-        //Check if user have right for this group
-        //It cant be -1 (root group), because there is group restriction for you part of tree
-        if( (parentEditable || parentViewable) && groupId != -1) {
-            //User have right for this group)
-           return groupsDB.findGroup(groupId);
-        } else {
-            //Problem, user missing rights for this group ... return first permitted group
-            int[] permittedGroups = Tools.getTokensInt(user.getEditableGroups(true), ",");
-
-            //Use first groupId
-            return groupsDB.findGroup( permittedGroups[0] );
+        GroupDetails requested = groupId > 0 ? GroupsDB.getInstance().getGroup(groupId) : null;
+        if (unrestricted) return requested;
+        // A navigation ancestor may contain siblings outside the user's statistics scope.
+        if (requested != null && scope.includesDomain(requested)
+                && (GroupsDB.isGroupEditable(user, groupId) || (!statisticsFilter && GroupsDB.isGroupViewable(user, groupId)))) {
+            return requested;
         }
+
+        String domain = InitServlet.isTypeCloud() ? CloudToolsForCore.getDomainName() : null;
+        for (GroupDetails assigned : GroupsDB.getGroupsList(editableGroups)) {
+            if (assigned.getGroupId() > 0 && (domain == null || domain.equals(assigned.getDomainName()))) {
+                return assigned;
+            }
+        }
+        return null;
     }
 
     /**
@@ -757,7 +786,7 @@ public class GroupsTreeService {
      * @param request
      * @return
      */
-    private List<JsTreeItem> getFilteredGroupsTree(List<GroupDetails> fileGroups, String searchValue, Identity user, boolean showPages, HttpServletRequest request) {
+    private List<JsTreeItem> getFilteredGroupsTree(List<GroupDetails> fileGroups, String searchValue, Identity user, boolean showPages, HttpServletRequest request, boolean checkGroupsPerms) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 
         // From fileGroups get all groups expanded -> direction down (children)
@@ -778,7 +807,7 @@ public class GroupsTreeService {
         List<JsTreeItem> items = new ArrayList<>();
         items.addAll(
             filtered.stream()
-            .map(g -> new GroupsJsTreeItem(g, user, showPages))
+            .map(g -> new GroupsJsTreeItem(g, user, showPages, checkGroupsPerms))
             .collect(Collectors.toList())
         );
 
@@ -789,7 +818,7 @@ public class GroupsTreeService {
             while(true) {
                 GroupDetails g = allGroupsExpanded.get(idToAdd);
                 if(g != null && filteredWithParents.containsKey(g.getGroupId()) == false) {
-                    filteredWithParents.putIfAbsent(g.getGroupId(), new GroupsJsTreeItem(g, user, showPages));
+                    filteredWithParents.putIfAbsent(g.getGroupId(), new GroupsJsTreeItem(g, user, showPages, checkGroupsPerms));
                     idToAdd = g.getParentGroupId();
                 } else {
                     break;
@@ -867,18 +896,16 @@ public class GroupsTreeService {
         return state;
     }
 
+    /** @deprecated Shared reads are ordinary; handlers must select an explicit {@link GroupsTreeScope}. */
+    @Deprecated
     public static boolean canSeeAllGroups(HttpServletRequest request, Identity user) {
-        String referer = request.getHeader("referer");
-
-        return canSeeAllGroups(referer, user);
+        return false;
     }
 
+    /** @deprecated A referrer never authorizes global folder reads. */
+    @Deprecated
     public static boolean canSeeAllGroups(String referer, Identity user) {
-
-        boolean statSectionShowAll = (referer != null && referer.contains("/apps/stat/admin/") && user.isEnabledItem("cmp_stat_seeallgroups"));
-        boolean seoSectionShowAll = (referer != null && referer.contains("/apps/seo/admin/") && user.isEnabledItem("cmp_stat_seeallgroups"));
-        boolean usersSectionShowAll = (referer != null && referer.contains("/users/user-list/") && user.isEnabledItem("users.edit_admins"));
-
-        return statSectionShowAll || usersSectionShowAll || seoSectionShowAll;
+        return false;
     }
+
 }

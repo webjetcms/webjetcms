@@ -121,6 +121,12 @@ public class EditorFacade {
 		//prenesme nazad hodnoty z editorFields do DocDetails
 		fields.toDocDetails(entity);
 
+		if (isIgnoreMultigroupMapping()==false) {
+			// Validate all new copy destinations before saving the master or related data.
+			// The check in multigroupHandleSlaves alone would run after those writes.
+			multigroupService.checkNewCopyGroupPermissions(entity.getDocId(), entity.getEditorFields().getGroupCopyDetails());
+		}
+
 		int historyId = editorService.saveEditedDoc(entity);
 		if (Constants.getBoolean("editorDisableHistory")) historyId = -1;
 		Logger.debug(EditorFacade.class, "Page saved, historyId=" + historyId);
@@ -248,7 +254,6 @@ public class EditorFacade {
 		DocDetails editedDoc;
 
 		boolean toolRequest = AiToolService.isToolRequest(request, WebpagesRestController.class);
-		if (clearTempMedia && !toolRequest) mediaService.deleteTempMedia();
 
         //sablona nemoze byt -1 (to je blank page)
 		if (docId < 0 && historyId < 0) {
@@ -265,6 +270,9 @@ public class EditorFacade {
 
 			if(editedDoc == null) return null;
 		}
+
+		// Only clean temporary media after the requested editor content has been accepted.
+		if (clearTempMedia && !toolRequest) mediaService.deleteTempMedia();
 
 		if (Constants.getBoolean("editorAutoFillPublishStart") && editedDoc.getPublishStartDate()==null) {
 			editedDoc.setPublishStartDate(new Date(Tools.getNow()));

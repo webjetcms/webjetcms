@@ -6,14 +6,22 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%@ taglib uri="/WEB-INF/displaytag.tld" prefix="display" %>
 <%@page import="sk.iway.iwcm.doc.*,sk.iway.iwcm.i18n.Prop"%>
 
-<%@ include file="/admin/skins/webjet8/layout_top_iframe.jsp" %>
 <%
 int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
 int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+%>
+<%@ include file="/admin/skins/webjet8/layout_top_iframe.jsp" %>
+<%
 
 DocDB docDB = DocDB.getInstance();
 DocDetails docDetails = null;
-DocDetails historyDetails = docDB.getDoc(docId, historyId);
+DocDetails historyDetails = authorizedHistory;
 
 if ("true".equals(Tools.getRequestParameter(request, "new"))==false) docDetails = docDB.getDoc(docId);
 
