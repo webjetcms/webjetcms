@@ -37,6 +37,7 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.admin.jstree.JsTreeItem;
 import sk.iway.iwcm.admin.layout.MenuService;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -44,6 +45,9 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.AdminLogonController;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.stripes.AfterLogonLogoffInterceptor;
+import sk.iway.iwcm.system.googleauth.GoogleAuthenticator;
+import sk.iway.iwcm.system.googleauth.GoogleAuthenticatorKey;
+import sk.iway.iwcm.system.googleauth.GoogleAuthenticatorQRGenerator;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 import sk.iway.iwcm.system.spring.WebjetAuthentificationProvider;
 import sk.iway.iwcm.users.PasswordSecurity;
@@ -55,6 +59,7 @@ import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 public class LogonTools {
+    public static final String PENDING_TWO_FACTOR_USER = "adminUser_waitingForToken";
     private static final String AFTER_SUCCESS_LOGON_ALREADY_EXECUTED = LogonTools.class.getName() + ".afterSuccessLogon";
 
     protected LogonTools() {
@@ -1129,6 +1134,34 @@ public class LogonTools {
         }
 
         return null;
+    }
+
+    /** Starts the local authenticator challenge for password and OAuth2 logins. */
+    public static boolean requireTwoFactor(Identity user, HttpServletRequest request, UserDetailsRepository repository) {
+        String mobileDevice = repository.getMobileDeviceByUserId((long) user.getUserId());
+        if (Tools.isEmpty(mobileDevice) && !Constants.getBoolean("isGoogleAuthRequiredForAdmin")) return false;
+
+        HttpSession session = request.getSession();
+        clearUserFromSession(session);
+        if (Tools.isEmpty(mobileDevice) || mobileDevice.length() < 5) {
+            GoogleAuthenticatorKey key = new GoogleAuthenticator().createCredentials();
+            session.setAttribute("token", key.getKey());
+            session.setAttribute("QRURL", GoogleAuthenticatorQRGenerator.getOtpAuthURL(
+                "WebJET " + Constants.getInstallName() + " (" + Tools.getServerName(request) + ")", user.getLogin(), key));
+            session.setAttribute("scratchcode", key.getScratchCodes().get(0).toString());
+        } else {
+            session.setAttribute("token", mobileDevice);
+        }
+        session.setAttribute(PENDING_TWO_FACTOR_USER, user);
+        return true;
+    }
+
+    /** Discards the pending identity and any enrollment details displayed by the 2FA form. */
+    public static void clearTwoFactorChallenge(HttpSession session) {
+        session.removeAttribute(PENDING_TWO_FACTOR_USER);
+        session.removeAttribute("token");
+        session.removeAttribute("QRURL");
+        session.removeAttribute("scratchcode");
     }
 
     /** Removes both authentication contexts while a required login step is pending. */

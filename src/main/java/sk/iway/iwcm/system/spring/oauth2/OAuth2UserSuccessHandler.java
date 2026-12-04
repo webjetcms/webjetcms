@@ -35,6 +35,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
         try {
+            beginLocalLogin(request.getSession());
             Object principal = authentication.getPrincipal();
             String email = null;
             OAuth2User oauth2User = null;
@@ -101,6 +102,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
 
             Identity identity = new Identity(userDetails);
             identity.setValid(true);
+            if (requireAdminTwoFactor(identity, request, response, false)) return;
 
             LogonTools.setUserToSession(session, identity);
 
@@ -113,14 +115,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
             LogonTools.afterSuccessLogon(request, response);
 
-            // Redirect after login
-            if (identity.isAdmin() && session.getAttribute("adminAfterLogonRedirect") != null) {
-                response.sendRedirect(AdminDeviceService.getAfterLoginRedirect(request));
-            } else if (afterLogonRedirect != null) {
-                response.sendRedirect(afterLogonRedirect);
-            } else {
-                response.sendRedirect("/");
-            }
+            response.sendRedirect(OAuth2LoginHelper.getUserAfterLoginRedirect(request, identity, afterLogonRedirect));
 
             //update request bean to current user for correct logging
             SetCharacterEncodingFilter.registerDataContext(request);

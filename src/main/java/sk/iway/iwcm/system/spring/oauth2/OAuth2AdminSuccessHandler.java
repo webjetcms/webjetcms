@@ -30,6 +30,7 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
         try {
+            beginLocalLogin(request.getSession());
             Object principal = authentication.getPrincipal();
             String email = null;
             OAuth2User oauth2User = null;
@@ -108,6 +109,7 @@ public class OAuth2AdminSuccessHandler extends AbstractOAuth2SuccessHandler {
 
             Identity identity = new Identity(userDetails);
             identity.setValid(true);
+            if (requireAdminTwoFactor(identity, request, response, true)) return;
 
             LogonTools.logonUserWithAllChecks(identity, request);
 

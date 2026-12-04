@@ -367,6 +367,7 @@ if (userDetails.isAdmin() != isAdmin) {
 4. **Overený email** - Email musí byť overený poskytovateľom (`email_verified`), inak by si ktokoľvek mohol u poskytovateľa vytvoriť účet s cudzím emailom a prihlásiť sa ako jeho vlastník. Chýbajúci atribút je povolený len pri `oauth2_requireEmailVerified=false`
 5. **Presná zhoda emailu** - Vyhľadanie v databáze nerozlišuje diakritiku (napr. PostgreSQL alebo MariaDB s kolaciou `utf8mb4_general_ci`). Prihlásenie sa preto odmietne, ak sa email nájdeného používateľa líši od emailu z OAuth2 inak ako veľkosťou písmen
 6. **Poskytovatelia pre administráciu** - Do administrácie sa dá prihlásiť iba cez poskytovateľov z `oauth2_clientsIncludeAdmin`
+7. **Dvojstupňové overovanie administrátora** – Po prihlásení cez OAuth2 si WebJET vyžiada kód aj pri vstupe cez zákaznícku zónu, ak má administrátor na účte zapnuté dvojstupňové overovanie. Pri `isGoogleAuthRequiredForAdmin=true` WebJET vyžaduje kód od každého administrátora. Ak účet ešte nemá spárovaný autentifikátor, WebJET zobrazí QR kód na jeho nastavenie. Táto kontrola platí aj vtedy, keď druhý faktor vyžaduje samotný Keycloak. [Nastavenie dvojstupňového overovania na účte](../../redactor/admin/logon.md#nastavenie-dvojstupňového-overovania)
 
 ### Spracovanie chýb
 

@@ -10,11 +10,14 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 
 import sk.iway.Password;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -54,6 +57,25 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
 
     @Override
     public abstract void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException;
+
+    /** Discards the provider authentication and any earlier challenge before checking the local account. */
+    protected void beginLocalLogin(HttpSession session) {
+        LogonTools.clearUserFromSession(session);
+        LogonTools.clearTwoFactorChallenge(session);
+        session.removeAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION);
+        session.removeAttribute(AdminDeviceService.PENDING_LOGIN);
+        session.removeAttribute(Constants.USER_KEY + "_changepassword");
+    }
+
+    /** Suspends OAuth2 authentication until the administrator completes WebJET's local second factor. */
+    protected boolean requireAdminTwoFactor(Identity user, HttpServletRequest request, HttpServletResponse response, boolean adminSection) throws IOException {
+        if (!user.isAdmin()) return false;
+        UserDetailsRepository repository = Tools.getSpringBean("userDetailsRepository", UserDetailsRepository.class);
+        if (!LogonTools.requireTwoFactor(user, request, repository)) return false;
+        request.getSession().setAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION, adminSection);
+        response.sendRedirect("/admin/logon/");
+        return true;
+    }
 
     /**
      * Creates a new user from OAuth2 data

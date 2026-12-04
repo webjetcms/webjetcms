@@ -9,6 +9,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -27,6 +28,15 @@ public class OAuth2LoginHelper {
     private static final String SESSION_ATTR_ERROR = "oauth2_logon_error";
     private static final String ADMIN_REDIRECT_URL = "/admin/logon/";
     private static final String USER_REDIRECT_URL = "/";
+
+    public static final String TWO_FACTOR_ADMIN_SECTION = "oauth2_twoFactorAdminSection";
+
+    /** Returns the same user-zone destination before and after a local authenticator challenge. */
+    public static String getUserAfterLoginRedirect(HttpServletRequest request, Identity identity, String afterLogonRedirect) {
+        if (identity.isAdmin() && request.getSession().getAttribute("adminAfterLogonRedirect") != null)
+            return AdminDeviceService.getAfterLoginRedirect(request);
+        return afterLogonRedirect == null ? USER_REDIRECT_URL : afterLogonRedirect;
+    }
 
     /**
      * Set info that login will be for admin section
