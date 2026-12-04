@@ -30,6 +30,8 @@ The same rules apply to both JSON and HTML. If the page has **View** disabled or
 
 Pages in internal folders are only accessible via the path with `webpagesAvailableInInternalFolders=true`. With `showOnlyActualPublishedDoc=true` the service returns `404` even before or after publishing has started. For example, an archive page with **Show** enabled remains accessible when date checking is disabled.
 
+A published login page can be opened by an unlogged visitor on the current domain. Select it on the folder's **Access** tab in the **Login form page** field. If you leave the field blank, the setting of the nearest parent folder that has a login page set up will be used. Other pages in the protected section still require membership in the access group.
+
 ![](gallery.png)
 
 **Parameters (query string):**
@@ -67,6 +69,8 @@ curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
 
 The `body` field contains the complete HTML body of the page, including all WebJET components (news, forms, …) as it would be displayed in classic mode. The frontend can insert it directly into the DOM or use only parts of it.
 
+With the `Accept: text/html` header, the client receives the rendered HTML directly in the response body. This also applies to the preview by ID.
+
 ---
 
 ### GET `/rest/headless/v1/preview/pages/by-id`
@@ -74,6 +78,8 @@ The `body` field contains the complete HTML body of the page, including all WebJ
 Returns page content according to `docId` (document ID). Intended for CMS editor - preview before publishing.
 
 Both the ID view and the `preview=true` parameter when reading by path require an administration login. Without it, the service returns HTTP `403`. The administrator can also view an unpublished page of the current domain. With a regular request by path, the publishing status is also checked for the administrator.
+
+With `adminCheckUserGroups=true` both views check access groups. The page setting takes precedence, then its folder, and finally `passwordProtectedAutoId`. If the administrator does not have permission to read the page, the service returns HTTP `404`.
 
 **Parameters:**
 

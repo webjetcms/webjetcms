@@ -30,6 +30,8 @@ Pro JSON i HTML platí stejná pravidla. Pokud má stránka vypnuto **Zobrazovat
 
 Stránky v interních složkách jsou dostupné přes cestu pouze u `webpagesAvailableInInternalFolders=true`. Při `showOnlyActualPublishedDoc=true` služba vrátí `404` i před začátkem nebo po skončení publikování. Při vypnuté kontrole dat zůstává dostupná například archivní stránka se zapnutým **Zobrazovat**.
 
+Zveřejněnou přihlašovací stránku může na aktuální doméně otevřít i nepřihlášený návštěvník. Vyberte ji v kartě **Přístup** složky v poli **Stránka s formulářem pro přihlášení**. Pokud pole necháte prázdné, použije se nastavení nejbližší nadřazené složky, která má přihlašovací stránku nastavenou. Ostatní stránky v chráněné sekci nadále vyžadují členství v přístupové skupině.
+
 ![](gallery.png)
 
 **Parametry (query string):**
@@ -67,6 +69,8 @@ curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
 
 Pole `body` obsahuje kompletní HTML tělo stránky včetně všech WebJET komponent (news, formuláře, …) tak, jak by se zobrazilo v klasickém režimu. Frontend jej může vložit přímo do DOM nebo použít jen části.
 
+S hlavičkou `Accept: text/html` dostane klient vykreslené HTML přímo v těle odpovědi. Platí to i pro náhled podle ID.
+
 ---
 
 ### GET `/rest/headless/v1/preview/pages/by-id`
@@ -74,6 +78,8 @@ Pole `body` obsahuje kompletní HTML tělo stránky včetně všech WebJET kompo
 Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – náhled před uveřejněním.
 
 Náhled podle ID i parametr `preview=true` při čtení podle cesty vyžadují přihlášení do administrace. Bez něj služba vrátí HTTP `403`. Administrátor může také zobrazit nezveřejněnou stránku aktuální domény. Při běžném požadavku podle cesty se i pro administrátora kontroluje stav zveřejnění.
+
+Při `adminCheckUserGroups=true` oba náhledy kontrolují přístupové skupiny. Přednost má nastavení stránky, poté její složky a nakonec `passwordProtectedAutoId`. Pokud administrátor nemá právo stránku číst, služba vrátí HTTP `404`.
 
 **Parametry:**
 

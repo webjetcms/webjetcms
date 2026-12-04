@@ -6,7 +6,6 @@
 
 ## Oprava chýb
 
-- [Headless REST služby](frontend/headless/services.md) sprístupnia neprihlásenému návštevníkovi zverejnenú stránku s prihlasovacím formulárom aj vtedy, keď ju chránia skupiny priečinka alebo celého webu (#438).
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).
@@ -19,11 +18,9 @@
 
 ## Bezpečnosť
 
-- [Monitorovanie servera](sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera) porovnáva úplné IP adresy v `serverMonitoringEnableIPs` presne. Prefixy ako `192.168.` povoľujú pôvodný rozsah. Zmena zoznamu sa na danom uzle uplatní pri ďalšom volaní `monitor.jsp` aj `mem.jsp`.
-- [Headless REST služby](frontend/headless/services.md) pri čítaní stránky kontrolujú jej dostupnosť aj prístupové práva. Headless aj bežné databázové vyhľadávanie vynechajú z vybranej strany výsledky, ku ktorým návštevník nemá prístup. Celkový počet zhôd môže zahŕňať aj tieto stránky. Navigácia vynechá neprístupné vetvy vrátane priečinkov s nedostupnou hlavnou stránkou. Požiadavka z nepovolenej IP adresy vráti HTTP `401`.
-- Pri `adminCheckUserGroups=true` rešpektuje headless náhľad podľa cesty aj podľa ID prístupové skupiny nastavené na stránke, na jej priečinku alebo pre celý web (#438).
-- [Verejné REST služby](custom-apps/spring/public-services.md) používajúce `restAllowedIpAddresses` sú predvolene zatvorené aj pre localhost. Pri aktualizácii povoľte lokálnym integráciám `127.0.0.1` na príslušnom kontroléri. Úplná IP adresa povoľuje iba presnú zhodu, čiastočné zápisy ako `192.168.` naďalej fungujú ako prefixy.
-- Účty s [dvojstupňovým overovaním](redactor/admin/logon.md#dvojstupňové-overovanie) odmietnu prihlásenie cez HTTP Basic, `x-auth-token`, `doFilterLogon` a `wjlogontoken`. Platí to aj pri povinnom dvojstupňovom overovaní administrátorov.
+- Účty so zapnutým alebo povinným dvojstupňovým overovaním sa cez HTTP Basic, `x-auth-token`, `doFilterLogon` ani `wjlogontoken` neprihlásia. [Možnosti prihlásenia](redactor/admin/logon.md#dvojstupňové-overovanie) (#438).
+- Verejné REST služby aj monitorovanie servera porovnávajú celé IP adresy presne. Ak lokálna integrácia využívala predvolené povolenie pre `127.0.0.1`, pri aktualizácii povoľte túto adresu na príslušnom REST kontroléri. [Nastavenie REST služieb](custom-apps/spring/public-services.md) · [Vzdialené monitorovanie](sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera) (#438).
+- Headless API kontroluje práva pri čítaní stránok, v navigácii a pri `adminCheckUserGroups=true` aj v náhľade. Zverejnenú prihlasovaciu stránku sprístupní aj neprihlásenému návštevníkovi chráneného webu. Databázové vyhľadávanie vynechá neprístupné stránky. [Headless REST služby](frontend/headless/services.md) · [Práva pri vyhľadávaní](redactor/apps/search/README.md#nastavenie-typu-vyhľadávania) (#438).
 - Prieskumník súborov vyžaduje oprávnenie **Indexovanie súborov** na ručné spustenie indexovania aj na zmenu nastavenia indexovania priečinka. Používateľ bez tohto oprávnenia môže uložiť ostatné vlastnosti priečinka a pôvodné nastavenie indexovania sa zachová (#437).
 - Administrácia pri spájaní JavaScript a CSS súborov prijíma iba pomenované sady. Diagnostiku pamäte JVM môže zobraziť správca s oprávnením **Ovládací panel - Monitorovanie servera**. Stránka klonovania overuje oprávnenie na klonovanie štruktúry už pri otvorení (#437).
 - WebJET ukladá exportné ZIP súbory, rozbalené importy stránok a údaje na vrátenie synchronizácie do adresára nastaveného v `syncExportStorageDir`. Importný dialóg používa v odkaze UUID. ZIP si môže opakovane stiahnuť administrátor s právom na synchronizáciu a prístupom k exportovanému priečinku. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP súbory aj rozbalené importy staršie ako 24 hodín. Pri aktualizácii [presuňte staršie zálohy](redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) (#435).
