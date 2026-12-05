@@ -128,7 +128,7 @@ public class EmailToolsForCore {
             if (!extURL.startsWith("/") && !extURL.regionMatches(true, 0, "http", 0, 4))
                 extURL = Tools.base64Decode(extURL.replace('|', '='));
 
-            target = LocalRedirect.getTarget(extURL, request.getContextPath(), Constants.getBoolean("replaceExternalLinks"));
+            target = RedirectUrlTools.getTarget(extURL, request.getContextPath(), Constants.getBoolean("replaceExternalLinks"));
         }
         catch (IllegalArgumentException ex)
         {

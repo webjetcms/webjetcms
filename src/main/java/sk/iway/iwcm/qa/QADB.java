@@ -30,7 +30,7 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.common.LocalRedirect;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.helpers.BeanDiff;
@@ -793,9 +793,9 @@ public class QADB
 			}
 		}
 		//ochrana pred XSS utokom
-		String forward = LocalRedirect.getTarget(request.getParameter("forward"), request.getContextPath(), true);
+		String forward = RedirectUrlTools.getTarget(request.getParameter("forward"), request.getContextPath(), true);
 		if (ShowDoc.getXssRedirectUrl(request) != null) {
-			return SpringUrlMapping.redirect(forward == null ? successAnswer : LocalRedirect.appendQuery(forward, "qasend=xss"));
+			return SpringUrlMapping.redirect(forward == null ? successAnswer : RedirectUrlTools.appendQuery(forward, "qasend=xss"));
 		}
 
 		boolean ret;
@@ -821,7 +821,7 @@ public class QADB
 			request.setAttribute("ok", "true");
 
 		if (forward != null) {
-			return SpringUrlMapping.redirect(LocalRedirect.appendQuery(forward, ret==true ? "qasend=ok" : "qasend=fail"));
+			return SpringUrlMapping.redirect(RedirectUrlTools.appendQuery(forward, ret==true ? "qasend=ok" : "qasend=fail"));
 		}
 
 		//Pôvodne tu bola "success" hodnota ale v struct-config.xml neexistuje takéto mapovanie

@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.common.LocalRedirect;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.components.form_settings.rest.FormSettingsService;
 
 /**
@@ -118,8 +118,8 @@ public final class FormMailNavigation {
         boolean local = target.startsWith("/");
         if (failure != null || !hasConfiguredTarget || !local) type = null;
         String status = failure == null ? "formsend=" + (doubleOptIn ? "trueDoubleOptIn" : "true") : "formfail=" + failure;
-        String redirect = LocalRedirect.appendQuery(target, status);
-        if (local && returnParams != null && !returnParams.isBlank()) redirect = LocalRedirect.appendQuery(redirect, returnParams);
+        String redirect = RedirectUrlTools.appendQuery(target, status);
+        if (local && returnParams != null && !returnParams.isBlank()) redirect = RedirectUrlTools.appendQuery(redirect, returnParams);
 
         if ("addParams".equals(type)) {
             int hash = redirect.indexOf('#');
@@ -170,7 +170,7 @@ public final class FormMailNavigation {
 
     private static String navigationTarget(HttpServletRequest request, String value, boolean allowExternal) {
         if (value == null) return null;
-        String target = LocalRedirect.getTarget(value.replace("&amp;", "&"), "", allowExternal);
+        String target = RedirectUrlTools.getTarget(value.replace("&amp;", "&"), "", allowExternal);
         String context = contextPath(request);
         if (target == null || context.isEmpty() || !target.startsWith("/")) return target;
         // Classic FormMail settings can already contain the application's context prefix.

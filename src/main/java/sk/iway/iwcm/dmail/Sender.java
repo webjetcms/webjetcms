@@ -16,7 +16,7 @@ import net.sourceforge.stripes.mock.MockHttpSession;
 
 import sk.iway.Password;
 import sk.iway.iwcm.*;
-import sk.iway.iwcm.common.LocalRedirect;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -793,7 +793,7 @@ public class Sender extends TimerTask
 			{
 				oldLink = body.substring(start+6, end);
 				String href = Tools.unescapeHtmlEntities(oldLink);
-				String target = LocalRedirect.getTarget(href, "", replaceExternalLinks);
+				String target = RedirectUrlTools.getTarget(href, "", replaceExternalLinks);
 				if (target != null && !oldLink.contains(baseHref) && !oldLink.contains("/combine.jsp"))
 				{
 					if (!target.startsWith("/"))

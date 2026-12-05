@@ -27,7 +27,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.view.RedirectView;
 
 import sk.iway.iwcm.common.EmailToolsForCore;
-import sk.iway.iwcm.common.LocalRedirect;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.dmail.Sender;
 import sk.iway.iwcm.doc.ShowDoc;
@@ -42,15 +42,15 @@ class PublicComponentRedirectTest {
     @ValueSource(strings = {"https://example.invalid/", "//example.invalid/", "///", "/%2Fpage",
             "/%252fpage", "/%5Cpage", "/%09page", "https%3Apage", "/%2e%2e/page", "/%", " /page"})
     void rejectsInvalidLocalPaths(String value) {
-        assertNull(LocalRedirect.getPath(value, ""));
+        assertNull(RedirectUrlTools.getPath(value, ""));
     }
 
     @Test
     void preservesEncodedLocalPathAndQuery() {
         String page = "nov%C3%A1%20strana?next=%2Fdetail%2F#obsah";
-        assertEquals("/ctx/" + page, LocalRedirect.getPath("old/../" + page, "/ctx"));
-        assertEquals("/ctx/" + page, LocalRedirect.getPath("/ctx/" + page, "/ctx"));
-        assertEquals("/" + page, LocalRedirect.getPath("/" + page, "/ctx"));
+        assertEquals("/ctx/" + page, RedirectUrlTools.getPath("old/../" + page, "/ctx"));
+        assertEquals("/ctx/" + page, RedirectUrlTools.getPath("/ctx/" + page, "/ctx"));
+        assertEquals("/" + page, RedirectUrlTools.getPath("/" + page, "/ctx"));
     }
 
     @Test
@@ -58,17 +58,17 @@ class PublicComponentRedirectTest {
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             String page = "https://shop.example.invalid:8443/path?q=1#top";
             config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn("");
-            assertNull(LocalRedirect.getTarget(page, "/ctx", true));
+            assertNull(RedirectUrlTools.getTarget(page, "/ctx", true));
             config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn(" Example.INVALID,\nother.test ");
-            assertEquals(page, LocalRedirect.getTarget(page, "/ctx", true));
-            assertNull(LocalRedirect.getPath(page, "/ctx"));
+            assertEquals(page, RedirectUrlTools.getTarget(page, "/ctx", true));
+            assertNull(RedirectUrlTools.getPath(page, "/ctx"));
             for (String url : List.of("http://example.invalid", "https://OTHER.test/news", "https://a.b.other.test")) {
-                assertEquals(url, LocalRedirect.getTarget(url, "", true));
+                assertEquals(url, RedirectUrlTools.getTarget(url, "", true));
             }
             for (String url : List.of("https://notexample.invalid", "https://example.invalid.other.invalid",
                     "https://other.invalid/?host=example.invalid", "https://other.invalid@example.invalid",
                     "//example.invalid/news", "ftp://example.invalid/news")) {
-                assertNull(LocalRedirect.getTarget(url, "", true), url);
+                assertNull(RedirectUrlTools.getTarget(url, "", true), url);
             }
         }
     }

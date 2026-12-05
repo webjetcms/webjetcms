@@ -7,8 +7,8 @@ import java.util.Locale;
 import sk.iway.iwcm.Constants;
 
 /** Validates return destinations used by public components. */
-public final class LocalRedirect {
-    private LocalRedirect() { }
+public final class RedirectUrlTools {
+    private RedirectUrlTools() { }
 
     /**
      * Returns a root-relative path with its query and fragment, or null for an invalid target.

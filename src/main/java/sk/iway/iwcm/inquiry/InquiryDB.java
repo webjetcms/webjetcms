@@ -29,7 +29,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.common.LocalRedirect;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.components.inquiry.jpa.InquiryUsersVoteEntity;
 import sk.iway.iwcm.components.inquiry.rest.InquiryStatService;
 import sk.iway.iwcm.database.ComplexQuery;
@@ -1483,10 +1483,10 @@ public class InquiryDB
 
 		int[] aID;
 		int questionID = Tools.getIntValue(request.getParameter("qID"), -1);
-		String resultUrl = LocalRedirect.getTarget(request.getParameter("resultUrl"), request.getContextPath(), true);
+		String resultUrl = RedirectUrlTools.getTarget(request.getParameter("resultUrl"), request.getContextPath(), true);
 		String redirectPath;
 		if (resultUrl==null) redirectPath = "/components/inquiry/fail";
-		else redirectPath = SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "fail=1&qID=" + questionID));
+		else redirectPath = SpringUrlMapping.redirect(RedirectUrlTools.appendQuery(resultUrl, "fail=1&qID=" + questionID));
 
 		Identity user = UsersDB.getCurrentUser(request);	//kvoli ukladaniu statistik hlasovania pre jednotliveho pouzivatela
 
@@ -1551,7 +1551,7 @@ public class InquiryDB
 				request.setAttribute("spam", "true");
 				request.setAttribute("answerForm", InquiryDB.getQuestion(questionID, request));
 				if (resultUrl != null)
-					return SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "fail=1&spam=1&qID=" + questionID)); //nemoze zahlasovat
+					return SpringUrlMapping.redirect(RedirectUrlTools.appendQuery(resultUrl, "fail=1&spam=1&qID=" + questionID)); //nemoze zahlasovat
 				else return redirectPath;
 			} else
 				Tools.addCookie(cookie, response,request);
@@ -1590,7 +1590,7 @@ public class InquiryDB
 
 			request.setAttribute("answerForm", inquiry);
 			if (resultUrl != null)
-				return SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "qID=" + questionID)); //ok
+				return SpringUrlMapping.redirect(RedirectUrlTools.appendQuery(resultUrl, "qID=" + questionID)); //ok
 			else return ok;
 		}
 	}
