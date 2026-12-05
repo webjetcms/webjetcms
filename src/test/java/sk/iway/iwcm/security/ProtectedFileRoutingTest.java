@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -203,12 +205,14 @@ class ProtectedFileRoutingTest {
         }
     }
 
-    /** Checks group permissions for a directory with diacritics before disk and cache reads. */
-    @Test
-    void checksDirectoryGroupsBeforeReadingFileOrCache(@TempDir Path root) throws Exception {
+    /** Checks folder and indexed-document permissions before disk and cache reads. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void checksPermissionsBeforeReadingFileOrCache(boolean encodedDocumentKey, @TempDir Path root) throws Exception {
         String directory = "/files/Žiadosti+prílohy";
         String filePath = directory + "/sample.pdf";
         String url = new URI(null, null, filePath, null).toASCIIString();
+        String documentKey = (encodedDocumentKey ? url : filePath) + ".html";
         Path file = root.resolve(filePath.substring(1));
         Files.createDirectories(file.getParent());
         Files.writeString(file, "file content");
@@ -216,6 +220,10 @@ class ProtectedFileRoutingTest {
         var permissions = new EditForm();
         permissions.setPasswordProtectedString("42");
         var docDB = mock(DocDB.class);
+        var document = mock(DocDetails.class);
+        when(docDB.getDocIdFromURLImpl(documentKey, null)).thenReturn(42);
+        when(docDB.getBasicDocDetails(42, false)).thenReturn(document);
+        when(document.isAvailable()).thenReturn(true);
 
         Object previousPermissions = ReflectionTestUtils.getField(PathFilter.class, "passwordProtected");
         Object previousCacheSeconds = ReflectionTestUtils.getField(PathFilter.class, "cacheStaticContentSeconds");
@@ -223,10 +231,12 @@ class ProtectedFileRoutingTest {
         boolean previousFileCache = FileCache.useFileCache();
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var docs = mockStatic(DocDB.class);
-             var redirects = mockStatic(DomainRedirectDB.class)) {
+             var redirects = mockStatic(DomainRedirectDB.class);
+             var stats = mockStatic(StatDB.class)) {
             config.when(Constants::getServletContext).thenReturn(context);
             config.when(() -> Constants.getBoolean("cacheStaticContentForAdmin")).thenReturn(true);
             docs.when(DocDB::getInstance).thenReturn(docDB);
+            docs.when(() -> DocDB.canAccess(eq(document), any(), eq(true))).thenReturn(true);
             ReflectionTestUtils.setField(PathFilter.class, "passwordProtected", Map.of(directory, permissions));
             ReflectionTestUtils.setField(PathFilter.class, "cacheStaticContentSeconds", 60);
             ReflectionTestUtils.setField(PathFilter.class, "cacheStaticContentSuffixes", new String[]{".pdf"});
@@ -245,7 +255,13 @@ class ProtectedFileRoutingTest {
             assertEquals("cached content", fromCache.getContentAsString());
             assertDirectoryDownloadDenied(context, url);
 
-            verify(docDB, atLeastOnce()).getDocIdFromURLImpl(url + ".html", null);
+            ReflectionTestUtils.setField(PathFilter.class, "passwordProtected", Map.of());
+            docs.when(() -> DocDB.canAccess(eq(document), any(), eq(true))).thenReturn(false);
+            var denied = downloadFromDirectory(context, url, filePath, "43");
+            assertEquals(403, denied.getStatus());
+            assertEquals("", denied.getContentAsString());
+
+            verify(docDB, atLeastOnce()).getDocIdFromURLImpl(documentKey, null);
         } finally {
             Cache.getInstance().removeObject(FileCache.FILE_CACHE_PREFIX + filePath + file.toFile().lastModified(), false);
             FileCache.setUseFileCache(previousFileCache);

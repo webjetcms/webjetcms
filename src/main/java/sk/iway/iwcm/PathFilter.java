@@ -814,6 +814,12 @@ public class PathFilter implements Filter
 			boolean servletServesFile = mapping != null &&
 				("GetProtectedFile".equals(mapping.getServletName()) || "thumbServlet".equals(mapping.getServletName()));
 
+			// Folder indexing can store the decoded file path as the document URL key.
+			if (!servletServesFile && !filePath.equals(unsafePath) && !filePath.equals(path)) {
+				ef = checkFileDocPermissions(filePath, req, session, null);
+				if (ef != null && !ef.isAccessibleFor(user) && doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
+			}
+
 			if (!servletServesFile && path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
 			{
 				//otestuj, ci existuje JSP nahrada
