@@ -407,7 +407,7 @@ public class PathFilter implements Filter
 			}
 
 			//kontrola IP adries pre web sidlo, ci sa moze zobrazit
-			if (!checkWebAccess(req, path))
+			if (!checkWebAccessForNormalizedPath(req, path))
 			{
 				Logger.debug(PathFilter.class, "checkWebAccess=false, forbidden access, path="+path+" ip="+Tools.getRemoteIP(req));
 				res.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -1367,7 +1367,11 @@ public class PathFilter implements Filter
 	 */
 	public static boolean checkWebAccess(HttpServletRequest request, String path)
 	{
-        path = normalizePathForChecks(path);
+		return checkWebAccessForNormalizedPath(request, normalizePathForChecks(path));
+	}
+
+	private static boolean checkWebAccessForNormalizedPath(HttpServletRequest request, String path)
+	{
         Identity user = UsersDB.getCurrentUser(request);
 
         //kontrola referer hlavicky (CSRF), je povinna pre POST alebo ked je prihlaseny user
@@ -2914,6 +2918,17 @@ public class PathFilter implements Filter
 		}
 	}
 
+	/**
+	 * Decodes escaped unreserved ASCII for path checks. For example, {@code %7E} becomes
+	 * {@code ~}, and a UTF-8 escape such as {@code %c4%be} retains its original spelling.
+	 * A {@code UriUtils.decode}/{@code UriUtils.encode} round trip would rewrite literal
+	 * {@code =} and {@code +} as {@code %3D} and {@code %2B}, changing URL lookup keys.
+	 * Replacing {@code %2F} with {@code /} would turn {@code /archiv/a%2Fb.html} into
+	 * {@code /archiv/a/b.html}, changing the path segments.
+	 *
+	 * @param path requested URL path
+	 * @return path with only unreserved ASCII escapes decoded
+	 */
 	private static String normalizePathForChecks(String path) {
 		if (path.indexOf('%') < 0) return path;
 
