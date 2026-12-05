@@ -18,6 +18,7 @@
 
 ## Safety
 
+- Questions and answers, Survey, classic forms and return after disabling antispam protection allow only local paths by default. To redirect to another website, add its domain to the `allowedExternalHosts` setting. For tracked links from mass email, `replaceExternalLinks` must also be enabled. [Setting allowed domains](install/config/README.md#allowed-domains-for-redirects) (#440).
 - We fixed a bug in OAuth2 login that allowed an account to be taken over using an unverified email address. When logging in as an administrator, WebJET also checks the allowed provider and requires two-factor authentication to be set. [OAuth2 login security rules](install/oauth2/oauth2.md#oauth2-process-restrictions) (#439).
 - Accounts with two-factor authentication enabled or required will not log in via HTTP Basic, `x-auth-token`, `doFilterLogon`, or `wjlogontoken`. [Login Options](redactor/admin/logon.md#two-factor-authentication) (#438).
 - Both public REST services and server monitoring compare full IP addresses exactly. If local integration used the default permission for `127.0.0.1`, enable this address on the corresponding REST controller when upgrading. [Setting up REST services](custom-apps/spring/public-services.md) · [Remote monitoring](sysadmin/monitoring/README.md#remote-monitoring-server-run) (#438).

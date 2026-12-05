@@ -142,6 +142,7 @@ public class ConstantsV9 {
 		Constants.setString("stripes.FormatterFactory.Class", "sk.iway.iwcm.system.stripes.StripesFormatterFactory", Constants.MOD_LOCALIZATION, "Stripes custom FormatterFactory to use WebJET Tools.formatDate/Time formatters");
 
 		Constants.setString("springSecurityAllowedAuths", "basic,api-token", Constants.MOD_SECURITY, "Allowed auth methods for REST services, after change restart server.");
+		Constants.setString("allowedExternalHosts", "", Constants.MOD_SECURITY, "External hostnames allowed for HTTP(S) redirects from Q&A, polls, classic forms and tracked campaign links. Separate names with commas or newlines. Each entry includes its subdomains. An empty list permits only local paths.");
 		Constants.setBoolean("logoffRequireCsrfToken", false, Constants.MOD_CSRF, "If true, /logoff.do requires CSRF token");
 		Constants.setString("adminLoginLocationApiKey", "", Constants.MOD_SECURITY, "Optional browser IP geolocation: empty uses IPWHOIS Free, DISABLED turns it off. A paid API key is visible to visitors of the login page. The provider receives the public IP and CMS Origin, without Referer or cookies.");
 		Constants.setBoolean("adminNewDeviceDetectionEnabled", true, Constants.MOD_SECURITY, "Notify administrators about successful logins from unrecognized browsers.");

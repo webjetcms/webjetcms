@@ -7,7 +7,6 @@ import sk.iway.iwcm.common.*;
 import sk.iway.iwcm.components.abtesting.ABTesting;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.components.response_header.rest.ResponseHeaderService;
-import sk.iway.iwcm.dmail.Sender;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -507,55 +506,10 @@ public class PathFilter implements Filter
 				//Logger.debug(PathFilter.class, path);
 			}
 
-			//trackovanie videni emailu
-			String trackGif = Constants.getString("dmailTrackopenGif");
-			if(Tools.isNotEmpty(trackGif))
-			{
-				if(path.contains(trackGif))
-				{
-					int emailId = Tools.getIntValue(req.getParameter("emailId"), -1);
-					if (emailId > 0)
-					{
-						EmailToolsForCore.addStatOpen(emailId);
-					}
-				}
-			}
-
 			// url tracking with GA or something else
 			AnalyticsHelper.track(path, req);
 
-			//trackovanie kliknuti na linku v emaile
-			String dmailStatParamValue = req.getParameter(Constants.getString("dmailStatParam"));
-			if (Tools.isNotEmpty(dmailStatParamValue))
-			{
-				int emailId = Sender.getEmailIdFromClickHash(dmailStatParamValue);
-				if (emailId > 0)
-				{
-					String extURL = req.getParameter("extURL");
-					if (Tools.isNotEmpty(extURL))
-					{
-						if (extURL.toLowerCase().trim().startsWith("http")==false)
-						{
-							try
-							{
-								String extURL2 = Tools.replace(extURL, "|", "=");
-								extURL = Tools.base64Decode(extURL2);
-							}
-							catch (Exception e)
-							{
-								sk.iway.iwcm.Logger.error(e);
-							}
-						}
-						EmailToolsForCore.addStatClick(emailId, extURL, req.getQueryString(), req, res);
-						res.sendRedirect(extURL.replaceAll("[\r\n]", ""));
-						return;
-					}
-					else
-					{
-						EmailToolsForCore.addStatClick(emailId, path, req.getQueryString(), req, res);
-					}
-				}
-			}
+			if (EmailToolsForCore.handleDmailTracking(path, req, res)) return;
 
 			//kontrola jsessionid v URL, vynimka pre .jsessionid. je pre grpd cookie modul kde sa edituje takyto kluc
 			if (path.toLowerCase().contains("jsessionid") || (req.getQueryString()!=null && req.getQueryString().toLowerCase().contains("jsessionid") && req.getQueryString().toLowerCase().contains(".jsessionid.")==false) || req.isRequestedSessionIdFromURL())
