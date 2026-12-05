@@ -1,11 +1,17 @@
 package sk.iway.iwcm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -82,21 +88,45 @@ class PublicComponentRedirectTest {
         assertEquals(path, view.getUrl());
     }
 
-    @Test
-    void olderCampaignLinksAcceptOnlyLocalDestinations() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void campaignRedirectsFollowCurrentExternalLinkSetting(boolean replaceExternalLinks) throws Exception {
         String path = "/novinky?a=sk#obsah";
         var request = new MockHttpServletRequest();
-        try (var stats = mockStatic(EmailToolsForCore.class)) {
-            for (String invalid : List.of("https://example.invalid/", Tools.base64Encode("https://example.invalid/"), "invalid!")) {
+        request.setParameter("campaign", "click-id");
+        try (var stats = mockStatic(EmailToolsForCore.class); var sender = mockStatic(Sender.class);
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            stats.when(() -> EmailToolsForCore.handleDmailTracking(anyString(), any(), any())).thenCallRealMethod();
+            stats.when(() -> EmailToolsForCore.redirectDmailClick(anyInt(), anyString(), any(), any())).thenCallRealMethod();
+            sender.when(() -> Sender.getEmailIdFromClickHash("click-id")).thenReturn(42);
+            config.when(() -> Constants.getString("dmailStatParam")).thenReturn("campaign");
+            config.when(() -> Constants.getBoolean("replaceExternalLinks")).thenReturn(replaceExternalLinks);
+            for (String invalid : List.of("//example.invalid/", Tools.base64Encode("/%2fpage"), Tools.base64Encode("mailto:info@example.invalid"), "invalid!")) {
                 var response = new MockHttpServletResponse();
-                PathFilter.redirectDmailClick(42, invalid, request, response);
+                request.setParameter("extURL", invalid);
+                assertTrue(EmailToolsForCore.handleDmailTracking("/", request, response));
                 assertEquals(400, response.getStatus());
                 assertNull(response.getRedirectedUrl());
             }
-            stats.verifyNoInteractions();
+            stats.verify(() -> EmailToolsForCore.addStatClick(anyInt(), any(), any(), any(), any()), never());
+            String external = "https://example.invalid/news?a=1&b=2#top";
+            for (String link : List.of(external, Tools.base64Encode(external).replace('=', '|'))) {
+                var response = new MockHttpServletResponse();
+                request.setParameter("extURL", link);
+                assertTrue(EmailToolsForCore.handleDmailTracking("/", request, response));
+                if (replaceExternalLinks) {
+                    assertEquals(external, response.getRedirectedUrl());
+                    stats.verify(() -> EmailToolsForCore.addStatClick(42, external, null, request, response));
+                } else {
+                    assertEquals(400, response.getStatus());
+                    assertNull(response.getRedirectedUrl());
+                    stats.verify(() -> EmailToolsForCore.addStatClick(anyInt(), any(), any(), any(), any()), never());
+                }
+            }
             for (String local : List.of(path, Tools.base64Encode(path).replace('=', '|'))) {
                 var response = new MockHttpServletResponse();
-                PathFilter.redirectDmailClick(42, local, request, response);
+                request.setParameter("extURL", local);
+                assertTrue(EmailToolsForCore.handleDmailTracking("/", request, response));
                 assertEquals(path, response.getRedirectedUrl());
                 stats.verify(() -> EmailToolsForCore.addStatClick(42, path, null, request, response));
             }
@@ -104,13 +134,55 @@ class PublicComponentRedirectTest {
     }
 
     @Test
-    void newCampaignsTrackLocalLinksAndKeepExternalLinksDirect() {
-        String external = "<a href=\"https://example.invalid/news\">news</a>";
+    void campaignOpenAndDirectClickContinueToRequestedResource() throws Exception {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        try (var stats = mockStatic(EmailToolsForCore.class); var sender = mockStatic(Sender.class);
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            stats.when(() -> EmailToolsForCore.handleDmailTracking(anyString(), any(), any())).thenCallRealMethod();
+            config.when(() -> Constants.getString("dmailTrackopenGif")).thenReturn("/track.gif");
+            config.when(() -> Constants.getString("dmailStatParam")).thenReturn("campaign");
+            request.setParameter("emailId", "7");
+            assertFalse(EmailToolsForCore.handleDmailTracking("/track.gif", request, response));
+            stats.verify(() -> EmailToolsForCore.addStatOpen(7));
+            sender.verifyNoInteractions();
+
+            request.setParameter("campaign", "unknown");
+            request.setParameter("extURL", "/news");
+            sender.when(() -> Sender.getEmailIdFromClickHash("unknown")).thenReturn(-1);
+            assertFalse(EmailToolsForCore.handleDmailTracking("/", request, response));
+            stats.verify(() -> EmailToolsForCore.redirectDmailClick(anyInt(), anyString(), any(), any()), never());
+            stats.verify(() -> EmailToolsForCore.addStatClick(anyInt(), any(), any(), any(), any()), never());
+
+            request.removeParameter("extURL");
+            request.setParameter("campaign", "click-id");
+            request.setQueryString("edition=2&campaign=click-id");
+            sender.when(() -> Sender.getEmailIdFromClickHash("click-id")).thenReturn(42);
+            assertFalse(EmailToolsForCore.handleDmailTracking("/news", request, response));
+            stats.verify(() -> EmailToolsForCore.addStatClick(42, "/news", "edition=2&campaign=click-id", request, response));
+            assertFalse(response.isCommitted());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void senderWrapsExternalLinksOnlyWhenEnabled(boolean replaceExternalLinks) {
+        String baseHref = "https://cms.invalid";
+        String destination = "https://example.invalid/news";
+        String external = "<a href=\"" + destination + "\">news</a>";
         String local = "<a href=\"/events\">events</a>";
-        try (var queries = mockConstruction(SimpleQuery.class, (query, context) ->
-                when(query.forString(anyString(), eq(42))).thenReturn("click-id"))) {
-            assertEquals(external + "<a href=\"/events?" + Constants.getString("dmailStatParam") + "=click-id\">events</a>",
-                    Sender.addClickInfo(external + local, 42, "https://cms.invalid"));
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var queries = mockConstruction(SimpleQuery.class, (query, context) ->
+                     when(query.forString(anyString(), eq(42))).thenReturn("click-id"))) {
+            config.when(() -> Constants.getBoolean("replaceExternalLinks")).thenReturn(replaceExternalLinks);
+            String tracking = "?" + Constants.getString("dmailStatParam") + "=click-id";
+            String expectedHref = destination;
+            if (replaceExternalLinks) {
+                String encoded = Tools.base64Encode(destination).replace('=', '|');
+                expectedHref = baseHref + tracking + "&extURL=" + Tools.URLEncode(encoded);
+            }
+            assertEquals("<a href=\"" + expectedHref + "\">news</a><a href=\"/events" + tracking + "\">events</a>",
+                    Sender.addClickInfo(external + local, 42, baseHref));
         }
     }
 }

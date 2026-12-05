@@ -1,5 +1,7 @@
 package sk.iway.iwcm.common;
 
+import java.io.IOException;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
@@ -15,6 +17,7 @@ import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.dmail.Sender;
 import sk.iway.iwcm.stat.StatDB;
 
 public class EmailToolsForCore {
@@ -84,6 +87,66 @@ public class EmailToolsForCore {
             new SimpleQuery().execute("UPDATE emails SET seen_date = ? where email_id = ?", new Timestamp(System.currentTimeMillis()),emailId);
         }
 
+    }
+
+    /**
+     * Records campaign opens and clicks for the requested path.
+     * @return true if a redirect or an error response was sent and the filter must stop
+     */
+    public static boolean handleDmailTracking(String path, HttpServletRequest request, HttpServletResponse response) throws IOException
+    {
+        String trackGif = Constants.getString("dmailTrackopenGif");
+        if (Tools.isNotEmpty(trackGif) && path.contains(trackGif))
+        {
+            int emailId = Tools.getIntValue(request.getParameter("emailId"), -1);
+            if (emailId > 0) addStatOpen(emailId);
+        }
+
+        String clickHash = request.getParameter(Constants.getString("dmailStatParam"));
+        if (Tools.isEmpty(clickHash)) return false;
+
+        int emailId = Sender.getEmailIdFromClickHash(clickHash);
+        if (emailId < 1) return false;
+
+        String extURL = request.getParameter("extURL");
+        if (Tools.isEmpty(extURL))
+        {
+            addStatClick(emailId, path, request.getQueryString(), request, response);
+            return false;
+        }
+
+        redirectDmailClick(emailId, extURL, request, response);
+        return true;
+    }
+
+    /** Applies the current campaign link policy after the email identifier has been verified. */
+    public static void redirectDmailClick(int emailId, String extURL, HttpServletRequest request, HttpServletResponse response) throws IOException
+    {
+        String target = null;
+        try
+        {
+            // Older links may carry a plain URL. Sender encodes the destination with Base64 and uses | for padding.
+            if (!extURL.startsWith("/") && !extURL.regionMatches(true, 0, "http", 0, 4))
+                extURL = Tools.base64Decode(extURL.replace('|', '='));
+
+            URI uri = URI.create(extURL);
+            if (!uri.isAbsolute())
+                target = LocalRedirect.getPath(extURL, request.getContextPath());
+            else if (Constants.getBoolean("replaceExternalLinks") && uri.getHost() != null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())))
+                target = extURL;
+        }
+        catch (IllegalArgumentException ex)
+        {
+            // Malformed Base64 or URI.
+        }
+        if (target == null)
+        {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        addStatClick(emailId, target, request.getQueryString(), request, response);
+        response.sendRedirect(target);
     }
 
     /**
