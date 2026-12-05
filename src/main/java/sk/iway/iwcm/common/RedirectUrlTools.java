@@ -19,14 +19,14 @@ public final class RedirectUrlTools {
     }
 
     /**
-     * Resolves a local path, optionally accepting absolute HTTP(S) URLs on configured hosts.
+     * Resolves a local path or returns the ASCII representation of an allowed absolute HTTP(S) URL.
      * Returns null when the destination is invalid or disallowed.
      */
     public static String getTarget(String value, String contextPath, boolean allowExternal) {
         if (value == null || value.startsWith("//")) return null;
         try {
             URI uri = new URI(value);
-            if (uri.isAbsolute()) return allowExternal && isAllowedExternalUrl(uri) ? value : null;
+            if (uri.isAbsolute()) return allowExternal && isAllowedExternalUrl(uri) ? uri.toASCIIString() : null;
             if (uri.getRawAuthority() != null || uri.getRawPath().isEmpty()) return null;
 
             String path = uri.getPath();

@@ -368,6 +368,14 @@ class FormMailNavigationSecurityTest {
     }
 
     @Test
+    void savedExternalReturnEncodesNonAsciiCharacters() throws Exception {
+        settings.setForward("https://help.forms.example.invalid/ďakujeme?next=%2Fdetail#summary");
+        MockHttpServletResponse response = servlet(request(false));
+        assertEquals("https://help.forms.example.invalid/%C4%8Fakujeme?next=%2Fdetail&formsend=true#summary",
+                response.getHeader("Location"));
+    }
+
+    @Test
     void savedLocalAddParamsPreservesExistingFlowAndFailureDoesNotCopy() throws Exception {
         settings.setForward("/thanks?x=1#done");
         settings.setForwardFail("/thanks");
