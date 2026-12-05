@@ -82,27 +82,6 @@ public class PathFilter implements Filter
 
 	private static Map<String, DynamicForward> dynamicForwards;
 
-	/** Records a legacy campaign click and redirects only after validating its destination. */
-	static void redirectDmailClick(int emailId, String extURL, HttpServletRequest request, HttpServletResponse response) throws IOException
-	{
-		try
-		{
-			if (!extURL.startsWith("/")) extURL = Tools.base64Decode(extURL.replace('|', '='));
-		}
-		catch (IllegalArgumentException ex)
-		{
-			extURL = null;
-		}
-		String target = LocalRedirect.getPath(extURL, request.getContextPath());
-		if (target == null)
-		{
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-			return;
-		}
-		EmailToolsForCore.addStatClick(emailId, target, request.getQueryString(), request, response);
-		response.sendRedirect(target);
-	}
-
 	/**
 	 * Inicializacia servletu
 	 */
@@ -553,9 +532,22 @@ public class PathFilter implements Filter
 				if (emailId > 0)
 				{
 					String extURL = req.getParameter("extURL");
-					if (extURL != null)
+					if (Tools.isNotEmpty(extURL))
 					{
-						redirectDmailClick(emailId, extURL, req, res);
+						if (extURL.toLowerCase().trim().startsWith("http")==false)
+						{
+							try
+							{
+								String extURL2 = Tools.replace(extURL, "|", "=");
+								extURL = Tools.base64Decode(extURL2);
+							}
+							catch (Exception e)
+							{
+								sk.iway.iwcm.Logger.error(e);
+							}
+						}
+						EmailToolsForCore.addStatClick(emailId, extURL, req.getQueryString(), req, res);
+						res.sendRedirect(extURL.replaceAll("[\r\n]", ""));
 						return;
 					}
 					else
