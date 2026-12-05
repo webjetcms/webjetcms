@@ -30,6 +30,7 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.LocalRedirect;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.helpers.BeanDiff;
@@ -792,15 +793,9 @@ public class QADB
 			}
 		}
 		//ochrana pred XSS utokom
-		String forward = request.getParameter("forward");
-		String xssRedirectUrl = ShowDoc.getXssRedirectUrl(request);
-		if (xssRedirectUrl != null) {
-			if (forward.indexOf('?') == -1)
-				forward += "?qasend=xss";
-			else
-				forward += "&qasend=xss";
-
-			SpringUrlMapping.redirect(Tools.sanitizeHttpHeaderParam(forward));
+		String forward = LocalRedirect.getPath(request.getParameter("forward"), request.getContextPath());
+		if (ShowDoc.getXssRedirectUrl(request) != null) {
+			return SpringUrlMapping.redirect(forward == null ? successAnswer : LocalRedirect.appendQuery(forward, "qasend=xss"));
 		}
 
 		boolean ret;
@@ -825,19 +820,8 @@ public class QADB
 		if (ret == true)
 			request.setAttribute("ok", "true");
 
-		if (forward != null && forward.trim().length() > 2) {
-			if (ret == true) {
-				if (forward.indexOf('?') == -1)
-					forward += "?qasend=ok";
-				else
-					forward += "&qasend=ok";
-			} else {
-				if (forward.indexOf('?') == -1)
-					forward += "?qasend=fail";
-				else
-					forward += "&qasend=fail";
-			}
-			return SpringUrlMapping.redirect(Tools.sanitizeHttpHeaderParam(forward));
+		if (forward != null) {
+			return SpringUrlMapping.redirect(LocalRedirect.appendQuery(forward, ret==true ? "qasend=ok" : "qasend=fail"));
 		}
 
 		//Pôvodne tu bola "success" hodnota ale v struct-config.xml neexistuje takéto mapovanie

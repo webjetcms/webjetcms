@@ -29,6 +29,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.LocalRedirect;
 import sk.iway.iwcm.components.inquiry.jpa.InquiryUsersVoteEntity;
 import sk.iway.iwcm.components.inquiry.rest.InquiryStatService;
 import sk.iway.iwcm.database.ComplexQuery;
@@ -1478,12 +1479,15 @@ public class InquiryDB
 	 */
 	public static String saveAnswer(HttpServletRequest request, HttpServletResponse response) {
 
-		final String fail = "/components/inquiry/fail";
 		final String ok = "/components/inquiry/ok";
 
 		int[] aID;
 		int questionID = Tools.getIntValue(request.getParameter("qID"), -1);
-		String resultUrl = Tools.sanitizeHttpHeaderParam(request.getParameter("resultUrl"));	//Vysledok ankety na inej stranke
+		String resultUrl = LocalRedirect.getPath(request.getParameter("resultUrl"), request.getContextPath());
+		String redirectPath;
+		if (resultUrl==null) redirectPath = "/components/inquiry/fail";
+		else redirectPath = SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "fail=1&qID=" + questionID));
+
 		Identity user = UsersDB.getCurrentUser(request);	//kvoli ukladaniu statistik hlasovania pre jednotliveho pouzivatela
 
 		String la = request.getParameter("la");
@@ -1493,29 +1497,14 @@ public class InquiryDB
 
 			for (int i = 0; i < mAnswersString.length; i++) { //prekonvertovanie
 				aID[i] = Tools.getIntValue(mAnswersString[i], -1);
-				if (aID[i] < 0) {
-					if(Tools.isNotEmpty(resultUrl))
-						return SpringUrlMapping.redirect(resultUrl + "?fail=1&qID=" + questionID);
-					else
-						return fail;
-				}
+				if (aID[i] < 0) return redirectPath;
 			}
 		} else { // ak je null
 			aID = new int[]{Tools.getIntValue(request.getParameter("aID"), -1)};
-			if (aID[0] < 0) {
-				if(Tools.isNotEmpty(resultUrl))
-						return SpringUrlMapping.redirect(resultUrl + "?fail=1&qID=" + questionID);
-				else
-					return fail;
-			}
+			if (aID[0] < 0) return redirectPath;
 		}
 
-		if (questionID < 0) {
-			if(Tools.isNotEmpty(resultUrl))
-				return SpringUrlMapping.redirect(resultUrl + "?fail=1&qID=" + questionID); //chyba
-			else
-				return fail;
-		}
+		if (questionID < 0) return redirectPath;
 
 		String docId = request.getParameter("docId");
 		String errorDocId = request.getParameter("errorDocId");
@@ -1534,9 +1523,7 @@ public class InquiryDB
 						return SpringUrlMapping.redirect(Tools.sanitizeHttpHeaderParam("/showdoc.do?docid=" + errorDocId + "&qID=" + questionID + "&aID=" + aID[0]));
 					else {
 						request.setAttribute("answerForm", InquiryDB.getQuestion(questionID, request));
-						if(Tools.isNotEmpty(resultUrl))
-							return SpringUrlMapping.redirect(resultUrl + "?fail=1&qID=" + questionID);
-						else return fail;
+						return redirectPath;
 					}
 				}
 			}
@@ -1556,18 +1543,16 @@ public class InquiryDB
 					Tools.addCookie(cookie, response,request);
 					//overi, ci moze prihlaseny pouzivatel opat hlasovat
 					request.setAttribute("answerForm", InquiryDB.getQuestion(questionID, request));
-					if(Tools.isNotEmpty(resultUrl))
-						return SpringUrlMapping.redirect(resultUrl + "?fail=1&qID=" + questionID); //nemoze zahlasovat
-					else return fail;
+					return redirectPath;
 				}
 			}
 
 			if (!SpamProtection.canPost("inquiry", "", request)) {
 				request.setAttribute("spam", "true");
 				request.setAttribute("answerForm", InquiryDB.getQuestion(questionID, request));
-				if(Tools.isNotEmpty(resultUrl))
-					return SpringUrlMapping.redirect(resultUrl + "?fail=1&spam=1&qID=" + questionID); //nemoze zahlasovat
-				else return fail;
+				if (resultUrl != null)
+					return SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "fail=1&spam=1&qID=" + questionID)); //nemoze zahlasovat
+				else return redirectPath;
 			} else
 				Tools.addCookie(cookie, response,request);
 
@@ -1604,8 +1589,8 @@ public class InquiryDB
 			//END
 
 			request.setAttribute("answerForm", inquiry);
-			if(Tools.isNotEmpty(resultUrl))
-				return SpringUrlMapping.redirect(resultUrl + "?qID=" + questionID); //ok
+			if (resultUrl != null)
+				return SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "qID=" + questionID)); //ok
 			else return ok;
 		}
 	}

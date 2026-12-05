@@ -11,11 +11,14 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.*;
 
+import org.jsoup.parser.Parser;
+
 import net.sourceforge.stripes.mock.MockHttpServletRequest;
 import net.sourceforge.stripes.mock.MockHttpSession;
 
 import sk.iway.Password;
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.common.LocalRedirect;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -790,24 +793,9 @@ public class Sender extends TimerTask
 			if (end > start)
 			{
 				oldLink = body.substring(start+6, end);
-				if ( ( oldLink.trim().startsWith("http")==false || Constants.getBoolean("replaceExternalLinks"))  && oldLink.trim().startsWith("javascript")==false && oldLink.trim().startsWith("mailto")==false  && !oldLink.contains(baseHref) && !oldLink.contains("/combine.jsp"))
+				if (!oldLink.contains(baseHref) && !oldLink.contains("/combine.jsp") && LocalRedirect.getPath(Parser.unescapeEntities(oldLink, true), "") != null)
 				{
-					if (oldLink.trim().startsWith("http"))
-					{
-						//ten &amp; vraj robil v niektorych mail klientoch chyby, tiket 9576
-						newLink = Tools.addParameterToUrlNoAmp(baseHref, param, value);
-						// unescape - because in the page we replace & with &amp; - replacement of html entities and then it can cause 404 in the target oldUrl, since the parameters will be invalid
-						String oldLinkUnescaped = Tools.unescapeHtmlEntities(oldLink);
-
-						String base64encoded = Tools.base64Encode(oldLinkUnescaped);
-						base64encoded = Tools.replace(base64encoded, "=", "|");
-
-						newLink = Tools.addParameterToUrlNoAmp(newLink, "extURL", base64encoded);
-					}
-					else
-					{
-						newLink = Tools.addParameterToUrlNoAmp(oldLink, param, value);
-					}
+					newLink = Tools.addParameterToUrlNoAmp(oldLink, param, value);
 					body = Tools.replace(body, "href=\"" + oldLink + "\"", "href=\"" + newLink + "\"");
 					//replace also text of a link
 					body = Tools.replace(body, ">" + oldLink + "<", ">" + baseHref + newLink + "<");

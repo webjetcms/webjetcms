@@ -51,7 +51,7 @@ Other config variables that can be set:
 - ```senderRunOnNode``` - ​​if you are using a cluster of multiple application servers, it allows you to set a comma-separated list of names ```nodu``` from which bulk emails will be sent. Warning: if emails are sent from multiple ```nodov```, duplicate email sending may occur.
 - ```dmailTrackopenGif``` - ​​virtual path to the image that indicates email opens (by default ```/components/dmail/trackopen.gif```).
 - ```dmailStatParam``` - ​​URL parameter name for click statistics (by default ```webjetDmsp```).
-- ```replaceExternalLinks``` - ​​if set to ```true```, external links will also be replaced by redirecting through the server where the mass email is running for tracking statistics (by default ```false```).
+- WebJET tracks clicks on relative links. External links open directly, including on installations that previously used `replaceExternalLinks`. Older tracking links to external sites return HTTP 400.
 
 ## Acceleration settings
 

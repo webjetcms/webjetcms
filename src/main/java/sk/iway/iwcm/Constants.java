@@ -746,8 +746,6 @@ public class Constants {
 				"nastroj ktory bude predvoleny pri otvoreni editora obrazkov, moznosti : crop,scale,rotate");
 		setString("imageEditorSizeTemplate", "80x80", MOD_IMAGE_EDITOR, "predvolena sablona");
 
-		setBoolean("replaceExternalLinks", false, MOD_DMAIL,
-				"ak je nastavene na true budu sa nahradzat aj externe linky preklikom cez dmail system (pre sledovanie statistiky)");
 		setInt("emailActionMaxItemsInList", 50, MOD_DMAIL,
 				"maximalny pocet zaznamov pre select box vyberu stranky pre mailing (ak sa vyberie user grupa ktora je vo vsetkych strankach mohol by byt zbytocne dlhy)");
 

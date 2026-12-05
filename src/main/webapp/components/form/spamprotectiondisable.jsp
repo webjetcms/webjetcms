@@ -1,4 +1,4 @@
-<%@page import="org.apache.commons.codec.binary.Base64"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%><%@page import="sk.iway.iwcm.*"%><%@page import="sk.iway.iwcm.common.DocTools"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%@page import="sk.iway.iwcm.system.stripes.CSRF"%><%
+<%@page import="org.apache.commons.codec.binary.Base64"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%><%@page import="sk.iway.iwcm.*"%><%@page import="sk.iway.iwcm.common.DocTools"%><%@page import="sk.iway.iwcm.common.LocalRedirect"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%@page import="sk.iway.iwcm.system.stripes.CSRF"%><%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8" import="java.util.Random" %>
 <%@
@@ -15,8 +15,9 @@ pageContext.setAttribute("lng", lng);
 
 PageParams pageParams = new PageParams(request);
 
-String backurl = Tools.getRequestParameterUnsafe(request, "backurl");
-if (Tools.isEmpty(backurl) || DocTools.testXss(backurl) || backurl.startsWith("/") == false) backurl = "/";
+String target = Tools.getRequestParameterUnsafe(request, "backurl");
+String backurl = target != null && target.startsWith("/") ? LocalRedirect.getPath(target, "") : null;
+if (backurl == null || DocTools.testXss(backurl)) backurl = "/";
 
 //pridany test na existenciu stranky kvoli podvrhom backurl
 try
@@ -104,8 +105,11 @@ else vysledok = cislo1 - cislo2;
 <body class="spamProtectionBody">
 <h1><iwcm:text key="spamprotectiondisable.title"/></h1>
 
-<% if (vysledokSpravny) { %>
-	<iwcm:text key="spamprotectiondisable.resultok" param1="<%=backurl %>"/>
+<% if (vysledokSpravny) {
+	// Preserve literal exclamation marks when the translation substitutes its numbered placeholders.
+	String backLink = ResponseUtils.filter(backurl).replace("!", "&#33;");
+%>
+	<iwcm:text key="spamprotectiondisable.resultok" param1="<%=backLink %>"/>
 <% } else { %>
 
 <iwcm:text key="spamprotectiondisable.introtext"/>

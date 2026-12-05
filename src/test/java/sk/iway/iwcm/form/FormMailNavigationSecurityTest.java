@@ -232,7 +232,8 @@ class FormMailNavigationSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {"javascript:dummy()", "data:text/plain,dummy", "//untrusted.invalid/collect",
         "http:untrusted.invalid", "/\\untrusted.invalid", "/%2f%2funtrusted.invalid", "/%252funtrusted.invalid",
-        "/%2e%2e/collect", "https://allowed.invalid@untrusted.invalid/", " /thanks", "/thanks\r\nX-Dummy:yes", "/%"})
+        "/%2e%2e/collect", "https://outside.invalid/thanks?x=1", "http://outside.invalid/fail",
+        "https://allowed.invalid@untrusted.invalid/", " /thanks", "/thanks\r\nX-Dummy:yes", "/%"})
     void invalidSavedTargetsHaveNoNavigationOrParameterCopy(String target) throws Exception {
         settings.setForward(target);
         settings.setForwardFail(target);
@@ -301,26 +302,6 @@ class FormMailNavigationSecurityTest {
             assertEquals("/ctx/thanks?formsend=true", response.getRedirectedUrl());
             assertNull(response.getForwardedUrl());
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void savedExternalTargetsRemainAllowedWithoutBulkParameterExport(boolean fail) throws Exception {
-        settings.setForward("https://allowed.invalid/ok?x=1");
-        settings.setForwardFail("https://allowed.invalid/fail?x=1");
-        settings.setForwardType("addParams");
-        MockHttpServletRequest request = request(fail);
-        request.setParameter("forward", "https://untrusted.invalid/collect");
-        request.setParameter("forwardFail", "https://untrusted.invalid/collect");
-        request.setParameter("forwardType", "forward");
-        request.setParameter("__token", "DUMMY-SECRET-TOKEN");
-        request.setParameter("password", "DUMMY-SECRET-PASSWORD");
-        assertEquals("https://allowed.invalid/" + (fail ? "fail?x=1&formfail=bad_file" : "ok?x=1&formsend=true"),
-            servlet(request).getRedirectedUrl());
-        ajax(request);
-        if (fail) assertTrue(messages.isEmpty());
-        else { assertTrue(messageText().contains("https://allowed.invalid/ok?x=1")); assertFalse(messageText().contains("untrusted.invalid")); }
-        assertFalse(messageText().contains("DUMMY-SECRET"));
     }
 
     @Test
