@@ -14,6 +14,7 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
@@ -26,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
@@ -219,6 +221,82 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             "Path traversal with ../ should be blocked");
         assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/.."),
             "The final parent directory segment should also be blocked");
+    }
+
+    /** Path checks decode unreserved ASCII and preserve the spelling of the other URL escapes. */
+    @ParameterizedTest
+    @CsvSource({
+        "/%63atalog/, /catalog/",
+        "/%63atalog/Price%2dList%2Epdf, /catalog/Price-List.pdf",
+        "/%63atalog/cena%2B%C4%BE%2b.pdf, /catalog/cena%2B%C4%BE%2b.pdf",
+        "/%63atalog/a%2Fb%3Bc%2564%20.pdf, /catalog/a%2Fb%3Bc%2564%20.pdf",
+        "/catalog/year=2026.html, /catalog/year=2026.html"
+    })
+    void normalizesOnlyUnreservedAsciiForPathChecks(String requestedPath, String expected) throws Exception {
+        Method normalize = PathFilter.class.getDeclaredMethod("normalizePathForChecks", String.class);
+        normalize.setAccessible(true);
+
+        assertEquals(expected, normalize.invoke(null, requestedPath));
+    }
+
+    /** The filter matches the configured rule and keeps the requested URL for its callers. */
+    @Test
+    void appliesBlockedPathRuleWithoutChangingOriginalUrl() throws Exception {
+        String configuredPaths = Constants.getString("pathFilterBlockedPaths");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/%63atalog/document.pdf");
+        request.setServletPath("/catalog/document.pdf");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        try {
+            Constants.setString("pathFilterBlockedPaths", "/catalog/document.pdf");
+            PathFilter.resetBlockedPaths();
+
+            new PathFilter().doFilter(request, response, chain);
+
+            assertEquals(404, response.getStatus());
+            assertEquals(request.getRequestURI(), PathFilter.getOrigPath(request));
+            verifyNoInteractions(chain);
+        } finally {
+            Constants.setString("pathFilterBlockedPaths", configuredPaths);
+            PathFilter.resetBlockedPaths();
+        }
+    }
+
+    /** Direct component calls are rejected for both spellings of the same path. */
+    @ParameterizedTest
+    @ValueSource(strings = { "/components/path-filter-fixture/view.jsp", "/%63omponents/path-filter-fixture/view.jsp" })
+    void rejectsDirectComponentCalls(String requestedPath) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", requestedPath);
+        request.setServletPath("/components/path-filter-fixture/view.jsp");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
+            new PathFilter().doFilter(request, response, chain);
+            assertEquals(403, response.getStatus());
+            verifyNoInteractions(chain);
+        }
+    }
+
+    /** A virtual page is looked up by its normalized path while links can use the original URL. */
+    @Test
+    void looksUpVirtualPageByNormalizedPath() throws Exception {
+        String path = "/archiv/~rok.html";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/archiv/%7Erok.html");
+        request.setServletPath(path);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        DocDB docDB = mock(DocDB.class);
+
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(docDB);
+            documents.when(() -> DocDB.getDomain(request)).thenReturn("localhost");
+
+            new PathFilter().doFilter(request, response, mock(FilterChain.class));
+
+            verify(docDB).getVirtualPathDocId(path, "localhost");
+            assertEquals(request.getRequestURI(), PathFilter.getOrigPath(request));
+        }
     }
 
     /** A single redirect fixes dots, repeated slashes, or both, and preserves the context and query. */

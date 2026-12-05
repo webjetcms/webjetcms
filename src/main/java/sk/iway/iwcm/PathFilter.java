@@ -47,6 +47,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * Filter premapovava volania na virtualne adresare a stranky do volani na
@@ -66,6 +67,7 @@ public class PathFilter implements Filter
 	private static final String CHECK_ADMIN_SESSION_KEY = "pathFilter.checkAdmin";
 	private static final String CHECK_WEB_ACCESS_SESSION_KEY = "pathFilter.checkWebAccess";
 	private static final String CHECK_DOMAIN_SESSION_KEY = "pathFilter.checkDomain";
+	private static final Pattern PATH_ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
 	private static String customPath = null;
 	private static Map<String, EditForm> passwordProtected;
 	public static final String REQUEST_START_TIME = "pathFilet.requestStartTime";
@@ -208,7 +210,7 @@ public class PathFilter implements Filter
 		HttpServletRequest req = (HttpServletRequest) servletRequest;
 		HttpServletResponse res = (HttpServletResponse) servletResponse;
 
-		// Servlet mapping has already decoded the path, including any encoded directory names.
+		// Tomcat's decoded dispatch target can include a welcome file, such as /admin/index.jsp for /admin/.
 		String mappedPath = req.getServletPath();
 		if (req.getPathInfo() != null) mappedPath += req.getPathInfo();
 		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.removeDomainAlias(mappedPath));
@@ -243,6 +245,7 @@ public class PathFilter implements Filter
 			String qs = req.getQueryString();
 			boolean isFirstPathFilterCall = (req.getAttribute("path_filter_orig_path")==null);
 			req.setAttribute("path_filter_query_string", qs);
+			// getOrigPath() exposes the requested URL for redirects and form actions.
 			req.setAttribute("path_filter_orig_path", path);
 
 			setNginxProxyMode(req, res);
@@ -252,6 +255,11 @@ public class PathFilter implements Filter
 			setFeaturePolicy(res);
 			setXRobotsTagValue(path, res);
 			setResponseHeaders(path, req, res);
+
+			// getRequestURI() retains the requested trailing slash and original percent-encoding.
+			// Decode only unreserved ASCII for checks, keeping UTF-8 escapes such as %C4%BE.
+			String unsafePath = path;
+			path = normalizePathForChecks(path);
 
 			//blokovanie akcie /showdoc.do
 			if(path.startsWith("/showdoc.do") && !"*".equals(Constants.getString("showDocActionAllowedDocids")))
@@ -313,9 +321,11 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (isPathSafe(path)==false)
+			//we must check original encoded path for safety
+			if (isPathSafe(unsafePath)==false)
 			{
-				if (DocTools.isXssStrictUrlException(path, "xssProtectionStrictGetUrlException")==false)
+				//also check for exceptions with original encoded path
+				if (DocTools.isXssStrictUrlException(unsafePath, "xssProtectionStrictGetUrlException")==false)
 				{
 					//je to pokus o XSS: /404.html/'onmouseover=prompt(915761)
 					Adminlog.add(Adminlog.TYPE_XSS, "XSS path="+path, -1, -1);
@@ -325,7 +335,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (Tools.replace(path.toLowerCase(), ";jsessionid", "jsessionid").contains(";"))
+			if (Tools.replace(unsafePath.toLowerCase(), ";jsessionid", "jsessionid").contains(";"))
 			{
 				//utok typu /;/admin/help/search.jsp, povolene je len ;jsessionid
 				res.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -353,7 +363,7 @@ public class PathFilter implements Filter
 			}
 
 			//check for blocked file/directory metadata
-			if (isPathBlocked(path))
+			if (isPathBlocked(path) || (!path.equals(unsafePath) && isPathBlocked(unsafePath)))
 			{
 				res.setStatus(HttpServletResponse.SC_NOT_FOUND);
 				forwardSafely("/404.jsp", req, res);
@@ -407,7 +417,8 @@ public class PathFilter implements Filter
 
 			//kontrola na domenove presmerovania
 			String serverName = Tools.getServerName(req, false);
-			String redir = DomainRedirectDB.translate(serverName, path, req.getQueryString(), Tools.isSecure(req));
+			//use unsafePath for domain redirect check because redirect is with original encoded path
+			String redir = DomainRedirectDB.translate(serverName, unsafePath, req.getQueryString(), Tools.isSecure(req));
 			if (redir != null)
 			{
 				res.setStatus(301);
@@ -602,7 +613,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (!checkCSRFToken(path, req)) {
+			if (!checkCSRFToken(path, unsafePath, req)) {
 				Logger.debug(PathFilter.class, "CSRF token missing - header param X-CSRF-Token");
 				res.setStatus(HttpServletResponse.SC_FORBIDDEN);
 				forwardSafely("/403.jsp", req, res);
@@ -778,11 +789,16 @@ public class PathFilter implements Filter
 				return;
 			}
 
-			//skontroluj password protected
-			EditForm ef = isPasswordProtected(path, req);
+			//check password protected for the unsafe path first
+			EditForm ef = isPasswordProtected(unsafePath, req);
 			if (ef != null && ef.isAccessibleFor(user)==false)
 			{
-				if (doFileForbiddenRedirect(ef, user, path, req, res)) return;
+				if (doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
+			}
+			//check password protected for the encoded path as well
+			if (!path.equals(unsafePath)) {
+				ef = isPasswordProtected(path, req);
+				if (ef != null && !ef.isAccessibleFor(user) && doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
 			}
 
 			// These servlets check permissions on the resolved source before sending any file or cached image.
@@ -1351,6 +1367,7 @@ public class PathFilter implements Filter
 	 */
 	public static boolean checkWebAccess(HttpServletRequest request, String path)
 	{
+        path = normalizePathForChecks(path);
         Identity user = UsersDB.getCurrentUser(request);
 
         //kontrola referer hlavicky (CSRF), je povinna pre POST alebo ked je prihlaseny user
@@ -2747,10 +2764,11 @@ public class PathFilter implements Filter
 	}
 
 	//pre WebJET 9 kontrolujeme pri REST volaniach CSRF token
-	private boolean checkCSRFToken(String path, HttpServletRequest request) {
+	private boolean checkCSRFToken(String path, String unsafePath, HttpServletRequest request) {
 
 		//check URL against custom CSRF required URLs #57521
-		boolean isCsrfRequired = DocTools.isUrlAllowed(path, "csrfRequiredUrls", false);
+		boolean isCsrfRequired = DocTools.isUrlAllowed(path, "csrfRequiredUrls", false)
+				|| (!path.equals(unsafePath) && DocTools.isUrlAllowed(unsafePath, "csrfRequiredUrls", false));
 		if (isCsrfRequired) {
 			String token = request.getParameter(CSRF.getParameterName());
             if (Tools.isEmpty(token)) token = request.getHeader("x-csrf-token");
@@ -2894,6 +2912,16 @@ public class PathFilter implements Filter
 		} catch (IllegalArgumentException ex) {
 			return false;
 		}
+	}
+
+	private static String normalizePathForChecks(String path) {
+		if (path.indexOf('%') < 0) return path;
+
+		return PATH_ESCAPE.matcher(path).replaceAll(match -> {
+			char decoded = (char) Integer.parseInt(match.group(1), 16);
+			boolean unreserved = decoded < 128 && (Character.isLetterOrDigit(decoded) || "-._~".indexOf(decoded) >= 0);
+			return unreserved ? String.valueOf(decoded) : match.group();
+		});
 	}
 
 	private static boolean isPathSafe(String path) {
