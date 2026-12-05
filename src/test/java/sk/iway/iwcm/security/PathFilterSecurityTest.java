@@ -299,6 +299,24 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         }
     }
 
+    /** A submitted action can only forward the request to the public login handler. */
+    @ParameterizedTest
+    @CsvSource({ "/usrlogon.do, /usrlogon.struts", "/sample-public-action.do,", "'/usrlogon.do '," })
+    void forwardsOnlyTheExactPublicLoginAction(String action, String expectedForward) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/showdoc.do");
+        request.setServletPath("/showdoc.do");
+        request.addHeader("Referer", "http://localhost/showdoc.do");
+        request.setParameter("doShowdocAction", action);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        new PathFilter().doFilter(request, response, chain);
+
+        assertEquals(expectedForward, response.getForwardedUrl());
+        if (expectedForward == null) verify(chain).doFilter(request, response);
+        else verifyNoInteractions(chain);
+    }
+
     /** A single redirect fixes dots, repeated slashes, or both, and preserves the context and query. */
     @ParameterizedTest
     @ValueSource(strings = { "/cms/files/price%20list%2ev2%2Epdf", "/cms/files//price%20list.v2.pdf",
