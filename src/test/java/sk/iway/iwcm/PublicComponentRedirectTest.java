@@ -54,6 +54,26 @@ class PublicComponentRedirectTest {
     }
 
     @Test
+    void configuredHostsMatchWholeDomainLabels() {
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            String page = "https://shop.example.invalid:8443/path?q=1#top";
+            config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn("");
+            assertNull(LocalRedirect.getTarget(page, "/ctx", true));
+            config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn(" Example.INVALID,\nother.test ");
+            assertEquals(page, LocalRedirect.getTarget(page, "/ctx", true));
+            assertNull(LocalRedirect.getPath(page, "/ctx"));
+            for (String url : List.of("http://example.invalid", "https://OTHER.test/news", "https://a.b.other.test")) {
+                assertEquals(url, LocalRedirect.getTarget(url, "", true));
+            }
+            for (String url : List.of("https://notexample.invalid", "https://example.invalid.other.invalid",
+                    "https://other.invalid/?host=example.invalid", "https://other.invalid@example.invalid",
+                    "//example.invalid/news", "ftp://example.invalid/news")) {
+                assertNull(LocalRedirect.getTarget(url, "", true), url);
+            }
+        }
+    }
+
+    @Test
     void questionAndPollUseTheirDefaultResultForExternalTargets() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("forward", "//example.invalid/");
@@ -80,6 +100,21 @@ class PublicComponentRedirectTest {
     }
 
     @Test
+    void questionAndPollCanReturnToConfiguredSubdomain() throws Exception {
+        String page = "https://help.example.invalid/result?lang=sk";
+        var request = new MockHttpServletRequest();
+        request.setParameter("forward", page);
+        request.setParameter("resultUrl", page);
+        var response = new MockHttpServletResponse();
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var showDoc = mockStatic(ShowDoc.class); var spam = mockStatic(SpamProtection.class)) {
+            config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn("example.invalid");
+            assertEquals("redirect:" + page + "&qasend=fail", QADB.addQuestion(new QABean(), request, response));
+            assertEquals("redirect:" + page + "&fail=1&qID=-1", InquiryDB.saveAnswer(request, response));
+        }
+    }
+
+    @Test
     void viewResolverPreservesTheValidatedTarget() throws Exception {
         WebjetViewResolver resolver = new WebjetViewResolver();
         resolver.setViewResolvers(new ArrayList<>());
@@ -101,7 +136,9 @@ class PublicComponentRedirectTest {
             sender.when(() -> Sender.getEmailIdFromClickHash("click-id")).thenReturn(42);
             config.when(() -> Constants.getString("dmailStatParam")).thenReturn("campaign");
             config.when(() -> Constants.getBoolean("replaceExternalLinks")).thenReturn(replaceExternalLinks);
-            for (String invalid : List.of("//example.invalid/", Tools.base64Encode("/%2fpage"), Tools.base64Encode("mailto:info@example.invalid"), "invalid!")) {
+            config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn("example.invalid");
+            for (String invalid : List.of("https://other.invalid/news", Tools.base64Encode("https://other.invalid/news"),
+                    "//example.invalid/", Tools.base64Encode("/%2fpage"), Tools.base64Encode("mailto:info@example.invalid"), "invalid!")) {
                 var response = new MockHttpServletResponse();
                 request.setParameter("extURL", invalid);
                 assertTrue(EmailToolsForCore.handleDmailTracking("/", request, response));
@@ -171,18 +208,20 @@ class PublicComponentRedirectTest {
         String destination = "https://example.invalid/news";
         String external = "<a href=\"" + destination + "\">news</a>";
         String local = "<a href=\"/events\">events</a>";
+        String other = "<a href=\"https://other.invalid/news\">other</a>";
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var queries = mockConstruction(SimpleQuery.class, (query, context) ->
                      when(query.forString(anyString(), eq(42))).thenReturn("click-id"))) {
             config.when(() -> Constants.getBoolean("replaceExternalLinks")).thenReturn(replaceExternalLinks);
+            config.when(() -> Constants.getString("allowedExternalHosts")).thenReturn("example.invalid");
             String tracking = "?" + Constants.getString("dmailStatParam") + "=click-id";
             String expectedHref = destination;
             if (replaceExternalLinks) {
                 String encoded = Tools.base64Encode(destination).replace('=', '|');
                 expectedHref = baseHref + tracking + "&extURL=" + Tools.URLEncode(encoded);
             }
-            assertEquals("<a href=\"" + expectedHref + "\">news</a><a href=\"/events" + tracking + "\">events</a>",
-                    Sender.addClickInfo(external + local, 42, baseHref));
+            assertEquals("<a href=\"" + expectedHref + "\">news</a><a href=\"/events" + tracking + "\">events</a>" + other,
+                    Sender.addClickInfo(external + local + other, 42, baseHref));
         }
     }
 }

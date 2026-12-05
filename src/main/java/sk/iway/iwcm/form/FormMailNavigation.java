@@ -75,7 +75,7 @@ public final class FormMailNavigation {
      *               AJAX navigates only when this value is present and processing succeeded
      * @param failure actual processing failure code, or null for success; never parsed from URL text
      * @param doubleOptIn whether success uses the double-opt-in status/message
-     * @param type saved forwardType; null disables forward/addParams after failure or when no valid configured target exists
+     * @param type saved forwardType; applies only to a successful return to a configured local path
      */
     public record Result(String target, String failure, boolean doubleOptIn, String type) { }
 
@@ -106,19 +106,20 @@ public final class FormMailNavigation {
 
         SavedNavigationSettings settings = (SavedNavigationSettings) request.getAttribute(SAVED_SETTINGS);
         String configuredTarget = failure == null ? settings.successTarget() : settings.failureTarget();
-        String target = localTarget(request, configuredTarget);
+        String target = navigationTarget(request, configuredTarget, true);
         boolean hasConfiguredTarget = target != null;
         if (target == null) {
-            target = localTarget(request, defaultTarget);
+            target = navigationTarget(request, defaultTarget, false);
             if (target == null) target = contextPath(request) + "/";
         }
         target = withoutStatus(target);
 
         String type = settings.forwardType();
-        if (failure != null || !hasConfiguredTarget) type = null;
+        boolean local = target.startsWith("/");
+        if (failure != null || !hasConfiguredTarget || !local) type = null;
         String status = failure == null ? "formsend=" + (doubleOptIn ? "trueDoubleOptIn" : "true") : "formfail=" + failure;
         String redirect = LocalRedirect.appendQuery(target, status);
-        if (returnParams != null && !returnParams.isBlank()) redirect = LocalRedirect.appendQuery(redirect, returnParams);
+        if (local && returnParams != null && !returnParams.isBlank()) redirect = LocalRedirect.appendQuery(redirect, returnParams);
 
         if ("addParams".equals(type)) {
             int hash = redirect.indexOf('#');
@@ -148,7 +149,7 @@ public final class FormMailNavigation {
      * names for comparison so an encoded spelling of {@code formsend} or {@code formfail} cannot
      * survive as a competing status. Keeps the remaining query values and fragment unchanged.
      *
-     * @param target URL already accepted by {@link #localTarget}
+     * @param target URL already accepted by {@link #navigationTarget}
      * @return target without existing formsend/formfail query parameters
      */
     private static String withoutStatus(String target) {
@@ -167,11 +168,11 @@ public final class FormMailNavigation {
         return request.getContextPath() == null ? "" : request.getContextPath();
     }
 
-    private static String localTarget(HttpServletRequest request, String value) {
+    private static String navigationTarget(HttpServletRequest request, String value, boolean allowExternal) {
         if (value == null) return null;
-        String target = LocalRedirect.getPath(value.replace("&amp;", "&"), "");
+        String target = LocalRedirect.getTarget(value.replace("&amp;", "&"), "", allowExternal);
         String context = contextPath(request);
-        if (target == null || context.isEmpty()) return target;
+        if (target == null || context.isEmpty() || !target.startsWith("/")) return target;
         // Classic FormMail settings can already contain the application's context prefix.
         String path = URI.create(target).getRawPath();
         return path.equals(context) || path.startsWith(context + "/") ? target : context + target;

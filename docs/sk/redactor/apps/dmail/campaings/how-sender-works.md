@@ -51,7 +51,7 @@ Nasledovné konfiguračné premenné ovplyvňujú rýchlosť odosielania:
 - ```senderRunOnNode``` - ak používate cluster viacerých aplikačných serverov umožňuje nastaviť čiarkou oddelený zoznam mien ```nodu```, z ktorého budú odosielané hromadné emaily. Upozornenie: ak sú emaily odosielané z viacerých ```nodov``` môže dôjsť k duplicitnému odoslaniu emailu.
 - ```dmailTrackopenGif``` - virtuálna cesta k obrázku, ktorá indikuje otvorenia emailu (predvolene ```/components/dmail/trackopen.gif```).
 - ```dmailStatParam``` - názov URL parametra pre štatistiku kliknutí (predvolene ```webjetDmsp```).
-- `replaceExternalLinks` – pri hodnote `true` WebJET sleduje kliknutia aj na externé HTTP a HTTPS odkazy. Pri predvolenej hodnote `false` vedú externé odkazy z nových správ priamo na cieľovú stránku. Pri kliknutí na starší sledovaný odkaz s externým cieľom vráti WebJET chybu 400 a kliknutie nezapočíta.
+- `replaceExternalLinks` – pri hodnote `true` WebJET sleduje kliknutia aj na externé HTTP a HTTPS odkazy na domény zo zoznamu `allowedExternalHosts` a ich subdomény. Ostatné externé odkazy vedú z nových správ priamo na cieľovú stránku. Pri predvolenej hodnote `false` vedú priamo všetky externé odkazy. Pri kliknutí na starší sledovaný odkaz WebJET overí aktuálne nastavenia. Pri nepovolenom cieli vráti chybu 400 a kliknutie nezapočíta.
 
 ## Nastavenia pre zrýchlenie
 

@@ -4,7 +4,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 
-/** Local return paths used by public components. */
+import sk.iway.iwcm.Constants;
+
+/** Validates return destinations used by public components. */
 public final class LocalRedirect {
     private LocalRedirect() { }
 
@@ -13,10 +15,19 @@ public final class LocalRedirect {
      * Relative names resolve under the servlet context. Paths starting with a slash are site-relative.
      */
     public static String getPath(String value, String contextPath) {
+        return getTarget(value, contextPath, false);
+    }
+
+    /**
+     * Resolves a local path, optionally accepting absolute HTTP(S) URLs on configured hosts.
+     * Returns null when the destination is invalid or disallowed.
+     */
+    public static String getTarget(String value, String contextPath, boolean allowExternal) {
         if (value == null || value.startsWith("//")) return null;
         try {
             URI uri = new URI(value);
-            if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getRawPath().isEmpty()) return null;
+            if (uri.isAbsolute()) return allowExternal && isAllowedExternalUrl(uri) ? value : null;
+            if (uri.getRawAuthority() != null || uri.getRawPath().isEmpty()) return null;
 
             String path = uri.getPath();
             // Validate decoded path syntax, but keep the original encoding in the redirect.
@@ -34,6 +45,18 @@ public final class LocalRedirect {
         } catch (URISyntaxException ex) {
             return null;
         }
+    }
+
+    private static boolean isAllowedExternalUrl(URI uri) {
+        if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) return false;
+        if (uri.getHost() == null || uri.getRawUserInfo() != null) return false;
+
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        for (String entry : Constants.getArray("allowedExternalHosts")) {
+            String domain = entry.toLowerCase(Locale.ROOT);
+            if (!domain.isEmpty() && (host.equals(domain) || host.endsWith("." + domain))) return true;
+        }
+        return false;
     }
 
     /** Appends query parameters to a validated target before its optional fragment. */

@@ -1,7 +1,6 @@
 package sk.iway.iwcm.common;
 
 import java.io.IOException;
-import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
@@ -129,16 +128,11 @@ public class EmailToolsForCore {
             if (!extURL.startsWith("/") && !extURL.regionMatches(true, 0, "http", 0, 4))
                 extURL = Tools.base64Decode(extURL.replace('|', '='));
 
-            URI uri = URI.create(extURL);
-            if (!uri.isAbsolute())
-                target = LocalRedirect.getPath(extURL, request.getContextPath());
-            else if (Constants.getBoolean("replaceExternalLinks") && uri.getHost() != null
-                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())))
-                target = extURL;
+            target = LocalRedirect.getTarget(extURL, request.getContextPath(), Constants.getBoolean("replaceExternalLinks"));
         }
         catch (IllegalArgumentException ex)
         {
-            // Malformed Base64 or URI.
+            // Malformed Base64.
         }
         if (target == null)
         {

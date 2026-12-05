@@ -16,31 +16,25 @@ pageContext.setAttribute("lng", lng);
 PageParams pageParams = new PageParams(request);
 
 String target = Tools.getRequestParameterUnsafe(request, "backurl");
-String backurl = target != null && target.startsWith("/") ? LocalRedirect.getPath(target, "") : null;
+String backurl = LocalRedirect.getTarget(target, "", true);
 if (backurl == null || DocTools.testXss(backurl)) backurl = "/";
-
-//pridany test na existenciu stranky kvoli podvrhom backurl
-try
+else if (backurl.startsWith("/"))
 {
-	String url = backurl;
-	if (url.indexOf("?")!=-1) url = url.substring(0, url.indexOf("?"));
-
-	//ak tam nebol otaznik ale je tam znak & je to isto podvrh
-	if (url.indexOf("&")!=-1) backurl = "/";
-
-	int docid = DocDB.getInstance().getDocIdFromURLImpl(url, DocDB.getDomain(request));
-
-	if (docid < 1)
+	// Local returns must start at the site root and refer to a page or a supported action.
+	String url = backurl.split("\\?", 2)[0];
+	if (!target.startsWith("/") || url.contains("&")) backurl = "/";
+	else
 	{
-		if (url.endsWith(".jsp")==false && url.endsWith(".action")==false && url.endsWith(".do")==false)
+		try
 		{
-			backurl = "/";
+			int docid = DocDB.getInstance().getDocIdFromURLImpl(url, DocDB.getDomain(request));
+			if (docid < 1 && !url.endsWith(".jsp") && !url.endsWith(".action") && !url.endsWith(".do")) backurl = "/";
+		}
+		catch (Exception ex)
+		{
+			// Keep the validated local path if the CMS page lookup is unavailable.
 		}
 	}
-}
-catch (Exception ex)
-{
-
 }
 
 Base64 b64 = new Base64();

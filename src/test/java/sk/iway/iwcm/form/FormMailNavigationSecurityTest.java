@@ -70,7 +70,7 @@ class FormMailNavigationSecurityTest {
             case "getString" -> "useSMTPServer".equals(call.getArgument(0)) ? "true" : "";
             case "getInt" -> 0;
             case "getLong" -> 0L;
-            case "getArray" -> new String[0];
+            case "getArray" -> "allowedExternalHosts".equals(call.getArgument(0)) ? new String[]{"forms.example.invalid"} : new String[0];
             case "getInstallName" -> "f051-dummy";
             default -> throw forbidden(call.getMethod());
         }));
@@ -340,6 +340,31 @@ class FormMailNavigationSecurityTest {
     void savedLocalPathsPreserveContext(String target) throws Exception {
         settings.setForward(target);
         assertEquals("/ctx/thanks?formsend=true", servlet(request(false)).getRedirectedUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addParams", "forward"})
+    void allowedExternalPagesReceiveOnlyTheFormStatus(String mode) throws Exception {
+        String target = "https://help.forms.example.invalid/done?lang=sk";
+        settings.setForward(target);
+        settings.setForwardFail(target);
+        settings.setForwardType(mode);
+        for (boolean fail : List.of(false, true)) {
+            MockHttpServletRequest request = request(fail);
+            request.setParameter("password", "DUMMY-SENSITIVE");
+            MockHttpServletResponse response = servlet(request);
+            assertNull(response.getForwardedUrl());
+            assertEquals(target + (fail ? "&formfail=bad_file" : "&formsend=true"), response.getRedirectedUrl());
+            ajax(request);
+            if (!fail) assertTrue(messageText().contains(target));
+            assertFalse(messageText().contains("DUMMY-SENSITIVE"));
+        }
+        MockHttpServletRequest request = request(false);
+        FormMailNavigation.setSavedNavigationSettings(request, Map.of("forward", target));
+        assertEquals(target + "&formsend=true",
+                FormMailNavigation.buildReturnUrl(request, "/", null, false, "privateHook=1"));
+        FormMailNavigation.setSavedNavigationSettings(request, Map.of());
+        assertEquals("/ctx/?formsend=true", FormMailNavigation.buildReturnUrl(request, target, null, false, null));
     }
 
     @Test

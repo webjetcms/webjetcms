@@ -793,7 +793,7 @@ public class QADB
 			}
 		}
 		//ochrana pred XSS utokom
-		String forward = LocalRedirect.getPath(request.getParameter("forward"), request.getContextPath());
+		String forward = LocalRedirect.getTarget(request.getParameter("forward"), request.getContextPath(), true);
 		if (ShowDoc.getXssRedirectUrl(request) != null) {
 			return SpringUrlMapping.redirect(forward == null ? successAnswer : LocalRedirect.appendQuery(forward, "qasend=xss"));
 		}

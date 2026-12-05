@@ -1483,7 +1483,7 @@ public class InquiryDB
 
 		int[] aID;
 		int questionID = Tools.getIntValue(request.getParameter("qID"), -1);
-		String resultUrl = LocalRedirect.getPath(request.getParameter("resultUrl"), request.getContextPath());
+		String resultUrl = LocalRedirect.getTarget(request.getParameter("resultUrl"), request.getContextPath(), true);
 		String redirectPath;
 		if (resultUrl==null) redirectPath = "/components/inquiry/fail";
 		else redirectPath = SpringUrlMapping.redirect(LocalRedirect.appendQuery(resultUrl, "fail=1&qID=" + questionID));
