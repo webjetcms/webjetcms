@@ -697,6 +697,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 				path = path.substring(req.getContextPath().length());
 			}
 		}
+		if (path != null) path = PathFilter.normalizePathForChecks(path);
 
    		PathFilter.setHeader(res, "X-Frame-Options", "xFrameOptions");
 		PathFilter.setAccessControlAllowOrigin(path, req, res);

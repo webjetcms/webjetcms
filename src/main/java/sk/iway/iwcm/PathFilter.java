@@ -249,6 +249,11 @@ public class PathFilter implements Filter
 			// getOrigPath() exposes the requested URL for redirects and form actions.
 			req.setAttribute("path_filter_orig_path", path);
 
+			// getRequestURI() retains the requested trailing slash and original percent-encoding.
+			// Decode only unreserved ASCII for checks, keeping UTF-8 escapes such as %C4%BE.
+			String unsafePath = path;
+			path = normalizePathForChecks(path);
+
 			setNginxProxyMode(req, res);
 			setXFrameOptions(res);
 			setAccessControlAllowOrigin(path, req, res);
@@ -256,11 +261,6 @@ public class PathFilter implements Filter
 			setFeaturePolicy(res);
 			setXRobotsTagValue(path, res);
 			setResponseHeaders(path, req, res);
-
-			// getRequestURI() retains the requested trailing slash and original percent-encoding.
-			// Decode only unreserved ASCII for checks, keeping UTF-8 escapes such as %C4%BE.
-			String unsafePath = path;
-			path = normalizePathForChecks(path);
 
 			//blokovanie akcie /showdoc.do
 			if(path.startsWith("/showdoc.do") && !"*".equals(Constants.getString("showDocActionAllowedDocids")))
@@ -2384,6 +2384,7 @@ public class PathFilter implements Filter
 	 * The supplied servlet response is not modified.
 	 */
 	public static java.util.Map<String, String> previewPageHeaders(String path, DocDetails doc, HttpServletRequest request, HttpServletResponse response) {
+		path = normalizePathForChecks(path);
 		java.util.Map<String, String> headers = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		HttpServletResponse collector = new jakarta.servlet.http.HttpServletResponseWrapper(response) {
 			@Override
@@ -2946,7 +2947,7 @@ public class PathFilter implements Filter
 	 * @param path requested URL path
 	 * @return path with only unreserved ASCII escapes decoded
 	 */
-	private static String normalizePathForChecks(String path) {
+	static String normalizePathForChecks(String path) {
 		if (path.indexOf('%') < 0) return path;
 
 		return PATH_ESCAPE.matcher(path).replaceAll(match -> {

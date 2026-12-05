@@ -14,17 +14,22 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 import java.lang.reflect.Method;
+import java.util.List;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -237,6 +242,65 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         normalize.setAccessible(true);
 
         assertEquals(expected, normalize.invoke(null, requestedPath));
+    }
+
+    /** Both header filters apply the same rules to equivalent URLs while keeping the requested path. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void appliesHeadersToEquivalentPaths(boolean originAllowed) throws Exception {
+        String path = "/catalog/icon.svg";
+        String allowedOrigin = "https://allowed.example";
+        String origin = originAllowed ? allowedOrigin : "https://unlisted.example";
+        String svgPolicy = "default-src 'none'";
+        var requestBean = new RequestBean();
+        requestBean.setHeaderOrigin(origin);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var encoding = mockStatic(SetCharacterEncodingFilter.class, CALLS_REAL_METHODS);
+             var docs = mockStatic(DocDB.class);
+             var redirects = mockStatic(DomainRedirectDB.class)) {
+            config.when(() -> Constants.getString("responseHeaders")).thenReturn("/catalog/:X-Test-Header:matched");
+            config.when(() -> Constants.getString("xRobotsTagUrls")).thenReturn("/catalog/*.svg");
+            config.when(() -> Constants.getStringExecuteMacro("xRobotsTagValue")).thenReturn("noindex");
+            config.when(() -> Constants.getString("accessControlAllowOriginUrls")).thenReturn("/catalog/*.svg");
+            config.when(() -> Constants.getString("accessControlAllowedOrigins")).thenReturn(allowedOrigin);
+            config.when(() -> Constants.getStringExecuteMacro("accessControlAllowOriginValue")).thenReturn(allowedOrigin);
+            config.when(() -> Constants.getStringExecuteMacro("accessControlAllowMethods")).thenReturn("GET,OPTIONS");
+            config.when(() -> Constants.getStringExecuteMacro("contentSecurityPolicySvg")).thenReturn(svgPolicy);
+            config.when(() -> Constants.getString("contentSecurityPolicy")).thenReturn("default-src 'self'");
+            encoding.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(requestBean);
+            docs.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            PathFilter.resetResponseHeaders();
+
+            for (String url : List.of(path, "/%63atalog/icon.sv%67")) {
+                var request = new MockHttpServletRequest("GET", "/cms" + url);
+                request.setContextPath("/cms");
+                request.setServletPath(path);
+                request.addHeader("Origin", origin);
+
+                var commonHeaders = new MockHttpServletResponse();
+                SetCharacterEncodingFilter.setCommonHeaders(commonHeaders, request);
+                assertEquals(svgPolicy, commonHeaders.getHeader("Content-Security-Policy"), url);
+
+                var pathHeaders = new MockHttpServletResponse();
+                var chain = mock(FilterChain.class);
+                new PathFilter().doFilter(request, pathHeaders, chain);
+                verify(chain).doFilter(request, pathHeaders);
+                assertEquals("matched", pathHeaders.getHeader("X-Test-Header"), url);
+                assertEquals("noindex", pathHeaders.getHeader("X-Robots-Tag"), url);
+                assertEquals(url, PathFilter.getOrigPath(request));
+
+                for (MockHttpServletResponse response : List.of(commonHeaders, pathHeaders)) {
+                    assertEquals(originAllowed ? allowedOrigin : null, response.getHeader("Access-Control-Allow-Origin"), url);
+                    assertEquals(originAllowed ? "GET,OPTIONS" : null, response.getHeader("Access-Control-Allow-Methods"), url);
+                }
+
+                SetCharacterEncodingFilter.setCommonHeaders(pathHeaders, request);
+                assertEquals(svgPolicy, pathHeaders.getHeader("Content-Security-Policy"), url);
+            }
+        } finally {
+            PathFilter.resetResponseHeaders();
+        }
     }
 
     /** The filter matches the configured rule and keeps the requested URL for its callers. */
