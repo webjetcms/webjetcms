@@ -67,6 +67,7 @@ public class PathFilter implements Filter
 	private static final String CHECK_ADMIN_SESSION_KEY = "pathFilter.checkAdmin";
 	private static final String CHECK_WEB_ACCESS_SESSION_KEY = "pathFilter.checkWebAccess";
 	private static final String CHECK_DOMAIN_SESSION_KEY = "pathFilter.checkDomain";
+	private static final String FILE_DOC_STATS_REQUEST_KEY = "pathFilter.fileDocStats";
 	private static final Pattern PATH_ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
 	private static String customPath = null;
 	private static Map<String, EditForm> passwordProtected;
@@ -789,15 +790,22 @@ public class PathFilter implements Filter
 				return;
 			}
 
-			//check password protected for the unsafe path first
-			EditForm ef = isPasswordProtected(unsafePath, req);
+			// dirprop and file reads share the decoded path. DocDB still looks up the URL keys.
+			String filePath = path;
+			if (path.startsWith("/files/") || mappedPath.startsWith("/files/") ||
+				((path.startsWith("/images/gallery/") || mappedPath.startsWith("/images/gallery/")) && Constants.getBoolean("galleryCheckUserPerms"))) {
+				filePath = ProtectedFileAccess.normalizePath(unsafePath, res);
+				if (filePath == null) return;
+			}
+			HttpSession session = req.getSession();
+			EditForm ef = checkFileDocPermissions(unsafePath, req, session, getDirectoryPermissions(filePath));
 			if (ef != null && ef.isAccessibleFor(user)==false)
 			{
 				if (doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
 			}
-			//check password protected for the encoded path as well
+			// Check the normalized URL key as well when its spelling differs.
 			if (!path.equals(unsafePath)) {
-				ef = isPasswordProtected(path, req);
+				ef = checkFileDocPermissions(path, req, session, null);
 				if (ef != null && !ef.isAccessibleFor(user) && doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
 			}
 
@@ -834,10 +842,10 @@ public class PathFilter implements Filter
 			//nastav kodovanie JS suborom
 			if (!servletServesFile && path.indexOf("admin/")==-1 && path.endsWith(".js"))
 			{
-				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
+				IwcmFile f = new IwcmFile(Tools.getRealPath(filePath));
 
 				//otestuj, ci existuje nahrada
-				File fNahrada = new File(Tools.getRealPath(path+".jsp"));
+				File fNahrada = new File(Tools.getRealPath(filePath+".jsp"));
 				if (fNahrada.exists() && fNahrada.canRead())
 				{
 					//jsp subor by mal nastavit kodovanie spravne
@@ -850,7 +858,7 @@ public class PathFilter implements Filter
 					if (customPath != null)
 					{
 						//skontroluj, ci pozadovany subor nie je custom
-						fCusom = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
+						fCusom = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + filePath.replace('/', File.separatorChar));
 						if (fCusom.exists() && fCusom.canRead()) f = fCusom;
 					}
 					String customUrl = WriteTagToolsForCore.getCustomPageNull(path, req);
@@ -868,7 +876,7 @@ public class PathFilter implements Filter
 
 						if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 						{
-							if (writeAndCacheFile(path, res)) return;
+						if (writeAndCacheFile(filePath, res)) return;
 						}
 						FilePathTools.writeFileOut(f, req, res);
 						if (timer != null)
@@ -905,7 +913,7 @@ public class PathFilter implements Filter
 			boolean staticHeadersSet = !servletServesFile && setStaticContentHeaders(path, user, req, res);
 			if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 			{
-				if (writeAndCacheFile(path, res)) return;
+				if (writeAndCacheFile(filePath, res)) return;
 			}
 
 			//toto standardne Tomcat nepozna, pridame hlavicky podla specky
@@ -1174,11 +1182,11 @@ public class PathFilter implements Filter
 			if (!servletServesFile && customPath != null)
 			{
 				//skontroluj, ci pozadovany subor nie je custom
-				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
+				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + filePath.replace('/', File.separatorChar));
 
 				if (f.exists()==false)
 				{
-					f = new IwcmFile(Tools.getRealPath("/templates/" + Constants.getInstallName() + "/assets" + path));
+					f = new IwcmFile(Tools.getRealPath("/templates/" + Constants.getInstallName() + "/assets" + filePath));
 				}
 
 				if (f.exists()==false && path.contains("/admin/docsify/") && "iwcm.interway.sk".equals(req.getServerName()) && user != null && user.isAdmin() && path.contains("..")==false)
@@ -1214,10 +1222,10 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (!servletServesFile && FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
+			if (!servletServesFile && FilePathTools.isExternalDir(filePath) && filePath.startsWith("/files/protected/")==false)
 			{
 				//externy adresar pre cloudStaticFilesDir folder
-				boolean fileWritten = FilePathTools.writeFileOut(path, req, res);
+				boolean fileWritten = FilePathTools.writeFileOut(filePath, req, res);
 				if (fileWritten)
 				{
 					if (timer != null)
@@ -1237,7 +1245,7 @@ public class PathFilter implements Filter
 				if (Tools.isEmpty(mimeType)) mimeType = "application/octet-stream";
 				if (mimeType.startsWith("image/") && path.startsWith("/images"))
 				{
-					IwcmFile f = new IwcmFile(Tools.getRealPath(path));
+					IwcmFile f = new IwcmFile(Tools.getRealPath(filePath));
 					if (f.exists() && f.canRead()) {
 						FilePathTools.writeFileOut(f, req, res);
 						//Logger.println(this,"Zapisany subor: " + path);
@@ -1784,19 +1792,16 @@ public class PathFilter implements Filter
 	 */
 	public static EditForm isPasswordProtected(String url, HttpServletRequest request, HttpSession session)
 	{
-		boolean galleryCheckUserPerms = Constants.getBoolean("galleryCheckUserPerms");
-		if (url.startsWith("/files")==false && (url.startsWith("/images/gallery/")==false || galleryCheckUserPerms == false))
-		{
-			return(null);
-		}
+		return checkFileDocPermissions(url, request, session, getDirectoryPermissions(url));
+	}
 
-		if (session == null && request != null) session = request.getSession();
-
+	private static EditForm getDirectoryPermissions(String filePath) {
+		if (!filePath.startsWith("/files") && !(filePath.startsWith("/images/gallery/") && Constants.getBoolean("galleryCheckUserPerms"))) return null;
 		EditForm efBestMatch = null;
 
 		if(passwordProtected != null && passwordProtected.size() > 0)
 		{
-			String testPath = url;
+			String testPath = filePath;
 			int start = 1; //nastavit musim na 1, aby v pripade prvej podmienky islo do while cyklu
 			if (testPath.endsWith("/")) testPath = testPath.substring(0, testPath.length()-1);
 			else if(testPath.contains(".")) //ak sa jedna o subor - vytiahnem adresar
@@ -1825,9 +1830,13 @@ public class PathFilter implements Filter
 				if (start > 0) testPath = testPath.substring(0, start); //substring len v pripade ak lomitko nieje na zaciatku
 			}
 		}
+		return efBestMatch;
+	}
 
+	private static EditForm checkFileDocPermissions(String url, HttpServletRequest request, HttpSession session, EditForm efBestMatch) {
 		if (url.startsWith("/files"))
 		{
+			if (session == null && request != null) session = request.getSession();
 			//pre files skus skontrolovat ci nie je zaheslovany v sekcii /files/
 			DocDB docDB = DocDB.getInstance();
 			int docId = docDB.getDocIdFromURLImpl(url+".html", null);
@@ -1866,7 +1875,15 @@ public class PathFilter implements Filter
 						{
 							if (request != null)
 							{
-								StatDB.add(request.getSession(), request, null, docId);
+								// The filter and download servlet can check the same document. Request scope
+								// lets later downloads in the same session be counted separately.
+								@SuppressWarnings("unchecked")
+								Set<Integer> countedDocIds = (Set<Integer>) request.getAttribute(FILE_DOC_STATS_REQUEST_KEY);
+								if (countedDocIds == null) {
+									countedDocIds = new HashSet<>();
+									request.setAttribute(FILE_DOC_STATS_REQUEST_KEY, countedDocIds);
+								}
+								if (countedDocIds.add(docId)) StatDB.add(request.getSession(), request, null, docId);
 							}
 						}
 						catch (Exception e)
