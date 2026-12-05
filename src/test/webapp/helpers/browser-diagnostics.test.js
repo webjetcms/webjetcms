@@ -38,3 +38,55 @@ test('Failure diagnostics retain HTTP, network and script errors without query s
         assert.ok(!JSON.stringify(helper._diagnostics).includes('?'));
     }
 });
+
+test('Opening an admin table reloads once only for a failed admin bundle', async t => {
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const origin = 'https://autotest.example';
+    const path = '/admin/test-table/';
+    const bundlePath = '/admin/v9/dist/js/main.autotest.js';
+    const ready = '#testTable_wrapper button';
+    const helper = Object.create(CustomWebjetHelper.prototype);
+    Object.defineProperty(helper, 'helpers', { value: { Playwright: {
+        page,
+        options: { url: origin },
+        amOnPage: path => page.goto(origin + path),
+        waitForVisible: (selector, seconds) => page.locator(selector).waitFor({ state: 'visible', timeout: seconds * 1000 })
+    } } });
+
+    let navigations = 0;
+    let bundleFailures = 1;
+    let initialize = true;
+    await page.route('**/*', route => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === bundlePath) {
+            if (bundleFailures === 1 && navigations === 1) return route.abort('failed');
+            if (navigations <= bundleFailures) return route.fulfill({ status: 503, body: 'Unavailable' });
+            return route.fulfill({ contentType: 'text/javascript', body: initialize
+                ? `document.body.innerHTML = '<div id="testTable_wrapper"><button>Create</button></div>'`
+                : '' });
+        }
+        if (pathname !== path) return route.fulfill({ status: 404 });
+        navigations++;
+        return route.fulfill({ contentType: 'text/html', body: `<body><script src="${bundlePath}?token=private"></script></body>` });
+    });
+
+    await helper.openAdminTable(path, ready, 0.3);
+    assert.equal(navigations, 2);
+
+    navigations = 0;
+    bundleFailures = 0;
+    initialize = false;
+    await assert.rejects(helper.openAdminTable(path, ready, 0.3), /testTable_wrapper/);
+    assert.equal(navigations, 1);
+
+    navigations = 0;
+    bundleFailures = 2;
+    await assert.rejects(helper.openAdminTable(path, ready, 0.3), error => {
+        assert.match(error.message, /Failed admin bundles: \/admin\/v9\/dist\/js\/main\.autotest\.js \(HTTP 503\)/);
+        assert.doesNotMatch(error.message, /token=private/);
+        return true;
+    });
+    assert.equal(navigations, 2);
+});
