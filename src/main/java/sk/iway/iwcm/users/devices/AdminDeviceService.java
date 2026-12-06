@@ -258,7 +258,7 @@ public class AdminDeviceService {
     }
 
     /** Matches a complete User-Agent and login hostname against immutable E2E exclusions. */
-    private static boolean isIgnoredDevice(HttpServletRequest request) {
+    static boolean isIgnoredDevice(HttpServletRequest request) {
         String userAgent = request.getHeader("User-Agent");
         if (userAgent == null || !IGNORED_DEVICE_USER_AGENTS.contains(userAgent)) return false;
 

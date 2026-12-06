@@ -482,7 +482,8 @@ public class WriteTag extends BodyTagSupport
 
 						try
 						{
-							if (disableCache==false)
+							// The Q&A form registers its destination in each visitor's session.
+							if (disableCache==false && !includeText.contains("/qa/qa-ask.jsp"))
 							{
 								int cacheTimePos = includeText.indexOf("cacheMinutes=");
 

@@ -50,8 +50,10 @@ Scenario('Search finds relevant documents, opens a result and accepts a new ques
     I.dontSeeElement(scope);
     // A result can point directly to a matching section within the document.
     const links = await I.grabAttributeFromAll(resultLinks, 'href');
+    const titles = await I.grabTextFromAll(resultLinks);
     const userUrl = links.find(url => new URL(url).pathname === '/latest/sk/admin/users/');
-    I.assertTrue(Boolean(userUrl), 'A question about creating a user must find the user guide.');
+    const results = links.map((url, index) => ({ title: titles[index], url }));
+    I.assertTrue(Boolean(userUrl), `A question about creating a user must find the user guide. Results: ${JSON.stringify(results)}`);
     const link = locate(resultLinks).withAttr({ href: userUrl });
     const tabs = await I.grabNumberOfOpenTabs();
     I.click(link);

@@ -18,6 +18,14 @@
 
 ## Safety
 
+- Questions and answers when answered or deleted via email link verify the code of the specific question. The answer is sent to the address stored with the question (#443).
+- WebJET uses the normalized path from the URL when checking access and setting HTTP headers. When downloading files with diacritics in the name, it verifies the access rights of the folder and the indexed document before sending the file (#441).
+- The `multiDomainAdminHost` setting is also checked when submitting the administration login form and when preparing a login via OAuth2. The `doShowdocAction` parameter only allows internal forwarding of the request to the public login handler (#441).
+- Questions and answers, Survey, classic forms and return after disabling antispam protection allow only local paths by default. To redirect to another website, add its domain to the `allowedExternalHosts` setting. For tracked links from mass email, `replaceExternalLinks` must also be enabled. [Setting allowed domains](install/config/README.md#allowed-domains-for-redirects) (#440).
+- We fixed a bug in OAuth2 login that allowed an account to be taken over using an unverified email address. When logging in as an administrator, WebJET also checks the allowed provider and requires two-factor authentication to be set. [OAuth2 login security rules](install/oauth2/oauth2.md#oauth2-process-restrictions) (#439).
+- Accounts with two-factor authentication enabled or required will not log in via HTTP Basic, `x-auth-token`, `doFilterLogon`, or `wjlogontoken`. [Login Options](redactor/admin/logon.md#two-factor-authentication) (#438).
+- Both public REST services and server monitoring compare full IP addresses exactly. If local integration used the default permission for `127.0.0.1`, enable this address on the corresponding REST controller when upgrading. [Setting up REST services](custom-apps/spring/public-services.md) · [Remote monitoring](sysadmin/monitoring/README.md#remote-monitoring-server-run) (#438).
+- Headless API checks permissions when reading pages, navigating, and `adminCheckUserGroups=true` also in preview. It makes the published login page accessible even to an unlogged visitor of a protected website. Database search skips inaccessible pages. [Headless REST services](frontend/headless/services.md) · [Search permissions](redactor/apps/search/README.md#setting-search-type) (#438).
 - File Explorer requires the **Index Files** permission to both manually start indexing and to change a folder's indexing settings. A user without this permission can save other folder properties and the original indexing settings will be preserved (#437).
 - Administration only accepts named sets when merging JavaScript and CSS files. JVM memory diagnostics can be viewed by an administrator with **Control Panel - Server Monitoring** permission. The cloning page verifies permission to clone a structure when opened (#437).
 - WebJET stores export ZIP files, unpacked page imports, and data for restoring synchronization in the directory set in `syncExportStorageDir`. The import dialog uses the UUID in the link. The ZIP can be downloaded repeatedly by an administrator with synchronization rights and access to the exported folder. The scheduled task `AiTempFileRemover` deletes finished ZIP files and unpacked imports older than 24 hours. When updating [move older backups](redactor/webpages/import-export.md#úlojisko-exportov-obnovy) (#435).
@@ -34,6 +42,10 @@
 - When importing web pages from a ZIP archive, a full refresh of the cached folders and pages is performed at the end of the import. Repeated requests for the same refresh will only be received once by other cluster nodes (#435).
 
 ## For the programmer
+
+- **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
+  - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
+  - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.
 
 - In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
 

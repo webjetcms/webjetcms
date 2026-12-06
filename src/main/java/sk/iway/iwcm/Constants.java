@@ -1203,7 +1203,7 @@ public class Constants {
 
 		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
-				"Zoznam IP adries z ktorych je dostupna komponenta monitor.jsp pre monitorovanie servera");
+				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp a /admin/mem.jsp. Úplná IP adresa povoľuje iba presnú zhodu.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,
@@ -1539,8 +1539,8 @@ public class Constants {
 		setInt("uploadProtectionInterval", 900, MOD_UPLOAD,
 				"Cas ktory sa caka po kazdom uploade aby nenastalo Too Many Connections");
 
-		setString("restAllowedIpAddresses", "127.0.0.1", MOD_SECURITY,
-				"povolene IP adresy (oddelene ciarkou), pouziva sa v sk.iway.iwcm.rest.RestController");
+		setString("restAllowedIpAddresses", "", MOD_SECURITY,
+				"Spoločný zoznam IP adries alebo prefixov oddelených čiarkou pre verejné REST služby. Prázdny zoznam nepovoľuje žiadnu adresu. Konkrétnu službu povoľte vo vlastnej premennej, napríklad restAllowedIpAddresses-DocRestController.");
 
 		setBoolean("SpringRequiresSecure", false, MOD_SECURITY,
 				"Ak je nastavene na true, vyzaduje httpS pripojenie pre Spring volania");
@@ -1937,7 +1937,7 @@ public class Constants {
 				"Aktivuje synchronizaciu mena adresara a hlavnej stranky adresara");
 
 		setString("responseHeaders", "/admin:X-Accel-Buffering:no", MOD_NETWORK, "nastavi HTTP hlavicky pre url");
-		setString("auditHideProperties", "password,password2,password_salt,html_data", MOD_AUDIT,
+		setString("auditHideProperties", "password,password2,password_salt,html_data,hash", MOD_AUDIT,
 				"Zoznam nazvov vlastnosti objektu, ktorych hodnota sa nebude auditovat, napr. password, do auditu sa pre taketo property vypisu len *****");
 		setInt("auditMaxChangeLength", 100, MOD_AUDIT,
 				"Maximalny pocet znakov auditu pri porovnani zmien v databazovych entitach");

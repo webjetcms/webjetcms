@@ -13,6 +13,7 @@ import java.util.Map;
 
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
+import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
 
@@ -380,7 +381,7 @@ public class Adminlog
 					if (parameters.length()>0) parameters.append("\n");
 					parameters.append(entry.getKey());
 					parameters.append(": ");
-					parameters.append(value);
+					parameters.append("hash".equals(entry.getKey()) ? "*****" : value);
 				}
 			}
 
@@ -440,12 +441,12 @@ public class Adminlog
 						{
                             descriptionLocal += "\nURI: "+requestBean.getUrl();
 							boolean isLogon = requestBean.getUrl().startsWith("/admin/logon") || requestBean.getUrl().startsWith("/login/oauth2/");
-							if (Tools.isNotEmpty(requestBean.getQueryString()) && isLogon==false) descriptionLocal += "?"+requestBean.getQueryString();
+							if (Tools.isNotEmpty(requestBean.getQueryString()) && isLogon==false) descriptionLocal += "?"+DataSanitizer.maskHashParameter(requestBean.getQueryString());
 						}
 						if (Tools.isNotEmpty(requestBean.getReferrer()))
 						{
 							//no need to escape & entities, it's auto escaped in JPA
-                            descriptionLocal += "\nReferer: "+requestBean.getReferrer();
+                            descriptionLocal += "\nReferer: "+DataSanitizer.maskHashParameter(requestBean.getReferrer());
 						}
 						if (Tools.isNotEmpty(requestBean.getDomain()))
 						{
