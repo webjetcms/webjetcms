@@ -18,6 +18,7 @@
 
 ## Bezpečnost
 
+- Otázky a odpovědi při odpovědi nebo smazání přes e-mailový odkaz ověřují kód konkrétní otázky. Odpověď se odesílá na adresu uloženou při otázce (#443).
 - WebJET při kontrole přístupu a nastavování HTTP hlaviček používá normalizovanou cestu z URL. Při stahování souborů s diakritikou v názvu ověřuje přístupová práva složky i indexovaného dokumentu před odesláním souboru (#441).
 - Nastavení `multiDomainAdminHost` se kontroluje i při odeslání přihlašovacího formuláře administrace a při přípravě přihlášení přes OAuth2. Parametr `doShowdocAction` povoluje pouze interní předání požadavku obsluze veřejného přihlášení (#441).
 - Otázky a odpovědi, Anketa, klasické formuláře a návrat po vypnutí antispamové ochrany ve výchozím nastavení povolují pouze lokální cesty. Pro přesměrování na jiný web přidejte jeho doménu do nastavení `allowedExternalHosts`. Pro sledované odkazy z hromadného e-mailu musí být zároveň zapnuto `replaceExternalLinks`. [Nastavení povolených domén](install/config/README.md#povolené-domény-pro-přesměrování) (#440).
@@ -41,6 +42,10 @@
 - Při importu web stránek ze ZIP archivu se úplná obnova cache složek a stránek provede na konci importu. Opakované požadavky na tutéž obnovu dostanou ostatní uzly clusteru pouze jednou (#435).
 
 ## Pro programátora
+
+- **Otázky a odpovědi** – při aktualizaci na `2026.0-SNAPSHOT` upravte vlastní formuláře modulu (#443).
+  - **Zadání otázky.** Ve vlastní kopii `qa-ask.jsp` nahraďte skrytá pole `groupName` a `toEmail` polem `qaForm`. Jeho hodnotu získáte voláním `QADB.registerQuestionForm(request, groupName, toEmail)` při vykreslení formuláře. Skupinu a adresu příjemce WebJET při odeslání načte z relace návštěvníka. Po vypršení relace je třeba stránku s formulářem znovu načíst. Pokud chcete dostávat oznámení o nových otázkách, vyplňte **Email pro zasílání otázek** i ve formulářích, které dosud používaly výchozí adresu `webform@` na vaší doméně. Při prázdné hodnotě se otázka uloží bez odeslání oznámení.
+  - **Odpověď nebo smazání přes e-mailový odkaz.** Vlastní formulář musí odeslat požadavek metodou `POST` s identifikátorem otázky v poli `qaId` a kódem z odkazu v poli `hash`.
 
 - Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
 

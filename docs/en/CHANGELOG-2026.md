@@ -18,6 +18,7 @@
 
 ## Safety
 
+- Questions and answers when answered or deleted via email link verify the code of the specific question. The answer is sent to the address stored with the question (#443).
 - WebJET uses the normalized path from the URL when checking access and setting HTTP headers. When downloading files with diacritics in the name, it verifies the access rights of the folder and the indexed document before sending the file (#441).
 - The `multiDomainAdminHost` setting is also checked when submitting the administration login form and when preparing a login via OAuth2. The `doShowdocAction` parameter only allows internal forwarding of the request to the public login handler (#441).
 - Questions and answers, Survey, classic forms and return after disabling antispam protection allow only local paths by default. To redirect to another website, add its domain to the `allowedExternalHosts` setting. For tracked links from mass email, `replaceExternalLinks` must also be enabled. [Setting allowed domains](install/config/README.md#allowed-domains-for-redirects) (#440).
@@ -41,6 +42,10 @@
 - When importing web pages from a ZIP archive, a full refresh of the cached folders and pages is performed at the end of the import. Repeated requests for the same refresh will only be received once by other cluster nodes (#435).
 
 ## For the programmer
+
+- **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
+  - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
+  - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.
 
 - In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
 
