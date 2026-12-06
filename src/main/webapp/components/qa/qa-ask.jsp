@@ -1,16 +1,21 @@
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*"%>
 
-<%@page import="sk.iway.iwcm.doc.DocDB"%>
+<%@page import="sk.iway.iwcm.doc.DocDB,sk.iway.iwcm.doc.DocDetails,sk.iway.iwcm.doc.GroupsDB,sk.iway.iwcm.qa.QADB"%>
 <%@page import="sk.iway.iwcm.i18n.Prop"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%
-	PageParams pageParams = new PageParams(request);
+	PageParams pageParams = new PageParams((String)request.getAttribute("includePageParams"));
 	String style =  pageParams.getValue("style", "01");
 	String groupName = pageParams.getValue("groupName", "default");
-	String toEmail = pageParams.getValue("toEmail", "webform@"+Tools.getServerName(request));
+	String toEmail = pageParams.getValue("toEmail", "");
+	DocDetails doc = (DocDetails)request.getAttribute("docDetails");
+	if (Tools.isEmpty(toEmail) && doc != null) {
+		toEmail = "webform@" + GroupsDB.getInstance().getDomain(doc.getGroupId());
+	}
+	String qaForm = QADB.registerQuestionForm(request, groupName, toEmail);
 	String forward = pageParams.getValue("forward", DocDB.getInstance().getDocLink(Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1), request));
 
 	//required obsahuje zoznam povinnych poli
@@ -147,8 +152,7 @@ if (!Constants.getBoolean("disableWysiwyg"))
 	<div>
 
 		<input type="submit" class="btn btn-primary" name="b_submit" value="<iwcm:text key="components.qa.ask.send"/>" />
-		<input type="hidden" name="toEmail" value="<%=toEmail%>" />
-		<input type="hidden" name="groupName" value="<%=groupName%>" />
+		<input type="hidden" name="qaForm" value="<%=qaForm%>" />
 		<input type="hidden" name="forward" value="<%=forward%>" />
 		<!-- kategoriu je mozne mat ako dodatocny select pre vyber podskupiny -->
 		<input type="hidden" name="categoryName" value="" />
@@ -218,8 +222,7 @@ if (!Constants.getBoolean("disableWysiwyg"))
 			<label class="col-md-4 control-label" for="signup"></label>
 			<div class="col-md-4">
 				<input type="submit" class="btn btn-success" name="b_submit" value="<iwcm:text key="components.qa.ask.send"/>" />
-				<input type="hidden" name="toEmail" value="<%=toEmail%>" />
-				<input type="hidden" name="groupName" value="<%=groupName%>" />
+				<input type="hidden" name="qaForm" value="<%=qaForm%>" />
 				<input type="hidden" name="forward" value="<%=forward%>" />
 				<!-- kategoriu je mozne mat ako dodatocny select pre vyber podskupiny -->
 				<input type="hidden" name="categoryName" value="" />
