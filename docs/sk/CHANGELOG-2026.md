@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Zo starého verejného zoznamu rezervácií sme odstránili možnosť zmazať rezerváciu. Správca môže rezervácie zmazať v administrácii. Prihlásený používateľ môže vlastnú rezerváciu zrušiť v aplikácii [Moje rezervácie](redactor/apps/reservation/my-reservations-app/README.md#zmazanie-rezervácie) (#442).
 - Správca rezervácií môže upraviť rezerváciu iba v doméne, ktorej patrí. WebJET pri prihlásení, obnove hesla a zobrazení osobných rezervácií predvolene generuje výstup pre každého návštevníka aj pri nastavenom `cacheMinutes`. Pri vlastných JSP kontroluje výnimky z vyrovnávacej pamäte aj podľa súboru vybraného pre inštaláciu, šablónu a jazyk (#442).
 - WebJET pri kontrole prístupu a nastavovaní HTTP hlavičiek používa normalizovanú cestu z URL. Pri sťahovaní súborov s diakritikou v názve overuje prístupové práva priečinka aj indexovaného dokumentu pred odoslaním súboru (#441).
 - Nastavenie `multiDomainAdminHost` sa kontroluje aj pri odoslaní prihlasovacieho formulára administrácie a pri príprave prihlásenia cez OAuth2. Parameter `doShowdocAction` povoľuje iba interné odovzdanie požiadavky obsluhe verejného prihlásenia (#441).

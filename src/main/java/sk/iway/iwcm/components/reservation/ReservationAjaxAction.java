@@ -490,48 +490,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 	}
 
 	/**
-	 * Vymazanie rezervacie z databazy
-	 *
-	 * @return
-	 */
-	public Resolution bDeleteReservation()
-	{
-		if (isAnyUserLogged() == false)
-			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
-		Identity currUser = getCurrentUser();
-		int delOK = ReservationManager.deleteReservation(reservation.getReservationId(), (reservationObject == null)
-					? ""
-					: reservationObject.getPasswd(), currUser != null ? getCurrentUser().getEmail() : "");
-		Prop prop = Prop.getInstance(getRequest());
-		if (delOK > 0)
-		{
-			if (delOK == 1)
-				getRequest().setAttribute("errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.one"));
-			if (delOK == 2)
-				getRequest().setAttribute("errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.two"));
-			if (delOK == 3)
-				getRequest().setAttribute(
-							"errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.three", String
-										.valueOf(ReservationManager.getReservationObject(
-													ReservationManager.getReservationObjectId(reservation.getReservationId()))
-													.getCancelTimeBefor())));
-			return (new ForwardResolution("/components/maybeError.jsp"));
-		}
-		else
-		{
-			getRequest().setAttribute("delText", prop.getText("components.reservation.reservation_manager.deleteReservation.zero"));
-		}
-		if (reservationObject != null && Tools.isNotEmpty(reservationObject.getPasswd()))
-		{
-			return (new ForwardResolution("/components/reloadParentClose.jsp"));
-		}
-		return (new ForwardResolution("/components/maybeError.jsp"));
-	}
-
-	/**
 	 * Vymazanie rezervacneho objektu z databazy
 	 *
 	 * @return
