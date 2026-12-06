@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Správca rezervácií môže upraviť rezerváciu iba v doméne, ktorej patrí. WebJET pri prihlásení, obnove hesla a zobrazení osobných rezervácií predvolene generuje výstup pre každého návštevníka aj pri nastavenom `cacheMinutes`. Pri vlastných JSP kontroluje výnimky z vyrovnávacej pamäte aj podľa súboru vybraného pre inštaláciu, šablónu a jazyk (#442).
 - WebJET pri kontrole prístupu a nastavovaní HTTP hlavičiek používa normalizovanú cestu z URL. Pri sťahovaní súborov s diakritikou v názve overuje prístupové práva priečinka aj indexovaného dokumentu pred odoslaním súboru (#441).
 - Nastavenie `multiDomainAdminHost` sa kontroluje aj pri odoslaní prihlasovacieho formulára administrácie a pri príprave prihlásenia cez OAuth2. Parameter `doShowdocAction` povoľuje iba interné odovzdanie požiadavky obsluhe verejného prihlásenia (#441).
 - Otázky a odpovede, Anketa, klasické formuláre a návrat po vypnutí antispamovej ochrany predvolene povoľujú iba lokálne cesty. Na presmerovanie na iný web pridajte jeho doménu do nastavenia `allowedExternalHosts`. Pre sledované odkazy z hromadného e-mailu musí byť zároveň zapnuté `replaceExternalLinks`. [Nastavenie povolených domén](install/config/README.md#povolené-domény-pre-presmerovania) (#440).

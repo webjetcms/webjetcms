@@ -22,8 +22,11 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.reservation.ReservationBean;
+import sk.iway.iwcm.components.reservation.ReservationManager;
 import sk.iway.iwcm.components.reservation.jpa.*;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
@@ -31,7 +34,7 @@ import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 
 /**
- * Real EclipseLink/MariaDB deletion with reloading after commit. Requires an empty disposable
+ * Reservation deletion and legacy JDBC edits with reloading after commit. Requires an empty disposable
  * f099_test schema on loopback or a private Unix socket, never an existing WebJET database.
  * Domain/request/session and event publication are isolated test doubles; this is not a login test.
  */
@@ -169,6 +172,35 @@ class ReservationDeleteIntegrationTest {
             assertNotNull(reloaded.find(ReservationEntity.class, 7L));
             assertNotNull(reloaded.find(ReservationEntity.class, 14L));
         }
+    }
+
+    /** A legacy edit updates an owned row and reports failure for foreign and missing rows. */
+    @Test
+    void editsOnlyReservationsInTheCurrentDomain() throws Exception {
+        var reservation = new ReservationBean();
+        reservation.setReservationObjectId(12);
+        reservation.setDateFrom(java.sql.Date.valueOf("2026-01-05"));
+        reservation.setDateTo(reservation.getDateFrom());
+        reservation.setStartTime("09:00");
+        reservation.setFinishTime("10:00");
+        reservation.setPurpose("Updated booking");
+        domains.when(() -> CloudToolsForCore.getDomainIdSqlWhere(true)).thenReturn(" AND domain_id=3");
+        try (var pool = mockStatic(DBPool.class)) {
+            pool.when(DBPool::getConnection).thenAnswer(call -> factory.getDataSource().getConnection());
+            reservation.setReservationId(8);
+            assertEquals(0, ReservationManager.addReservation(reservation, "localhost", null, "en"));
+            reservation.setReservationId(9);
+            assertEquals(2, ReservationManager.addReservation(reservation, "localhost", null, "en"));
+            reservation.setReservationId(999);
+            assertEquals(2, ReservationManager.addReservation(reservation, "localhost", null, "en"));
+        }
+        ReservationEntity owned = em.find(ReservationEntity.class, 8L);
+        assertEquals(3, owned.getDomainId());
+        assertEquals("Updated booking", owned.getPurpose());
+        ReservationEntity foreign = em.find(ReservationEntity.class, 9L);
+        assertEquals(4, foreign.getDomainId());
+        assertNull(foreign.getPurpose());
+        assertNull(em.find(ReservationEntity.class, 999L));
     }
 
     private static String passwordHash() {

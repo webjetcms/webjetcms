@@ -494,7 +494,8 @@ public class WriteTag extends BodyTagSupport
 							pageParams = "";
 						}
 
-						includeFileName = includeFileName.trim();
+						String originalFileName = includeFileName.trim();
+						includeFileName = WriteTagToolsForCore.getCustomPage(originalFileName, request);
 						pageParams = pageParams.trim();
 
 						cacheTime = 0;
@@ -514,7 +515,8 @@ public class WriteTag extends BodyTagSupport
 							{
 								int cacheTimePos = includeText.indexOf("cacheMinutes=");
 
-								if (cacheTimePos != -1 && isComponentCacheExcluded(includeFileName))
+								if (cacheTimePos != -1 && (isComponentCacheExcluded(originalFileName) ||
+										(!originalFileName.equals(includeFileName) && isComponentCacheExcluded(includeFileName))))
 								{
 									cacheTimePos = -1;
 								}
@@ -585,9 +587,6 @@ public class WriteTag extends BodyTagSupport
 
 						pageContext.getRequest().removeAttribute(PAGE_PARAMS);
 						pageContext.getRequest().setAttribute(PAGE_PARAMS,  pageParams);
-						//zisti ci ten include existuje
-						includeFileName = WriteTagToolsForCore.getCustomPage(includeFileName, request);
-
 
 						boolean canInclude = false;
 						boolean isSpringComponent = false;

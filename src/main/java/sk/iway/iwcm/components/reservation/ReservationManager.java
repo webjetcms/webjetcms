@@ -749,12 +749,12 @@ public class ReservationManager
 	 * @param prop
 	 *           - properties, ktore sa pouzije na pisanie emailu
 	 * @return 0 - ak ulozenie do databazy prebehlo v poriadku, 1 - ak pouzivatel
-	 *         nezadal objekt
+	 *         nezadal objekt, 2 - ak sa rezerváciu nepodarilo uložiť v aktuálnej doméne
 	 * @throws ParseException
 	 */
 	public static int addReservation(ReservationBean reservation, String serverName, Prop prop, String lng) throws ParseException
 	{
-		int returnValue = 0; // uspesne pridanie rezervacie
+		boolean updating = reservation.getReservationId() > 0;
 		String dateFrom = "";
 		String dateTo = "";
 		if (reservation.getReservationObjectId() == 0)
@@ -766,7 +766,7 @@ public class ReservationManager
 			reservation.setHashValue("");
 
 		//toto sa deje iba pri novej rezervacii, pri existujucej to meni admin
-		if(reservation.getReservationId()<1)
+		if (!updating)
 		{
 			if (!mustReservationAccepted)
 				reservation.setAccepted(true);
@@ -786,19 +786,14 @@ public class ReservationManager
 		DateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 		Date from = sdf.parse(dateFrom + " " + reservation.getStartTime());
 		Date to = sdf.parse(dateTo + " " + reservation.getFinishTime());
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-
 		String sql = "INSERT INTO reservation (reservation_object_id, date_from, date_to, name, surname, email, "
 					+ "purpose, accepted, hash_value, phone_number, domain_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-		if(reservation.getReservationId()>0)
+		if (updating)
 			sql = "UPDATE reservation SET reservation_object_id=?, date_from=?, date_to=?, name=?, surname=?, email=?, "
-						+ "purpose=?, accepted=?, hash_value=?, phone_number=?, domain_id=? WHERE reservation_id=?";
+						+ "purpose=?, accepted=?, hash_value=?, phone_number=? WHERE reservation_id=? AND domain_id=?";
 
-		try
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
 		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
 			int psCounter = 1;
 			ps.setInt(psCounter++, reservation.getReservationObjectId());
 			ps.setTimestamp(psCounter++, new Timestamp(from.getTime()));
@@ -810,38 +805,19 @@ public class ReservationManager
 			ps.setBoolean(psCounter++, accept);
 			ps.setString(psCounter++, reservation.getHashValue());
 			ps.setString(psCounter++, reservation.getPhoneNumber());
-			ps.setInt(psCounter++, CloudToolsForCore.getDomainId());
-			//ak je to update nastavime co updateujeme
-			if(reservation.getReservationId()>0)
+			if (updating)
 				ps.setInt(psCounter++, reservation.getReservationId());
-			ps.executeUpdate();
-			ps.close();
-			db_conn.close();
-			ps = null;
-			db_conn = null;
+			ps.setInt(psCounter, CloudToolsForCore.getDomainId());
+			if (ps.executeUpdate() == 0) return 2;
 		}
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
-			returnValue = 2;
-			sk.iway.iwcm.Logger.error(ex);
+			return 2;
 		}
-		finally
-		{
-			try
-			{
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-		if (mustReservationAccepted && reservation.getReservationId()<1)
+		if (mustReservationAccepted && !updating)
 			ReservationManager.sendAcceptationEmail(reservation, serverName, prop, lng);
-		return returnValue;
+		return 0;
 	}
 
 	private static String notNull(String s) {
