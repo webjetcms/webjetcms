@@ -76,6 +76,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 	public void setContext(ActionBeanContext context)
 	{
 		super.setContext(context);
+		Identity user = UsersDB.getCurrentUser(context.getRequest());
 		reservationObjectId = Tools.getIntValue(context.getRequest().getParameter("reservationObject.reservationObjectId"), -1);
 		if (reservationObjectId > 0)
 		{
@@ -93,7 +94,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 
 			//20897 - pridana editacia konkretnej rezervacie
 			int reservationId = Tools.getIntValue(Tools.getParameter(getRequest(), "reservation.reservationId"), -1);
-			if(reservationId>0)
+			if (reservationId > 0 && ReservationManager.canViewReservationDetails(user))
 				reservation = ReservationManager.getReservationById(reservationId);
 		}
 		else
@@ -101,7 +102,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 			reservationObject = new ReservationObjectBean();
 			reservationObject.setTimeUnit("30");
 		}
-		Identity user = UsersDB.getCurrentUser(context.getRequest());
 		if (getReservation() == null || getReservation().getReservationId() < 1)
 		{
 			if (getReservation() == null)
@@ -249,6 +249,8 @@ public class ReservationAjaxAction extends WebJETActionBean
 	 */
 	public Resolution bSaveReservation() throws ParseException
 	{
+		if (reservation.getReservationId() > 0 && !isAdminLoggedWithPerms("cmp_reservation"))
+			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		Prop prop = Prop.getInstance(getRequest());
 		ReservationObjectBean rob = ReservationManager.getReservationObject(reservation.getReservationObjectId());
 		if (ReservationManager.isConflict(reservation) >= rob.getMaxReservations())
@@ -321,10 +323,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 		}
 
 		String lng = PageLng.getUserLng(getRequest());
-
-		//20897 - pridana editacia konkretnej rezervacie
-		if (reservation.getReservationId()>0 && isAdminLogged()==false)
-			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 
 		int approvalStatusChange = getReservationStatusChange(reservation);
 		int saveOK = ReservationManager.addReservation(reservation, Tools.getServerName(getRequest()), prop, lng);

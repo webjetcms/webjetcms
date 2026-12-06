@@ -15,11 +15,13 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.SendMail;
@@ -44,6 +46,12 @@ public class ReservationManager
 {
 	protected ReservationManager() {
 		//utility class
+	}
+
+	/** Checks whether the current administrator can access personal reservation details. */
+	public static boolean canViewReservationDetails(Identity user)
+	{
+		return user != null && user.isValid() && user.isAdmin() && user.isEnabledItem("cmp_reservation");
 	}
 
 	private static ReservationBean fillReservationBean(ResultSet rs)
@@ -753,10 +761,13 @@ public class ReservationManager
 		if (reservation.getReservationObjectId() == 0)
 			return (1); // je potrebne vybrat objekt
 		boolean mustReservationAccepted = ReservationManager.mustReservationObjectAccepted(reservation.getReservationObjectId());
+		String hash = "";
 		if (mustReservationAccepted)
-			reservation.setHashValue(ReservationManager.generateHash(reservation.getName() + reservation.getDateFrom()));
-		else
-			reservation.setHashValue("");
+		{
+			if (reservation.getReservationId() > 0) hash = getHashValue(reservation.getReservationId());
+			if (Tools.isEmpty(hash)) hash = UUID.randomUUID().toString();
+		}
+		reservation.setHashValue(hash);
 
 		//toto sa deje iba pri novej rezervacii, pri existujucej to meni admin
 		if(reservation.getReservationId()<1)
@@ -1689,7 +1700,7 @@ public class ReservationManager
 	 */
 	public static boolean acceptReservation(int reservationId, String hash)
 	{
-		if (!hash.equals(ReservationManager.getHashValue(reservationId)))
+		if (Tools.isEmpty(hash) || !hash.equals(ReservationManager.getHashValue(reservationId)))
 			return false;
 		int saveRows = 0;
 		Connection db_conn = null;

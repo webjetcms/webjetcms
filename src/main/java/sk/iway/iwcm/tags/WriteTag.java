@@ -486,6 +486,13 @@ public class WriteTag extends BodyTagSupport
 							{
 								int cacheTimePos = includeText.indexOf("cacheMinutes=");
 
+								// These components render personal data according to the current session.
+								if (includeText.contains("/reservation/reservation_list.jsp") || includeText.contains("/forum/forum_mb.jsp")
+										|| includeText.contains("/user/forget_password.jsp"))
+								{
+									cacheTimePos = -1;
+								}
+
 								//news komponenta nemoze cachovat ak ma parameter page
 								if (cacheTimePos!=-1 && includeText.indexOf("/news/news")!=-1 && (request.getParameter("page")!=null && "1".equals(request.getParameter("page"))==false))
 								{

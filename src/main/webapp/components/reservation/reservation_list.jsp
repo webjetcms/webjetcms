@@ -14,7 +14,6 @@
 <%@ taglib prefix="display" uri="/WEB-INF/displaytag.tld" %>
 <%@ taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<%@page import="sk.iway.iwcm.users.UserDetails"%>
 <%@page import="sk.iway.iwcm.users.UsersDB"%>
 <%
 	String lng = PageLng.getUserLng(request);
@@ -114,7 +113,8 @@ $(document).ready(function(){
 	if (request.getParameter("bDeleteFilter")!=null)
 		  pageContext.include("/sk/iway/iwcm/components/reservation/ReservationAjax.action");
 
-	UserDetails currUser = UsersDB.getCurrentUser(session);
+	Identity currUser = UsersDB.getCurrentUser(session);
+	boolean showPersonalDetails = ReservationManager.canViewReservationDetails(currUser);
 %>
 <stripes:useActionBean var="reservationBean" beanclass="sk.iway.iwcm.components.reservation.ReservationAjaxAction" />
 	<%
@@ -195,8 +195,10 @@ $(document).ready(function(){
 		<display:column property="reservationObjectName" titleKey="components.reservation.reservation_list.object2" sortable="false" />
 		<display:column property="dateFrom"  titleKey="components.reservation.reservation_list.date_from2" sortable="false" decorator="sk.iway.displaytag.DateTimeDecorator"/>
 		<display:column property="dateTo" titleKey="components.reservation.reservation_list.date_to2" decorator="sk.iway.displaytag.DateTimeDecorator"/>
-		<display:column  titleKey="components.reservation.reservation_list.name" sortable="false" ><a href="mailto:${tableReservations.email}">${tableReservations.name} ${tableReservations.surname}</a></display:column>
-		<display:column property="purpose" titleKey="components.reservation.reservation_list.purpose"/>
+		<% if (showPersonalDetails) { %>
+			<display:column titleKey="components.reservation.reservation_list.name" sortable="false"><a href="mailto:${tableReservations.email}">${tableReservations.name} ${tableReservations.surname}</a></display:column>
+			<display:column property="purpose" titleKey="components.reservation.reservation_list.purpose"/>
+		<% } %>
 		<display:column titleKey="components.reservation.reservation_list.accept" style="text-align:center;" >
 			<%if (((ReservationBean)tableReservations).isAccepted()) { %>
 				<img src='/admin/images/icon-confirm.gif' border="0" alt='<iwcm:text key="components.reservation.admin_list.accepted.yes"/>' title='<iwcm:text key="components.reservation.admin_list.accepted.yes"/>' />

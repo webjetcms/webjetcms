@@ -10,9 +10,14 @@ pageContext.setAttribute("lng", lng);
 
 Prop prop = Prop.getInstance(lng);
 
-int allowedUserGroup = -1;
-if(request.getAttribute("allowedUserGroup") != null)
-	allowedUserGroup = sk.iway.iwcm.Tools.getIntValue((String)request.getAttribute("allowedUserGroup"), -1);
+Identity user = UsersDB.getCurrentUser(request);
+int allowedUserGroup = Tools.getIntValue((String)request.getAttribute("allowedUserGroup"), 0);
+if (user == null || !user.isValid() || request.getAttribute("docDetails") == null ||
+		(allowedUserGroup != -1 && (allowedUserGroup <= 0 || !user.isInUserGroup(allowedUserGroup))))
+{
+	%><iwcm:text key="components.forum.view_profile.user_not_found"/><%
+	return;
+}
 int docId = Tools.getIntValue(request.getParameter("docid"), -1);
 DocDB docDB = DocDB.getInstance();
 
@@ -28,44 +33,19 @@ if (request.getParameter("rootForumId")==null)
    if (parentGroup != null) rootForumId = parentGroup.getDefaultDocId();
 }
 
-Identity user = (Identity)session.getAttribute(Constants.USER_KEY);
-
-UserDetails userDet = null;
-if(userId > 0 )
+UserDetails userDet = UsersDB.getUser(userId);
+if (userDet == null || userDet.getForumRank() <= 0 || (allowedUserGroup != -1 && !userDet.isInUserGroup(allowedUserGroup)))
 {
-
-	String[] groups;
-	userDet = UsersDB.getUser(userId); // (UserDetails) it.next();
-	//zobrazime usera len ak odoslal nejaky prispevok (aby nam nevykradali user DB)
-	if (userDet != null && userDet.getForumRank()>0)
-	{
-		if(allowedUserGroup == -1) {
-			request.setAttribute("userInfo", "");
-		} else {
-			groups = Tools.getTokens(userDet.getUserGroupsIds(), ",");
-			for(int i=0; i<groups.length; i++)
-			{
-				if(allowedUserGroup == Tools.getIntValue(groups[i], -1))
-				{
-					request.setAttribute("userInfo", "");
-				}
-			}
-		}
-		request.setAttribute("userDet", userDet);
-	}
+	%><iwcm:text key="components.forum.view_profile.user_not_found"/><%
+	return;
 }
-
-if (userDet!=null && user!=null && userDet.getUserId()==user.getUserId())
-{
-
-}
+pageContext.setAttribute("userDet", userDet);
 %>
 <script type="text/javascript">
 <!--
 document.write('<style type="text/css" media="screen">	@import "/components/forum/forum_mb_silver.css"; </style>');
 -->
 </script>
-<iwcm:present name="userInfo">
    <h1><iwcm:text key="components.forum.bb.profile.info_about"/> <iwcm:beanWrite name="userDet" property="fullName"/></h1>
 
    <div class="row mobile-fix">
@@ -126,6 +106,7 @@ document.write('<style type="text/css" media="screen">	@import "/components/foru
 							<span class="gen"><iwcm:beanWrite name="userDet" property="forumRank"/></span> <br /><span class="genmed"><a href="<%=Tools.addParameterToUrl(docDB.getDocLink(docId),"uId",String.valueOf(userDet.getUserId()))%>&amp;type=user_posts"><iwcm:text key="components.forum.user_posts"/></a></span>
 						</div>
 					</div>
+					<% if (user.getUserId() == userId || (user.isAdmin() && user.isEnabledItem("cmp_forum"))) { %>
 					<div class="row">
 						<div class="col-md-4 text-right">
 							<span class="gen"><iwcm:text key="components.forum.bb.profile.location"/>:</span>
@@ -143,11 +124,8 @@ document.write('<style type="text/css" media="screen">	@import "/components/foru
 							<span class="gen"><a href="mailto:<iwcm:beanWrite name="userDet" property="email"/>"><iwcm:beanWrite name="userDet" property="email"/></a></span>
 						</div>
 					</div>
+					<% } %>
 				</div>
 			</div>
 		</div>
 	</div>
-</iwcm:present>
-<iwcm:notPresent name="userInfo">
-   <iwcm:text key="components.forum.view_profile.user_not_found"/>
-</iwcm:notPresent>
