@@ -78,12 +78,12 @@ class ConfDBTest {
     @Test
     void directComponentCallsMatchThePublicReservationAndForumEntryPoints() {
         String exceptions = "componentsDirectCallExceptions";
-        for (String page : List.of("addReservation.jsp", "reservation_getimage.jsp", "email_reservation.jsp",
+        for (String page : List.of("addReservation.jsp", "reservation_getimage.jsp",
                 "reservation_list.jsp", "reservation-ajax_utf-8.jsp", "get_reservation_objects_ajax.jsp")) {
             assertTrue(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
         }
         for (String page : List.of("room_list.jsp", "reservation_object_reservation_form.jsp",
-                "email_reservation_detail.jsp", "addReservation.jsp.other.jsp")) {
+                "email_reservation.jsp", "email_reservation_detail.jsp", "addReservation.jsp.other.jsp")) {
             assertFalse(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
         }
         assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb.jsp", exceptions));

@@ -19,9 +19,9 @@ import net.sourceforge.stripes.validation.ValidateNestedProperties;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.reservation.rest.ReservationService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 import sk.iway.iwcm.users.UsersDB;
@@ -50,7 +50,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 				@Validate(field = "surname", required = true, on = "saveReservation"),
 				@Validate(field = "email", required = true, on = "saveReservation"),
 				@Validate(field = "purpose", required = true, on = "saveReservation"),
-				@Validate(field = "accepted", on = "saveReservation"), @Validate(field = "hashValue", on = "saveReservation"),
 				@Validate(field = "phoneNumber", on = "saveReservation")})
 	private ReservationBean reservation;
 	@ValidateNestedProperties({@Validate(field = "reservationObjectId", on = "bSaveReservationObject"),
@@ -322,10 +321,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 			}
 		}
 
-		String lng = PageLng.getUserLng(getRequest());
-
-		int approvalStatusChange = getReservationStatusChange(reservation);
-		int saveOK = ReservationManager.addReservation(reservation, Tools.getServerName(getRequest()), prop, lng);
+		int saveOK = ReservationManager.addReservation(reservation, Tools.getBaseHref(getRequest()), prop);
 		if (saveOK > 0)
 		{
 			if (saveOK == 1)
@@ -333,15 +329,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 			if (saveOK == 2)
 				getRequest().setAttribute("errorText", prop.getText("components.reservation.reservation_manager.addReservation.two"));
 			return (new ForwardResolution("/components/maybeError.jsp"));
-		}
-
-		//poslanie emailu zakaznikovy o zmene stavu schvalenia rezervacie
-		if(approvalStatusChange>0)
-		{
-			if(approvalStatusChange==1)
-				ReservationManager.sendApprovalStatusChangedEmail(reservation, true, getRequest());
-			else if(approvalStatusChange==2)
-				ReservationManager.sendApprovalStatusChangedEmail(reservation, false, getRequest());
 		}
 
 		if (getRequest().getParameter("rezobjid") != null)
@@ -525,21 +512,10 @@ public class ReservationAjaxAction extends WebJETActionBean
 		return (new ForwardResolution("/components/maybeError.jsp"));
 	}
 
-	/**
-	 * Akceptacia rezervacie odkazom z mejlu
-	 *
-	 * @return
-	 */
+	/** Opens the reservation in the administration for approval links sent by older versions. */
 	public Resolution accept()
 	{
-		boolean acceptOK = ReservationManager.acceptReservation(reservation.getReservationId(), reservation.getHashValue());
-		//posleme mail o schvaleni zakaznikovy
-		if(acceptOK)
-			ReservationManager.sendApprovalStatusChangedEmail(reservation, true, getRequest());
-		Prop prop = Prop.getInstance(getRequest());
-		getRequest().setAttribute("acceptText",
-					prop.getText("components.reservation.reservation_manager.acceptReservation." + acceptOK));
-		return (new ForwardResolution("/components/reservation/reservation_list.jsp"));
+		return new RedirectResolution(ReservationService.getAdminReservationPath(reservation.getReservationId()));
 	}
 
 	private void deleteObjectPrices(int id)
@@ -568,33 +544,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 		}
 		catch(Exception e)
 		{}
-	}
-
-	/**
-	 * porovna staru rezervaciu ulozenu v databaze s novou aktualnou rezervaciou a vrati cislo reprezentujuce zmenu schvalenia rezervacie
-	 * 0 - ziadna zmena, alebo niektora rezervacia je null
-	 * 1 - stara bola neschvalena, nova je schvalena
-	 * 2 - stara bola schvalena, nova je neschvalena
-	 * @param reservation
-	 * @return
-	 */
-	private int getReservationStatusChange(ReservationBean reservation)
-	{
-		int statusChange = 0;
-
-		if(reservation!=null)
-		{
-			ReservationBean oldReservation = ReservationManager.getReservationById(reservation.getReservationId());
-			if(oldReservation!=null)
-			{
-				if(!oldReservation.isAccepted() && reservation.isAccepted())
-					statusChange = 1;
-				else if(oldReservation.isAccepted() && !reservation.isAccepted())
-					statusChange = 2;
-			}
-		}
-
-		return statusChange;
 	}
 
 	public ReservationObjectBean getReservationObject()

@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Schvaľovacie odkazy z pôvodného rezervačného formulára otvárajú konkrétnu rezerváciu v administrácii. O schválení alebo zamietnutí rozhodne prihlásený schvaľovateľ. Platí to aj pre už odoslané odkazy. [Schvaľovanie rezervácií](redactor/apps/reservation/reservations/README.md#nutné-schválenie) (#442).
 - Diskusné fórum aj nástenka diskusií zobrazujú meno autora príspevku bez odkazu na jeho e-mailovú adresu. Zmena sa vzťahuje aj na už uverejnené príspevky (#442).
 - Zo starého verejného zoznamu rezervácií sme odstránili možnosť zmazať rezerváciu. Správca môže rezervácie zmazať v administrácii. Prihlásený používateľ môže vlastnú rezerváciu zrušiť v aplikácii [Moje rezervácie](redactor/apps/reservation/my-reservations-app/README.md#zmazanie-rezervácie) (#442).
 - Správca rezervácií môže upraviť rezerváciu iba v doméne, ktorej patrí. WebJET pri prihlásení, obnove hesla a zobrazení osobných rezervácií predvolene generuje výstup pre každého návštevníka aj pri nastavenom `cacheMinutes`. Pri vlastných JSP kontroluje výnimky z vyrovnávacej pamäte aj podľa súboru vybraného pre inštaláciu, šablónu a jazyk (#442).
@@ -44,6 +45,8 @@
 - Pri importe web stránok zo ZIP archívu sa úplná obnova cache priečinkov a stránok vykoná na konci importu. Opakované požiadavky na tú istú obnovu dostanú ostatné uzly klastra iba raz (#435).
 
 ## Pre programátora
+
+- Ak vlastné rozšírenie používalo metódy `ReservationManager.acceptReservation`, `getHashValue` alebo `sendApprovalStatusChangedEmail`, nahraďte toto volanie odkazom na `ReservationService.getAdminReservationPath(id)`. Vráti cestu k rezervácii v administrácii, kde schvaľovateľ rozhodne a WebJET odošle výsledok žiadateľovi (#442).
 
 - Vo vlastných rozšíreniach nahraďte volania `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čítaním. Konfiguračný export načítate cez `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čítačka a nastavenie `XMLDecoderAllowedClasses` už nemá účinok (#432).
 

@@ -97,10 +97,6 @@ $(document).ready(function(){
 %>
 <stripes:useActionBean var="reservationBean" beanclass="sk.iway.iwcm.components.reservation.ReservationAjaxAction" />
 	<%
-		String acceptText = (String)request.getAttribute("acceptText");
-		if (acceptText != null)
-			out.print("<div class='error' style='color: red; font-weight: bold;'><p>"+acceptText+"</p></div>");
-
 		//rzapach: #19288, komentar #7
 		String[] selectedObjectsIds = pageParams.getValue("showObjectIds", "").split(",");
 		List<ReservationBean> selectedObjectsReservations = new ArrayList<ReservationBean>();

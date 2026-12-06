@@ -13,6 +13,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -23,7 +24,9 @@ import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.reservation.ReservationBean;
 import sk.iway.iwcm.components.reservation.ReservationManager;
@@ -32,6 +35,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Reservation deletion and legacy JDBC edits with reloading after commit. Requires an empty disposable
@@ -112,6 +116,7 @@ class ReservationDeleteIntegrationTest {
                 if (em.getTransaction().isActive()) em.getTransaction().rollback();
                 em.getTransaction().begin();
                 sql("DELETE FROM reservation WHERE reservation_id IN (7,8,9,10,11,14)");
+                sql("DELETE FROM reservation WHERE email='booking@example.invalid'");
                 sql("DELETE FROM reservation_object WHERE reservation_object_id IN (11,12,13)");
                 em.getTransaction().commit();
                 em.close();
@@ -201,6 +206,95 @@ class ReservationDeleteIntegrationTest {
         assertEquals(4, foreign.getDomainId());
         assertNull(foreign.getPurpose());
         assertNull(em.find(ReservationEntity.class, 999L));
+    }
+
+    /** A public booking gets its initial status from the object. Only an admin decision sends confirmation. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void legacyBookingUsesAdminApproval(boolean requiresApproval) throws Exception {
+        ReservationObjectEntity object = em.find(ReservationObjectEntity.class, 12L);
+        object.setMustAccepted(requiresApproval);
+        object.setEmailAccepter("approver@example.invalid");
+        object.setReservationForAllDay(true);
+        object.setMaxReservations(2);
+        em.getTransaction().commit();
+        em.clear();
+
+        ReservationBean booking = new ReservationBean();
+        booking.setReservationObjectId(12);
+        booking.setDateFrom(java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(10)));
+        booking.setDateTo(java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(11)));
+        booking.setStartTime("09:00");
+        booking.setFinishTime("10:00");
+        booking.setAccepted(true);
+        booking.setEmail("booking@example.invalid");
+        booking.setName("Test");
+        booking.setSurname("Visitor");
+        domains.when(() -> CloudToolsForCore.getDomainIdSqlWhere(true)).thenReturn(" AND domain_id=3");
+        try (var pool = mockStatic(DBPool.class); var mail = mockStatic(SendMail.class);
+                var users = mockStatic(UsersDB.class)) {
+            pool.when(DBPool::getConnection).thenAnswer(call -> factory.getDataSource().getConnection());
+            Prop prop = Prop.getInstance(request);
+            assertEquals(0, ReservationManager.addReservation(booking, "localhost", prop, "en"));
+            ReservationEntity stored = em.createQuery("SELECT r FROM ReservationEntity r WHERE r.email = :email", ReservationEntity.class)
+                .setParameter("email", booking.getEmail()).getSingleResult();
+            assertNull(stored.getHashValue());
+            if (!requiresApproval) {
+                assertEquals(Boolean.TRUE, stored.getAccepted());
+                mail.verifyNoInteractions();
+                return;
+            }
+
+            assertNull(stored.getAccepted());
+            String link = "href=\"http://localhost/apps/reservation/admin/#dt-filter-id=" + stored.getId() + "\"";
+            mail.verify(() -> SendMail.send(anyString(), eq(booking.getEmail()), eq(object.getEmailAccepter()),
+                isNull(), isNull(), isNull(), anyString(), contains(link), eq("http://localhost"), isNull()));
+            booking.setReservationId(stored.getId().intValue());
+            assertEquals(0, ReservationManager.addReservation(booking, "localhost", prop, "en"));
+            em.refresh(stored);
+            assertNull(stored.getAccepted());
+
+            em.getTransaction().begin();
+            Identity actor = new Identity();
+            actor.setEmail("another@example.invalid");
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(actor);
+            controller.processAction(stored, "approve");
+            assertNull(stored.getAccepted());
+            actor.setEmail(object.getEmailAccepter());
+            controller.processAction(stored, "approve");
+            em.getTransaction().commit();
+            em.refresh(stored);
+            assertEquals(Boolean.TRUE, stored.getAccepted());
+            mail.verify(() -> SendMail.send(isNull(), isNull(), eq(booking.getEmail()), isNull(), isNull(),
+                eq("reservation.reservations.email_subject_accepted"), anyString(), isNull()));
+        }
+    }
+
+    /** The editor submits -1 on creation. The approver needs the ID assigned to the saved row. */
+    @Test
+    void adminApprovalEmailLinksToSavedReservation() {
+        ReservationEntity saved = em.find(ReservationEntity.class, 8L);
+        ReservationObjectEntity object = saved.getReservationObjectForReservation();
+        object.setMustAccepted(true);
+        object.setEmailAccepter("approver@example.invalid");
+        saved.setEmail("booking@example.invalid");
+        saved.setDateFrom(java.sql.Timestamp.valueOf("2027-01-05 09:00:00"));
+        saved.setDateTo(java.sql.Timestamp.valueOf("2027-01-05 10:00:00"));
+
+        ReservationEntity input = submitted(-1, false);
+        input.setReservationObjectForReservation(object);
+        input.setEmail(saved.getEmail());
+        input.setDateFrom(saved.getDateFrom());
+        input.setDateTo(saved.getDateTo());
+        input.getEditorFields().setReservationTimeFrom(saved.getDateFrom());
+        input.getEditorFields().setReservationTimeTo(saved.getDateTo());
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn("https://booking.example.invalid");
+        constants.when(() -> Constants.getInt("httpsServerPort")).thenReturn(443);
+        try (var mail = mockStatic(SendMail.class)) {
+            controller.afterSave(input, saved);
+            mail.verify(() -> SendMail.send(anyString(), eq(input.getEmail()), eq(object.getEmailAccepter()),
+                isNull(), isNull(), anyString(), contains("href=\"https://booking.example.invalid/apps/reservation/admin/#dt-filter-id=8\""), isNull()));
+        }
     }
 
     private static String passwordHash() {
