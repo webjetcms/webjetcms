@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
@@ -25,10 +26,24 @@ import sk.iway.iwcm.components.qa.jpa.QuestionsAnswersEntity;
 import sk.iway.iwcm.components.qa.rest.QuestionsAnswersService;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.test.SerializingMockHttpSession;
 
 class QADBTest {
+    @Test
+    void creatingAQuestionInAdminMasksTheModerationCodeInTheAudit() {
+        var question = new QuestionsAnswersEntity();
+        question.setId(15L);
+        question.setHash("moderation-code");
+        try (var init = mockStatic(InitServlet.class); var audit = mockStatic(Adminlog.class)) {
+            init.when(InitServlet::isSpringInitialized).thenReturn(true);
+            new AuditEntityListener().postPersist(question);
+            audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_QA_UPDATE), argThat(description ->
+                    description.contains("hash: *****") && !description.contains("moderation-code")), eq(15), eq(-1)));
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
         "GET,  true,  record-token, false, 405",
