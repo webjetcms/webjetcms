@@ -12,6 +12,7 @@ import java.util.Set;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.descriptor.JspConfigDescriptor;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.JspFactory;
 import org.apache.jasper.runtime.JspFactoryImpl;
 import org.apache.jasper.servlet.JasperInitializer;
@@ -42,6 +43,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsEntity;
@@ -80,7 +82,13 @@ class LogonPasswordResetJspTest extends BaseWebjetTest {
         web.setAttribute("org.apache.tomcat.JarScanner", scanner);
         new JasperInitializer().onStartup(Set.of(), web);
         jsp.init(new MockServletConfig(web, "jsp"));
-        adminMvc = MockMvcBuilders.standaloneSetup(new AdminLogonController(mock(UserDetailsRepository.class))).build();
+        adminMvc = MockMvcBuilders.standaloneSetup(new AdminLogonController(mock(UserDetailsRepository.class)))
+                .addFilters((request, response, chain) -> {
+                    try (var context = SetCharacterEncodingFilter.openIsolatedDataContext((HttpServletRequest) request)) {
+                        chain.doFilter(request, response);
+                    }
+                })
+                .build();
     }
 
     @AfterAll
@@ -265,7 +273,9 @@ class LogonPasswordResetJspTest extends BaseWebjetTest {
 
     private MockHttpServletResponse render(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
-        jsp.service(request, response);
+        try (var context = SetCharacterEncodingFilter.openIsolatedDataContext(request)) {
+            jsp.service(request, response);
+        }
         assertEquals(200, response.getStatus());
         return response;
     }
