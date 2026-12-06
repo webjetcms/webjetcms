@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -761,13 +760,10 @@ public class ReservationManager
 		if (reservation.getReservationObjectId() == 0)
 			return (1); // je potrebne vybrat objekt
 		boolean mustReservationAccepted = ReservationManager.mustReservationObjectAccepted(reservation.getReservationObjectId());
-		String hash = "";
 		if (mustReservationAccepted)
-		{
-			if (reservation.getReservationId() > 0) hash = getHashValue(reservation.getReservationId());
-			if (Tools.isEmpty(hash)) hash = UUID.randomUUID().toString();
-		}
-		reservation.setHashValue(hash);
+			reservation.setHashValue(ReservationManager.generateHash(reservation.getName() + reservation.getDateFrom()));
+		else
+			reservation.setHashValue("");
 
 		//toto sa deje iba pri novej rezervacii, pri existujucej to meni admin
 		if(reservation.getReservationId()<1)
