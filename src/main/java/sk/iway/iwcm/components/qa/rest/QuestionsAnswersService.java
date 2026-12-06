@@ -17,10 +17,10 @@ import sk.iway.iwcm.tags.support.ResponseUtils;
 @Service
 public class QuestionsAnswersService {
 
-	/** Resolves the sender address for a reply when the question has no moderator address. */
+	/** Uses the first moderator's address for replies, or the default sender when none is configured. */
 	public static String getReplySenderEmail(String moderatorEmail) {
 		if (Tools.isEmpty(moderatorEmail)) return SendMail.getDefaultSenderEmail("qa", null);
-		return moderatorEmail;
+		return SendMail.getFirstEmailAddress(moderatorEmail).trim();
 	}
 
 	/** Resolves the display name for both the reply header and signature. */

@@ -11,7 +11,6 @@ import java.sql.ResultSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -55,6 +54,11 @@ class QADBTest {
         checkAnswer("POST", true, "record-token", false, 1, 200, null);
     }
 
+    @Test
+    void emailLinkReplyUsesTheFirstStoredModeratorAsSender() throws Exception {
+        checkAnswer("POST", true, "record-token", false, 1, 200, "moderator@example.invalid , backup@example.invalid");
+    }
+
     private void checkAnswer(String method, boolean exists, String token, boolean delete, int rows, int status,
                              String moderatorEmail) throws Exception {
         var request = new MockHttpServletRequest(method, "/qa.add.struts");
@@ -96,6 +100,7 @@ class QADBTest {
             when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
             mail.when(() -> SendMail.getDefaultSenderEmail("qa", null)).thenReturn("site@example.invalid");
             mail.when(() -> SendMail.getDefaultSenderName("qa", "site@example.invalid")).thenReturn("Site support");
+            mail.when(() -> SendMail.getFirstEmailAddress(anyString())).thenCallRealMethod();
 
             QADB.addQuestion(qa, request, response);
             assertEquals(status, response.getStatus());
@@ -117,7 +122,7 @@ class QADBTest {
                 verify(write).setInt(5, 15);
                 verify(write).setString(6, "record-token");
                 String senderName = moderatorEmail == null ? "Site support" : "Moderator";
-                String senderEmail = moderatorEmail == null ? "site@example.invalid" : moderatorEmail;
+                String senderEmail = moderatorEmail == null ? "site@example.invalid" : "moderator@example.invalid";
                 mail.verify(() -> SendMail.send(eq(senderName), eq(senderEmail),
                         eq("visitor@example.invalid"), anyString(),
                         argThat(body -> body.contains("<strong>Mail</strong>") && !body.contains("<input"))));
@@ -126,8 +131,14 @@ class QADBTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "support@example.invalid"})
-    void submittingAQuestionSavesItAndNotifiesOnlyTheConfiguredRecipient(String recipient) throws Exception {
+    @CsvSource(delimiter = '|', value = {
+        "'' | ''",
+        "support@example.invalid | support@example.invalid",
+        "support@example.invalid , backup@example.invalid | support@example.invalid,backup@example.invalid",
+        "support@example.invalid, invalid |",
+        "support@example.invalid, |"
+    })
+    void submittingAQuestionValidatesAndNotifiesTheConfiguredRecipients(String configured, String expectedRecipients) throws Exception {
         var session = new SerializingMockHttpSession();
         var render = new MockHttpServletRequest();
         var request = new MockHttpServletRequest("POST", "/qa.add.do");
@@ -163,31 +174,40 @@ class QADBTest {
             var prop = mock(Prop.class);
             props.when(() -> Prop.getInstance(any(), eq("sk"), eq(false))).thenReturn(prop);
             when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
-            request.setParameter("qaForm", QADB.registerQuestionForm(render, "Support", recipient));
+            request.setParameter("qaForm", QADB.registerQuestionForm(render, "Support", configured));
 
-            assertEquals("redirect:/questions/?qasend=ok", QADB.addQuestion(qa, request, new MockHttpServletResponse()));
-            verify(insert).setString(8, recipient);
+            String redirect = QADB.addQuestion(qa, request, new MockHttpServletResponse());
+            if (expectedRecipients == null) {
+                assertEquals("redirect:/questions/?qasend=fail", redirect);
+                verifyNoInteractions(insert);
+                mail.verifyNoInteractions();
+                return;
+            }
+            assertEquals("redirect:/questions/?qasend=ok", redirect);
+            verify(insert).setString(8, expectedRecipients);
             verify(insert).execute();
             assertEquals(15, qa.getQaId());
-            if (recipient.isEmpty()) mail.verifyNoInteractions();
-            else mail.verify(() -> SendMail.send(eq("Visitor"), eq("visitor@example.invalid"), eq(recipient),
+            if (expectedRecipients.isEmpty()) mail.verifyNoInteractions();
+            else mail.verify(() -> SendMail.send(eq("Visitor"), eq("visitor@example.invalid"), eq(expectedRecipients),
                     anyString(), contains("id=15&hash=")));
         }
     }
 
     @ParameterizedTest
     @CsvSource({
-        "true,  Q&A,          qa@example.invalid,   Q&amp;A",
-        "false, Site support, site@example.invalid, Site support"
+        "true,  , Q&A,          qa@example.invalid,   Q&amp;A",
+        "false, , Site support, site@example.invalid, Site support",
+        "true, 'moderator@example.invalid , backup@example.invalid', Q&A, moderator@example.invalid, Q&amp;A"
     })
-    void adminReplyUsesConfiguredSenderWhenTheQuestionHasNoModerator(boolean moduleConfigured, String senderName,
-                                                                     String senderEmail, String displayedName) {
+    void adminReplyUsesTheFirstModeratorOrConfiguredDefault(boolean moduleConfigured, String moderators,
+                                                           String senderName, String senderEmail, String displayedName) {
         var request = new MockHttpServletRequest();
         var qa = new QuestionsAnswersEntity();
         qa.setQuestion("Opening hours?");
         qa.setAnswerToEmail("We open at nine.");
         qa.setFromEmail("visitor@example.invalid");
         qa.setFromName("Visitor");
+        qa.setToEmail(moderators);
 
         try (var mail = mockStatic(SendMail.class); var props = mockStatic(Prop.class); var config = mockStatic(Constants.class)) {
             var prop = mock(Prop.class);
@@ -201,6 +221,7 @@ class QADBTest {
             }
             mail.when(() -> SendMail.getDefaultSenderEmail("qa", null)).thenCallRealMethod();
             mail.when(() -> SendMail.getDefaultSenderName("qa", senderEmail)).thenCallRealMethod();
+            mail.when(() -> SendMail.getFirstEmailAddress(anyString())).thenCallRealMethod();
 
             assertTrue(new QuestionsAnswersService().sendAnswerEmail(qa, request));
             mail.verify(() -> SendMail.send(eq(senderName), eq(senderEmail), eq("visitor@example.invalid"),

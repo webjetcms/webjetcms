@@ -745,9 +745,17 @@ public class QADB
 		if (Tools.isEmpty(key)) return false;
 		Object form = Tools.sessionGetAttribute(request.getSession(false), "qa.form."+CloudToolsForCore.getDomainId()+"."+key);
 		if (!(form instanceof String[] settings) || !Tools.isEmail(qa.getFromEmail())) return false;
-		if (Tools.isNotEmpty(settings[1]) && !Tools.isEmail(settings[1])) return false;
+		String recipients = settings[1];
+		if (Tools.isNotEmpty(recipients)) {
+			String[] addresses = recipients.split(",", -1);
+			for (int i = 0; i < addresses.length; i++) {
+				addresses[i] = addresses[i].trim();
+				if (!Tools.isEmail(addresses[i])) return false;
+			}
+			recipients = String.join(",", addresses);
+		}
 		qa.setGroupName(settings[0]);
-		qa.setToEmail(settings[1]);
+		qa.setToEmail(recipients);
 		qa.setToName("");
 		qa.setPublishOnWeb(false);
 		return true;
