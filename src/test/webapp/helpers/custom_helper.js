@@ -49,6 +49,15 @@ class CustomWebjetHelper extends Helper {
     }
   }
 
+  async _after() {
+    // CodeceptJS has closed any disposable contexts, but session mode keeps routes in the shared context.
+    const contexts = this.helpers['Playwright'].browser?.contexts?.() ?? [];
+    for (const context of contexts) {
+      await context.unrouteAll({ behavior: 'ignoreErrors' });
+      await Promise.all(context.pages().map(page => page.unrouteAll({ behavior: 'ignoreErrors' })));
+    }
+  }
+
   /**
    * Opens an admin table and retries navigation once if a JavaScript bundle failed to load.
    * @param {string} path - admin page path

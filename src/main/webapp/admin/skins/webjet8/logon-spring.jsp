@@ -6,7 +6,7 @@ import="sk.iway.iwcm.*,sk.iway.iwcm.i18n.*"
 %><%
 
     pageContext.setAttribute("environment", new sk.iway.iwcm.admin.layout.EnvironmentBadge());
-    pageContext.setAttribute("loginLocationUrl", sk.iway.iwcm.users.devices.AdminLoginLocation.getLookupUrl());
+    pageContext.setAttribute("loginLocationUrl", sk.iway.iwcm.users.devices.AdminLoginLocation.getLookupUrl(request));
     pageContext.setAttribute("loginLocationCsrf", sk.iway.iwcm.system.stripes.CSRF.getCsrfToken(session, true));
 
     String lng = Prop.getLng(request, false);

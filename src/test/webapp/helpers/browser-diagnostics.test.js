@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
 const { chromium } = require('playwright');
 
 const previousCodeceptjs = global.codeceptjs;
@@ -7,6 +8,47 @@ global.codeceptjs = require('codeceptjs');
 const CustomWebjetHelper = require('./custom_helper');
 if (previousCodeceptjs === undefined) delete global.codeceptjs;
 else global.codeceptjs = previousCodeceptjs;
+
+test('Scenario cleanup removes context and page routes and restores the HTTP cache', async t => {
+    let assetRequests = 0;
+    const server = createServer((request, response) => {
+        if (request.url === '/bundle.js') {
+            assetRequests++;
+            response.writeHead(200, {
+                'Content-Type': 'application/javascript',
+                'Cache-Control': 'max-age=1800'
+            });
+            response.end('window.bundleLoaded = true;');
+        } else if (request.url.startsWith('/admin/')) {
+            response.writeHead(200, { 'Content-Type': 'text/html' });
+            response.end('<!doctype html><script src="/bundle.js"></script>');
+        } else {
+            response.end('origin');
+        }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const origin = 'http://127.0.0.1:' + server.address().port;
+
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const helper = Object.create(CustomWebjetHelper.prototype);
+    Object.defineProperty(helper, 'helpers', { value: { Playwright: { browser } } });
+
+    await page.goto(origin + '/admin/first');
+    await context.route('**/context-mock', route => route.fulfill({ body: 'context mock' }));
+    await page.route('**/page-mock', route => route.fulfill({ body: 'page mock' }));
+    const fetchMocks = () => Promise.all(['/context-mock', '/page-mock'].map(async url => (await fetch(url)).text()));
+    assert.deepEqual(await page.evaluate(fetchMocks), ['context mock', 'page mock']);
+
+    await helper._after();
+    await page.goto(origin + '/admin/next');
+    assert.equal(await page.evaluate(() => window.bundleLoaded), true);
+    assert.equal(assetRequests, 1);
+    assert.deepEqual(await page.evaluate(fetchMocks), ['origin', 'origin']);
+});
 
 /** Captures real browser failure events without requesting a CMS or exposing request credentials. */
 test('Failure diagnostics retain HTTP, network and script errors without query strings or duplicate listeners', async t => {
