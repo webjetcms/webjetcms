@@ -364,7 +364,7 @@ public class ReservationRestController extends DatatableRestControllerV2<Reserva
                 //for some reason time part is lost even when in DB its saved good
                 entity.setDateFrom( DefaultTimeValueConverter.combineDateWithTime(entity.getDateFrom(), entity.getEditorFields().getReservationTimeFrom()) );
                 entity.setDateTo( DefaultTimeValueConverter.combineDateWithTime(entity.getDateTo(), entity.getEditorFields().getReservationTimeTo()) );
-                reservationService.sendAcceptationEmail(entity, getRequest());
+                reservationService.sendAcceptationEmail(entity, getRequest(), saved.getId());
             }
 
             //Send email only if reservation was created - new only

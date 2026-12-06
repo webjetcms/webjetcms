@@ -1,44 +1,20 @@
 package sk.iway.iwcm.update;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockServletContext;
 
-import ch.qos.logback.classic.Level;
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.perex_groups.PerexGroupsEntity;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
-import sk.iway.iwcm.system.ConstantsV9;
 
-import java.io.File;
 import java.util.*;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class DomainIdUpdateServiceTest {
-
-    @BeforeAll
-    public static void init()
-    {
-        Logger.setLevel(Level.ERROR);
-        Logger.setLevel("sk.iway.basecms", Level.DEBUG);
-        Logger.setLevel("sk.iway.iwcm.admin.upload", Level.TRACE);
-
-        ConstantsV9.clearValuesWebJet9();
-
-        Constants.setServletContext(new MockServletContext("Webjet"){
-			@Override
-			public String getRealPath(String path)
-			{
-				return new File(path).getAbsolutePath();
-			}
-		});
-    }
 
     static Stream<TestCase> htmlVariantsProvider() {
         Map<String, PerexGroupsEntity> domainPerexGroupsMap = new HashMap<>();
@@ -134,7 +110,6 @@ class DomainIdUpdateServiceTest {
     @MethodSource("htmlVariantsProvider")
     void testGetNewsDocToUpdateVariants(TestCase testCase) {
 
-        Logger.setWJLogLevel("debug");
         Logger.debug("Testing with input HTML: " + testCase.inputHtml);
 
         // Prepare DocDetails mock
@@ -143,10 +118,7 @@ class DomainIdUpdateServiceTest {
         GroupDetails group = new GroupDetails();
         group.setDomainName(testCase.domainName);
 
-        /*GroupDetails group = Mockito.mock(GroupDetails.class);
-        Mockito.when(group.getDomainName()).thenReturn(testCase.domainName); */
-        Mockito.when(doc.getGroup()).thenReturn(group);
-        //Mockito.when(doc.getData()).thenReturn(testCase.inputHtml);
+        Mockito.doReturn(group).when(doc).getGroup();
         List<DocDetails> docs = new ArrayList<>();
         docs.add(doc);
 

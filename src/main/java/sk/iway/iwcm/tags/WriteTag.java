@@ -350,6 +350,16 @@ public class WriteTag extends BodyTagSupport
 		return pageURL;
 	}
 
+	/** Checks the JSP path or Spring bean name from an include against the configured cache exclusions. */
+	public static boolean isComponentCacheExcluded(String componentName)
+	{
+		for (String entry : Constants.getArray("componentsNotCacheable"))
+		{
+			if (entry.startsWith("/") ? componentName.endsWith(entry) : componentName.equals(entry)) return true;
+		}
+		return false;
+	}
+
 	public static void writeText(String text, PageContext pageContext, String name) throws Exception
 	{
 		DebugTimer dt = new DebugTimer("WriteTag");
@@ -469,6 +479,25 @@ public class WriteTag extends BodyTagSupport
 						}
 
 						includeText = buff.substring(startIndex, includeEndIndex);
+						includeFileName = buff.substring(startIndex + INCLUDE_START.length(), includeEndIndex);
+						includeFileName = Tools.replace(includeFileName, "%20", " ");
+						includeFileName = Tools.replace(includeFileName, "\n", "");
+						includeFileName = Tools.replace(includeFileName, "\r", "");
+						commaIndex = includeFileName.indexOf(',');
+						if (commaIndex != -1)
+						{
+							pageParams = includeFileName.substring(commaIndex + 1);
+							includeFileName =includeFileName.substring(0, commaIndex);
+						}
+						else
+						{
+							pageParams = "";
+						}
+
+						String originalFileName = includeFileName.trim();
+						includeFileName = WriteTagToolsForCore.getCustomPage(originalFileName, request);
+						pageParams = pageParams.trim();
+
 						cacheTime = 0;
 						cacheKey = "writeTag_"+includeText;
 						//aby sa dala spravit page dependent cache
@@ -486,6 +515,12 @@ public class WriteTag extends BodyTagSupport
 							if (disableCache==false && !includeText.contains("/qa/qa-ask.jsp"))
 							{
 								int cacheTimePos = includeText.indexOf("cacheMinutes=");
+
+								if (cacheTimePos != -1 && (isComponentCacheExcluded(originalFileName) ||
+										(!originalFileName.equals(includeFileName) && isComponentCacheExcluded(includeFileName))))
+								{
+									cacheTimePos = -1;
+								}
 
 								//news komponenta nemoze cachovat ak ma parameter page
 								if (cacheTimePos!=-1 && includeText.indexOf("/news/news")!=-1 && (request.getParameter("page")!=null && "1".equals(request.getParameter("page"))==false))
@@ -551,29 +586,8 @@ public class WriteTag extends BodyTagSupport
 
 						//ziskaj data
 
-						includeFileName = buff.substring(startIndex + INCLUDE_START.length(), includeEndIndex);
-						includeFileName = Tools.replace(includeFileName, "%20", " ");
-						includeFileName = Tools.replace(includeFileName, "\n", "");
-						includeFileName = Tools.replace(includeFileName, "\r", "");
-						commaIndex = includeFileName.indexOf(',');
-						if (commaIndex != -1)
-						{
-							pageParams = includeFileName.substring(commaIndex + 1);
-							includeFileName =includeFileName.substring(0, commaIndex);
-						}
-						else
-						{
-							pageParams = "";
-						}
-
-						includeFileName = includeFileName.trim();
-						pageParams = pageParams.trim();
-
 						pageContext.getRequest().removeAttribute(PAGE_PARAMS);
 						pageContext.getRequest().setAttribute(PAGE_PARAMS,  pageParams);
-						//zisti ci ten include existuje
-						includeFileName = WriteTagToolsForCore.getCustomPage(includeFileName, request);
-
 
 						boolean canInclude = false;
 						boolean isSpringComponent = false;
