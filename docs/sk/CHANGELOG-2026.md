@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Na vytvorenie, úpravu aj zmazanie rezervačného objektu cez pôvodný formulár potrebuje správca právo na aplikáciu **Rezervácie** (`cmp_reservation`) (#442).
 - Schvaľovacie odkazy z pôvodného rezervačného formulára otvárajú konkrétnu rezerváciu v administrácii. O schválení alebo zamietnutí rozhodne prihlásený schvaľovateľ. Platí to aj pre už odoslané odkazy. [Schvaľovanie rezervácií](redactor/apps/reservation/reservations/README.md#nutné-schválenie) (#442).
 - Diskusné fórum aj nástenka diskusií zobrazujú meno autora príspevku bez odkazu na jeho e-mailovú adresu. Zmena sa vzťahuje aj na už uverejnené príspevky (#442).
 - Zo starého verejného zoznamu rezervácií sme odstránili možnosť zmazať rezerváciu. Správca môže rezervácie zmazať v administrácii. Prihlásený používateľ môže vlastnú rezerváciu zrušiť v aplikácii [Moje rezervácie](redactor/apps/reservation/my-reservations-app/README.md#zmazanie-rezervácie) (#442).

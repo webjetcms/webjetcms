@@ -388,7 +388,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 	 */
 	public Resolution bSaveReservationObject()
 	{
-		if (isAdminLogged() == false)
+		if (!isAdminLoggedWithPerms("cmp_reservation"))
 			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		Prop prop = Prop.getInstance(getRequest());
 		String pattern = "^[\\d]{1,2}:[\\d]{1,2}$";
@@ -483,7 +483,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 	 */
 	public Resolution bDeleteReservationObject()
 	{
-		if (isAdminLogged() == false)
+		if (!isAdminLoggedWithPerms("cmp_reservation"))
 			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		int delOK = ReservationManager.deleteReservationObject(reservationObject.getReservationObjectId());
 		deleteObjectPrices(reservationObject.getReservationObjectId());
