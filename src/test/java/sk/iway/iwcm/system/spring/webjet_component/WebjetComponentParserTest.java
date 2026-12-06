@@ -59,6 +59,7 @@ class WebjetComponentParserTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<UsersDB> users;
+    private MockedStatic<Constants> constants;
     private MockedStatic<Adminlog> audit;
 
     @BeforeEach
@@ -72,8 +73,9 @@ class WebjetComponentParserTest {
         failingApp = register(APP_CLASS);
         cache = mock(Cache.class);
 
-        MockedStatic<Constants> constants = mockStatic(Constants.class);
+        constants = mockStatic(Constants.class);
         constants.when(() -> Constants.getString(anyString())).thenReturn("");
+        constants.when(() -> Constants.getArray("componentsNotCacheable")).thenCallRealMethod();
         constants.when(Constants::getInstallName).thenReturn("test");
         mockStatic(Cache.class).when(Cache::getInstance).thenReturn(cache);
         mockStatic(PageLng.class).when(() -> PageLng.getUserLng(any())).thenReturn("en");
@@ -133,6 +135,19 @@ class WebjetComponentParserTest {
         verify(cache, never()).setObjectSeconds(anyString(), any(), anyInt(), eq(true));
         assertEquals("<b>Recovered</b>", parser.parse(request, response, APP_INCLUDE));
         verify(cache).setObjectSeconds(anyString(), eq("<b>Recovered</b>"), eq(300), eq(true));
+    }
+
+    /** A listed Spring bean renders on every request even when its include specifies a cache lifetime. */
+    @Test
+    void skipsCacheReadsAndWritesForConfiguredComponent() throws Exception {
+        constants.when(() -> Constants.getString("componentsNotCacheable")).thenReturn("/customer/profile.jsp, " + APP_CLASS);
+        when(parser.componentResolver.render(same(request), same(response), same(failingApp), any()))
+            .thenReturn("First response", "Second response");
+
+        assertEquals("First response", parser.parse(request, response, APP_INCLUDE));
+        assertEquals("Second response", parser.parse(request, response, APP_INCLUDE));
+        verify(cache, never()).getObject(anyString());
+        verify(cache, never()).setObjectSeconds(anyString(), any(), anyInt(), eq(true));
     }
 
     /** Detailed errors remain restricted to administrators and respect the suppression attribute. */

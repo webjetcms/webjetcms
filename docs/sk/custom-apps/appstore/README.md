@@ -642,6 +642,7 @@ Cache sa nepoužije ak:
 
 - je prihlásený administrátor (pri zobrazení stránky sa ale aktualizuje hodnota v cache, viete tak ľahko aktualizovať cache pre neprihlásených používateľov). Zapnúť vyrovnávaciu pamäť aj pre administrátorov je možné nastavením konf. premennej `cacheStaticContentForAdmin` na hodnotu `true`.
 - zadaná hodnota parametra `cacheMinutes` < 1
+- komponent je v konfiguračnej premennej `componentsNotCacheable`. Vlastnú aplikáciu pridajte k predvoleným položkám a oddeľte ju čiarkou. Pre JSP zadajte koniec cesty začínajúci lomkou, napr. `/klient/moj_profil.jsp`, pre Spring aplikáciu presný názov Java triedy z `!INCLUDE(...)!`, napr. `sk.iway.projekt.MojProfilApp`.
 - v URL adrese sa nachádza parameter `page` (neaplikuje sa ak je hodnota 1, teda pre prvú stranu napr. zoznamu noviniek)
 - v URL adrese sa nachádza parameter `_disableCache=true`
 

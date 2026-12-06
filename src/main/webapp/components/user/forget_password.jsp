@@ -10,7 +10,6 @@ String lng = PageLng.getUserLng(request);
 pageContext.setAttribute("lng", lng);
 
 String loginName = request.getParameter("loginName");
-String formLoginName = new PageParams(request).getIntValue("cacheMinutes", 0) > 0 ? "" : Tools.getStringValue(loginName, "");
 if ("POST".equals(request.getMethod()) && Tools.isNotEmpty(loginName))
 {
 	UsersDB.sendPassword(request, loginName);
@@ -32,7 +31,7 @@ if ("POST".equals(request.getMethod()) && Tools.isNotEmpty(loginName))
 		<iwcm:text key="components.user.forgot_password"/>.
 	<%}%>
 	<br />
-	<iwcm:text key="components.user.forgot_password.name"/> / <iwcm:text key="components.user.email"/>: <input class="input" type="text" name="loginName" value='<%=ResponseUtils.filter(formLoginName)%>'/>
+	<iwcm:text key="components.user.forgot_password.name"/> / <iwcm:text key="components.user.email"/>: <input class="input" type="text" name="loginName" value='<%=ResponseUtils.filter(Tools.getStringValue(loginName, ""))%>'/>
 	<br />
 
 	<a href="javascript:document.passwdSendForm.submit();"><iwcm:text key="components.user.send_login_info"/></a>.

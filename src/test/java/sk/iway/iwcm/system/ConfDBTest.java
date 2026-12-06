@@ -30,6 +30,7 @@ import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.tags.WriteTag;
 
 class ConfDBTest {
 
@@ -89,6 +90,16 @@ class ConfDBTest {
         assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb_open.jsp", exceptions));
         assertFalse(DocTools.isXssStrictUrlException("/components/forum/forum_mb_view_user_profile.jsp", exceptions));
         assertTrue(DocTools.isXssStrictUrlException("/components/user/change_password.jsp", exceptions));
+    }
+
+    /** Personalized JSPs, including installation-specific copies, bypass the component output cache. */
+    @Test
+    void excludesPersonalizedJspPathsFromCacheByDefault() {
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/reservation/reservation_list.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/forum/forum_mb.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/user/forget_password.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/customer/user/forget_password.jsp"));
+        assertFalse(WriteTag.isComponentCacheExcluded("/components/forum/forum.jsp"));
     }
 
     @Test
