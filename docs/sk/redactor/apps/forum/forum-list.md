@@ -18,7 +18,7 @@ Editácia príspevku sa nachádza v karte editor **Príspevok** a obsahuje polia
 - **Aktívny** - môžete nastaviť aktivitu príspevku
 - **Text** - samotný text príspevku
 - **Autor** - meno autora príspevku
-- **E-mail** - email adresa autora príspevku, posiela sa naň notifikácia v prípade zvolenej možnosti odpovedi na príspevok
+- **E-mail** - ak je zapnuté upozorňovanie na odpovede, fórum ho posiela na túto adresu. Vo verejnej diskusii sa pri príspevku zobrazuje meno autora bez odkazu na e-mail.
 
 ## Nastavenie diskusie/fóra
 
