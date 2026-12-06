@@ -106,7 +106,7 @@ document.write('<style type="text/css" media="screen">	@import "/components/foru
 							<span class="gen"><iwcm:beanWrite name="userDet" property="forumRank"/></span> <br /><span class="genmed"><a href="<%=Tools.addParameterToUrl(docDB.getDocLink(docId),"uId",String.valueOf(userDet.getUserId()))%>&amp;type=user_posts"><iwcm:text key="components.forum.user_posts"/></a></span>
 						</div>
 					</div>
-					<% if (user.getUserId() == userId || (user.isAdmin() && user.isEnabledItem("cmp_forum"))) { %>
+					<% if (user.getUserId() == userId || (user.isAdmin() && user.isEnabledItem("cmp_diskusia"))) { %>
 					<div class="row">
 						<div class="col-md-4 text-right">
 							<span class="gen"><iwcm:text key="components.forum.bb.profile.location"/>:</span>
