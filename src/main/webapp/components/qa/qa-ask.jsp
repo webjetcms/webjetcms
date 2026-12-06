@@ -1,7 +1,7 @@
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*"%>
 
-<%@page import="sk.iway.iwcm.doc.DocDB,sk.iway.iwcm.doc.DocDetails,sk.iway.iwcm.doc.GroupsDB,sk.iway.iwcm.qa.QADB"%>
+<%@page import="sk.iway.iwcm.doc.DocDB,sk.iway.iwcm.qa.QADB"%>
 <%@page import="sk.iway.iwcm.i18n.Prop"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
@@ -11,10 +11,6 @@
 	String style =  pageParams.getValue("style", "01");
 	String groupName = pageParams.getValue("groupName", "default");
 	String toEmail = pageParams.getValue("toEmail", "");
-	DocDetails doc = (DocDetails)request.getAttribute("docDetails");
-	if (Tools.isEmpty(toEmail) && doc != null) {
-		toEmail = "webform@" + GroupsDB.getInstance().getDomain(doc.getGroupId());
-	}
 	String qaForm = QADB.registerQuestionForm(request, groupName, toEmail);
 	String forward = pageParams.getValue("forward", DocDB.getInstance().getDocLink(Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1), request));
 

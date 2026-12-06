@@ -33,6 +33,7 @@ import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.RedirectUrlTools;
+import sk.iway.iwcm.components.qa.rest.QuestionsAnswersService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.helpers.BeanDiff;
@@ -743,7 +744,8 @@ public class QADB
 		String key = request.getParameter("qaForm");
 		if (Tools.isEmpty(key)) return false;
 		Object form = Tools.sessionGetAttribute(request.getSession(false), "qa.form."+CloudToolsForCore.getDomainId()+"."+key);
-		if (!(form instanceof String[] settings) || !Tools.isEmail(settings[1]) || !Tools.isEmail(qa.getFromEmail())) return false;
+		if (!(form instanceof String[] settings) || !Tools.isEmail(qa.getFromEmail())) return false;
+		if (Tools.isNotEmpty(settings[1]) && !Tools.isEmail(settings[1])) return false;
 		qa.setGroupName(settings[0]);
 		qa.setToEmail(settings[1]);
 		qa.setToName("");
@@ -776,7 +778,7 @@ public class QADB
 		boolean ret = createWithAnswer || ("POST".equals(request.getMethod()) && restoreQuestionForm(qa, request));
 		if (ret) ret = QADB.save(qa, request);
 		if (ret && createWithAnswer) return executeAnswer(qa, request, response);
-		if (ret) ret = sendAdminMail(qa, request);
+		if (ret && Tools.isNotEmpty(qa.getToEmail())) ret = sendAdminMail(qa, request);
 
 		if (ret)
 			request.setAttribute("ok", "true");
@@ -817,14 +819,16 @@ public class QADB
 
 		Prop prop = Prop.getInstance(Constants.getServletContext(), lng, false);
 
-		if (Tools.isNotEmpty(qa.getAnswer()) && Tools.isEmail(qa.getToEmail()) && Tools.isEmail(qa.getFromEmail())) {
+		String senderEmail = QuestionsAnswersService.getReplySenderEmail(qa.getToEmail());
+		if (Tools.isNotEmpty(qa.getAnswer()) && Tools.isEmail(senderEmail) && Tools.isEmail(qa.getFromEmail())) {
 			//posli mu mail
 			try {
 				String message = "<p>"+prop.getText("components.qa.add_action.answer_to_your_question") + ":<br/></p>";
 
 				String question = qa.getQuestion().trim();
 				String answer = qa.getAnswer().trim();
-				String sender = ResponseUtils.filter(qa.getToName());
+				String senderName = QuestionsAnswersService.getReplySenderName(qa.getToName(), senderEmail);
+				String sender = ResponseUtils.filter(senderName);
 				String recipient = ResponseUtils.filter(qa.getFromName());
 
 				message += "<p>" + prop.getText("components.qa.add_action.question") + ":<br/></p><p>"+question+"<br/><br/></p>";
@@ -832,19 +836,12 @@ public class QADB
 
 				message += "<p><br/><br/>" + prop.getText("components.qa.add_action.footer") +  " " + sender + "</p>";
 
-				//bacha, toto je odpoved, takze toName je vlastne sender
-				//a fromName je recipient
-
-				String toName = qa.getToName();
-				if (toName == null || toName.length() < 2)
-					toName = qa.getToEmail();
-
 				String subject = prop.getText("components.qa.add_action.answer_to_your_question");
 
-				SendMail.send(toName, qa.getToEmail(), qa.getFromEmail(), subject, message);
+				SendMail.send(senderName, senderEmail, qa.getFromEmail(), subject, message);
 
 				//daj do requestu answer
-				String email = "<table border=0><tr><td>"+prop.getText("components.qa.add_action.sender")+": </td><td>"+sender+" &lt;"+ResponseUtils.filter(qa.getToEmail())+"&gt;</td></tr>";
+				String email = "<table border=0><tr><td>"+prop.getText("components.qa.add_action.sender")+": </td><td>"+sender+" &lt;"+ResponseUtils.filter(senderEmail)+"&gt;</td></tr>";
 				email += "<tr><td>"+prop.getText("components.qa.add_action.recipient")+": </td><td>"+recipient+" &lt;"+ResponseUtils.filter(qa.getFromEmail())+"&gt;</td></tr>";
 				email += "<tr><td>"+prop.getText("components.qa.add_action.subject")+": </td><td>"+subject+"</td></tr>";
 				email += "<tr><td>"+prop.getText("components.qa.add_action.email_body")+": </td><td>&nbsp;</td></tr>";
