@@ -10,7 +10,7 @@ Jako první je třeba identifikovat místa, kde dochází ke zpomalení. Pokud u
 
 ### URL parametrem
 
-V **Nastavení → Konfigurace** přidejte zdrojovou IP adresu diagnostického pracoviště do `serverDebugEnableIPs`. Výchozí hodnota je prázdná a WebJET pak ladicí URL parametry ignoruje. Více adres nebo prefixů oddělte čárkami. [Přehled ladicích parametrů](../pentests/README.md#ladicí-url-parametry)
+V **Nastavení → Konfigurace** přidejte zdrojovou IP adresu diagnostického pracoviště do `serverDebugEnableIPs`. Výchozí hodnota je prázdná a WebJET tehdy ladící URL parametry ignoruje. Více adresy nebo prefixy oddělte čárkami. [Přehled ladících parametrů](../pentests/README.md#ladící-url-parametry)
 
 Pomocí URL parametru `?_writePerfStat=true` lze získat výpis aplikací vložených ve web stránce s časem jejich provedení. Například stránku `/sk/` zobrazíte jako `/sk/?_writePerfStat=true`.
 

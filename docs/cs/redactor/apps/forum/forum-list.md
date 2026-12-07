@@ -6,6 +6,8 @@ Seznam diskusí se nachází v sekci Příspěvky. Obsahuje seznam všech přís
 
 ## Editace příspěvku
 
+Původní formulář načte údaje stávajícího příspěvku pouze správci s právem na diskusní fórum (`cmp_diskusia`). E-mail, město a zemi v profilu vidí jeho vlastník a správce s tímto právem, pokud mají přístup do fóra.
+
 K editaci příspěvku slouží tlačítko ![](editButton.png ":no-zoom"), které vyvolá editor a je aktivní pouze pokud je označen alespoň jeden příspěvek. Editor může být vyvolán i kliknutí na hodnotu sloupce **Titulek** v tabulce.
 
 ![](forum-list-editor.png)
@@ -18,7 +20,7 @@ Editace příspěvku se nachází v kartě editor **Příspěvek** a obsahuje po
 - **Aktivní** - můžete nastavit aktivitu příspěvku
 - **Text** - samotný text příspěvku
 - **Autor** - jméno autora příspěvku
-- **E-mail** - email adresa autora příspěvku, posílá se na něj notifikace v případě zvolené možnosti odpovědi na příspěvek
+- **E-mail** - pokud je zapnuto upozorňování na odpovědi, fórum ho posílá na tuto adresu. Ve veřejné diskusi se při příspěvku zobrazuje jméno autora bez odkazu na e-mail.
 
 ## Nastavení diskuze/fóra
 

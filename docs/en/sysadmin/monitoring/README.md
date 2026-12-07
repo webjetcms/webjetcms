@@ -70,7 +70,7 @@ If you need to monitor the status of WebJET via [Nagios](http://www.nagios.org) 
 
 The specified URL can also be called at second intervals, we recommend using it within a cluster to monitor the availability of individual nodes.
 
-**Allowed IP addresses** in `serverMonitoringEnableIPs` apply to `monitor.jsp` and `/admin/mem.jsp`. Debug URL parameters use a separate list, `serverDebugEnableIPs`. The `/admin/meminfo.jsp` page requires an administrator to log in with the **Server Monitoring** permission. Verify the allowed addresses using the [security testing guidelines](../pentests/README.md#access-to-server-monitoring).
+**Allowed IP addresses** in `serverMonitoringEnableIPs` apply to `monitor.jsp` and `/admin/mem.jsp`. Debug URL parameters have a separate list `serverDebugEnableIPs`. The `/admin/meminfo.jsp` page requires an administrator login with **Server Monitoring** permission. Verify the range of allowed addresses according to [security testing guidelines](../pentests/README.md#access-to-server-monitoring).
 
 The component monitors the following parts:
 
@@ -91,6 +91,6 @@ If everything is fine, it responds with the text ```OK```. For monitoring **it i
 - ```monitorTestDocId``` - ​​ID of the page whose database connection (getting the name) is being tested in the `/components/server_monitoring/monitor.jsp` component that can be tested by the supervisory SW (default value: 1)
 - ```serverMonitoringEnablePerformance``` - ​​if set to `true`, it starts monitoring the speed of SQL queries, websites and applications (default value: false)
 - ```serverMonitoringEnableJPA``` - ​​if set to `true`, it starts monitoring the execution speed of SQL queries for JPA, but it results in an increase in the load on the server memory (default value: false)
-- `serverMonitoringEnableIPs` - Comma-separated source IP addresses and prefixes for the monitoring pages. Full IPv4 and IPv6 addresses are matched exactly as WebJET sees them. For example, `192.168.1.5` allows one server and `192.168.` allows the entire range. The default list includes local and public IP addresses and private network ranges. An empty list denies all addresses. Every request uses the current setting.
+- `serverMonitoringEnableIPs` - ​​Comma-separated source IP addresses and prefixes for monitoring sites. The full IPv4 or IPv6 address is matched exactly as it is seen by WebJET. For example, `192.168.1.5` allows one server and `192.168.` allows the entire range. The default list includes local and public IP addresses as well as private ranges. An empty list will deny all addresses. The current setting value is used on each request.
 - ```monitoringPreheatTime``` - ​​Number of seconds needed to warm up the website (load cache) after a restart, during which the `monitor.jsp` component will return cluster node unavailability (default value: 0)
 - ```monitoringEnableCountUsersOnAllNodes``` - ​​If public cluster nodes do not have the ability to write to the `_conf_/webjet_conf` table, set it to the value `false`. The total number `sessions` will then only be available as a sum of individual records in the server monitoring.
