@@ -59,19 +59,21 @@ class ReadWriteScriptTagTest {
         assertTrue(html.contains("&amp;v=" + CombineTag.getVersion() + ("css".equals(type) ? "\"" : "&amp;")), html);
     }
 
-    /** The script is emitted for everyone, and only allowed addresses see its source JSP. */
+    /** The script is emitted for everyone, while its source JSP requires an allowed IP and Referer. */
     @ParameterizedTest
-    @CsvSource({"192.0.2.5, true", "192.0.2.50, false"})
-    void showsScriptSourceOnlyToAllowedAddresses(String remoteIp, boolean allowed) throws Exception {
+    @CsvSource({"192.0.2.5, https://trusted.example/, true", "192.0.2.50, https://trusted.example/, false", "192.0.2.5, , false"})
+    void showsScriptSourceOnlyToTrustedRequests(String remoteIp, String referer, boolean allowed) throws Exception {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr(remoteIp);
         request.setParameter("_writePerfStat", "true");
+        if (referer != null) request.addHeader("Referer", referer);
         var response = new MockHttpServletResponse();
         var page = spy(new MockPageContext(request.getServletContext(), request, response));
         doReturn(this).when(page).getPage();
 
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn("trusted.example");
             var tag = new ReadWriteScriptTag();
             tag.setPageContext(page);
             tag.setSrc("/assets/test.js");

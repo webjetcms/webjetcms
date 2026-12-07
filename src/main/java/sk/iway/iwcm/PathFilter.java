@@ -505,7 +505,7 @@ public class PathFilter implements Filter
             }
 
 			String logLevel = req.getParameter("_logLevel");
-			if (logLevel != null && MonitoringManager.isDebugIpAllowed(Tools.getRemoteIP(req))) {
+			if (logLevel != null && MonitoringManager.isTrustedDebugRequest(req)) {
 				Logger.setWJLogLevel(logLevel);
 			}
 
@@ -1556,7 +1556,7 @@ public class PathFilter implements Filter
 
     /**
      * Overi, ci je potrebna XSRF kontrola (kontrola referera)
-     * ta sa robi pri POST alebo ked v URL su nejake parametre (okrem vynimiek definovanych v xsrfParamNameException ako docid, _logLevel, combineEnabled atd)
+     * ta sa robi pri POST alebo ked v URL su nejake parametre (okrem vynimiek definovanych v xsrfParamNameException ako docid, combineEnabled atd)
      * @param request
      * @return
      */
@@ -1607,13 +1607,31 @@ public class PathFilter implements Filter
 	 */
 	private static boolean checkXsrf(HttpServletRequest request)
 	{
+		return checkXsrf(request, false);
+	}
+
+	/**
+	 * Requires a trusted Referer for diagnostic URL parameters.
+	 *
+	 * @param request current HTTP request
+	 * @return true if XSRF checks are enabled and the request has a trusted Referer
+	 */
+	public static boolean hasTrustedDiagnosticReferer(HttpServletRequest request)
+	{
+		return checkXsrf(request, true);
+	}
+
+	private static boolean checkXsrf(HttpServletRequest request, boolean requireReferer)
+	{
 		String trustedXsrfReferers = Constants.getString("xsrfReferers");
 		//ten length je tam aby v Oracle DB bolo mozne v konfiguracii nastavit znak -
-		if(Tools.isEmpty(trustedXsrfReferers) || trustedXsrfReferers.length()<2) return true;
+		if(Tools.isEmpty(trustedXsrfReferers) || trustedXsrfReferers.length()<2) return !requireReferer;
 
 		String remoteReferrer = request.getHeader("referer");
 		if(Tools.isEmpty(remoteReferrer))
         {
+            if (requireReferer) return false;
+
             //vynimka pre elfinder download - /admin/elfinder-connector/?cmd=file&target=iwcm_2_L2ZpbGVzL3pfb19wcmlzcF9uYV9wb2hyZWJfcGRmLnBkZg_E_E&download=1&volumes=files
             //nechcel som dat vynimku pre cely elfinder-connector, preto sa testuje parameter download
             String path = PathFilter.getOrigPath(request);
@@ -1649,6 +1667,8 @@ public class PathFilter implements Filter
 		{
 			Logger.debug(PathFilter.class,"Failed to create URL from referrer: " + remoteReferrer);
 		}
+		if (requireReferer && Tools.isEmpty(remoteReferrerServer)) return false;
+
 		for(String trustedReferrer : trustedXsrfReferers.split(","))
 		{
 			trustedReferrer = trustedReferrer.trim();

@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.monitoring.jpa.MonitoringEntity;
 import sk.iway.iwcm.utils.IpAddressMatcher;
@@ -16,6 +17,8 @@ import sk.iway.iwcm.utils.IpAddressMatcher;
  * The static access checks use separate IP address lists for monitoring pages and diagnostic URL parameters.
  */
 public class MonitoringManager {
+
+	private static final String DIAGNOSTIC_REFERER_ATTRIBUTE = MonitoringManager.class.getName() + ".trustedDiagnosticReferer";
 
 	//Refences
 	private MonitoringAggregator monitoringAggregator;
@@ -65,30 +68,52 @@ public class MonitoringManager {
 	}
 
 	/**
+	 * Checks the request for log-level changes, performance details and cache bypass.
+	 *
+	 * @param request current HTTP request
+	 * @return true if the client address is allowed and the Referer passes the XSRF check
+	 */
+	public static boolean isTrustedDebugRequest(HttpServletRequest request)
+	{
+		if (isDebugIpAllowed(Tools.getRemoteIP(request)) == false) return false;
+
+		if (request.getAttribute(DIAGNOSTIC_REFERER_ATTRIBUTE) instanceof Boolean trustedReferer) {
+			return trustedReferer;
+		}
+
+		boolean hasTrustedDiagnosticReferer = PathFilter.hasTrustedDiagnosticReferer(request);
+		request.setAttribute(DIAGNOSTIC_REFERER_ATTRIBUTE, hasTrustedDiagnosticReferer);
+		return hasTrustedDiagnosticReferer;
+	}
+
+	/**
 	 * Checks whether the client may display component render times and script sources.
 	 *
 	 * @param request current HTTP request
-	 * @return {@code true} if {@code _writePerfStat=true} was requested from an allowed debug address
+	 * @return {@code true} if {@code _writePerfStat=true} was requested from an allowed debug address with a trusted Referer
 	 */
 	public static boolean isWritePerfStatEnabled(HttpServletRequest request)
 	{
-		return isDiagnosticFlagEnabled(request, "_writePerfStat");
+		boolean writePerfStatRequested = "true".equals(request.getParameter("_writePerfStat"));
+		if (writePerfStatRequested) {
+			return isTrustedDebugRequest(request);
+		}
+		return false;
 	}
 
 	/**
 	 * Checks whether the client may bypass the component cache for this request.
 	 *
 	 * @param request current HTTP request
-	 * @return {@code true} if {@code _disableCache=true} was requested from an allowed debug address
+	 * @return {@code true} if {@code _disableCache=true} was requested from an allowed debug address with a trusted Referer
 	 */
 	public static boolean isCacheBypassEnabled(HttpServletRequest request)
 	{
-		return isDiagnosticFlagEnabled(request, "_disableCache");
-	}
-
-	private static boolean isDiagnosticFlagEnabled(HttpServletRequest request, String parameter)
-	{
-		return "true".equals(request.getParameter(parameter)) && isDebugIpAllowed(Tools.getRemoteIP(request));
+		boolean disableCacheRequested = "true".equals(request.getParameter("_disableCache"));
+		if (disableCacheRequested) {
+			return isTrustedDebugRequest(request);
+		}
+		return false;
 	}
 
 }

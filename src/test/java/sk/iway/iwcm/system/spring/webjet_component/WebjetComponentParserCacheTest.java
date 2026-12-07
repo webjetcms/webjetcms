@@ -32,10 +32,14 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 
 class WebjetComponentParserCacheTest extends BaseWebjetTest {
 
-    /** Only allowed clients see timings or can bypass the shared component cache. */
+    /** Timings and cache bypass both require an allowed IP and a trusted Referer. */
     @ParameterizedTest
-    @CsvSource({"192.0.2.5, true", "192.0.2.50, false"})
-    void diagnosticFlagsRequireDebugAddress(String remoteIp, boolean allowed) throws Exception {
+    @CsvSource({
+        "192.0.2.5, https://trusted.example/, true",
+        "192.0.2.50, https://trusted.example/, false",
+        "192.0.2.5, , false"
+    })
+    void diagnosticFlagsRequireTrustedDebugRequest(String remoteIp, String referer, boolean allowed) throws Exception {
         String beanName = "sk.iway.demo8.DemoComponent";
         String include = "!INCLUDE(" + beanName + ", cacheMinutes=&quot;5&quot;, testId=&quot;" + UUID.randomUUID() + "&quot;)!";
         var request = new MockHttpServletRequest();
@@ -43,6 +47,7 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
         request.setRemoteAddr(remoteIp);
         request.setParameter("_writePerfStat", "true");
         request.setParameter("_disableCache", "true");
+        if (referer != null) request.addHeader("Referer", referer);
 
         var component = mock(WebjetComponentInterface.class);
         var context = mock(ApplicationContext.class);
@@ -60,6 +65,7 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
             config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn("trusted.example");
             String result = parser.parse(request, response, include);
             if (allowed) {
                 assertTrue(result.startsWith("Fresh\nPerfStat: "), result);

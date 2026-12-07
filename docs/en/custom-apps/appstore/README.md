@@ -644,7 +644,7 @@ The cache is not used if:
 - specified value of parameter `cacheMinutes` < 1
 - the component is in the configuration variable `componentsNotCacheable`. Add your own application to the default entries and separate it with a comma. For JSP, enter the end of the path starting with a slash, e.g. `/klient/moj_profil.jsp`. WebJET checks the path from `!INCLUDE(...)!` and the path to the file it selected for the given installation, template and language. For a Spring application, enter the exact name of the Java class from `!INCLUDE(...)!`, e.g. `sk.iway.projekt.MojProfilApp`.
 - the URL contains the parameter `page` (does not apply if the value is 1, i.e. for the first page of e.g. the news list)
-- the URL contains the parameter `_disableCache=true` and the request IP address is allowed in `serverDebugEnableIPs`
+- the URL contains the parameter `_disableCache=true`, the request IP address is allowed in `serverDebugEnableIPs`, and the header `Referer` passes the enabled check `xsrfReferers`. [Using debug parameters](../../sysadmin/pentests/README.md#debug-url-parameters)
 
 ### Hiding fields/tabs
 

@@ -644,7 +644,7 @@ Cache se nepoužije pokud:
 - zadaná hodnota parametru `cacheMinutes` < 1
 - komponenta je v konfigurační proměnné `componentsNotCacheable`. Vlastní aplikaci přidejte k výchozím položkám a oddělte ji čárkou. Pro JSP zadejte konec cesty začínající lomítkem. `/klient/moj_profil.jsp`. WebJET kontroluje cestu z `!INCLUDE(...)!` i cestu k souboru, který vybral pro danou instalaci, šablonu a jazyk. Pro Spring aplikaci zadejte přesný název Java třídy z `!INCLUDE(...)!`. `sk.iway.projekt.MojProfilApp`.
 - v URL adrese se nachází parametr `page` (neaplikuje se pokud je hodnota 1, tedy pro první stranu např. seznamu novinek)
-- v URL adrese se nachází parametr `_disableCache=true` a IP adresa požadavku je povolena v `serverDebugEnableIPs`
+- v URL adrese se nachází parametr `_disableCache=true`, IP adresa požadavku je povolena v `serverDebugEnableIPs` a hlavička `Referer` projde zapnutou kontrolou `xsrfReferers`. [Použití ladících parametrů](../../sysadmin/pentests/README.md#ladící-url-parametry)
 
 ### Skrývání polí/karet
 
