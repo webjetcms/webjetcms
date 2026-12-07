@@ -73,7 +73,9 @@ public class MonitoringManager {
 	 */
 	public static boolean isTrustedDebugRequest(HttpServletRequest request)
 	{
-		return isDebugIpAllowed(Tools.getRemoteIP(request)) && PathFilter.hasTrustedDiagnosticReferer(request);
+		boolean isDebugIpAllowed = isDebugIpAllowed(Tools.getRemoteIP(request));
+		boolean hasTrustedDiagnosticReferer = PathFilter.hasTrustedDiagnosticReferer(request);
+		return isDebugIpAllowed && hasTrustedDiagnosticReferer;
 	}
 
 	/**
@@ -84,7 +86,11 @@ public class MonitoringManager {
 	 */
 	public static boolean isWritePerfStatEnabled(HttpServletRequest request)
 	{
-		return "true".equals(request.getParameter("_writePerfStat")) && isTrustedDebugRequest(request);
+		boolean writePerfStatRequested = "true".equals(request.getParameter("_writePerfStat"));
+		if (writePerfStatRequested) {
+			return isTrustedDebugRequest(request);
+		}
+		return false;
 	}
 
 	/**
@@ -95,7 +101,11 @@ public class MonitoringManager {
 	 */
 	public static boolean isCacheBypassEnabled(HttpServletRequest request)
 	{
-		return "true".equals(request.getParameter("_disableCache")) && isTrustedDebugRequest(request);
+		boolean disableCacheRequested = "true".equals(request.getParameter("_disableCache"));
+		if (disableCacheRequested) {
+			return isTrustedDebugRequest(request);
+		}
+		return false;
 	}
 
 }
