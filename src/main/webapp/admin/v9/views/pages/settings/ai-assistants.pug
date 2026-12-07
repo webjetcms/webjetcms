@@ -5,6 +5,13 @@ block content
     - const includeSkills = true
     include ../../partials/ai-instructions-field
 
+    script
+        | const AiCatalogDialog = (() => {
+        include ai-catalog.js
+        include ai-catalog-dialog.js
+        | return AiCatalogDialog;
+        | })();
+
     script.
         window.helpLink = "/redactor/ai/settings/README";
         var aiAssistantsDataTable;
@@ -45,6 +52,22 @@ block content
                         let message = '[[\#{components.ai_assistants.token_reset.next}]]'.replace("{1}", WJ.formatDateTimeSeconds(nextReset));
                         WJ.notifyInfo('[[\#{components.ai_assistants.token_reset.title}]]', message, 10000);
                     }
+                }
+            });
+
+            let buttonCounter = 4;
+            let catalogDialog;
+            aiAssistantsDataTable.button().add(buttonCounter++, {
+                text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
+                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-divider-left',
+                attr: {
+                    title: '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'aria-label': '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'data-toggle': 'tooltip'
+                },
+                action: function(event, dt, node) {
+                    catalogDialog ||= new AiCatalogDialog(aiAssistantsDataTable, "assistants");
+                    catalogDialog.open(node[0]);
                 }
             });
 

@@ -57,16 +57,14 @@ Scenario('web page tool preview shows folder defaults are loaded by WebJET', asy
     I.clickCss('#pills-dt-' + table + '-output-tab');
     I.clickCss('label[for="ai-tool-output-view-schema"]');
     I.waitForVisible(outputTree, 10);
-    I.see('string', outputTree + ' [data-property="title"] .ai-tool-schema-type');
+    I.see('integer', outputTree + ' [data-property="id"] .ai-tool-schema-type');
+    I.see('integer', outputTree + ' [data-property="historyId"] .ai-tool-schema-type');
+    I.see('string', outputTree + ' [data-property="publicationStatus"] .ai-tool-schema-type');
+    I.dontSeeElement(outputTree + ' [data-property="data"]');
+    I.dontSeeElement(outputTree + ' [data-property="editorFields"]');
     I.dontSee('$defs', outputTree);
     I.dontSee('$ref', outputTree);
     I.dontSee('doc_details_', outputTree);
-    const nested = outputTree + ' details[data-property="editorFields.groupDetails"]';
-    I.clickCss(nested + ':not([open]) > summary');
-    I.waitForVisible(outputTree + ' [data-property="editorFields.groupDetails.groupName"]', 10);
-    I.see('string', outputTree + ' [data-property="editorFields.groupDetails.groupName"] .ai-tool-schema-type');
-    I.clickCss(nested + ' > summary');
-    I.dontSeeElement(outputTree + ' [data-property="editorFields.groupDetails.groupName"]');
     DTE.cancel(table);
 
     I.click('webpages_add', '#' + table + ' tbody');
@@ -74,6 +72,21 @@ Scenario('web page tool preview shows folder defaults are loaded by WebJET', asy
     I.clickCss('#pills-dt-' + table + '-input-tab');
     I.seeCheckboxIsChecked('#ai-tool-input-view-example');
     I.assertDeepEqual(JSON.parse(await I.grabValueFrom(modal + ' #DTE_Field_inputSchema')), example);
+    DTE.cancel(table);
+
+    DT.filterEquals('name', 'webpages_get_one', '#' + table + '_wrapper');
+    I.click('webpages_get_one', '#' + table + ' tbody');
+    DTE.waitForEditor(table);
+    I.clickCss('#pills-dt-' + table + '-output-tab');
+    I.clickCss('label[for="ai-tool-output-view-schema"]');
+    I.waitForVisible(outputTree, 10);
+    I.see('string', outputTree + ' [data-property="title"] .ai-tool-schema-type');
+    const nested = outputTree + ' details[data-property="editorFields.groupDetails"]';
+    I.clickCss(nested + ':not([open]) > summary');
+    I.waitForVisible(outputTree + ' [data-property="editorFields.groupDetails.groupName"]', 10);
+    I.see('string', outputTree + ' [data-property="editorFields.groupDetails.groupName"] .ai-tool-schema-type');
+    I.clickCss(nested + ' > summary');
+    I.dontSeeElement(outputTree + ' [data-property="editorFields.groupDetails.groupName"]');
     DTE.cancel(table);
 });
 

@@ -20,7 +20,7 @@ Pri vytváraní alebo úprave zručnosti sa na karte **Inštrukcie** automaticky
 
 Kliknutím na riadok vložíte na miesto kurzora odkaz na nástroj, napríklad `@tool(configuration_get_autocomplete_detail)`. Tlačidlo **Vložiť skupinu** v hlavičke panela vloží odkaz na všetky nástroje vybranej skupiny, napríklad `@group(configuration)`, aj keď máte zapnutý filter metódy.
 
-Pri kontrole jedinečnosti názvu v doméne WebJET nerozlišuje veľké a malé písmená. Kontrola platí aj pri importe. Ak zručnosť premenujete, upravte jej názov aj v odkazoch v inštrukciách asistentov.
+Pri kontrole jedinečnosti názvu v doméne, importe aj načítaní zručnosti WebJET nerozlišuje veľké a malé písmená. Odkazy `@skill(PageBuilder_1.0)` a `@skill(pagebuilder_1.0)` preto načítajú tú istú zručnosť. Ak zmeníte názov aj inak než veľkosťou písmen, upravte ho aj v odkazoch v inštrukciách asistentov.
 
 Asistent dostane stručný zoznam priradených zručností s názvom, ukážkou textu a verziou. Úplné inštrukcie si vyžiada až vtedy, keď ich potrebuje na splnenie požiadavky. Nástroj `ai_tools_load_skill` sa sprístupní automaticky; do inštrukcií stačí vložiť odkaz `@skill(...)`.
 
@@ -29,6 +29,14 @@ V pokračujúcom čete môže asistent použiť už načítanú zručnosť z kon
 Načítavanie podľa potreby šetrí tokeny pri požiadavkách, ktoré zručnosť nepoužijú. Aj už načítaný text v kontexte rozhovoru však môže vstupovať do spotreby tokenov poskytovateľa.
 
 !>**Upozornenie:** Nastavenia by mala vykonávať iba osoba, ktorá má dostatočné znalosti o fungovaní AI asistentov a rozumie možnostiam jednotlivých poskytovateľov. Nesprávne nastavenie môže viesť k neoptimálnemu správaniu asistenta alebo k obmedzeniu jeho funkčnosti. Odporúčame, aby konfiguráciu vykonával administrátor alebo technicky zdatný používateľ, ktorý vie správne zadať inštrukcie a parametre pre konkrétneho AI poskytovateľa.
+
+## Import z GitHubu
+
+V zoznamoch **Asistenti** a **Zručnosti** kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu**. Otvorí sa dialóg so súbormi Markdown zo spoločného katalógu. Pri každej položke vidíte, či sa vytvorí nový záznam alebo aktualizuje existujúci. Pomocou **Zobraziť obsah súboru** si môžete pred importom prečítať celý súbor.
+
+Označte požadované položky a kliknite na **Vytvoriť/aktualizovať vybrané**. Zručnosti sa párujú podľa názvu, asistenti podľa názvu a poskytovateľa, bez rozlišovania veľkých a malých písmen. Aktualizácia nahradí inštrukcie a nastavenia uvedené v súbore. Zachová ID záznamu, pôvodný zápis názvu, miestne limity tokenov a adresu pre upozornenia. Ak rovnakému názvu zodpovedá viac záznamov, import sa zastaví pri danej položke, aby ste mohli duplicity odstrániť.
+
+Ak asistent odkazuje na zručnosť, ktorá ešte neexistuje, najprv ju importujte v zozname **Zručnosti**. Chýbajúce zručnosti a neplatné súbory sú označené chybou a nedajú sa vybrať. Po uložení sa pri každej vybranej položke zobrazí výsledok. Neúspešné uloženia sa automaticky neopakujú; pri nejasnom výsledku skontrolujte záznam a pred ďalším pokusom kliknite na **Znova načítať**.
 
 ## Základné informácie
 

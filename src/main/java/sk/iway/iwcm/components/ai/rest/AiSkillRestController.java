@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,6 +45,12 @@ public class AiSkillRestController extends DatatableRestControllerV2<AiSkillEnti
     @Override
     public void getOptions(DatatablePageImpl<AiSkillEntity> page) {
         page.addOptions("toolNames", tools.assignmentTools(getRequest(), getProp()), "description", "name", true);
+    }
+
+    /** Returns at most two matches so the importer can reject ambiguous names in the current domain. */
+    @GetMapping("/catalog-match")
+    public List<AiSkillEntity> catalogMatch(@RequestParam String name) {
+        return skills.findCatalogMatches(getDomainId(), name, PageRequest.of(0, 2));
     }
 
     /** The autocomplete displays the localized value and inserts links using the group key. */
