@@ -18,6 +18,8 @@ Tento výraz je ve formátu `PerfStat: 3 ms (+3)` kde první číslo znamená ce
 
 Pomocí URL parametru `_disableCache=true` lze vypnout vyrovnávací paměť aplikací.
 
+WebJET zpracuje `_writePerfStat=true`, `_disableCache=true` a přepínač logování `_logLevel` pouze z IP adres v nastavení `serverMonitoringEnableIPs`. Z jiné IP adresy zobrazí stránku bez diagnostického výpisu a tyto parametry ignoruje.
+
 ### Monitorování serveru
 
 Pro komplexní pohled můžete zapnout funkci [monitorování serveru](../monitoring/README.md) nastavením následujících konfiguračních proměnných:

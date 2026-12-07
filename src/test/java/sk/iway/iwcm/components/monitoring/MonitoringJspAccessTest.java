@@ -19,6 +19,7 @@ import org.apache.tomcat.SimpleInstanceManager;
 import org.apache.tomcat.util.scan.StandardJarScanner;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +32,7 @@ import org.springframework.mock.web.MockServletContext;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
@@ -99,10 +101,43 @@ class MonitoringJspAccessTest extends BaseWebjetTest {
         }
     }
 
+    /** Memory details require both an allowed address and an administrator with monitoring permission. */
+    @Test
+    void memoryDetailsRequireAllowedAddressAndPermission() throws Exception {
+        String path = "/admin/meminfo.jsp";
+        String allowedIp = "192.0.2.5";
+        Identity admin = mock(Identity.class);
+        when(admin.isValid()).thenReturn(true);
+        when(admin.isAdmin()).thenReturn(true);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn(allowedIp);
+
+            assertEquals("/admin/logon.jsp", render(path, allowedIp).getForwardedUrl());
+            assertEquals("/admin/403.jsp", render(path, allowedIp, admin).getRedirectedUrl());
+
+            when(admin.isEnabledItem("cmp_server_monitoring")).thenReturn(true);
+            var denied = render(path, "192.0.2.50", admin);
+            assertEquals(403, denied.getStatus());
+            assertEquals("/403.jsp", denied.getIncludedUrl());
+            assertTrue(denied.getContentAsString().isBlank());
+
+            var allowed = render(path, allowedIp, admin);
+            assertEquals(200, allowed.getStatus());
+            assertTrue(allowed.getContentAsString().contains("Heap Memory summary"));
+            assertTrue(allowed.getHeader("Cache-Control").contains("no-store"));
+        }
+    }
+
     private MockHttpServletResponse render(String path, String remoteIp) throws Exception {
+        return render(path, remoteIp, null);
+    }
+
+    private MockHttpServletResponse render(String path, String remoteIp, Identity user) throws Exception {
         var request = new MockHttpServletRequest(web, "GET", path);
         request.setServletPath(path);
         request.setRemoteAddr(remoteIp);
+        if (user != null) request.getSession().setAttribute(Constants.USER_KEY, user);
         var response = new MockHttpServletResponse();
         jsp.service(request, response);
         return response;
@@ -112,6 +147,7 @@ class MonitoringJspAccessTest extends BaseWebjetTest {
         var response = render(path, remoteIp);
         assertEquals(200, response.getStatus());
         assertTrue(response.getContentAsString().contains(expectedContent));
+        assertTrue(response.getHeader("Cache-Control").contains("no-store"));
     }
 
     private void assertDenied(String path, String remoteIp) throws Exception {

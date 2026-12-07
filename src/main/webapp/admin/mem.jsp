@@ -16,6 +16,8 @@ if (sk.iway.iwcm.components.monitoring.rest.MonitoringManager.isIpAllowed(Tools.
 	return;
 }
 
+PathFilter.setNoCacheHeaders(response);
+
 %>
 <html>
 <head>

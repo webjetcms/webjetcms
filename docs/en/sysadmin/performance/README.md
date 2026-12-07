@@ -18,6 +18,8 @@ This expression is in the format `PerfStat: 3 ms (+3)` where the first number me
 
 The application cache can be disabled using the URL parameter `_disableCache=true`.
 
+WebJET processes `_writePerfStat=true`, `_disableCache=true`, and the `_logLevel` switch only from IP addresses in `serverMonitoringEnableIPs`. From other addresses, the page renders normally and WebJET ignores these parameters.
+
 ### Server monitoring
 
 For a comprehensive view, you can enable the [server monitoring](../monitoring/README.md) feature by setting the following configuration variables:

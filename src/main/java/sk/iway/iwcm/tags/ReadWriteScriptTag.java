@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.LinkedList;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.jsp.JspTagException;
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
@@ -13,7 +14,9 @@ import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.PageLng;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.io.IwcmFile;
 
 /**
@@ -263,14 +266,6 @@ public class ReadWriteScriptTag extends BodyTagSupport
 			flush(scriptType, pageContext, null, flush, mode, charset, id, null, media);
 	}
 
-	private static boolean isWritePerfStat(HttpServletRequest request)
-    {
-        String writePerfStat = request.getParameter("_writePerfStat");
-        if(Tools.isNotEmpty(writePerfStat) && "true".equals(writePerfStat))
-            return true;
-        return false;
-    }
-
 	private static void flush(ScriptTypeEnum scriptType, PageContext pageContext, HttpServletRequest request, String flush, String mode, String charset, String id, JspWriter out, String media )
 	{
 		if(Tools.isEmpty(flush) || getScripts(scriptType, request, pageContext).size() == 0)
@@ -278,7 +273,10 @@ public class ReadWriteScriptTag extends BodyTagSupport
 
 		String rel = null;
 		String type = null;
-		String lineSeparator = "\n";
+		boolean combinedMode = MODE_COMBINED.equals(mode);
+		boolean writePerfStat = combinedMode && MonitoringManager.isWritePerfStatEnabled(
+				request != null ? request : (HttpServletRequest) pageContext.getRequest());
+		String lineSeparator = combinedMode && !writePerfStat ? "" : "\n";
 
 		LinkedList<ReadWriteScriptBean> listBeans = getScripts(scriptType, request, pageContext);
 		StringBuilder combined = new StringBuilder();
@@ -295,18 +293,9 @@ public class ReadWriteScriptTag extends BodyTagSupport
 				continue;
 			}
 
-			if(MODE_COMBINED.equals(mode))//#23077 #12
-            {
-                lineSeparator = "";
-                if(isWritePerfStat((HttpServletRequest)pageContext.getRequest()))
-                {
-                    lineSeparator = "\n";
-                }
-            }
-
 			if(scriptType.equals(ScriptTypeEnum.JAVASCRIPT))
 			{
-				if(MODE_COMBINED.equals(mode) && Tools.isNotEmpty(bean.getSrc()))
+				if(combinedMode && Tools.isNotEmpty(bean.getSrc()))
 				{
 					combined.append(bean.getSrc()).append(",").append(lineSeparator);
 					listBeans.remove(i);
@@ -317,7 +306,7 @@ public class ReadWriteScriptTag extends BodyTagSupport
 			{
 				if(Tools.isNotEmpty(bean.getHref()))//external style
 				{
-					if(MODE_COMBINED.equals(mode))
+					if(combinedMode)
 					{
 						combined.append(bean.getHref()).append(",").append(lineSeparator);
 						listBeans.remove(i);
@@ -328,9 +317,9 @@ public class ReadWriteScriptTag extends BodyTagSupport
 		}
 
 		//COMBINED
-		if(MODE_COMBINED.equals(mode) && Tools.isNotEmpty(combined))
+		if(combinedMode && Tools.isNotEmpty(combined))
 		{
-            if(isWritePerfStat((HttpServletRequest)pageContext.getRequest()))
+            if(writePerfStat)
             {
                 combined = new StringBuilder(combined.substring(0, combined.length() - 2));
             }
@@ -373,7 +362,7 @@ public class ReadWriteScriptTag extends BodyTagSupport
 
 			if(scriptType.equals(ScriptTypeEnum.JAVASCRIPT))
 			{
-				if(MODE_COMBINED.equals(mode) && Tools.isNotEmpty(bean.getSrc()))
+				if(combinedMode && Tools.isNotEmpty(bean.getSrc()))
 					combined.append(bean.getSrc()).append(",").append(lineSeparator);
 				else if(Tools.isNotEmpty(bean.getSrc()))//external style
 					write("<script "+type+" "+printId+" "+printCharset+" src=\""+bean.getSrc()+"\"></script>"+getJspFileName(bean, pageContext)+"\n",pageContext, out);
@@ -392,7 +381,7 @@ public class ReadWriteScriptTag extends BodyTagSupport
 				{
 					if(Tools.isNotEmpty(bean.getRel()))
 						rel = " rel=\""+bean.getRel()+"\" ";
-					if(MODE_COMBINED.equals(mode))
+					if(combinedMode)
 						combined.append(bean.getHref()).append(",");
 					else
 						write("<link "+type+" "+printId+" "+ linkMedia+" "+printCharset + " " + rel+" href=\""+bean.getHref()+"\" />"+getJspFileName(bean, pageContext)+"\n",pageContext, out);
@@ -534,18 +523,15 @@ public class ReadWriteScriptTag extends BodyTagSupport
 		return getJspFileName(null, pageContext);
 	}
 
-	/** Ak je v url parameter _writePerfStat=true tak vypise subor z ktoreho sa skript vkalada.
-	 *
-	 * @return
-	 */
+	/** Includes the source JSP in the script comment when performance diagnostics are enabled. */
 	private static String getJspFileName(ReadWriteScriptBean rwsb, PageContext pageContext)
 	{
 		if(pageContext == null)
 			return"";
 
-		String writePerfStat = pageContext.getRequest().getParameter("_writePerfStat");
-		if(Tools.isNotEmpty(writePerfStat) && "true".equals(writePerfStat))
+		if (MonitoringManager.isWritePerfStatEnabled((HttpServletRequest) pageContext.getRequest()))
 		{
+			PathFilter.setNoCacheHeaders((HttpServletResponse) pageContext.getResponse());
 			String jspName = null;
 			String jspPath = null;
 			if(rwsb != null)

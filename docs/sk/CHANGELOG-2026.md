@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Diagnostické stránky a URL parametre `_writePerfStat`, `_disableCache` a `_logLevel` vyžadujú IP adresu povolenú v `serverMonitoringEnableIPs`. Predvolená hodnota je `127.0.0.1`. Pri aktualizácii doplňte adresy vzdialených monitorovacích systémov. [Vzdialené monitorovanie](sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera)
 - Formulár na obnovu hesla v administrácii odosiela žiadosť cez POST. Pre známy aj neznámy účet zobrazí rovnaké potvrdenie aj pri nastavení `formLoginProtect=false` (#442).
 - Na vytvorenie, úpravu aj zmazanie rezervačného objektu cez pôvodný formulár potrebuje správca právo na aplikáciu **Rezervácie** (`cmp_reservation`) (#442).
 - Schvaľovacie odkazy z pôvodného rezervačného formulára otvárajú konkrétnu rezerváciu v administrácii. O schválení alebo zamietnutí rozhodne prihlásený schvaľovateľ. Platí to aj pre už odoslané odkazy. [Schvaľovanie rezervácií](redactor/apps/reservation/reservations/README.md#nutné-schválenie) (#442).
