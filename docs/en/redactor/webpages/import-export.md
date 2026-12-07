@@ -12,11 +12,15 @@ First, make sure you are in the directory you want to export. Open the **More Ac
 
 The output should look similar to the following image. At the very end of the output, you will see a link to a downloadable ZIP file. You will download the file to your computer. You can then use this file to import it into another CMS WebJET environment.
 
+The archive contains media associated with pages in the selected folder and its subfolders. If you export only a copy of a page located in multiple folders, the archive also contains media shared with the main page. In MultiWeb mode, the export includes only media from the selected folder's domain. When restored, the media is saved to the target folder's domain. If the media fails to load, WebJET displays an error and exits the export without creating a ZIP file.
+
 ![](exported-window.png)
 
 ## Importing websites from a ZIP archive
 
 First, make sure you are in the directory where you want to apply the import. Open the **More Actions** menu and select **Import/Export**. In the window, select the **Import website from ZIP archive (xml)** option and press the button with the text **OK**. You will be prompted to upload the ZIP file, which should be in the same state as when it was exported via the **Export website to ZIP archive (xml)** option. Any experimentation with its contents may result in the import not working properly, resulting in damage to the resulting website content.
+
+When transferring between domains, the import destination is determined by the folder in which you opened **Import/Export**. WebJET will search for or create subfolders in its domain and compare the archive pages with the local pages in each of them.
 
 You also have the option to select the value **Synchronize pages by**, which determines which parameter will be used to check whether the page already exists or not.
 You have the following options:
@@ -61,7 +65,13 @@ After going through the entire list and selecting the checkboxes for the items y
 
 ![](imported-zip-window.png)
 
+When importing in a cluster, other nodes will receive cache refresh requests after the import is complete. If the import fails, requests will also be sent for previously saved changes.
+
 The images and files used on the website are also exported. If the Banner System, Gallery, or Survey application is used on the page, the basic data of these applications is also exported. You can select the data import options for the given application.
+
+If a banner with the same group and name already exists on the target domain, selecting it in the dialog will update the existing banner. The missing banner will be created after selecting it. If the save fails, the dialog will display the group and name of the banner and continue with the next selected banner.
+
+If the media list is missing in the older archive or the export wrote the result of a failed load to the list, the import will preserve the existing media of the overwritten pages.
 
 ## Import structure from Excel file
 
@@ -76,3 +86,19 @@ Before importing, make sure you are in the directory where you want to apply the
 After uploading the file and possibly adjusting the import settings, the process is started by pressing the button with the text **OK**. According to the structure in the Excel file, the directory structure is imported and empty pages are created in each directory with the same name as the directory name. The individual created pages will be listed gradually (even with the entire address in the structure). Wait until the entire process is finished and a message is displayed stating that the import is complete.
 
 ![](imported-excel-window.png)
+
+### Export and recovery repository
+
+The link to the finished ZIP works for a logged-in administrator with synchronization rights (`cmp_sync`) and access to the exported folder in the given domain.
+
+If the download is interrupted, you can try it again using the same link. The scheduled task `AiTempFileRemover` (daily at 04:22 by default) deletes finished export ZIP files and unpacked imports older than 24 hours each time it is run. For exports, the time of the last write of the ZIP file is decisive, for imports, the time of completion of unpacking. If the cleanup has already removed the pending import, upload the ZIP again. WebJET keeps a separate history for restoring synchronization.
+
+The configuration variable `syncExportStorageDir` specifies a common physical directory for all domains. WebJET stores each export in its own directory `<UUID>/` and the restore history in `rollback/`. When importing, it unpacks the ZIP into the directory `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. When comparing and confirming the import, the server finds this directory according to the parameter `importId` in the request.
+
+Specify an absolute path for the `syncExportStorageDir` value or use the `{ROOT_PATH}` macro, as in the default value `{ROOT_PATH}WEB-INF/tmp/sync-export/`. If you want the backups to survive application redeployment, set up a persistent directory outside the deployed application, for example `/var/lib/webjet/sync-export`. WebJET needs to write to it. Place it outside of directories exposed via HTTP. Use the same shared storage on all nodes in the cluster.
+
+When upgrading, move existing website exports from `/files/protected/backup/` and from individual domain directories. The move is performed by the administrator during deployment. Before moving, identify the domain and folder to which the export belongs.
+
+- Move ZIP files intended for long-term storage to a separate non-public archive. If an older ZIP is to be temporarily accessible via the application, create a directory for it in the storage with its own UUID (in lowercase). Add a prefix with the domain and folder ID to the original ZIP file name, for example `<UUID>/d1-g42-web.zip`. Use a ZIP file name composed of letters without diacritics, numbers, periods, dashes, and underscores. The link has the form `/export.sync?exportId=<UUID>`. The administrator will receive the file under the original name `web.zip`. The cleanup takes into account the last write time even for moved files.
+- Move the recovery files to `rollback/`. For example, rename the snapshot `42_01-01-2024_12-00-00.json` for domain 1 to `d1-g42_01-01-2024_12-00-00.json`. Use the ID belonging to the folder domain. On a single-domain installation without data partitioning, use `1`. In the restore synchronization dialog, verify that WebJET offers the original versions.
+- After verifying the move, remove copies of these ZIP and JSON files, as well as working XML files of old exports, from the original web directory. Replace old direct links with links to authorized downloads.

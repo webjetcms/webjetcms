@@ -35,6 +35,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
         try {
+            beginLocalLogin(request.getSession());
             Object principal = authentication.getPrincipal();
             String email = null;
             OAuth2User oauth2User = null;
@@ -51,7 +52,29 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
-            UserDetails userDetails = UsersDB.getUserByEmail(email, 1);
+            String providerId = getProviderId(authentication);
+            if (isEmailVerified(oauth2User, providerId) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "', email: " + email);
+                handleError(request, response, "oauth2_email_not_verified", "/");
+                return;
+            }
+
+            List<UserDetails> matches = UsersDB.getUsersByEmail(email);
+            UserDetails userDetails = matches.isEmpty() ? null : matches.get(0);
+            if (matches.size() > 1 || (userDetails != null && !isSameEmail(email, userDetails))) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "No unique matching account for OAuth2 email: " + email);
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
+            // Session of an administrator account grants access to the administration,
+            // so it must not be created through a client that is not allowed for admin login
+            if (userDetails != null && userDetails.isAdmin() && OAuth2LoginHelper.isClientAllowedForAdmin(providerId) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 provider '" + providerId + "' is not allowed for admin login (oauth2_clientsIncludeAdmin), admin user " + userDetails.getUserId() + " is not logged in");
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
             if (userDetails == null) {
                 // Create new user
                 userDetails = createNewUserFromOAuth2(authentication,oauth2User, email);
@@ -67,7 +90,6 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
 
             // Apply user groups from OAuth2 only for configured providers
-            String providerId = getProviderId(authentication);
             if (shouldSyncPermissions(providerId)) {
                 Logger.info(OAuth2UserSuccessHandler.class, "Applying OAuth2 user groups for provider: " + providerId);
                 applyOAuth2UserGroups(oauth2User, userDetails);
@@ -80,6 +102,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
 
             Identity identity = new Identity(userDetails);
             identity.setValid(true);
+            if (requireAdminTwoFactor(identity, request, response, false)) return;
 
             LogonTools.setUserToSession(session, identity);
 
@@ -92,14 +115,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
             LogonTools.afterSuccessLogon(request, response);
 
-            // Redirect after login
-            if (identity.isAdmin() && session.getAttribute("adminAfterLogonRedirect") != null) {
-                response.sendRedirect(AdminDeviceService.getAfterLoginRedirect(request));
-            } else if (afterLogonRedirect != null) {
-                response.sendRedirect(afterLogonRedirect);
-            } else {
-                response.sendRedirect("/");
-            }
+            response.sendRedirect(OAuth2LoginHelper.getUserAfterLoginRedirect(request, identity, afterLogonRedirect));
 
             //update request bean to current user for correct logging
             SetCharacterEncodingFilter.registerDataContext(request);

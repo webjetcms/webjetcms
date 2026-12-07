@@ -1836,7 +1836,7 @@
                 <void property="mysql"><string>ALTER TABLE file_archiv ADD index_file tinyint(1) DEFAULT 1; UPDATE file_archiv SET index_file = 0 WHERE reference_id > -1 OR show_file = 0;</string></void>
                 <void property="mssql"><string>ALTER TABLE file_archiv ADD index_file INT DEFAULT 1; UPDATE file_archiv SET index_file = 0 WHERE reference_id > -1 OR show_file = 0;</string></void>
                 <void property="oracle"><string>ALTER TABLE file_archiv ADD index_file SMALLINT DEFAULT 1; UPDATE file_archiv SET index_file = 0 WHERE reference_id > -1 OR show_file = 0;</string></void>
-                <void property="pgsql"><string>ALTER TABLE file_archiv ADD COLUMN index_file BOOLEAN DEFAULT TRUE; UPDATE file_archiv SET index_file = FALSE WHERE reference_id > -1 OR show_file = 0;</string></void>
+                <void property="pgsql"><string>ALTER TABLE file_archiv ADD COLUMN IF NOT EXISTS index_file BOOLEAN DEFAULT TRUE; UPDATE file_archiv SET index_file = FALSE WHERE reference_id > -1 OR show_file = FALSE;</string></void>
             </object>
         </void>
 
@@ -4560,6 +4560,18 @@
                 <void property="mssql"><string>ALTER TABLE documents_history ALTER COLUMN editor_virtual_path NVARCHAR(255) NULL</string></void>
                 <void property="oracle"><string>ALTER TABLE documents_history MODIFY editor_virtual_path NVARCHAR2(255)</string></void>
                 <void property="pgsql"><string>ALTER TABLE documents_history ALTER COLUMN editor_virtual_path TYPE VARCHAR(255)</string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>codex</string></void>
+                <void property="date"><string>29.11.2026</string></void>
+                <void property="desc"><string>cluster_refresher - record the node that queued the refresh</string></void>
+                <void property="mysql"><string>ALTER TABLE cluster_refresher ADD COLUMN node_source VARCHAR(64) NULL</string></void>
+                <void property="mssql"><string>ALTER TABLE cluster_refresher ADD node_source NVARCHAR(64) NULL</string></void>
+                <void property="oracle"><string>ALTER TABLE cluster_refresher ADD (node_source NVARCHAR2(64))</string></void>
+                <void property="pgsql"><string>ALTER TABLE cluster_refresher ADD COLUMN node_source VARCHAR(64)</string></void>
             </object>
         </void>
 

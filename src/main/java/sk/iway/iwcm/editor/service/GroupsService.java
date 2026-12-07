@@ -26,6 +26,7 @@ import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.rest.GroupSchedulerDto;
 import sk.iway.iwcm.editor.rest.GroupSchedulerDtoRepository;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
@@ -84,11 +85,6 @@ public class GroupsService extends NotifyService {
 			return false;
 		}
 
-		//publish before recover event
-		if (publishEvents) {
-			(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_RECOVER)).publishEvent();
-		}
-
 		int parentGroupId = 0;
 		String parentGroupPath = prop.getText("stat_settings.group_id");
 		//get last parent_group_id value from history (groups_scheduler table)
@@ -103,6 +99,12 @@ public class GroupsService extends NotifyService {
 			}
 		}
 
+		// Authorize an existing historical parent independently of the trash source and approval.
+		if (parentGroupId > 0 && !GroupsDB.isGroupEditable(currentUser, parentGroupId)) {
+			addNotify(new NotifyBean(prop.getText("editor.recover.notify_title.failed_folder"), prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
+			return false;
+		}
+
 		//Check perms - by parent group
 		approveService.loadApproveTables(parentGroupId);
 		if (approveService.needApprove() && !approveService.isSelfApproved()) {
@@ -110,6 +112,11 @@ public class GroupsService extends NotifyService {
 			NotifyBean info = new NotifyBean(prop.getText("editor.recover.notify_title.failed_folder"), prop.getText("editor.recover.notify_folder.no_right"), NotifyBean.NotifyType.WARNING, 60000);
 			addNotify(info);
 			return false;
+		}
+
+		// Publish only after both source and destination checks, including approval, have passed.
+		if (publishEvents) {
+			(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_RECOVER)).publishEvent();
 		}
 
 		//Set folder derent to root
@@ -244,6 +251,11 @@ public class GroupsService extends NotifyService {
         return sorted;
     }
 
+	/** ZIP imports and folder clones supply the folder name and page title independently. */
+	private static boolean isTitleSyncEnabled() {
+		return !PageImportCache.isImporting() && !MirroringService.isCloneAction() && Constants.getBoolean("syncGroupAndWebpageTitle");
+	}
+
 	/**
 	 * Check if title is syncable between group and webpage
 	 * @param docId
@@ -252,8 +264,7 @@ public class GroupsService extends NotifyService {
 	 */
 	public static boolean canSyncTitle(Integer docId, Integer groupId) {
 
-		// Preserve distinct source folder and page titles during cloning without disabling title sync globally.
-		if(MirroringService.isCloneAction() || Constants.getBoolean("syncGroupAndWebpageTitle")==false) return false;
+		if (!isTitleSyncEnabled()) return false;
 
 		if(docId == null || docId.intValue() < 1) return true;
 
@@ -276,8 +287,7 @@ public class GroupsService extends NotifyService {
 	 */
 	public static boolean canSyncTitle(GroupDetails toSaveGroup) {
 
-		// Preserve distinct source folder and page titles during cloning without disabling title sync globally.
-		if(MirroringService.isCloneAction() || Constants.getBoolean("syncGroupAndWebpageTitle")==false) return false;
+		if (!isTitleSyncEnabled()) return false;
 
 		if(toSaveGroup == null) return false;
 

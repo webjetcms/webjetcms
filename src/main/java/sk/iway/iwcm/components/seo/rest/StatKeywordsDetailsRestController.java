@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.jpa.SearchEnginesDTO;
 import sk.iway.iwcm.stat.rest.StatService;
@@ -34,14 +35,14 @@ public class StatKeywordsDetailsRestController extends DatatableRestControllerV2
 
     @Override
     public Page<SearchEnginesDTO> getAllItems(Pageable pageable) {
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         return new DatatablePageImpl<>( SeoService.getStatKeywordsDetailsTableData(filter) );
     }
 
     @Override
     public Page<SearchEnginesDTO> searchItem(Map<String, String> params, Pageable pageable, SearchEnginesDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         return new DatatablePageImpl<>( SeoService.getStatKeywordsDetailsTableData(filter) );
     }
 }

@@ -15,6 +15,8 @@ taglib prefix="display" uri="/WEB-INF/displaytag.tld" %><%@
 taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%><%@
 taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %><%@page import="java.util.StringTokenizer"%><%@page
         import="java.io.File"%><%@page
+        import="org.springframework.util.StringUtils"%><%@page
+        import="sk.iway.iwcm.doc.ProtectedFileAccess"%><%@page
         import="sk.iway.iwcm.io.IwcmFile"%><%@ page
         import="sk.iway.iwcm.tags.CombineTag" %><%@ page
         import="sk.iway.iwcm.common.WriteTagToolsForCore" %><%@ page
@@ -51,6 +53,9 @@ while (st.hasMoreTokens())
 	if (fileUrl.contains("WEB-INF") || fileUrl.contains("combine.jsp")) continue;
 	if ( (user==null || user.isAdmin()==false) && fileUrl.contains("admin")) continue;
 	if (FileBrowserTools.hasForbiddenSymbol(fileUrl)) continue;
+	fileUrl = ProtectedFileAccess.normalizePath(fileUrl, null);
+	if (fileUrl == null) continue;
+	if (StringUtils.startsWithIgnoreCase(ProtectedFileAccess.removeDomainAlias(fileUrl), "/files/protected/")) continue;
 
 	//povolene su len pripony js, css a jsp
 	String ext = FileTools.getFileExtension(fileUrl);

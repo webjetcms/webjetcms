@@ -43,11 +43,16 @@ public class FsService implements cn.bluejoe.elfinder.service.FsService //NOSONA
 	public static final int TYPE_VIDEOS = 6;
 	//images and videos
 	public static final int TYPE_MULTIMEDIA = 7;
+	public static final int TYPE_MULTIMEDIA_ALL = 8; //show all files in wj_image.pug dialog (pdf... after setting editorImageDialogAllowAllFiles=true)
 
 	private int selectedType = 1;
 
 	public int getSelectedType() {
 		return selectedType;
+	}
+
+	static boolean isMediaPicker(int type) {
+		return type == TYPE_IMAGES || type == TYPE_VIDEOS || type == TYPE_MULTIMEDIA || type == TYPE_MULTIMEDIA_ALL;
 	}
 
 	/** Returns the MIME types and families accepted by a media picker, or an empty list for unrestricted modes. */
@@ -168,7 +173,7 @@ public class FsService implements cn.bluejoe.elfinder.service.FsService //NOSONA
 
 		int counter = 0;
 
-		if (type == TYPE_IMAGES || type == TYPE_MULTIMEDIA || type == TYPE_VIDEOS)
+		if (isMediaPicker(type))
 		{
 			_volumes = new FsVolume[2];
 

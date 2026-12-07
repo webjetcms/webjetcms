@@ -116,6 +116,11 @@ private void getFilesFromDir(String rootDir, ServletContext servletContext, ZipO
 %><%
 if (Tools.getRequestParameter(request, "dir")!=null && Tools.getRequestParameter(request, "file")!=null)
 {
+	String outputFile = Tools.getRequestParameter(request, "file");
+	int slash = outputFile.lastIndexOf('/');
+	String outputParent = slash < 0 ? "/" : outputFile.substring(0, slash);
+	if (outputParent.length()==0) outputParent = "/";
+	if (iwcm_useriwcm.isFolderWritable(outputParent)==false) return;
 	String dir = Tools.getRequestParameter(request, "dir");
 	if (dir.endsWith("/"))
 	{
@@ -124,7 +129,7 @@ if (Tools.getRequestParameter(request, "dir")!=null && Tools.getRequestParameter
 
 	System.out.println("zip-dir.jsp: dir="+dir+" file="+Tools.getRequestParameter(request, "file"));
 
-	ZipOutputStream zout = new ZipOutputStream(new IwcmOutputStream(sk.iway.iwcm.Tools.getRealPath(Tools.getRequestParameter(request, "file"))));
+	ZipOutputStream zout = new ZipOutputStream(new IwcmOutputStream(sk.iway.iwcm.Tools.getRealPath(outputFile)));
 	if (Tools.getRequestParameter(request, "dontSaveFullPath")!=null)
 	{
    		getFilesFromDir(dir, Constants.getServletContext(), zout, out,false);

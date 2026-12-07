@@ -22,6 +22,8 @@ block content
         let denyImageSize = [(${denyImageSize})];
         let elfinderMetadataEnabled = [(${elfinderMetadataEnabled})];
         let editorImageDialogCopyAltToTitle = [(${editorImageDialogCopyAltToTitle})];
+        const imageDialogVolumes = [(${layout.getConstantBoolean('editorImageDialogAllowAllFiles')})] ? "multimedia-all" : "multimedia";
+        const imageExtensions = new Set("[(${supportedImageExtensions})],ico".split(","));
         let editorAdvancedImageAlignment = [(${editorAdvancedImageAlignment})];
         let haveFileIndexerPerm = [(${haveFileIndexerPerm})];
 
@@ -96,7 +98,7 @@ block content
                             if ("0"==actualHeight || 0==actualHeight) actualHeight="";
                         }
                     } catch (e) {}
-                    if (urlPath.indexOf("http")!=0 && (urlPath.indexOf(".jpg")>0 || urlPath.indexOf(".jpeg")>0 || urlPath.indexOf(".png")>0 || urlPath.indexOf(".gif")>0 || urlPath.indexOf(".webp")>0 || urlPath.indexOf(".avif")>0))
+                    if (urlPath.indexOf("http")!=0 && /\.(jpe?g|png|gif|webp|avif)$/i.test(urlPath.split(/[?#]/, 1)[0]))
                     {
                         if (urlPath.indexOf("/thu"+"mb")==-1) urlPath = "/thu"+"mb" + urlPath;
                         urlPath = WJ.urlUpdateParam(urlPath, "w", actualWidth);
@@ -141,6 +143,16 @@ block content
             GetE('txtAttTitle').value = GetE('txtAlt').value;
         }
 
+        function selectImageFile(file) {
+            const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
+            window.parent.CKEDITOR.dialog.getCurrent().wjSelectedImageFile = {
+                path: file.virtualPath.split(/[?#]/, 1)[0],
+                extension,
+                isImage: imageExtensions.has(extension)
+            };
+            selectLink(file.virtualPath, file.ts);
+        }
+
         function initializeElfinder() {
             var docId = window.parent.getCkEditorInstance().element.$.form.docId.value;
             var groupId = window.parent.getCkEditorInstance().element.$.form.groupId.value;
@@ -152,7 +164,7 @@ block content
             lastTitle = getPageNavbar();
 
             var customData = {
-                volumes: "multimedia",
+                volumes: imageDialogVolumes,
                 docId: docId,
                 groupId: groupId,
                 title: getPageNavbar()
@@ -184,12 +196,9 @@ block content
                 handlers: {
                     select: function(event, elfinderInstance)
                     {
-                        //console.log("select", event.data.selected);
-                        var selected = event.data.selected;
-                        var files = elfinderInstance.selectedFiles();
-                        //v nazve musi byt znak bodka - prevencia pred vybratim adresara klikanim v strome
-                        if (files.length == 1 && files[0].virtualPath.indexOf(".")!=-1) {
-                            selectLink(files[0].virtualPath, files[0].ts);
+                        const files = elfinderInstance.selectedFiles();
+                        if (files.length === 1 && files[0].mime !== "directory") {
+                            selectImageFile(files[0]);
                         }
                     },
                     add: function(event, elfinderInstance) {
@@ -201,9 +210,8 @@ block content
                     change: function(event, elfinderInstance) {
                         processEventReload(event, elfinderInstance);
                     },
-                    getfile: function(event, elfinderInstance) {
-                        //console.log("getfile", event);
-                        //close elfinder window, select was called before
+                    getfile: function(event) {
+                        selectImageFile(event.data.files);
                         window.parent.CKEDITOR.dialog.getCurrent()._.buttons['ok'].click();
                     },
                 },
@@ -245,7 +253,7 @@ block content
             //console.log("Update elfinder data, docid="+docId+" groupId="+groupId, " virtualPath="+virtualPath);
 
             var customData = {
-                    volumes: "multimedia",
+                    volumes: imageDialogVolumes,
                     docId: docId,
                     groupId: groupId,
                     title: getPageNavbar()

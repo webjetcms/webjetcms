@@ -106,22 +106,34 @@ public class AdminUploadController {
 
         String errorKey = FileArchiveUploadService.validateArchiveUploadPermission(user, destinationFolder, referer);
         if (errorKey != null) {
-            AdminUploadServlet.deleteTempFile(fileKey);
+            // Conflict keys can reference published files too; refusal must discard only unpublished temp bytes.
+            AdminUploadServlet.discardUnpublishedUpload(fileKey);
             output.put("success", false);
             output.put("error", prop.getText(errorKey));
+            return output.toString();
+        }
+
+        // Recheck the stored bytes against the current profile before either archive write callback.
+        // The file or effective limit may differ from those seen by the earlier chunk request.
+        long fileSize = AdminUploadServlet.getTempFileSize(fileKey);
+        errorKey = AdminUploadValidator.validateUserAndFile(fileName, "fileArchive", fileSize, user, request);
+        if (fileSize < 0 || errorKey != null) {
+            AdminUploadServlet.discardUnpublishedUpload(fileKey);
+            output.put("success", false);
+            output.put("error", prop.getText(errorKey != null ? errorKey : "multiple_files_upload.upload_error"));
             return output.toString();
         }
 
         String archiveFolder = FileArchiveUploadService.normalizeArchiveFolder(destinationFolder);
         FileArchiveBulkUploadOptions bulkUploadOptions = FileArchiveBulkUploadOptions.fromRequest(request);
         if (bulkUploadOptions.getErrorKey() != null) {
-            AdminUploadServlet.deleteTempFile(fileKey);
+            AdminUploadServlet.discardUnpublishedUpload(fileKey);
             output.put("success", false);
             output.put("error", prop.getText(bulkUploadOptions.getErrorKey()));
             return output.toString();
         }
         if (keepBoth == false && bulkUploadOptions.isSaveLater()) {
-            AdminUploadServlet.deleteTempFile(fileKey);
+            AdminUploadServlet.discardUnpublishedUpload(fileKey);
             output.put("success", false);
             output.put("error", prop.getText(FileArchiveBulkUploadOptions.ERROR_SAVE_LATER_REPLACE));
             return output.toString();
@@ -157,10 +169,17 @@ public class AdminUploadController {
         fileName = AdminUploadValidator.normalizeFileName(fileName);
 
         Identity user = UsersDB.getCurrentUser(request);
-        // File content and size were already checked by the chunk endpoint.
+        // Conflict resolution is a separate request: use the actual stored size and current user's limit
+        // instead of assuming the chunk endpoint's earlier validation is still sufficient.
+        long fileSize = AdminUploadServlet.getTempFileSize(fileKey);
         String errorKey = AdminUploadValidator.validateConflict(
-            destinationFolder, fileName, uploadType, 0, user, request
+            destinationFolder, fileName, uploadType, fileSize, user, request
         );
+        if (errorKey == null && fileSize < 0) errorKey = "multiple_files_upload.upload_error";
+        // Clean up a size refusal, while preserving the existing staged file on unrelated permission/folder errors.
+        if (errorKey != null && "fileSize".equals(request.getAttribute("permissionDenied"))) {
+            AdminUploadServlet.discardUnpublishedUpload(fileKey);
+        }
 
         String destinationFileName = fileName;
 

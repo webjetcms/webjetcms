@@ -20,7 +20,7 @@
             <tbody>
             <tr data-th-each="tableLine : ${tableLines}">
                 <td class="timeBookObjectName" data-th-text="${tableLine.key}">keyvalue</td>
-                <td data-th-each="tableCell : ${tableLine.value}" th:id="${tableCell.id}" data-th-text="${tableCell.value}" th:classappend="${tableCell.cssClass}" class="tableCell" th:attr="onclick=|selectCell('${tableCell.id}')|,data-price=${tableCell.price}"></td>
+                <td data-th-each="tableCell : ${tableLine.value}" th:id="${tableCell.id}" data-th-text="${tableCell.value}" th:classappend="${tableCell.cssClass}" class="tableCell" th:attr="data-price=${tableCell.price}" onclick="selectCell(this.id)"></td>
             </tr>
             </tbody>
         </table>

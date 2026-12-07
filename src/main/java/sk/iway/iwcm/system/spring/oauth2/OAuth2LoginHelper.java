@@ -9,6 +9,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -27,6 +28,15 @@ public class OAuth2LoginHelper {
     private static final String SESSION_ATTR_ERROR = "oauth2_logon_error";
     private static final String ADMIN_REDIRECT_URL = "/admin/logon/";
     private static final String USER_REDIRECT_URL = "/";
+
+    public static final String TWO_FACTOR_ADMIN_SECTION = "oauth2_twoFactorAdminSection";
+
+    /** Returns the same user-zone destination before and after a local authenticator challenge. */
+    public static String getUserAfterLoginRedirect(HttpServletRequest request, Identity identity, String afterLogonRedirect) {
+        if (identity.isAdmin() && request.getSession().getAttribute("adminAfterLogonRedirect") != null)
+            return AdminDeviceService.getAfterLoginRedirect(request);
+        return afterLogonRedirect == null ? USER_REDIRECT_URL : afterLogonRedirect;
+    }
 
     /**
      * Set info that login will be for admin section
@@ -130,6 +140,32 @@ public class OAuth2LoginHelper {
     }
 
     /**
+     * Checks whether the OAuth2 client registration may be used to log in to the administration.
+     * Enforced by the success handlers, not only by the login page, because the authorization
+     * endpoint /oauth2/authorization/{registrationId} is reachable for every configured client.
+     *
+     * @param registrationId OAuth2 client registration ID, e.g. keycloak
+     * @return true if the client is listed in oauth2_clientsIncludeAdmin, or the variable is empty or *
+     */
+    public static boolean isClientAllowedForAdmin(String registrationId) {
+        return isClientIncluded(Constants.getArray("oauth2_clientsIncludeAdmin"), registrationId);
+    }
+
+    /**
+     * Checks whether the registration ID is included in the configured list of clients
+     *
+     * @param includeClients configured client list, empty or a single * means all clients
+     * @param registrationId OAuth2 client registration ID
+     * @return true if the client is included
+     */
+    static boolean isClientIncluded(String[] includeClients, String registrationId) {
+        if (includeClients == null || includeClients.length == 0 || (includeClients.length == 1 && "*".equals(includeClients[0]))) {
+            return true;
+        }
+        return registrationId != null && Tools.containsOneItem(includeClients, registrationId);
+    }
+
+    /**
      * Gets logon URLs for configured OAuth2 clients to display on login page
      * @param request HTTP request
      * @return map of client names to authorization URLs
@@ -164,10 +200,6 @@ public class OAuth2LoginHelper {
                 request.getSession().removeAttribute("afterLogonRedirect");
             }
 
-            if (includeClients.length == 0 || (includeClients.length == 1 && "*".equals(includeClients[0]))) {
-                includeClients = null; // include all clients
-            }
-
             Map<String, String> oauth2AuthenticationUrls = new HashMap<>();
             String authorizationRequestBaseUri = "/oauth2/authorization";
 
@@ -184,7 +216,7 @@ public class OAuth2LoginHelper {
                     if (clientRegistrations != null) {
                         for (ClientRegistration registration : clientRegistrations) {
                             // Filter clients based on configuration
-                            if (includeClients != null && !Tools.containsOneItem(includeClients, registration.getRegistrationId())) {
+                            if (!isClientIncluded(includeClients, registration.getRegistrationId())) {
                                 Logger.debug(OAuth2LoginHelper.class, "Skipping OAuth2 client '" + registration.getRegistrationId() + "' as it's not included in configuration");
                                 continue;
                             }

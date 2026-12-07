@@ -11,20 +11,21 @@
 <%@page import="java.sql.Connection"%>
 <%@page import="java.util.HashMap"%>
 <%@page import="java.util.Map"%>
+<%@page import="java.io.File"%>
+<%@page import="java.nio.file.Files"%>
+<%@page import="java.nio.file.LinkOption"%>
+<%@page import="java.nio.file.Path"%>
+<%@page import="sk.iway.iwcm.sync.export.SyncExportStorage"%>
+<%@page import="sk.iway.iwcm.system.stripes.CSRF"%>
 <%@page import="sk.iway.iwcm.editor.EditorDB"%>
 <%@page import="org.json.JSONObject"%>
 <%@page import="org.json.JSONArray"%>
-<%@page import="java.nio.charset.Charset"%>
-<%@page import="org.apache.commons.io.IOUtils"%>
-<%@page import="sk.iway.iwcm.io.IwcmInputStream"%>
-<%@page import="java.io.StringWriter"%>
 <%@page import="java.text.SimpleDateFormat"%>
 <%@page import="java.text.DateFormat"%>
 <%@page import="java.util.Comparator"%>
 <%@page import="java.util.Collections"%>
 <%@page import="java.util.ArrayList"%>
 <%@page import="java.util.List"%>
-<%@page import="sk.iway.iwcm.io.IwcmFile"%>
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*" %><%@
@@ -153,6 +154,16 @@ int getIdFromHistory(String table, int historyId)
 %>
 
 <%
+int rollbackGroupId = Tools.getIntValue(Tools.getRequestParameter(request, "localGroupId"), -1);
+Identity user = UsersDB.getCurrentUser(request);
+boolean restoreVersion = Tools.isNotEmpty(Tools.getRequestParameter(request, "rollbackSubmit"));
+if (!SyncExportStorage.canAccess(user, rollbackGroupId) || (restoreVersion &&
+		(!"POST".equals(request.getMethod()) || !CSRF.verifyTokenAndDeleteIt(request)))) {
+	response.sendError(403);
+	return;
+}
+Path rollbackDirectory = SyncExportStorage.rollbackDirectory();
+java.util.regex.Pattern rollbackNames = SyncExportStorage.rollbackNames(rollbackGroupId);
 Prop prop = Prop.getInstance(sk.iway.iwcm.Constants.getServletContext(), request);
 request.setAttribute("dialogTitle", prop.getText("components.import_web_pages.rollback.dialogTitle"));
 request.setAttribute("dialogDesc", prop.getText("components.rollback_web_pages.dialogDesc"));
@@ -174,20 +185,17 @@ request.setAttribute("dialogDesc", prop.getText("components.rollback_web_pages.d
 String lng = PageLng.getUserLng(request);
 pageContext.setAttribute("lng", lng);
 
-PageParams pageParams = new PageParams(request);
-Identity user = UsersDB.getCurrentUser(request);
-
-if(Tools.isNotEmpty(Tools.getRequestParameter(request, "rollbackSubmit")))
+if (restoreVersion)
 {
-	String path = Tools.getParameter(request, "rollback");
-	if(Tools.isEmpty(path))
+	String version = Tools.getParameter(request, "rollback");
+	if (version == null || !rollbackNames.matcher(version).matches())
 	{
 		out.print(prop.getText("components.rollback_web_pages.noSelected"));
 		return;
 	}
 
-	IwcmFile json = IwcmFile.fromVirtualPath(path);
-	if(!json.exists())
+	Path json = rollbackDirectory.resolve(version);
+	if (!Files.isRegularFile(json, LinkOption.NOFOLLOW_LINKS))
 	{
 		out.print(prop.getText("components.rollback_web_pages.noExist"));
 		return;
@@ -196,15 +204,10 @@ if(Tools.isNotEmpty(Tools.getRequestParameter(request, "rollbackSubmit")))
 	List<Integer> historyDocsIds = new ArrayList<Integer>();
 	List<Integer> historyGroupsIds = new ArrayList<Integer>();
 
-	StringWriter writer = new StringWriter();
-	IwcmInputStream in = new IwcmInputStream(json);
-	IOUtils.copy(in, writer, Charset.forName("UTF-8"));
-	if(in!=null)
-		in.close();
-	json.delete();
-
-	JSONArray jsonDocs = new JSONObject(writer.toString()).getJSONArray("docs");
-	JSONArray jsonGroups = new JSONObject(writer.toString()).getJSONArray("groups");
+	JSONObject snapshot = new JSONObject(Files.readString(json));
+	JSONArray jsonDocs = snapshot.getJSONArray("docs");
+	JSONArray jsonGroups = snapshot.getJSONArray("groups");
+	Files.delete(json);
 
 	for(int i=0; i<jsonDocs.length(); i++)
 		historyDocsIds.add(Tools.getIntValue(jsonDocs.getJSONObject(i).get("historyId").toString(), -1));
@@ -268,35 +271,21 @@ if(Tools.isNotEmpty(Tools.getRequestParameter(request, "rollbackSubmit")))
 }
 else
 {
-	IwcmFile rollbackDir = IwcmFile.fromVirtualPath("/files/protected/backup/");
-	IwcmFile[] rollbackVersionsArray = null;
-	//ziskanie vsetkych suborov v rollback adresari
-	if(rollbackDir.exists())
-		rollbackVersionsArray = rollbackDir.listFiles();
-
-	List<IwcmFile> rollbackVersions = new ArrayList<IwcmFile>();
-
-	if(rollbackVersionsArray!=null)
-	{
-		for(int i=0; i<rollbackVersionsArray.length; i++)
-		{
-			if(rollbackVersionsArray[i].isFile() && Tools.getRequestParameter(request, "localGroupId").equals(rollbackVersionsArray[i].getName().substring(0, rollbackVersionsArray[i].getName().indexOf('_'))) )
-				rollbackVersions.add(rollbackVersionsArray[i]);
-		}
-	}
-
-	if(rollbackVersions != null && rollbackVersions.size()>0)
+	File[] versions = rollbackDirectory.toFile().listFiles(file -> rollbackNames.matcher(file.getName()).matches()
+			&& Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS));
+	if (versions != null && versions.length > 0)
 	{
 		//zosortovanie listu podla datumu
 		final DateFormat f = new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss");
-		Collections.sort(rollbackVersions, new Comparator<IwcmFile>()
+		List<File> rollbackVersions = java.util.Arrays.asList(versions);
+		Collections.sort(rollbackVersions, new Comparator<File>()
 		{
 			@Override
-			public int compare(IwcmFile o1, IwcmFile o2)
+			public int compare(File o1, File o2)
 			{
 			    try
 			    {
-			   	 	//nazov suboru v tvare <groupId>_<dd-MM-yyyy_HH-mm-ss>.json
+					// The timestamp follows the first underscore in both new and migrated snapshot names.
 			    	return f.parse(o1.getName().substring(o1.getName().indexOf('_')+1).replace(".json", "")).compareTo(f.parse(o2.getName().substring(o2.getName().indexOf('_')+1).replace(".json", "")));
 			    }
 			    catch (Exception e)
@@ -307,20 +296,22 @@ else
 			}
 	  	});%>
 
-		<form action="/components/sync/rollback_documents.jsp" name="rollbackFilesForm">
+		<form action="/components/sync/rollback_documents.jsp" name="rollbackFilesForm" method="post">
+			<% CSRF.writeCsrfTokenInputFiled(session, out); %>
+			<input type="hidden" name="localGroupId" value="<%=rollbackGroupId%>">
 			<%for(int i=0; i<rollbackVersions.size(); i++)
 			{
 				String name = rollbackVersions.get(i).getName();
 				try{name = Tools.formatDateTime(f.parse(name.substring(name.indexOf('_')+1).replace(".json", "")));}
 				catch(Exception e){}
 			%>
-				<input type="radio" name="rollback" <%if(i!=rollbackVersions.size()-1) out.print("disabled=\"disabled\"");%> value="<%=Tools.escapeHtml(rollbackVersions.get(i).getVirtualPath())%>"><%=Tools.escapeHtml(name)%><br>
+				<input type="radio" name="rollback" <%if(i!=rollbackVersions.size()-1) out.print("disabled=\"disabled\"");%> value="<%=Tools.escapeHtml(rollbackVersions.get(i).getName())%>"><%=Tools.escapeHtml(name)%><br>
 			<%}%>
 			<input style="display: none;" type="submit" name="rollbackSubmit" class="button50" value="Rollback" />
 		</form>
 	<%}
 	else
-		out.print(prop.getText("components.rollback_web_pages.emptyDir") + " /files/protected/backup/");
+		out.print(prop.getText("components.rollback_web_pages.emptyDir"));
 }
 %>
 

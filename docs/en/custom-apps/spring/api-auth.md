@@ -4,6 +4,8 @@ If you need to access REST services/`API WebJET CMS` from an external system, yo
 
 API [authorization can be disabled](../../sysadmin/pentests/README.md#configuration) in the configuration variable `springSecurityAllowedAuths` from which you remove the value `api-token`.
 
+An API key can only be used for an account that does not require [two-step verification](../../redactor/admin/logon.md#two-step-verification) when logging in. Once verification is enabled, an already issued key will also stop working.
+
 ## Key setting
 
 The API key is assigned to a real user account. In the user editing section, in the Personal data tab, enter the key in the API key field. We recommend entering the character ```*``` to generate a random API key. After generation, the key and the value that is entered in the HTTP header will be displayed in the notification.
