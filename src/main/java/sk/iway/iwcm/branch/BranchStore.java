@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import sk.iway.iwcm.Constants;
@@ -373,6 +374,47 @@ public final class BranchStore {
         return "LIVE".equals(row.get("resolved_choice"));
     }
 
+    static boolean hasChangedAncestor(Connection c,long id,BranchType type,BranchSnapshot live) throws SQLException {
+        return hasChangedAncestor(c,id,type,live,false);
+    }
+
+    private static boolean hasChangedAncestor(Connection c,long id,BranchType type,BranchSnapshot live,boolean urlOnly) throws SQLException {
+        if (live.state()!=BranchSnapshot.State.ACTIVE || (type!=BranchType.DOCUMENT && type!=BranchType.GROUP)) return false;
+        int parent=BranchMergeService.number(live.fields(),type==BranchType.DOCUMENT ? "group_id" : "parent_group_id");
+        for (int ancestor:new BranchPermissionRows(c,id).liveAncestors(parent).keySet()) {
+            var group=read(c,BranchType.GROUP.workTable(),"group_id",ancestor,id);
+            if (group.isEmpty() || followsLive(group.get())) continue;
+            var move=BranchStore.change(BranchType.GROUP,group.get());
+            if (move.operation()!=BranchChange.Operation.UPSERT) continue;
+            var base=move.base().fields();
+            var work=move.work().fields();
+            if (BranchGroupMapper.pathChanged(base,work)) return true;
+            if (!urlOnly && (!Objects.equals(base.get("group_name"),work.get("group_name"))
+                    || (type==BranchType.DOCUMENT && !Objects.equals(base.get("default_doc_id"),work.get("default_doc_id"))))) return true;
+        }
+        return false;
+    }
+
+    /** Older editors copied untouched descendants when saving a structural folder change.
+     * A page saved in its own editor also changes its author/date or other supported content.
+     * Keep explicit choices, custom URL edits and already claimed publication targets intact.
+     */
+    static void recognizeLegacyLocation(Connection c,long branchId,BranchType type,Map<String,Object> row) throws SQLException {
+        if ((type!=BranchType.DOCUMENT && type!=BranchType.GROUP) || !"UPSERT".equals(row.get("operation"))
+                || row.get("resolved_choice")!=null || row.get("resolved_snapshot")!=null) return;
+        var change=change(type,row);
+        if (change.base().state()!=BranchSnapshot.State.ACTIVE) return;
+        var fields=new LinkedHashMap<>(change.work().fields());
+        if (type==BranchType.DOCUMENT && (Boolean.TRUE.equals(fields.get("url_inherit_group"))
+                || Boolean.TRUE.equals(fields.get("generate_url_from_title"))))
+            fields.put("virtual_path",change.base().fields().get("virtual_path"));
+        boolean urlChanged=!Objects.equals(change.work().fields().get("virtual_path"),change.base().fields().get("virtual_path"));
+        if (!fields.equals(change.base().fields()) || !hasChangedAncestor(c,branchId,type,change.base(),urlChanged)) return;
+        row.put("resolved_choice","LIVE");
+        row.put("resolved_live_hash",change.base().hash());
+        row.put("resolved_work_hash",change.work().hash());
+    }
+
     /** A fresh edit after choosing MAIN captures today's production content as its BASE. */
     static Optional<Map<String,Object>> readEditableWork(Connection connection,long branchId,BranchType type,Object key) throws SQLException {
         return readWork(connection,branchId,type,key).filter(row -> !followsLive(row));
@@ -380,7 +422,9 @@ public final class BranchStore {
 
     static Optional<Map<String, Object>> readWork(Connection connection,long branchId,BranchType type,Object key) throws SQLException {
         Object identity = type != BranchType.FILE && key instanceof String text ? Integer.valueOf(text) : key;
-        return read(connection,type.workTable(),type.idColumn(),identity,branchId);
+        var row=read(connection,type.workTable(),type.idColumn(),identity,branchId);
+        if (row.isPresent()) recognizeLegacyLocation(connection,branchId,type,row.get());
+        return row;
     }
 
     private static Optional<Map<String, Object>> read(Connection connection,String table,String key,Object value,Long branchId) throws SQLException {

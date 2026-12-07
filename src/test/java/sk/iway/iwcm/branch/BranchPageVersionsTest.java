@@ -144,7 +144,8 @@ class BranchPageVersionsTest {
         final Map<String,Object> work=new LinkedHashMap<>();
         final Map<Integer,Map<String,Object>> groups=new LinkedHashMap<>();
         final MockedConstruction<BranchPermissionRows> permissionRows = mockConstruction(BranchPermissionRows.class,(reader,context) -> {
-            when(reader.get(BranchType.DOCUMENT,12,false)).thenAnswer(call -> live);
+            when(reader.get(eq(BranchType.DOCUMENT),anyInt(),eq(false)))
+                .thenAnswer(call -> call.<Integer>getArgument(1)==12 ? live : null);
             when(reader.get(eq(BranchType.GROUP),anyInt(),eq(false))).thenAnswer(call -> groups.get(call.<Integer>getArgument(1)));
             when(reader.effective(eq(BranchType.GROUP),anyInt())).thenAnswer(call -> groups.get(call.<Integer>getArgument(1)));
         });

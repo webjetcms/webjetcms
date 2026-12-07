@@ -166,6 +166,24 @@ class BranchEditorTest extends BranchJpaTest {
         assertEquals(production, fingerprint());
     }
 
+    /** An explicit regeneration also repairs an obsolete generated URL when the folder stays put. */
+    @Test void forcesGeneratedUrlWithoutChangingTheFolderPath() throws Exception {
+        int generated=liveDoc(other,"/obsolete.html");
+        try (var connection=DBPool.getConnection();var statement=connection.prepareStatement(
+                "UPDATE documents SET url_inherit_group=1,editor_virtual_path='current.html' WHERE doc_id=?")) {
+            statement.setInt(1,generated);
+            statement.executeUpdate();
+        }
+        in((request,editor) -> {
+            var folder=new GroupEditorField().fromGroupDetails(BranchView.current().group(other));
+            BranchEditor.attachHash(folder);
+            folder.getEditorFields().setForceUrlDirNameChange(true);
+            new BranchEditor(request).saveGroup(folder,editor);
+            assertEquals("/autotest-p04/other/current.html",BranchView.current().document(generated,true).getVirtualPath());
+            return null;
+        });
+    }
+
     /** Legacy roots without an explicit domain support the same WORK editing as their displayed tree. */
     @ParameterizedTest
     @NullAndEmptySource

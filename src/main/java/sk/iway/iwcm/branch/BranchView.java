@@ -23,6 +23,7 @@ public final class BranchView {
     private final List<Map<String, Object>> documentRows = new ArrayList<>();
     private final Map<Integer,Map<String,Object>> derivedDocuments = new LinkedHashMap<>();
     private final Map<Integer, GroupDetails> groups = new LinkedHashMap<>();
+    private final Map<Integer,Map<String,Object>> appliedGroupBases = new HashMap<>();
     private GroupsDB groupsDb;
     private Map<Integer,DocDetails> metadata;
     private BranchMedia media;
@@ -140,12 +141,19 @@ public final class BranchView {
             work.put(type, read(connection, "SELECT * FROM " + type.workTable() + " WHERE branch_id=? ORDER BY row_id", true));
             selected.put(type, new LinkedHashSet<>());
         }
+        Map<Integer,Integer> inheritedDefaultPages = new HashMap<>();
         for (Map<String, Object> row : workRows(BranchType.GROUP)) {
+            BranchStore.recognizeLegacyLocation(connection,context.branchId(),BranchType.GROUP,row);
             int id = id(row,"group_id");
             Map<String, Object> live = liveGroups.get(id);
             BranchSnapshot snapshot = live == null ? BranchSnapshot.absent() : BranchGroupMapper.snapshot(live,
                 inTrash(id, liveGroups) ? BranchSnapshot.State.TRASH : BranchSnapshot.State.ACTIVE);
-            if (!select(BranchType.GROUP,row,snapshot)) continue;
+            if (row.get("applied_hash") != null && !BranchStore.followsLive(row) && !"NOOP".equals(row.get("apply_phase")))
+                appliedGroupBases.put(id, BranchStore.change(BranchType.GROUP,row).base().fields());
+            var change=BranchStore.change(BranchType.GROUP,row);
+            var effective=change.withFirstMainPage(snapshot);
+            if (!select(BranchType.GROUP,row,snapshot,effective)) continue;
+            if (effective!=change) inheritedDefaultPages.put(id,id(live,"default_doc_id"));
             if ("DELETE".equals(row.get("operation"))) groupRows.remove(id);
             else groupRows.put(id, BranchGroupMapper.project(row,live,BranchGroupMapper.initialValues(id,context.domainName())));
         }
@@ -162,10 +170,12 @@ public final class BranchView {
                 fields.setBranchHash(BranchGroupMapper.snapshot(row).hash());
                 group.setEditorFields(fields);
             }
+            if (inheritedDefaultPages.containsKey(group.getGroupId())) group.setDefaultDocIdNoNavbar(inheritedDefaultPages.get(group.getGroupId()));
             groups.put(group.getGroupId(),group);
         }
         groupsDb = GroupsDB.forBranch(new ArrayList<>(groups.values()));
         for (Map<String, Object> row : workRows(BranchType.DOCUMENT)) {
+            BranchStore.recognizeLegacyLocation(connection,context.branchId(),BranchType.DOCUMENT,row);
             int id = id(row,"doc_id");
             Map<String, Object> live = BranchStore.readLive(connection,BranchType.DOCUMENT,id).orElse(null);
             BranchSnapshot snapshot = live == null ? BranchSnapshot.absent() : BranchDocumentMapper.snapshot(live,
@@ -190,6 +200,7 @@ public final class BranchView {
                 derivedDocuments.put(id,calculated);
             }
         }
+        deriveRedirects(connection);
         // Resolve generated navigation links only after the complete page/tree relation exists.
         metadata();
         for (GroupDetails group:groups.values()) {
@@ -198,13 +209,38 @@ public final class BranchView {
     }
 
 
-    private boolean changedAncestor(int groupId, boolean includeFolderMetadata) {
+    /** Redirecting multigroup copies follow the effective master, including copies outside its subtree. */
+    private void deriveRedirects(Connection connection) throws SQLException {
+        Map<Integer,Map<String,Object>> pages = new HashMap<>(derivedDocuments);
+        for (var row : documentRows) pages.put(id(row,"doc_id"),row);
+        if (pages.isEmpty()) return;
+        String sql = "SELECT doc_id,master_id FROM multigroup_mapping WHERE redirect=" + DB.getBooleanSql(true)
+            + " AND " + DB.getInCondition("master_id",pages.keySet());
+        for (var link : read(connection,sql,false)) {
+            int copyId = id(link,"doc_id");
+            if (usesWork(BranchType.DOCUMENT,Integer.toString(copyId)) && !pages.containsKey(copyId)) continue;
+            var live = BranchStore.readLive(connection,BranchType.DOCUMENT,copyId).orElse(null);
+            if (live == null || !groups.containsKey(id(live,"group_id"))) continue;
+            var master = pages.get(id(link,"master_id"));
+            Object url = master.get("virtual_path");
+            var copy = pages.get(copyId);
+            if (Objects.equals(url,(copy == null ? live : copy).get("external_link"))) continue;
+            if (copy == null) {
+                copy = derived(live);
+                copy.remove("data_asc");
+                derivedDocuments.put(copyId,copy);
+            }
+            copy.put("external_link",url);
+        }
+    }
+
+    boolean changedAncestor(int groupId, boolean includeFolderMetadata) {
         Set<Integer> visited = new HashSet<>();
         while (groupId > 0 && visited.add(groupId)) {
             GroupDetails group = groups.get(groupId);
             if (group == null) return false;
-            Map<String,Object> live = liveGroups.get(groupId);
-            if (usesWork(BranchType.GROUP,Integer.toString(groupId)) && (live == null
+            Map<String,Object> live = appliedGroupBases.getOrDefault(groupId,liveGroups.get(groupId));
+            if ((usesWork(BranchType.GROUP,Integer.toString(groupId)) || appliedGroupBases.containsKey(groupId)) && (live == null
                     || (includeFolderMetadata && (group.getDefaultDocId() != id(live,"default_doc_id")
                         || !Objects.equals(groupRows.get(groupId).get("group_name"), live.get("group_name"))))
                     || group.getParentGroupId() != id(live,"parent_group_id")
@@ -215,7 +251,10 @@ public final class BranchView {
     }
 
     private boolean select(BranchType type, Map<String,Object> row, BranchSnapshot live) {
-        BranchChange change = BranchStore.change(type,row);
+        return select(type,row,live,BranchStore.change(type,row));
+    }
+
+    private boolean select(BranchType type, Map<String,Object> row, BranchSnapshot live, BranchChange change) {
         Boolean remembered = sourceDecisions.get(change.identity());
         if (remembered != null) return remembered;
         boolean useWork;
@@ -280,6 +319,7 @@ public final class BranchView {
 
     private Map<String,Object> derived(Map<String,Object> row,boolean movedDocument) throws SQLException {
         Map<String,Object> result = new LinkedHashMap<>();
+        result.put("external_link",row.get("external_link"));
         result.put("data_asc", DB.internationalToEnglish(org.jsoup.Jsoup.parse(Objects.toString(row.get("data"),"")).text()).toLowerCase(Locale.ROOT));
         int[] roots = DocDB.getRootGroupL(id(row,"group_id"),null,0);
         for (int level=1;level<=3;level++) result.put("root_group_l"+level,roots[level-1] > 0 ? roots[level-1] : null);
@@ -367,14 +407,8 @@ public final class BranchView {
     }
 
     private static void prepareInheritedUrl(DocDetails doc) {
-        if (Boolean.TRUE.equals(doc.getUrlInheritGroup())) {
-            String relative = doc.getEditorVirtualPath();
-            if (Tools.isEmpty(relative)) {
-                String path = doc.getVirtualPath();
-                relative = path == null || path.endsWith("/") ? "" : path.substring(path.lastIndexOf('/')+1);
-            }
-            doc.setVirtualPath(relative);
-        }
+        String input = sk.iway.iwcm.editor.service.WebpagesService.getRegeneratedVirtualPathInput(doc,true);
+        if (input != null) doc.setVirtualPath(input);
     }
 
     private static final List<String> METADATA_COLUMNS = BranchFields.DOCUMENT.columns().stream()

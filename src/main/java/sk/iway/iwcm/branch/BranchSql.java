@@ -53,7 +53,7 @@ public final class BranchSql {
         if (!view.derivedDocumentRows().isEmpty()) {
             Set<String> overrides = new LinkedHashSet<>(List.of("doc_id"));
             for (String column : columns)
-                if ((BranchFields.DOCUMENT.derived().contains(column) && !"data_asc".equals(column)) || "virtual_path".equals(column))
+                if ((BranchFields.DOCUMENT.derived().contains(column) && !"data_asc".equals(column)) || "virtual_path".equals(column) || "external_link".equals(column))
                     overrides.add(column);
             List<Map<String,Object>> rows = new ArrayList<>();
             view.derivedDocumentRows().forEach((id, derived) -> {

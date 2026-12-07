@@ -413,3 +413,145 @@ if (process.env.WEBJET_P04_BROWSER === 'true') {
     });
 
 }
+
+if (process.env.WEBJET_R7_FIXTURES) {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const assert = require('node:assert/strict');
+    const picker = require('../../helpers/branch-picker');
+    const fixtures = process.env.WEBJET_R7_FIXTURES;
+    const fixture = name => JSON.parse(fs.readFileSync(path.join(fixtures, name + '.json')));
+    const pages = '/admin/v9/webpages/web-pages-list/';
+
+    Before(({ I }) => {
+        const credentials = Object.fromEntries(fs.readFileSync(path.join(fixtures, 'login.properties'), 'utf8').trim()
+            .split('\n').map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+        I.amOnPage('/logoff.do?forward=/admin/logon/');
+        I.wjSetDefaultWindowSize();
+        I.fillField('username', credentials.login);
+        I.fillField('password', secret(credentials.password));
+        I.click('Prihlásiť sa');
+        I.waitForEnabled('#branch-switcher', 30);
+    });
+
+    async function select(I, Document, f, branch) {
+        I.amOnPage(pages);
+        if (await I.grabValueFrom('select.domain-toggler-select') !== f.domain) Document.switchDomain(f.domain);
+        picker.select(I, branch);
+        I.waitForVisible(branch ? '#branch-active-label' : '#branch-switcher[aria-label*="Hlavná verzia"]', 20);
+    }
+
+    async function addWarranty(I, DT, DTE, f) {
+        I.amOnPage(pages + '?groupid=' + f.section);
+        DT.waitForLoader();
+        DT.clickAddButton();
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-content-tab');
+        await DTE.fillCkeditor('<p>autotest R7 záručné podmienky</p>');
+        I.clickCss('#pills-dt-datatableInit-basic-tab');
+        I.fillField('#DTE_Field_title', 'Záruka');
+        I.fillField('#DTE_Field_navbar', 'Záruka');
+        I.checkOption('#DTE_Field_available_0');
+        I.clickCss('#pills-dt-datatableInit-menu-tab');
+        I.dtEditorSelectOption('showInMenu', 'Zobraziť');
+        DTE.save('datatableInit', true);
+        I.waitForText('Záruka', 20, '#datatableInit tbody');
+    }
+
+    async function checkMenu(I, f, prefix) {
+        I.amOnPage(prefix + f.home);
+        const section = locate('#r7-menu a').withText('Servis');
+        I.waitForElement(section, 20);
+        assert.equal(await I.grabNumberOfVisibleElements(section), 1);
+        for (const [title, body] of [['Reklamácie', 'Telefón pre reklamácie: 02/5550 0102'], ['Záruka', 'autotest R7 záručné podmienky']]) {
+            const link = locate('#r7-menu a').withText(title);
+            assert.equal(await I.grabNumberOfVisibleElements(link), 1);
+            const parents = await I.executeScript(name => {
+                let li = Array.from(document.querySelectorAll('#r7-menu a')).find(a => a.textContent.trim() === name)?.closest('li');
+                const result = [];
+                while (li) {
+                    result.unshift(li.querySelector('a').textContent.trim());
+                    li = li.parentElement.closest('li');
+                }
+                return result;
+            }, title);
+            assert.deepEqual(parents.slice(-3), ['Podpora', 'Servis', title]);
+            const href = await I.grabAttributeFrom(link, 'href');
+            assert.ok(href.includes(prefix + f.home + 'podpora/servis/'), href);
+            I.click(link);
+            I.waitForText(body, 20);
+            I.amOnPage(prefix + f.home);
+        }
+    }
+
+    Scenario('R7 moved section inherits concurrent MAIN edits in the tree and real menu', async ({ I, DT, DTE, Document }) => {
+        const f = fixture('move');
+        await select(I, Document, f, f.branch);
+        I.amOnPage(pages + '?groupid=' + f.section);
+        DT.waitForLoader();
+        I.click(DT.btn.tree_edit_button);
+        DTE.waitForEditor('groups-datatable');
+        const tree = 'webjet-dte-jstree .open-custom-modal';
+        I.click('#editorAppDTE_Field_editorFields-parentGroupDetails .btn-webjet-jstree-item-edit');
+        if (!await I.grabNumberOfVisibleElements(tree + ' [id="' + f.support + '"] > .jstree-anchor')) {
+            I.click(tree + ' [id="' + f.root + '"] > .jstree-ocl');
+        }
+        I.click(tree + ' [id="' + f.support + '"] > .jstree-anchor');
+        DTE.save('groups-datatable', true);
+        await select(I, Document, f, 0);
+        I.amOnPage(pages + '?docid=' + f.page);
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-content-tab');
+        await DTE.fillCkeditor('<p>Telefón pre reklamácie: 02/5550 0102</p>');
+        DTE.save('datatableInit', true);
+        await addWarranty(I, DT, DTE, f);
+        await select(I, Document, f, f.branch);
+        I.amOnPage(pages + '?groupid=' + f.section);
+        I.waitForElement('[id="' + f.support + '"] [id="' + f.section + '"] > .jstree-anchor', 20);
+        I.waitForText('Záruka', 20, '#datatableInit tbody');
+        await checkMenu(I, f, '/admin/webpages/branch-preview/' + f.branch);
+        I.amOnPage(pages + '#branchCompare=' + f.branch);
+        I.waitForText('Presun sekcie', 20, '#branchesDataTable_modal');
+        I.see('Zdedené umiestnenie', '#branchesDataTable_modal');
+        I.see('Záruka', '#branchesDataTable_modal');
+        I.waitForEnabled('#branch-merge-publish', 30);
+        I.click('#branch-merge-publish');
+        I.click('#branch-merge-confirm');
+        I.waitForText('Publikovaná', 90, '#branch-merge-title');
+        await checkMenu(I, f, '');
+    });
+
+    Scenario('R7 expanded deletion waits for a new confirmation', async ({ I, DT, DTE, Document }) => {
+        const f = fixture('delete');
+        await select(I, Document, f, f.branch);
+        I.amOnPage(pages + '?groupid=' + f.section);
+        DT.waitForLoader();
+        I.click(DT.btn.tree_delete_button);
+        I.waitForVisible('#groups-datatable_modal.DTED.show', 10);
+        DTE.save('groups-datatable', true);
+        await select(I, Document, f, 0);
+        await addWarranty(I, DT, DTE, f);
+        I.amOnPage(pages + '#branchCompare=' + f.branch);
+        I.waitForVisible('#branch-merge-extend', 30);
+        I.see('Záruka', '#branchesDataTable_modal .alert-danger');
+        assert.ok(await I.executeScript(() => document.querySelector('#branch-merge-publish').disabled));
+        I.click('#branch-merge-extend');
+        I.waitForText('Záruka', 10, '#branch-merge-confirmation');
+        I.pressKey('Escape');
+        I.amOnPage(f.home);
+        I.click(locate('#r7-menu a').withText('Záruka'));
+        I.waitForText('autotest R7 záručné podmienky', 20);
+        I.amOnPage(pages + '#branchCompare=' + f.branch);
+        I.click('#branch-merge-extend');
+        I.click('#branch-merge-extend-confirm');
+        I.waitForInvisible('#branch-merge-extend', 20);
+        I.waitForEnabled('#branch-merge-publish', 20);
+        I.click('#branch-merge-publish');
+        I.click('#branch-merge-confirm');
+        I.waitForText('Publikovaná', 90, '#branch-merge-title');
+        I.amOnPage(f.home);
+        I.waitForElement('#r7-menu', 20);
+        I.dontSee('Servis', '#r7-menu');
+        I.dontSee('Záruka', '#r7-menu');
+    });
+}

@@ -59,6 +59,13 @@ public class BranchMergeRestController {
         if(input.type()==null||input.choice()==null||input.objectKey()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         try(BranchContexts.Scope ignored=BranchContexts.live(request,domain,user.getUserId())) {return merge.resolve(id,domain,user,input.expectedRevision(),input.type(),input.objectKey(),input.choice(),input.liveHash(),input.workHash());}
     }
+    @PostMapping("/confirm-deletion")
+    public BranchMergeService.Report confirmDeletion(@PathVariable long id,@RequestBody Execution input,HttpServletRequest request) {
+        Identity user=fresh(request);String domain=access.requireDomain(request,user);
+        try (var ignored=BranchContexts.live(request,domain,user.getUserId())) {
+            return merge.confirmDeletion(id,domain,user,input.expectedRevision(),input.preparationHash());
+        }
+    }
     @PostMapping("/merge")
     public ResponseEntity<BranchMergeService.Report> publish(@PathVariable long id,@RequestBody Execution input,HttpServletRequest request) {return execute(id,input,request,false);}
     @PostMapping("/resume")

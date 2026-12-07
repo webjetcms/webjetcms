@@ -804,10 +804,11 @@ class BranchMergeTest extends BranchJpaTest {
         assertTrue(item(detail(),BranchType.DOCUMENT,page.objectKey()).conflict());
     }
 
-    @Test void preflightBlocksNewDescendantsUrlCollisionsApprovalAndOutsideFilePlan()throws Exception {
+    @Test void preflightIncludesNewDescendantsAndBlocksCollisionsApprovalAndOutsideFilePlan()throws Exception {
         int added;
         try(Connection c=DBPool.getConnection()){c.setAutoCommit(false);added=BranchStore.reserveNative(c,BranchType.DOCUMENT);var row=doc(added,f.section,"autotest new descendant","/p06-new-descendant-"+added+".html");BranchRowWriter.insertDocumentWithId(c,BranchContext.live(DOMAIN,1),row);c.commit();}
-        assertFalse(detail().ready());sql("DELETE FROM documents WHERE doc_id="+added);
+        assertEquals("INHERIT",item(ready(),BranchType.DOCUMENT,Integer.toString(added)).operation());
+        sql("DELETE FROM documents WHERE doc_id="+added);
         sql("UPDATE documents SET virtual_path='"+f.url+"/moved/page-0.html' WHERE doc_id="+f.home);
         assertFalse(detail().ready());sql("UPDATE documents SET virtual_path='"+f.url+"/' WHERE doc_id="+f.home);
         sql("INSERT INTO groups_approve(group_id,user_id,approve_mode) VALUES ("+f.root+",(SELECT user_id FROM users WHERE login='admin'),0)");
@@ -823,6 +824,203 @@ class BranchMergeTest extends BranchJpaTest {
         sql("UPDATE documents_history SET publicable=?,awaiting_approve=',1,' WHERE doc_id=?", false, added);assertFalse(detail().ready());
         Files.deleteIfExists(staged);sql("DELETE FROM documents_history WHERE doc_id="+added);sql("DELETE FROM documents WHERE doc_id="+added);
         assertTrue(detail().ready(),detail().errors().toString());
+    }
+
+    /** A URL-only row produced by the previous folder editor still inherits the MAIN page. */
+    @Test void previouslyMaterializedInheritedUrlFollowsMain() throws Exception {
+        int page=f.pages.get(1);
+        sql("DELETE FROM branch_documents WHERE branch_id=? AND doc_id=?",f.branch,page);
+        sql("UPDATE documents SET url_inherit_group=?,editor_virtual_path='claim.html' WHERE doc_id=?",true,page);
+        var original=live(BranchType.DOCUMENT,page);
+        String base=BranchDocumentMapper.snapshot(original).hash();
+        original.put("virtual_path",f.url+"/destination/moved/claim.html");
+        store.put(admin(),BranchType.DOCUMENT,page,original,base,false);
+        sql("UPDATE documents SET data='corrected phone' WHERE doc_id=?",page);
+        for (var mode:List.of(BranchContext.Mode.ADMIN,BranchContext.Mode.PREVIEW)) {
+            try (var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,user.getUserId(),mode))) {
+                var preview=BranchView.current().document(page,false);
+                assertEquals("corrected phone",preview.getData());
+                assertEquals(original.get("virtual_path"),preview.getVirtualPath());
+            }
+        }
+        var inherited=item(ready(),BranchType.DOCUMENT,Integer.toString(page));
+        assertEquals("INHERIT",inherited.operation());
+        assertFalse(inherited.resolvable());
+        merge(ready(),new BranchPublishService());
+        assertEquals("MERGED",detail().state(),detail().lastError());
+        assertEquals("corrected phone",live(BranchType.DOCUMENT,page).get("data"));
+    }
+
+    /** A move includes late arrivals at claim and rebuilds only uncommitted pages when resumed. */
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void resumesFolderMoveWithCurrentMainDescendants(boolean processStopped) throws Exception {
+        int first=f.pages.get(0), inherited=f.pages.get(1), late=f.pages.get(2), afterClaim=f.pages.get(3);
+        sql("DELETE FROM branch_documents WHERE branch_id=? AND doc_id IN (?,?,?)",f.branch,inherited,late,afterClaim);
+        sql("UPDATE documents SET group_id=? WHERE doc_id IN (?,?)",f.root,late,afterClaim);
+        sql("UPDATE documents SET url_inherit_group=?,editor_virtual_path='warranty.html' WHERE doc_id=?",true,late);
+        var reviewed=ready();
+        sql("UPDATE documents SET group_id=? WHERE doc_id=?",f.section,late);
+        sql("UPDATE documents SET data='corrected phone' WHERE doc_id=?",inherited);
+        sql("UPDATE documents SET virtual_path=? WHERE doc_id=?",f.url+"/destination/moved/warranty.html",f.home);
+        assertFalse(detail().ready());
+        sql("UPDATE documents SET virtual_path=? WHERE doc_id=?",f.url+"/",f.home);
+        var report=ready();
+        assertEquals(reviewed.preparationHash(),report.preparationHash());
+        var lateItem=item(report,BranchType.DOCUMENT,String.valueOf(late));
+        assertEquals(f.url+"/destination/moved/warranty.html",lateItem.work().fields().get("virtual_path"));
+        var content=service.pageVersions(f.branch,DOMAIN,user,late);
+        assertEquals(lateItem.liveHash(),content.live().hash());
+        assertEquals(lateItem.workHash(),content.work().hash());
+        var interrupted=new BranchPublishService(key -> {
+            if (key.equals("DOCUMENT:"+first)) {
+                if (processStopped) throw new AssertionError("simulate process termination");
+                throw new IllegalStateException("interrupt after explicit page");
+            }
+        });
+        if (processStopped) assertThrows(AssertionError.class,() -> merge(reviewed,interrupted));
+        else merge(reviewed,interrupted);
+        assertEquals(processStopped ? "MERGING" : "MERGE_FAILED",detail().state());
+        assertEquals(processStopped,detail().interrupted());
+        assertEquals(processStopped,service.status(f.branch,DOMAIN,user).interrupted());
+        sql("UPDATE documents SET group_id=?,url_inherit_group=?,editor_virtual_path='late.html' WHERE doc_id=?",f.section,true,afterClaim);
+        long firstHistory=count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+first);
+        sql("UPDATE documents SET data='second correction' WHERE doc_id=?",inherited);
+        var retry=ready();
+        service.claim(f.branch,DOMAIN,user,retry.revision(),retry.preparationHash(),true);
+        new BranchPublishService().run(f.branch,user.getUserId());
+        assertEquals("MERGED",detail().state(),detail().lastError());
+        assertEquals(firstHistory,count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+first));
+        assertEquals("second correction",live(BranchType.DOCUMENT,inherited).get("data"));
+        assertEquals(f.url+"/section/page-1.html",live(BranchType.DOCUMENT,inherited).get("virtual_path"));
+        assertEquals(f.url+"/destination/moved/warranty.html",live(BranchType.DOCUMENT,late).get("virtual_path"));
+        assertEquals(f.url+"/destination/moved/late.html",live(BranchType.DOCUMENT,afterClaim).get("virtual_path"));
+        assertEquals(GroupsDB.getInstance().getDocumentFileName(f.section),live(BranchType.DOCUMENT,inherited).get("file_name"));
+        assertEquals(f.destination,live(BranchType.DOCUMENT,late).get("root_group_l2"));
+    }
+
+    /** A scheduled move checks rights on a subfolder created after the editor scheduled it. */
+    @Test void scheduledMoveChecksNewSubfolderAndPublishesItsInheritedPage() throws Exception {
+        int late=f.pages.get(1);
+        sql("DELETE FROM branch_documents WHERE branch_id=? AND doc_id=?",f.branch,late);
+        sql("UPDATE documents SET group_id=? WHERE doc_id=?",f.root,late);
+        scheduleDue();
+        int nested;
+        try (Connection c=DBPool.getConnection()) {
+            c.setAutoCommit(false);
+            nested=BranchStore.reserveNative(c,BranchType.GROUP);
+            var child=new LinkedHashMap<>(BranchGroupMapper.initialValues(nested,DOMAIN));
+            child.put("parent_group_id",f.section);
+            child.put("group_name","Nový podpriečinok");
+            child.put("url_dir_name","novy");
+            BranchRowWriter.insertGroupWithId(c,BranchContext.live(DOMAIN,1),child);
+            c.commit();
+        }
+        try {
+            sql("UPDATE documents SET group_id=?,url_inherit_group=?,editor_virtual_path='warranty.html' WHERE doc_id=?",nested,true,late);
+            sql("INSERT INTO groups_approve(group_id,user_id,approve_mode) SELECT ?,user_id,0 FROM users WHERE login='admin'",nested);
+            var restricted=detail();
+            assertFalse(restricted.ready());
+            assertTrue(restricted.errors().stream().anyMatch(reason -> reason.contains("#"+nested)),restricted.errors().toString());
+            sql("DELETE FROM groups_approve WHERE group_id=?",nested);
+            BranchScheduler.main(new String[0]);
+            assertEquals("MERGED",detail().state(),detail().lastError());
+            assertEquals(f.url+"/destination/moved/novy/warranty.html",live(BranchType.DOCUMENT,late).get("virtual_path"));
+        } finally {
+            sql("DELETE FROM groups_approve WHERE group_id=?",nested);
+            sql("DELETE FROM groups WHERE group_id=?",nested);
+        }
+    }
+
+    /** Inserting the first MAIN page also changes the moved folder's default document. */
+    @Test void firstPageAssignedByMainFollowsAnEmptyFolderMove() throws Exception {
+        sql("DELETE FROM branch_groups WHERE branch_id=? AND group_id=?",f.branch,f.section);
+        sql("DELETE FROM branch_documents WHERE branch_id=? AND doc_id IN (SELECT doc_id FROM documents WHERE group_id=?)",f.branch,f.section);
+        sql("UPDATE documents SET group_id=? WHERE group_id=?",f.root,f.section);
+        sql("UPDATE groups SET default_doc_id=0 WHERE group_id=?",f.section);
+        var folder=live(BranchType.GROUP,f.section);
+        String base=BranchGroupMapper.snapshot(folder).hash();
+        folder.put("parent_group_id",f.destination);
+        store.put(admin(),BranchType.GROUP,f.section,folder,base,false);
+        var reviewed=ready();
+        int first=f.pages.get(1);
+        sql("UPDATE documents SET group_id=?,url_inherit_group=?,editor_virtual_path='' WHERE doc_id=?",f.section,true,first);
+        sql("UPDATE groups SET default_doc_id=? WHERE group_id=?",first,f.section);
+        try (var scope=BranchContexts.open(null,new BranchContext(f.branch,DOMAIN,user.getUserId(),BranchContext.Mode.PREVIEW))) {
+            var view=BranchView.current();
+            assertEquals(first,view.group(f.section).getDefaultDocId());
+            assertEquals(f.url+"/destination/section/",view.document(first,true).getVirtualPath());
+            assertFalse(view.hasConflicts());
+        }
+        merge(reviewed,new BranchPublishService());
+        assertEquals("MERGED",detail().state(),detail().lastError());
+        assertEquals(first,live(BranchType.GROUP,f.section).get("default_doc_id"));
+        assertEquals(f.url+"/destination/section/",live(BranchType.DOCUMENT,first).get("virtual_path"));
+    }
+
+    /** The scheduler waits for explicit approval of every newly included page and folder. */
+    @Test void expandedDeletionRequiresExactReviewedScope() throws Exception {
+        int duringPublication=f.pages.get(15), later=f.pages.get(16), last=f.pages.get(17);
+        for (String table:List.of("branch_documents","branch_groups","branch_media","branch_files"))
+            sql("DELETE FROM "+table+" WHERE branch_id=?",f.branch);
+        sql("UPDATE documents SET group_id=? WHERE doc_id IN (?,?,?)",f.root,duringPublication,later,last);
+        for (int id:f.pages.subList(0,15)) {
+            var row=live(BranchType.DOCUMENT,id);
+            store.put(admin(),BranchType.DOCUMENT,id,row,BranchStore.snapshot(BranchType.DOCUMENT,row).hash(),true);
+        }
+        var section=live(BranchType.GROUP,f.section);
+        store.put(admin(),BranchType.GROUP,f.section,section,BranchStore.snapshot(BranchType.GROUP,section).hash(),true);
+        scheduleDue();
+        sql("UPDATE documents SET group_id=?,title='Záruka' WHERE doc_id=?",f.section,later);
+        BranchScheduler.main(new String[0]);
+        var stopped=detail();
+        assertEquals("NEEDS_ATTENTION",stopped.state());
+        assertEquals("Záruka",stopped.deletionAdditions().get(0).label());
+        assertEquals(BranchSnapshot.State.ACTIVE,snapshot(BranchType.DOCUMENT,later).state());
+        var reopened=service.reopen(f.branch,DOMAIN,user,stopped.revision());
+        assertThrows(ResponseStatusException.class,() -> service.claim(f.branch,DOMAIN,user,reopened.revision(),reopened.preparationHash(),false));
+        int nested;
+        try (Connection c=DBPool.getConnection()) {
+            c.setAutoCommit(false);
+            nested=BranchStore.reserveNative(c,BranchType.GROUP);
+            var child=new LinkedHashMap<>(BranchGroupMapper.initialValues(nested,DOMAIN));
+            child.put("parent_group_id",f.section);
+            child.put("group_name","Nový podpriečinok");
+            BranchRowWriter.insertGroupWithId(c,BranchContext.live(DOMAIN,1),child);
+            c.commit();
+        }
+        try {
+            sql("UPDATE documents SET group_id=? WHERE doc_id=?",nested,last);
+            assertThrows(ResponseStatusException.class,() -> service.confirmDeletion(f.branch,DOMAIN,user,reopened.revision(),reopened.preparationHash()));
+            var expanded=detail();
+            assertEquals(3,expanded.deletionAdditions().size());
+            user.addDisabledItem("deletePage");
+            assertThrows(ResponseStatusException.class,() -> service.confirmDeletion(f.branch,DOMAIN,user,expanded.revision(),expanded.preparationHash()));
+            user=new Identity(UsersDB.getUser("tester-p05"));
+            var approved=service.confirmDeletion(f.branch,DOMAIN,user,expanded.revision(),expanded.preparationHash());
+            assertTrue(approved.ready(),approved.errors().toString());
+            merge(approved,new BranchPublishService(key -> {
+                if (key.equals("BEFORE_TRASH_ROOT:"+f.section)) {
+                    try { sql("UPDATE documents SET group_id=? WHERE doc_id=?",nested,duringPublication); }
+                    catch (SQLException ex) { throw new IllegalStateException(ex); }
+                }
+            }));
+            var stoppedBeforeTrash=detail();
+            assertEquals("MERGE_FAILED",stoppedBeforeTrash.state());
+            assertEquals(List.of(duringPublication),stoppedBeforeTrash.deletionAdditions().stream().map(BranchMergeService.DeletionAddition::id).toList());
+            assertEquals(BranchSnapshot.State.ACTIVE,snapshot(BranchType.DOCUMENT,duringPublication).state());
+            assertThrows(ResponseStatusException.class,() -> service.claim(f.branch,DOMAIN,user,stoppedBeforeTrash.revision(),stoppedBeforeTrash.preparationHash(),true));
+            long history=count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+last);
+            var resume=service.confirmDeletion(f.branch,DOMAIN,user,stoppedBeforeTrash.revision(),stoppedBeforeTrash.preparationHash());
+            service.claim(f.branch,DOMAIN,user,resume.revision(),resume.preparationHash(),true);
+            new BranchPublishService().run(f.branch,user.getUserId());
+            assertEquals("MERGED",detail().state(),detail().lastError());
+            assertEquals(BranchSnapshot.State.TRASH,snapshot(BranchType.DOCUMENT,last).state());
+            assertEquals(BranchSnapshot.State.TRASH,snapshot(BranchType.DOCUMENT,duringPublication).state());
+            assertEquals(history,count("SELECT COUNT(*) FROM documents_history WHERE doc_id="+last));
+        } finally {
+            sql("DELETE FROM groups_scheduler WHERE group_id=?",nested);
+            sql("DELETE FROM groups WHERE group_id=?",nested);
+        }
     }
 
     /** A confirmed page plan remains pending after the queued package publishes. */

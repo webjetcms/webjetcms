@@ -14,7 +14,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | R4 | Správna cesta priečinka v `documents.file_name` | Dokončené a overené 30. 11. 2026 |
 | R5 | Voľba MAIN odstráni pracovnú zmenu položky | Dokončené a overené 30. 11. 2026 |
 | R6 | Nové súbory a náhrady cez existujúce nahrávanie | Dokončené 30. 11. 2026, samostatná sekcia Súbory overená len bez oprávnenia |
-| R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Nadväzuje na R4 a R5 |
+| R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Dokončené a overené 30. 11. 2026 |
 | R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Nadväzuje na R1 a R6 |
 | R9 | Spoločný spôsob čítania pre URL, stránku, menu a Novinky | Návrh a implementácia po R5 a R7 |
 
@@ -160,6 +160,18 @@ Na zopakovanie spusti `codeceptjs run tests/webpages/branch-p05.js --grep R6` s 
 Balík musí umožniť naraz vytvoriť sekciu, presunúť existujúci podstrom a zmazať vybraný obsah. Zachyť presun priečinka a jeho odvodené dôsledky pre menu a URL tak, aby neupravená podstránka priebežne čítala vlastný obsah z MAIN. V porovnaní má byť zrejmé, čo redaktor presunul a komu sa tým mení umiestnenie alebo zdedená URL. Pri publikovaní over oprávnenia, kolízie výsledných URL a aktuálny rozsah dotknutého podstromu. [BranchEditor](../../../src/main/java/sk/iway/iwcm/branch/BranchEditor.java) · [BranchMergeService](../../../src/main/java/sk/iway/iwcm/branch/BranchMergeService.java)
 
 **Overenie.** V balíku presuň *Servis* zo *Služieb* pod *Podporu*. Kolega v MAIN opraví telefón na pôvodnej podstránke *Reklamácie* a do *Servisu* pridá *Záruku*. Náhľad aj publikovaný web majú ukázať obe stránky na novom mieste a nový telefón bez obsahového konfliktu. Ak je pripravené **zmazanie** *Servisu*, nová *Záruka* vyžaduje výslovné potvrdenie rozšíreného zmazania. Naplánované publikovanie dovtedy počká. [Testy stromu](../../../src/test/webapp/tests/webpages/branch-p04.js)
+
+### Výsledky R7 z 30. 11. 2026
+
+**Presun sekcie.** V balíku #3521 redaktor presunul iba *Servis* zo *Služieb* pod *Podporu*. Potom v MAIN opravil telefón na stránke *Reklamácie* a vytvoril stránku *Záruka*. Po návrate do balíka redakčný strom ukázal *Servis* pod *Podporou* a v priečinku obe stránky. V prehľade bol pri priečinku uvedený *Presun sekcie* a pri potomkoch *Zdedené umiestnenie*. V Chromiu sa obe stránky otvorili cez skutočné menu pod *Podpora → Servis* na URL s cestou `/podpora/servis/`. *Reklamácie* zobrazili opravený telefón `02/5550 0102` v náhľade aj po publikovaní. Obe publikované stránky mali v databáze rovnakú cestu priečinka v `file_name`, `/autotest-r7-move-kontrola/Podpora/Servis`.
+
+**Zmazanie sekcie.** Po príprave zmazania sa v hlavnej verzii do *Servisu* pridala *Záruka*. Porovnanie ju uviedlo medzi prírastkami. Po zatvorení potvrdenia redaktor otvoril jej obsah z verejného menu. Pri ďalšom otvorení balíka #3522 potvrdil rozšírený zoznam a spustil publikovanie. Až potom *Servis* aj *Záruka* zmizli z verejného menu. Oba balíky skončili v stave `MERGED`. Každé ďalšie rozšírenie vyžaduje nové porovnanie. Ak prírastok nájde plánovač, balík prejde do stavu `NEEDS_ATTENTION`. Redaktor ho môže vrátiť do konceptu, skontrolovať prírastky a znovu naplánovať.
+
+**Prerušené publikovanie.** Integračný test prerušil presun po zápise prvej stránky. Overil ohlásenú chybu (`MERGE_FAILED`) aj ukončenie procesu, pri ktorom balík zostal v stave `MERGING`. Po obnovení ostal počet záznamov histórie zapísanej stránky rovnaký. Čakajúca stránka prevzala ďalšiu opravu z MAIN a do presunu sa zahrnula aj stránka pridaná počas prerušenia. Pri zmazaní pribudla ďalšia stránka tesne pred presunom sekcie do koša. Zostala dostupná a publikovanie pokračovalo až po potvrdení nového rozsahu. História už spracovaných stránok sa zachovala. [Testy publikovania a obnovy](../../../src/test/java/sk/iway/iwcm/branch/BranchMergeTest.java)
+
+**Rozsah overenia.** Na MariaDB prešlo 129 Java testov. Vynechaných bolo päť testov pre Oracle a šesť pomocných úloh na prípravu dát. Rozšírený test prírastku počas zmazania prešiel aj samostatne. Testy pokryli vlastnú aj zdedenú URL, vynútené prepočítanie URL, pridelenie hlavnej stránky prázdnemu priečinku, konflikt výslovných úprav podľa R5, kolíziu cieľovej URL a kontrolu práv na nový podpriečinok. Ručný presun a zmazanie overili dva scenáre v Chromiu. Plánovač a prerušenie publikovania overili Java testy. Správanie na PostgreSQL, SQL Serveri a Oracle a v ďalších prehliadačoch zostáva neoverené.
+
+**Zopakovanie v prehliadači.** Priprav dve samostatné sekcie a dva prázdne balíky. Na jednorazovej MariaDB spusti pre každú sekciu prípravu dát s novým segmentom `@slug`, názvom `@domain` a jeho ID `@domainId`. Výstup JSON ulož do `move.json` a `delete.json`. Do rovnakého adresára priprav lokálny `login.properties` s položkami `login` a `password`. Spusti `codeceptjs run tests/webpages/branch-p04.js --grep R7` s týmto adresárom v `WEBJET_R7_FIXTURES` a testovacou URL v `CODECEPT_URL`. [Príprava dát](../../../src/test/webapp/fixtures/branch-section.sql) · [Browserové scenáre R7](../../../src/test/webapp/tests/webpages/branch-p04.js)
 
 ## R8 – Náhľad obrázka bez načítania stromu
 

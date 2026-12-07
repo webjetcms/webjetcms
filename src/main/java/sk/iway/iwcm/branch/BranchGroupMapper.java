@@ -22,6 +22,11 @@ public final class BranchGroupMapper {
         return BranchFields.project(BranchFields.GROUP, work, live, initial, Map.of());
     }
 
+    static boolean pathChanged(Map<String,?> base,Map<String,?> target) {
+        return !Objects.equals(base.get("parent_group_id"), target.get("parent_group_id"))
+            || !urlDirectory(base).equals(urlDirectory(target));
+    }
+
     /** Match the legacy fallback to the navigation label when the URL directory is empty. */
     static String urlDirectory(Map<String, ?> row) {
         GroupDetails group = new GroupDetails();

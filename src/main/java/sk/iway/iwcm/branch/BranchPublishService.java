@@ -226,15 +226,11 @@ public final class BranchPublishService {
                     Map<Integer,Map<String,Object>> before=BranchPublishRows.groups(connection);
                     Set<Integer> subtree=new HashSet<>();
                     for(int id:deletedGroups)if(id==root.id()||hasAncestor(id,Set.of(root.id()),before))subtree.add(id);
-                    for(int id:before.keySet())if(hasAncestor(id,Set.of(root.id()),before)&&!subtree.contains(id))
-                        throw new SQLException("A new folder appeared in the prepared deleted subtree: "+id);
-                    try(PreparedStatement statement=connection.prepareStatement("SELECT doc_id,group_id FROM documents");ResultSet pages=statement.executeQuery()) {
-                        while(pages.next())if(subtree.contains(pages.getInt("group_id"))) {
-                            int pageId=pages.getInt("doc_id");
-                            if(items.get(BranchType.DOCUMENT).stream().noneMatch(page->page.id()==pageId&&page.target.state()==BranchSnapshot.State.TRASH))
-                                throw new SQLException("A new page appeared in the prepared deleted subtree: "+pageId);
-                        }
-                    }
+                    // Lock the current children of every approved folder until its root reaches Trash.
+                    requireDeletionMembers(connection,"groups","group_id","parent_group_id",subtree,subtree);
+                    Set<Integer> approvedPages=new HashSet<>();
+                    for (Item page:items.get(BranchType.DOCUMENT)) if (page.deleting()) approvedPages.add(page.id());
+                    requireDeletionMembers(connection,"documents","doc_id","group_id",subtree,approvedPages);
                     for(Item group:groups)if(subtree.contains(group.id())&&!group.done()) {
                         BranchPublishRows.lockLive(connection,BranchType.GROUP,group.row);
                         requireHash(connection,group,Objects.toString(group.row.get("applied_hash"),(String)group.row.get("resolved_live_hash")));
@@ -262,6 +258,15 @@ public final class BranchPublishService {
         }
         for (Item page : items.get(BranchType.DOCUMENT)) if (page.deleting()) syncPerexGroups(page);
         for(Item group:groups)if(group.deleting())finish(group);
+    }
+
+    private static void requireDeletionMembers(Connection connection,String table,String key,String parent,Set<Integer> folders,
+            Set<Integer> approved) throws SQLException {
+        String sql=BranchSql.lockedSelect(key,table,DB.getInCondition(parent,folders));
+        try (var statement=connection.prepareStatement(sql); var rows=statement.executeQuery()) {
+            while (rows.next()) if (!approved.contains(rows.getInt(1)))
+                throw new SQLException("A new item appeared in the prepared deleted subtree: "+table+" #"+rows.getInt(1));
+        }
     }
 
     private void applyFile(Item item) throws SQLException,IOException {

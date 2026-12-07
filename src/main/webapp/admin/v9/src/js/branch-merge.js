@@ -132,6 +132,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
     const dirty = () => !equal(settings(), savedSettings);
     const validDate = () => !$(publishAt.input()).val() || moment($(publishAt.input()).val(), publishAt.s.opts.format).isValid();
     const ready = () => Boolean(report?.ready && report.preparationHash && !stale);
+    const publicationState = () => report?.interrupted ? 'MERGE_FAILED' : report?.state || initialState;
     const items = () => report?.items || [];
 
     const footer = modal.querySelector('.DTE_Form_Buttons');
@@ -295,7 +296,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
     }, {signal});
 
     function updateControls() {
-        const state = report?.state || initialState;
+        const state = publicationState();
         const basic = activeTab === 'branchesDataTable-basic';
         const hasDraftSettings = dirty();
         save.hidden = !basic && activeTab !== 'branchesDataTable-publishing';
@@ -399,9 +400,9 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
 
     function poll() {
         clearTimeout(timer);
-        if (signal.aborted || polling || busy || tableLoading || stale || confirmation || detailDialog) return;
-        if (report?.state === 'MERGING') timer = setTimeout(readStatus, 1500);
-        if (report?.state === 'SCHEDULED') timer = setTimeout(readStatus, 5000);
+        if (!report || signal.aborted || polling || busy || tableLoading || stale || confirmation || detailDialog) return;
+        if (publicationState() === 'MERGING') timer = setTimeout(readStatus, 1500);
+        if (report.state === 'SCHEDULED') timer = setTimeout(readStatus, 5000);
     }
 
     async function readStatus() {
@@ -410,7 +411,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
         try {
             const status = await api(`/${id}/status`);
             if (signal.aborted || previous !== report || busy || tableLoading || detailDialog || confirmation) return;
-            if (status.state !== report.state || status.revision !== report.revision) {
+            if (status.state !== report.state || status.revision !== report.revision || status.interrupted !== report.interrupted) {
                 await refresh();
                 return;
             }
@@ -446,7 +447,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
 
     function render() {
         loading.remove();
-        stateBadge.dataset.state = report?.state || initialState;
+        stateBadge.dataset.state = publicationState();
         stateBadge.textContent = tr(`state.${stateBadge.dataset.state}`);
         if (report) {
             renderReport();
@@ -474,7 +475,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
 
     function renderReport() {
         const rows = items();
-        const {state} = report;
+        const state = publicationState();
         messages.replaceChildren();
         renderPagePlanWarnings(messages);
         if (state === 'SCHEDULED') notice(messages, 'info', tr('scheduledAt', [WJ.formatDateTimeSeconds(report.publishAt)]));
@@ -501,6 +502,20 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
             list.setAttribute('aria-label', tr('blockers'));
             report.errors.forEach(error => list.append(element('li', '', error)));
             messages.append(list);
+        }
+        if (report.deletionAdditions?.length && ['DRAFT','MERGE_FAILED'].includes(state)) {
+            const confirm = button(tr('extendDeletion'), () => {
+                const {revision: expectedRevision, preparationHash, deletionAdditions} = report;
+                const list = element('ul');
+                deletionAdditions.forEach(item => list.append(element('li', '', tr('type.' + item.type) + ' · ' + item.label + ' (#' + item.id + ')')));
+                confirmAction(messages, confirm, {
+                    heading: tr('extendDeletion'), description: list, label: tr('extendDeletion'),
+                    confirmId: 'branch-merge-extend-confirm',
+                    action: () => perform('/confirm-deletion', {expectedRevision, preparationHash})
+                });
+            });
+            confirm.id = 'branch-merge-extend';
+            messages.append(confirm);
         }
         if (report.lastError) notice(messages, 'danger', report.lastError);
     }
@@ -608,7 +623,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
     }
 
     function confirmPublication() {
-        const resume = report.state === 'MERGE_FAILED';
+        const resume = publicationState() === 'MERGE_FAILED';
         const scheduled = !resume && report.publishAt != null;
         const {revision: expectedRevision, preparationHash} = report;
         const keepPagePlans = Boolean(report.pagePlanWarnings?.length);
@@ -645,7 +660,7 @@ export function mountBranchChanges(editor, api, screen, confirmOnOpen) {
         // Let the editor finish its initial focus before stacking another modal.
         if (modal.dataset.dteFocusState !== 'ready') return;
         confirmOnOpen = false;
-        if (ready() && publishStates.includes(report.state)) confirmPublication();
+        if (ready() && publishStates.includes(publicationState())) confirmPublication();
         else if (messages.childElementCount) messages.focus();
     }
 

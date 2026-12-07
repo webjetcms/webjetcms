@@ -36,7 +36,11 @@ public final class BranchChangeRow {
         this.folderPath = folderPath;
         id = type + "-" + Base64.getUrlEncoder().withoutPadding().encodeToString(objectKey.getBytes(StandardCharsets.UTF_8));
         label = item.label() == null || item.label().isEmpty() ? objectKey : item.label();
-        operation = "DELETE".equals(item.operation()) ? "deleted" : "ABSENT".equals(item.base().state()) ? "new" : "updated";
+        if ("INHERIT".equals(item.operation())) operation = "inheritedLocation";
+        else if ("DELETE".equals(item.operation())) operation = "deleted";
+        else if ("ABSENT".equals(item.base().state())) operation = "new";
+        else if ("GROUP".equals(type) && !java.util.Objects.equals(item.base().fields().get("parent_group_id"),item.work().fields().get("parent_group_id"))) operation = "movedSection";
+        else operation = "updated";
         status = status(item);
         comparison = item.isWorkOnly() ? "viewItem" : item.conflict() && item.resolvable() ? "resolve" : "compareItem";
         problem = item.conflict() || item.error() != null || "ERROR".equals(item.applyState());
