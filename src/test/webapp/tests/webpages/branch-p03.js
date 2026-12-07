@@ -4,8 +4,9 @@ if (process.env.WEBJET_P03_BROWSER === 'true') {
     const branchPicker = require('../../helpers/branch-picker');
     const fs = require('fs');
     const read = path => Object.fromEntries(fs.readFileSync(path, 'utf8').trim().split('\n').map(line => { const i = line.indexOf('='); return [line.slice(0, i), line.slice(i + 1)]; }));
-    const fixture = read('/tmp/webjet-p03-manual.properties');
-    const credentials = read('/tmp/webjet-p03-login.properties');
+    const fixtures = process.env.WEBJET_P03_FIXTURES || '/tmp';
+    const fixture = read(fixtures + '/webjet-p03-manual.properties');
+    const credentials = read(fixtures + '/webjet-p03-login.properties');
 
     Before(({ I }) => {
         // This disposable database has its own generated account; the shared tester is untouched.
@@ -42,6 +43,13 @@ if (process.env.WEBJET_P03_BROWSER === 'true') {
         // Decoded dimensions prove that protected image requests succeeded, beyond DOM presence.
         I.waitForFunction(() => [...document.images].some(image => image.complete && image.naturalWidth === 16), 20);
         I.saveScreenshot('branch-p03-preview-a.png');
+        const newsLink = locate('ol.news a').withText('Pracovná novinka').first();
+        const title = await I.grabTextFrom(newsLink);
+        const href = await I.grabAttributeFrom(newsLink, 'href');
+        I.click(newsLink);
+        I.seeCurrentUrlEquals(href);
+        I.seeTextEquals(title, 'h1');
+        I.amOnPage(`/admin/webpages/branch-preview/${fixture.branchA}/p03-manual/`);
         const paging = await I.grabAttributeFrom('nav a[href*="page=2"]', 'href');
         I.amOnPage(paging); I.waitForElement('ol.news', 20); I.seeInCurrentUrl(`/admin/webpages/branch-preview/${fixture.branchA}/`);
         I.amOnPage(`/admin/webpages/branch-preview/${fixture.branchB}/p03-manual/`); I.waitForText('P03 WORK B', 20); I.dontSee('P03 WORK A');

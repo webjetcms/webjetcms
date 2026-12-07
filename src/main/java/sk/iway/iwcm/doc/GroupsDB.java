@@ -108,8 +108,8 @@ public class GroupsDB extends DB
 	public static GroupsDB getInstance(jakarta.servlet.ServletContext servletContext, boolean force_refresh, String serverName)
 	{
 		// Keep existing tree/menu callers on a detached request-local facade, away from shared LIVE objects.
-		sk.iway.iwcm.branch.BranchView branch = sk.iway.iwcm.branch.BranchView.current();
-		if (branch != null && branch.groupsDb() != null) return branch.groupsDb();
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return view.groupsDb();
 		//try to get it from server space
 		if (force_refresh == false)
 		{
@@ -151,13 +151,18 @@ public class GroupsDB extends DB
 
     /** Creates an isolated facade without refreshing or writing shared production caches. */
     public static GroupsDB forBranch(List<GroupDetails> effectiveGroups) {
-        GroupsDB result = new GroupsDB(effectiveGroups);
         var context = sk.iway.iwcm.branch.BranchContexts.current();
         try (var ignored = sk.iway.iwcm.branch.BranchContexts.live(null, context.domainName(), context.userId())) {
-            Map<String, Integer> liveDomainIds = getInstance().domainIds;
-            synchronized (liveDomainIds) {
-                result.domainIds = new LinkedHashMap<>(liveDomainIds);
-            }
+            return getInstance().withGroups(effectiveGroups);
+        }
+    }
+
+    /** Builds a detached tree with this tree's registered domain IDs. */
+    public GroupsDB withGroups(List<GroupDetails> effectiveGroups) {
+        GroupsDB result = new GroupsDB(effectiveGroups);
+        Map<String, Integer> ids = domainIds;
+        synchronized (ids) {
+            result.domainIds = new LinkedHashMap<>(ids);
         }
         for (GroupDetails group : effectiveGroups) group.setFullPath(result.getPath(group.getGroupId()));
         return result;
@@ -2493,7 +2498,7 @@ public class GroupsDB extends DB
 			if (group != null)
 			{
 				// WORK navigation names can change before a navbar link has been generated for the detached group.
-				if (includeWithEmptyNavbar || (sk.iway.iwcm.branch.BranchContexts.current().isBranch() ? group.getNavbarName() : group.getNavbar()).length() > 1)
+				if (includeWithEmptyNavbar || (branchFacade ? group.getNavbarName() : group.getNavbar()).length() > 1)
 				{
 					//path = path + "," + group.getGroupId();
 					ret.add(group);
@@ -2519,6 +2524,16 @@ public class GroupsDB extends DB
 
 		return (ret);
 	}
+
+    /** Returns the first three ancestor IDs in root-first order for a document's root_group_l columns. */
+    public int[] getRootGroupIds(int groupId) {
+        List<GroupDetails> ancestors = getParentGroups(groupId);
+        int[] roots = new int[3];
+        for (int level = 0; level < roots.length && level < ancestors.size(); level++) {
+            roots[level] = ancestors.get(ancestors.size() - 1 - level).getGroupId();
+        }
+        return roots;
+    }
 
 	/**
 	 *  vrati nacitane skupiny, je to tu takto ako ArrayList kvoli legacy JSP kodu
@@ -4399,7 +4414,7 @@ public class GroupsDB extends DB
 	public static List<GroupDetails> getParentGroupsCached(int groupId)
 	{
 		// The shared parent cache is keyed only by group ID and would mix LIVE and different branch moves.
-		if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) return getInstance().getParentGroups(groupId);
+		if (WorkingPageView.isActive()) return getInstance().getParentGroups(groupId);
 		final String CACHE_KEY =  "GroupsDB.getListParentGroups("+groupId+")";
 		@SuppressWarnings("unchecked")
 		List<GroupDetails> listParentGroups = (List<GroupDetails>) Cache.getInstance().getObject(CACHE_KEY);

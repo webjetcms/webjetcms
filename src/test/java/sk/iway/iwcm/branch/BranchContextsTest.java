@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import sk.iway.iwcm.doc.WorkingPageView;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 
@@ -33,14 +34,18 @@ class BranchContextsTest {
                 try (var outer = BranchContexts.open(request, branch)) {
                     assertEquals(branch, BranchContexts.current(request));
                     assertEquals(branch, BranchContexts.current());
+                    assertTrue(WorkingPageView.isActive());
                     try (var live = BranchContexts.live(request, "example.sk", 7)) {
+                        assertNull(WorkingPageView.current());
                         assertFalse(BranchContexts.current().isBranch());
                         assertEquals(0, BranchContexts.current(request).branchId());
                     }
                     assertEquals(branch, BranchContexts.current());
+                    assertTrue(WorkingPageView.isActive());
                     throw new IllegalArgumentException("Downstream failure");
                 }
             });
+            assertNull(WorkingPageView.current());
             assertNull(request.getAttribute(BranchContexts.ATTRIBUTE));
             assertNull(RequestBean.getAttribute(BranchContexts.ATTRIBUTE));
             assertFalse(BranchContexts.current(new MockHttpServletRequest()).isBranch());

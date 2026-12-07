@@ -51,7 +51,7 @@ import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.PageParams;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.branch.BranchContexts;
-import sk.iway.iwcm.branch.BranchView;
+import sk.iway.iwcm.doc.WorkingPageView;
 import sk.iway.iwcm.components.news.NewsQuery.OrderEnum;
 import sk.iway.iwcm.components.news.NewsQuery.SortEnum;
 import sk.iway.iwcm.components.news.criteria.Criteria;
@@ -159,7 +159,7 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 
 		doc = new RequestHelper(getRequest()).getDocument();
 		// RequestHelper may hold LIVE metadata; component parameters must come from the effective document.
-		if (BranchContexts.current().isBranch() && doc != null)
+		if (WorkingPageView.isActive() && doc != null)
 			doc = DocDB.getInstance().getDoc(doc.getDocId());
 		user = getCurrentUser();
 
@@ -450,7 +450,7 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 		}
 
 		// Missing/deleted WORK roots must yield no results, not expand the query to the entire LIVE website.
-		if (groupIds == null && BranchContexts.current().isBranch()) groupIds = new ArrayList<>();
+		if (groupIds == null && WorkingPageView.isActive()) groupIds = new ArrayList<>();
 		if (groupIds != null)
 		{
 			groupIdsExpanded = new LinkedList<>();
@@ -605,7 +605,7 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 
 	private void addPublishType() {
 		// All date predicates and News components share one preview instant, including list/count boundaries.
-		BranchView view = BranchView.current();
+		WorkingPageView view = WorkingPageView.current();
 		Timestamp now = new Timestamp(view == null ? Tools.getNow() : view.previewAt());
 		// typ noviniek
 		PublishType publishTypeEnum = PublishType.fromString(publishType);

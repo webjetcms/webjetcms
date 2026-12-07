@@ -365,7 +365,8 @@ public class DocDB extends DB
 	public int getVirtualPathDocId(String virtualPath, String domain)
 	{
 		// Shared LIVE URL indexes do not contain new, moved or deleted branch pages.
-		if (sk.iway.iwcm.branch.BranchView.current() != null) return sk.iway.iwcm.branch.BranchReadService.docIdFromUrl(virtualPath);
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return view.docIdFromUrl(virtualPath);
 		//disallow webpages URL starts with /admin
 		if (virtualPath.startsWith("/admin")) return -1;
 
@@ -536,7 +537,7 @@ public class DocDB extends DB
 	public DocDetails getDoc(int doc_id, int history_id, boolean useCache)
 	{
 		// Use detached effective content; the shared document/history cache contains only LIVE rows.
-		sk.iway.iwcm.branch.BranchView branch = sk.iway.iwcm.branch.BranchView.current();
+		WorkingPageView branch = WorkingPageView.current();
 		if (branch != null) {
 			if (history_id > 0) throw new IllegalStateException("History is unavailable in a working branch");
 			return branch.document(doc_id, false);
@@ -799,8 +800,9 @@ public class DocDB extends DB
 	public List<DocDetails> getDocByGroup(int groupId, int orderType, boolean asc, int start, int end, boolean no_data, boolean onlyAvailable)
 	{
         // Merge the selected LIVE/WORK rows before this legacy query applies filters, count or paging.
-        sk.iway.iwcm.branch.BranchSql.Fragment branchSource = sk.iway.iwcm.branch.BranchSql.documentSource("d");
-        String documentFields = no_data && sk.iway.iwcm.branch.BranchContexts.current().isBranch() ? getDocumentFieldsNodata() : "d.*";
+        DocumentSource documentSource = DocumentSource.current();
+        WorkingPageView view = WorkingPageView.current();
+        String documentFields = no_data && view != null ? getDocumentFieldsNodata() : "d.*";
 		List<DocDetails> ret = new ArrayList<>();
 		java.sql.Connection db_conn = null;
 		java.sql.PreparedStatement ps = null;
@@ -871,12 +873,12 @@ public class DocDB extends DB
 				{
 					top = "TOP " + end;
 				}
-				sql = "SELECT " + top + " u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+branchSource.sql()+" LEFT JOIN  users u ON d.author_id=u.user_id WHERE "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order.toString();
+				sql = "SELECT " + top + " u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+documentSource.sql()+" LEFT JOIN  users u ON d.author_id=u.user_id WHERE "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order.toString();
 			}
 			else if (Constants.DB_TYPE == Constants.DB_ORACLE)
 			{
 				//POZOR: ORA tu chyba limit!
-				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+branchSource.sql()+",  users u WHERE d.author_id=u.user_id(+) AND "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order.toString();
+				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+documentSource.sql()+",  users u WHERE d.author_id=u.user_id(+) AND "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order.toString();
 			}
 			else
 			{
@@ -890,10 +892,10 @@ public class DocDB extends DB
 					end = rows + 1;
 					//?? je treba +1 ??
 				}
-				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+branchSource.sql()+" LEFT JOIN  users u ON d.author_id=u.user_id WHERE "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order + limit;
+				sql = "SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, "+documentFields+" FROM "+documentSource.sql()+" LEFT JOIN  users u ON d.author_id=u.user_id WHERE "+onlyAvailableAppend+" group_id=" + groupId + " ORDER BY " + order + limit;
 			}
 			ps = db_conn.prepareStatement(sql);
-            branchSource.bind(ps,1);
+            documentSource.bind(ps,1);
 			rs = ps.executeQuery();
 
 			int counter = 0;
@@ -920,7 +922,7 @@ public class DocDB extends DB
 
 				doc = getDocDetails(rs, no_data);
                 // A moved WORK ancestor can change the URL even when this document itself is unchanged.
-                if (sk.iway.iwcm.branch.BranchView.current() != null) sk.iway.iwcm.branch.BranchView.current().normalizeUrl(doc);
+                if (view != null) view.normalizeUrl(doc);
 
 				ret.add(doc);
 			}
@@ -933,7 +935,7 @@ public class DocDB extends DB
 		}
 		catch (Exception ex) {
             // A failed branch query must be visible, rather than silently producing an empty preview.
-            if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) throw new IllegalStateException("Cannot query branch folder pages",ex);
+            if (WorkingPageView.isActive()) throw new IllegalStateException("Cannot query branch folder pages",ex);
             Logger.error(DocDB.class, ex);
         }
 		finally{
@@ -1438,7 +1440,7 @@ public class DocDB extends DB
 		if (perexGroup!=null)
 		{
 			// LIVE perex_group_doc has no WORK assignments; branch filters use the effective perex_group field.
-			if(Constants.getBoolean("perexGroupUseJoin") && !sk.iway.iwcm.branch.BranchContexts.current().isBranch())
+			if(Constants.getBoolean("perexGroupUseJoin") && !WorkingPageView.isActive())
 			{
 				StringBuilder groupNamesIn = new StringBuilder();
 				String[] groupNames = Tools.getTokens(perexGroup, ",", true);
@@ -1828,9 +1830,10 @@ public class DocDB extends DB
 	private List<DocDetails> getDocPerex(String groupIds, int orderType, boolean asc, int startIndex, int endIndex, int publishType, long now, String whereSql, String orderSql, boolean noData, String docIdsNotIn, boolean onlyAvailable, String datum, int rootGroupLevel)
 	{
         // Merge the selected LIVE/WORK rows before this legacy query applies filters, count or paging.
-        sk.iway.iwcm.branch.BranchSql.Fragment branchSource = sk.iway.iwcm.branch.BranchSql.documentSource("d");
+        DocumentSource documentSource = DocumentSource.current();
         // Freeze publication time for all list/count queries in this preview request.
-        if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) now = sk.iway.iwcm.branch.BranchView.current().previewAt();
+        WorkingPageView view = WorkingPageView.current();
+        if (view != null) now = view.previewAt();
 
 		//Logger.println(this,"DocDB.getDocPerex now="+now+" "+(new java.util.Date(now)));
 		if (whereSql==null) whereSql = "";
@@ -1844,7 +1847,7 @@ public class DocDB extends DB
 
 		if (now < 0)
 		{
-			now = (sk.iway.iwcm.branch.BranchView.current() == null ? System.currentTimeMillis() : sk.iway.iwcm.branch.BranchView.current().previewAt());
+			now = System.currentTimeMillis();
 		}
 
 		Connection db_conn = null;
@@ -1982,10 +1985,10 @@ public class DocDB extends DB
 					}
 					top = "TOP " + endIndex;
 				}
-				sql = new StringBuilder("SELECT " ).append( top ).append( " u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+branchSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+				sql = new StringBuilder("SELECT " ).append( top ).append( " u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+documentSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 
 				if (Constants.getBoolean("docAuthorLazyLoad"))
-					sql = new StringBuilder("SELECT " ).append( top ).append(' ').append(docFields).append(" FROM "+branchSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+					sql = new StringBuilder("SELECT " ).append( top ).append(' ').append(docFields).append(" FROM "+documentSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 
 				if (onlyAvailable) sql.append(" available="+DB.getBooleanSql(true)+" ");
 				else sql.append(" d.doc_id>0 ");
@@ -1999,9 +2002,9 @@ public class DocDB extends DB
 			}
 			else if (Constants.DB_TYPE == Constants.DB_ORACLE)
 			{
-				sql = new StringBuilder("SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+branchSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+				sql = new StringBuilder("SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+documentSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 				if (Constants.getBoolean("docAuthorLazyLoad"))
-					sql = new StringBuilder("SELECT ").append(docFields).append(" FROM "+branchSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+					sql = new StringBuilder("SELECT ").append(docFields).append(" FROM "+documentSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 
 				if (onlyAvailable) sql.append(" available="+DB.getBooleanSql(true)+" ");
 				else sql.append(" d.doc_id>0 ");
@@ -2023,9 +2026,9 @@ public class DocDB extends DB
 					if (Constants.DB_TYPE == Constants.DB_PGSQL) limit = " OFFSET " + startIndex + " LIMIT " + rows;
 					startIndex = 0;
 				}
-				sql = new StringBuilder("SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+branchSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+				sql = new StringBuilder("SELECT u.title as u_title, u.first_name, u.last_name, u.email, u.photo, ").append(docFields).append(" FROM "+documentSource.sql()+" LEFT JOIN users u ON d.author_id=u.user_id"+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 				if (Constants.getBoolean("docAuthorLazyLoad"))
-					sql = new StringBuilder("SELECT ").append((perexGroupUseJoin ? "DISTINCT " : "")+docFields).append(" FROM "+branchSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
+					sql = new StringBuilder("SELECT ").append((perexGroupUseJoin ? "DISTINCT " : "")+docFields).append(" FROM "+documentSource.sql()+(perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 
 				if (onlyAvailable) sql.append(" available="+DB.getBooleanSql(true)+" ");
 				else sql.append(" d.doc_id>0 ");
@@ -2043,7 +2046,7 @@ public class DocDB extends DB
 			if(datum != null)
 			{
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, new Timestamp(DB.getTimestamp(datum, "00:00:00")));
 				ps.setTimestamp(psCounter++, new Timestamp(DB.getTimestamp(datum, "23:59:59")));
 			}
@@ -2051,7 +2054,7 @@ public class DocDB extends DB
 			{
 				Timestamp tsNow = new Timestamp(now);
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, tsNow);
 				ps.setTimestamp(psCounter++, tsNow);
 			}
@@ -2059,13 +2062,13 @@ public class DocDB extends DB
 			{
 				Timestamp tsNow = new Timestamp(now);
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, tsNow);
 			}
 			else
 			{
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 			}
 			Logger.debug(this,"sql: "+sql);
 
@@ -2122,7 +2125,7 @@ public class DocDB extends DB
 		catch (Exception ex)
 		{
 			// Do not hide branch selection/SQL failures as a valid empty list or zero count.
-			if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) throw new IllegalStateException("Cannot query branch page list",ex);
+			if (WorkingPageView.isActive()) throw new IllegalStateException("Cannot query branch page list",ex);
 			Logger.error(DocDB.class, ex);
 		}
 		finally
@@ -2154,7 +2157,9 @@ public class DocDB extends DB
 	private int getDocPerexCountInGroups(String groupIds, int publishType, String whereSql, String docIdsNotIn, boolean onlyAvailable, String datum, int rootGroupLevel)
 	{
         // Merge the selected LIVE/WORK rows before this legacy query applies filters, count or paging.
-        sk.iway.iwcm.branch.BranchSql.Fragment branchSource = sk.iway.iwcm.branch.BranchSql.documentSource("d");
+        DocumentSource documentSource = DocumentSource.current();
+        WorkingPageView view = WorkingPageView.current();
+        long nowMillis = view == null ? System.currentTimeMillis() : view.previewAt();
 
 		if (whereSql==null) whereSql = "";
 		//len pre istotu...
@@ -2193,8 +2198,8 @@ public class DocDB extends DB
 			if (groupIds != null) groupIds = getOnlyNumbersIn(groupIds,true);
 
 			StringBuilder sql = new StringBuilder("");
-			if(Constants.DB_TYPE == Constants.DB_MYSQL || Constants.DB_TYPE == Constants.DB_PGSQL) sql.append("SELECT count("+(perexGroupUseJoin ? "DISTINCT " : "")+"d.doc_id) as total FROM "+branchSource.sql());
-			else sql.append("SELECT count(d.doc_id) as total FROM "+branchSource.sql());
+			if(Constants.DB_TYPE == Constants.DB_MYSQL || Constants.DB_TYPE == Constants.DB_PGSQL) sql.append("SELECT count("+(perexGroupUseJoin ? "DISTINCT " : "")+"d.doc_id) as total FROM "+documentSource.sql());
+			else sql.append("SELECT count(d.doc_id) as total FROM "+documentSource.sql());
 
 			sql.append((perexGroupUseJoin ? " LEFT JOIN perex_group_doc p ON d.doc_id = p.doc_id" : "")+" WHERE");
 
@@ -2218,7 +2223,7 @@ public class DocDB extends DB
 				Logger.debug(this, "getDocPerexCountInGroups sql="+sql);
 
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, new Timestamp(DB.getTimestamp(datum, "00:00:00")));
 				ps.setTimestamp(psCounter++, new Timestamp(DB.getTimestamp(datum, "23:59:59")));
 			}
@@ -2227,9 +2232,9 @@ public class DocDB extends DB
 				sql.append(" AND ( (publish_start IS null OR publish_start < ?) AND (publish_end IS null OR publish_end > ?) )");
 				Logger.debug(this, "getDocPerexCountInGroups sql="+sql);
 
-				Timestamp now = new Timestamp((sk.iway.iwcm.branch.BranchView.current() == null ? System.currentTimeMillis() : sk.iway.iwcm.branch.BranchView.current().previewAt()));
+				Timestamp now = new Timestamp(nowMillis);
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, now);
 				ps.setTimestamp(psCounter++, now);
 			}
@@ -2238,17 +2243,17 @@ public class DocDB extends DB
 				sql.append(" AND ( (publish_end IS NOT null AND publish_end < ?) )");
 				Logger.debug(this, "getDocPerexCountInGroups sql="+sql.toString());
 
-				Timestamp now = new Timestamp((sk.iway.iwcm.branch.BranchView.current() == null ? System.currentTimeMillis() : sk.iway.iwcm.branch.BranchView.current().previewAt()));
+				Timestamp now = new Timestamp(nowMillis);
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, now);
 			}
 			else if (publishType == PUBLISH_NEXT)
 			{
 				sql.append(" AND ( (publish_end IS NOT null AND publish_end >= ?) OR (publish_end IS null AND publish_start IS NOT NULL AND publish_start >= ?) ) ");
-				Timestamp now = new Timestamp((sk.iway.iwcm.branch.BranchView.current() == null ? System.currentTimeMillis() : sk.iway.iwcm.branch.BranchView.current().previewAt()) - TimeUnit.DAYS.toMillis(1));
+				Timestamp now = new Timestamp(nowMillis - TimeUnit.DAYS.toMillis(1));
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 				ps.setTimestamp(psCounter++, now);
 				ps.setTimestamp(psCounter++, now);
 			}
@@ -2256,7 +2261,7 @@ public class DocDB extends DB
 			{
 				Logger.debug(this, "getDocPerexCountInGroups sql="+sql.toString());
 				ps = db_conn.prepareStatement(sql.toString());
-				psCounter = branchSource.bind(ps, psCounter);
+				psCounter = documentSource.bind(ps, psCounter);
 			}
 			rs = ps.executeQuery();
 
@@ -2274,7 +2279,7 @@ public class DocDB extends DB
 		catch (Exception ex)
 		{
 			// Do not hide branch selection/SQL failures as a valid empty list or zero count.
-			if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) throw new IllegalStateException("Cannot query branch page list",ex);
+			if (WorkingPageView.isActive()) throw new IllegalStateException("Cannot query branch page list",ex);
 			Logger.error(DocDB.class, ex);
 		}
 		finally
@@ -2307,7 +2312,8 @@ public class DocDB extends DB
 	public int getDocCountInGroup(int group_id)
 	{
 		// The LIVE count would omit new WORK pages and still include pages deleted or moved in WORK.
-		if (sk.iway.iwcm.branch.BranchView.current() != null) return (int)sk.iway.iwcm.branch.BranchView.current().documents().stream().filter(d -> d.getGroupId() == group_id && d.isAvailable()).count();
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return (int)view.documents(true).stream().filter(d -> d.getGroupId() == group_id && d.isAvailable()).count();
 		int ret = 0;
 		java.sql.Connection db_conn = null;
 		java.sql.PreparedStatement ps = null;
@@ -2634,7 +2640,7 @@ public class DocDB extends DB
 	public List<DocDetails> getBasicDocDetailsAll()
 	{
 		// Shared metadata belongs to LIVE; return detached metadata from the same effective view as detail reads.
-		sk.iway.iwcm.branch.BranchView branch = sk.iway.iwcm.branch.BranchView.current();
+		WorkingPageView branch = WorkingPageView.current();
 		if (branch != null) return branch.documents(true);
 		//je to tu takto aby sa nehadzala ClassCastException v Spotlighte
 		List basicDocDetails = new ArrayList();
@@ -2652,7 +2658,7 @@ public class DocDB extends DB
 	public DocDetails getBasicDocDetails(int docId, boolean doNotReturnNull)
 	{
 		// Deleted branch pages must stay absent even when the legacy caller requests a fallback object.
-		sk.iway.iwcm.branch.BranchView branch = sk.iway.iwcm.branch.BranchView.current();
+		WorkingPageView branch = WorkingPageView.current();
 		if (branch != null) return branch.document(docId, true);
 		DocDetails doc = null;
 
@@ -2680,7 +2686,7 @@ public class DocDB extends DB
 	public List<DocDetails> getBasicDocDetailsByGroup(int groupId, int orderType)
 	{
 		// Query effective rows instead of the shared LIVE group-to-document cache.
-		if (sk.iway.iwcm.branch.BranchView.current() != null) return getDocByGroup(groupId, orderType, true, 0, 0, true, false);
+		if (WorkingPageView.current() != null) return getDocByGroup(groupId, orderType, true, 0, 0, true, false);
 		List<DocDetails> docs = new ArrayList<>();
 
 		List<DocDetails> docsInGroup = basicAllDocsInGroupTable.get(groupId);
@@ -2829,7 +2835,8 @@ public class DocDB extends DB
 	public int getDocIdFromURLImpl(String url, String domain)
 	{
 		// Resolve against effective URLs, not the shared LIVE URL cache.
-		if (sk.iway.iwcm.branch.BranchView.current() != null) return sk.iway.iwcm.branch.BranchReadService.docIdFromUrl(url);
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return view.docIdFromUrl(url);
 		Logger.debug(DocDB.class, "getDocIdFromURLImpl, url="+url+" domain="+domain);
 		try
 		{
@@ -3050,11 +3057,11 @@ public class DocDB extends DB
 	public String getDocLink(int docId, String externalLink, boolean alwaysIncludeHttpPrefix, HttpServletRequest request)
 	{
         // Build links from the selected result; only the response boundary adds the preview transport prefix.
-        sk.iway.iwcm.branch.BranchView branch = sk.iway.iwcm.branch.BranchView.current();
+        WorkingPageView branch = WorkingPageView.current();
         if (branch != null) {
             if (Tools.isNotEmpty(externalLink)) return externalLink;
-            String url = sk.iway.iwcm.branch.BranchReadService.docLink(docId);
-            if (alwaysIncludeHttpPrefix && url.startsWith("/")) return "https://" + branch.context().domainName() + url;
+            String url = branch.docLink(docId);
+            if (alwaysIncludeHttpPrefix && url.startsWith("/")) return "https://" + branch.domainName() + url;
             return url;
         }
 		if (docId<1)
@@ -4126,7 +4133,7 @@ public class DocDB extends DB
 	 * @return
 	 */
 	public static int getMaxSortPriorityInGroup(int groupId) {
-        sk.iway.iwcm.branch.BranchView branch=sk.iway.iwcm.branch.BranchView.current();
+        WorkingPageView branch=WorkingPageView.current();
         if (branch!=null) return branch.documents(true).stream().filter(doc -> doc.getGroupId()==groupId).mapToInt(DocDetails::getSortPriority).max().orElse(0);
 		int maxP = 0;
 		Connection db_conn = null;
@@ -5709,16 +5716,7 @@ public class DocDB extends DB
 	 */
 	public static int[] getRootGroupL(int groupId, PreparedStatement ps, int psInd)
 	{
-		GroupsDB groupsDB = GroupsDB.getInstance();
-		List<GroupDetails> parentGroups = groupsDB.getParentGroups(groupId);
-		int[] root_group_l = new int[3];
-		Arrays.fill(root_group_l, 0);
-		int ind = 0;
-		for(int i=parentGroups.size()-1; i >= 0; i--)
-		{
-			root_group_l[ind++] = parentGroups.get(i).getGroupId();
-			if(ind == 3) break;
-		}
+		int[] root_group_l = GroupsDB.getInstance().getRootGroupIds(groupId);
 
 		if(ps != null)
 		{

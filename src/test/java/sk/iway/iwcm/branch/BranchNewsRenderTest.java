@@ -40,6 +40,7 @@ import sk.iway.iwcm.components.news.criteria.ResultCriteria;
 import sk.iway.iwcm.components.news.templates.jpa.NewsTemplatesEntity;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.DocumentSource;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PerexGroupBean;
@@ -121,6 +122,30 @@ class BranchNewsRenderTest extends BranchJpaTest {
         open(newBranch("second empty branch"));assertIds(render(a->{}),alpha,deleted,moved);
     }
 
+    /** A higher-ranked new member displaces a matching MAIN page across the paging boundary. */
+    @Test void newCategoryMemberMovesExistingPageToSecondPage() throws Exception {
+        int category = 1930082;
+        update("UPDATE documents SET perex_group=? WHERE doc_id=?", "," + category + ",", alpha);
+        change(fresh, Map.of("perex_group", "," + category + ",", "sort_priority", 5), false);
+        open(branch);
+
+        Consumer<NewsActionBean> firstPage = action -> {
+            action.setPerexGroup(new int[]{category});
+            action.setPageSize(1);
+            action.setPaging(true);
+        };
+        try (var main = BranchContexts.live(request, DOMAIN, 1)) {
+            NewsActionBean list = render(firstPage);
+            assertIds(list, alpha);
+            assertEquals(1, list.getPaginator(Prop.getInstance("sk")).get("totalCount"));
+        }
+        NewsActionBean list = render(firstPage);
+        assertIds(list, fresh);
+        assertEquals(3, list.getPaginator(Prop.getInstance("sk")).get("totalCount"));
+        assertIds(render(firstPage.andThen(action -> action.setPage(2))), alpha);
+        assertIds(render(firstPage.andThen(action -> action.setPage(3))), beta);
+    }
+
     /** P08: the real production renderer remains compatible with the global feature flag off and on. */
     @ParameterizedTest @ValueSource(booleans={false,true}) void p08ProductionRenderIgnoresUnpublishedBranchRows(boolean enabled) {
         open(BranchContext.live(DOMAIN,1));
@@ -131,7 +156,7 @@ class BranchNewsRenderTest extends BranchJpaTest {
         assertFalse(action.getHtmlOut().contains("Beta WORK"));
         assertFalse(action.getHtmlOut().contains("Fresh WORK"));
         assertIds(render(a->{a.setPageSize(2);a.setPaging(true);a.setPage(2);}),moved);
-        assertEquals("documents d",BranchSql.documentSource("d").sql());
+        assertEquals("documents d",DocumentSource.current().sql());
     }
 
     /** N03: effective hierarchy and default-page selection are applied before SQL paging. */

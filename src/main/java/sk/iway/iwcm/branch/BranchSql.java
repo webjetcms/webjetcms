@@ -5,15 +5,16 @@ import java.util.*;
 import java.util.stream.Collectors;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.doc.DocumentSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** Explicit effective SQL sources, composed before filtering, counting or paging. */
 public final class BranchSql {
-    private static final Set<String> DOCUMENT_COLUMNS = BranchFields.DOCUMENT.columns();
+    static final Set<String> DOCUMENT_COLUMNS = BranchFields.DOCUMENT.columns();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> LEGACY_TEXT = Set.of("data", "data_asc", "html_head", "html_data");
     private BranchSql() { }
-    public record Fragment(String sql, List<Object> arguments) {
+    public record Fragment(String sql, List<Object> arguments) implements DocumentSource {
         public Fragment { arguments = Collections.unmodifiableList(new ArrayList<>(arguments)); }
         public int bind(PreparedStatement statement,int firstIndex) throws SQLException {
             int index = firstIndex;
@@ -31,9 +32,12 @@ public final class BranchSql {
 
     /** Projects only the requested columns through every arm of the effective document union. */
     public static Fragment documentSource(String alias,Collection<String> columns) {
+        return documentSource(BranchView.current(), alias, columns);
+    }
+
+    static Fragment documentSource(BranchView view, String alias, Collection<String> columns) {
         if (columns.isEmpty() || (columns != DOCUMENT_COLUMNS && !DOCUMENT_COLUMNS.containsAll(columns))) throw new IllegalArgumentException("Unknown document columns");
         if (!alias.matches("[a-zA-Z][a-zA-Z0-9_]*")) throw new IllegalArgumentException("Invalid internal SQL alias");
-        BranchView view = BranchView.current();
         if (view == null) return new Fragment("documents "+alias,List.of());
         List<Object> arguments = new ArrayList<>();
         String projection = columns.stream().map(column -> liveColumn(column) + " AS " + column).collect(Collectors.joining(","));

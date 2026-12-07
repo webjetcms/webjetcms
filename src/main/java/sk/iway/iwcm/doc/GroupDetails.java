@@ -21,6 +21,7 @@ import jakarta.validation.constraints.NotBlank;
 
 import java.util.List;
 import java.util.StringTokenizer;
+import java.util.function.IntFunction;
 
 /**
  *  drzi zaznam z tabulky Groups
@@ -692,13 +693,17 @@ public class GroupDetails implements Cloneable, DocGroupInterface
 	 */
 	public void setDefaultDocId(int newDefaultDocId)
 	{
+		// This setter also runs inside the GroupsDB constructor; publication would re-enter it.
+		setDefaultDocId(newDefaultDocId, id -> DocDB.getInstanceWithoutPublishCheck().getDocLink(id));
+	}
+
+	/** Resolves the navigation link against the same page view as the folder. */
+	public void setDefaultDocId(int newDefaultDocId, IntFunction<String> docLink)
+	{
 		defaultDocId = newDefaultDocId;
-		//set navbar
 		if (defaultDocId > 0 && navbar != null && navbar.length() > 1 && navbar.indexOf("<a") < 0)
 		{
-			// This setter also runs inside the GroupsDB constructor; publication would re-enter it.
-			DocDB docDB = DocDB.getInstanceWithoutPublishCheck();
-			navbar = "<a href='" + docDB.getDocLink(defaultDocId) + "'>" + navbar + "</a>";
+			navbar = "<a href='" + docLink.apply(defaultDocId) + "'>" + navbar + "</a>";
 		}
 	}
 

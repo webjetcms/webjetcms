@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.doc.WorkingPageView;
 
 /** Request-scoped context access using WebJET's existing request lifecycle. */
 public final class BranchContexts {
@@ -43,12 +44,19 @@ public final class BranchContexts {
         private final Object requestValue;
         private final Object beanValue;
         private final Object viewValue;
+        private final Object pageProvider;
         private boolean closed;
 
         private Scope(HttpServletRequest request, BranchContext context) {
             this.request = request;
             requestValue = request == null ? null : request.getAttribute(ATTRIBUTE);
             beanValue = RequestBean.getAttribute(ATTRIBUTE);
+            pageProvider = RequestBean.getAttribute(WorkingPageView.Provider.class.getName());
+            WorkingPageView.Provider provider = switch (context.mode()) {
+                case ADMIN, PREVIEW -> BranchView::current;
+                case LIVE, FILE_PREVIEW -> null;
+            };
+            RequestBean.setAttribute(WorkingPageView.Provider.class.getName(), provider);
             viewValue = RequestBean.getAttribute(BranchView.class.getName());
             // A nested technical LIVE/preview scope must not reuse its caller's effective rows or Q16 decisions.
             if (!context.equals(beanValue)) RequestBean.setAttribute(BranchView.class.getName(), null);
@@ -65,6 +73,7 @@ public final class BranchContexts {
                 else request.setAttribute(ATTRIBUTE, requestValue);
             }
             RequestBean.setAttribute(ATTRIBUTE, beanValue);
+            RequestBean.setAttribute(WorkingPageView.Provider.class.getName(), pageProvider);
             RequestBean.setAttribute(BranchView.class.getName(), viewValue);
         }
     }

@@ -7,7 +7,7 @@ import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.i18n.Prop;
 
 /** One verified request's effective content and whole-object selection decisions. */
-public final class BranchView {
+public final class BranchView implements WorkingPageView {
     private static final String ATTRIBUTE = BranchView.class.getName();
     private final BranchContext context;
     private long previewAt = System.currentTimeMillis();
@@ -43,12 +43,9 @@ public final class BranchView {
         if (!context.isBranch() || context.mode() == BranchContext.Mode.FILE_PREVIEW) return null;
         BranchView cached = loaded(context);
         if (cached != null) return cached;
-        BranchView view = new BranchView(context);
-        RequestBean.setAttribute(ATTRIBUTE, view);
-        try { view.load(); return view; }
-        catch (SQLException | RuntimeException ex) {
-            RequestBean.setAttribute(ATTRIBUTE, null);
-            if (ex instanceof RuntimeException runtime) throw runtime;
+        try (Connection connection = DBPool.getConnection()) {
+            return reload(connection);
+        } catch (SQLException ex) {
             throw new IllegalStateException("Cannot load branch content", ex);
         }
     }
@@ -58,22 +55,25 @@ public final class BranchView {
         return RequestBean.getAttribute(ATTRIBUTE) instanceof BranchView view && view.context.equals(context) ? view : null;
     }
 
-    private void load() throws SQLException {
-        try (Connection connection = DBPool.getConnection()) { load(connection); }
-    }
-
     static void invalidate() { RequestBean.setAttribute(ATTRIBUTE, null); }
 
     static BranchView reload(Connection connection) throws SQLException {
+        invalidate();
         BranchView view = new BranchView(BranchContexts.current());
-        RequestBean.setAttribute(ATTRIBUTE, view);
         view.load(connection);
+        RequestBean.setAttribute(ATTRIBUTE, view);
         return view;
     }
 
     private void load(Connection connection) throws SQLException {
+        GroupsDB publishedTree;
         try (PreparedStatement statement = connection.prepareStatement("SELECT state,publish_at,name,color FROM branches WHERE id=? AND domain_id=?")) {
-            statement.setLong(1, context.branchId()); statement.setInt(2, context.domainId());
+            statement.setLong(1, context.branchId());
+            // Domain IDs belong to the production registry, before the working tree exists.
+            try (var ignored = BranchContexts.live(null, context.domainName(), context.userId())) {
+                publishedTree = GroupsDB.getInstance();
+                statement.setInt(2, context.domainId());
+            }
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) throw new IllegalStateException("Branch is absent in the verified domain");
                 String state = result.getString(1);
@@ -179,7 +179,7 @@ public final class BranchView {
             if (inheritedDefaultPages.containsKey(group.getGroupId())) group.setDefaultDocIdNoNavbar(inheritedDefaultPages.get(group.getGroupId()));
             groups.put(group.getGroupId(),group);
         }
-        groupsDb = GroupsDB.forBranch(new ArrayList<>(groups.values()));
+        groupsDb = publishedTree.withGroups(groups());
         for (Map<String, Object> row : workRows(BranchType.DOCUMENT)) {
             BranchStore.recognizeLegacyLocation(connection,context.branchId(),BranchType.DOCUMENT,row);
             int id = id(row,"doc_id");
@@ -210,7 +210,7 @@ public final class BranchView {
         // Resolve generated navigation links only after the complete page/tree relation exists.
         metadata();
         for (GroupDetails group:groups.values()) {
-            if (metadata.containsKey(group.getDefaultDocId())) group.setDefaultDocId(group.getDefaultDocId());
+            if (metadata.containsKey(group.getDefaultDocId())) group.setDefaultDocId(group.getDefaultDocId(), this::docLink);
         }
     }
 
@@ -279,7 +279,7 @@ public final class BranchView {
     public boolean selectWork(BranchType type, Map<String,Object> row, BranchSnapshot live) { return select(type,row,live); }
     public boolean usesWork(BranchType type, String key) { return selected.getOrDefault(type,Set.of()).contains(key); }
     public BranchContext context() { return context; }
-    public long previewAt() { return previewAt; }
+    @Override public long previewAt() { return previewAt; }
     public boolean scheduledPreview() { return scheduledPreview; }
     public String name() { return name; }
     public String color() { return color; }
@@ -290,7 +290,7 @@ public final class BranchView {
     public Set<String> selectedDocumentIds() { Set<String> replaced = new LinkedHashSet<>(selected.get(BranchType.DOCUMENT)); for (int id:derivedDocuments.keySet()) replaced.add(Integer.toString(id)); return Collections.unmodifiableSet(replaced); }
     public List<GroupDetails> groups() { return new ArrayList<>(groups.values()); }
     public GroupDetails group(int id) { return groups.get(id); }
-    public GroupsDB groupsDb() { return groupsDb; }
+    @Override public GroupsDB groupsDb() { return groupsDb; }
 
     private boolean visibleGroup(int id, Set<Integer> path) {
         if (id == 0) return true;
@@ -327,7 +327,7 @@ public final class BranchView {
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("external_link",row.get("external_link"));
         result.put("data_asc", DB.internationalToEnglish(org.jsoup.Jsoup.parse(Objects.toString(row.get("data"),"")).text()).toLowerCase(Locale.ROOT));
-        int[] roots = DocDB.getRootGroupL(id(row,"group_id"),null,0);
+        int[] roots = groupsDb.getRootGroupIds(id(row,"group_id"));
         for (int level=1;level<=3;level++) result.put("root_group_l"+level,roots[level-1] > 0 ? roots[level-1] : null);
         try (var rs = BranchRows.result(row)) {
             DocDetails doc = DocDB.getDocDetails(rs,false,true);
@@ -339,9 +339,9 @@ public final class BranchView {
         return result;
     }
 
-    public DocDetails document(int id, boolean noData) {
+    @Override public DocDetails document(int id, boolean noData) {
         if (id <= 0) return null;
-        BranchSql.Fragment source = noData ? BranchSql.documentSource("d",METADATA_COLUMNS) : BranchSql.documentSource("d");
+        BranchSql.Fragment source = noData ? BranchSql.documentSource(this, "d", METADATA_COLUMNS) : documentSource();
         boolean editor=context.mode()==BranchContext.Mode.ADMIN;
         String rawColumns=editor ? BranchFields.DOCUMENT.supported().stream().map(column -> ",live_doc."+column+" AS src_"+column).collect(java.util.stream.Collectors.joining()) : "";
         try (Connection connection = DBPool.getConnection(); PreparedStatement statement = connection.prepareStatement(
@@ -376,8 +376,8 @@ public final class BranchView {
     }
 
     public List<DocDetails> documents() { return documents(false); }
-    public List<DocDetails> documents(boolean noData) {
-        BranchSql.Fragment source = noData ? BranchSql.documentSource("d",METADATA_COLUMNS) : BranchSql.documentSource("d");
+    @Override public List<DocDetails> documents(boolean noData) {
+        BranchSql.Fragment source = noData ? BranchSql.documentSource(this, "d", METADATA_COLUMNS) : documentSource();
         try (Connection connection = DBPool.getConnection(); PreparedStatement statement = connection.prepareStatement(
             "SELECT "+documentColumns("d",noData)+",u.title AS u_title,u.first_name,u.last_name,u.email,u.photo FROM "+source.sql()+" LEFT JOIN users u ON u.user_id=d.author_id ORDER BY d.doc_id")) {
             source.bind(statement,1); List<DocDetails> result = new ArrayList<>();
@@ -396,20 +396,13 @@ public final class BranchView {
         return metadata;
     }
 
-    DocDetails metadataDocument(int id) { return metadata().get(id); }
+    @Override public DocDetails metadataDocument(int id) { return metadata().get(id); }
     /** Already loaded metadata belonging to this view; consumers must leave the beans unchanged. */
-    Collection<DocDetails> metadataDocuments() { return Collections.unmodifiableCollection(metadata().values()); }
-    int docIdFromUrl(String path) {
-        String normalized=DocDB.normalizeVirtualPath(path);
-        for (DocDetails doc:metadata().values()) if (normalized.equals(DocDB.normalizeVirtualPath(doc.getVirtualPath()))) return doc.getDocId();
-        return -1;
-    }
+    @Override public Collection<DocDetails> metadataDocuments() { return Collections.unmodifiableCollection(metadata().values()); }
+    @Override public String domainName() { return context.domainName(); }
 
-    public void normalizeUrl(DocDetails doc) {
-        GroupDetails group = groups.get(doc.getGroupId());
-        if (group != null) {
-            doc.setVirtualPath(DocDB.getURL(doc,group,DocDB.getGroupDiskPath(groups(),doc.getGroupId())));
-        }
+    @Override public BranchSql.Fragment documentSource() {
+        return BranchSql.documentSource(this, "d", BranchSql.DOCUMENT_COLUMNS);
     }
 
     private static void prepareInheritedUrl(DocDetails doc) {

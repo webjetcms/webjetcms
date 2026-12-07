@@ -14,6 +14,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.WorkingPageView;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -443,7 +444,7 @@ public class MenuULLI
 					//ak default stranka adresara nie je available adresar nezobrazme
 					groupDocDetails = docDB.getBasicDocDetails(group.getDefaultDocId(), false);
 					// A deleted effective default page must not leave a menu link pointing back into LIVE.
-					if (group.getDefaultDocId() > 0 && groupDocDetails == null && sk.iway.iwcm.branch.BranchContexts.current().isBranch()) continue;
+					if (group.getDefaultDocId() > 0 && groupDocDetails == null && WorkingPageView.isActive()) continue;
 					if (groupDocDetails != null && groupDocDetails.isAvailable()==false)
 					{
 						//Logger.debug(MenuULLI.class, "docDetails is not available: "+groupDocDetails.getDocId()+" available="+groupDocDetails.isAvailable());
@@ -690,7 +691,7 @@ public class MenuULLI
 		catch (Exception ex)
 		{
 			// Swallowing a branch read/choice failure would present an incomplete menu as a valid preview.
-			if (sk.iway.iwcm.branch.BranchContexts.current().isBranch()) throw new IllegalStateException("Cannot render branch menu", ex);
+			if (WorkingPageView.isActive()) throw new IllegalStateException("Cannot render branch menu", ex);
 			Logger.error(MenuULLI.class, ex);
 		}
 

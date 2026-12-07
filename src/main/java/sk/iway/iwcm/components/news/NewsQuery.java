@@ -16,8 +16,8 @@ import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.branch.BranchContexts;
-import sk.iway.iwcm.branch.BranchSql;
+import sk.iway.iwcm.doc.DocumentSource;
+import sk.iway.iwcm.doc.WorkingPageView;
 import sk.iway.iwcm.components.news.criteria.Criteria;
 import sk.iway.iwcm.components.news.criteria.DatabaseCriteria;
 import sk.iway.iwcm.components.news.criteria.DatabaseCriteria.CriteriaType;
@@ -61,7 +61,7 @@ public class NewsQuery
 	private boolean useAtributeSearch = false;
 
 	private boolean returnDocdetailsWithAtributes = false;
-	private BranchSql.Fragment documentSource;
+	private DocumentSource documentSource;
 
 	/**
 	 * vygeneruje DB dotaz na zaklade kriterii
@@ -72,10 +72,10 @@ public class NewsQuery
 	private String getSelectSql(boolean count, boolean noData)
 	{
 		// Custom post-query filters can read LIVE data and change paging/count; no safe generic adapter exists.
-		if (BranchContexts.current().isBranch() && !resultCriteriaList.isEmpty())
+		if (WorkingPageView.isActive() && !resultCriteriaList.isEmpty())
 			throw new IllegalStateException("Custom ResultCriteria require a branch preview adapter");
 		arguments.clear();
-		documentSource = BranchSql.documentSource("d");
+		documentSource = DocumentSource.current();
 		StringBuilder sql = new StringBuilder("SELECT ");
 		if (count) sql.append("count(d.doc_id) ");
 		else
@@ -562,7 +562,7 @@ public class NewsQuery
 			Logger.debug(getClass(), "Nastala chyba:"+e.getMessage());
 			sk.iway.iwcm.Logger.error(e);
 			// Never turn a failed effective query into an apparently valid empty preview or zero count.
-			if (BranchContexts.current().isBranch()) throw new IllegalStateException("Unable to load branch News", e);
+			if (WorkingPageView.isActive()) throw new IllegalStateException("Unable to load branch News", e);
 		}
 		finally
 		{
@@ -657,7 +657,7 @@ public class NewsQuery
 			Logger.debug(getClass(), "Nastala chyba:"+e.getMessage());
 			sk.iway.iwcm.Logger.error(e);
 			// Never turn a failed effective query into an apparently valid empty preview or zero count.
-			if (BranchContexts.current().isBranch()) throw new IllegalStateException("Unable to load branch News", e);
+			if (WorkingPageView.isActive()) throw new IllegalStateException("Unable to load branch News", e);
 		}
 		finally
 		{
@@ -699,7 +699,7 @@ public class NewsQuery
 		else if (criteria instanceof ResultCriteria)
 		{
 			// A post-query custom filter cannot guarantee effective reads or consistent count/paging.
-			if (BranchContexts.current().isBranch())
+			if (WorkingPageView.isActive())
 				throw new IllegalStateException("Custom ResultCriteria require a branch preview adapter");
 			ResultCriteria c = (ResultCriteria)criteria;
 			this.resultCriteriaList.add(c);

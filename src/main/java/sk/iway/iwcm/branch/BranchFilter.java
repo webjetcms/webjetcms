@@ -9,6 +9,7 @@ import jakarta.servlet.http.*;
 import org.apache.commons.lang3.Strings;
 import org.springframework.web.server.ResponseStatusException;
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.ApiTokenAuthFilter;
 import sk.iway.iwcm.users.UsersDB;
@@ -136,7 +137,7 @@ public final class BranchFilter implements Filter {
                     else if(logicalPath.startsWith("/thumb/")) BranchFiles.thumbnail(logicalPath.substring(6),logical,wrapped);
                     else {
                         boolean asset=logicalPath.startsWith("/templates/")||logicalPath.startsWith("/components/")||logicalPath.startsWith("/apps/");
-                        if(!asset && BranchReadService.docIdFromUrl(logicalPath)<=0) wrapped.sendError(404);
+                        if(!asset && DocDB.getDocIdFromURL(logicalPath, context.domainName())<=0) wrapped.sendError(404);
                         else chain.doFilter(logical,wrapped);
                     }
                     wrapped.finish();

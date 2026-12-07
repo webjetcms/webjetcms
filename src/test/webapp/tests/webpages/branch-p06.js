@@ -498,3 +498,139 @@ if (process.env.WEBJET_P06_BROWSER === 'true') {
         save('browser-auth-boundary', denied);
     });
 }
+
+if (process.env.WEBJET_R9_FIXTURES) {
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const picker = require('../../helpers/branch-picker');
+    const dir = process.env.WEBJET_R9_FIXTURES;
+    const f = JSON.parse(fs.readFileSync(path.join(dir, 'section.json'), 'utf8'));
+    const credentials = Object.fromEntries(fs.readFileSync(path.join(dir, 'login.properties'), 'utf8').trim()
+        .split(/\r?\n/).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    if (process.env.CODECEPT_URL !== 'http://iwcm.interway.sk:8086') throw new Error('R9 requires the isolated local CMS.');
+    const pages = '/admin/v9/webpages/web-pages-list/';
+    const title = 'Autotest aktualita';
+    const body = 'Autotest R9 obsah pripravovanej stránky';
+    const target = f.home + 'podpora/servis/autotest-aktualita.html';
+    const preview = '/admin/webpages/branch-preview/' + f.branch;
+
+    function login(I) {
+        I.amOnPage('/logoff.do?forward=/admin/logon/');
+        I.wjSetDefaultWindowSize();
+        I.fillField('username', credentials.login);
+        I.fillField('password', secret(credentials.password));
+        I.click('Prihlásiť sa');
+        I.waitForVisible('button.js-profile-toggler', 30);
+    }
+
+    async function preparePage(I, DT, DTE) {
+        I.amOnPage(pages + '?groupid=' + f.section);
+        picker.select(I, f.branch);
+        I.waitForVisible('#branch-active-label', 20);
+        I.amOnPage(pages + '?groupid=' + f.section);
+        I.waitForText('Reklamácie', 20, '#datatableInit tbody');
+        DT.waitForLoader();
+        I.click(DT.btn.tree_edit_button);
+        DTE.waitForEditor('groups-datatable');
+        I.click('#editorAppDTE_Field_editorFields-parentGroupDetails .btn-webjet-jstree-item-edit');
+        const tree = 'webjet-dte-jstree .open-custom-modal';
+        const destination = tree + ' [id="' + f.support + '"] > .jstree-anchor';
+        if (!await I.grabNumberOfVisibleElements(destination)) I.click(tree + ' [id="' + f.root + '"] > .jstree-ocl');
+        I.click(destination);
+        DTE.save('groups-datatable', true);
+
+        I.amOnPage(pages + '?groupid=' + f.section);
+        DT.waitForLoader();
+        DT.clickAddButton();
+        DTE.waitForEditor();
+        I.clickCss('#pills-dt-datatableInit-content-tab');
+        await DTE.fillCkeditor('<p id="r9-content">' + body + '</p>');
+        I.clickCss('#pills-dt-datatableInit-perex-tab');
+        I.fillField('#DTE_Field_htmlData', 'Autotest R9 perex');
+        I.checkOption('.DTE_Field_Name_perexGroups input[value="' + f.perex + '"]');
+        I.clickCss('#pills-dt-datatableInit-basic-tab');
+        I.fillField('#DTE_Field_title', title);
+        I.fillField('#DTE_Field_navbar', title);
+        I.checkOption('#DTE_Field_available_0');
+        I.clickCss('#pills-dt-datatableInit-menu-tab');
+        I.dtEditorSelectOption('showInMenu', 'Zobraziť');
+        DTE.save('datatableInit', true);
+        I.waitForText(title, 20, '#datatableInit tbody');
+    }
+
+    async function openFromHome(I, prefix) {
+        const links = {};
+        for (const selector of ['#r7-menu', '#r9-news']) {
+            I.amOnPage(prefix + f.home);
+            const link = locate(selector + ' a').withText(title);
+            I.waitForVisible(link, 20);
+            const href = await I.grabAttributeFrom(link, 'href');
+            assert.equal(new URL(href, process.env.CODECEPT_URL).pathname, prefix + target);
+            if (selector === '#r7-menu') {
+                const subtree = locate('#r7-menu li').withDescendant(locate('a').withText('Podpora'))
+                    .find('li').withDescendant(locate('a').withText('Servis')).find('li a').withText(title);
+                I.seeElement(subtree);
+            } else {
+                assert.equal(await I.grabNumberOfVisibleElements('#r9-news li'), 1);
+                assert.equal(await I.grabAttributeFrom('#r9-pages', 'data-count'), '2');
+            }
+            I.click(link);
+            I.seeCurrentUrlEquals(prefix + target);
+            I.seeTextEquals(body, '#r9-content');
+            links[selector] = await I.grabHTMLFrom('#r9-content');
+        }
+        assert.equal(links['#r7-menu'], links['#r9-news']);
+        I.amOnPage(prefix + f.home);
+        const menu = await I.grabAttributeFromAll('#r7-menu a', 'href');
+        const menuLabels = await I.grabTextFromAll('#r7-menu a');
+        I.click(locate('#r9-pages a').withText('2'));
+        I.seeInCurrentUrl('page=2');
+        I.seeTextEquals('Reklamácie', '#r9-news');
+        assert.equal(await I.grabNumberOfVisibleElements('#r9-news li'), 1);
+        const second = await I.grabAttributeFrom('#r9-news a', 'href');
+        assert.equal(new URL(second, process.env.CODECEPT_URL).pathname, prefix + f.home + 'podpora/servis/reklamacie.html');
+        return {content: links['#r9-news'], menuLabels, menu: menu.map(url => url.replace(prefix + f.home, f.home))};
+    }
+
+    Scenario('R9 opens the same new page from Menu and filtered News before and after publishing', async ({ I, DT, DTE, Document }) => {
+        login(I);
+        await preparePage(I, DT, DTE);
+        I.amOnPage('/logoff.do?forward=' + f.home);
+        I.amOnPage(f.home);
+        I.seeTextEquals('Reklamácie', '#r9-news');
+        I.dontSee(title, '#r7-menu');
+        assert.equal(await I.grabAttributeFrom('#r9-pages', 'data-count'), '1');
+        for (const selector of ['#r7-menu', '#r9-news']) {
+            I.click(locate(selector + ' a').withText('Reklamácie'));
+            I.seeCurrentUrlEquals(f.home + 'sluzby/servis/reklamacie.html');
+            I.see('Telefón pre reklamácie');
+            I.amOnPage(f.home);
+        }
+        assert.equal(await I.executeScript(async url => (await fetch(url)).status, target), 404);
+
+        login(I);
+        const before = await openFromHome(I, preview);
+        I.amOnPage(pages + '?groupid=' + f.section + '#branchCompare=' + f.branch);
+        I.waitForEnabled('#branch-merge-publish', 30);
+        I.click('#branch-merge-publish');
+        I.click('#branch-merge-confirm');
+        I.waitForText('Publikovaná', 90, '#branch-merge-title');
+        I.amOnPage('/logoff.do?forward=' + f.home);
+        assert.deepEqual(await openFromHome(I, ''), before);
+
+        login(I);
+        Document.setConfigValue('branchesEnabled', 'false', true);
+        try {
+            I.amOnPage(pages);
+            I.waitForVisible('button.js-profile-toggler', 30);
+            I.dontSeeElement('#branch-switcher');
+            assert.equal(await I.executeScript(async url => (await fetch(url)).status, preview + f.home), 404);
+            I.amOnPage('/logoff.do?forward=' + f.home);
+            assert.deepEqual(await openFromHome(I, ''), before);
+        } finally {
+            login(I);
+            Document.setConfigValue('branchesEnabled', 'true', true);
+        }
+    });
+}
