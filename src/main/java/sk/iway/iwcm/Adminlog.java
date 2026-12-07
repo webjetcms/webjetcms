@@ -118,7 +118,7 @@ public class Adminlog
 	public static final int TYPE_USER_PERM_GROUP_CREATE = 830;
 	public static final int TYPE_USER_PERM_GROUP_UPDATE = 840;
 	public static final int TYPE_USER_PERM_GROUP_DELETE = 850;
-	public static final int TYPE_FORUM_DELETE = 860;
+	public static final int TYPE_FORUM_DELETE = 862;
 	public static final int TYPE_FORUM_UNDELETE = 861;
 	public static final int TYPE_FORUM_CLOSE = 860;
 	public static final int TYPE_FORUM_CREATE = 870;
