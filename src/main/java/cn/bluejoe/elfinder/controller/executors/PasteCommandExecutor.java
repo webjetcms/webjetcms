@@ -1,5 +1,6 @@
 package cn.bluejoe.elfinder.controller.executors;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,6 +14,7 @@ import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsService;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.i18n.Prop;
@@ -48,7 +50,7 @@ public class PasteCommandExecutor extends AbstractJsonCommandExecutor
 				FsItemEx ftgt = super.findItem(fsService, target);
 				if (cut && !ftgt.isWritable(ftgt))
 				{
-					json.put("error", prop.getText("components.elfinder.commands.paste.cut.error", ftgt.getParent().getPath()));
+					json.put("error", prop.getText("components.elfinder.commands.paste.error", ftgt.getParent().getPath()));
 					continue;
 				}
 				String name = ftgt.getName();
@@ -63,35 +65,20 @@ public class PasteCommandExecutor extends AbstractJsonCommandExecutor
 				if (ftgt.getVolumeId().equals(IwcmDocGroupFsVolume.VOLUME_ID))
 				{
 					((IwcmDocGroupFsVolume)ftgt.getVolume()).createAndCopy(ftgt, fdst, cut);
+					if (cut) removed.add(target);
 				}
 				else
 				{
 					super.createAndCopy(ftgt, newFile, request);
 					if (cut)
 					{
-						if (ftgt.isWritable(ftgt) && UsersDB.isFolderWritable(user.getWritableFolders(), ftgt.getParent().getPath()))
-						{
-							//#20481 - po vystrihnuti/premenovani vytvori redirect
-							if(isAllowedFolder(ftgt.getPath(), Constants.getString("elfinderRedirectFolders")))
-								createRedirect(ftgt, ftgt.getPath(), newFile.getPath(), request);
-
-							//ak chcem povodny vymazat, musim mat pravo na zapis aj do zdrojoveho
-							ftgt.delete();
-							FolderPropertiesService.deleteFolderProperties(ftgt.getPath(), request);
-						}
+						if (deleteSourceAfterCopy(ftgt, newFile, user, request))
+							removed.add(target);
 						else
-						{
-							json.put("error", prop.getText("components.elfinder.commands.paste.cut.error", ftgt.getParent().getPath()));
-						}
+							json.put("error", prop.getText("components.elfinder.commands.paste.cut.error", ftgt.getPath(), newFile.getPath()));
 					}
 				}
 				added.add(newFile);
-
-				if (cut)
-				{
-					//JEEFF: upravene, ma sa vratit zoznam hashov a nie objektov
-					removed.add(ftgt.getHash());
-				}
 			}
 		}
 		else
@@ -103,6 +90,30 @@ public class PasteCommandExecutor extends AbstractJsonCommandExecutor
 		json.put("added", files2JsonArray(request, added));
 		//JEEFF: upravene, ma sa vratit zoznam hashov a nie objektov
 		json.put("removed", removed.toArray());
+	}
+
+	private static boolean deleteSourceAfterCopy(FsItemEx source, FsItemEx destination, Identity user, HttpServletRequest request)
+			throws IOException
+	{
+		if (!source.isWritable(source) || !UsersDB.isFolderWritable(user.getWritableFolders(), source.getParent().getPath())) return false;
+
+		String sourcePath = source.getPath();
+		String destinationPath = destination.getPath();
+		boolean folder = source.isFolder();
+		List<String> redirectPaths = new ArrayList<>();
+		if (destinationPath != null && isAllowedFolder(sourcePath, Constants.getString("elfinderRedirectFolders")))
+			collectRedirectPaths(source, redirectPaths);
+
+		try {
+			if (!source.delete()) return false;
+		} catch (IOException e) {
+			Logger.error(e);
+			return false;
+		}
+
+		createRedirects(redirectPaths, sourcePath, destinationPath, request);
+		if (folder) FolderPropertiesService.deleteFolderProperties(sourcePath, request);
+		return true;
 	}
 
 	/**
@@ -137,23 +148,36 @@ public class PasteCommandExecutor extends AbstractJsonCommandExecutor
 	 */
 	static void createRedirect(FsItemEx file, String originalLink, String newLink, HttpServletRequest request)
 	{
-		if(Tools.isNotEmpty(originalLink) && newLink!=null)
+		if (Tools.isEmpty(originalLink) || newLink == null) return;
+		List<String> paths = new ArrayList<>();
+		collectRedirectPaths(file, paths);
+		createRedirects(paths, originalLink, newLink, request);
+	}
+
+	private static void collectRedirectPaths(FsItemEx file, List<String> paths)
+	{
+		if (file.isFolder())
 		{
-			if(file.isFolder())
-			{
-				for(FsItemEx child : file.listChildren())
-				{
-					createRedirect(child, originalLink, newLink, request);
-				}
+			for (FsItemEx child : file.listChildren()) collectRedirectPaths(child, paths);
+		}
+		else
+		{
+			try {
+				paths.add(file.getPath());
+			} catch (IOException e) {
+				Logger.error(e);
 			}
-			else
-			{
-				try
-				{
-					//nahradime staru(original) cestu za novu
-					UrlRedirectDB.addRedirect(file.getPath(), newLink+file.getPath().substring(originalLink.length()), DocDB.getDomain(request), 301);
-				}
-				catch(Exception e){sk.iway.iwcm.Logger.error(e);}
+		}
+	}
+
+	private static void createRedirects(List<String> paths, String originalLink, String newLink, HttpServletRequest request)
+	{
+		for (String path : paths)
+		{
+			try {
+				UrlRedirectDB.addRedirect(path, newLink + path.substring(originalLink.length()), DocDB.getDomain(request), 301);
+			} catch (Exception e) {
+				Logger.error(e);
 			}
 		}
 	}

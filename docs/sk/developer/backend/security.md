@@ -29,4 +29,15 @@ Ak potrebujete pracovať s HTML kódom je potrebné daný atribút anotovať:
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - povolí len základné HTML formátovanie podľa odporúčaní [OWASP](https://owasp.org/www-project-java-html-sanitizer/). Čistí hodnotu **pri načítaní cez JPA**, zápis do databázy nemení. Používa sa napríklad pre jednoduchý WYSIWYG editor typu ```DataTableColumnType.QUILL```.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - používa rovnakú HTML politiku pri **ukladaní aj načítaní**. Zachováva `null` a ochranu nevypína ani hodnota `jpaentity` v konfigurácii `xssHtmlAllowedFields`. Čistenie pri čítaní chráni aj staršie záznamy a hodnoty zapísané mimo JPA.
 
-Polia `title` a `navbar` v `DocBasic` používajú `PageTitleAttributeConverter`. Ten pred čistením dekóduje starší zápis WebJET HTML `*|...|*` cez `Tools.convertToHtmlTags`. Ochrana je aj v setteroch a v staršom JDBC ukladaní cez `EditorDB`. `DocDetails` a `DocHistory` dedia anotácie z `DocBasic`.
+Polia `title` a `navbar` v `DocBasic` používajú `PageTitleAttributeConverter`. Ten pred čistením dekóduje starší zápis WebJET HTML `*|...|*` cez `Tools.convertToHtmlTags`. Ochrana je aj v `setter` a v staršom JDBC ukladaní cez `EditorDB`. `DocDetails` a `DocHistory` dedia anotácie z `DocBasic`.
+
+## Vlastnosti v XML zálohách
+
+Novú vlastnosť v triede registrovanej v `ExportXmlBeans` stačí sprístupniť verejným `getter` a `setter` s podporovaným dátovým typom. Platí to aj pre zdedené vlastnosti a `setter` generované cez Lombok. Pri pridaní `setter` skontrolujte, či ho možno bezpečne zavolať s hodnotou zo zálohy už pri jej načítaní.
+
+- Ak vlastnosť nepatrí do XML zálohy, označte **setter** anotáciou `@java.beans.Transient`. Exportér ju vynechá a import zápis odmietne. Ak chcete hodnotu naďalej obnovovať zo starších záloh, dajte túto anotáciu iba na **getter**.
+- Ak má vlastnosť zostať v exporte, ale import nesmie zavolať konkrétnu metódu, označte ju `@XmlImportIgnore`. Na `setter` zabráni zápisu. Na `getter` zabráni čítaniu predvolenej hodnoty, pričom hodnotu uvedenú v zálohe môže import naďalej nastaviť.
+
+Anotáciu `@java.beans.Transient` zohľadňuje aj Jackson. Napríklad editor potrebuje zoznam CSS štýlov v JSON, preto má setter `DocEditorFields.styleComboList` aj `@JsonIgnore(false)`.
+
+Import volá getter pri odkazoch na predvolené hodnoty v starších zálohách (`id`, `idref`). Takto vie prečítať primitívne hodnoty, ich obalové typy a jednoduché polia týchto typov alebo reťazcov. Getter, ktorý pritom pristupuje k databáze, súborom alebo konfigurácii, označte `@XmlImportIgnore`. Príkladom je `GalleryDimension.getWatermarkSaturation()`, ktorý pri nulovej hodnote číta nastavenie galérie.

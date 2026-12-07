@@ -1,33 +1,27 @@
 package sk.iway.iwcm.sync.export;
 
-import java.io.DataInputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.StandardOpenOption;
 
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.io.IOUtils;
+import org.springframework.http.ContentDisposition;
 
-import sk.iway.iwcm.Constants;
-import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
- *  ExportSync.java  servuje zip archiv exportu z groupId, vyzaduje admin credentials
- *
- *@Title        webjet7
- *@Company      Interway s.r.o. (www.interway.sk)
- *@Copyright    Interway s.r.o. (c) 2001-2013
- *@author       $Author: jeeff mhalas $
- *@version      $Revision: 1.3 $
- *@created      Date: 14.5.2013 14:12:57
- *@modified     $Date: 2004/08/16 06:26:11 $
+ * Serves authorized page exports through the synchronization download endpoint.
+ * <p>Copyright Interway s.r.o. (c) 2001-2013.</p>
+ * @author jeeff, mhalas
  */
 public class ExportSync extends HttpServlet
 {
@@ -46,57 +40,39 @@ public class ExportSync extends HttpServlet
 	}
 
 	/**
-	 * Na zaklade gorupId a admin logon v parametroch spravi Export a do response zapise zip file s obsahom exportu
-	 * na export sa pouziva {@link ExportManager}
-	 * @param path
-	 * @param request
-	 * @param response
-	 * @throws IOException
+	 * Serves a completed export by UUID, or generates one for the legacy remoteGroupId request.
+	 * @param path original servlet path, retained for compatibility with existing callers
+	 * @param request request carrying the export identifier and administrator session
+	 * @param response receives the ZIP attachment or an authorization or lookup error
+	 * @throws IOException if the archive cannot be generated, opened or streamed
 	 */
 	public static void getExportZip(String path, HttpServletRequest request, HttpServletResponse response) throws IOException
 	{
-		int groupId = Tools.getIntValue(request.getParameter("remoteGroupId"), -1);
-		Logger.debug(ExportSync.class, "Exporting data for synchronization, path: " + path + ", groupId="+groupId);
-		ExportManager export = ExportManager.create(request, request.getSession());
-		try
-		{
-			export.exportGroup(groupId);
-			String zipFilePath =(String)request.getAttribute("zipfile");
-			Logger.debug(ExportSync.class, "Zip file path: "+zipFilePath);
-			zipFilePath =Tools.getRealPath(zipFilePath);
-			if(Tools.isEmpty(zipFilePath))
-			{
-				sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
-				response.setStatus(404);
-				response.getWriter().print("<html><body>404 - not found</body></html>");
-				return;
+		String exportId = request.getParameter("exportId");
+		SyncExportStorage.Archive archive;
+		try {
+			if (exportId == null) {
+				int groupId = Tools.getIntValue(request.getParameter("remoteGroupId"), -1);
+				archive = ExportManager.create(request, request.getSession()).createArchive(groupId);
+			} else {
+				archive = SyncExportStorage.findArchive(UsersDB.getCurrentUser(request), exportId);
+				if (archive == null) {
+					response.sendError(HttpServletResponse.SC_NOT_FOUND);
+					return;
+				}
 			}
-			File file = new File(zipFilePath);
-	      ServletOutputStream outStream = response.getOutputStream();
-	      ServletContext context  = Constants.getServletContext();
-	      String mimetype = context.getMimeType(zipFilePath);
-	      if (mimetype == null) {
-	          mimetype = "application/octet-stream";
-	      }
-	      response.setContentType(mimetype);
-	      response.setContentLength((int)file.length());
-	      String fileName = (new File(zipFilePath)).getName();
-	      response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
-	      DataInputStream in = new DataInputStream(new FileInputStream(file));
-	      IOUtils.copy(in, outStream);
-	      outStream.flush();
-	      //TODO: delete file?
-	      in.close();
-	      //outStream.close();
-		}
-      catch (IOException e)
-		{
-			Logger.debug(ExportSync.class, "Failed to export... cause: " + e.getMessage());
-      	sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
-			response.setStatus(404);
-			response.getWriter().print("<html><body>404 - not found</body></html>");
+		} catch (AccessDeniedException e) {
+			response.sendError(HttpServletResponse.SC_FORBIDDEN);
 			return;
 		}
-		
+		try (FileChannel file = FileChannel.open(archive.path(), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+			response.setContentType("application/zip");
+			response.setContentLengthLong(file.size());
+			response.setHeader("Content-Disposition", ContentDisposition.attachment().filename(archive.downloadName()).build().toString());
+			response.setHeader("Cache-Control", "private, no-store");
+			Channels.newInputStream(file).transferTo(response.getOutputStream());
+		} catch (NoSuchFileException e) {
+			response.sendError(HttpServletResponse.SC_NOT_FOUND);
+		}
 	}
 }

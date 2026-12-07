@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -12,6 +13,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.util.HashMap;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,9 +28,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
@@ -36,6 +45,8 @@ import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
+import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.fulltext.indexed.Documents;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies template overrides, legacy sanitization and page URL generation without database writes. */
@@ -125,6 +136,39 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
             assertEquals(FOLDER_PATH + expectedSlug + extension, DocDB.getURL(page, group, FOLDER_PATH));
         }
         assertEquals(globalRemove, Constants.getBoolean("urlRemoveSpojky"));
+    }
+
+    /** Replaying a page notification after a full cache rebuild retains its generated URL. */
+    @Test
+    void incrementalRefreshKeepsTheGeneratedUrlOfALegacyPage() throws Exception {
+        Constants.setBoolean("urlRemoveSpojky", false);
+        page.setDocId(73);
+        String generated = DocDB.getURLForStoredDoc(page, group, FOLDER_PATH);
+        page.setVirtualPath(generated);
+        DocDB docs = mock(DocDB.class);
+        when(docs.getBasicDocDetails(73, false)).thenReturn(page);
+        doCallRealMethod().when(docs).updateInternalCaches(73);
+        ReflectionTestUtils.setField(docs, "cachedDocs", new HashMap<Integer, DocDetails>());
+
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        ResultSet row = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(row);
+        when(row.next()).thenReturn(true, false);
+        when(row.getInt("doc_id")).thenReturn(73);
+        when(row.getInt("group_id")).thenReturn(42);
+        when(row.getInt("temp_id")).thenReturn(123);
+        when(row.getString("title")).thenReturn(PAGE_NAME);
+        when(row.getTimestamp("date_created")).thenReturn(new Timestamp(1));
+        try (var pool = mockStatic(DBPool.class); var cluster = mockStatic(ClusterDB.class);
+             var cache = mockStatic(Cache.class); var index = mockStatic(Documents.class)) {
+            pool.when(DBPool::getConnection).thenReturn(connection);
+            cache.when(Cache::getInstance).thenReturn(mock(Cache.class));
+            docs.updateInternalCaches(73);
+            assertEquals(generated, page.getVirtualPath());
+            index.verify(() -> Documents.updateSingleDocument(73));
+        }
     }
 
     /** Generated URLs use visible title text while the stored title and navigation HTML remain unchanged. */

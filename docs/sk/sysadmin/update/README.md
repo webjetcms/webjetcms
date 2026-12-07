@@ -4,6 +4,8 @@ Sekcia Aktualizácia WebJETu slúži k aktualizácií verzií WebJETu. Ľavá č
 
 Pri kliknutí na jednotlivé verzie sa v pravej časti obrazovky zobrazí zoznam všetkých zmien, ktoré vybraná verzia prináša.
 
+Veľkosť každého zoznamu z aktualizačného servera obmedzuje konfiguračná premenná `xmlImportMaxSizeMB` (predvolene 64 MiB). Ak limit prekročí zoznam verzií, zoznam v administrácii zostane prázdny. Ak ho prekročí zoznam modulov, WebJET pri príprave aktualizácie použije lokálny zoznam modulov.
+
 ![](main-page.png)
 
 !>**Upozornenie:** aktualizáciu WebJETu vykonávajte len v prípade ak viete čo robíte. Pred aktualizáciou kontaktujte vášho poskytovateľa hostingu pre prípadnú podporu. Môže sa stať, že po aktualizácii WebJET nenaštartuje správne a bude nutný reštart servera.

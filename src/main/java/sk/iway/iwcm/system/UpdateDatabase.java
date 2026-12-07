@@ -1,6 +1,5 @@
 package sk.iway.iwcm.system;
 
-import java.beans.XMLDecoder;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -75,8 +74,7 @@ import sk.iway.iwcm.rag.vectorstore.VectorStoreType;
 import sk.iway.iwcm.rag.vectorstore.VectorStoreDataSourceResolver;
 import sk.iway.iwcm.rag.vectorstore.VectorStoreDataSourceResolver.Resolution;
 import sk.iway.iwcm.stat.StatNewDB;
-import sk.iway.iwcm.stripes.SyncDirAction;
-import sk.iway.iwcm.sync.WarningListener;
+import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.datatable.json.LabelValueInteger;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
@@ -311,30 +309,19 @@ public class UpdateDatabase
 	/**
 	 * Automaticka aktualizacia databazy na zaklade XML suboru
 	 */
-	@SuppressWarnings("resource")
 	private static void autoUpdateDatabase(String url, String dbName) throws IOException
 	{
 		IwcmFile f = new IwcmFile(Tools.getRealPath(url));
 		if (f.exists()==false || f.canRead()==false) return;
 
 		Logger.println(UpdateDatabase.class,"--> updating from file: " + f.getName());
-		InputStream is = new IwcmInputStream(f);
-		is = SyncDirAction.checkXmlForAttack(is);
-		XMLDecoder decoder = new XMLDecoder(is, null, new WarningListener());
-		Object objUpdates = decoder.readObject();
-
-		if (!(objUpdates instanceof List)) return;
-
-		List<?> updates = (List<?>)objUpdates;
-		for (Object objUdb : updates)
+		try (InputStream is = new IwcmInputStream(f))
 		{
-
-			if (!(objUdb instanceof UpdateDBBean)) continue;
-
-			UpdateDBBean udb = (UpdateDBBean)objUdb;
-			updateDB(udb, dbName);
+			for (UpdateDBBean update : ExportXmlReader.readList(is, UpdateDBBean.class))
+			{
+				updateDB(update, dbName);
+			}
 		}
-		is.close();
 	}
 
 	/**

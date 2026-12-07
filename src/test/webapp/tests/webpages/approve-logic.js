@@ -946,6 +946,13 @@ async function verifyPageInTrashIsNotApprovable(docId, historyId, I, DT, DTE) {
     let title = await I.grabValueFrom("#DTE_Field_title");
     DTE.cancel();
 
+    // This reader has access to the page and its history, including in Trash.
+    I.amOnPage("/admin/approve.jsp?docid="+docId+"&historyid="+historyId);
+    I.switchTo("#approveFormId");
+    I.waitForText("Stránka je v koši", 10, "span.error");
+    I.dontSeeElement("form");
+    I.switchTo();
+
     I.relogin("tester3");
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
 
@@ -957,12 +964,6 @@ async function verifyPageInTrashIsNotApprovable(docId, historyId, I, DT, DTE) {
         I.wait(1);
         I.dontSee(title, "#datatableInit_wrapper div.dt-scroll-body");
     }
-
-    I.say("Check email link");
-    I.amOnPage("/admin/approve.jsp?docid="+docId+"&historyid="+historyId);
-    I.switchTo("#approveFormId");
-    I.waitForText("Stránka je v koši", 10, "span.error");
-    I.switchTo();
 }
 
 Scenario("webpage or group in trash - should not be able to approve it", async ({ I, DT, DTE }) => {

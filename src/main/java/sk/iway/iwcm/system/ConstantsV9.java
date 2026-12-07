@@ -22,7 +22,14 @@ public class ConstantsV9 {
 	 * This method is reimplemented in the WebJET 9 distribution and must remain compatible with it.
 	 */
 	public static void clearValuesWebJet9() {
+		Constants.setString("syncExportStorageDir", "{ROOT_PATH}WEB-INF/tmp/sync-export/", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
+				"Spoločný neverejný adresár pre exporty webových stránok, rozbalené importy a údaje na vrátenie synchronizácie zo všetkých domén. Zadajte absolútnu cestu alebo použite {ROOT_PATH}. V klastri použite zdieľané úložisko.");
 		Constants.setString("chunksQuantity", "25", Constants.MOD_PERFORMANCE, "Pocet zaznamov spracovanych v jednej davke pri importe cez DataTable.");
+		Constants.setString("componentsNotCacheable", "/reservation/reservation_list.jsp,/reservation/room_list.jsp,/forum/forum_mb.jsp,"
+				+ "/user/logon.jsp,/user/forget_password.jsp,/user/change_password.jsp,"
+				+ "sk.iway.iwcm.components.reservation.MyReservationsApp,sk.iway.iwcm.components.reservation.DayBookApp,"
+				+ "sk.iway.iwcm.components.reservation.TimeBookApp",
+				Constants.mods(Constants.MOD_PERFORMANCE, Constants.MOD_SECURITY), "Komponenty, ktorých výstup sa pri vložení do stránky vždy vygeneruje znova aj pri nastavenom cacheMinutes. Zadajte konce ciest k JSP začínajúce lomkou alebo presné názvy Spring beanov z INCLUDE, oddelené čiarkou.");
 		Constants.setString("propertiesAdminKeys",
 			  "button.*\ncomponent.calendar.month.*\ndayfull.*\ncomponents.forms.alert.gdpr\ngroupslist.docid_url\nwebstranky.folder_id\ndefault.project.name\neditor.paragraph\neditor.h1\neditor.h2\neditor.h3\neditor.h4\neditor.h5\neditor.h6,admin.conf_editor.do_you_really_want_to_restart,admin.conf_editor.restarted\neditor.preview\neditor.tab.*,components.import_web_pages.menu,editor.newDocumentName,history.editPage,history.showPage,groupslist.compare,groupslist.edit_dir,editor.save_as_abtest.confirm.title,editor.save_as_abtest.confirm.text,editor.save_as_abtest,stat_doc.pageStat,web_pages_list.link_check_button,menu.logout,pagebuilder.modal.tab.size,pagebuilder.modal.visibility.*,datatable.tab.*,text.warning,text.info,editor.directory_name,editor.confirmExitMessage,menu.forms,datatables.quill.toolbar.*,editor.form.sl.name,editor.form.sl.value,components.file_archiv.name,admin.dragDropFiles.*,components.search.rag_answer,temp_edit.HTMLCode",
 			  Constants.MOD_PROPERTIES, "Zoznam prekladovych klucov dostupnych cez administracne REST API, oddelenych novym riadkom alebo ciarkou; znak * na konci znamena prefix.");
@@ -140,6 +147,7 @@ public class ConstantsV9 {
 		Constants.setString("stripes.FormatterFactory.Class", "sk.iway.iwcm.system.stripes.StripesFormatterFactory", Constants.MOD_LOCALIZATION, "Stripes custom FormatterFactory to use WebJET Tools.formatDate/Time formatters");
 
 		Constants.setString("springSecurityAllowedAuths", "basic,api-token", Constants.MOD_SECURITY, "Allowed auth methods for REST services, after change restart server.");
+		Constants.setString("allowedExternalHosts", "", Constants.MOD_SECURITY, "External hostnames allowed for HTTP(S) redirects from Q&A, polls, classic forms and tracked campaign links. Separate names with commas or newlines. Each entry includes its subdomains. An empty list permits only local paths.");
 		Constants.setBoolean("logoffRequireCsrfToken", false, Constants.MOD_CSRF, "If true, /logoff.do requires CSRF token");
 		Constants.setString("adminLoginLocationApiKey", "", Constants.MOD_SECURITY, "Optional browser IP geolocation: empty uses IPWHOIS Free, DISABLED turns it off. A paid API key is visible to visitors of the login page. The provider receives the public IP and CMS Origin, without Referer or cookies.");
 		Constants.setBoolean("adminNewDeviceDetectionEnabled", true, Constants.MOD_SECURITY, "Notify administrators about successful logins from unrecognized browsers.");
@@ -150,7 +158,8 @@ public class ConstantsV9 {
 		Constants.setString("oauth2_clients", "", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov (napr. google,facebook,keycloak)");
 		Constants.setString("oauth2_clientsWithPermissions", "keycloak", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí poskytujú práva na synchronizáciu skupín a admin práv (napr. keycloak,okta)");
 		Constants.setString("oauth2_adminLogonAutoRedirect", "", Constants.MOD_OAUTH2, "Ak je nastavené na názov poskytovateľa, automaticky presmeruje na OAuth2 prihlásenie namiesto zobrazenia prihlasovacieho formulára");
-		Constants.setString("oauth2_clientsIncludeAdmin", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky administrácie (napr. keycloak,okta). Alebo znak * pre zahrnutie všetkých nakonfigurovaných poskytovateľov.");
+		Constants.setString("oauth2_clientsIncludeAdmin", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky administrácie a cez ktorých je povolené prihlásenie do administrácie (napr. keycloak,okta). Alebo znak * pre všetkých nakonfigurovaných poskytovateľov.");
+		Constants.setString("oauth2_clientsAllowMissingEmailVerified", "", Constants.MOD_OAUTH2, "ID registrácií OAuth2 oddelené čiarkou, pre ktoré môže chýbať atribút email_verified. Uveďte len registrácie, pri ktorých poskytovateľ overuje vlastníctvo e-mailovej adresy iným spôsobom. Hodnota email_verified=false sa odmietne vždy.");
 		Constants.setString("oauth2_clientsIncludeUser", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky pre používateľov (napr. google,facebook). Alebo znak * pre zahrnutie všetkých nakonfigurovaných poskytovateľov.");
 
 		// Google OAuth2
@@ -307,7 +316,7 @@ public class ConstantsV9 {
 
 		Constants.setBoolean("ragSemanticSearchEnabled", false, Constants.MOD_RAG, "Povolí sémantické vyhľadávanie. Podporované sú PostgreSQL 16+ s kompatibilnou verziou pgvector od 0.5.0 (HNSW), MariaDB 11.8+ a Microsoft SQL Server 2025+.");
 		Constants.setString("ragMarkdownFolders", "", Constants.MOD_RAG, "Global comma-separated Markdown roots shared by all domains: application-relative paths (/admin/docs/webjetcms) or absolute filesystem paths (file:/srv/manuals). The file:/docs alias requires a global symlinkTranslate mapping, for example /docs/|/srv/documentation/webjetcms/. Indexing includes subfolders. The nearest language folder in the root and source path determines the language; files without one are skipped. Languages come from the global languages setting, with sk, en and cs always supported. Search access is controlled by ragMarkdownSearchRequireLogin.");
-		Constants.setString("restAllowedIpAddresses-MarkdownSearchRestController", "", Constants.MOD_RAG, "Allowed IP addresses or comma-separated IP prefixes for /rest/rag/markdown/search. Empty uses the global restAllowedIpAddresses setting (127.0.0.1 by default). Set to * to allow all IP addresses. The ragMarkdownSearchRequireLogin setting still applies.");
+		Constants.setString("restAllowedIpAddresses-MarkdownSearchRestController", "", Constants.MOD_RAG, "Comma-separated IP addresses or prefixes allowed to call /rest/rag/markdown/search. Empty uses restAllowedIpAddresses, which allows no addresses by default. Set to * to allow all IP addresses. The ragMarkdownSearchRequireLogin setting still applies.");
 		Constants.setBoolean("ragMarkdownSearchRequireLogin", true, Constants.MOD_RAG, "Require a logged-in user for /rest/rag/markdown/search. Any authenticated user is accepted without administrator access. Set to false to allow anonymous searches of configured Markdown roots, including file: and /admin/ roots. Explicit file permissions and blocked paths still apply. This setting does not change access to the documentation viewer or index administration.");
 
 		/* RAG - VECTOR STORE */

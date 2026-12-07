@@ -62,13 +62,9 @@ public class HeadlessPageService {
 
         // Load full document details
         DocDetails doc = docDB.getDoc(docId, -1, !preview);
-        if (doc == null) {
-            return null;
-        }
-
-        // Check access permissions
-        Identity currentUser = UsersDB.getCurrentUser(request.getSession());
-        if (!DocDB.canAccess(doc, currentUser)) {
+        Identity currentUser = UsersDB.getCurrentUser(request);
+        boolean canRead = preview ? canPreviewPage(doc, currentUser) : DocDB.isPageVisibleToUser(doc, currentUser);
+        if (!canRead) {
             return null;
         }
 
@@ -89,6 +85,15 @@ public class HeadlessPageService {
         pageResponse.setSeo(seo);
 
         return pageResponse;
+    }
+
+    /** Checks whether an administrator may preview the page, including unpublished content. */
+    public boolean canPreviewPage(DocDetails doc, Identity user) {
+        if (doc == null || user == null || !user.isAdmin() || !HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId())) {
+            return false;
+        }
+        GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
+        return group != null && DocDB.canAccessPageGroups(doc, group, user);
     }
 
     /**
@@ -139,9 +144,12 @@ public class HeadlessPageService {
     }
 
     /**
-     * Gets the document data (htmlData) from the database.
+     * Uses the authorized page snapshot when rendering a resolved page.
      */
     private String getDocData(int docId, HttpServletRequest request) {
+        if (request.getAttribute("docDetails") instanceof DocDetails doc && doc.getDocId() == docId) {
+            return doc.getData();
+        }
         try (Connection conn = DBPool.getConnection(request)) {
             java.sql.PreparedStatement ps = conn.prepareStatement(
                     "SELECT doc_data FROM documents WHERE doc_id=? AND domain_id=?");

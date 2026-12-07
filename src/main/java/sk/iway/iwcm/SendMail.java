@@ -2,6 +2,7 @@ package sk.iway.iwcm;
 
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -269,23 +270,13 @@ public class SendMail
 			//Logger.println(this,"SendMailMultipart from:"+senderName+" <"+senderEmail+"> to:"+recipientEmail);
 			Logger.debug(SendMail.class,"SendMail["+Constants.getInstallName()+"]: sending email from: " + senderEmail + " to: " + recipientEmail+" subject: "+subject+"|");
 
-			if ("cloud".equals(Constants.getInstallName()))
+			String mailLog = "email from:" + senderEmail + " to:" + recipientEmail + " subject:" + subject;
+			if ("cloud".equals(Constants.getInstallName()) && !message.contains("Heslo:") && !message.contains("Password:"))
 			{
-				Logger.debug(SendMail.class, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject + " body:"+message);
+				mailLog += " body:" + DataSanitizer.maskHashParameter(message);
+				Logger.debug(SendMail.class, mailLog);
 			}
-
-			if(writeToAuditLog)
-			{
-				 if ("cloud".equals(Constants.getInstallName()) && message.indexOf("Heslo:")==-1 && message.indexOf("Password:")==-1)
-				 {
-					  //pre cloud (mimo dmailu) logujeme aj telo emailu
-					  Adminlog.add(Adminlog.TYPE_SENDMAIL, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject + " body:"+message, -1, -1);
-				 }
-				 else
-				 {
-					  Adminlog.add(Adminlog.TYPE_SENDMAIL, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject, -1, -1);
-				 }
-			}
+			if (writeToAuditLog) Adminlog.add(Adminlog.TYPE_SENDMAIL, mailLog, -1, -1);
 		}
 
 		try

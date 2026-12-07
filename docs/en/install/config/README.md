@@ -42,6 +42,19 @@ A wildcard is one asterisk at the beginning and one at the end of the pattern, o
 
 WebJET does not add automatic exceptions for `localhost` or loopback addresses. An empty list means that the WebJET selector also routes these requests through the configured proxy. A non-empty normalized list is also written to the JVM property `http.nonProxyHosts` with the separator `|` during initialization. An empty list does not overwrite an existing JVM value. Additionally, clients using the default Java selector can invoke its automatic loopback exceptions.
 
+## Allowed domains for redirects
+
+In the `allowedExternalHosts` setting, you can allow external HTTP and HTTPS addresses for return from Q&A, Survey, classic forms, and the antispam protection disable page. If the list is empty, only local paths are allowed. The list also applies to tracked links in bulk emails when `replaceExternalLinks` is enabled.
+
+Enter domain names without the protocol and path. The following example uses one domain per line. You can also separate domains with a comma.
+
+```text
+example.com
+portal.example.net
+```
+
+Each entry allows the specified domain and its subdomains. The first entry will allow `https://www.example.com/kontakt/` as well. The second will allow `help.portal.example.net`, for example. You would need a separate entry to redirect to `shop.example.net`.
+
 ## Sending emails
 
 SMTP is set by WebJET CMS configuration variables. At startup, it is also possible to use parameters with the prefix `webjet.`, for example `-Dwebjet.smtpServer=smtp.example.com`. Direct JVM properties `mail.smtp.*` are not downloaded. Each sending uses its own settings and mail session so that applications on a common application server do not affect each other.

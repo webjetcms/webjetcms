@@ -1,9 +1,18 @@
 package sk.iway.iwcm.helpers;
 
+import java.util.regex.Pattern;
+
 /**
  * Replaces sensitive informations in logs and other outputs
  */
 public class DataSanitizer {
+
+    private static final Pattern HASH_PARAMETER = Pattern.compile("((?:^|[?&]|&amp;)hash=)[^&#\\s'\"<>]+");
+
+    /** Masks hash values in query strings and HTML links before logging them. */
+    public static String maskHashParameter(String text) {
+        return HASH_PARAMETER.matcher(text).replaceAll("$1*****");
+    }
 
     // List of keywords that are considered sensitive - they are hard coded here to protect it from modifications by configuration
     private static final String[] sensitiveKeywords = new String[]{

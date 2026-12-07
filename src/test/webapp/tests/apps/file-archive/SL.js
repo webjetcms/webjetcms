@@ -4,6 +4,13 @@ const DTE = require("../../../pages/DTE.js");
 const Document = require("../../../pages/Document.js")
 const WebjetDteJsTree = require("../../../pages/WebjetDteJsTree");
 
+function attachArchiveFile(fileName) {
+    I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
+    const displayName = fileName.split('/').pop();
+    I.waitForText(displayName, 60, '#DTE_Field_editorFields-file-toast-container-upload .toast[data-upload-status="success"]');
+    I.waitForVisible('#fileArchiveDataTable_modal .DTE_Footer button.btn-primary:enabled', 10);
+}
+
 module.exports = {
 
     // Constants
@@ -84,9 +91,7 @@ module.exports = {
         I.clickCss('#fileArchiveDataTable_wrapper .buttons-create');
         DTE.waitForEditor('fileArchiveDataTable');
         DTE.fillField('virtualFileName', virtualFileName);
-        I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
-        I.waitForElement("//button[normalize-space(text())='Pridať' and @disabled]", 10);
-        I.waitForElement("//button[normalize-space(text())='Pridať' and not(@disabled)]", 10);
+        attachArchiveFile(fileName);
 
         if (validFrom) DTE.fillField("validFrom", validFrom);
         if (validTo) DTE.fillField("validTo", validTo);
@@ -119,7 +124,7 @@ module.exports = {
         }
         if (uploadType) {
             I.selectOption('select#DTE_Field_editorFields-uploadType', uploadType);
-            I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
+            attachArchiveFile(fileName);
         }
     },
 
@@ -229,15 +234,26 @@ module.exports = {
 
     async removeFileByElfinder(fileSelector, url = this.elfinder) {
         I.amOnPage(url);
+        I.waitForVisible('.elfinder-cwd', 10);
+        const file = locate(fileSelector).inside('.elfinder-cwd').first();
+        const errorDialog = '.elfinder-dialog-error';
         let wasRemovedByElfinder = false;
-        while (await I.grabNumberOfVisibleElements(fileSelector) > 0) {
-            within('.elfinder-cwd', () => {
-                I.rightClick(fileSelector);
-            });
+        while (await I.grabNumberOfVisibleElements(file) > 0) {
+            const name = await I.grabAttributeFrom(file, 'title');
+            I.rightClick(file);
             I.waitForVisible('.elfinder-contextmenu', 10);
             I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rm');
             I.waitForVisible(".elfinder-dialog.elfinder-dialog-confirm", 10);
-            I.clickCss(".elfinder-dialog.elfinder-dialog-confirm .elfinder-confirm-accept");
+            I.retry(0).click({ css: '.elfinder-dialog.elfinder-dialog-confirm .elfinder-confirm-accept' });
+            // Wait for either the directory refresh to remove this item or elFinder to report a rejection.
+            await I.waitForFunction(([name, errorDialog]) => {
+                const hasError = [...document.querySelectorAll(errorDialog)].some(dialog => dialog.getClientRects().length > 0);
+                const hasFile = [...document.querySelectorAll('.elfinder-cwd .elfinder-cwd-filename')].some(item => item.title === name);
+                return hasError || !hasFile;
+            }, [name, errorDialog], 20);
+            if (await I.grabNumberOfVisibleElements(errorDialog) > 0) {
+                throw new Error(`elFinder could not delete "${name}": ${await I.grabTextFrom(`${errorDialog}:visible`)}`);
+            }
             wasRemovedByElfinder = true;
         }
         return wasRemovedByElfinder;

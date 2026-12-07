@@ -40,6 +40,8 @@ The system supports the following search types:
 
 A RAG answer is not a separate type of search. It is an addition to semantic or hybrid search that generates a short answer from the context found and displays it before the list of results.
 
+When performing a database search (`db`), the visitor's user groups are checked on the selected results page. If the page does not have its own groups, its folder groups are used, followed by the default `passwordProtectedAutoId`. Inaccessible pages are skipped. Therefore, the number of items displayed may be less than the total number of matches.
+
 ### Comparison of search types
 
 | | Database (`db`) | Lucene | Semantic (`semantic`) | Hybrid (`hybrid`) |

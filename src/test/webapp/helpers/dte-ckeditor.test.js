@@ -10,8 +10,6 @@ function fixture(editor, frame = null) {
         waitForElement() {},
         waitForVisible() {},
         waitForFunction(predicate) { readiness = predicate; },
-        clickCss() {},
-        pressKey() {},
         wait() {},
         executeScript: async (callback, value) => callback(value)
     };
@@ -21,7 +19,7 @@ function fixture(editor, frame = null) {
     return { DTE: context.module.exports, ready: () => readiness() };
 }
 
-test('Filling CKEditor waits for delayed dataReady before allowing a save', async () => {
+test('Filling CKEditor without clicking its content waits for dataReady before saving', async () => {
     let complete;
     let saved = false;
     const editor = { setData(html, callback) { this.html = html; complete = callback; } };

@@ -61,8 +61,9 @@ There are additional import, duplication, action and row-reorder hooks; use thei
 ## Permissions and domain scope
 
 - The base `checkAccessAllowed` and `checkItemPerms` return `true`. A subclass must supply its required policy. `WebjetSecurityService.checkAccessAllowedOnController` handles the supported class-level WebJET permission expressions and invokes the controller hook.
+- Inherited REST method guards delegate to `checkAccessAllowedOnController`; the subclass's supported class-level `@PreAuthorize` expression therefore remains relevant. A guarded Spring invocation uses the session administrator contract described in [Users](AGENTS-users.md#permissions). A controller without such a guard does not acquire that guarantee from its default allow hooks.
 - Row checks do not filter the full list automatically. Apply visibility restrictions to list/search queries and enforce ownership again for direct row requests, actions, export/import and reorder operations.
-- Automatic DataTable domain reads/searches are enabled at controller construction only when the repository implements `DomainIdRepository` and the deployment is cloud or enables `enableStaticFilesExternalDir`. The effective ID comes from protected `getDomainId()`.
+- Automatic DataTable domain reads/searches are enabled at controller construction only when the repository implements `DomainIdRepository` and the deployment is cloud or enables `enableStaticFilesExternalDir`. Custom endpoints can reuse protected `isCheckDomainId()` instead of repeating this configuration decision. The effective ID comes from protected `getDomainId()`; a default ID of `1` does not by itself enable domain filtering in shared mode.
 - `/editor` also sets/checks submitted `domainId` for `DomainIdRepository` independently of that read-filter flag. This does not scope arbitrary repository calls, custom endpoint implementations or all direct write paths. Inspect each route before relying on the integration.
 
 ## Filtering and verification

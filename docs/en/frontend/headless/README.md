@@ -30,17 +30,15 @@ Settings are configured in the WebJET CMS administration → **Settings → Conf
 | --- | --- | --- |
 | `accessControlAllowOriginUrls` | Paths (URL patterns) for which the CORS header `Access-Control-Allow-Origin` is set. Separate with a comma. | `/rest/headless/*,/rest/*` |
 | `accessControlAllowOriginValue` | Allowed origin domains for CORS. Can contain multiple values ​​separated by commas - the backend will automatically match based on the `Referer` request header. | `https://frontend.example.com` |
-| `restAllowedIpAddresses` | IP addresses from which [public REST services] can be called (../../custom-apps/spring/public-services.md) | `127.0.0.1` |
+| `restAllowedIpAddresses` | Common list for [public REST services](../../custom-apps/spring/public-services.md). By default, it does not allow any IP address. | empty value |
 
-If you don't want to allow all REST services, you can set the IP address permission only for headless mode REST services:
+Leave the global list empty. For each headless service that the frontend calls, set the IP address of its server. In this example, the frontend runs on the same server and connects via IPv4.
 
-`txt
-restAllowedIpAddresses - HeadlessPageRestController
-restAllowedIpAddresses - HeadlessNewsRestController
-restAllowedIpAddresses-HeadlessActionsRestController
-`
-
-set all to the IP address from which they will be called, for example `127.0.0.1`.
+```properties
+restAllowedIpAddresses-HeadlessPageRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessNewsRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessActionsRestController=127.0.0.1
+```
 
 ### CORS setup example
 

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.StatGraphDB;
@@ -47,7 +48,7 @@ public class BrowsersRestController extends DatatableRestControllerV2<BrowsersDT
     @Override
     public Page<BrowsersDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
 
         List<Column> columns = StatTableDB.getBrowser(MAX_ROWS, filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupIdQuery(), filter.getFilterBotsOut());
         DatatablePageImpl<BrowsersDTO> page = new DatatablePageImpl<>(columnsToItems(columns));
@@ -57,7 +58,7 @@ public class BrowsersRestController extends DatatableRestControllerV2<BrowsersDT
     @Override
     public Page<BrowsersDTO> searchItem(Map<String, String> params, Pageable pageable, BrowsersDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
         List<Column> columns = StatTableDB.getBrowser(MAX_ROWS, filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupIdQuery(), filter.getFilterBotsOut());
         DatatablePageImpl<BrowsersDTO> page = new DatatablePageImpl<>(columnsToItems(columns));

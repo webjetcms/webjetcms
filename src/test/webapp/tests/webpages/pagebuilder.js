@@ -1069,6 +1069,7 @@ async function openWorkbenchFixture(I, DTE, Document) {
     I.resizeWindow(1440, 1000);
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
     DTE.waitForEditor();
+    DTE.waitForCkeditor();
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
     I.waitForVisible('.pb-workbench', 20);
     await I.executeScript(() => {
@@ -2825,7 +2826,7 @@ Scenario('reset PB settings', ({Document}) => {
     Document.resetPageBuilderMode();
 });
 
-Scenario('bug - open window for file selection', ({ I, DTE ,Document}) => {
+Scenario('bug - open window for file selection', async ({ I, DTE, Document }) => {
     Document.resetPageBuilderMode();
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=57");
     DTE.waitForEditor();
@@ -2842,19 +2843,18 @@ Scenario('bug - open window for file selection', ({ I, DTE ,Document}) => {
          I.click(locate("h3").withText(elementText));
          I.pressKey("Enter");
          insertLink(I, link);
+         I.waitForVisible(locate(`a[href="${link}"]`).withText(link), 10);
     });
 
     I.switchTo();
+    I.closeOtherTabs();
     I.clickCss('#datatableInit_modal button.btn.btn-warning.btn-preview');
-    I.wait(2);
+    await Document.waitForTab();
     I.switchToNextTab();
     links.forEach(({ link }) => {
-         I.see(link);
-         I.seeInSource(`href="${link}"`);
+        I.waitForVisible(locate(`a[href="${link}"]`).withText(link), 20);
     });
-    I.switchToPreviousTab();
-    I.closeOtherTabs();
-    I.switchTo();
+    I.closeCurrentTab();
 });
 
 Scenario('clicking a switched preview image edits only that image', async ({ I, DTE, Document }) => {
@@ -3832,6 +3832,7 @@ for (const action of [
     Scenario('library inserts '+action.name+' through the CKEditor dialog', async ({I, DTE, Document}) => {
         await openWorkbenchFixture(I, DTE, Document);
         const paragraph = workbenchFixture+' .pb-workbench-copy';
+        const imageUrl = '/templates/aceintegration/jet/assets/images/logo-jet.png';
         if (action.name === 'application') {
             // Use viewport coordinates because the Page Builder iframe can scale the editable content.
             await I.usePlaywrightTo('hover the insertion point before the first heading', async ({page}) => {
@@ -3843,6 +3844,7 @@ for (const action of [
             // Magicline listens to mouseup and its animated handle cannot satisfy the locator stability check.
             I.executeScript(() => document.querySelector('#pb-wjmagiclinePlus').dispatchEvent(new MouseEvent('mouseup', {bubbles: true})));
         } else {
+            await assertWorkbenchEditorFocused(I, paragraph);
             I.executeScript((root, selector) => {
                 const element = document.querySelector(selector);
                 const editor = CKEDITOR.instances[element.closest('[data-ckeditor-instance]').dataset.ckeditorInstance];
@@ -3877,7 +3879,9 @@ for (const action of [
             if (action.name === 'image') {
                 I.switchTo('#wjImageIframeElement');
                 I.waitForVisible('#txtUrl', 10);
-                I.fillField('#txtUrl', '/templates/aceintegration/jet/assets/images/logo-jet.png');
+                I.fillField('#txtUrl', imageUrl);
+                I.pressKey('Tab');
+                I.seeInField('#txtUrl', imageUrl);
             } else {
                 I.switchTo('.cke_dialog_container:visible .cke_dialog_ui_iframe');
                 I.waitForElement('#editorComponent', 10);
@@ -3892,11 +3896,21 @@ for (const action of [
             }
             I.switchTo();
             I.switchTo('#DTE_Field_data-pageBuilderIframe');
+            if (action.name === 'image') {
+                await I.usePlaywrightTo('wait for the image URL and preview in the CKEditor dialog', async ({page}) => {
+                    const frame = await getPageBuilderFrame(page);
+                    await frame.waitForFunction(url => {
+                        const dialog = CKEDITOR.dialog.getCurrent();
+                        const image = dialog.originalElement?.$;
+                        return dialog.getValueOf('info', 'txtUrl') === url && image?.getAttribute('src') === url && image.naturalWidth > 0;
+                    }, imageUrl, {timeout: 10000});
+                });
+            }
             I.clickCss('.cke_dialog_container:visible .cke_dialog_ui_button_ok');
             I.waitForInvisible('.cke_dialog_container', 10);
         }
         if (action.name === 'image') {
-            I.seeElement(paragraph+' img[src="/templates/aceintegration/jet/assets/images/logo-jet.png"]');
+            I.waitForVisible(paragraph+` img[src="${imageUrl}"]`, 10);
         } else {
             I.seeElement(workbenchFixture+' .column-content > iframe.wj_component:first-child + h2');
             I.seeElement(workbenchFixture+' h2 + .pb-workbench-copy');

@@ -9,8 +9,11 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.imageio.ImageIO;
@@ -31,6 +34,7 @@ import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.ImageTools;
+import sk.iway.iwcm.common.UploadFileTools;
 import sk.iway.iwcm.gallery.ImageInfo;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -49,6 +53,7 @@ import sk.iway.iwcm.users.UsersDB;
 public class AdminUploadServlet extends HttpServlet
 {
 	private static final long serialVersionUID = 1L;
+    private static final String PARTIAL_UPLOAD_PREFIX = "partialUploadFile";
 	private static final Map<String,PathHolder> temporary = new ConcurrentHashMap<>();
 
 	/**
@@ -63,6 +68,15 @@ public class AdminUploadServlet extends HttpServlet
 	@Override
 	protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
 	{
+        // Serialize requests sharing this session in one JVM so concurrent chunks cannot both
+        // validate against the same byte count or insert the same chunk index.
+        synchronized (request.getSession()) {
+            receiveUpload(request, response);
+        }
+    }
+
+    private void receiveUpload(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
+    {
         String name = request.getParameter("name");
         String destinationFolder = AdminUploadValidator.normalizeDestinationFolder(request.getParameter("destinationFolder"));
         boolean writeDirectlyToDestination = "true".equals(request.getParameter("writeDirectlyToDestination"));
@@ -89,8 +103,9 @@ public class AdminUploadServlet extends HttpServlet
 
         Identity user = UsersDB.getCurrentUser(request);
 
-        long fileSize = Tools.getLongValue(request.getHeader("Content-Length"), Long.MAX_VALUE);
-        if (request.getParameter("dztotalfilesize")!=null) fileSize = Tools.getLongValue(request.getParameter("dztotalfilesize"), fileSize);
+        // Check identity, file type and destination first, without trusting client size metadata.
+        // Zero defers only the size check; the actual Part stream is counted before writing below.
+        long fileSize = 0;
 
         String extension = FileTools.getFileExtension(name);
 
@@ -102,12 +117,27 @@ public class AdminUploadServlet extends HttpServlet
         if (request.getParameter("dztotalchunkcount")!=null) chunks = Tools.getIntValue(request.getParameter("dztotalchunkcount"), 0);
 
         HttpSession session = request.getSession();
-        String partialUploadSessionKey = "partialUploadFile-"+name;
+        String partialUploadSessionKey = PARTIAL_UPLOAD_PREFIX + "-" + name;
+        String uploadId = request.getParameter("dzuuid");
+        if (Tools.isNotEmpty(uploadId)) {
+            try {
+                partialUploadSessionKey = PARTIAL_UPLOAD_PREFIX + ":" + UUID.fromString(uploadId) + ":" + name;
+            } catch (IllegalArgumentException e) {
+                writeUploadFailure(request, response, name, false);
+                return;
+            }
+        }
         PartialUploadHolder holder = (PartialUploadHolder)session.getAttribute(partialUploadSessionKey);
 
-        //bulkUploadOptions stays non-null whenever errorKey remains null on the archive upload path below
         String errorKey;
-        if (saveIntoArchive) {
+        // Accept only the next expected chunk with an unchanged total count. Rejecting retries
+        // and gaps keeps the stored paths and byte counter aligned instead of resetting the upload.
+        if (chunk < 0 || chunks < 0 || (chunks == 0 ? chunk != 0 : chunk >= chunks)
+                || (holder == null ? chunk != 0
+                    : holder.getChunks() != chunks || holder.getPartPaths().size() != chunk || chunk == 0)) {
+            errorKey = "multiple_files_upload.upload_error";
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        } else if (saveIntoArchive) {
             errorKey = AdminUploadValidator.validateUserAndFile(
                 name, uploadType, fileSize, user, request
             );
@@ -146,11 +176,8 @@ public class AdminUploadServlet extends HttpServlet
         else {
             Logger.debug(AdminUploadServlet.class, "doPost, chunk="+chunk+" chunks="+chunks);
 
-            Part filePart = request.getPart("file");
-
-            if (holder==null || chunk == 0)
+            if (holder==null)
             {
-                cleanupPartialUpload(session, partialUploadSessionKey, holder);
                 holder = new PartialUploadHolder(chunks, name);
                 holder.setFileArchiveBulkUploadOptions(bulkUploadOptions);
                 session.setAttribute(partialUploadSessionKey, holder);
@@ -165,19 +192,25 @@ public class AdminUploadServlet extends HttpServlet
             //zapisem data do docasneho suboru
             File tempFolder = new File(Tools.getRealPath("/WEB-INF/tmp/"));
             if (tempFolder.exists()==false) tempFolder.mkdirs();
-            File tempUploadFile = File.createTempFile(name, "."+extension, tempFolder);
-            Logger.debug(AdminUploadServlet.class, "Storing uploaded file, tempFile=" + tempUploadFile.getAbsolutePath());
-
-            FileOutputStream tempFos = new FileOutputStream(tempUploadFile);
-            InputStream tempIs = filePart.getInputStream();
-            int read=0;
-            byte[] bytes = new byte[1024];
-            while ((read = tempIs.read(bytes)) != -1)
-            {
-                tempFos.write(bytes, 0, read);
+            File tempUploadFile = null;
+            long maxBytes = UploadFileTools.getUploadMaxSize(user, uploadType);
+            // getUploadMaxSize already returns bytes; zero preserves the unlimited profile.
+            // Include earlier chunks in the count, and update the holder only after this Part closes successfully.
+            try {
+                Part filePart = request.getPart("file");
+                if (filePart == null) throw new IOException("Missing upload part");
+                tempUploadFile = File.createTempFile("upload-", "."+extension, tempFolder);
+                try (InputStream input = filePart.getInputStream();
+                        FileOutputStream outputStream = new FileOutputStream(tempUploadFile)) {
+                    holder.setReceivedBytes(copyWithinLimit(input, outputStream, holder.getReceivedBytes(), maxBytes));
+                }
+            } catch (IOException | ServletException | IllegalStateException ex) {
+                // This Part is not in the holder yet, so remove it separately before discarding earlier chunks.
+                if (tempUploadFile != null) tempUploadFile.delete();
+                cleanupPartialUpload(session, partialUploadSessionKey, holder);
+                writeUploadFailure(request, response, name, ex instanceof UploadLimitException);
+                return;
             }
-            tempIs.close();
-            tempFos.close();
 
             String filePartName = tempUploadFile.getAbsolutePath();//filePart.get//getName();
             holder.getPartPaths().add(chunk, filePartName);
@@ -197,17 +230,33 @@ public class AdminUploadServlet extends HttpServlet
                 session.removeAttribute(partialUploadSessionKey);
                 // mam posledny, spojim ich do jedneho
 
-                IwcmOutputStream fos = null;
                 String random = RandomStringUtils.secure().next(15, true, true);
                 boolean destinationFileExists = false;
-                IwcmFile imageDestination = null;
-                IwcmFile imageStaging = null;
+                IwcmFile staging = null;
+                boolean retainStaging = false;
                 int imageResult = 0;
                 try
                 {
                     IwcmFile outputFile = null;
                     String destinationVirtualPath = "";
 
+                    // Reassemble and recount into a private disk file before opening the destination.
+                    // This prevents a changed or oversized stored chunk from truncating an existing target.
+                    staging = new IwcmFile(File.createTempFile(random, "."+extension, tempFolder));
+                    long assembledBytes = 0;
+                    try (FileOutputStream assembled = new FileOutputStream(staging.getAbsolutePath())) {
+                        for (String chunkPath : holder.getPartPaths()) {
+                            try (FileInputStream input = new FileInputStream(chunkPath)) {
+                                assembledBytes = copyWithinLimit(input, assembled, assembledBytes, maxBytes);
+                            }
+                        }
+                    }
+                    if (assembledBytes != holder.getReceivedBytes()) throw new IOException("Upload parts changed");
+                    // Decode editor content while it is still staged, so decoding failures also preserve the target.
+                    if (isBase64) {
+                        imageResult = decodeBase64File(staging);
+                        if (imageResult != 0) throw new IOException("Image decoding failed, result=" + imageResult);
+                    }
                     if (saveIntoArchive == false && writeDirectlyToDestination && Tools.isNotEmpty(destinationFolder) && FileBrowserTools.hasForbiddenSymbol(destinationFolder)==false)
                     {
                         IwcmFile dirFile = new IwcmFile(Tools.getRealPath(destinationFolder));
@@ -237,42 +286,19 @@ public class AdminUploadServlet extends HttpServlet
 
                         //ak subor neexistuje mozeme ho rovno zapisat
                         if (destinationFileExists==false || "overwrite".equals(overwriteMode)) {
-                            if (isBase64) {
-                                // Publish the editor's image only after validation and any required encoding have succeeded.
-                                imageDestination = outputFile;
-                                imageStaging = new IwcmFile(File.createTempFile(random, "." + extension, tempFolder));
-                                outputFile = imageStaging;
+                            // All received bytes have passed the limit checks; only now publish the staged content.
+                            if (!FileTools.copyFile(staging, outputFile)) {
+                                throw new IOException("Could not publish upload");
                             }
-                            fos = new IwcmOutputStream(outputFile);
                             destinationFileExists = false;
                         } else {
                             destinationVirtualPath = "";
                         }
                     }
 
-                    if (fos == null) {
-                        outputFile = new IwcmFile(File.createTempFile(random, "."+extension, tempFolder));
-                        fos = new IwcmOutputStream(outputFile);
-                    }
-                    try (IwcmOutputStream assembled = fos) {
-                        for (String chunkPath : holder.getPartPaths()) {
-                            File inputFile = new File(chunkPath);
-                            try (FileInputStream input = new FileInputStream(inputFile)) {
-                                input.transferTo(assembled);
-                            }
-                            inputFile.delete();
-                        }
-                    }
-
-                    if (isBase64) {
-                        imageResult = decodeBase64File(outputFile);
-                        if (imageResult != 0) throw new IOException("Image decoding failed, result=" + imageResult);
-                    }
-                    if (imageDestination != null) {
-                        if (!FileTools.copyFile(outputFile, imageDestination)) {
-                            throw new IOException("Could not save processed image to " + imageDestination.getVirtualPath());
-                        }
-                        outputFile = imageDestination;
+                    if (outputFile == null || destinationVirtualPath.isEmpty()) {
+                        // Keep the assembled file for a later conflict decision or a non-direct upload.
+                        outputFile = staging;
                     }
 
                     //output = "{\"name\":\""+name+"\",\"key\":\""+random+"\"}";
@@ -308,6 +334,8 @@ public class AdminUploadServlet extends HttpServlet
                     }
                     if (outputFile != null) {
                         temporary.put(random, new PathHolder(name, outputFile.getAbsolutePath(), Tools.getNow()));
+                        // A retained staging file belongs to the returned key and must survive this request's cleanup.
+                        retainStaging = outputFile == staging;
 
                         if (saveIntoArchive && writeDirectlyToDestination) {
                             Prop prop = Prop.getInstance(request);
@@ -320,11 +348,17 @@ public class AdminUploadServlet extends HttpServlet
                 {
                     Logger.error(AdminUploadServlet.class, ioe);
                     output.put("success", false);
+                    if (ioe instanceof UploadLimitException) {
+                        response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                        request.setAttribute("permissionDenied", "fileSize");
+                    }
                     output.put("error", Prop.getInstance(request).getText(imageResult != 0
                         ? ImageTools.getErrorKey(imageResult) : "multiple_files_upload.upload_error"));
                 }
                 finally {
-                    if (imageStaging != null) imageStaging.delete();
+                    // Always remove the individual chunks, but preserve staging handed to a later consumer.
+                    cleanupPartialUpload(session, partialUploadSessionKey, holder);
+                    if (staging != null && !retainStaging) staging.delete();
                 }
             }
             else
@@ -337,6 +371,48 @@ public class AdminUploadServlet extends HttpServlet
 		response.setCharacterEncoding("UTF-8");
 		response.getWriter().write(output.toString());
 	}
+
+    /** Counts actual bytes before each write, including the preceding chunks, without overflowing. */
+    private static long copyWithinLimit(InputStream input, OutputStream output, long received, long limit) throws IOException {
+        if (received < 0 || (limit > 0 && received > limit)) throw new UploadLimitException();
+        byte[] buffer = new byte[1024];
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            // Compare against remaining capacity before addition and before writing the block.
+            // Subtraction avoids overflow and still accepts a file exactly at the configured limit.
+            if (read > Long.MAX_VALUE - received || (limit > 0 && read > limit - received)) {
+                throw new UploadLimitException();
+            }
+            output.write(buffer, 0, read);
+            received += read;
+        }
+        return received;
+    }
+
+    private static class UploadLimitException extends IOException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private static void writeUploadFailure(HttpServletRequest request, HttpServletResponse response,
+            String name, boolean tooLarge) throws IOException {
+        // Preserve the upload JSON contract while distinguishing a byte-limit refusal (413) from a bad Part (400).
+        if (tooLarge) request.setAttribute("permissionDenied", "fileSize");
+        response.setStatus(tooLarge ? HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE : HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(new JSONObject().put("success", false).put("file", name)
+            .put("error", Prop.getInstance(request).getText(tooLarge
+                ? AdminUploadValidator.ERROR_INVALID_FILE : "multiple_files_upload.upload_error")).toString());
+    }
+
+    /** Discards the unfinished admin uploads when their session expires or is invalidated. */
+    public static void cleanupSessionUploads(HttpSession session) {
+        for (String key : Collections.list(session.getAttributeNames())) {
+            if (key.startsWith(PARTIAL_UPLOAD_PREFIX) && session.getAttribute(key) instanceof PartialUploadHolder holder) {
+                cleanupPartialUpload(session, key, holder);
+            }
+        }
+    }
 
     /**
      * Removes a partial upload from the session and deletes every temporary chunk already stored.
@@ -411,6 +487,27 @@ public class AdminUploadServlet extends HttpServlet
         }
 
         return false;
+    }
+
+    /** Returns the actual stored size, or -1 when the upload no longer exists. */
+    static long getTempFileSize(String fileKey) {
+        String path = getTempFilePath(fileKey);
+        if (path == null) return -1;
+        File file = new File(path);
+        return file.isFile() ? file.length() : -1;
+    }
+
+    /** Discards a rejected upload without deleting a previously published destination. */
+    static void discardUnpublishedUpload(String fileKey) {
+        if (fileKey == null) return;
+        PathHolder path = temporary.remove(fileKey);
+        if (path == null) return;
+        File file = new File(path.getTempPath());
+        // Keys may also point to an already published destination. Forget that mapping on refusal,
+        // but delete bytes only when the server-created file is still directly in the upload temp folder.
+        if (new File(Tools.getRealPath("/WEB-INF/tmp/")).equals(file.getParentFile())) {
+            file.delete();
+        }
     }
 
     /**

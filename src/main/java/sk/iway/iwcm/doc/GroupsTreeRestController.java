@@ -1,7 +1,10 @@
 package sk.iway.iwcm.doc;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,6 +24,7 @@ import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.users.UsersDB;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +49,24 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
 
     @Override
     protected void tree(Map<String, Object> result, JsTreeMoveItem item) {
+        tree(result, item, GroupsTreeScope.ordinary());
+    }
+
+    @PostMapping("/stat/tree")
+    public ResponseEntity<Map<String, Object>> reportingTree(@RequestBody JsTreeMoveItem item) {
+        Map<String, Object> result = new HashMap<>();
+        tree(result, item, GroupsTreeScope.reporting(getUser()));
+        return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/users/tree")
+    public ResponseEntity<Map<String, Object>> userRightsTree(@RequestBody JsTreeMoveItem item) {
+        Map<String, Object> result = new HashMap<>();
+        tree(result, item, GroupsTreeScope.userRights(getUser()));
+        return ResponseEntity.ok(result);
+    }
+
+    private void tree(Map<String, Object> result, JsTreeMoveItem item, GroupsTreeScope scope) {
         int id = item.getIdInt();
         if (id < 1 && item.getId() != null && item.getId().startsWith("/")) {
             //try to get ID from path
@@ -53,16 +75,19 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
         }
         final Identity user = UsersDB.getCurrentUser(getRequest());
 
-        if (GroupsDB.isGroupViewable(user, id) == false && GroupsDB.isGroupEditable(user, id) == false && GroupsTreeService.canSeeAllGroups(getRequest(), user) == false) {
+        if ((!GroupsDB.isGroupViewable(user, id) && !GroupsDB.isGroupEditable(user, id) && !scope.canSeeAllGroups())
+                || (id > 0 && !scope.isVisible(GroupsDB.getInstance().getGroup(id), user))) {
             setResult(result, false, getProp().getText("components.jstree.access_denied__group"));
             return;
         }
 
-        getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(id));
+        String click = getRequest().getParameter("click");
+        // The tree and page table load concurrently. Both must remember the same tab root.
+        GroupDetails tabRoot = id < 1 ? GroupsTreeService.getTabRoot(click) : null;
+        int rememberedGroupId = tabRoot == null ? id : tabRoot.getGroupId();
+        getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(rememberedGroupId));
 
         boolean showPages = true;
-
-        String click = getRequest().getParameter("click");
         if (click!=null && click.contains("dt-tree-group")) showPages = false;
 
         //do not show pages for tree search because they dont have proper parent set
@@ -70,8 +95,10 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
         if (Tools.isNotEmpty(treeSearchValue)) showPages = false;
 
         List<JsTreeItem> items = new ArrayList<>();
+        // MultiWeb statistics start at real folders in the current domain.
+        boolean showVirtualRoots = id < 0 && !scope.isDomainRestricted();
 
-        if (click != null && (click.contains("dt-tree-group-root") || click.contains("dt-tree-groupid-root")) && id<0) {
+        if (showVirtualRoots && click != null && (click.contains("dt-tree-group-root") || click.contains("dt-tree-groupid-root"))) {
             //id<0=zobraz root group
             GroupsJsTreeItem rootItem = new GroupsJsTreeItem(WebpagesService.getRootGroup(), user, false);
             rootItem.setIcon("ti ti-home");
@@ -80,7 +107,7 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
             items.add(rootItem);
         }
 
-        if (click != null && click.contains("dt-tree-groupid-alldomains-all") && id < 0) {
+        if (showVirtualRoots && click != null && click.contains("dt-tree-groupid-alldomains-all")) {
             // show virtual root group for all domains
             GroupsJsTreeItem rootItem = new GroupsJsTreeItem(WebpagesService.getRootGroupAllDomains(), user, false);
             rootItem.setIcon("ti ti-world");
@@ -90,13 +117,14 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
             items.add(rootItem);
         }
 
-        if (click != null && click.contains("alldomains") && id<0 && Constants.getBoolean("multiDomainEnabled")) {
+        if (showVirtualRoots && click != null && click.contains("alldomains") && Constants.getBoolean("multiDomainEnabled")) {
             List<String> domains = new ArrayList<>();
 
-            if (GroupsTreeService.canSeeAllGroups(getRequest(), user)) {
+            if (scope.canSeeAllGroups()) {
                 Set<String> allDomains = new LinkedHashSet<>();
                 // Collect all unique domain names from root groups
                 for (GroupDetails rootGroup : GroupsDB.getRootGroups()) {
+                    if (!scope.isVisible(rootGroup, user)) continue;
                     String domainName = rootGroup.getDomainName();
                     if (Tools.isNotEmpty(domainName)) allDomains.add(domainName);
                 }
@@ -125,7 +153,7 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
                 //pre virtualny koren domeny posielame id ako domain:www.domena.sk, ziskaj ju a pouzi ju na filtrovanie
                 if (domain != null && domain.startsWith("domain:")) requestedDomain = domain.substring(7);
             }
-            items.addAll(groupsTreeService.getItems(user, id, showPages, click, requestedDomain, getRequest()));
+            items.addAll(groupsTreeService.getItems(user, id, showPages, click, requestedDomain, getRequest(), scope));
         }
 
         if (RequestBean.getAttribute("forceReloadTree")!=null) result.put("forceReloadTree", true);
@@ -133,8 +161,7 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
         //If user can edited only selected groups, he can't use root group (because root is everythig)
         if( Tools.isNotEmpty(user.getEditableGroups()) ) { //Cant show all groups
 
-            //Special case -> if we want tree items for STAT section AND user have cmp_stat_seeallgroups right, we do not filter by perms but RESTURN ALL ITEMS
-            if (GroupsTreeService.canSeeAllGroups(getRequest(), user) == false) {
+            if (!scope.canSeeAllGroups()) {
                 //If root group is in list, remove it
                 if(items.size()>0 && Tools.getIntValue( items.get(0).getId(), -1 ) == 0)
                     items.remove(0);
@@ -325,12 +352,18 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
     /**
      * Retun default group option for groupTree (for current user).
      * If given groupId is out of user perms, return first permitted group.
-     * IF user have right cmp_stat_seeallgroups, he can see all groups (in stat section ONLY).
      * @param groupId - group that is default selected
      * @return
      */
     @GetMapping("/defaultValue")
     public GroupDetails getDefaultGroupTreeOptionForUser(@RequestParam("groupId") int groupId) {
         return GroupsTreeService.getDefaultGroupTreeOptionForUser(groupId, getUser());
+    }
+
+    @GetMapping("/stat/defaultValue")
+    public ResponseEntity<GroupDetails> getReportingDefault(@RequestParam("groupId") int groupId) {
+        Identity user = getUser();
+        GroupDetails group = GroupsTreeService.getDefaultGroupTreeOptionForUser(groupId, user, GroupsTreeScope.reporting(user));
+        return group == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(group);
     }
 }
