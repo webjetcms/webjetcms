@@ -222,6 +222,8 @@ public class V9SpringConfig implements WebMvcConfigurer, ConfigurableSecurity {
         http.addFilterAfter(new FileArchivFilter(), SetCharacterEncodingFilter.class);
     }
 
+    // Tool calls are rewritten to their target URLs before MVC routing, so register the interceptor for all paths.
+    // Before execution, it verifies that the selected handler matches the registered tool and authorizes the call.
     @Bean
     public MappedInterceptor aiToolInterceptor(AiToolAuthorization authorization) {
         return new MappedInterceptor((String[]) null, new AiToolInterceptor(authorization));

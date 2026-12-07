@@ -83,7 +83,7 @@ public class GroupsTreeRestController extends JsTreeRestController<DocGroupInter
 
         String click = getRequest().getParameter("click");
         if (!item.isWritableOnly()) {
-            // The tree and page table load concurrently. Both must remember the same tab root.
+            //set session ID only in webpages, not in other contexts
             GroupDetails tabRoot = id < 1 ? GroupsTreeService.getTabRoot(click) : null;
             int rememberedGroupId = tabRoot == null ? id : tabRoot.getGroupId();
             getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(rememberedGroupId));

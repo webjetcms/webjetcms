@@ -133,18 +133,27 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         int groupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
 
         if (userGroupId != -1 || tempId != -1) {
-            var results = userGroupId != -1 ? getAllItemsByUserGroupId(groupId, getRequest(), userGroupId)
-                    : getAllItemsByTempId(groupId, getRequest(), tempId);
-            if (!AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) return results;
+            DatatablePageImpl<GroupDetails> results;
+            if (userGroupId != -1) {
+                results = getAllItemsByUserGroupId(groupId, getRequest(), userGroupId);
+            } else {
+                results = getAllItemsByTempId(groupId, getRequest(), tempId);
+            }
 
-            Identity user = getUser();
-            boolean parentSpecified = getRequest().getParameter("groupId") != null;
-            return new DatatablePageImpl<>(results.stream()
-                    .filter(folder -> !parentSpecified || folder.getParentGroupId() == groupId)
-                    .filter(folder -> tempId == -1 || folder.getTempId() == tempId)
-                    .filter(WebpagesService::isInCurrentDomain)
-                    .filter(folder -> GroupsDB.isGroupEditable(user, folder.getGroupId()))
-                    .toList());
+            // The shared searches look up folders by either user group or template.
+            // AI tools can combine both filters and limit results to the direct children of a parent.
+            // Return only folders the signed-in user can edit in the current domain.
+            if (AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+                Identity user = getUser();
+                boolean parentSpecified = getRequest().getParameter("groupId") != null;
+                return new DatatablePageImpl<>(results.stream()
+                        .filter(folder -> !parentSpecified || folder.getParentGroupId() == groupId)
+                        .filter(folder -> tempId == -1 || folder.getTempId() == tempId)
+                        .filter(WebpagesService::isInCurrentDomain)
+                        .filter(folder -> GroupsDB.isGroupEditable(user, folder.getGroupId()))
+                        .toList());
+            }
+            return results;
         }
 
         DatatablePageImpl<GroupDetails> page = getAllItems(groupId, getRequest());
@@ -244,6 +253,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         } else {
             if(schedulerId > 0) {
+                // The scheduler ID identifies a version independently of the folder ID in the URL.
+                // Reject the request if the version is missing or does not belong to that folder.
                 Optional<GroupSchedulerDto> dto = groupSchedulerDtoRepository.findById((long) schedulerId);
                 group = dto.filter(version -> version.getGroupId() != null && version.getGroupId().longValue() == id)
                         .map(GroupSchedulerDtoMapper.INSTANCE::groupSchedulerDtoToGroup).orElse(null);
@@ -294,6 +305,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             return entity;
         }
 
+        // Check the proposed parent chain before saving, including for direct REST calls that skip Editor validation.
+        // Reject missing ancestors, cycles, and moves into the folder itself or any of its descendants.
         String parentError = getParentHierarchyError(groupsDB, entity.getGroupId(), entity.getParentGroupId());
         if (parentError != null) throwConstraintViolation(parentError);
 
