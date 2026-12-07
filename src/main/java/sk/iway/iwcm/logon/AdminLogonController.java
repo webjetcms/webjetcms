@@ -236,6 +236,18 @@ public class AdminLogonController {
     @GetMapping("logon/")
     public String showForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session)
     {
+        return prepareLogonForm(userForm, model, request, session, null);
+    }
+
+    @PostMapping(value = "logon/", params = "loginName")
+    public String requestPasswordReset(@RequestParam("loginName") String loginName, UserForm userForm, ModelMap model,
+            HttpServletRequest request, HttpSession session) {
+        return prepareLogonForm(userForm, model, request, session, loginName);
+    }
+
+    private String prepareLogonForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session,
+            String passwordResetLogin)
+    {
         String adminHosts = Constants.getString(ADMIN_HOSTS_CONFIG);
         if (!isAdminHostAllowed(request, adminHosts)) {
             if (Constants.getBoolean("adminLogonShowSimpleErrorMessage")) return "/404.jsp";
@@ -291,11 +303,12 @@ public class AdminLogonController {
             session.removeAttribute("oauth2_logon_error");
         }
 
-        if(request.getParameter("loginName") != null)
-        {
-            String loginName = request.getParameter("loginName");
+        if (Tools.isNotEmpty(passwordResetLogin)) {
             request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
-            UserChangePasswordService.sendPassword(request,loginName);
+            UserChangePasswordService.sendPassword(request, passwordResetLogin);
+            if (request.getAttribute("error.logon.user.blocked") == null) {
+                model.addAttribute("passwordResetRequested", true);
+            }
         }
 
         String autoRedirect = addOAuth2UrlsToModel(request, model);
