@@ -36,12 +36,13 @@ public final class BranchView {
         return media;
     }
 
-    /** Returns null for LIVE; a failed branch load never falls back to production. */
+    /** Page overlays are available in the editor and in HTML previews. */
     public static BranchView current() {
         BranchContext context = BranchContexts.current();
-        if (!context.isBranch()) return null;
-        Object cached = RequestBean.getAttribute(ATTRIBUTE);
-        if (cached instanceof BranchView view && view.context.equals(context)) return view;
+        // File requests use the production domain, file permissions and gallery settings.
+        if (!context.isBranch() || context.mode() == BranchContext.Mode.FILE_PREVIEW) return null;
+        BranchView cached = loaded(context);
+        if (cached != null) return cached;
         BranchView view = new BranchView(context);
         RequestBean.setAttribute(ATTRIBUTE, view);
         try { view.load(); return view; }
@@ -50,6 +51,11 @@ public final class BranchView {
             if (ex instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException("Cannot load branch content", ex);
         }
+    }
+
+    /** Preserves decisions already used to render the containing page without initializing a view for a file. */
+    static BranchView loaded(BranchContext context) {
+        return RequestBean.getAttribute(ATTRIBUTE) instanceof BranchView view && view.context.equals(context) ? view : null;
     }
 
     private void load() throws SQLException {

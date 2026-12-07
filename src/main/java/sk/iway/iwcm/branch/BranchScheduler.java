@@ -46,7 +46,7 @@ public final class BranchScheduler {
     private static void processQueue(boolean includeScheduled) {
         RequestBean previous=SetCharacterEncodingFilter.getCurrentRequestBean();
         try {
-            BranchReadiness.verify();
+            BranchReadiness.requireInstalled();
             BranchService branches=BranchService.getInstance();
             for(BranchEntity item:branches.publicationRequests()) {
                 try {new BranchPublishService().runRequested(item.getId(),item.getPublishRequestedBy(),item.getRevision());}

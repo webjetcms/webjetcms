@@ -40,7 +40,7 @@ public final class BranchMergeService {
     }
 
     public Report prepare(long id,String domain,Identity user,long revision) {
-        try(Connection c=DBPool.getConnection()) { return report(plan(c,id,domain,user,revision)); }
+        try(Connection c=BranchReadiness.openConnection()) { return report(plan(c,id,domain,user,revision)); }
         catch(SQLException ex) { throw failure(ex); }
     }
 
@@ -91,8 +91,8 @@ public final class BranchMergeService {
     /** Reads the requested page's actual versions with the same item permissions as the report. */
     PageVersions pageVersions(long id,String domain,Identity user,int docId) {
         if(docId<1) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        try(Connection c=DBPool.getConnection()) {
-            BranchReadiness.verify(c);
+        try(Connection c=BranchReadiness.openConnection()) {
+            BranchReadiness.verifyWriter(c);
             branch(c,id,domain,-1,false);
             if(user==null || !GroupsDB.getInstance().getUserRootDomainNames(user).contains(domain))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,Prop.getInstance().getText("branches.schedule.permission"));
@@ -118,7 +118,7 @@ public final class BranchMergeService {
 
     public Report resolve(long id,String domain,Identity user,long revision,BranchType type,String key,
             BranchDecision.Source source,String liveHash,String workHash) {
-        try(Connection c=DBPool.getConnection()) {
+        try(Connection c=BranchReadiness.openConnection()) {
             c.setAutoCommit(false);
             try {
                 if (revision < 0) throw conflict("Obnovte porovnanie balíka.");
@@ -160,7 +160,7 @@ public final class BranchMergeService {
 
     /** Add only the LIVE descendants listed in the editor's last comparison. */
     public Report confirmDeletion(long id,String domain,Identity user,long revision,String hash) {
-        try (Connection c=DBPool.getConnection()) {
+        try (Connection c=BranchReadiness.openConnection()) {
             c.setAutoCommit(false);
             try {
                 var branch=branch(c,id,domain,revision,true);
@@ -242,7 +242,7 @@ public final class BranchMergeService {
     }
 
     private Report claim(long id,String domain,Identity user,long revision,String hash,boolean resume,boolean scheduled,boolean queued,boolean keepPagePlans) {
-        try(Connection c=DBPool.getConnection()) {
+        try(Connection c=BranchReadiness.openConnection()) {
             c.setAutoCommit(false);
             try {
                 Map<String,Object> branch=branch(c,id,domain,revision,true);
@@ -296,7 +296,7 @@ public final class BranchMergeService {
 
     public Report schedule(long id,String domain,Identity user,long revision,String hash,long publishAt,boolean keepPagePlans) {
         if(publishAt<=System.currentTimeMillis()) throw conflict(Prop.getInstance().getText("branches.schedule.future"));
-        try(Connection c=DBPool.getConnection()) {
+        try(Connection c=BranchReadiness.openConnection()) {
             c.setAutoCommit(false);
             try {
                 Map<String,Object> branch=branch(c,id,domain,revision,true);
@@ -349,7 +349,7 @@ public final class BranchMergeService {
     }
 
     static void validatePublisher(long id,String domain,Identity user) {
-        try(Connection c=DBPool.getConnection()) {
+        try(Connection c=BranchReadiness.openConnection()) {
             Plan plan=new BranchMergeService().plan(c,id,domain,user,-1);
             if(!plan.errors.isEmpty() || plan.entries.stream().anyMatch(Entry::conflict))
                 throw conflict(String.join("; ",plan.errors)+" Zmenený podklad publikovania.");
@@ -375,7 +375,7 @@ public final class BranchMergeService {
     }
 
     private Plan plan(Connection c,long id,String domain,Identity user,long revision)throws SQLException {
-        BranchReadiness.verify(c);
+        BranchReadiness.verifyWriter(c);
         Map<String,Object> branch=branch(c,id,domain,revision,false);
         if(user==null || !GroupsDB.getInstance().getUserRootDomainNames(user).contains(domain))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,Prop.getInstance().getText("branches.schedule.permission"));

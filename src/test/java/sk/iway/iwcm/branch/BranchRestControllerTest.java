@@ -75,7 +75,7 @@ class BranchRestControllerTest extends BaseWebjetTest {
         var edit=new DatatableRequest<Long,BranchEntity>();edit.setAction("create");edit.setData(Map.of(-1L,input));
         try(var readiness=mockStatic(BranchReadiness.class)) {
             controller.handleEditor(request,edit);
-            readiness.verify(BranchReadiness::verifyActivation);
+            readiness.verify(BranchReadiness::requireInstalled);
         }
         assertEquals(42L,input.getId());assertEquals(1,input.getDomainId());
         assertEquals("Campaign",input.getName());assertEquals("DRAFT",input.getState());assertEquals(0L,input.getRevision());

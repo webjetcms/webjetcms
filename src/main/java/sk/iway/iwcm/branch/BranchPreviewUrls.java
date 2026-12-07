@@ -17,7 +17,7 @@ public final class BranchPreviewUrls {
 
     public static String toPreviewUrl(String value, HttpServletRequest request) {
         BranchContext context = BranchContexts.current(request);
-        if (context.mode() != BranchContext.Mode.PREVIEW || value == null || value.isBlank() || value.startsWith("#")) return value;
+        if (!context.isPreview() || value == null || value.isBlank() || value.startsWith("#")) return value;
         String prefix = request.getContextPath()+PREFIX+context.branchId();
         if (value.startsWith(prefix+"/") || value.startsWith(PREFIX)) return value;
         try {

@@ -52,8 +52,8 @@ public final class BranchPublishService {
     private void runOwned(long id,int actor) {
         RequestBean previous=SetCharacterEncodingFilter.getCurrentRequestBean();
         branchId=id;userId=actor;current=null;items.clear();
-        try(Connection connection=DBPool.getConnection()) {
-            BranchReadiness.verify(connection);
+        try(Connection connection=BranchReadiness.openConnection()) {
+            BranchReadiness.verifyWriter(connection);
             domain=BranchService.getInstance().publication(id).getDomainName();
             RequestBean bean = new RequestBean();
             bean.setDomain(domain);

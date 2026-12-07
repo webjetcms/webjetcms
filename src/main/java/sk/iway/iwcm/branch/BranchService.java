@@ -106,9 +106,13 @@ public class BranchService {
     }
 
     /** Resolves server-owned routing metadata before the preview checks domain permissions. */
-    public int previewDomainId(long id) {
+    BranchEntity previewBranch(long id) {
         BranchReadiness.requireEnabled();
-        return repository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)).getDomainId();
+        return repository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    public int previewDomainId(long id) {
+        return previewBranch(id).getDomainId();
     }
 
     public List<BranchEntity> due(Timestamp now) {

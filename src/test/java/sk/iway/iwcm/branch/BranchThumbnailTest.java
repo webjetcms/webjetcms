@@ -152,6 +152,18 @@ class BranchThumbnailTest extends BaseWebjetTest {
         selected.put(path,null);assertEquals(404,render(true,path,query).getStatus());
     }
 
+    /** File permissions follow the decoded source name for both fresh and cached filename-sized thumbnails. */
+    @Test void cachedThumbnailChecksTheLogicalSourcePermission() throws Exception {
+        String path = "/images/prepared-30x20ip6c00ffffq90.png";
+        assertEquals(200, render(true, path, "").getStatus());
+        var restricted = new sk.iway.iwcm.filebrowser.EditForm();
+        restricted.setPasswordProtectedString("42");
+        protection.when(() -> PathFilter.isPasswordProtected(eq("/images/prepared.png"), any(), any())).thenReturn(restricted);
+        var denied = render(true, path, "");
+        assertEquals(403, denied.getStatus());
+        assertTrue(denied.getHeader("Cache-Control").contains("no-store"));
+    }
+
     private MockHttpServletResponse render(boolean work,String path,String query) throws Exception {
         context.set(work ? new BranchContext(42,"example.sk",1,BranchContext.Mode.PREVIEW) : BranchContext.live("example.sk",1));
         var request = new MockHttpServletRequest("GET",(work ? BranchPreviewUrls.PREFIX+"42/thumb" : "/thumb")+path);

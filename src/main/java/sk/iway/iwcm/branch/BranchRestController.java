@@ -57,7 +57,7 @@ public class BranchRestController extends DatatableRestControllerV2<BranchEntity
         Identity user = getUser();
         Timestamp now = Timestamp.from(Instant.now());
         if (entity.getId() == null || entity.getId() < 1) {
-            try { BranchReadiness.verifyActivation(); }
+            try { BranchReadiness.requireInstalled(); }
             catch (SQLException | IllegalStateException ex) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch prerequisites failed: " + ex.getMessage(), ex);
             }

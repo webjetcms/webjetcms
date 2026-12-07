@@ -68,7 +68,7 @@ class BranchReadinessTest {
         Path external=Files.createDirectory(temporary.resolve("private"));
         constants.when(()->Constants.getString("branchStorageRoot")).thenReturn(external.toString());
         assertEquals(external.toRealPath(),BranchReadiness.privateRoot());
-        assertEquals(external.resolve("7/9/content"),BranchFiles.workPath(7,9));
+        assertEquals(external.toRealPath().resolve("7/9/content"),BranchFiles.workPath(7,9));
         assertFalse(Files.exists(webRoot.resolve("WEB-INF/branches")));
     }
 
@@ -83,6 +83,15 @@ class BranchReadinessTest {
         };
         constants.when(()->Constants.getString("branchStorageRoot")).thenReturn(directory.toString());
         assertThrows(IOException.class,BranchReadiness::privateRoot);
+    }
+
+    /** External domain assets must never contain a package's private bytes. */
+    @Test void rejectsStorageServedByAnExternalDomain() throws IOException {
+        Path assets = Files.createDirectory(temporary.resolve("static"));
+        Path directory = Files.createDirectories(assets.resolve("example.sk/images/staging"));
+        constants.when(() -> Constants.getString("cloudStaticFilesDir")).thenReturn(assets + "/");
+        constants.when(() -> Constants.getString("branchStorageRoot")).thenReturn(directory.toString());
+        assertThrows(IOException.class, BranchReadiness::privateRoot);
     }
 
     /** A missing explicit directory is reported rather than silently replaced with default storage. */

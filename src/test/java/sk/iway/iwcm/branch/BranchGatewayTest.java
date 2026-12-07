@@ -123,10 +123,44 @@ class BranchGatewayTest extends BranchJpaTest {
             var unchangedSession=get(editor,origin+"/_session-domain?token="+token);assertEquals(200,unchangedSession.statusCode());assertEquals("other-admin.example",new String(unchangedSession.body(),StandardCharsets.UTF_8));
             assertEquals(204,get(editor,origin+"/_login?token="+token).statusCode());
             verifyMenuCases(editor,origin);
+            verifyCachedThumbnailAccess(editor, origin);
             Path evidence=Path.of("build/test-results/p03-gateway");Files.createDirectories(evidence);Files.writeString(evidence.resolve("live.html"),live);Files.writeString(evidence.resolve("branch-a.html"),work);Files.writeString(evidence.resolve("branch-b.html"),other);Files.writeString(evidence.resolve("clicked.html"),clicked);Files.writeString(evidence.resolve("page2.html"),page2);Files.writeString(evidence.resolve("variables.html"),variables);Files.writeString(evidence.resolve("forward-live.html"),forwardedLive);Files.writeString(evidence.resolve("forward-a.html"),forwarded);Files.writeString(evidence.resolve("forward-b.html"),forwardedOther);Files.write(evidence.resolve("thumbnail.png"),thumb.body());Files.write(evidence.resolve("session-domain-preview.html"),domainPreview.body());
             System.out.println("P03 real HTTP/Jasper PASS: BranchFilter, menu JSP, News JSP/Stripes/Velocity, active path, paging/detail/files/thumbnail, LIVE/two branches, no-store and read-only guards");
         } finally {
             try{server.stop();server.destroy();}finally{SetCharacterEncodingFilter.setCurrentRequestBean(null);cleanup();config.forEach(Constants::setString);new sk.iway.iwcm.system.spring.components.SpringContext().setApplicationContext(originalSpring);spring.close();Constants.setServletContext(originalContext);GroupsDB.getInstance(true);DocDB.getInstance(true);}
+        }
+    }
+
+    /** Both the original and a cached thumbnail honor the file's protection and the package state. */
+    private void verifyCachedThumbnailAccess(HttpClient editor, String origin) throws Exception {
+        String directory = "/files/p03-guarded";
+        String logical = directory + "/photo.png";
+        file(a, logical, root.resolve("images/p03.png"), "image/png");
+        String original = origin + prefix(a) + logical;
+        String thumbnail = origin + prefix(a) + "/thumb" + logical + "?w=16&h=16";
+        assertEquals(204, get(editor, origin + "/_login?token=" + token).statusCode());
+        var first = get(editor, thumbnail);
+        assertEquals(200, first.statusCode());
+        assertEquals(16, ImageIO.read(new ByteArrayInputStream(first.body())).getWidth());
+        assertArrayEquals(first.body(), get(editor, thumbnail).body());
+
+        try (Connection connection = DBPool.getConnection()) {
+            execute(connection, "INSERT INTO dirprop(dir_url,password_protected) VALUES (?,'1940077')", directory);
+            try {
+                PathFilter.reloadProtectedDirs();
+                for (String url : List.of(original, thumbnail)) {
+                    var denied = get(editor, url);
+                    assertEquals(403, denied.statusCode());
+                    assertTrue(denied.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+                }
+            } finally {
+                execute(connection, "DELETE FROM dirprop WHERE dir_url=?", directory);
+                PathFilter.reloadProtectedDirs();
+            }
+            assertEquals(200, get(editor, thumbnail).statusCode());
+            execute(connection, "UPDATE branches SET state='CANCELLED' WHERE id=?", a.branchId());
+            assertEquals(409, get(editor, thumbnail).statusCode());
+            assertEquals(409, get(editor, original).statusCode());
         }
     }
 

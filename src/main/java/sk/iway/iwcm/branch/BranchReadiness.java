@@ -11,27 +11,73 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.system.ConfDB;
+import sk.iway.iwcm.system.cluster.ClusterDB;
 
 /** Prerequisites for publishing packages on a single-writer database. */
 public final class BranchReadiness {
     public static final String DEFAULT_STORAGE_ROOT = "/WEB-INF/branches";
     private static final Set<String> SUPPORTED_MARIADB_SERIES = Set.of("10.11", "11.4", "12.2");
+    private static final Set<String> INSTALLATION_SETTINGS = Set.of("branchesEnabled", "enableStaticFilesExternalDir",
+            "branchStorageRoot", "cloudStaticFilesDir", "clusterMyNodeType");
+
+    private record Installation(String storageRoot, Exception failure) { }
+    private static Installation installation;
 
     private BranchReadiness() { }
+
+    /** The next package operation checks the new settings on this node. */
+    public static synchronized void configurationChanged(String name) {
+        if (INSTALLATION_SETTINGS.contains(name)) installation = null;
+    }
+
+    /** Concurrent callers share the first check, including its failure, until configuration changes. */
+    static synchronized void requireInstalled() throws SQLException {
+        requireEnabled();
+        if (ClusterDB.isPublicNode()) throw new IllegalStateException("Publishing packages require an administrative node");
+        String root = Constants.getString("branchStorageRoot");
+        if (installation == null || !Objects.equals(root, installation.storageRoot())) {
+            try (Connection connection = DBPool.getConnection()) {
+                verifyActivation(connection);
+                installation = new Installation(root, null);
+            } catch (SQLException | RuntimeException ex) {
+                installation = new Installation(root, ex);
+            }
+        }
+        Exception failure = installation.failure();
+        if (failure != null) throw new SQLException(failure.getMessage(), failure);
+    }
+
+    /** Check activation before borrowing a connection or taking any publication locks. */
+    static Connection openConnection() throws SQLException {
+        requireInstalled();
+        return DBPool.getConnection();
+    }
+
+    static void verifyWriter(Connection connection) throws SQLException {
+        if (connection.isReadOnly() || connection.getTransactionIsolation() < Connection.TRANSACTION_READ_COMMITTED)
+            throw new SQLException("Branches require a writable connection at READ_COMMITTED or stronger");
+        switch (connection.getMetaData().getDatabaseProductName()) {
+            case "PostgreSQL" -> verifyPostgresWriter(connection);
+            case "Microsoft SQL Server" -> sqlServerWriter(connection);
+            case "Oracle" -> oracleWriter(connection);
+        }
+    }
 
     public static void requireEnabled() {
         if (!BranchAccess.isEnabled())
             throw new IllegalStateException("Working versions require branchesEnabled=true and enableStaticFilesExternalDir=true");
     }
 
-    /** Verifies physical storage and schema before a branch transaction can write. */
+    /** Explicit installation diagnostic on the configured datasource. */
     public static void verify() throws SQLException {
-        try (Connection connection = sk.iway.iwcm.DBPool.getConnection()) { verify(connection); }
+        try (Connection connection = DBPool.getConnection()) { verify(connection); }
     }
 
     /** Verifies prerequisites using the caller's transaction connection. */
@@ -45,8 +91,7 @@ public final class BranchReadiness {
         boolean oracle = "Oracle".equals(database.getDatabaseProductName()) && database.getDatabaseMajorVersion() == 19;
         if (!oracle && !mssql && !maria && !(postgres && database.getDatabaseMajorVersion() >= 16))
             throw new SQLException("Publishing packages require MariaDB 10.11, 11.4 or 12.2, PostgreSQL 16 or later, Microsoft SQL Server 2022 (16.x), or Oracle Database 19c");
-        if (connection.isReadOnly() || connection.getTransactionIsolation() < Connection.TRANSACTION_READ_COMMITTED)
-            throw new SQLException("Branches require a writable connection at READ_COMMITTED or stronger");
+        verifyWriter(connection);
         List<String> tables = new ArrayList<>(List.of("documents", "groups", "media", "media_group_to_media",
             "documents_history", "groups_scheduler", "branches", "branch_documents", "branch_groups", "branch_media", "branch_files"));
         if (postgres || mssql || oracle) tables.addAll(List.of("pkey_generator", "perex_group_doc", ConfDB.ADMINLOG_TABLE_NAME, "file_history"));
@@ -66,9 +111,6 @@ public final class BranchReadiness {
                 }
             }
         }
-        if (postgres) verifyPostgresWriter(connection);
-        if (mssql) sqlServerWriter(connection);
-        if (oracle) oracleWriter(connection);
         String currentSchema = mssql ? "SCHEMA_NAME()" : postgres ? "current_schema()" : "DATABASE()";
         for (BranchType type : List.of(BranchType.DOCUMENT, BranchType.GROUP, BranchType.MEDIA)) {
             Set<String> actual = new LinkedHashSet<>();
@@ -85,18 +127,21 @@ public final class BranchReadiness {
             if (!result.next() || !"media".equals(result.getString(2)) || !"media_id".equals(result.getString(3)) || result.getLong(1) < 0)
                 throw new SQLException("Missing or invalid media generator; initialize the existing LIVE generator before enabling branches");
         }
-        try { privateRoot(); }
+        try {
+            Path probe = Files.createTempFile(privateRoot(), ".branch-probe-", ".tmp");
+            try { Files.writeString(probe, "branch storage probe"); }
+            finally { Files.deleteIfExists(probe); }
+        }
         catch (IOException | IllegalArgumentException ex) { throw new SQLException("Private branch storage is unavailable", ex); }
     }
 
-    /** Verifies branch prerequisites explicitly, without coupling them to server startup. */
-    public static void verifyActivation() throws SQLException {
-        try (Connection connection = sk.iway.iwcm.DBPool.getConnection()) {
-            verifyActivation(connection);
-        }
+    /** Explicitly repeats the activation check even when a previous result is available. */
+    public static synchronized void verifyActivation() throws SQLException {
+        installation = null;
+        requireInstalled();
     }
 
-    /** Runs the full preflight before an administrative operation creates a package. */
+    /** Checks JDBC and JPA against the same writer, rolling back all privilege probes. */
     static void verifyActivation(Connection connection) throws SQLException {
         verify(connection);
         connection.setAutoCommit(false);
@@ -108,7 +153,7 @@ public final class BranchReadiness {
                 connection.setAutoCommit(true);
             }
         }
-        try (Connection jpa = sk.iway.iwcm.DBPool.getInstance().getDataSource("iwcm").getConnection()) {
+        try (Connection jpa = DBPool.getInstance().getDataSource("iwcm").getConnection()) {
             verifyJpaConnection(connection, jpa);
         }
     }
@@ -234,7 +279,11 @@ public final class BranchReadiness {
 
     /** Resolves the protected default directory or an explicit absolute filesystem override. */
     static Path storageRoot() {
-        String configured = Constants.getString("branchStorageRoot");
+        try { return privateRoot(); }
+        catch (IOException ex) { throw new IllegalStateException("Private branch storage is unavailable", ex); }
+    }
+
+    private static Path configuredRoot(String configured) {
         if (configured == null || configured.isBlank() || DEFAULT_STORAGE_ROOT.equals(configured))
             return Path.of(Tools.getRealPath(DEFAULT_STORAGE_ROOT)).toAbsolutePath().normalize();
         Path root = Path.of(configured);
@@ -250,7 +299,7 @@ public final class BranchReadiness {
         if (served == null || served.isBlank()) throw new IOException("Cannot verify the served web root");
         Path webRoot = Path.of(served).toRealPath();
         Path protectedRoot = webRoot.resolve("WEB-INF");
-        Path directory = storageRoot();
+        Path directory = configuredRoot(configured);
         if (useDefault) {
             if (!directory.getParent().toRealPath().equals(protectedRoot))
                 throw new IOException("Default branch storage must remain inside WEB-INF");
@@ -261,9 +310,12 @@ public final class BranchReadiness {
         if ((useDefault && !protectedStorage) || webRoot.startsWith(root)
                 || (root.startsWith(webRoot) && !protectedStorage) || !Files.isDirectory(root))
             throw new IOException("Branch storage must be inside WEB-INF or outside the served application");
-        Path probe = Files.createTempFile(root, ".branch-probe-", ".tmp");
-        try { Files.writeString(probe, "branch storage probe"); }
-        finally { Files.deleteIfExists(probe); }
+        String external = Constants.getString("cloudStaticFilesDir");
+        if (external != null && !external.isBlank()) {
+            Path publicFiles = Path.of(sk.iway.iwcm.common.FilePathTools.getExternalFilesRoot()).toFile().getCanonicalFile().toPath();
+            if (root.startsWith(publicFiles) || publicFiles.startsWith(root))
+                throw new IOException("Branch storage must be separate from external static files");
+        }
         return root;
     }
 

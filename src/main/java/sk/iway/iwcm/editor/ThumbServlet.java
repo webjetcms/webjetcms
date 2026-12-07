@@ -168,7 +168,7 @@ public class ThumbServlet extends HttpServlet
          if (imagePath.startsWith("templates/")) imagePath = WriteTagToolsForCore.getCustomPage("/"+imagePath, request).substring(1);
 
 			//kontrolujem prava
-			EditForm ef = PathFilter.isPasswordProtected(imagePath.startsWith("/") == false ? "/"+imagePath : imagePath, request, request.getSession());
+			EditForm ef = branchPreview ? null : PathFilter.isPasswordProtected(imagePath.startsWith("/") == false ? "/"+imagePath : imagePath, request, request.getSession());
 			Identity user = UsersDB.getCurrentUser(request);
 			if (ef != null && (user == null || ef.isAccessibleFor(user)==false))
 			{
@@ -231,6 +231,11 @@ public class ThumbServlet extends HttpServlet
 				}
 			}
 
+            if (branchPreview) {
+                if (imagePath.startsWith("images/") || imagePath.startsWith("files/"))
+                    imagePath = sk.iway.iwcm.branch.BranchFilePaths.normalize("/"+imagePath).substring(1);
+                if (!BranchFiles.canRead("/"+imagePath, request, response)) return;
+            }
 			String realPath = PathFilter.getRealPath("/"+imagePath);
 			BranchFiles.ThumbnailSource branchSource = branchPreview ? BranchFiles.thumbnailSource("/"+imagePath) : null;
 			if (branchPreview && branchSource == null) {
@@ -340,8 +345,12 @@ public class ThumbServlet extends HttpServlet
 			if (branchPreview) {
 				if (ip > 0 && !branchSource.working()) {
 					branchCrop = GalleryDB.getGalleryBean("/"+imagePath, request);
-					var original = BranchFiles.thumbnailSource(GalleryDB.getImagePathOriginal("/"+imagePath));
-					if (original != null) imageFile = original.file();
+					String originalPath = GalleryDB.getImagePathOriginal("/"+imagePath);
+					if (!originalPath.equals("/"+imagePath)) {
+						if (!BranchFiles.canRead(originalPath, request, response)) return;
+						var original = BranchFiles.thumbnailSource(originalPath);
+						if (original != null) imageFile = original.file();
+					}
 				}
 				if (ip < 1) branchResizeMode = GalleryDB.getResizeMode("/"+imagePath.substring(0, imagePath.lastIndexOf('/')));
 				realPath = imageFile.getAbsolutePath();
@@ -359,6 +368,10 @@ public class ThumbServlet extends HttpServlet
 
 			if (!fileExists)
 			{
+				if (branchPreview) {
+					response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+					return;
+				}
 				realPathSmall = realPathSmall("/components/_common/mime/big_unknown.gif", width, height, -1, noIp, null, q);
 				realPath = Tools.getRealPath("/components/_common/mime/big_unknown.gif");
 				imageFile = new IwcmFile(realPath);

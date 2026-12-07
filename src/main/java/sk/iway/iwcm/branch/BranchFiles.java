@@ -17,8 +17,11 @@ public final class BranchFiles {
     private BranchFiles() { }
 
     public static Path workPath(long branchId, long rowId) {
+        return workPath(BranchReadiness.storageRoot(), branchId, rowId);
+    }
+
+    private static Path workPath(Path root, long branchId, long rowId) {
         if (branchId<=0 || rowId<=0) throw new IllegalArgumentException("Invalid staging identity");
-        Path root=BranchReadiness.storageRoot();
         return root.resolve(Long.toString(branchId)).resolve(Long.toString(rowId)).resolve("content");
     }
 
@@ -307,26 +310,30 @@ public final class BranchFiles {
         if(sk.iway.iwcm.common.FileBrowserTools.hasForbiddenSymbol(path)) throw new IllegalArgumentException("Invalid logical file path");
         BranchContext context=BranchContexts.current();
         if (context.isBranch()) {
-            try {
-                Optional<Map<String,Object>> stored=BranchView.current().workRows(BranchType.FILE).stream().filter(row->path.equals(row.get("logical_path"))).findFirst();
-                if(stored.isPresent()) {
-                    Map<String,Object> row=stored.get();
-                    boolean work=BranchView.current().selectWork(BranchType.FILE,row,liveSnapshot(path));
-                    if(work) {
-                        if("DELETE".equals(row.get("operation"))) return null;
-                        Path bytes=workPath(context.branchId(),((Number)row.get("row_id")).longValue());
-                        if("DIRECTORY".equals(row.get("entry_kind"))) return null;
-                        Path real=bytes.toRealPath();
-                        Path root=BranchReadiness.storageRoot().toRealPath();
-                        if(!real.startsWith(root) || !hash(real).equals(row.get("work_content_hash")))
-                            throw new IllegalStateException("Missing or corrupt working file");
-                        return real;
-                    }
-                }
-            } catch(IOException ex) { throw new IllegalStateException("Cannot read working file",ex); }
+            Map<String,Object> row;
+            try (Connection connection = DBPool.getConnection()) {
+                row = BranchStore.readWork(connection, context.branchId(), BranchType.FILE, path).orElse(null);
+            } catch (SQLException ex) { throw new IllegalStateException("Cannot look up working file", ex); }
+            if (row != null && selectsWork(context, row, path)) {
+                if ("DELETE".equals(row.get("operation")) || "DIRECTORY".equals(row.get("entry_kind"))) return null;
+                try {
+                    Path root = BranchReadiness.storageRoot();
+                    Path bytes = workPath(root, context.branchId(), ((Number)row.get("row_id")).longValue()).toRealPath();
+                    if (!bytes.startsWith(root) || !hash(bytes).equals(row.get("work_content_hash")))
+                        throw new IllegalStateException("Missing or corrupt working file");
+                    return bytes;
+                } catch (IOException ex) { throw new IllegalStateException("Cannot read working file", ex); }
+            }
         }
         Path live=Path.of(Tools.getRealPath(path));
         return Files.isRegularFile(live)?live:null;
+    }
+
+    private static boolean selectsWork(BranchContext context, Map<String,Object> row, String path) {
+        BranchView page = BranchView.loaded(context);
+        if (page != null) return page.selectWork(BranchType.FILE, row, liveSnapshot(path));
+        if (context.mode() == BranchContext.Mode.ADMIN) return !BranchStore.followsLive(row);
+        return BranchStore.change(BranchType.FILE, row).decide(liveSnapshot(path)).source() == BranchDecision.Source.WORK;
     }
 
     /**
@@ -339,10 +346,20 @@ public final class BranchFiles {
         return read(logicalPath)!=null;
     }
 
+    /** Checks access to the actual logical source before opening original bytes or a cached thumbnail. */
+    public static boolean canRead(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!sk.iway.iwcm.doc.PlannedAccess.isPathAccessible(path, request, response)) return false;
+        EditForm protection = PathFilter.isPasswordProtected(path, request, request.getSession());
+        if (protection != null && !protection.isAccessibleFor(UsersDB.getCurrentUser(request))) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+        return true;
+    }
+
     public static void serve(String logicalPath,HttpServletRequest request,HttpServletResponse response) throws IOException {
-        if(!sk.iway.iwcm.doc.PlannedAccess.isPathAccessible(logicalPath,request,response))return;
-        EditForm protection=PathFilter.isPasswordProtected(logicalPath,request,request.getSession());
-        if(protection!=null && !protection.isAccessibleFor(UsersDB.getCurrentUser(request))) {response.sendError(403);return;}
+        logicalPath = BranchFilePaths.normalize(logicalPath);
+        if (!canRead(logicalPath, request, response)) return;
         Path file=read(logicalPath);
         if(file==null) {response.sendError(404);return;}
         String mime=request.getServletContext().getMimeType(logicalPath);

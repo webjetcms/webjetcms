@@ -66,17 +66,23 @@ public final class BranchSelection {
     }
 
     private static BranchEntity findBranch(long id, String domain) {
-        try {BranchReadiness.verify();}
-        catch(SQLException|IllegalStateException ex) {throw new ResponseStatusException(HttpStatus.CONFLICT,"Branch prerequisites failed: "+ex.getMessage(),ex);}
+        requireInstallation();
         return BranchService.getInstance().find(id, domain).orElse(null);
+    }
+
+    private static void requireInstallation() {
+        try {BranchReadiness.requireInstalled();}
+        catch(SQLException|IllegalStateException ex) {throw new ResponseStatusException(HttpStatus.CONFLICT,"Branch prerequisites failed: "+ex.getMessage(),ex);}
     }
 
     /** The gateway resolves the logical domain from server metadata, never from its query string. */
     public static String previewDomain(long id, Identity user) {
-        String domain = BranchDomains.name(BranchService.getInstance().previewDomainId(id));
+        requireInstallation();
+        BranchEntity branch = BranchService.getInstance().previewBranch(id);
+        String domain = BranchDomains.name(branch.getDomainId());
         if (!GroupsDB.getInstance().getUserRootDomainNames(user).contains(domain))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No access to preview domain");
-        requireBranch(id, domain);
+        if (isUnavailable(branch)) throw unavailableBranch(branch);
         return domain;
     }
 }

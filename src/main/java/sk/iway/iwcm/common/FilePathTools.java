@@ -141,6 +141,12 @@ public class FilePathTools
 	 */
 	public static String getDomainBaseFolder(String domain)
 	{
+		return getExternalFilesRoot()+getDomainFolderName(domain);
+	}
+
+	/** Returns the configured parent of the publicly served domain folders, expanding the web root macro. */
+	public static String getExternalFilesRoot()
+	{
 		String cloudStaticFilesDir = Constants.getString("cloudStaticFilesDir");
 		final String FILE_ROOT_MACRO = "{FILE_ROOT}";
 		if (cloudStaticFilesDir.startsWith(FILE_ROOT_MACRO)) {
@@ -151,7 +157,7 @@ public class FilePathTools
 
 			if (cloudStaticFilesDir.endsWith(""+File.separatorChar)==false) cloudStaticFilesDir = cloudStaticFilesDir+File.separatorChar;
 		}
-		return cloudStaticFilesDir+getDomainFolderName(domain);
+		return cloudStaticFilesDir;
 	}
 
 	public static boolean writeFileOut(String path, HttpServletRequest req, HttpServletResponse res)

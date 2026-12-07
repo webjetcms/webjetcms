@@ -15,7 +15,7 @@ Produktové rozhodnutia pre nižšie uvedené úlohy sú dostatočné na impleme
 | R5 | Voľba MAIN odstráni pracovnú zmenu položky | Dokončené a overené 30. 11. 2026 |
 | R6 | Nové súbory a náhrady cez existujúce nahrávanie | Dokončené 30. 11. 2026, samostatná sekcia Súbory overená len bez oprávnenia |
 | R7 | Presun a zmazanie sekcie nad aktuálnym obsahom MAIN | Dokončené a overené 30. 11. 2026 |
-| R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Nadväzuje na R1 a R6 |
+| R8 | Náhľad súboru a miniatúry bez načítania celého stromu | Dokončené a overené 7. 12. 2026 na MariaDB a v Chromiu |
 | R9 | Spoločný spôsob čítania pre URL, stránku, menu a Novinky | Návrh a implementácia po R5 a R7 |
 
 Začni R1. R2 a R4 sú opravy pozorovateľného rozdielu medzi náhľadom alebo publikovaním a bežným WebJETom. Pri R2 a R3 sa oplatí najskôr dokončiť R3, aby celowebový prehľad médií mohol použiť spoločné prepnutie. Úlohy dotýkajúce sa rovnakých tried rieš postupne. Po každej úlohe uprav jej stav v tabuľke a k jej sekcii dopíš, čo sa skutočne overilo a na ktorom profile. Jedna úloha patrí do jedného implementačného chatu.
@@ -175,9 +175,34 @@ Balík musí umožniť naraz vytvoriť sekciu, presunúť existujúci podstrom a
 
 ## R8 – Náhľad obrázka bez načítania stromu
 
-Pri požiadavke na súbor alebo miniatúru over používateľa, prístup k súboru, doménu a aktuálny stav balíka. Pre jednu cestu vyhľadaj príslušný pracovný súbor alebo jeho verziu v MAIN. Dnes [BranchSelection](../../../src/main/java/sk/iway/iwcm/branch/BranchSelection.java) na tejto ceste overuje pripravenosť inštalácie a [BranchFiles](../../../src/main/java/sk/iway/iwcm/branch/BranchFiles.java) cez `BranchView` načítava aj strom a pracovné položky iných typov. Umiestni nákladnú kontrolu schémy a úložiska k aktivácii alebo relevantnej zmene konfigurácie.
+Originál aj miniatúra vyhľadajú pracovný súbor podľa ID balíka a odtlačku normalizovanej logickej cesty. MariaDB pri `EXPLAIN` použila unikátny index `uk_branch_files_path(branch_id, path_key)` s odhadom jedného riadka. Pri nájdenom zázname sa overí aj uložená cesta a výber MAIN/WORK podľa R5. Pred čítaním pracovných bajtov sa overí umiestnenie súboru v súkromnom úložisku a jeho SHA-256. [BranchFiles](../../../src/main/java/sk/iway/iwcm/branch/BranchFiles.java) · [BranchStore](../../../src/main/java/sk/iway/iwcm/branch/BranchStore.java)
 
-**Overenie.** Pri náhľade stránky s viacerými obrázkami porovnaj počet a druh SQL dotazov pred úpravou a po nej. Samostatný request na miniatúru nemá načítať celý strom ani opakovať kontrolu schémy. Over správne bajty pre MAIN a WORK, odpoveď po odobratí prístupu a oddelenie privátnej cache od verejnej. Časová úspora pri review meraná nebola. [BranchGatewayTest](../../../src/test/java/sk/iway/iwcm/branch/BranchGatewayTest.java) · [BranchThumbnailTest](../../../src/test/java/sk/iway/iwcm/branch/BranchThumbnailTest.java)
+WebJET overí schému, databázové oprávnenia a zápis do úložiska pri prvom použití balíka na danom uzle, napríklad pri otvorení náhľadu alebo spracovaní frontu plánovačom. Súbežné požiadavky zdieľajú výsledok vrátane prípadnej chyby. Zmena nastavení balíkov, typu uzla alebo umiestnenia súborov zneplatní výsledok. Novú kontrolu vykoná až ďalšie použitie. Pri každom čítaní súboru overí stav balíka a skontroluje, či má používateľ zo session prístup k doméne a k zdrojovej ceste. To platí aj pre už vygenerovanú miniatúru a pre rozmery zakódované v názve súboru. [BranchReadiness](../../../src/main/java/sk/iway/iwcm/branch/BranchReadiness.java) · [BranchFilter](../../../src/main/java/sk/iway/iwcm/branch/BranchFilter.java) · [ThumbServlet](../../../src/main/java/sk/iway/iwcm/editor/ThumbServlet.java)
+
+**Prvé použitie po reštarte.** SQL log na MariaDB zachytil pri štarte aplikácie aj pri prihlásení redaktora nula kontrol schémy balíkov. Súbežné prvé požiadavky na originál a miniatúru vyvolali jednu kontrolu. Pri opakovaní požiadavky na miniatúru sa kontrola už nespustila.
+
+**Meranie zo 7. 12. 2026.** Obe merania použili Chromium, rovnakú izolovanú MariaDB 12.2.2, profil `poolman-local-p01.xml`, doménu `iwcm.interway.sk`, balík 8001 a stránku `/autotest-r8.html`. Stránka obsahovala tri originály 64 × 64 px a ich miniatúry 16 × 16 px. Po načítaní celej stránky som v prihlásenej relácii zopakoval každú meranú požiadavku samostatne. Pre HTML, náhradu `/images/r8/replace.png` a jej miniatúru `/thumb/images/r8/replace.png?w=16&h=16` som zachytil samostatný interval v MariaDB general logu. Pri meraní miniatúry už privátna cache obsahovala výsledok.
+
+| Druh SQL dotazu (pred → po) | HTML stránky | Originál | Miniatúra z cache |
+| --- | ---: | ---: | ---: |
+| Overenie schémy a generátora ID (11 dotazov na tabuľky, 3 na stĺpce, 1 na `pkey_generator`) | 15 → 0 | 15 → 0 | 15 → 0 |
+| Metadáta balíka v `branches` | 3 → 2 | 3 → 1 | 3 → 1 |
+| Strom priečinkov cez `WITH RECURSIVE` | 1 → 1 | 1 → 0 | 1 → 0 |
+| Zoznamy pracovných stránok, priečinkov, médií a súborov | 4 → 4 | 4 → 0 | 4 → 0 |
+| Metadáta a obsah stránok z MAIN | 2 → 2 | 1 → 0 | 1 → 0 |
+| Aktuálny účet, skupiny oprávnení a zakázané položky | 0 → 0 | 0 → 0 | 0 → 0 |
+| Jeden pracovný súbor podľa balíka a cesty | 0 → 0 | 0 → 1 | 0 → 1 |
+| Rozmery galérie z `gallery_dimension` | 0 → 0 | 0 → 0 | 1 → 1 |
+| Overenie spojenia cez `SELECT 1` | 0 → 1 | 0 → 0 | 0 → 0 |
+| **Čítacie dotazy spolu** | **25 → 10** | **24 → 2** | **25 → 3** |
+
+Log zachytil aj príkazy spojenia. Pre HTML klesol počet `SET` zo 16 na 12, pre originál z 12 na 4 a pre miniatúru zo 16 na 8. Počet `ROLLBACK` klesol pri každej požiadavke z dvoch na jeden. Spolu s týmito príkazmi bolo v logu pre HTML 43 → 23, pre originál 38 → 7 a pre miniatúru 43 → 12 SQL príkazov.
+
+**Obsah a prístup.** Nezmenený zlatý obrázok aj jeho miniatúra mali zhodné bajty v náhľade a na verejnom webe. Náhrada bola v oboch veľkostiach modrá v náhľade a červená na verejnom webe. Nový zelený obrázok aj jeho miniatúra vrátili v náhľade 200 a na verejnom webe 404. Všetkých šesť odpovedí náhľadu malo `Cache-Control: private, no-store, max-age=0`. Na disku obsahovala verejná cache dve miniatúry z MAIN. Pracovné miniatúry boli v `branchStorageRoot/thumbs/8001`.
+
+V integračnom HTTP teste redaktor načítal miniatúru dvakrát. Po obmedzení prístupu k adresáru na skupinu, do ktorej nepatril, dostal v tej istej relácii 403 pre originál aj hotovú miniatúru. Po odstránení ochrany bola miniatúra opäť dostupná. Po uzavretí balíka (`CANCELLED`) vrátili obe URL 409. Anonymná požiadavka na miniatúru náhľadu vrátila 403.
+
+**Testy.** Na MariaDB prešlo 176 cielených Java testov, bez vynechaní. Zahŕňajú zmenu ochrany adresára, súkromnú cache, pomenované rozmery a výrezy, voľby MAIN/WORK, zmazaný súbor, poškodené aj chýbajúce pracovné bajty a súbežné prvé použitie. Overili aj zapamätanie úspechu a chyby, zachovanie výsledku po nesúvisiacej zmene a odložené overenie po zmene nastavení úložiska. SQL meranie a prehliadačové scenáre sa vykonali na uvedenom profile. PostgreSQL, SQL Server, Oracle a ďalšie prehliadače ostávajú neoverené. [BranchGatewayTest](../../../src/test/java/sk/iway/iwcm/branch/BranchGatewayTest.java) · [BranchThumbnailTest](../../../src/test/java/sk/iway/iwcm/branch/BranchThumbnailTest.java) · [BranchFilesTest](../../../src/test/java/sk/iway/iwcm/branch/BranchFilesTest.java)
 
 ## R9 – Hranica medzi modulom stránok a balíkom
 

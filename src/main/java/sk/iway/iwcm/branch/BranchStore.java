@@ -164,8 +164,9 @@ public final class BranchStore {
     <T> T write(BranchContext context, Work<T> work) throws SQLException {
         if (context.mode() != BranchContext.Mode.ADMIN || context.branchId() <= 0 || context.userId() <= 0)
             throw new IllegalArgumentException("An explicit ADMIN branch context is required");
+        BranchReadiness.requireInstalled();
         try (Connection connection = connections.open()) {
-            BranchReadiness.verify(connection);
+            BranchReadiness.verifyWriter(connection);
             connection.setAutoCommit(false);
             boolean completed = false;
             try {
@@ -421,7 +422,14 @@ public final class BranchStore {
     }
 
     static Optional<Map<String, Object>> readWork(Connection connection,long branchId,BranchType type,Object key) throws SQLException {
-        Object identity = type != BranchType.FILE && key instanceof String text ? Integer.valueOf(text) : key;
+        if (type == BranchType.FILE) {
+            String path = (String) key;
+            var file = read(connection,type.workTable(),"path_key",BranchFilePaths.key(path),branchId);
+            if (file.isPresent() && !path.equals(file.get().get("logical_path")))
+                throw new IllegalStateException("Working file path does not match its key");
+            return file;
+        }
+        Object identity = key instanceof String text ? Integer.valueOf(text) : key;
         var row=read(connection,type.workTable(),type.idColumn(),identity,branchId);
         if (row.isPresent()) recognizeLegacyLocation(connection,branchId,type,row.get());
         return row;

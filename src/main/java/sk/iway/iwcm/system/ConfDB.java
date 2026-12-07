@@ -387,6 +387,7 @@ public class ConfDB
 		{
 			applyConstantValueSideEffects(name, value);
 			Constants.setString(name, value);
+			sk.iway.iwcm.branch.BranchReadiness.configurationChanged(name);
 		}
 	}
 
@@ -423,6 +424,7 @@ public class ConfDB
 
 		applyConstantValueSideEffects(name, "");
 		Constants.deleteConstant(name);
+		sk.iway.iwcm.branch.BranchReadiness.configurationChanged(name);
 	}
 
 	/**

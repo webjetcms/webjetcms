@@ -87,7 +87,8 @@ public final class BranchFilter implements Filter {
                 for(String parameter:Set.of("historyid","historyId","forward","forwarddoccompare","inlineEditorAdmin","docid","docId"))
                     if(request.getParameter(parameter)!=null) {response.sendError(400,"Unsupported preview parameter");return;}
                 String domain=BranchSelection.previewDomain(id,user);
-                context=new BranchContext(id,domain,user.getUserId(),BranchContext.Mode.PREVIEW);
+                boolean file = logicalPath.startsWith("/images/") || logicalPath.startsWith("/files/") || logicalPath.startsWith("/thumb/");
+                context=new BranchContext(id,domain,user.getUserId(),file ? BranchContext.Mode.FILE_PREVIEW : BranchContext.Mode.PREVIEW);
             } else {
                 String domain=access.requireDomain(request,user);
                 boolean management=(path.equals("/admin/rest/branches")||path.startsWith("/admin/rest/branches/"))||path.equals("/admin/rest/refresher")

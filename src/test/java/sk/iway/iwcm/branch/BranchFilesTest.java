@@ -7,6 +7,8 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -14,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockPart;
 import org.springframework.mock.web.MockMultipartFile;
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.elfinder.BranchFsVolume;
 
 /** Verifies actual WORK bytes, markers, conflicts and side-effect isolation on the POC database. */
@@ -75,6 +78,72 @@ class BranchFilesTest extends BranchJpaTest {
         });
         in(a, request -> {assertEquals("new WORK bytes",Files.readString(BranchFiles.read(root+"/existing.txt")));return null;});
         assertEquals("original LIVE bytes",Files.readString(liveRoot.resolve("existing.txt")));
+    }
+
+    /** A relevant change invalidates both success and failure. Only the next use touches storage. */
+    @Test void checksInstallationOnFirstUseAfterConfigurationChanges() throws Exception {
+        Path next = privateRoot.resolve("next");
+        ConfDB.setRuntimeValue("branchStorageRoot", next.toString());
+        Files.createDirectory(next);
+        assertDoesNotThrow(BranchReadiness::requireInstalled);
+
+        Files.delete(next);
+        BranchReadiness.configurationChanged("logLevel");
+        assertDoesNotThrow(BranchReadiness::requireInstalled);
+        ConfDB.setRuntimeValue("branchesEnabled", "false");
+        assertThrows(IllegalStateException.class, BranchReadiness::requireInstalled);
+        ConfDB.setRuntimeValue("branchesEnabled", "true");
+        assertThrows(SQLException.class, BranchReadiness::requireInstalled);
+
+        Files.createDirectory(next);
+        assertThrows(SQLException.class, BranchReadiness::requireInstalled);
+        ConfDB.setRuntimeValue("branchStorageRoot", privateRoot.toString());
+        assertDoesNotThrow(BranchReadiness::requireInstalled);
+    }
+
+    /** Concurrent first uses perform one activation on the shared datasource. */
+    @Test void concurrentFirstUsesShareOneInstallationCheck() throws Exception {
+        ConfDB.setRuntimeValue("branchStorageRoot", Files.createDirectory(privateRoot.resolve("shared")).toString());
+        var start = new CyclicBarrier(2);
+        var connections = new AtomicInteger();
+        Callable<Void> check = () -> {
+            try (var pool = mockStatic(DBPool.class, call -> {
+                if ("getConnection".equals(call.getMethod().getName()) && call.getArguments().length == 0)
+                    connections.incrementAndGet();
+                return call.callRealMethod();
+            })) {
+                start.await(10, TimeUnit.SECONDS);
+                BranchReadiness.requireInstalled();
+                return null;
+            }
+        };
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(check);
+            var second = executor.submit(check);
+            first.get(30, TimeUnit.SECONDS);
+            second.get(30, TimeUnit.SECONDS);
+            assertEquals(1, connections.get());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** A direct read uses one normalized file identity and fails closed if its staging bytes change. */
+    @Test void readsOneFileWithoutCreatingAPageView() throws Exception {
+        String path = root + "/existing.txt";
+        in(a, request -> { BranchFiles.put(path, source, request); return null; });
+        var preview = new BranchContext(a.branchId(), DOMAIN, 1, BranchContext.Mode.FILE_PREVIEW);
+        in(preview, request -> {
+            Path selected = BranchFiles.read(root + "/./existing.txt");
+            assertEquals("new WORK bytes", Files.readString(selected));
+            assertNull(RequestBean.getAttribute(BranchView.class.getName()));
+            Files.writeString(selected, "damaged");
+            assertThrows(IllegalStateException.class, () -> BranchFiles.read(path));
+            Files.delete(selected);
+            assertThrows(IllegalStateException.class, () -> BranchFiles.read(path));
+            return null;
+        });
     }
 
     @Test void discardingReplacementRestoresCurrentMainAndKeepsOriginalBase()throws Exception {

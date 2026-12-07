@@ -4,7 +4,11 @@ import java.util.Objects;
 
 /** Immutable, server-verified context of a single content operation. */
 public record BranchContext(long branchId, String domainName, int userId, Mode mode) {
-    public enum Mode { LIVE, ADMIN, PREVIEW }
+    public enum Mode { LIVE, ADMIN, PREVIEW, FILE_PREVIEW }
+
+    public boolean isPreview() {
+        return mode == Mode.PREVIEW || mode == Mode.FILE_PREVIEW;
+    }
 
     public BranchContext {
         Objects.requireNonNull(domainName, "domainName");
