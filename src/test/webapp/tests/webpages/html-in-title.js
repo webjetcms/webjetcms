@@ -109,20 +109,36 @@ Scenario('Create group with HTML in title', async ({ I, DT, DTE }) => {
 
     //
     I.say("Add webpage with HTML in title");
-    I.createNewWebPage(pageTitle, false, false);
+    const originalContent = 'Autotest original page content';
+    const navbarParagraph = '<p class="test-navbar">!REQUEST(navbar)!</p>';
+    I.createNewWebPage(pageTitle, false, false, originalContent);
     pageTitle = "webPage-autotest-" + pageTitle;
     I.waitForText(pageTitle, 10, "#datatableInit_wrapper td.dt-row-edit a");
     I.click(locate("#datatableInit_wrapper td.dt-row-edit a").withText(pageTitle));
-    DTE.waitForLoader();
-
-    await DTE.fillCkeditor(`
-        <p class="test-navbar">!REQUEST(navbar)!</p>
-    `);
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    const initial = await I.executeScript(async () => {
+        const editor = webpagesDatatable.EDITOR;
+        await editor.field('data').s.opts.wjeditorReadyPromise;
+        return { docId: editor.currentJson.docId, text: window.ckEditorInstance.editable().getText() };
+    });
+    I.assertEqual(initial.text.trim(), originalContent, 'The editor must load the saved page body before replacing it.');
+    await DTE.fillCkeditor(navbarParagraph);
 
     I.click("#pills-dt-datatableInit-basic-tab");
     I.seeInField("#DTE_Field_title", pageTitle);
     I.seeInField("#DTE_Field_navbar", pageTitle);
-    DTE.save();
+    // Observe the actual save so the report distinguishes a stale submission from a stale published page.
+    const submittedHtml = await I.retry(0).usePlaywrightTo('save the page and read its submitted body', async ({ page }) => {
+        const [request] = await Promise.all([
+            page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/admin/rest/web-pages/editor'),
+            page.locator('#datatableInit_modal .DTE_Footer button.btn-primary').click()
+        ]);
+        return request.postDataJSON().data[initial.docId]?.data;
+    });
+    I.assertContain(submittedHtml ?? '', navbarParagraph, 'The outgoing save must contain the navbar paragraph for the edited page.');
+    DTE.waitForModalClose();
+    DT.waitForLoader();
 
     //
     I.say("verify page navbar");

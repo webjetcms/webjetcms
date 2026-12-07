@@ -13,6 +13,7 @@ const fileNameSanitized = 'lsctu-zyaieo.png';
 const filePath = 'tests/admin/'+fileName;
 const fileSize = 51918;
 let randomNumber;
+let nextFormSubmitAt = 0;
 
 Before(({ I, login }) => {
     login('admin');
@@ -36,16 +37,7 @@ function verifyForm(formName, text, I, DT, DTE) {
     DTE.waitForModalClose("formDetailDataTable_modal");
 }
 
-function submitForm(I, DT, DTE) {
-    //spam protection
-    I.wait(5);
-
-    I.click("Odoslať", "#formMailForm-multiupload .btn-primary");
-
-    I.waitForText("Formulár bol úspešne odoslaný", 30, "#ajaxFormResultContainer");
-}
-
-Scenario('form upload', ({ I, DT, DTE }) => {
+Scenario('form upload', async ({ I, DT, DTE }) => {
     let text = "Single file test "+randomNumber;
     I.amOnPage("/apps/formular/formular-upload.html");
     I.attachFile('input[accept=".gif,.png,.jpg,.jpeg,.svg"]', filePath);
@@ -55,13 +47,10 @@ Scenario('form upload', ({ I, DT, DTE }) => {
     I.fillField("textarea[name=otazka]", "Otázka ľščťžýáíéôň");
 
     I.wait(5);
-    I.click("Odoslať", "form[name=formMailForm] .btn-primary");
+    await I.click("Odoslať", "form[name=formMailForm] .btn-primary");
+    nextFormSubmitAt = Date.now() + 30000;
 
     verifyForm("Formular-upload", text, I, DT, DTE);
-});
-
-Scenario('spamprotection-wait', ({ Document }) => {
-    Document.deleteAllCacheObjects();
 });
 
 Scenario('form multiupload', ({ I, DT, DTE }) => {
@@ -74,7 +63,10 @@ Scenario('form multiupload', ({ I, DT, DTE }) => {
 
     I.fillField("#meno-a-priezvisko", text);
 
-    submitForm(I, DT, DTE);
+    // Both forms share the demo's 30-second posting interval. Also allow the form's client-side checks to initialize.
+    I.wait(Math.max(5, (nextFormSubmitAt - Date.now()) / 1000));
+    I.click("Odoslať", "#formMailForm-multiupload .btn-primary");
+    I.waitForText("Formulár bol úspešne odoslaný", 30, "#ajaxFormResultContainer");
     verifyForm("multiupload", text, I, DT, DTE);
 });
 
