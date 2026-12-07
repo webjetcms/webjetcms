@@ -86,7 +86,10 @@ public class DeleteMirrorsService {
     }
 
     private DocDetails getSelectedPage(int id, Identity user) {
-        DocDetails doc = DocDB.getInstance().getBasicDocDetails(id, false);
+        DocDB docDB = DocDB.getInstance();
+        DocDetails doc = docDB.getBasicDocDetails(id, false);
+        // A page saved on another node may already be listed before its metadata reaches this cache.
+        if (doc == null) doc = docDB.getDoc(id, -1, false);
         if (doc == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (!canAccessPage(doc, user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return doc;

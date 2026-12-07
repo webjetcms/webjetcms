@@ -1,0 +1,90 @@
+package sk.iway.iwcm.tags;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.context.ApplicationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockPageContext;
+
+import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.stat.BrowserDetector;
+import sk.iway.iwcm.stat.StatDB;
+import sk.iway.iwcm.system.ConstantsV9;
+import sk.iway.iwcm.system.spring.components.SpringContext;
+
+/** Verifies shared-cache behavior when resolving and dispatching JSP includes. */
+class WriteTagCacheTest {
+    private static String defaults;
+
+    @BeforeAll
+    static void configureSiteOverride() {
+        ConstantsV9.clearValuesWebJet9();
+        defaults = Constants.getString("componentsNotCacheable");
+        Constants.setString("componentsNotCacheable", defaults + ",/site/profile/view-en.jsp");
+    }
+
+    @AfterAll
+    static void restoreExclusions() {
+        Constants.setString("componentsNotCacheable", defaults);
+    }
+
+    /** Two sessions must see their own form when either path is excluded. Public includes still use the cache. */
+    @ParameterizedTest
+    @CsvSource({
+        "/components/user/logon.jsp, /components/site/user/logon-en.jsp, true",
+        "/components/user/change_password.jsp, /components/user/change_password.jsp, true",
+        "/components/reservation/room_list.jsp, /components/reservation/room_list.jsp, true",
+        "/components/profile/view.jsp, /components/site/profile/view-en.jsp, true",
+        "/components/news/news.jsp, /components/news/news.jsp, false"
+    })
+    void rendersSessionSpecificForms(String original, String resolved, boolean excluded) throws Exception {
+        var cache = mock(Cache.class);
+        when(cache.getObject(startsWith("writeTag_!INCLUDE("))).thenReturn("Cached form");
+        try (var caches = mockStatic(Cache.class); var files = mockStatic(FileTools.class);
+                var spring = mockStatic(SpringContext.class); var docs = mockStatic(DocTools.class);
+                var props = mockStatic(Prop.class)) {
+            caches.when(Cache::getInstance).thenReturn(cache);
+            files.when(() -> FileTools.exists(resolved)).thenReturn(true);
+            spring.when(SpringContext::getApplicationContext).thenReturn(mock(ApplicationContext.class));
+            docs.when(() -> DocTools.updateCodes(isNull(), any(), anyInt(), any(), any()))
+                .thenAnswer(call -> call.getArgument(1));
+            RequestDispatcher dispatcher = mock(RequestDispatcher.class);
+            doAnswer(call -> {
+                HttpServletRequest visitor = call.getArgument(0);
+                ServletResponse output = call.getArgument(1);
+                output.getWriter().write((String) visitor.getSession().getAttribute("form"));
+                return null;
+            }).when(dispatcher).include(any(), any());
+
+            for (String form : new String[] {"Alice's form", "Bob's form"}) {
+                var request = spy(new MockHttpServletRequest());
+                request.setAttribute("path_filter_orig_path", "/test-page/");
+                request.setAttribute("PageLng", "en");
+                request.getSession().setAttribute("templateInstallName", "site");
+                request.getSession().setAttribute(StatDB.BROWSER_DETECTOR, mock(BrowserDetector.class));
+                request.getSession().setAttribute("form", form);
+                doReturn(dispatcher).when(request).getRequestDispatcher(resolved);
+                var page = new MockPageContext(request.getServletContext(), request, new MockHttpServletResponse());
+                WriteTag.writeText("!INCLUDE(" + original + ", cacheMinutes=5)!", page, "doc_data");
+                assertEquals(excluded ? form : "Cached form", page.getContentAsString());
+            }
+            verify(cache, times(excluded ? 0 : 2)).getObject(startsWith("writeTag_!INCLUDE("));
+            verify(cache, never()).setObjectSeconds(startsWith("writeTag_!INCLUDE("), any(), anyInt(), anyBoolean());
+        }
+    }
+}

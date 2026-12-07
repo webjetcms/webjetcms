@@ -85,11 +85,21 @@ public class BannerDB
 	 */
 	public static List<BannerBean> getAllBanners()
 	{
-		JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-		ReadAllQuery dbQuery = new ReadAllQuery(BannerBean.class);
+		return getAllBanners(null);
+	}
 
+	/**
+	 * Lists all banners in the current domain, including inactive and page-restricted banners.
+	 * @param bannerGroup banner group to search, or null to include every group
+	 * @return matching banners
+	 */
+	public static List<BannerBean> getAllBanners(String bannerGroup)
+	{
+		JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
 		ExpressionBuilder builder = new ExpressionBuilder();
+		ReadAllQuery dbQuery = new ReadAllQuery(BannerBean.class, builder);
 		Expression expr = builder.get("domainId").equal(CloudToolsForCore.getDomainId());
+		if (bannerGroup != null) expr = expr.and(builder.get("bannerGroup").equal(bannerGroup));
 		dbQuery.setSelectionCriteria(expr);
 
 		Query query = em.createQuery(dbQuery);
@@ -306,48 +316,41 @@ public class BannerDB
 	 */
 	public static boolean saveBanner(BannerBean banBean, int banId)
 	{
-		boolean saveOK = false;
+		String auditMessage;
 		try
 		{
 			banBean.setDomainId(CloudToolsForCore.getDomainId());
-			//		uloz banner do DB
 			JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-			em.getTransaction().begin();
-
-			if (banId<1)
-			{
-				em.persist(banBean);
-				Adminlog.add(Adminlog.TYPE_BANNER_CREATE, "Vytvoreny banner: "+banBean.getName(), -1, -1);
+			var transaction = em.getTransaction();
+			transaction.begin();
+			try {
+				if (banId < 1) {
+					// WebJET's sequence generator checks the ID before @PrePersist runs.
+					banBean.setId(null);
+					em.persist(banBean);
+					auditMessage = "Vytvoreny banner: " + banBean.getName();
+				} else {
+					banBean.setBannerId(banId);
+					BannerBean original = em.find(BannerBean.class, banBean.getId());
+					if (original == null || original.getDomainId() != banBean.getDomainId()) return false;
+					BeanDiff diff = new BeanDiff().setOriginal(original).setNew(banBean);
+					auditMessage = "Upraveny banner: " + banBean.getName() + new BeanDiffPrinter(diff);
+					banBean = em.merge(banBean);
+				}
+				if (banBean.getStatClicks() == null) banBean.setStatClicks(0);
+				if (banBean.getStatViews() == null) banBean.setStatViews(0);
+				transaction.commit();
+			} finally {
+				if (transaction.isActive()) transaction.rollback();
 			}
-			else
-			{
-				//BannerBean original = em.find(BannerBean.class, banId);
-//				SQLTemplate template = new SQLTemplate(BannerBean.class, "SELECT * FROM banner", true);
-				BeanDiff diff = new BeanDiff().setNewLoadJpaOriginal(banBean, banBean.getBannerId());
-				Adminlog.add(Adminlog.TYPE_BANNER_UPDATE, "Upraveny banner: "+banBean.getName()+new BeanDiffPrinter(diff), banId, -1);
-				banBean = em.merge(banBean);
-			}
-			//banBean.setObjectId(new ObjectId(BannerBean.class, "bannerId", 222));
-
-			if (banBean.getStatClicks() == null)
-			{
-				banBean.setStatClicks(Integer.valueOf(0));
-			}
-			if (banBean.getStatViews() == null)
-			{
-				banBean.setStatViews(Integer.valueOf(0));
-			}
-
-			em.getTransaction().commit();
-
-			saveOK = true;
 		}
 		catch (Exception ex)
 		{
 			Logger.error(ex);
+			return false;
 		}
-
-		return saveOK;
+		Adminlog.add(banId < 1 ? Adminlog.TYPE_BANNER_CREATE : Adminlog.TYPE_BANNER_UPDATE, auditMessage, banBean.getBannerId(), -1);
+		return true;
 	}
 
 	/**

@@ -1118,6 +1118,8 @@ public class Constants {
 
 		setBoolean("editorImageDialogCopyAltToTitle", false, MOD_EDITOR,
 				"Ak je nastavene na true bude hodnota ALT atributu kopirovana do TITLE atributu obrazku");
+		setBoolean("editorImageDialogAllowAllFiles", false, mods(MOD_EDITOR, MOD_ELFINDER),
+				"Umožní v dialógu Vlastnosti obrázka zobraziť a nahrať aj PDF a ďalšie typy súborov. Pri nahrávaní platia bežné oprávnenia a obmedzenia.");
 		setBoolean("editorNewDocDefaultAvailableChecked", true, MOD_EDITOR,
 				"Ak je nastavene na false bude pri vytvarani novej stranky v editore odskrtnuta moznost zobrazovat");
 
@@ -1194,14 +1196,14 @@ public class Constants {
 				"Zoznam nahrad URL adries pre ContextFilter.removeContextPath vo formate stara_url|nova_url, kazdy zaznam na novom riadku, vyraz {CP} sa nahradza za ContextPath");
 
 		setString("componentsDirectCallExceptionsSystem",
-				"/components/_common/clk.jsp,/components/_common/combine.jsp,/components/_common/html_tags_support.jsp,/components/_common/wysiwyg/,%.js.jsp,/components/banner/banner.jsp,%/invoice_email.jsp,/components/basket/order_payment_bank_reply.jsp,/components/blog/blog_save.jsp,%/detail.jsp,%/upload.jsp,/components/forum/iframe.jsp,%new.jsp,%/saveok.jsp,%/savefail.jsp,%/new_file.jsp,%/send_card.jsp,%/show_gallery_image,%videoplayer.jsp,%ajax,%voteResultsDiv,%check_form,%/forum-open,%/forum_mb_open,%/forum_mb,%-approve.jsp,%send_link_form,/components/reservation/,/components/user/change_password.jsp,/components/user/authorize.jsp,%import.jsp,/components/zmluvy/,/components/server_monitoring/monitor.jsp,/components/page_update_info/add_subscriber,/components/page_update_info/remove_subscriber,%jscript.jsp,%addbasket_popup.jsp,/components/messages/refresher-ac.jsp,%/iframe_blank,/components/user/fileforward.jsp,%spamprotectiondisable.jsp,%/htmlarea/,%json,/components/qa/admin_answer.jsp,%popcalendar.jsp,%jscripts.jsp,%chart.jsp,%date_locale.jsp,%click.jsp,/components/cloud/calendar/potvrd_akciu_verejnost.jsp,/components/customer_reviews/potvrd_review.jsp,/components/gis/potvrd_gis.jsp,/components/gallery/photoswipe/photoswipe.jsp",
+				"/components/_common/clk.jsp,/components/_common/combine.jsp,/components/_common/html_tags_support.jsp,/components/_common/wysiwyg/,%.js.jsp,/components/banner/banner.jsp,%/invoice_email.jsp,/components/basket/order_payment_bank_reply.jsp,/components/blog/blog_save.jsp,%/detail.jsp,%/upload.jsp,/components/forum/iframe.jsp,%new.jsp,%/saveok.jsp,%/savefail.jsp,%/new_file.jsp,%/send_card.jsp,%/show_gallery_image,%videoplayer.jsp,%ajax,%voteResultsDiv,%check_form,%/forum-open,%/forum/forum_mb_open.jsp!,%/forum/forum_mb.jsp!,%-approve.jsp,%send_link_form,/components/reservation/addReservation.jsp!,/components/reservation/reservation_getimage.jsp!,/components/reservation/reservation_list.jsp!,/components/user/change_password.jsp,/components/user/authorize.jsp,%import.jsp,/components/zmluvy/,/components/server_monitoring/monitor.jsp,/components/page_update_info/add_subscriber,/components/page_update_info/remove_subscriber,%jscript.jsp,%addbasket_popup.jsp,/components/messages/refresher-ac.jsp,%/iframe_blank,/components/user/fileforward.jsp,%spamprotectiondisable.jsp,%/htmlarea/,%json,/components/qa/admin_answer.jsp,%popcalendar.jsp,%jscripts.jsp,%chart.jsp,%date_locale.jsp,%click.jsp,/components/cloud/calendar/potvrd_akciu_verejnost.jsp,/components/customer_reviews/potvrd_review.jsp,/components/gis/potvrd_gis.jsp,/components/gallery/photoswipe/photoswipe.jsp",
 				MOD_SECURITY, "Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 		setString("componentsDirectCallExceptions", "", MOD_SECURITY,
 				"Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 
 		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
-				"Zoznam IP adries z ktorych je dostupna komponenta monitor.jsp pre monitorovanie servera");
+				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp a /admin/mem.jsp. Úplná IP adresa povoľuje iba presnú zhodu.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,
@@ -1537,8 +1539,8 @@ public class Constants {
 		setInt("uploadProtectionInterval", 900, MOD_UPLOAD,
 				"Cas ktory sa caka po kazdom uploade aby nenastalo Too Many Connections");
 
-		setString("restAllowedIpAddresses", "127.0.0.1", MOD_SECURITY,
-				"povolene IP adresy (oddelene ciarkou), pouziva sa v sk.iway.iwcm.rest.RestController");
+		setString("restAllowedIpAddresses", "", MOD_SECURITY,
+				"Spoločný zoznam IP adries alebo prefixov oddelených čiarkou pre verejné REST služby. Prázdny zoznam nepovoľuje žiadnu adresu. Konkrétnu službu povoľte vo vlastnej premennej, napríklad restAllowedIpAddresses-DocRestController.");
 
 		setBoolean("SpringRequiresSecure", false, MOD_SECURITY,
 				"Ak je nastavene na true, vyzaduje httpS pripojenie pre Spring volania");
@@ -1903,9 +1905,7 @@ public class Constants {
 		setBoolean("authorizeRegeneratePassword", true, MOD_PASSWORD,
 				"Predvolene sa pri autorizacii pouzivatela generuje nove heslo, nastavenim na false sa nove heslo nebude generovat ale zarovne v autorizacnom maile nemoze byt posielane heslo, kedze WebJET ho nevie zistit.");
 
-		setString("XMLDecoderAllowedClasses",
-				"java.beans.XMLDecoder, sk.iway.iwcm.sync.export.Content, java.util.ArrayList, java.util.List, java.lang.String, sk.iway.iwcm.doc.DocDetails, sk.iway.iwcm.doc.GroupDetails, sk.iway.spirit.model.Media, java.util.Vector, java.util.Date, org.eclipse.persistence.indirection.IndirectList, sk.iway.spirit.model.MediaGroupBean, sk.iway.iwcm.editor.DocNoteBean, sk.iway.iwcm.doc.TemplateDetails, sk.iway.iwcm.users.UserGroupDetails, sk.iway.iwcm.system.UpdateDBBean, sk.iway.iwcm.system.ConfDetails, sk.iway.iwcm.update.VersionBean, java.util.Hashtable, java.util.Map, sk.iway.iwcm.doc.PerexGroupBean, sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry, sk.iway.iwcm.components.banner.model.BannerBean, java.lang.Integer, sk.iway.iwcm.gallery.GalleryBean, java.sql.Timestamp, java.util.HashMap, sk.iway.iwcm.inquiry.InquiryBean, sk.iway.iwcm.gallery.GalleryDimension, java.awt.Dimension, sk.iway.iwcm.inquiry.AnswerForm, sk.iway.iwcm.doc.TemplateDetailEditorFields, sk.iway.iwcm.doc.DocEditorFields, sk.iway.iwcm.doc.GroupEditorField, sk.iway.iwcm.doc.TemplateDetailEditorFields, sk.iway.iwcm.components.file_archiv.FileArchivatorBean",
-				MOD_SECURITY, "Povolene triedy pre XMLDecoder");
+		setInt("xmlImportMaxSizeMB", 64, MOD_SECURITY, "Maximálna veľkosť jedného rozbaleného XML súboru pri načítaní exportu WebJET v MiB.");
 
 		setBoolean("swaggerEnabled", false, MOD_SECURITY, "Povolenie zobrazovania swagger API dokumentacie na URL adrese /admin/swagger-ui/index.html");
 
@@ -1937,7 +1937,7 @@ public class Constants {
 				"Aktivuje synchronizaciu mena adresara a hlavnej stranky adresara");
 
 		setString("responseHeaders", "/admin:X-Accel-Buffering:no", MOD_NETWORK, "nastavi HTTP hlavicky pre url");
-		setString("auditHideProperties", "password,password2,password_salt,html_data", MOD_AUDIT,
+		setString("auditHideProperties", "password,password2,password_salt,html_data,hash", MOD_AUDIT,
 				"Zoznam nazvov vlastnosti objektu, ktorych hodnota sa nebude auditovat, napr. password, do auditu sa pre taketo property vypisu len *****");
 		setInt("auditMaxChangeLength", 100, MOD_AUDIT,
 				"Maximalny pocet znakov auditu pri porovnani zmien v databazovych entitach");
@@ -2539,7 +2539,7 @@ public class Constants {
 
 		// kvoli performance, toto nemoze byt prefixovane
 		if ("multiDomainUseAliasAsInstallName".equals(name) || "constantsAliasSearch".equals(name)
-				|| name.startsWith("multiDomainAlias:"))
+				|| "syncExportStorageDir".equals(name) || name.startsWith("multiDomainAlias:"))
 			return name;
 
 		// multiDomainAlias - pouziva sa v MultiDomainFilter.getDomainAlias

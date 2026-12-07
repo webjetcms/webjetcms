@@ -30,6 +30,10 @@ public interface DocDetailsRepository extends JpaRepository<DocDetails, Long>, J
 
     Page<DocDetails> findAll(Pageable pageable);
 
+    /** Returns access-group values with a suffix so trailing whitespace remains significant. */
+    @Query("SELECT DISTINCT CONCAT(d.passwordProtected, '#') FROM DocDetails d")
+    List<String> findDistinctPageAccessGroupValues();
+
     Page<DocDetails> findAllByTempId(int tempId, Pageable pageable);
 
     //pre vyhladavanie podla user grupy (password_protected)

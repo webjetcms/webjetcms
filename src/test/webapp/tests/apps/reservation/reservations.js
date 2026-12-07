@@ -100,9 +100,9 @@ Scenario('Reservation validation tests + delete logic', ({I, DT, DTE}) => {
     deleteReservationsWitPassword(I, delete_password+ "_wrong");
 
     I.dontSee("Nenašli sa žiadne vyhovujúce záznamy");
-    I.seeElement("#toast-container-webjet");
-    I.see("Overenie hesla zlyhalo");
+    I.waitForText("Overenie hesla zlyhalo", 10, "#toast-container-webjet");
     I.clickCss("#toast-container-webjet > div > button");
+    DTE.cancel("reservationDataTable");
 
     deleteReservationsWitPassword(I, delete_password);
 

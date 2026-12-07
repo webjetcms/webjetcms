@@ -162,13 +162,17 @@ public class ApproveService {
      * @param currentGroupId
     */
 	public void loadApproveTables(int currentGroupId) {
-        selfApproved = false;
-        canApproveFirstLevel = false;
+		loadApproveTables(currentGroupId, false);
+	}
+
+	private void loadApproveTables(int currentGroupId, boolean decidingHistory) {
+		selfApproved = false;
+		canApproveFirstLevel = false;
         approveByTable = new HashMap<>();
         notifyTable = new HashMap<>();
 		approveByTableLevel2 = new HashMap<>();
 
-		loadApproveTablesLogic(currentGroupId);
+		loadApproveTablesLogic(currentGroupId, decidingHistory);
 	}
 
 	/**
@@ -176,7 +180,7 @@ public class ApproveService {
 	 *
 	 * @param currentGroupId
 	 */
-	private void loadApproveTablesLogic(int currentGroupId) {
+	private void loadApproveTablesLogic(int currentGroupId, boolean decidingHistory) {
 
 		boolean isLevel2Approver = false;
 		boolean isApprover = false;
@@ -223,7 +227,7 @@ public class ApproveService {
 					else if(mode == UsersDB.APPROVE_NOTIFY) notifyTableGroup.put(Integer.valueOf(groupApprover.getUserId()), groupApprover);
 
 					//Can do anything on his own
-					else if(mode == UsersDB.APPROVE_NONE) isLevel2Approver = true;
+					else if(mode == UsersDB.APPROVE_NONE && !decidingHistory) isLevel2Approver = true;
 				} else {
 					//No, currentUser is not group approver
 
@@ -422,225 +426,129 @@ public class ApproveService {
 
 	/******************** DOC APPROVE LOGIC ********************************/
 
-	/**
-	 * Approve action, in other word's approve/reject webpage change (aka waiting docHistory).
-	 * !! request param "zamietni" indicates, if we approve action (webpage will be change like in docHistory) or reject action (no change to webpage)
-	 * After approve/reject, the waiting docHistory will be removed from waiting list (awaitingApprove param is set as empty string).
-	 * @param docHistoryRepo
-	 * @param editorService
-	 * @return return true if approve was success
-	 */
-	public boolean approveDocAction(DocHistoryRepository docHistoryRepo, DocDetailsRepository docDetailsRepository, EditorService editorService) {
+	/** Decides an assigned, pending page edit request using its stored target. */
+	public boolean approveDocAction(DocHistoryRepository histories, DocDetailsRepository documents, EditorService editor) {
+		return decideDocHistory(histories, documents, editor, false);
+	}
 
-		//Get and check historyId
-		int historyId = Tools.getIntValue(request.getParameter("historyid"), -1);
-		if(historyId == -1) {
-			request.setAttribute("message", "History ID cant be empty");
-			return false;
-		}
+	/** Decides an assigned, pending page deletion request using its stored target. */
+	public boolean approveDocDelAction(DocHistoryRepository histories, DocDetailsRepository documents, EditorService editor) {
+		return decideDocHistory(histories, documents, editor, true);
+	}
 
-		Optional<DocHistory> docHistoryOpt = docHistoryRepo.findById(Long.valueOf(historyId));
-		if(!docHistoryOpt.isPresent()) {
-			request.setAttribute("message", "History record by givven historyId not found");
-			return false;
-		}
-		DocHistory docHistory = docHistoryOpt.get();
-
-		//Load approve tables, this step will show us if current user can approve/dis-approve docHistory uppon certain docDetails
-		loadApproveTables(docHistory.getGroupId());
-
-		if(needApprove()==false || selfApproved) {
-			//Doc, do not need approve OR
-			//current user IS self approver, can approve or reject insert/update action
-
-			//Approve - CREATE / UPDATE
-			if (request.getParameter("zamietni") == null) {
-
-				//Cancel waiting docHistory (aka waiting webpage update)
-				editorService.approveDocHistory(docHistory);
-
-				//Send notification emails
-				sendWebpageApproveNotification(true, docHistory);
-
-				//SET this as APPROVE indicator
-				request.setAttribute("approved", "true");
-			} else { //Reject - CREATE / UPDATE
-
-				//Cancel waiting docHistory (aka waiting webpage update)
-				docHistoryRepo.rejectDocHistory("", currentUser.getUserId(), historyId);
-
-				//Send notification emails
-				sendWebpageApproveNotification(false, docHistory);
-
-				//SET this as REJECT indicator
-				request.setAttribute("rejected", "true");
-			}
-
-			return true;
-		} else if (approveByTableLevel2.isEmpty() == false) {
-			// this PAGE need level 2 approve BUT before that check, that action is doing level 1 aprover, if not, then current user cant approve this action, because he is not level 1 approver
-			if (canApproveFirstLevel == false) {
-				// Current user is not level 1 approver, so he can't approve this action -> aka move it to lvl 2
-				request.setAttribute("message", prop.getText("approveAction.err.cantApprove"));
-				return false;
-			}
-
-			//if there are also level2 approvers update approvers ID and send notifications
-			docHistory.setAwaitingApprove("," + getApproveUserIds() + ",");
-			docHistoryRepo.save(docHistory);
-
-			//posli mail schvalovatelovi level2
-			String notes = request.getParameter("notes");
-			if (Tools.isEmpty(notes)) notes = prop.getText("components.reservation.reservation_list.accept");
-			notes = prop.getText("approve.page.approvedToNextLevel.comment", currentUser.getFullName(), notes);
-
-			String approverNames = getApproveUserNames();
-
-			sendWebpageApproveRequestEmail(docHistory, historyId, currentUser.getUserId(), notes, docDetailsRepository);
-			request.setAttribute("approvedToNextLevel", prop.getText("approve.page.approvedToNextLevel", approverNames));
-
-			//posli info email autorovi
-			String subject = prop.getText("approve.page.approvedToNextLevel.editorSubject", docHistory.getTitle());
-
-			String url = Tools.getBaseHref(request) + "/showdoc.do?docid="+docHistory.getDocId()+"&historyid=" + historyId;
-
-			StringBuilder message = new StringBuilder(prop.getText("approve.page.approvedToNextLevel.editorText", docHistory.getTitle(), approverNames)).append("<br>\n");
-			message.append(prop.getText("approve.dir")).append(": ").append(groupsDB.getGroupNamePath(docHistory.getGroupId())).append("<br><br>\n");
-			message.append(prop.getText("approve.url")).append(":<br>\n"); //NOSONAR
-			message.append("<a href='").append(url).append("'>").append(url).append("</a><br><br>\n");
-			message.append(notes).append("<br>\n");
-			UserDetails author = UsersDB.getUserCached(docHistory.getAuthorId());
-			if (author != null && Tools.isEmail(author.getEmail())) {
-				SendMail.send(currentUser.getFullName(), currentUser.getEmail(), author.getEmail(), subject, message.toString(), request);
-			}
-
-			return true;
-		} else {
-			//Doc NEED's approve, BUT current user is NOT selfApprover, so he can't approve this shit
-			request.setAttribute("message", prop.getText("approveAction.err.cantApprove"));
-			return false;
-		}
+	private boolean denyDocHistoryDecision() {
+		request.setAttribute("message", prop.getText("approveAction.err.cantApprove"));
+		return false;
 	}
 
 	/**
-	 * Approve delete action of webpage, in other word's approve/reject delete change (aka waiting docHistory).
-	 * !! request param "zamietni" indicates, if we approve action (webpage gonna be deleted) or reject action (no change to webpage)
-	 * After approve/reject, the waiting docHistory will be removed from waiting list (awaitingApprove param is set as empty string).
-	 * @param docHistoryRepo
-	 * @param docDetailsRepo
-	 * @param editorService
-	 * @return retunr link to error or success page
+	 * Processes approval or rejection of a pending page change or deletion stored in {@link DocHistory}.
+	 *
+	 * <p>The request parameter {@code historyid} selects the saved request. The presence of
+	 * {@code zamietni} selects rejection; otherwise the request is approved. The current user
+	 * must be assigned to the saved request and must still have approval authority for its folder.
+	 *
+	 * <p>First-level approval forwards the request to the second level when required. Final
+	 * approval delegates the page change or deletion to {@link EditorService}. Rejection records
+	 * disapproval of a page change, or removes a deletion request and restores page availability.
+	 * Rejection and forwarding recheck the pending state in their database writes before notifications.
+	 *
+	 * @param histories repository for the saved request and its approval state transitions
+	 * @param documents page repository used to restore availability after rejecting deletion
+	 * @param editor service that applies an approved page change or deletion
+	 * @param deletion {@code true} for a deletion request, {@code false} for page creation or editing
+	 * @return {@code true} when approval, rejection or forwarding to the second level succeeds;
+	 *         {@code false} when the request cannot be processed or the editor declines deletion
 	 */
-	public boolean approveDocDelAction(DocHistoryRepository docHistoryRepo, DocDetailsRepository docDetailsRepo, EditorService editorService) {
-
-
-		//Get and check historyId, MUST by set
+	private boolean decideDocHistory(DocHistoryRepository histories, DocDetailsRepository documents, EditorService editor, boolean deletion) {
 		int historyId = Tools.getIntValue(request.getParameter("historyid"), -1);
-		if(historyId == -1) {
-			request.setAttribute("message", "History ID cant be empty");
-			return false;
+		if (historyId <= 0 || currentUser == null) return denyDocHistoryDecision();
+		Optional<DocHistory> stored = histories.findById(Long.valueOf(historyId));
+		if (stored.isEmpty()) return denyDocHistoryDecision();
+		DocHistory history = stored.get();
+		String awaiting = history.getAwaitingApprove();
+		if (history.getDocId() <= 0 || Boolean.TRUE.equals(history.getActual())
+				|| !Integer.valueOf(-1).equals(history.getApprovedBy())
+				|| (history.getDisapprovedBy() != null && history.getDisapprovedBy() > 0)
+				|| Boolean.TRUE.equals(history.getIsDelete()) != deletion
+				|| awaiting == null || !commaDelimitedIds(awaiting).contains("," + currentUser.getUserId() + ",")) {
+			return denyDocHistoryDecision();
 		}
 
-		//Check DocHistory for set historyId
-		Optional<DocHistory> docHistoryOpt = docHistoryRepo.findById(Long.valueOf(historyId));
-		if(!docHistoryOpt.isPresent()) {
-			request.setAttribute("message", "History record by givven historyId not found");
-			return false;
-		}
-		DocHistory docHistory = docHistoryOpt.get();
+		UserDetails actor = UsersDB.getUserCached(currentUser.getUserId());
+		if (actor == null || !actor.isAdmin() || !actor.isAuthorized()) return denyDocHistoryDecision();
+		Long currentGroupId = documents.getGroupId(history.getDocId());
+		if (currentGroupId == null || groupsDB.isInTrash(currentGroupId.intValue()) || groupsDB.isInTrash(history.getGroupId()))
+			return denyDocHistoryDecision();
+		// Re-evaluate real approval authority. APPROVE_NONE exempts the actor's own edits only.
+		loadApproveTables(history.getGroupId(), true);
+		if (!selfApproved && !canApproveFirstLevel) return denyDocHistoryDecision();
+		// A first-level approver cannot decide a request already assigned to the second level.
+		if (canApproveFirstLevel && approveByTableLevel2.keySet().stream()
+				.anyMatch(id -> commaDelimitedIds(awaiting).contains("," + id + ","))) return denyDocHistoryDecision();
 
-		//Load approve tables, this step will show us if current user can approve/reject docHistory uppon certain docDetails
-		loadApproveTables(docHistory.getGroupId());
-
-		//Reject DELETE action
-		if (request.getParameter("zamietni") != null) {
-
-			if(!needApprove() || selfApproved) {
-
-				//Set page as available, only in case that the are NO other delete request's
-
-				docDetailsRepo.updateAvailableStatus(true, docHistory.getDocId());
-
-				//vymaz z historie
-				docHistoryRepo.deleteById(Long.valueOf(historyId));
-
-				//Send mails
-				sendWebpageApproveDelNotification(false, docHistory);
-
-				//SET this as Reject SUCCESS indicator
-				request.setAttribute("rejected", "true");
-
-				return true;
-			} else {
-				//DOC need's approve BUT current user is NOT selfApprover, so he can't approve this shit
-
-				request.setAttribute("message", prop.getText("approveAction.err.cantApprove"));
-				return false;
-			}
-		} else {
-			//Approve DELETE action
-
-			if (needApproveLevel2()) {
-				String level2approvers = "," + getApproveUserIds() + ",";
-				//if approvers are not level2 update hitory to level2 approvers and send notifications
-				if (level2approvers.equals(docHistory.getAwaitingApprove())==false) {
-					//aktualizuj ID schvalovatela
-					docHistory.setAwaitingApprove(level2approvers);
-					docHistoryRepo.save(docHistory);
-
-					Identity user = UsersDB.getCurrentUser(request);
-
-					//posli mail schvalovatelovi level2
-					String notes = request.getParameter("notes");
-					if (Tools.isEmpty(notes)) notes = prop.getText("components.reservation.reservation_list.accept");
-					notes = prop.getText("approve.page.approvedToNextLevel.comment", user.getFullName(), notes);
-
-					String approverNames = getApproveUserNames();
-
-					sendWebpageApproveDelRequestEmail(docHistory, historyId, historyId);
-					request.setAttribute("approvedToNextLevel", prop.getText("approve.page.approvedToNextLevel", approverNames));
-
-					//posli info email autorovi
-					String subject = prop.getText("approve.delete.subject") + " " + docHistory.getTitle();
-
-					String url = Tools.getBaseHref(request) + "/showdoc.do?docid="+docHistory.getDocId()+"&historyid=" + historyId;
-
-					StringBuilder message = new StringBuilder(prop.getText("approve.page.approvedToNextLevel.editorText", docHistory.getTitle(), approverNames)).append("<br>\n");
-					message.append(prop.getText("approve.dir")).append(": ").append(groupsDB.getGroupNamePath(docHistory.getGroupId())).append("<br><br>\n");
-					message.append(prop.getText("approve.url")).append(":<br>\n");
-					message.append("<a href='").append(url).append("'>").append(url).append("</a><br><br>\n");
-					message.append(notes).append("<br>\n");
-					UserDetails author = UsersDB.getUserCached(docHistory.getAuthorId());
-					if (author != null && Tools.isEmail(author.getEmail())) {
-						SendMail.send(user.getFullName(), user.getEmail(), author.getEmail(), subject, message.toString(), request);
-					}
-
-					return true;
-				}
-			}
-
-			//Perrmisions and approves are tested inside customDeleteWebpage
-            boolean cleanFiles = "true".equals(request.getParameter("deleteUnusedPageFiles"))
-                && Boolean.TRUE.equals(docHistory.getIsDelete()) && Tools.isNotEmpty(docHistory.getAwaitingApprove())
-                && (!needApprove() || selfApproved);
-            if (cleanFiles) editorService.selectForFileCleanup(docHistory.getDocId());
-			String result = editorService.deleteWebpageLogic(docHistory.getDocId(), this, true);
-
-			if("success".equals(result)) {
-                if (cleanFiles) {
-                    var summary = editorService.finishFileCleanup(false);
-                    if (summary != null) request.setAttribute("pageFileCleanupSummary", summary.getText());
-                }
-				//SET this as Approve SUCCESS indicator
-				request.setAttribute("approved", "approved");
-
-				//Send mails
-				sendWebpageApproveDelNotification(true, docHistory);
-			} else
-				//SET this as Approve FAIL indicator
-				request.setAttribute("approveFail", "approveFail");
-
+		boolean reject = request.getParameter("zamietni") != null;
+		if (!reject && canApproveFirstLevel) {
+			String next = getApproveUserIds();
+			if (histories.updatePendingApprovalState(history, next, history.getDisapprovedBy()) != 1)
+				return denyDocHistoryDecision();
+			history.setAwaitingApprove(next);
+			sendNextLevelNotification(history, documents, deletion);
 			return true;
+		}
+
+		if (reject) {
+			int changed;
+			if (deletion) {
+				changed = histories.deletePendingApproval(history);
+				if (changed != 1) return denyDocHistoryDecision();
+				documents.updateAvailableStatus(true, history.getDocId());
+			} else {
+				changed = histories.updatePendingApprovalState(history, "", currentUser.getUserId());
+				if (changed != 1) return denyDocHistoryDecision();
+			}
+			if (deletion) sendWebpageApproveDelNotification(false, history);
+			else sendWebpageApproveNotification(false, history);
+			request.setAttribute("rejected", "true");
+			return true;
+		}
+
+		if (deletion) {
+			if (!"success".equals(editor.deleteWebpageLogic(history.getDocId(), this, true))) return denyDocHistoryDecision();
+		} else {
+			editor.approveDocHistory(history);
+		}
+		if (deletion) sendWebpageApproveDelNotification(true, history);
+		else sendWebpageApproveNotification(true, history);
+		request.setAttribute("approved", "true");
+		return true;
+	}
+
+	private static String commaDelimitedIds(String ids) {
+		return "," + ids + ",";
+	}
+
+	private void sendNextLevelNotification(DocHistory history, DocDetailsRepository documents, boolean deletion) {
+		int historyId = history.getHistoryId();
+		String notes = request.getParameter("notes");
+		if (Tools.isEmpty(notes)) notes = prop.getText("components.reservation.reservation_list.accept");
+		notes = prop.getText("approve.page.approvedToNextLevel.comment", currentUser.getFullName(), notes);
+		String approverNames = getApproveUserNames();
+		if (deletion) sendWebpageApproveDelRequestEmail(history, historyId, historyId);
+		else sendWebpageApproveRequestEmail(history, historyId, currentUser.getUserId(), notes, documents);
+		request.setAttribute("approvedToNextLevel", prop.getText("approve.page.approvedToNextLevel", approverNames));
+
+		String subject = deletion ? prop.getText("approve.delete.subject") + " " + history.getTitle()
+			: prop.getText("approve.page.approvedToNextLevel.editorSubject", history.getTitle());
+		String url = Tools.getBaseHref(request) + "/showdoc.do?docid=" + history.getDocId() + "&historyid=" + historyId;
+		StringBuilder message = new StringBuilder(prop.getText("approve.page.approvedToNextLevel.editorText", history.getTitle(), approverNames)).append("<br>\n");
+		message.append(prop.getText("approve.dir")).append(": ").append(groupsDB.getGroupNamePath(history.getGroupId())).append("<br><br>\n");
+		message.append(prop.getText("approve.url")).append(":<br>\n");
+		message.append("<a href='").append(url).append("'>").append(url).append("</a><br><br>\n");
+		message.append(notes).append("<br>\n");
+		UserDetails author = UsersDB.getUserCached(history.getAuthorId());
+		if (author != null && Tools.isEmail(author.getEmail())) {
+			SendMail.send(currentUser.getFullName(), currentUser.getEmail(), author.getEmail(), subject, message.toString(), request);
 		}
 	}
 
@@ -848,6 +756,31 @@ public class ApproveService {
 	}
 
 	/******************** GROUP / FOLDER APPROVE LOGIC ********************************/
+
+	/**
+	 * Tests explicit approval authority on a folder or its ancestors, without treating
+	 * the absence of an approval requirement as permission to access the folder.
+	 * This lookup does not reuse the mutable state of an earlier approval evaluation.
+	 * @param groupId the current folder ID
+	 * @return whether the current authorized administrator has an approval assignment
+	 */
+	public boolean canCurrentUserApproveGroup(int groupId) {
+		if (currentUser == null) return false;
+		UserDetails user = UsersDB.getUserCached(currentUser.getUserId());
+		if (user == null || !user.isAdmin() || !user.isAuthorized()) return false;
+
+		for (int depth = 0; groupId > 0 && depth < 30; depth++) {
+			GroupDetails group = groupsDB.getGroup(groupId);
+			if (group == null) return false;
+			for (GroupsApproveEntity assignment : approveRepo.findByGroup(group)) {
+				int mode = assignment.getApproveMode();
+				if (assignment.getUserId().intValue() == currentUser.getUserId()
+					&& (mode == UsersDB.APPROVE_APPROVE || mode == UsersDB.APPROVE_LEVEL2)) return true;
+			}
+			groupId = group.getParentGroupId();
+		}
+		return false;
+	}
 
 	public boolean canApprove(int groupId) {
 		loadApproveTables(groupId);

@@ -41,11 +41,11 @@ Použijte stejnou [vektorovou databázi a AI poskytovatele](semantic-search/READ
 | Proměnná | Příklad | Význam |
 | --- | --- | --- |
 | `ragSemanticSearchEnabled` | `true` | Zapne sémantické vyhledávání. |
-| `restAllowedIpAddresses-MarkdownSearchRestController` | Povolí volání Markdown REST služby ze všech IP adres. Lze zadat i IP adresy nebo jejich prefixy oddělené čárkou. Při výchozí prázdné hodnotě se použije globální `restAllowedIpAddresses` (výchozí `127.0.0.1`). | `ragMarkdownFolders` |
-| `/admin/docs/client,file:/docs/cs/admin/users` | Globální seznam kořenů dokumentace pro všechny domény, oddělených čárkou nebo novým řádkem. Ve výchozím nastavení je prázdný. Prefix `file:` označuje složku na serveru; `file:/docs` je alias dokumentace nastaven přes `symlinkTranslate`. | `ragMarkdownSearchRequireLogin` |
-| `true` | Ve výchozím nastavení vyžaduje přihlášeného uživatele; nemusí být administrátor. Hodnota `false` umožní anonymní vyhledávání iv nakonfigurovaných kořenech `file:` a `/admin/`. | `symlinkTranslate` |
-| `/docs/\|/srv/documentation/webjetcms/` | Globální mapování aliasu `/docs/` na absolutní složku dokumentace. Pro `file:/docs` a jeho podsložky je povinné. | `ragAnswerAllowed` |
-| `true` | Zapne automatické generování RAG odpovědi při vyhledávání. Při hodnotě `false` se zobrazí pouze nalezené dokumenty. Vyžaduje nakonfigurovaného asistenta pro odpovědi. | Zapne automatické generovanie RAG odpovede pri vyhľadávaní. Pri hodnote `false` sa zobrazia iba nájdené dokumenty. Vyžaduje nakonfigurovaného asistenta pre odpovede. |
+| `restAllowedIpAddresses-MarkdownSearchRestController` | `203.0.113.7` | Povolí volání Markdown REST služby z uvedené adresy. Při prázdné hodnotě se použije globální `restAllowedIpAddresses`. Oba seznamy jsou ve výchozím nastavení prázdné. |
+| `ragMarkdownFolders` | `/admin/docs/client,file:/docs/cs/admin/users` | Globální seznam kořenů dokumentace pro všechny domény, oddělených čárkou nebo novým řádkem. Ve výchozím nastavení je prázdný. Prefix `file:` označuje složku na serveru; `file:/docs` je alias dokumentace nastaven přes `symlinkTranslate`. |
+| `ragMarkdownSearchRequireLogin` | `true` | Ve výchozím nastavení vyžaduje přihlášeného uživatele; nemusí být administrátor. Hodnota `false` umožní anonymní vyhledávání iv nakonfigurovaných kořenech `file:` a `/admin/`. |
+| `symlinkTranslate` | `/docs/\|/srv/documentation/webjetcms/` | Globální mapování aliasu `/docs/` na absolutní složku dokumentace. Pro `file:/docs` a jeho podsložky je povinné. |
+| `ragAnswerAllowed` | `true` | Zapne automatické generování RAG odpovědi při vyhledávání. Při hodnotě `false` se zobrazí pouze nalezené dokumenty. Vyžaduje nakonfigurovaného asistenta pro odpovědi. |
 
 Kořeny bez prefixu `file:` jsou cesty v rozbalené webové aplikaci **bez kontextové cesty aplikace**: pro URL `/cms/admin/docs/webjetcms` nastavte `/admin/docs/webjetcms`. Lze indexovat pouze podsložku, například `/admin/docs/webjetcms/sk/admin/users`. Backend pro odkazy najde nejbližší nadřazený Docsify `index.html` nebo `index.jsp` ; pokud chybí, použije indexovaný kořen. Cesty `..`, zakódované webové cesty a `WEB-INF` /`META-INF` nejsou povoleny.
 
@@ -63,7 +63,7 @@ Lokálně může cíl směřovat na složku `docs` vašeho projektu, například
 
 U kořene `file:/docs/sk/admin/users` dostane přímý soubor `README.md` jazyk `sk`. U kořene `file:/docs` se zpracují všechny jazykové podsložky. Indexují se i přímé `.md` soubory; sousední části dokumentace se neprohledávají. Jazyk se nevybírá v dialogu a neukládá se ve frontě, pouze v chuncích.
 
-REST služba ve výchozím nastavení povoluje IP adresu `127.0.0.1` podle globálního `restAllowedIpAddresses`. V **Nastavení → Konfigurace** nastavte `restAllowedIpAddresses-MarkdownSearchRestController` na `*` pro všechny IP adresy nebo například na `192.168.,203.0.113.7` pro vybrané adresy. Používá stejnou kontrolu IP jako [veřejné REST služby](../../spring/public-services.md): neprázdné nastavení controlleru má přednost, při prázdném se použije globálně `restAllowedIpAddresses`. Globální hodnota `*` tak povolí i tuto službu, pokud nemá vlastní omezení. Nepovolené volání vrátí HTTP `401` ještě před vyhledáváním a voláním AI.
+V **Nastavení → Konfigurace** nastavte `restAllowedIpAddresses-MarkdownSearchRestController` na adresy, ze kterých se bude vyhledávat. Například `192.168.,203.0.113.7` povolí síť s prefixem `192.168.` a jeden další server. Pokud má být vyhledávání dostupné ze všech IP adres, nastavte na tomto kontroléru `*`. U prázdného seznamu kontroléru se uplatní i případné globální povolení. Nepovolené volání vrátí HTTP `401` ještě před vyhledáváním a voláním AI. [Pravidla pro veřejné REST služby](../../spring/public-services.md)
 
 Po povolení IP adresy `ragMarkdownSearchRequireLogin` aktuální domény ve výchozím nastavení vyžaduje libovolného přihlášeného uživatele; hodnota `false` umožní také anonymní vyhledávání ve všech nakonfigurovaných kořenech včetně `/admin/` a `file:`. Blokované cesty a ochrana jednotlivých webových souborů uživatelskými skupinami se nadále respektují. Kontrola přihlášení proběhne před voláním embeddingů a generováním odpovědi AI.
 
@@ -139,7 +139,7 @@ Ke zpracování všech kořenů se stejnou doménou použijte:
 |www.example.sk
 ```
 
-V MultiWeb/cloud režimu je název domény povinen a musí patřit stávající doméně. Úloha sama nemá doménový kontext, proto se spotřeba nemůže odvodit z uživatele, který ji vytvořil. V režimu jedné domény lze druhý parametr vynechat; použije se doména `1`. Samotný kořen `file:/docs/sk/admin/users` nebo prázdné parametry tak zůstávají platné pouze v režimu jedné domény. Složka musí být přesně uvedena v globálním `ragMarkdownFolders`.
+S prázdným polem **Parametry** úloha zpracuje všechny kořeny z `ragMarkdownFolders`. V jednodoménovém režimu použije doménu `1`. Pokud v režimu MultiWeb/cloud existuje jediná doména, u prázdných parametrů použije její asistenta a jí zapíše spotřebu. Pro více domén zadejte `|názov-domény`. Pokud v režimu MultiWeb/cloud zadáte konkrétní kořen, vždy uveďte i existující doménu. Zadaný kořen musí být uveden v globálním `ragMarkdownFolders`.
 
 Při existujících úlohách odstraňte starší parametr jazyka a nastavte parametry v pořadí `koreň|doména`. Například `sk|file:/docs/sk/admin/users` nebo `sk||file:/docs/sk/admin/users` změňte na `file:/docs/sk/admin/users|www.example.sk`. Pokud úloha měla pouze parametr `sk`, nastavte pro zpracování všech kořenů `|www.example.sk`. Nahraďte příklad názvem skutečné domény, které má být zaznamenána spotřeba.
 
@@ -214,6 +214,10 @@ Náhled nalezené části dokumentu zachovává Markdown formátování: nadpisy
 V záhlaví dialogu je otázka v upravitelném poli. Po úpravě spustíte nové vyhledávání klávesou Enter nebo ikonou lupy na konci pole, bez zavření dialogu. Zachová se aktuální rozsah i jazyk a otázka se aktualizuje iv postranním panelu. Pod polem je rozsah vyhledávání a jazyk. Odpověď AI je v jemně fialové kartě nad seznamem **Nalezené dokumenty** s počtem zobrazených výsledků. Zachovává formátování asistenta: postupy mají zvýrazněná čísla kroků, pole mohou být v kompaktní tabulce a ukázky kódu jsou v samostatných panelech. Delší volitelné příklady může asistent vložit do rozbalovacích detailů. Pokud chybí `answerHtml`, zobrazí se původní text. Nový výchozí asistent používá pro postupy číslované kroky, zvýrazněné názvy polí, tabulky s popisem polí a krátké ukázky kódu. Stávající asistenti si zachovají uložené instrukce; stejný styl lze nastavit jejich úpravou. Dokumenty jsou v samostatných kartách s ikonou, náhledem a cestou k sekci nebo zdrojovému adresáři. Pokud odpověď není dostupná, karta AI se nezobrazuje. Otázka zůstává viditelná i během načítání, při prázdných výsledcích a při chybě. Při posouvání výsledků zůstává záhlaví s otázkou a tlačítkem pro zavření na místě.
 
 Nové vyhledávání v podadresáři se omezí na adresář aktuální stránky a všechny jeho podadresáře: `/latest/sk/admin/README` i `/latest/sk/admin/` odešlou `/sk/admin/`. Odkaz **vyhledat ve všech adresářích** zopakuje stejnou otázku bez `directory` ; opačný odkaz obnoví adresářový filtr. V kořenovém adresáři jazyka, například `/latest/sk/` nebo `/latest/sk/README`, se zobrazí **Celá dokumentace · Čeština**, filtr `directory` se neposílá a odkaz na rozšíření rozsahu se nezobrazuje. Vyhledávání zůstává omezeno na vybraný jazyk a přístupné kořeny. Přepnutí rozsahu zachová otázku i jazyk, nahradí výsledky i odpověď AI a nemění otevřenou stránku. Odkazy fungují i ​​při prázdných výsledcích.
+
+### Statistika vyhledávání
+
+Hledané výrazy se zobrazí pod vyhledávačem **WebJET** i při prázdném výsledku nebo výsledku z cache. Záznamy vyhledávání v Markdown souborech nemají přiřazenou webovou stránku. [Statistika → Vyhledávače](../../../redactor/apps/stat/README.md#vyhledávače)
 
 ### Serverová cache vyhledávání
 

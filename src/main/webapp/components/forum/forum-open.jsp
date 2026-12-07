@@ -184,12 +184,7 @@ if(!isAjaxCall)
                       </div>
                       <div class="media-body">
                               <iwcm:text key="forum.author"/>:
-                              <iwcm:notEmpty name="field" property="authorEmail">
-                                  <a href="mailto:<iwcm:beanWrite name="field" property="authorEmail"/>"><iwcm:beanWrite name="field" property="authorName"/></a>
-                              </iwcm:notEmpty>
-                              <iwcm:empty name="field" property="authorEmail">
-                                  <iwcm:beanWrite name="field" property="authorName"/>
-                              </iwcm:empty>
+                              <iwcm:beanWrite name="field" property="authorName"/>
                               <div class="row">
                                   <div class="col-xs-12 col-sm-12 col-md-12">
                                     <jsp:getProperty name="field" property="question"/>
@@ -206,12 +201,7 @@ if(!isAjaxCall)
 							</h4>
 
 							<iwcm:text key="forum.author"/>:
-							<iwcm:notEmpty name="field" property="authorEmail">
-								<a href="mailto:<iwcm:beanWrite name="field" property="authorEmail"/>"><iwcm:beanWrite name="field" property="authorName"/></a>
-							</iwcm:notEmpty>
-							<iwcm:empty name="field" property="authorEmail">
-								<iwcm:beanWrite name="field" property="authorName"/>
-							</iwcm:empty>
+							<iwcm:beanWrite name="field" property="authorName"/>
 <%--
 							<iwcm:beanWrite name="field" property="questionDateDisplayDate"/> <iwcm:beanWrite name="field" property="questionDateDisplayTime"/>--%>
 						 <%if (field.canPost(forumGroupBean, user)) {%>
@@ -262,12 +252,7 @@ if(!isAjaxCall)
 					<td style="padding-left:<%=(20 * field.getLevel())%>px;" class="forumOpenTableHeader">
 							<b><iwcm:beanWrite name="field" property="subject"/></b><br />
 							<iwcm:text key="forum.author"/>:
-							<iwcm:notEmpty name="field" property="authorEmail">
-								<a href="mailto:<iwcm:beanWrite name="field" property="authorEmail"/>"><iwcm:beanWrite name="field" property="authorName"/></a>
-							</iwcm:notEmpty>
-							<iwcm:empty name="field" property="authorEmail">
-								<iwcm:beanWrite name="field" property="authorName"/>
-							</iwcm:empty>
+							<iwcm:beanWrite name="field" property="authorName"/>
 					</td>
 					<td align="right" class="forumOpenTableHeader">
 							<iwcm:beanWrite name="field" property="questionDateDisplayDate"/> <iwcm:beanWrite name="field" property="questionDateDisplayTime"/><br />

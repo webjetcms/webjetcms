@@ -16,7 +16,7 @@ Parametrem "Změnit název ve všech souborech" se přepíše název souboru za 
 
 ## Indexování
 
-Karta **Indexování** se zobrazí POUZE ak umístění daného souboru začíná hodnotou `/files`. Slouží k akci indexování souboru.
+Karta **Indexování** umožňuje ručně spustit indexování souboru ve složce `/files`. Ke spuštění potřebujete oprávnění **Indexování souborů** a právo zápisu do složky.
 
 ![](file_settings_index.png)
 

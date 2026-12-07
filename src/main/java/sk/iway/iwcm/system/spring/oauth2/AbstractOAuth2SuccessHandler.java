@@ -10,11 +10,14 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 
 import sk.iway.Password;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -34,6 +37,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected static final String RESOURCE_ACCESS_ATTRIBUTE = "resource_access";
     protected static final String REALM_ACCESS_ATTRIBUTE = "realm_access";
     protected static final String EMAIL_ATTRIBUTE = "email";
+    protected static final String EMAIL_VERIFIED_ATTRIBUTE = "email_verified";
     protected static final String GIVEN_NAME_ATTRIBUTE = "given_name";
     protected static final String FAMILY_NAME_ATTRIBUTE = "family_name";
     protected static final String USERNAME_ATTRIBUTE_DEFAULT = "preferred_username";
@@ -53,6 +57,25 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
 
     @Override
     public abstract void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException;
+
+    /** Discards the provider authentication and any earlier challenge before checking the local account. */
+    protected void beginLocalLogin(HttpSession session) {
+        LogonTools.clearUserFromSession(session);
+        LogonTools.clearTwoFactorChallenge(session);
+        session.removeAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION);
+        session.removeAttribute(AdminDeviceService.PENDING_LOGIN);
+        session.removeAttribute(Constants.USER_KEY + "_changepassword");
+    }
+
+    /** Suspends OAuth2 authentication until the administrator completes WebJET's local second factor. */
+    protected boolean requireAdminTwoFactor(Identity user, HttpServletRequest request, HttpServletResponse response, boolean adminSection) throws IOException {
+        if (!user.isAdmin()) return false;
+        UserDetailsRepository repository = Tools.getSpringBean("userDetailsRepository", UserDetailsRepository.class);
+        if (!LogonTools.requireTwoFactor(user, request, repository)) return false;
+        request.getSession().setAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION, adminSection);
+        response.sendRedirect("/admin/logon/");
+        return true;
+    }
 
     /**
      * Creates a new user from OAuth2 data
@@ -190,6 +213,51 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         }
         Logger.debug(this.getClass(), "Could not detect OAuth2 provider ID from authentication");
         return null;
+    }
+
+    /**
+     * Checks whether the OAuth2 provider confirmed that the user owns the email address.
+     * Accounts are matched by email, so an unverified address must not be trusted:
+     * anyone could register it at the provider and take over the WebJET account with the same email.
+     * Only registrations listed in oauth2_clientsAllowMissingEmailVerified may omit the claim.
+     * An explicit false or invalid value is always rejected.
+     *
+     * @param oauth2User authenticated OAuth2 user
+     * @param providerId client registration ID from the OAuth2 authentication
+     * @return true if the email can be used to match a WebJET account
+     */
+    protected boolean isEmailVerified(OAuth2User oauth2User, String providerId) {
+        if (oauth2User == null) return false;
+
+        Object verified = oauth2User.getAttribute(EMAIL_VERIFIED_ATTRIBUTE);
+        if (verified instanceof Boolean) {
+            return ((Boolean) verified).booleanValue();
+        }
+        if (verified instanceof String) {
+            return "true".equalsIgnoreCase(((String) verified).trim());
+        }
+        if (verified != null) {
+            Logger.warn(this.getClass(), "Unsupported type of OAuth2 attribute " + EMAIL_VERIFIED_ATTRIBUTE + ": " + verified.getClass().getName());
+            return false;
+        }
+
+        return !oauth2User.getAttributes().containsKey(EMAIL_VERIFIED_ATTRIBUTE)
+                && Tools.containsOneItem(Constants.getArray("oauth2_clientsAllowMissingEmailVerified"), providerId);
+    }
+
+    /**
+     * Checks that the account found in the database has exactly the email from the OAuth2 token.
+     * Database lookup by email is case and accent insensitive (e.g. on PostgreSQL or with MariaDB collation),
+     * so editor@example.com could otherwise be matched by an address like editór@example.com.
+     * Only letter case is ignored, as email providers treat it as the same address.
+     *
+     * @param oauth2Email email from the OAuth2 token
+     * @param userDetails account found by email
+     * @return true if the emails are the same, ignoring case and surrounding spaces
+     */
+    protected boolean isSameEmail(String oauth2Email, UserDetails userDetails) {
+        if (oauth2Email == null || userDetails == null || userDetails.getEmail() == null) return false;
+        return oauth2Email.trim().equalsIgnoreCase(userDetails.getEmail().trim());
     }
 
     /**
@@ -384,6 +452,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      */
     protected void handleError(HttpServletRequest request, HttpServletResponse response, String errorCode, String redirectUrl) throws IOException {
         HttpSession session = request.getSession();
+        LogonTools.clearUserFromSession(session);
         session.setAttribute("oauth2_logon_error", errorCode);
         response.sendRedirect(redirectUrl);
     }

@@ -16,6 +16,20 @@ import java.util.List;
 @NoRepositoryBean
 public interface FormsRepositoryInterface<E> extends DomainIdRepository<E, Long> {
 
+    /** Finds pages containing the form include with a quoted or unquoted name. */
+    @Query("""
+        SELECT d.id FROM DocDetails d
+        WHERE d.data LIKE :encodedQuotePattern ESCAPE '~'
+           OR d.data LIKE :doubleQuotePattern ESCAPE '~'
+           OR d.data LIKE :unquotedEndPattern ESCAPE '~'
+           OR d.data LIKE :unquotedPattern ESCAPE '~'
+        """)
+    List<Long> findDocIdsByFormInclude(
+            @Param("encodedQuotePattern") String encodedQuotePattern,
+            @Param("doubleQuotePattern") String doubleQuotePattern,
+            @Param("unquotedEndPattern") String unquotedEndPattern,
+            @Param("unquotedPattern") String unquotedPattern);
+
     List<E> findAllByCreateDateIsNull();
 
     List<E> findAllByCreateDateIsNullAndDomainId(Integer domainId);

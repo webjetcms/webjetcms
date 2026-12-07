@@ -5,9 +5,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
@@ -23,6 +25,15 @@ import java.util.List;
  */
 @RestControllerAdvice("sk.iway.iwcm.headless.rest")
 public class HeadlessExceptionHandler {
+
+    /** Preserves the HTTP status set by access checks and other headless endpoint errors. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
+        int status = ex.getStatusCode().value();
+        String title = ex.getBody().getTitle();
+        return ResponseEntity.status(status).headers(ex.getHeaders()).contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorResponse(status, title, title));
+    }
 
     /**
      * Handles general exceptions in headless endpoints.

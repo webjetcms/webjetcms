@@ -92,7 +92,7 @@ Ak prihlásenie poznáte, potvrďte ho odkazom **Bol som to ja** v emaile alebo 
 
 ![](device-confirm-code.png)
 
-Ak prihlásenie nepoznáte, postupujte podľa [návodu na zablokovanie zariadenia](welcome.md#ak-prihlásenie-nepoznáte).
+Ak prihlásenie nepoznáte, postupujte podľa [návodu na zablokovanie zariadenia](welcome.md#ak-prihlásenie-nepoznáte). Vo [videu o prihlásení z nového prehliadača](welcome.md#nové-prihlásenie-z-neznámeho-zariadenia) uvidíte potvrdenie vlastného prihlásenia aj odhlásenie zablokovaného prehliadača.
 
 ![](device-block.png)
 
@@ -145,6 +145,8 @@ Pre používanie **dvojstupňového overovania** musíte mať nastavenú konfigu
 Ak používate overovanie voči `ActiveDirectory/SSO` serveru, môžete funkcionalitu vypnúť nastavením konf. premennej `2factorAuthEnabled` na hodnotu `false`.
 
 !>**Upozornenie:** ak chcete každého administrátora donútiť k využívaniu **dvojstupňového overovania**, stačí ak nastavíte konfiguračnú premennú `isGoogleAuthRequiredForAdmin` na hodnotu `true`.
+
+Účet so zapnutým dvojstupňovým overovaním sa cez HTTP Basic, API kľúč (`x-auth-token`), `doFilterLogon` ani `wjlogontoken` neprihlási. Použite prihlasovací formulár. Pri povinnom dvojstupňovom overovaní to platí aj pre administrátora, ktorý si ešte nenastavil autentifikačnú aplikáciu.
 
 ### Nastavenie dvojstupňového overovania
 

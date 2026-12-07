@@ -15,7 +15,7 @@ Párovanie používateľov sa vykonáva na základe emailu, ktorý musí byť je
 Pre aktiváciu OAuth2 je potrebné nastaviť konfiguračnú premennú:
 
 ```properties
-oauth2_clients=google,keycloak
+oauth2_clients=google,facebook,keycloak
 ```
 
 Ak potrebujete zobraziť rôznych poskytovateľov v administrácii alebo v zákazníckej zóne môžete nastaviť `oauth2_clientsIncludeAdmin` a `oauth2_clientsIncludeUser`:
@@ -26,6 +26,12 @@ oauth2_clientsIncludeUser=google,facebook
 ```
 
 v takomto prípade sa pre administráciu zobrazí iba `keycloak` a pre zákaznícku zónu `google` a `facebook`. Zadaný poskytovatelia musia byť nakonfigurovaní v `oauth2_clients` aby sa zobrazili v prihlasovacej stránke. Predvolene je nastavená hodnota `*`, čo znamená že sa zobrazí každý nakonfigurovaný poskytovateľ.
+
+Hodnota `oauth2_clientsIncludeAdmin` sa vynucuje aj pri samotnom prihlásení, nielen pri zobrazení tlačidiel. Cez poskytovateľa, ktorý v nej nie je uvedený, sa nie je možné prihlásiť do administrácie a v zákazníckej zóne sa cez neho neprihlási ani používateľ s admin právami.
+
+!> **Upozornenie:** ak používate poskytovateľa, v ktorom si môže účet vytvoriť ktokoľvek (napr. zákaznícky Keycloak realm, Google, Facebook), nastavte `oauth2_clientsIncludeAdmin` len na poskytovateľov pre administrátorov. Hodnota `*` aj prázdna hodnota povoľujú pre administráciu všetky nakonfigurované registrácie. [Príklad oddelenia interného a zákazníckeho realmu](#interný-a-zákaznícky-realm-v-keycloaku)
+
+WebJET páruje účty podľa e-mailu a pri prihlásení vyžaduje `email_verified=true`. Ak poskytovateľ atribút neposiela a vlastníctvo adresy overuje iným spôsobom, môžete uviesť ID jeho registrácie v `oauth2_clientsAllowMissingEmailVerified`. Viaceré ID oddeľte čiarkou. Zoznam je predvolene prázdny. Ak poskytovateľ pošle `false` alebo neplatnú hodnotu, WebJET prihlásenie odmietne aj pri uvedenej registrácii.
 
 ### Preddefinovaní poskytovatelia
 
@@ -43,13 +49,24 @@ Požadované hodnoty získate cez [Google API Console](https://console.developer
 
 #### Facebook
 
+Pri prihlásení cez Facebook si WebJET predvolene vyžiada polia `id`, `name` a `email`. V odpovedi preto chýba `email_verified` a WebJET prihlásenie odmietne. Výnimku povoľte iba vtedy, ak máte overené, že vaša integrácia potvrdzuje vlastníctvo e-mailovej adresy iným spôsobom.
+
+Ak už prihlásenie cez Facebook používate, v administrácii otvorte **Nastavenia → Konfigurácia** a nastavte premennú `oauth2_clientsAllowMissingEmailVerified` na hodnotu `facebook`.
+
+**Príklad pre zákaznícku zónu.** Administrátori sa už prihlasujú cez `keycloak` a zákazníkom chcete pridať prihlásenie cez Facebook. Vo Facebook aplikácii nastavte návratovú adresu `https://vasa-domena.sk/login/oauth2/code/facebook` s vlastnou doménou. Hodnoty `App ID` a `App Secret` skopírujte z nastavení aplikácie. [Facebook for Developers](https://developers.facebook.com/docs/facebook-login)
+
+Vo WebJETe nastavte tieto konfiguračné premenné a po pridaní registrácie reštartujte aplikačný server.
+
 ```properties
-oauth2_facebookClientId=your-facebook-client-id
-oauth2_facebookClientSecret=your-facebook-client-secret
-oauth2_facebookDefaultGroups=1,3
+oauth2_clients=keycloak,facebook
+oauth2_clientsIncludeAdmin=keycloak
+oauth2_clientsIncludeUser=facebook
+oauth2_facebookClientId=<App ID>
+oauth2_facebookClientSecret=<App Secret>
+oauth2_clientsAllowMissingEmailVerified=facebook
 ```
 
-Požadované hodnoty získate cez [Facebook for Developers](https://developers.facebook.com/docs/facebook-login) v sekcii My Apps. Vytvorte aplikáciu, nastavte akcie na prihlásenie. Pri registrácii OAuth2 klienta u Facebooku je nutné nastavit redirect URI vo formáte `https://your-domain.com/login/oauth2/code/facebook`. V sekcii `App settings` nájdete `App ID` a `App Secret`, které použijete pro konfiguraci WebJET CMS.
+Pri tomto nastavení môže `email_verified` chýbať iba pri prihlásení cez Facebook. Pri prihlásení cez Keycloak WebJET vyžaduje `email_verified=true`. Ak chcete nových zákazníkov z Facebooku zaradiť napríklad do skupín s ID 1 a 3, pridajte `oauth2_facebookDefaultGroups=1,3`.
 
 #### GitHub
 
@@ -152,6 +169,8 @@ Keď sa používateľ prihlási prvýkrát cez OAuth2:
 2. **Vytvorenie používateľa** - Vytvorí sa nový používateľ v WebJET databáze
 3. **Nastavenie prihlasovacieho mena** - Prihlasovacie meno sa nastaví prednostne z atribútu určeného konfiguračnou premennou `oauth2_usernameAttribute` (predvolene `preferred_username`), ak nie je dostupný použije sa časť emailu pred zavináčom
 4. **Autorizácia** - Používateľ sa označí ako autorizovaný
+
+Pri prihlásení do administrácie sa nový používateľ vytvorí iba pre poskytovateľa uvedeného v `oauth2_clientsWithPermissions`. Pre ostatných poskytovateľov by nový používateľ nikdy nezískal admin práva, preto sa nevytvorí a prihlásenie skončí chybou `accessDenied`.
 
 Vytvorenie používateľa prebieha v `AbstractOAuth2SuccessHandler.createNewUserFromOAuth2()`:
 
@@ -355,7 +374,11 @@ if (userDetails.isAdmin() != isAdmin) {
 
 1. **Konfigurovateľná synchronizácia** - Synchronizácia skupín a admin práv funguje iba pre OAuth2 poskytovateľov nakonfigurovaných v `oauth2_clientsWithPermissions`
 2. **Email validácia** - Každý používateľ musí mať platný email atribút
-3. **Jedinečnosť emailu** - Email musí byť jedinečný v systéme
+3. **Jedinečnosť e-mailu** - Ak databáza nájde pre e-mail viac účtov, WebJET odmietne prihlásenie ešte pred vytvorením alebo aktualizáciou používateľa. Odporúčanie pre správcu nájdete v časti [Bezpečnostné testy](../../sysadmin/pentests/README.md#jedinečnosť-e-mailu-pri-prihlásení-cez-oauth2).
+4. **Overený e-mail** - Poskytovateľ musí potvrdiť vlastníctvo e-mailovej adresy. Atribút `email_verified` môže chýbať iba pri registráciách uvedených v `oauth2_clientsAllowMissingEmailVerified`.
+5. **Presná zhoda emailu** - Vyhľadanie v databáze nerozlišuje diakritiku (napr. PostgreSQL alebo MariaDB s kolaciou `utf8mb4_general_ci`). Prihlásenie sa preto odmietne, ak sa email nájdeného používateľa líši od emailu z OAuth2 inak ako veľkosťou písmen
+6. **Poskytovatelia pre administráciu** - Do administrácie sa dá prihlásiť iba cez poskytovateľov z `oauth2_clientsIncludeAdmin`
+7. **Dvojstupňové overovanie administrátora** – Po prihlásení cez OAuth2 si WebJET vyžiada kód aj pri vstupe cez zákaznícku zónu, ak má administrátor na účte zapnuté dvojstupňové overovanie. Pri `isGoogleAuthRequiredForAdmin=true` WebJET vyžaduje kód od každého administrátora. Ak účet ešte nemá spárovaný autentifikátor, WebJET zobrazí QR kód na jeho nastavenie. Táto kontrola platí aj vtedy, keď druhý faktor vyžaduje samotný Keycloak. [Nastavenie dvojstupňového overovania na účte](../../redactor/admin/logon.md#nastavenie-dvojstupňového-overovania)
 
 ### Spracovanie chýb
 
@@ -445,6 +468,8 @@ if (oauth2LogonError != null) {
         case "oauth2_email_not_found" -> prop.getText("logon.err.oauth2_email_not_found");
         case "oauth2_user_create_failed" -> prop.getText("logon.err.oauth2_user_create_failed");
         case "oauth2_exception" -> prop.getText("logon.err.oauth2_exception");
+        case "oauth2_email_not_verified" -> prop.getText("logon.err.oauth2_email_not_verified");
+        case "oauth2_login_not_allowed" -> prop.getText("logon.err.oauth2_login_not_allowed");
         default -> prop.getText("logon.err.oauth2_unknown");
     };
     model.addAttribute("errors", errorMessage);
@@ -457,7 +482,9 @@ if (oauth2LogonError != null) {
 - `oauth2_email_not_found` - OAuth2 provider nevrátil email atribút
 - `oauth2_user_create_failed` - Zlyhalo vytvorenie nového používateľa v databáze
 - `oauth2_exception` - Všeobecná chyba počas OAuth2 procesu
-- `accessDenied` - Používateľ nemá admin práva po synchronizácii práv
+- `accessDenied` - Používateľ nemá admin práva po synchronizácii práv, alebo neexistuje a poskytovateľ nesynchronizuje práva
+- `oauth2_email_not_verified` - Atribút `email_verified` má hodnotu `false` alebo neplatnú hodnotu, prípadne chýba a registrácia nemá povolenú výnimku.
+- `oauth2_login_not_allowed` - Poskytovateľ nemá povolené prihlásenie do administrácie, databáza našla viac účtov pre rovnaký e-mail alebo sa e-mail nájdeného používateľa líši od e-mailu z OAuth2 aj po zohľadnení veľkosti písmen.
 
 ### Prekladové kľúče
 
@@ -469,6 +496,8 @@ logon.err.oauth2_email_not_found=OAuth2 prihlásenie zlyhalo: email sa nepodaril
 logon.err.oauth2_user_create_failed=OAuth2 prihlásenie zlyhalo: nepodarilo sa vytvoriť používateľa
 logon.err.oauth2_exception=OAuth2 prihlásenie zlyhalo: vyskytla sa neočakávaná chyba
 logon.err.oauth2_unknown=OAuth2 prihlásenie zlyhalo: neznáma chyba
+logon.err.oauth2_email_not_verified=OAuth2 prihlásenie zlyhalo: poskytovateľ neoveril e-mailovú adresu
+logon.err.oauth2_login_not_allowed=OAuth2 prihlásenie zlyhalo: prihlásenie týmto spôsobom nie je povolené
 ```
 
 ## OAuth2 Login Helper
@@ -680,6 +709,26 @@ NTLMAdminGroupName=webjet-admin
 - Prihláste sa cez OAuth2 na admin stránke: `https://your-domain.com/admin/logon/`
 - Overte synchronizáciu skupín v admin rozhraní WebJET
 - Skontrolujte logy pre detailné informácie o synchronizácii
+
+### Interný a zákaznícky realm v Keycloaku
+
+Ak sa editori prihlasujú na `admin.example.sk` a zákazníci na `www.example.sk`, v každom realme vytvorte samostatného klienta. Vo WebJETe použite pre interný realm registráciu `keycloak` a pre zákaznícky realm registráciu `keycloakpublic`.
+
+```properties
+oauth2_clients=keycloak,keycloakpublic
+oauth2_clientsIncludeAdmin=keycloak
+oauth2_clientsIncludeUser=keycloakpublic
+oauth2_clientsWithPermissions=keycloak
+```
+
+WebJET ponúkne zákazníkom na prihlasovacej stránke `keycloakpublic`. Účet s administrátorskými právami sa aj pri vstupe cez zákaznícku zónu môže prihlásiť iba cez `keycloak`. Iba z tejto registrácie sa synchronizujú skupiny a práva.
+
+V Keycloaku nastavte každému klientovi v poli **Valid Redirect URIs** iba presnú návratovú adresu jeho hosta. Názvy domén nahraďte vlastnými.
+
+| Klient v Keycloaku | Valid Redirect URIs |
+| --- | --- |
+| Klient v internom realme | `https://admin.example.sk/login/oauth2/code/keycloak` |
+| Klient v zákazníckom realme | `https://www.example.sk/login/oauth2/code/keycloakpublic` |
 
 ### Google OAuth2
 

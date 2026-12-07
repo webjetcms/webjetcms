@@ -6,7 +6,7 @@ import="sk.iway.iwcm.*,sk.iway.iwcm.i18n.*"
 %><%
 
     pageContext.setAttribute("environment", new sk.iway.iwcm.admin.layout.EnvironmentBadge());
-    pageContext.setAttribute("loginLocationUrl", sk.iway.iwcm.users.devices.AdminLoginLocation.getLookupUrl());
+    pageContext.setAttribute("loginLocationUrl", sk.iway.iwcm.users.devices.AdminLoginLocation.getLookupUrl(request));
     pageContext.setAttribute("loginLocationCsrf", sk.iway.iwcm.system.stripes.CSRF.getCsrfToken(session, true));
 
     String lng = Prop.getLng(request, false);
@@ -296,11 +296,11 @@ import="sk.iway.iwcm.*,sk.iway.iwcm.i18n.*"
                         </div>
                     </c:if>
 
-                    <iwcm:present name="passResultEmail">
+                    <c:if test="${passwordResetRequested}">
                         <div role="alert" class="alert alert-success">
-                            <span><iwcm:text key="logon.lost_password_send_success"/></span>
+                            <span><iwcm:text key="logon.lost_password_send_success" param1=""/></span>
                         </div>
-                    </iwcm:present>
+                    </c:if>
 
                     <c:if test="${autoRedirect == null}">
                         <div class="form-group">
@@ -354,7 +354,7 @@ import="sk.iway.iwcm.*,sk.iway.iwcm.i18n.*"
 
 
             <div id="sendPassword" style="display: none;">
-                <form id="sendPasswd" name="f_passwd" method="get" action="/admin/logon/">
+                <form id="sendPasswd" name="f_passwd" method="post" action="/admin/logon/">
                     <div class="form-group">
                         <label class="control-label" for="login-name"><iwcm:text key="logon.usernameOrEmail"/></label>
                         <div class="input-icon">

@@ -137,6 +137,24 @@ class DeleteMirrorsServiceTest {
         }
     }
 
+    /** A newly saved page can be listed before the node processing the preview has cached it. */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void checksPageAccessOnCacheMiss(boolean accessible) {
+        addItem(10, accessible);
+        int docId = pageId(10);
+        DocDetails savedPage = documents.getBasicDocDetails(docId, false);
+        when(documents.getBasicDocDetails(docId, false)).thenReturn(null);
+        when(documents.getDoc(docId, -1, false)).thenReturn(savedPage);
+
+        if (accessible) {
+            assertTrue(service.getPageMirrors(List.of(docId), user).getItems().isEmpty());
+        } else {
+            var error = assertThrows(ResponseStatusException.class, () -> service.getPageMirrors(List.of(docId), user));
+            assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
+        }
+    }
+
     private DeleteMirrorsResult preview(boolean folders, List<Integer> ids) {
         return folders ? service.getGroupMirrors(ids, user) : service.getPageMirrors(ids.stream().map(DeleteMirrorsServiceTest::pageId).toList(), user);
     }

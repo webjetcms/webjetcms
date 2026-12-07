@@ -16,7 +16,7 @@ The "Rename all files" parameter overwrites the file name with a new one so that
 
 ## Indexing
 
-The **Indexing** tab is ONLY displayed if the location of the given file starts with the value `/files`. It is used for file indexing actions.
+The **Indexing** tab allows you to manually start indexing a file in the folder `/files`. To start, you need the **Indexing files** permission and write access to the folder.
 
 ![](file_settings_index.png)
 

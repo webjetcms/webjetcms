@@ -6,6 +6,10 @@ Formuláre môžu byť odoslané na email adresu, pričom v email správe formul
 
 Naviac, všetky formuláre sa ukladajú do databázy, v administračnej časti Web JET je možné sa k nim kedykoľvek vrátiť. Položky vo formulároch je možné usporadúvať podľa ľubovoľného stĺpca a exportovať do programu MS Excel.
 
+Ak máte právo upravovať iba vybrané stránky alebo priečinky, prístup k viackrokovému formuláru určuje stránka posledného odoslania. Pred prvým odoslaním alebo ak pri poslednej odpovedi chýba ID stránky, formulár uvidíte, ak môžete upravovať aspoň jednu stránku, na ktorej je vložený.
+
+Ako autor môžete nový formulár alebo jeho kópiu upravovať hneď po vytvorení, ešte pred vložením na stránku. Toto právo platí, kým formulár nemá žiadne odpovede.
+
 ![](detail.png)
 
 V zozname formulárov sa pre [viackrokové formuláre](../multistep-form/README.md) zobrazuje aj stĺpec Trvanie vyplnenia, ktorý zobrazuje ako dlho trvalo vyplnenie formuláru používateľom (čas od jeho zobrazenia po odoslanie).
@@ -52,7 +56,8 @@ Formuláru je možné nastaviť ďalšie nepovinné parametre, ktoré ovplyvnia 
 ![](edit-tab-settings-basic.png)
 
 - **Presmerovanie po vyplnení** - url adresa, na ktorú sa má vykonať presmerovanie po uložení formuláru. Ak nie je zadané presmeruje sa na pôvodnú stránku.
-- **Presmerovanie po chybe** - url adresa, na ktorú sa má vykonať presmerovanie, ak sa formulár nepodarí odoslať. Ak nie je zadané, použije sa rovnaká hodnota ako má ```forward```.
+- **Presmerovanie po chybe** - stránka, ktorú návštevník uvidí, ak sa formulár nepodarí odoslať.
+  V klasickom formulári môžete pre obe presmerovania zadať lokálnu cestu, napríklad `/dakujeme/`, alebo adresu na [povolenej externej doméne](../../../install/config/README.md#povolené-domény-pre-presmerovania). Pri presmerovaní na externú stránku WebJET pridá k zadanej adrese iba stav odoslania. Pri prázdnej alebo neplatnej ceste sa návštevník po bežnom odoslaní vráti na pôvodnú stránku alebo na úvodnú stránku webu.
 - **Zobraziť obsah bez presmerovania** - pri viackrokovom formulári zobrazí po úspešnom odoslaní obsah webovej stránky z poľa **Presmerovanie po vyplnení** alebo **Presmerovanie po chybe** namiesto prednastavenej hlášky. Návštevník zostane na rovnakej URL adrese. Ak nemá oprávnenie na zobrazenie tejto webovej stránky, formulár sa odošle a zobrazí sa prednastavená hláška o úspešnom odoslaní. Predvolene je vypnuté. Pri zapnutí je pole **Presmerovanie po vyplnení** povinné.
 - **Ulož kópiu ako PDF** - ak je nastavené na `true`, tak systém po uložení formuláru vygeneruje aj jeho PDF verziu do adresára ```/WEB-INF/formfiles/ID_FORMULARU_pdf.pdf```, pričom hodnota ```ID_FORMULARU``` je ```id``` formuláru v databáze.
 - **Umožni iba jedno odoslanie** - ak je prihlásený používateľ a toto pole je nastavené na hodnotu ```true```, tak ak už daný používateľ formulár odoslal, systém mu nedovolí ďalšie odoslanie. Formulár sa takto bude v databáza od jedného používateľa nachádzať len raz.

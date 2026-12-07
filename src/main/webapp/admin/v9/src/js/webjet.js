@@ -293,6 +293,7 @@ const WJ = (() => {
      * Special version of openIframeModal with datatable support
      * - it will trigger click on primary button in datatable modal
      * - it will handle close of modal after datatables editor save
+     * - optional onEdit callback receives the saved row after a successful edit
      * @param {*} options - same as for openIframeModal
      */
     function openIframeModalDatatable(options) {
@@ -306,6 +307,15 @@ const WJ = (() => {
             options.onload = function(detail) {
                 let iframeWindow = detail.window;
                 //console.log("iframeWindow=", iframeWindow.location.href);
+                if (typeof options.onEdit === "function") {
+                    iframeWindow.addEventListener("WJ.DTE.open", ({ detail }) => {
+                        if (detail.dte.TABLE.DATA.nestedModal) return;
+                        detail.dte.on("postEdit", (event, json, row) => {
+                            options.onEdit(row);
+                            json.notify?.forEach(item => WJ.notify(item.type, item.title, item.text, item.timeout, item.buttons));
+                        });
+                    }, { once: true });
+                }
                 iframeWindow.addEventListener("WJ.DTE.close", function(event) {
                     //console.log("CLOSE EVENT RECEIVED, event=", event);
 
@@ -1337,7 +1347,7 @@ const WJ = (() => {
      * @param {*} options
      *  - link {boolean} - ak je true, povolene su aj HTML linky
      *  - badge {boolean} - ak je true, povolene su aj badge
-     *  - imgSrcPrefix {string} - URL prefix (domenove meno) pre obrazky
+     *  - imgSrcPrefix {string} - URL prefix for relative image and link paths
      *  - removeLastBr {boolean} - ak je true, odstrani sa posledny <br />
      * @returns
      */
@@ -1452,8 +1462,10 @@ const WJ = (() => {
 
             //img and href prefix
             if(null !== options.imgSrcPrefix) {
-                htmlText = htmlText.replace(/!\[(.*?)\]\((.*?)\)/gim, "<img alt='$1' src='" + options.imgSrcPrefix + "$2' class='img-fluid' loading='lazy'/>")
-                                   .replace(/(\[([^\]]+)])\(([^:)]+)\)/g, "<a href='" + options.imgSrcPrefix + "$3' target='_blank'>$2</a>")
+                htmlText = htmlText.replace(/!\[(.*?)\]\((.*?)\)/gim, (match, alt, src) => {
+                    const prefix = /^(?:https?:)?\/\//i.test(src) ? '' : (options.imgSrcPrefix || '');
+                    return `<img alt='${alt}' src='${prefix}${src}' class='img-fluid' loading='lazy'/>`;
+                }).replace(/(\[([^\]]+)])\(([^:)]+)\)/g, "<a href='" + options.imgSrcPrefix + "$3' target='_blank'>$2</a>");
             }
 
             if (true === options.removeLastBr) {
