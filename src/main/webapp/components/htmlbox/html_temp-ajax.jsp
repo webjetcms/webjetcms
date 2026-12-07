@@ -6,23 +6,32 @@
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
+<iwcm:checkLogon admin="true" perms="menuWebpages"/>
+<%
+	String dirName = Tools.getStringValue(Tools.getRequestParameter(request, "dirName"), "");
+	if (dirName.contains("/") || dirName.contains("\\") || BrowseAction.hasForbiddenSymbol(dirName)) {
+		response.sendError(400);
+		return;
+	}
+	IwcmFile root = IwcmFile.fromVirtualPath("/components/"+Constants.getInstallName()+"/htmlbox/objects");
+	IwcmFile dir = new IwcmFile(root, dirName);
+	if (!dir.exists()) {
+		root = IwcmFile.fromVirtualPath("/components/htmlbox/objects");
+		dir = new IwcmFile(root, dirName);
+	}
+	String rootPath = root.getCanonicalPath();
+	String dirPath = dir.getCanonicalPath();
+	if (rootPath == null || dirPath == null || !java.nio.file.Path.of(dirPath).startsWith(java.nio.file.Path.of(rootPath))) {
+		response.sendError(400);
+		return;
+	}
+%>
 <%=Tools.insertJQuery(request)%>
 <div>
-<% String dirName = Tools.getStringValue(Tools.getRequestParameter(request, "dirName"), ""); %>
-
-
-   	<div class="thumbSelector" style="overflow: auto;">
-	   <% if(!dirName.equals("")){
-	   				dirName="/"+dirName;
-	   			}
-
-		   //String path = "/components/"+Constants.getInstallName()+"/htmlbox/objects"+dirName;
-
-		   IwcmFile dir = new IwcmFile(Tools.getRealPath("/components/"+Constants.getInstallName()+"/htmlbox/objects/"+dirName));
-		   if (dir.exists()==false) dir = new IwcmFile(Tools.getRealPath("/components/htmlbox/objects/"+dirName));
+	<div class="thumbSelector" style="overflow: auto;">
+	   <%
 
 	         //prescanuj adresar pre vyber objektu
-	         //String rootDirPath = sk.iway.iwcm.Constants.getServletContext().getRealPath("/components/"+Constants.getInstallName()+"/htmlbox/objects"+dirName);
 	         String prettyName;
 			 String name;
 	         String lng = PageLng.getUserLng(request);
@@ -46,7 +55,7 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 						if (BrowseAction.hasForbiddenSymbol(prettyName))
 							continue;
 
-						if(prettyName.substring(prettyName.lastIndexOf('.')).equals(".html")) {
+						if(prettyName.endsWith(".html")) {
 							try
 							{
 								prettyName = prettyName.substring(0, prettyName.lastIndexOf("."));

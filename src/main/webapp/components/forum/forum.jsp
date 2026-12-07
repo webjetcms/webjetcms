@@ -148,12 +148,7 @@ if(!isAjaxCall)
 			<iwcm:iterate name="forum" id="field" type="DocForumEntity" indexId="index">
 				<tr<% if (field.isDeleted()) out.print(" class='trDeleted'"); %>>
 					<td>
-						<iwcm:notEmpty name="field" property="authorEmail">
-							<a href="mailto:<iwcm:beanWrite name="field" property="authorEmail"/>"><iwcm:beanWrite name="field" property="authorName"/></a>
-						</iwcm:notEmpty>
-						<iwcm:empty name="field" property="authorEmail">
-							<iwcm:beanWrite name="field" property="authorName"/>
-						</iwcm:empty>
+						<iwcm:beanWrite name="field" property="authorName"/>
 					</td>
 					<td>
 						<iwcm:beanWrite name="field" property="prefix" filter="false"/><strong><iwcm:beanWrite name="field" property="subject"/></strong></div>

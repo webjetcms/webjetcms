@@ -42,6 +42,19 @@ Zástupný význam má jedna hvězdička na začátku a jedna na konci vzoru, p�
 
 WebJET nepřidává automatické výjimky pro `localhost` ani loopback adresy. Prázdný seznam znamená, že WebJET selector směřuje i tyto požadavky přes nakonfigurovanou proxy. Neprázdný normalizovaný seznam se při inicializaci zapíše i do JVM property `http.nonProxyHosts` s oddělovačem `|`. Prázdný seznam existující JVM hodnotu nepřepíše. Klienti používající výchozí Java selector mohou navíc uplatnit jeho automatické loopback výjimky.
 
+## Povolené domény pro přesměrování
+
+V nastavení `allowedExternalHosts` můžete povolit externí HTTP a HTTPS adresy pro návrat z aplikací Otázky a odpovědi, Anketa, klasické formuláře a ze stránky na vypnutí antispamové ochrany. Při prázdném seznamu jsou povoleny pouze místní cesty. Seznam platí i pro sledované odkazy v hromadných e-mailech při zapnutém `replaceExternalLinks`.
+
+Zadejte názvy domén bez protokolu a cesty. Následující příklad používá jednu doménu na řádek. Domény můžete oddělit také čárkou.
+
+```text
+example.com
+portal.example.net
+```
+
+Každá položka povoluje uvedenou doménu i její subdomény. První položka tak povolí i `https://www.example.com/kontakt/`. Druhá povolí například `help.portal.example.net`. K přesměrování na `shop.example.net` byste potřebovali samostatnou položku.
+
 ## Odesílání emailů
 
 SMTP se nastavuje konfiguračními proměnnými WebJET CMS. Při startu lze použít i parametry s prefixem `webjet.`, například `-Dwebjet.smtpServer=smtp.example.com`. Přímé JVM properties `mail.smtp.*` se nepřebírají. Každé odeslání používá vlastní nastavení a mailovou session, aby se aplikace na společném aplikačním serveru navzájem neovlivňovaly.

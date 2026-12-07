@@ -16,6 +16,7 @@ import net.sourceforge.stripes.mock.MockHttpSession;
 
 import sk.iway.Password;
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.common.RedirectUrlTools;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -777,6 +778,7 @@ public class Sender extends TimerTask
 
 		if (Tools.isEmpty(param) || param.length()<2) return body;
 
+		boolean replaceExternalLinks = Constants.getBoolean("replaceExternalLinks");
 		int failsafe = 500;
 		int counter = 0;
 		int start;
@@ -790,16 +792,14 @@ public class Sender extends TimerTask
 			if (end > start)
 			{
 				oldLink = body.substring(start+6, end);
-				if ( ( oldLink.trim().startsWith("http")==false || Constants.getBoolean("replaceExternalLinks"))  && oldLink.trim().startsWith("javascript")==false && oldLink.trim().startsWith("mailto")==false  && !oldLink.contains(baseHref) && !oldLink.contains("/combine.jsp"))
+				String href = Tools.unescapeHtmlEntities(oldLink);
+				String target = RedirectUrlTools.getTarget(href, "", replaceExternalLinks);
+				if (target != null && !oldLink.contains(baseHref) && !oldLink.contains("/combine.jsp"))
 				{
-					if (oldLink.trim().startsWith("http"))
+					if (!target.startsWith("/"))
 					{
-						//ten &amp; vraj robil v niektorych mail klientoch chyby, tiket 9576
 						newLink = Tools.addParameterToUrlNoAmp(baseHref, param, value);
-						// unescape - because in the page we replace & with &amp; - replacement of html entities and then it can cause 404 in the target oldUrl, since the parameters will be invalid
-						String oldLinkUnescaped = Tools.unescapeHtmlEntities(oldLink);
-
-						String base64encoded = Tools.base64Encode(oldLinkUnescaped);
+						String base64encoded = Tools.base64Encode(target);
 						base64encoded = Tools.replace(base64encoded, "=", "|");
 
 						newLink = Tools.addParameterToUrlNoAmp(newLink, "extURL", base64encoded);

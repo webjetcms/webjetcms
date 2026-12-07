@@ -61,9 +61,12 @@ Vhodné místo pro nastavení proměnné je také ```<Parameter``` v ```<Context
             <Parameter name="webjet_meno-premennej" value="hodnota" override="true"/>
         </Context>
         <Valve className="org.apache.catalina.valves.RemoteIpValve"
+                internalProxies="192\.0\.2\.10"
                 remoteIpHeader="x-forwarded-for" protocolHeader="x-forwarded-proto" />
       </Host>
 ```
+
+V atributu `internalProxies` nahraďte ukázkovou adresu `192.0.2.10` zdrojovou adresou vaší proxy. V regulárním výrazu ponechte před tečkami zpětné lomítka. Při použití `RemoteIpValve` ponechte ve WebJET CMS `serverBeyoundProxy=false`. Nastavení vstupní proxy, zápis CIDR pro Tomcat 11.0.13 a novější i ověření IP adresy naleznete v [návodu na nastavení Load Balanceru](../sysadmin/pentests/README.md#nastavení-load-balanceru).
 
 ## Prázdná hodnota
 

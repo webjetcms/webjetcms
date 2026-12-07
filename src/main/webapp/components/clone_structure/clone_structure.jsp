@@ -7,12 +7,7 @@
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
-<iwcm:menu notName="cmp_clone_structure">
-<%
-	response.sendRedirect("/admin/403.jsp");
-	if (1==1) return;
-%>
-</iwcm:menu>
+<iwcm:checkLogon admin="true" perms="cmp_clone_structure"/>
 
 <%
 	Prop prop = Prop.getInstance(sk.iway.iwcm.Constants.getServletContext(), request);

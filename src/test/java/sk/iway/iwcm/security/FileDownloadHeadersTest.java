@@ -5,19 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 
+import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -33,11 +39,16 @@ import org.springframework.security.web.header.writers.CacheControlHeadersWriter
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.common.MultipartFileSender;
+import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GetProtectedFileServlet;
 import sk.iway.iwcm.doc.PlannedAssetPaths;
+import sk.iway.iwcm.editor.ThumbServlet;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 
 /** Protected downloads retain cache protection, access checks and conditional response behavior. */
 class FileDownloadHeadersTest {
@@ -113,6 +124,25 @@ class FileDownloadHeadersTest {
         assertNoCache(response);
     }
 
+    /** Login returns to the requested file or thumbnail with its URL encoding and query intact. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/thumb"})
+    void preservesEncodedDownloadUrlForLogin(String prefix) throws Exception {
+        String path = prefix + "/files/protected/ponuka%20%22jar%22%20%26%20leto.png";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/cms" + path);
+        request.setContextPath("/cms");
+        request.setAttribute("path_filter_orig_path", path);
+        request.setQueryString("w=30&h=20");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            if (prefix.isEmpty()) new GetProtectedFileServlet().doGet(request, response);
+            else new ThumbServlet().doGet(request, response);
+        }
+        assertEquals("/components/user/logon.jsp?permsDenied=true", response.getForwardedUrl());
+        assertEquals(path + "?w=30&h=20", request.getSession().getAttribute("afterLogonRedirect"));
+    }
+
     /** Missing planned files and directories return an empty 404 without forwarding to the error page. */
     @ParameterizedTest
     @ValueSource(strings = {"missing.txt", ""})
@@ -169,6 +199,134 @@ class FileDownloadHeadersTest {
         assertNull(request.getSession().getAttribute("afterLogonRedirect"));
         assertNull(response.getHeader("X-Robots-Tag"));
         assertNoCache(response);
+    }
+
+    /** The decoded owner folder and filename control both direct downloads and warm thumbnail cache hits. */
+    @ParameterizedTest
+    @CsvSource({"false, anna, 200", "true, anna, 200", "false, ann, 403", "true, ann, 403"})
+    void checksOwnerForOriginalAndCachedThumbnail(boolean thumbnail, String login, int status) throws Exception {
+        String sourcePath = "/files/protected/users/anna/leták+1 foto.png";
+        Path source = root.resolve(sourcePath.substring(1));
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, CONTENT);
+        Files.setLastModifiedTime(source, FileTime.fromMillis(1000));
+        Path cached = Path.of(ThumbServlet.getImagePathCache(root.resolve("WEB-INF/imgcache" + sourcePath).toString(),
+            30, 20, -1, false, "ffffff", -1));
+        Files.createDirectories(cached.getParent());
+        Files.writeString(cached, "cached thumbnail");
+
+        String url = (thumbnail ? "/thumb" : "") + "/files/protected/users/%61nna/let%C3%A1k+1%20foto.png";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", url);
+        request.setAttribute("path_filter_orig_path", url);
+        request.setParameter("w", "30");
+        request.setParameter("h", "20");
+        Identity user = new Identity();
+        user.setLoginName(login);
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            if (thumbnail) new ThumbServlet().doGet(request, response);
+            else new GetProtectedFileServlet().doGet(request, response);
+        }
+
+        assertEquals(status, response.getStatus());
+        String expectedBody = thumbnail ? "cached thumbnail" : CONTENT;
+        assertEquals(status == 200 ? expectedBody : "", response.getContentAsString());
+        assertNoCache(response);
+    }
+
+    /** Group-folder permissions are evaluated after decoding the path. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checksProtectedGroupMembership(boolean member) throws Exception {
+        Path source = root.resolve("files/protected/editors/note.txt");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, CONTENT);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/files/protected/%65ditors/note.txt");
+        UserGroupsDB groups = mock(UserGroupsDB.class);
+        UserGroupDetails editors = new UserGroupDetails();
+        editors.setUserGroupId(7);
+        editors.setUserGroupName("Editors");
+        when(groups.getUserGroupDirName("editors")).thenReturn(editors);
+        request.getServletContext().setAttribute(Constants.A_USER_GROUPS_DB + "iwcm", groups);
+        Identity user = new Identity();
+        if (member) user.setUserGroupsIds("7");
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (var documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            new GetProtectedFileServlet().doGet(request, response);
+        }
+        assertEquals(member ? 200 : 403, response.getStatus());
+        assertEquals(member ? CONTENT : "", response.getContentAsString());
+        assertNoCache(response);
+    }
+
+    /** A file with a static handler must still reach the protected servlet for authorization. */
+    @Test
+    void filterDelegatesProtectedStaticFilesToTheirServlet() throws Exception {
+        String path = "/files/protected/example.js";
+        Files.writeString(root.resolve(path.substring(1)), CONTENT);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setServletPath("/files/protected");
+        HttpServletMapping mapping = mock(HttpServletMapping.class);
+        when(mapping.getServletName()).thenReturn("GetProtectedFile");
+        request.setHttpServletMapping(mapping);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        try (var redirects = mockStatic(DomainRedirectDB.class); var documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            new PathFilter().doFilter(request, response, chain);
+            verify(mapping).getServletName();
+        }
+        verify(chain).doFilter(request, response);
+        assertEquals("", response.getContentAsString());
+    }
+
+    /** Both missing-image settings require permission on the replacement before reading it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checksReplacementImagePermissions(boolean legacy) throws Exception {
+        String key = legacy ? "thumbServletMissingImg_/images/" : "thumbServletMissingImg";
+        String previous = Constants.getString(key);
+        String target = "files/protected/users/anna/photo.png";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/thumb/images/missing.png");
+        request.setAttribute("path_filter_orig_path", request.getRequestURI());
+        Identity visitor = new Identity();
+        visitor.setLoginName("visitor");
+        request.getSession().setAttribute(Constants.USER_KEY, visitor);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            Constants.setString(key, legacy ? target : "/images/|/" + target);
+            new ThumbServlet().doGet(request, response);
+        } finally {
+            Constants.setString(key, previous);
+        }
+        assertEquals(403, response.getStatus());
+        assertEquals("", response.getContentAsString());
+        assertNoCache(response);
+    }
+
+    /** Ambiguous file paths are rejected by the servlet even when invoked directly. */
+    @ParameterizedTest
+    @ValueSource(strings = {"./note.txt", "%2e%2e/note.txt", "a%3Fb.txt", "a*b.txt", "bad%name.txt", "a%2520b.txt"})
+    void rejectsAmbiguousPathsBeforeLookingUpFolderPermissions(String suffix) throws Exception {
+        for (String prefix : new String[] {"", "/thumb"}) {
+            String url = prefix + "/files/protected/" + suffix;
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", url);
+            request.setAttribute("path_filter_orig_path", url);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+                if (prefix.isEmpty()) new GetProtectedFileServlet().doGet(request, response);
+                else new ThumbServlet().doGet(request, response);
+                documents.verifyNoInteractions();
+            }
+            assertEquals(404, response.getStatus());
+            assertEquals("", response.getContentAsString());
+            assertNoCache(response);
+        }
     }
 
     private static void assertNoCache(MockHttpServletResponse response) {

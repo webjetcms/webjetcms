@@ -40,6 +40,8 @@ Systém podporuje nasledujúce typy vyhľadávania:
 
 RAG odpoveď nie je samostatný typ vyhľadávania. Je to doplnok k sémantickému alebo hybridnému vyhľadávaniu, ktorý z nájdeného kontextu vygeneruje krátku odpoveď a zobrazí ju pred zoznamom výsledkov.
 
+Pri databázovom vyhľadávaní (`db`) sa na vybranej strane výsledkov overia skupiny používateľov návštevníka. Ak stránka nemá vlastné skupiny, použijú sa skupiny jej priečinka a potom predvolené nastavenie `passwordProtectedAutoId`. Neprístupné stránky sa vynechajú. Zobrazených položiek preto môže byť menej, než zodpovedá celkovému počtu zhôd.
+
 ### Porovnanie typov vyhľadávania
 
 | | Databázové (`db`) | Lucene | Sémantické (`semantic`) | Hybridné (`hybrid`) |

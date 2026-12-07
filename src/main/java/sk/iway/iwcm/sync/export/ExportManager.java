@@ -1,8 +1,12 @@
 package sk.iway.iwcm.sync.export;
 
 import java.beans.XMLEncoder;
-import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -13,7 +17,10 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
+
+import org.apache.commons.io.output.CloseShieldOutputStream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -22,11 +29,9 @@ import jakarta.servlet.jsp.JspWriter;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
-import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.common.AdminTools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.doc.DocDB;
@@ -41,7 +46,6 @@ import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
-import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipOutputStream;
 import sk.iway.iwcm.tags.support.ResponseUtils;
@@ -51,37 +55,27 @@ import sk.iway.spirit.MediaDB;
 import sk.iway.spirit.model.Media;
 
 /**
- * Export stranok.
- * Pouzitie:
- * <pre>
- * ExportManager export = ExportManager.create(request, session);
- * export.exportGroup(groupId); // linku na vystup ulozi do ${zipfile}
- * </pre>
- *
- *@Title        webjet7
- *@Company      Interway s.r.o. (www.interway.sk)
- *@Copyright    Interway s.r.o. (c) 2001-2012
- *@author       $Author: jeeff vbur $
- *@version      $Revision: 1.3 $
- *@created      Date: 8.6.2012 19:13:50
- *@modified     $Date: 2004/08/16 06:26:11 $
+ * Exports a page folder, its descendants and their referenced media to a private ZIP archive.
+ * <p>Copyright Interway s.r.o. (c) 2001-2012.</p>
+ * @author jeeff, vbur
  */
 public class ExportManager
 {
 
 	private HttpServletRequest _request; //NOSONAR
 
-	private String virtualBase;  // virtualny adresar na export
-	private String realBase;  // realny adresar na export
-
 	private Identity user;
 
 	private GroupsDB groupsDB = GroupsDB.getInstance();
 
-	private List<ArchiveEntry> entries = new ArrayList<>();
-
 	private JspWriter out = null;
 
+	/**
+	 * Creates an exporter using the administrator identity from the given session.
+	 * @param request export request, also used to publish the completed download link
+	 * @param session session containing the administrator identity
+	 * @return exporter for this request
+	 */
 	public static ExportManager create(HttpServletRequest request, HttpSession session)
 	{
 		ExportManager manager = new ExportManager();
@@ -97,61 +91,74 @@ public class ExportManager
 	{
 		_request = request;
 		user = (Identity) session.getAttribute(Constants.USER_KEY);
-
-		initFolders(-1);
-	}
-
-	private void initFolders(int rootGroupId)
-	{
-		String groupIdAppend = "";
-		if (rootGroupId > 0)
-		{
-			groupIdAppend = rootGroupId+"/";
-		}
-
-		virtualBase = "/files" + AdminTools.getDomainNameFileAliasAppend() + "/protected/backup/" + groupIdAppend;
-
-		virtualBase = Tools.replace(virtualBase, "//", "/");
-
-		realBase = realPath(virtualBase);
-		if (!new IwcmFile(realBase).exists())
-		{
-			new IwcmFile(realBase).mkdirs();
-		}
 	}
 
 	/**
-	 * Exportuje vsetko v danom adresari.
-	 *
-	 * @param groupId       identifikator adresara
-	 * @throws IOException  chyba pri zapisovani na disk alebo zipovani
+	 * Prepares the archive and exposes its download URL and filename to the progress dialog.
+	 * @param groupId page folder to export, or zero for the entire installation
+	 * @throws IOException if access is denied or the archive cannot be prepared
 	 */
 	public void exportGroup(int groupId) throws IOException
 	{
-		if (null == user) return;  // neprihlaseny pouzivatel nemoze exportovat
+		SyncExportStorage.Archive archive = createArchive(groupId);
+		String exportId = archive.path().getParent().getFileName().toString();
+		_request.setAttribute("zipfile", _request.getContextPath() + "/export.sync?exportId=" + exportId);
+		_request.setAttribute("zipFileName", archive.downloadName());
+	}
 
-		writeOut("Export id: "+groupId);
-
-		initFolders(groupId);
-
+	/**
+	 * Creates a complete archive or reuses the authorized folder's daily export on cloud installations.
+	 * @param groupId page folder to export, or zero for the entire installation
+	 * @return the completed ZIP and its download filename
+	 * @throws AccessDeniedException if the current user cannot export this folder
+	 * @throws IOException if the export cannot be read or written
+	 */
+	SyncExportStorage.Archive createArchive(int groupId) throws IOException
+	{
+		if (!SyncExportStorage.canAccess(user, groupId)) throw new AccessDeniedException("Page export");
+		writeOut("Export id: " + groupId);
 		int domainId = CloudToolsForCore.getDomainIdForGroup(groupId);
-		String zipFilename = DocDB.getDomain(_request) + "-" + new SimpleDateFormat("yyyy-MM-dd-HHmm").format(new Date()) + ".zip";
-
-		//pre cloud cachujeme uz raz exportovane ZIP subory za dany den
-		if ("cloud".equals(Constants.getInstallName()))
-		{
-			zipFilename = Constants.getInstallName() + "-" + new SimpleDateFormat("yyyy-MM-dd").format(new Date())
-					+ "-" + groupId + "-domain-" + domainId + ".zip";
-			if (FileTools.isFile(virtualBase+zipFilename))
-			{
-				Logger.debug(ExportManager.class, "Returning ZIP from cache: "+zipFilename);
-				_request.setAttribute("zipfile", virtualBase + zipFilename);
-				return;
-			}
+		Path directory = Files.createDirectories(SyncExportStorage.storageRoot());
+		String prefix = SyncExportStorage.scopePrefix(groupId) + "-";
+		String zipFilename;
+		if ("cloud".equals(Constants.getInstallName())) {
+			zipFilename = "cloud-" + new SimpleDateFormat("yyyy-MM-dd").format(new Date()) + "-" + groupId + "-domain-" + domainId + ".zip";
+			Path cached = SyncExportStorage.cachedArchive(directory, prefix + zipFilename);
+			if (cached != null) return new SyncExportStorage.Archive(cached, zipFilename);
+		} else {
+			String domain = DocDB.getDomain(_request).replaceAll("[^a-zA-Z0-9._-]", "_");
+			zipFilename = domain + "-" + new SimpleDateFormat("yyyy-MM-dd-HHmm").format(new Date()) + ".zip";
 		}
 
-		writeOut("Zip: "+virtualBase+"/"+zipFilename);
+		Path exportDirectory = Files.createDirectory(directory.resolve(UUID.randomUUID().toString()));
+		Path pending = exportDirectory.resolve("export.part");
+		Path archive = exportDirectory.resolve(prefix + zipFilename);
+		try {
+			writeOut("Zip: " + zipFilename);
+			try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(pending))) {
+				writeArchive(zip, groupId, domainId);
+			}
+			// Downloads and cloud cache lookups see the ZIP only after its last entry has been closed.
+			Files.move(pending, archive, StandardCopyOption.ATOMIC_MOVE);
+		} catch (IOException | RuntimeException e) {
+			Files.deleteIfExists(pending);
+			Files.delete(exportDirectory);
+			throw e;
+		}
+		writeOut("ZIP OK");
+		Adminlog.add(Adminlog.TYPE_EXPORT_WEBJET, "Exporting web pages, group=" + groupId + " exported ZIP=" + zipFilename, groupId, -1);
+		return new SyncExportStorage.Archive(archive, zipFilename);
+	}
 
+	/**
+	 * Writes the XML records and referenced files for the selected subtree into the open ZIP.
+	 * @param zip destination stream owned by the caller
+	 * @param groupId root of the exported subtree
+	 * @param domainId data partition for the exported media
+	 * @throws IOException if records, referenced files or ZIP entries cannot be read or written
+	 */
+	private void writeArchive(ZipOutputStream zip, int groupId, int domainId) throws IOException
+	{
 		List<GroupDetails> groups = groupsDB.getGroupsTree(groupId, true, true);
 		List<DocDetails> docs = new ArrayList<>();
 		Map<Integer, List<Integer>> pageIdsByMediaOwner = new LinkedHashMap<>();
@@ -171,7 +178,7 @@ public class ExportManager
 		List<UserGroupDetails> userGroups = UserGroupsDB.getInstance().getUserGroups();
 		if (null != userGroups)
 		{
-			write("usergroups.xml", userGroups);
+			write(zip, "usergroups.xml", userGroups);
 		}
 
 		writeOut("usergroups.xml");
@@ -180,7 +187,7 @@ public class ExportManager
 		List<PerexGroupBean> perexGroups = DocDB.getInstance().getPerexGroups();
 		if (null != perexGroups)
 		{
-			write("perexgroups.xml", perexGroups);
+			write(zip, "perexgroups.xml", perexGroups);
 		}
 
 		writeOut("perexgroups.xml");
@@ -189,13 +196,13 @@ public class ExportManager
 		List<TemplateDetails> templates = TemplatesDB.getInstance().getTemplates();
 		if (null != templates)
 		{
-			write("temps.xml", templates);
+			write(zip, "temps.xml", templates);
 		}
 
 		writeOut("temps.xml");
 
 		// exportuj adresare
-		write("groups.xml", groups);
+		write(zip, "groups.xml", groups);
 
 		writeOut("groups.xml");
 
@@ -203,14 +210,14 @@ public class ExportManager
 		List<DocNoteBean> docNotes = DocNoteDB.getInstance().getCurrentDocNotes();
 		if (null != docNotes)
 		{
-			write("notes.xml", docNotes);
+			write(zip, "notes.xml", docNotes);
 		}
 
 		writeOut("notes.xml");
 
 		// exportuj stranky
 		if (!docs.isEmpty()) {
-			write("docs.xml", docs);
+			write(zip, "docs.xml", docs);
 		}
 
 		writeOut("docs.xml");
@@ -253,53 +260,26 @@ public class ExportManager
 			IwcmFile iFile = new IwcmFile(realFile);
 			contentFile.setSize(iFile.length());
 			contentFile.setTime(iFile.lastModified());
-			entries.add(new ArchiveEntry(zipFile, realFile));
+			addToZipArchive(zip, zipFile, iFile);
 
 			if (counter % 10 == 0) writeOut("files "+counter+"/"+contentFiles.size());
 		}
-		write("content.xml", content);
+		write(zip, "content.xml", content);
 
 		writeOut("content.xml");
 
 		//exportuj media
-		write("media.xml", media);
+		write(zip, "media.xml", media);
 
 		writeOut("media.xml");
-
-		IwcmFile exportFile = new IwcmFile(realBase, zipFilename);
-
-		writeOut("Export ZIP: "+exportFile.getVirtualPath());
-
-		IwcmOutputStream output = new IwcmOutputStream(exportFile);
-		ZipOutputStream zipOut = new ZipOutputStream(output);
-		counter = 0;
-		for (ArchiveEntry entry : entries)
-		{
-			counter++;
-			addToZipArchive(zipOut, entry.entryPath, entry.filePath);
-			if (counter % 10 == 0) writeOut("zipping "+counter+"/"+entries.size());
-		}
-		zipOut.close();
-
-		writeOut("ZIP OK");
-
-		for (String filename : new String[]{ "docs.xml", "groups.xml", "temps.xml", "usergroups.xml", "content.xml" })
-		{
-			new IwcmFile(filename).delete();
-		}
-
-		//zapis do auditu cestu k suboru
-		Adminlog.add(Adminlog.TYPE_EXPORT_WEBJET, "Exporting web pages, group="+groupId+" exported ZIP="+exportFile.getVirtualPath(), groupId, -1);
-
-		_request.setAttribute("zipfile", virtualBase + zipFilename);
 	}
 
 	/**
-	 * Prida do exportu custom adresare (subory) volane parametrom adddir (pouziva sa v cloude)
-	 * @param dir - URL adresa adresara, napr. /images/template/common, alebo /images/template/temp48
-	 * @param callback
-	 * @param docs
-	 * @param failsafeCounter - failsafe counter, na zaciatku 0, potom sa pri rekurzii zvysuje, max hlbka je 10
+	 * Includes readable files from an additional images or files directory in the export.
+	 * @param dir virtual directory requested by the administrator
+	 * @param callback builder collecting file references for the archive
+	 * @param docs exported pages, the first of which owns the added references
+	 * @param failsafeCounter current recursion depth, starting at zero
 	 */
 	private void addCustomFiles(String dir, ContentBuilder callback, List<DocDetails> docs, int failsafeCounter)
 	{
@@ -328,7 +308,13 @@ public class ExportManager
 		}
 	}
 
-	/** Includes unpublished pages and resolves the owner of shared media for multigroup copies. */
+	/**
+	 * Includes unpublished pages and resolves the owner of shared media for multigroup copies.
+	 * @param groupId folder whose pages are read
+	 * @param pages destination for exported page records
+	 * @param pageIdsByMediaOwner mapping from media owner to the exported pages using that media
+	 * @throws IOException if the page query fails
+	 */
 	private void readPagesForExport(int groupId, List<DocDetails> pages, Map<Integer, List<Integer>> pageIdsByMediaOwner) throws IOException
 	{
 		String sql = "SELECT u.title AS u_title, u.first_name, u.last_name, u.email, u.photo, d.*, mm.master_id FROM documents d " +
@@ -352,66 +338,45 @@ public class ExportManager
 	}
 
 	/**
-	 * Ulozi objekt do suboru vo formate XML.
-	 *
-	 * @param filename  retazec s nazvom suboru
-	 * @param object    objekt, ktory ideme serializovat
-	 * @throws IOException
+	 * Writes an XML entry and closes its encoder while keeping the ZIP open for subsequent entries.
+	 * @param zip open destination archive
+	 * @param filename entry name in the archive
+	 * @param object data to serialize as XML
+	 * @throws IOException if the entry cannot be written
 	 */
-	private void write(String filename, Object object) throws IOException
+	private static void write(ZipOutputStream zip, String filename, Object object) throws IOException
 	{
-		IwcmOutputStream output = new IwcmOutputStream(new IwcmFile(realBase, filename));
-		XMLEncoder encoder = new XMLEncoder(output);
-		encoder.writeObject(object);
-		encoder.close();
-		output.close();
-		entries.add(new ArchiveEntry(filename, realBase + File.separator + filename));
+		zip.putNextEntry(new ZipEntry(filename));
+		try (XMLEncoder encoder = new XMLEncoder(CloseShieldOutputStream.wrap(zip))) {
+			encoder.writeObject(object);
+		}
+		zip.closeEntry();
 	}
 
-	static void addToZipArchive(ZipOutputStream zipOut, String entryPath, String filePath)
+	/**
+	 * Copies a referenced file into the ZIP with its modification time, skipping missing files.
+	 * @param zip open destination archive
+	 * @param entryPath path inside the ZIP
+	 * @param file source file
+	 * @throws IOException if reading the file or writing its entry fails
+	 */
+	private static void addToZipArchive(ZipOutputStream zip, String entryPath, IwcmFile file) throws IOException
 	{
-		try
-		{
+		try (IwcmInputStream in = new IwcmInputStream(file)) {
 			ZipEntry entry = new ZipEntry(entryPath);
-			IwcmFile inFile = new IwcmFile(filePath);
-			entry.setSize(inFile.length());
-			entry.setTime(inFile.lastModified());
-
-			zipOut.putNextEntry(entry);
-			IwcmInputStream in = new IwcmInputStream(inFile);
-			int bytesRead = -1;
-			byte[] buffer = new byte[1024];
-			while ((bytesRead = in.read(buffer)) != -1)
-			{
-				zipOut.write(buffer, 0, bytesRead);
-			}
-			in.close();
-
-			zipOut.closeEntry();
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
+			entry.setSize(file.length());
+			entry.setTime(file.lastModified());
+			zip.putNextEntry(entry);
+			in.transferTo(zip);
+			zip.closeEntry();
+		} catch (FileNotFoundException e) {
+			Logger.error(e);
 		}
 	}
 
 	private static String realPath(String virtualPath)
 	{
 		return Tools.getRealPath(virtualPath);
-	}
-
-	static class ArchiveEntry
-	{
-
-		public final String entryPath;
-		public final String filePath;  // real
-
-		public ArchiveEntry(String entryPath, String filePath)
-		{
-			this.entryPath = entryPath;
-			this.filePath = filePath;
-		}
-
 	}
 
 	public void setOut(JspWriter out) {

@@ -70,7 +70,7 @@ class FormMailNavigationSecurityTest {
             case "getString" -> "useSMTPServer".equals(call.getArgument(0)) ? "true" : "";
             case "getInt" -> 0;
             case "getLong" -> 0L;
-            case "getArray" -> new String[0];
+            case "getArray" -> "allowedExternalHosts".equals(call.getArgument(0)) ? new String[]{"forms.example.invalid"} : new String[0];
             case "getInstallName" -> "f051-dummy";
             default -> throw forbidden(call.getMethod());
         }));
@@ -232,7 +232,8 @@ class FormMailNavigationSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {"javascript:dummy()", "data:text/plain,dummy", "//untrusted.invalid/collect",
         "http:untrusted.invalid", "/\\untrusted.invalid", "/%2f%2funtrusted.invalid", "/%252funtrusted.invalid",
-        "/%2e%2e/collect", "https://allowed.invalid@untrusted.invalid/", " /thanks", "/thanks\r\nX-Dummy:yes", "/%"})
+        "/%2e%2e/collect", "https://outside.invalid/thanks?x=1", "http://outside.invalid/fail",
+        "https://allowed.invalid@untrusted.invalid/", " /thanks", "/thanks\r\nX-Dummy:yes", "/%"})
     void invalidSavedTargetsHaveNoNavigationOrParameterCopy(String target) throws Exception {
         settings.setForward(target);
         settings.setForwardFail(target);
@@ -303,26 +304,6 @@ class FormMailNavigationSecurityTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void savedExternalTargetsRemainAllowedWithoutBulkParameterExport(boolean fail) throws Exception {
-        settings.setForward("https://allowed.invalid/ok?x=1");
-        settings.setForwardFail("https://allowed.invalid/fail?x=1");
-        settings.setForwardType("addParams");
-        MockHttpServletRequest request = request(fail);
-        request.setParameter("forward", "https://untrusted.invalid/collect");
-        request.setParameter("forwardFail", "https://untrusted.invalid/collect");
-        request.setParameter("forwardType", "forward");
-        request.setParameter("__token", "DUMMY-SECRET-TOKEN");
-        request.setParameter("password", "DUMMY-SECRET-PASSWORD");
-        assertEquals("https://allowed.invalid/" + (fail ? "fail?x=1&formfail=bad_file" : "ok?x=1&formsend=true"),
-            servlet(request).getRedirectedUrl());
-        ajax(request);
-        if (fail) assertTrue(messages.isEmpty());
-        else { assertTrue(messageText().contains("https://allowed.invalid/ok?x=1")); assertFalse(messageText().contains("untrusted.invalid")); }
-        assertFalse(messageText().contains("DUMMY-SECRET"));
-    }
-
     @Test
     void savedDispatchPreservesPageRendererAndConfiguredHandler() throws Exception {
         settings.setForwardType("forward");
@@ -359,6 +340,39 @@ class FormMailNavigationSecurityTest {
     void savedLocalPathsPreserveContext(String target) throws Exception {
         settings.setForward(target);
         assertEquals("/ctx/thanks?formsend=true", servlet(request(false)).getRedirectedUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addParams", "forward"})
+    void allowedExternalPagesReceiveOnlyTheFormStatus(String mode) throws Exception {
+        String target = "https://help.forms.example.invalid/done?lang=sk";
+        settings.setForward(target);
+        settings.setForwardFail(target);
+        settings.setForwardType(mode);
+        for (boolean fail : List.of(false, true)) {
+            MockHttpServletRequest request = request(fail);
+            request.setParameter("password", "DUMMY-SENSITIVE");
+            MockHttpServletResponse response = servlet(request);
+            assertNull(response.getForwardedUrl());
+            assertEquals(target + (fail ? "&formfail=bad_file" : "&formsend=true"), response.getRedirectedUrl());
+            ajax(request);
+            if (!fail) assertTrue(messageText().contains(target));
+            assertFalse(messageText().contains("DUMMY-SENSITIVE"));
+        }
+        MockHttpServletRequest request = request(false);
+        FormMailNavigation.setSavedNavigationSettings(request, Map.of("forward", target));
+        assertEquals(target + "&formsend=true",
+                FormMailNavigation.buildReturnUrl(request, "/", null, false, "privateHook=1"));
+        FormMailNavigation.setSavedNavigationSettings(request, Map.of());
+        assertEquals("/ctx/?formsend=true", FormMailNavigation.buildReturnUrl(request, target, null, false, null));
+    }
+
+    @Test
+    void savedExternalReturnEncodesNonAsciiCharacters() throws Exception {
+        settings.setForward("https://help.forms.example.invalid/ďakujeme?next=%2Fdetail#summary");
+        MockHttpServletResponse response = servlet(request(false));
+        assertEquals("https://help.forms.example.invalid/%C4%8Fakujeme?next=%2Fdetail&formsend=true#summary",
+                response.getHeader("Location"));
     }
 
     @Test

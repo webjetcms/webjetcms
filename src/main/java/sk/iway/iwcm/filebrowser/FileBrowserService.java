@@ -24,13 +24,13 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.EditorToolsForCore;
 import sk.iway.iwcm.common.FileBrowserTools;
-import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.stat.Column;
+import sk.iway.iwcm.system.elfinder.FolderPropertiesRepository;
 import sk.iway.iwcm.system.spring.SpringUrlMapping;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -92,15 +92,12 @@ public class FileBrowserService {
 		if (user.isFolderWritable(form.getOrigDir() + "/") == false)
 			return SpringUrlMapping.redirect( "fbrowser.browse.do?refreshLeft=true&permsDenied=true&dir=" + form.getOrigDir() );
 
-		//Delete old one and save new one
-		String dirUrl = form.getOrigDir();
-		new SimpleQuery().execute("DELETE FROM dirprop WHERE dir_url = ?", dirUrl);
-
-		new SimpleQuery().execute("INSERT INTO dirprop (dir_url, index_fulltext, password_protected, logon_doc_id) VALUES (?, ?, ?, ?)",
-			dirUrl,
-			form.isIndexFulltext(),
-			form.getPasswordProtectedString(),
-			form.getLogonDocId());
+		FolderPropertiesRepository repository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
+		repository.saveForDirectory(form.getOrigDir(), null, stored -> {
+			stored.setPasswordProtected(form.getPasswordProtectedString());
+			stored.setLogonDocId(form.getLogonDocId());
+			if (user.isEnabledItem("fileIndexer")) stored.setIndexFullText(form.isIndexFulltext());
+		});
 
 		//refreshni zoznam v PathFilter
 		PathFilter.reloadProtectedDirs();

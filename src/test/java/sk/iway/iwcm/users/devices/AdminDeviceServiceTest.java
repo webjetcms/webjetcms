@@ -189,6 +189,22 @@ class AdminDeviceServiceTest {
         assertNull(request.getSession().getAttribute(AdminDeviceService.SESSION_DEVICE_ID));
     }
 
+    /** A skipped browser location lookup leaves the retry available for a non-excluded request. */
+    @Test
+    void browserLocationSkipsOnlyExcludedRequests() {
+        prepareHeadlessLogin("demo.webjetcms.sk");
+        request.getSession();
+        assertNull(AdminLoginLocation.getLookupUrl(request));
+        assertNull(AdminLoginLocation.takeRetryUrl(request));
+
+        request.removeHeader("User-Agent");
+        request.addHeader("User-Agent", HEADLESS_USER_AGENT + " WebJET-autotest-login-location");
+        String lookupUrl = AdminLoginLocation.getLookupUrl(request);
+        assertNotNull(lookupUrl);
+        assertEquals(lookupUrl, AdminLoginLocation.takeRetryUrl(request));
+        assertNull(AdminLoginLocation.takeRetryUrl(request));
+    }
+
     /** Similar hostnames, parent domains and unrelated environments remain subject to detection. */
     @ParameterizedTest
     @ValueSource(strings = {"cms.example.com", "interway.sk", "evilinterway.sk", "iwcm.interway.sk.example.com",

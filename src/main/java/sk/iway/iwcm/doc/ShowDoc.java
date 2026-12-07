@@ -921,14 +921,8 @@ private static String combineCss(String cssStyle)
             //zisti ci dany user ma pravo na skupinu pre web stranku
             boolean canAccess = DocDB.canAccess(doc, user);
 
-            //	rekurzivne dozadu najdi LogonPageDocId
-            int logonPageDocId = groupsDB.getRecursiveLogonPageDocId(group.getGroupId());
-            if (logonPageDocId > 0 && doc.getLogonPageDocId() < 1)
-            {
-                doc.setLogonPageDocId(logonPageDocId);
-            }
-
-            if (doc.getLogonPageDocId() > 0 && doc.getLogonPageDocId() == doc_id)
+            int logonPageDocId = DocDB.getLogonPageDocId(doc, groupsDB);
+            if (logonPageDocId > 0 && logonPageDocId == doc_id)
             {
                 Logger.debug(ShowDoc.class, "som logon stranka, zobrazujem");
                 //je to rekurzia, stranka pre prihlasenie je tiez zaheslovana,
@@ -952,7 +946,7 @@ private static String combineCss(String cssStyle)
 
             if (!canAccess)
             {
-                Logger.debug(ShowDoc.class, "canAccess == false logonDocid="+doc.getLogonPageDocId()+" docId="+doc.getDocId());
+                Logger.debug(ShowDoc.class, "canAccess == false logonDocid="+logonPageDocId+" docId="+doc.getDocId());
                 UserGroupsDB userGroupsDB = UserGroupsDB.getInstance();
                 request.setAttribute("password_protected", userGroupsDB.convertIdsToNames(doc.getPasswordProtected()));
                 request.setAttribute("password_protected_ids", doc.getPasswordProtected());
@@ -975,12 +969,12 @@ private static String combineCss(String cssStyle)
                     return;
                 }
 
-                if (doc.getLogonPageDocId() > 0)
+                if (logonPageDocId > 0)
                 {
                     //forwardni sa na stranku s prihlasovacim dialogom
                     request.setAttribute("docDetailsOriginal", doc);
                     request.removeAttribute("docid");
-                    request.getRequestDispatcher("/showdoc.do?docid="+doc.getLogonPageDocId()+"&origDocId="+doc.getDocId()).forward(request, response);
+                    request.getRequestDispatcher("/showdoc.do?docid="+logonPageDocId+"&origDocId="+doc.getDocId()).forward(request, response);
                     return;
                 }
                 else
@@ -1722,15 +1716,12 @@ private static String combineCss(String cssStyle)
     }
 
     /**
-     * Test if doShowdocAction request parameter is allowed/valid
-     * @param doShowdocAction
-     * @return
+     * Allows the public login form to select its handler for an internal forward.
+     * @param doShowdocAction requested action from the form
+     * @return whether the action exactly matches the public login route
      */
     public static boolean isDoShowdocActionAllowed(String doShowdocAction) {
-        if (doShowdocAction != null && doShowdocAction.length()>3 && !doShowdocAction.contains("WEB-INF") && doShowdocAction.endsWith(".do") && !doShowdocAction.contains("/admin/")) {
-         return true;
-        }
-        return false;
+        return "/usrlogon.do".equals(doShowdocAction);
     }
 
     /**

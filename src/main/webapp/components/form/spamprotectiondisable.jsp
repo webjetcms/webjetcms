@@ -1,4 +1,4 @@
-<%@page import="org.apache.commons.codec.binary.Base64"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%><%@page import="sk.iway.iwcm.*"%><%@page import="sk.iway.iwcm.common.DocTools"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%@page import="sk.iway.iwcm.system.stripes.CSRF"%><%
+<%@page import="org.apache.commons.codec.binary.Base64"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%><%@page import="sk.iway.iwcm.*"%><%@page import="sk.iway.iwcm.common.DocTools"%><%@page import="sk.iway.iwcm.common.RedirectUrlTools"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%@page import="sk.iway.iwcm.system.stripes.CSRF"%><%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8" import="java.util.Random" %>
 <%@
@@ -15,31 +15,26 @@ pageContext.setAttribute("lng", lng);
 
 PageParams pageParams = new PageParams(request);
 
-String backurl = Tools.getRequestParameterUnsafe(request, "backurl");
-if (Tools.isEmpty(backurl) || DocTools.testXss(backurl) || backurl.startsWith("/") == false) backurl = "/";
-
-//pridany test na existenciu stranky kvoli podvrhom backurl
-try
+String target = Tools.getRequestParameterUnsafe(request, "backurl");
+String backurl = RedirectUrlTools.getTarget(target, "", true);
+if (backurl == null || DocTools.testXss(backurl)) backurl = "/";
+else if (backurl.startsWith("/"))
 {
-	String url = backurl;
-	if (url.indexOf("?")!=-1) url = url.substring(0, url.indexOf("?"));
-
-	//ak tam nebol otaznik ale je tam znak & je to isto podvrh
-	if (url.indexOf("&")!=-1) backurl = "/";
-
-	int docid = DocDB.getInstance().getDocIdFromURLImpl(url, DocDB.getDomain(request));
-
-	if (docid < 1)
+	// Local returns must start at the site root and refer to a page or a supported action.
+	String url = backurl.split("\\?", 2)[0];
+	if (!target.startsWith("/") || url.contains("&")) backurl = "/";
+	else
 	{
-		if (url.endsWith(".jsp")==false && url.endsWith(".action")==false && url.endsWith(".do")==false)
+		try
 		{
-			backurl = "/";
+			int docid = DocDB.getInstance().getDocIdFromURLImpl(url, DocDB.getDomain(request));
+			if (docid < 1 && !url.endsWith(".jsp") && !url.endsWith(".action") && !url.endsWith(".do")) backurl = "/";
+		}
+		catch (Exception ex)
+		{
+			// Keep the validated local path if the CMS page lookup is unavailable.
 		}
 	}
-}
-catch (Exception ex)
-{
-
 }
 
 Base64 b64 = new Base64();
@@ -104,8 +99,11 @@ else vysledok = cislo1 - cislo2;
 <body class="spamProtectionBody">
 <h1><iwcm:text key="spamprotectiondisable.title"/></h1>
 
-<% if (vysledokSpravny) { %>
-	<iwcm:text key="spamprotectiondisable.resultok" param1="<%=backurl %>"/>
+<% if (vysledokSpravny) {
+	// Preserve literal exclamation marks when the translation substitutes its numbered placeholders.
+	String backLink = ResponseUtils.filter(backurl).replace("!", "&#33;");
+%>
+	<iwcm:text key="spamprotectiondisable.resultok" param1="<%=backLink %>"/>
 <% } else { %>
 
 <iwcm:text key="spamprotectiondisable.introtext"/>

@@ -304,12 +304,7 @@ if(!isAjaxCall)
 						<img src="/components/forum/images/folder_locked_big.gif" style="border:0px;" align="absbottom"/>
 					<%}%>
 
-					<iwcm:notEmpty name="field" property="authorEmail">
-						<span class="name"><a href="mailto:<iwcm:beanWrite name="field" property="authorEmail"/>"><iwcm:beanWrite name="field" property="authorName"/></a></span>
-					</iwcm:notEmpty>
-					<iwcm:empty name="field" property="authorEmail">
-						<span class="name"><iwcm:beanWrite name="field" property="authorName"/></span>
-					</iwcm:empty>
+					<span class="name"><iwcm:beanWrite name="field" property="authorName"/></span>
 					<br/>
 					<span class="postdetails">
 					<%

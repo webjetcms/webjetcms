@@ -27,7 +27,7 @@ public class WebjetViewResolver extends WebApplicationObjectSupport implements V
         }
 
         if (viewName.startsWith("redirect:")) {
-            return new RedirectView(Tools.replace(viewName, "redirect:", ""));
+            return new RedirectView(viewName.substring("redirect:".length()));
         }
 
         for (ViewResolver viewResolver : viewResolvers) {

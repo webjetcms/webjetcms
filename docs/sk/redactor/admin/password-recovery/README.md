@@ -10,7 +10,7 @@ Kliknutím na na možnosť ![](admin-recover-password-btn.png ":no-zoom") sa zob
 
 ![](admin-recovery-page.png)
 
-Do poľa musíte zadať Vašu **emailovú adresu** alebo **prihlasovacie meno**. Žiadosť odošlete stlačením tlačidla ![](admin-send-btn.png ":no-zoom"). Zobrazená notifikácia Vás upozorní, že ak konto existuje, bude zaslaný email na patričnú e-mailovú adresu.
+Zadajte **e-mailovú adresu** alebo **prihlasovacie meno** a stlačte ![](admin-send-btn.png ":no-zoom"). Formulár zobrazí rovnaké potvrdenie pre známy aj neznámy účet. Ak zadané údaje patria aktívnemu správcovi, WebJET odošle e-mail na adresu uvedenú v jeho účte.
 
 ![](admin-recovery-page-notif.png)
 

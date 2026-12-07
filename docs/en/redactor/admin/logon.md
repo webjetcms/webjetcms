@@ -146,6 +146,8 @@ If you are using authentication against the `ActiveDirectory/SSO` server, you ca
 
 !>**Note:** if you want to force every administrator to use **two-step verification**, simply set the configuration variable `isGoogleAuthRequiredForAdmin` to the value `true`.
 
+An account with two-factor authentication enabled will not log in via HTTP Basic, API key (`x-auth-token`), `doFilterLogon`, or `wjlogontoken`. Use the login form. With mandatory two-factor authentication, this also applies to an administrator who has not yet set up an authentication application.
+
 ### Set up two-step verification
 
 You can find the `2FA` setting by clicking on the username in the upper right.

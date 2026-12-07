@@ -143,14 +143,13 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
     }
 
     /**
-     * Metóda parseComponentClass slúži na parsovanie triedy komponenty z !INCLUDE()!
-     * @param include
+     * Resolves the Spring bean named in an include.
+     * @param componentClass component name from the include
      * @return
      * @throws BeansException
      */
-    private WebjetComponentInterface parseComponentClass(String include) throws BeansException {
+    private WebjetComponentInterface resolveComponent(String componentClass) throws BeansException {
         WebjetComponentInterface result = null;
-        String componentClass = getComponentClass(include);
         if (componentClass != null) {
             // vyhladanie beanu s originalnym nazvom
             if (context.containsBean(componentClass)) {
@@ -203,7 +202,8 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
             for (String key : includes) {
                 try {
                     // Resolve the bean here so initialization failures affect only this include.
-                    WebjetComponentInterface component = parseComponentClass(StringEscapeUtils.unescapeHtml4(key));
+                    String componentClass = getComponentClass(StringEscapeUtils.unescapeHtml4(key));
+                    WebjetComponentInterface component = resolveComponent(componentClass);
                     if (component == null) continue;
 
                     PageParams pageParams;
@@ -232,6 +232,9 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
                         if (isCacheEnabled(request, key)) {
                             //Get cache time param
                             cacheMinutes = pageParams.getIntValue("cacheMinutes", -1);
+                            if (cacheMinutes > 0 && WriteTag.isComponentCacheExcluded(componentClass)) {
+                                cacheMinutes = 0;
+                            }
 
                             if(cacheMinutes > 0) {
                                 String cachedHtml = (String) cache.getObject(cacheKey);
