@@ -214,7 +214,7 @@ public class DomainRedirectDB
 
 	/**
 	 * Ends the read-only transaction started by the method, the entity manager is bound to the thread
-	 * and the next begin() in the same request would fail with "Transaction is already active".
+	 * and the next begin() in the same request would fail with "Transaction is currently active".
 	 */
 	private static void rollbackIfActive(JpaEntityManager em) {
 		if (em.getTransaction().isActive()) em.getTransaction().rollback();
