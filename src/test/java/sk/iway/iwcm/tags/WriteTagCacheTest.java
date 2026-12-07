@@ -59,7 +59,7 @@ class WriteTagCacheTest {
                 var caches = mockStatic(Cache.class); var files = mockStatic(FileTools.class);
                 var spring = mockStatic(SpringContext.class); var docs = mockStatic(DocTools.class);
                 var props = mockStatic(Prop.class)) {
-            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             caches.when(Cache::getInstance).thenReturn(cache);
             files.when(() -> FileTools.exists(resolved)).thenReturn(true);
             spring.when(SpringContext::getApplicationContext).thenReturn(mock(ApplicationContext.class));

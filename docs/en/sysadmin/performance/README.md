@@ -10,6 +10,8 @@ First, you need to identify the places where the slowdown occurs. If you can ide
 
 ### URL parameters
 
+In **Settings → Configuration**, add the source IP address of the diagnostics workstation to `serverDebugEnableIPs`. The default is empty, so WebJET ignores debug URL parameters. Separate multiple addresses or prefixes with commas. [Debug URL parameters](../pentests/README.md#debug-url-parameters)
+
 Using the URL parameter `?_writePerfStat=true`, it is possible to get a list of applications embedded in a web page with their execution time. For example, you can display the page `/sk/` as `/sk/?_writePerfStat=true`.
 
 When displaying a web page in this way, an expression of the type `PerfStat: 3 ms (+3) !INCLUDE(...)` is inserted into the HTML code after each application. It may not be easy to search for in the standard web page, so we recommend viewing the source code of the page - in the Chrome menu View-Developer-View source code. Then use the search in the browser for the expression `PerfStat:`.
@@ -17,8 +19,6 @@ When displaying a web page in this way, an expression of the type `PerfStat: 3 m
 This expression is in the format `PerfStat: 3 ms (+3)` where the first number means the total execution time of one `iwcm:write` expression and the number in parentheses is the execution time of this application. This is followed by the path to the application and its parameters. So you are interested in the primary number in parentheses.
 
 The application cache can be disabled using the URL parameter `_disableCache=true`.
-
-WebJET processes `_writePerfStat=true`, `_disableCache=true`, and the `_logLevel` switch only from IP addresses in `serverMonitoringEnableIPs`. From other addresses, the page renders normally and WebJET ignores these parameters.
 
 ### Server monitoring
 

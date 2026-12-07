@@ -18,7 +18,7 @@
 
 ## Bezpečnosť
 
-- Monitorovacie stránky `/components/server_monitoring/monitor.jsp` a `/admin/mem.jsp` aj URL parametre `_writePerfStat`, `_disableCache` a `_logLevel` vyžadujú IP adresu povolenú v `serverMonitoringEnableIPs`. V zozname ponechajte iba konkrétne zdrojové IP adresy používané na monitoring a diagnostiku. [Nastavenie povolených IP adries](sysadmin/pentests/README.md#prístup-k-monitorovaniu-servera)
+- Ladiace URL parametre sú predvolene vypnuté. Na ich použitie povoľte zdrojovú IP adresu pracoviska v novej premennej `serverDebugEnableIPs`. Prístup k monitorovacím stránkam naďalej riadi `serverMonitoringEnableIPs`. [Prehľad parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#444).
 - Formulár na obnovu hesla v administrácii odosiela žiadosť cez POST. Pre známy aj neznámy účet zobrazí rovnaké potvrdenie aj pri nastavení `formLoginProtect=false` (#442).
 - Na vytvorenie, úpravu aj zmazanie rezervačného objektu cez pôvodný formulár potrebuje správca právo na aplikáciu **Rezervácie** (`cmp_reservation`) (#442).
 - Schvaľovacie odkazy z pôvodného rezervačného formulára otvárajú konkrétnu rezerváciu v administrácii. O schválení alebo zamietnutí rozhodne prihlásený schvaľovateľ. Platí to aj pre už odoslané odkazy. [Schvaľovanie rezervácií](redactor/apps/reservation/reservations/README.md#nutné-schválenie) (#442).

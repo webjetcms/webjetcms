@@ -101,6 +101,36 @@ class MonitoringJspAccessTest extends BaseWebjetTest {
         }
     }
 
+    /** Monitoring probes can read the page, but only debug clients can change its behavior. */
+    @ParameterizedTest
+    @CsvSource({"printTrace, '', http-equiv='refresh', false", "gc, true, AFTER GC, true", "finalize, true, AFTER Finalize, true"})
+    void memoryPageUsesSeparateDebugAddresses(String parameter, String value, String marker, boolean presentWhenAllowed) throws Exception {
+        String path = "/admin/mem.jsp";
+        String remoteIp = "192.0.2.5";
+        var request = new MockHttpServletRequest(web, "GET", path);
+        request.setRemoteAddr(remoteIp);
+        request.setServletPath(path);
+        request.setParameter(parameter, value);
+
+        assertEquals("", Constants.getString("serverDebugEnableIPs"));
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var pool = mockStatic(DBPool.class)) {
+            pool.when(DBPool::getInstance).thenReturn(mock(DBPool.class));
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn(remoteIp);
+            var probe = render(request);
+            assertEquals(200, probe.getStatus());
+            assertEquals(!presentWhenAllowed, probe.getContentAsString().contains(marker));
+
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn(remoteIp);
+            var debug = render(request);
+            assertEquals(200, debug.getStatus());
+            assertEquals(presentWhenAllowed, debug.getContentAsString().contains(marker));
+
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("");
+            assertEquals(403, render(request).getStatus());
+        }
+    }
+
     /** Administrators with monitoring permission can view memory details from outside the IP allowlist. */
     @Test
     void memoryDetailsRequireMonitoringPermission() throws Exception {
@@ -132,6 +162,10 @@ class MonitoringJspAccessTest extends BaseWebjetTest {
         request.setServletPath(path);
         request.setRemoteAddr(remoteIp);
         if (user != null) request.getSession().setAttribute(Constants.USER_KEY, user);
+        return render(request);
+    }
+
+    private MockHttpServletResponse render(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         jsp.service(request, response);
         return response;

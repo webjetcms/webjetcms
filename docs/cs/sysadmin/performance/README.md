@@ -10,6 +10,8 @@ Jako první je třeba identifikovat místa, kde dochází ke zpomalení. Pokud u
 
 ### URL parametrem
 
+V **Nastavení → Konfigurace** přidejte zdrojovou IP adresu diagnostického pracoviště do `serverDebugEnableIPs`. Výchozí hodnota je prázdná a WebJET pak ladicí URL parametry ignoruje. Více adres nebo prefixů oddělte čárkami. [Přehled ladicích parametrů](../pentests/README.md#ladicí-url-parametry)
+
 Pomocí URL parametru `?_writePerfStat=true` lze získat výpis aplikací vložených ve web stránce s časem jejich provedení. Například stránku `/sk/` zobrazíte jako `/sk/?_writePerfStat=true`.
 
 Při takovém zobrazení web stránky se do HTML kódu vloží po každé aplikaci výraz typu `PerfStat: 3 ms (+3) !INCLUDE(...)`. Ve standardně zobrazené webové stránce nemusí být dobře dohledatelný, proto doporučujeme zobrazit zdrojový kód stránky - v Chrome menu Zobrazit-Vývojář-Zobrazit zdrojový kód. Následně použijte vyhledávání v prohlížeči výrazu `PerfStat:`.
@@ -17,8 +19,6 @@ Při takovém zobrazení web stránky se do HTML kódu vloží po každé aplika
 Tento výraz je ve formátu `PerfStat: 3 ms (+3)` kde první číslo znamená celkový čas provedení jednoho `iwcm:write` výrazu a číslo v závorce je čas provedení této aplikace. Následně následuje cesta k aplikaci a její parametry. Vás tedy zajímá primární číslo v závorce.
 
 Pomocí URL parametru `_disableCache=true` lze vypnout vyrovnávací paměť aplikací.
-
-WebJET zpracuje `_writePerfStat=true`, `_disableCache=true` a přepínač logování `_logLevel` pouze z IP adres v nastavení `serverMonitoringEnableIPs`. Z jiné IP adresy zobrazí stránku bez diagnostického výpisu a tyto parametry ignoruje.
 
 ### Monitorování serveru
 

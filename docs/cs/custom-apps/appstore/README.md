@@ -643,7 +643,7 @@ Cache se nepoužije pokud:
 - je přihlášen administrátor (při zobrazení stránky se ale aktualizuje hodnota v cache, umíte tak snadno aktualizovat cache pro nepřihlášené uživatele). Zapnout vyrovnávací paměť i pro administrátory lze nastavením konf. proměnné `cacheStaticContentForAdmin` na hodnotu `true`.
 - zadaná hodnota parametru `cacheMinutes` < 1
 - v URL adrese se nachází parametr `page` (neaplikuje se pokud je hodnota 1, tedy pro první stranu např. seznamu novinek)
-- v URL adrese se nachází parametr `_disableCache=true` a IP adresa požadavku je povolena v `serverMonitoringEnableIPs`
+- v URL adrese se nachází parametr `_disableCache=true` a IP adresa požadavku je povolena v `serverDebugEnableIPs`
 
 ### Skrývání polí/karet
 

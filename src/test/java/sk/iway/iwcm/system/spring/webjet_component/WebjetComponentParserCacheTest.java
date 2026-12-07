@@ -35,7 +35,7 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
     /** Only allowed clients see timings or can bypass the shared component cache. */
     @ParameterizedTest
     @CsvSource({"192.0.2.5, true", "192.0.2.50, false"})
-    void diagnosticFlagsRequireMonitoringAddress(String remoteIp, boolean allowed) throws Exception {
+    void diagnosticFlagsRequireDebugAddress(String remoteIp, boolean allowed) throws Exception {
         String beanName = "sk.iway.demo8.DemoComponent";
         String include = "!INCLUDE(" + beanName + ", cacheMinutes=&quot;5&quot;, testId=&quot;" + UUID.randomUUID() + "&quot;)!";
         var request = new MockHttpServletRequest();
@@ -58,7 +58,8 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
         Cache cache = Cache.getInstance();
         cache.setObjectSeconds(cacheKey, "Cached", 120, false);
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
-            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             String result = parser.parse(request, response, include);
             if (allowed) {
                 assertTrue(result.startsWith("Fresh\nPerfStat: "), result);

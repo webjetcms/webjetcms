@@ -643,7 +643,7 @@ The cache is not used if:
 - the administrator is logged in (however, the cache value is updated when the page is viewed, so you can easily update the cache for non-logged-in users). You can enable caching for administrators by setting the config variable `cacheStaticContentForAdmin` to the value `true`.
 - specified value of parameter `cacheMinutes` < 1
 - the URL contains the parameter `page` (does not apply if the value is 1, i.e. for the first page of e.g. the news list)
-- the URL contains `_disableCache=true` and the request IP address is allowed in `serverMonitoringEnableIPs`
+- the URL contains `_disableCache=true` and the request IP address is allowed in `serverDebugEnableIPs`
 
 ### Hiding fields/tabs
 

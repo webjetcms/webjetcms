@@ -120,10 +120,10 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
     }
 
-    /** Only an allowed monitoring address can change the log level through the URL. */
+    /** Only an allowed debug address can change the log level through the URL. */
     @ParameterizedTest
     @CsvSource({"192.0.2.5, 1", "192.0.2.50, 0"})
-    void logLevelOverrideRequiresMonitoringAddress(String remoteIp, int expectedChanges) throws Exception {
+    void logLevelOverrideRequiresDebugAddress(String remoteIp, int expectedChanges) throws Exception {
         String path = "/catalog/diagnostic-settings.html";
         var request = new MockHttpServletRequest("GET", path);
         request.setServletPath(path);
@@ -136,7 +136,8 @@ class PathFilterSecurityTest extends BaseWebjetTest {
              var logs = mockStatic(Logger.class);
              var documents = mockStatic(DocDB.class);
              var redirects = mockStatic(DomainRedirectDB.class)) {
-            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
 
             new PathFilter().doFilter(request, response, chain);

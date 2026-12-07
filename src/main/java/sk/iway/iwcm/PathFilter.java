@@ -505,7 +505,7 @@ public class PathFilter implements Filter
             }
 
 			String logLevel = req.getParameter("_logLevel");
-			if (logLevel != null && MonitoringManager.isIpAllowed(Tools.getRemoteIP(req))) {
+			if (logLevel != null && MonitoringManager.isDebugIpAllowed(Tools.getRemoteIP(req))) {
 				Logger.setWJLogLevel(logLevel);
 			}
 

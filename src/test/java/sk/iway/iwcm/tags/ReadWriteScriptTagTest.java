@@ -29,7 +29,7 @@ class ReadWriteScriptTagTest {
         doReturn(this).when(page).getPage();
 
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
-            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             var tag = new ReadWriteScriptTag();
             tag.setPageContext(page);
             tag.setSrc("/assets/test.js");
