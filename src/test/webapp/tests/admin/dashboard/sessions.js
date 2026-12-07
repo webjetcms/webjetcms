@@ -457,7 +457,7 @@ Scenario('Administrator session summaries match the design and coordinate author
     });
     I.refreshPage();
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
-    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users.edit_admins')), 'This fixture account must have administrator management permission.');
+    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'This fixture account must have administrator management permission.');
     for (const size of ['2x2', '2x3']) {
         await showWidget(I, `admins-autotest-${size}`);
         await I.see('4', `[data-instance-id="admins-autotest-${size}"] .md-dashboard-widget__admin-total`);
@@ -526,7 +526,7 @@ Scenario('Administrator list and logout enforce independent permissions through 
     permissionsChanged = true;
     I.amOnPage('/admin/v9/?removePerm=welcomeShowLoggedAdmins');
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
-    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users.edit_admins')), 'List revocation must retain administrator management.');
+    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'List revocation must retain administrator management.');
     let result = await I.executeScript(async () => {
         const list = await fetch('/admin/rest/sessions/administrators', { headers: { 'X-CSRF-Token': window.csrfToken } });
         const logout = await fetch('/admin/rest/sessions/logout-administrator', {
@@ -546,6 +546,7 @@ Scenario('Administrator list and logout enforce independent permissions through 
     I.amOnPage('/admin/v9/?removePerm=users.edit_admins');
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
     I.assertTrue(await I.executeScript(() => WJ.hasPermission('welcomeShowLoggedAdmins')), 'Management revocation must retain list permission.');
+    I.assertFalse(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'The client must see the revoked management permission.');
     result = await I.executeScript(async () => {
         const list = await fetch('/admin/rest/sessions/administrators', { headers: { 'X-CSRF-Token': window.csrfToken } });
         const logout = await fetch('/admin/rest/sessions/logout-administrator', {
@@ -555,4 +556,13 @@ Scenario('Administrator list and logout enforce independent permissions through 
     });
     I.assertEqual(result.list, 200, 'List permission must allow administrator summaries.');
     I.assertTrue([401, 403].includes(result.logout), 'Displaying administrator summaries must not grant logout access.');
+    await I.mockRoute(administratorsRoute, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([
+        { userId: 900002, fullName: 'Autotest Other Administrator', login: 'autotest-other', sessionCount: 1, lastActivity: Date.now(), clients: ['Chrome · Windows'] }
+    ]) }));
+    await openDashboardSessions(I);
+    waitForSessionDialog(I);
+    I.clickCss(`${modal} [role="tab"][id$="-admins"]`);
+    I.waitForElement(`${modal} [data-admin-user-id="900002"]`, 10);
+    I.dontSee('Odhlásiť', `${modal} [data-admin-user-id="900002"]`);
+    I.click('Zavrieť', `${modal} .modal-footer`);
 });

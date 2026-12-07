@@ -6,6 +6,7 @@
 
 ## Oprava chýb
 
+- Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu.
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).
@@ -528,6 +529,9 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 - Galéria - metóda `sk.iway.iwcm.gallery.GalleryDB.resizePicture(String realPath, String dir)` vracia namiesto `void` výsledok spracovania typu `int`: `0` pri úspechu, inak kód chyby. Po aktualizácii je potrebné prekompilovať závislý Java kód aj JSP súbory, napríklad vyčistením pracovného priečinka konkrétnej aplikácie v Tomcat (#371).
 - Viackrokové formuláre - metódy `validateStep` a `runStepInterceptor` rozhrania [FormProcessorInterface](custom-apps/apps/multistep-forms/README.md#rozhranie-formprocessorinterface) dostávajú za `formName` nový parameter `FormSettingsEntity formSettings`. Ak používate vlastnú Java triedu na spracovanie formulárov je potrebné ju upraviť a znova skompilovať. Nastavenia už nemusia načítavať podľa mena formulára, ale dostanete ho priamo (#364).
 - Viackrokové formuláre - identifikátor polí sa už generuje z názvu s odstráneným HTML kódom (použije sa len text). Ak máte v názve poľa použité HTM formátovanie pre rádio skupiny, tak znovu uložte **všetky jej možnosti**. Aktualizujte aj podmienky a odkazy na zmenené identifikátory (#396).
+- Offline verzia - metóda `OfflineService.downloadUrl(String basePath, HttpServletRequest req)` má nový druhý parameter `String servletContextUserKey`, kľúč, pod ktorým export odovzdáva prihláseného používateľa sťahovaniu stránok. Vlastný kód, ktorý metódu volá, upravte a prekompilujte.
+- Zamykanie záznamov v editore - metódy `EditorLockingBean.getEntityId()` a `setEntityId()` používajú namiesto `int` typ `long`. Vlastný kód, ktorý ich volá, prekompilujte, pri priradení do `int` ho upravte.
+- Viackrokové formuláre - služba `FormMailService` už nemá konštruktor s parametrom `FormSettingsRepository`, získate ju zo Springu. Metóda `sendMail` dostáva za parametrom `form` nové parametre `Map<String, String> formData` a `FormSettingsEntity formSettings`.
 
 #### Ďalšie zmeny
 

@@ -588,7 +588,7 @@ export function showActiveSessions(context, options = {}) {
             if (user.current) actions.append(sessionButton(text(context, 'mySessions'), () => selectTab(0), 'btn btn-sm btn-link'));
             else {
                 const mail = adminMail(user, context); if (mail) actions.append(mail);
-                if (window.WJ.hasPermission('users.edit_admins')) {
+                if (window.WJ.hasPermission('users_edit_admins')) {
                     if (pendingAdministrators.has(user.userId)) actions.append(node('span', 'small text-muted', text(context, 'sessionPending')));
                     else {
                         const logout = sessionButton(text(context, 'sessionLogout'), () => removeAdministrator(user), 'btn btn-sm btn-link text-danger');
@@ -604,7 +604,7 @@ export function showActiveSessions(context, options = {}) {
     }
 
     async function removeAdministrator(user) {
-        if (adminBusy || user.current || !window.WJ.hasPermission('users.edit_admins')) return;
+        if (adminBusy || user.current || !window.WJ.hasPermission('users_edit_admins')) return;
         adminBusy = true; status.textContent = '';
         admins.querySelectorAll('button').forEach(control => { control.disabled = true; });
         try {
