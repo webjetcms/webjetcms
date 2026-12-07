@@ -55,11 +55,10 @@ block content
                 }
             });
 
-            let buttonCounter = 4;
             let catalogDialog;
-            aiAssistantsDataTable.button().add(buttonCounter++, {
+            aiAssistantsDataTable.button().add(null, {
                 text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
-                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-divider-left',
+                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-right buttons-divider',
                 attr: {
                     title: '[[\#{components.ai_assistants.catalog.open.js}]]',
                     'aria-label': '[[\#{components.ai_assistants.catalog.open.js}]]',

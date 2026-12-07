@@ -32,9 +32,9 @@ Načítavanie podľa potreby šetrí tokeny pri požiadavkách, ktoré zručnos�
 
 ## Import z GitHubu
 
-V zoznamoch **Asistenti** a **Zručnosti** kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu**. Otvorí sa dialóg so súbormi Markdown zo spoločného katalógu. Pri každej položke vidíte, či sa vytvorí nový záznam alebo aktualizuje existujúci. Pomocou **Zobraziť obsah súboru** si môžete pred importom prečítať celý súbor.
+V zoznamoch **Asistenti** a **Zručnosti** kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu**. Otvorí sa dialóg so súbormi Markdown zo spoločného katalógu. Pri každej položke vidíte, či sa vytvorí nový záznam alebo aktualizuje existujúci. Kliknutím na **Náhľad** rozbalíte obsah súboru priamo pod riadkom. Náhľad môžete otvoriť aj bez označenia položky.
 
-Označte požadované položky a kliknite na **Vytvoriť/aktualizovať vybrané**. Zručnosti sa párujú podľa názvu, asistenti podľa názvu a poskytovateľa, bez rozlišovania veľkých a malých písmen. Aktualizácia nahradí inštrukcie a nastavenia uvedené v súbore. Zachová ID záznamu, pôvodný zápis názvu, miestne limity tokenov a adresu pre upozornenia. Ak rovnakému názvu zodpovedá viac záznamov, import sa zastaví pri danej položke, aby ste mohli duplicity odstrániť.
+Označte požadované položky a kliknite na **Importovať vybrané**. Číslo v zátvorke udáva počet označených položiek. Zručnosti sa párujú podľa názvu, asistenti podľa názvu a poskytovateľa, bez rozlišovania veľkých a malých písmen. Aktualizácia nahradí inštrukcie a nastavenia uvedené v súbore. Zachová ID záznamu, pôvodný zápis názvu, miestne limity tokenov a adresu pre upozornenia. Ak rovnakému názvu zodpovedá viac záznamov, import sa zastaví pri danej položke, aby ste mohli duplicity odstrániť.
 
 Ak asistent odkazuje na zručnosť, ktorá ešte neexistuje, najprv ju importujte v zozname **Zručnosti**. Chýbajúce zručnosti a neplatné súbory sú označené chybou a nedajú sa vybrať. Po uložení sa pri každej vybranej položke zobrazí výsledok. Neúspešné uloženia sa automaticky neopakujú; pri nejasnom výsledku skontrolujte záznam a pred ďalším pokusom kliknite na **Znova načítať**.
 

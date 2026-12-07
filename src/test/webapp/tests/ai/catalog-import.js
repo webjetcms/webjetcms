@@ -27,7 +27,7 @@ function open(I, DT, kind) {
     DT.waitForLoader(kind === 'skills' ? 'aiSkillsDataTable' : undefined);
     I.clickCss('button.buttons-ai-catalog');
     I.waitForVisible(modal, 10);
-    I.waitForText('Načítané položky:', 15, modal + ' .ai-catalog-status');
+    I.waitForVisible(modal + ' .ai-catalog-list', 15);
 }
 
 function row(filename) { return modal + ' [data-catalog-file="' + filename + '"]'; }
@@ -60,11 +60,20 @@ Scenario('selected skills are created and updated without duplicates and preview
     mockCatalog(I, files);
     open(I, DT, 'skills');
     I.verifyDisabled(modal + ' .ai-catalog-save');
-    I.clickCss(row(filename) + ' summary');
+    I.see('2', modal + ' .ai-catalog-count');
+    I.see('Importovať vybrané (0)', modal + ' .ai-catalog-save');
+    I.clickCss(row(filename) + ' .ai-catalog-preview');
     I.see('<img src=x', row(filename) + ' pre');
     I.dontSeeElementInDOM(row(filename) + ' pre img');
     I.assertFalse(await I.executeScript(() => Boolean(window.catalogInjected)));
-    I.checkOption(row(filename) + ' input');
+    I.verifyDisabled(modal + ' .ai-catalog-save');
+    I.clickCss(row(filename) + ' .ai-catalog-preview');
+    I.dontSeeElement(row(filename) + ' pre');
+    I.checkOption(modal + ' #ai-catalog-all');
+    I.see('Importovať vybrané (2)', modal + ' .ai-catalog-save');
+    I.uncheckOption(row(omitted) + ' input');
+    I.see('Importovať vybrané (1)', modal + ' .ai-catalog-save');
+    I.seeElement(modal + ' #ai-catalog-all:indeterminate');
     save(I);
     const created = await find(I, skillsEndpoint, name);
     I.assertEqual(created.length, 1);
@@ -73,16 +82,26 @@ Scenario('selected skills are created and updated without duplicates and preview
 
     files[filename] = 'Updated skill instructions\nSecond line';
     I.clickCss(modal + ' .ai-catalog-reload');
-    I.waitForText('Aktualizácia existujúceho záznamu', 15, row(filename));
+    I.waitForText('Aktualizácia', 15, row(filename) + ' .ai-catalog-result');
     I.checkOption(row(filename) + ' input');
     save(I);
     const updated = await find(I, skillsEndpoint, name);
     I.assertEqual(updated.length, 1);
     I.assertEqual(updated[0].id, created[0].id);
     I.assertEqual(updated[0].instructions, files[filename]);
-    I.resizeWindow(700, 760);
-    I.clickCss(row(filename) + ' summary');
+    I.resizeWindow(390, 760);
+    I.dontSeeElement(modal + ' .maximize');
+    I.dontSeeElement(modal + ' .minimize');
+    I.seeElement(modal + ' .show-help');
+    I.seeElement(modal + ' .modal-header .close');
+    I.clickCss(row(filename) + ' .ai-catalog-preview');
+    I.see('Updated skill instructions', row(filename) + ' pre');
+    const preview = await I.grabElementBoundingRect(row(filename) + ' pre');
+    const dialog = await I.grabElementBoundingRect(modal + ' .modal-content');
+    I.assertTrue(preview.x >= dialog.x && preview.x + preview.width <= dialog.x + dialog.width, 'Preview must fit within the dialog width');
     I.saveScreenshot('autotest-ai-catalog-mobile.png');
+    I.clickCss(row(filename) + ' .ai-catalog-preview');
+    I.dontSeeElement(row(filename) + ' pre');
     I.pressKey('Escape');
     I.waitForInvisible(modal, 10);
     I.waitForFunction(() => document.activeElement.matches('.buttons-ai-catalog'), 10);
@@ -111,7 +130,7 @@ Scenario('assistant imports update declared settings and preserve local token li
     I.assertTrue(Array.isArray(setup.data) && setup.data.length === 1);
     files[filename] = assistantFile(name, instructions + '\nUpdated', { model: 'gemini-flash-latest', active: false, description: 'Updated description' });
     I.clickCss(modal + ' .ai-catalog-reload');
-    I.waitForText('Aktualizácia existujúceho záznamu', 15, row(filename));
+    I.waitForText('Aktualizácia', 15, row(filename) + ' .ai-catalog-result');
     I.checkOption(row(filename) + ' input');
     save(I);
     const updated = await find(I, assistantsEndpoint, name);
@@ -144,10 +163,10 @@ Scenario('partial saves report HTTP 200 validation failures and keep successful 
     const good = prefix + '-partial-good.md';
     const bad = prefix + '-partial-bad.md';
     mockCatalog(I, { [good]: 'Good skill', [bad]: 'Bad skill' });
-    const posted = [];
-    I.mockRoute('**/admin/rest/settings/ai-skills/editor', route => {
+    const saveLabels = [];
+    I.mockRoute('**/admin/rest/settings/ai-skills/editor', async route => {
         const name = Object.values(route.request().postDataJSON().data)[0].name;
-        posted.push(name);
+        saveLabels.push(await route.request().frame().locator(modal + ' .ai-catalog-save span').innerText());
         if (name.endsWith('-bad')) return route.fulfill({ json: { fieldErrors: [{ name: 'name', status: 'Validation autotest' }] } });
         return route.continue();
     });
@@ -157,7 +176,8 @@ Scenario('partial saves report HTTP 200 validation failures and keep successful 
     I.see('Validation autotest', row(bad));
     I.verifyDisabled(row(good) + ' input');
     await I.dontSeeCheckboxIsChecked(row(bad) + ' input');
-    I.assertEqual(posted.length, 2);
+    I.assertDeepEqual(saveLabels, ['Importovať vybrané (2)', 'Importovať vybrané (1)']);
+    I.see('Importovať vybrané (0)', modal + ' .ai-catalog-save');
     I.stopMockingRoute('**/admin/rest/settings/ai-skills/editor');
     I.stopMockingRoute(github);
 });
@@ -173,8 +193,11 @@ Scenario('unpublished GitHub files show an actionable error and can be reloaded'
     I.stopMockingRoute(github);
 });
 
-Scenario('assistant catalog requires AI tools permission', ({ DT }) => {
-    DT.checkPerms('cmp_ai_tools', '/admin/v9/settings/ai-assistants/');
+Scenario('assistant catalog requires AI tools permission', ({ I, DT }) => {
+    DT.checkPerms('cmp_ai_tools', '/admin/v9/settings/ai-assistants/', null, () => {
+        I.clickIfVisible('#toast-container-webjet .toast-info .toast-close-button');
+        I.clickCss('button.buttons-refresh');
+    });
 });
 
 Scenario('skill catalog requires AI tools permission', ({ DT }) => {
