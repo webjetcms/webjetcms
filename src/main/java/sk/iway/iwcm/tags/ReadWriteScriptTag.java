@@ -10,14 +10,10 @@ import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
 import jakarta.servlet.jsp.tagext.BodyTagSupport;
 
-import sk.iway.iwcm.Cache;
-import sk.iway.iwcm.FileTools;
-import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
-import sk.iway.iwcm.io.IwcmFile;
 
 /**
  *  ReadWriteScript.java
@@ -120,26 +116,6 @@ public class ReadWriteScriptTag extends BodyTagSupport
 			flush(ScriptTypeEnum.CSS_STYLE, null, request, flush, mode, bean.getCharset(), bean.getId(), out, bean.getMedia());
 			flush(ScriptTypeEnum.JAVASCRIPT, null, request, flush, mode, bean.getCharset(), bean.getId(), out, bean.getMedia());
 		}
-	}
-
-	//paths - adresy oddelene ciarkou (cached)
-	private static long getTimeStamp(String paths)
-	{
-		String cacheKey = "ReadWriteScriptTag - "+paths;
-		if(Cache.getInstance().getObject(cacheKey) != null)
-			return (long) Cache.getInstance().getObject(cacheKey);
-		long ts = InitServlet.getServerStartDatetime().getTime();
-		for(String path:Tools.getTokens(paths, ","))
-		{
-			if(FileTools.isFile(path))
-			{
-				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
-				if(ts < f.lastModified())
-					ts = f.lastModified();
-			}
-		}
-		Cache.getInstance().setObject(cacheKey, ts, 60);//1 hodina
-		return ts;
 	}
 
 	public void setMode()
@@ -326,11 +302,11 @@ public class ReadWriteScriptTag extends BodyTagSupport
 
 			if(scriptType.equals(ScriptTypeEnum.CSS_STYLE))
 			{
-				write(lineSeparator+"<link rel=\"stylesheet\" type=\"text/css\" media=\"all\" href=\"/components/_common/combine.jsp?t=css&amp;f="+lineSeparator+combined+"&amp;v="+getTimeStamp(combined.toString())+"\" />"+getJspFileName(null,pageContext),pageContext, out);
+				write(lineSeparator+"<link rel=\"stylesheet\" type=\"text/css\" media=\"all\" href=\"/components/_common/combine.jsp?t=css&amp;f="+lineSeparator+combined+"&amp;v="+CombineTag.getVersion()+"\" />"+getJspFileName(null,pageContext),pageContext, out);
 			}
 			else if(scriptType.equals(ScriptTypeEnum.JAVASCRIPT))
 			{
-				write(lineSeparator+"<script type=\"text/javascript\" src=\"/components/_common/combine.jsp?t=js&amp;f="+lineSeparator+combined+"&amp;v="+getTimeStamp(combined.toString())+"&amp;lng="+ PageLng.getUserLng((HttpServletRequest)pageContext.getRequest())+"\" ></script>"+getJspFileName(null, pageContext), pageContext, out);
+				write(lineSeparator+"<script type=\"text/javascript\" src=\"/components/_common/combine.jsp?t=js&amp;f="+lineSeparator+combined+"&amp;v="+CombineTag.getVersion()+"&amp;lng="+ PageLng.getUserLng((HttpServletRequest)pageContext.getRequest())+"\" ></script>"+getJspFileName(null, pageContext), pageContext, out);
 			}
 		}
 

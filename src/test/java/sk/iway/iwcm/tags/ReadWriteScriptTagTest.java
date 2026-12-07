@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -16,6 +17,47 @@ import org.springframework.mock.web.MockPageContext;
 import sk.iway.iwcm.Constants;
 
 class ReadWriteScriptTagTest {
+
+    /** A replayed cluster message produces the same URL version, including messages from older nodes. */
+    @Test
+    void acceptsNumericVersionsAndLegacyClusterTimestamps() {
+        long original = CombineTag.getVersion();
+        try {
+            long legacyTimestamp = 1_798_000_000_000L;
+            CombineTag.setVersion(legacyTimestamp);
+            long legacyVersion = CombineTag.getVersion();
+            assertTrue(Long.toString(legacyVersion).matches("[1-9][0-9]{8}"));
+            CombineTag.resetVersion();
+            long newVersion = CombineTag.getVersion();
+            assertTrue(Long.toString(newVersion).matches("[1-9][0-9]{8}"));
+            CombineTag.setVersion(legacyTimestamp);
+            assertEquals(legacyVersion, CombineTag.getVersion());
+            CombineTag.setVersion(newVersion);
+            assertEquals(newVersion, CombineTag.getVersion());
+        } finally {
+            CombineTag.setVersion(original);
+        }
+    }
+
+    /** Combined CSS and JavaScript URLs carry the current node version. */
+    @ParameterizedTest
+    @CsvSource({"css, /assets/test.css", "js, /assets/test.js"})
+    void rendersNodeVersionInBundleUrl(String type, String path) throws Exception {
+        var request = new MockHttpServletRequest();
+        var page = new MockPageContext(request.getServletContext(), request, new MockHttpServletResponse());
+        var asset = new ReadWriteScriptTag();
+        asset.setPageContext(page);
+        asset.setMode("combined");
+        if ("css".equals(type)) asset.setHref(path);
+        else asset.setSrc(path);
+        asset.doEndTag();
+        var flush = new ReadWriteScriptTag();
+        flush.setPageContext(page);
+        flush.setFlush(type);
+        flush.doStartTag();
+        String html = page.getContentAsString();
+        assertTrue(html.contains("&amp;v=" + CombineTag.getVersion() + ("css".equals(type) ? "\"" : "&amp;")), html);
+    }
 
     /** The script is emitted for everyone, and only allowed addresses see its source JSP. */
     @ParameterizedTest
