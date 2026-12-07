@@ -6,6 +6,12 @@ In the user list, it is possible to manage administrators (requires ```správa a
 
 When filtering in the table, the Access rights to non-public sections of the website or Bulk email subscription columns are searched for by the name of the specified group. If you select the Equals option, the search is performed by the exact name of the specified group and users who have only this one group (not multiple groups) are searched for.
 
+## How do you create a new user in WebJET CMS?
+
+1. In the administration, open **Users** and click **Add** (**+** icon) above the list.
+2. Fill in your first and last name on the **Personal information** tab. In the **Login** section, enter a unique login name, email address, and password.
+3. If the user should be able to log in, turn on **Approved User**.
+4. Click **Add** at the bottom of the form. The new account will appear in the user list.
 
 ## Personal data
 

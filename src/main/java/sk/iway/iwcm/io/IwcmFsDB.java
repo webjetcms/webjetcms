@@ -13,6 +13,7 @@ import java.net.SocketException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Hashtable;
@@ -777,17 +778,22 @@ public class IwcmFsDB
 	 */
 	public static void writeFileToDisk(File src, File outFile, boolean forceOwerwrite)
 	{
+		copyFileToDisk(src, outFile, forceOwerwrite);
+	}
+
+	static boolean copyFileToDisk(File src, File outFile, boolean forceOwerwrite)
+	{
 		IwcmFile source = new IwcmFile(src);
 		if (source.isS3()) {
 			try {
-				if (outFile.exists() && !forceOwerwrite && outFile.lastModified() == source.lastModified()) return;
+				if (outFile.exists() && !forceOwerwrite && outFile.lastModified() == source.lastModified()) return true;
 				Files.createDirectories(outFile.toPath().toAbsolutePath().getParent());
 				try (InputStream input = new IwcmInputStream(source); OutputStream output = new FileOutputStream(outFile)) {
 					input.transferTo(output);
 				}
 				outFile.setLastModified(source.lastModified());
 			} catch (IOException ex) { throw new UncheckedIOException(ex); }
-			return;
+			return true;
 		}
 		if (useDBStorage(getVirtualPath(src.getPath())))
 		{
@@ -806,26 +812,27 @@ public class IwcmFsDB
 					if(!outFile.exists())
 						if(!outFile.createNewFile())
 							throw new IOException("Unable to create file: "+outFile.getAbsolutePath());
-					InputStream in = new IwcmInputStream(src);
-					int bytesRead = 0;
-					FileOutputStream fos = new FileOutputStream(outFile);
-					while ((bytesRead = in.read(buffer, 0, getBlockSize())) != -1)
+					try (InputStream in = new IwcmInputStream(src); FileOutputStream fos = new FileOutputStream(outFile))
 					{
-						fos.write(buffer, 0, bytesRead);
+						int bytesRead;
+						while ((bytesRead = in.read(buffer, 0, buffer.length)) != -1)
+						{
+							fos.write(buffer, 0, bytesRead);
+						}
 					}
-					in.close();
-					fos.close();
 
 					//jeeff: pretoze ak to tu nebolo, zapisalo, ale po restarte chcelo ulozit do DB!!!
 					outFile.setLastModified(src.lastModified()); //NOSONAR
 				}
 				//getModifiedTable().put(getVirtualPath(src.getPath()), outFile.lastModified());
+				return true;
 			}
 			catch (Exception e)
 			{
 				sk.iway.iwcm.Logger.error(e);
 			}
 		}
+		return false;
 	}
 
 	/**
@@ -836,14 +843,20 @@ public class IwcmFsDB
 	 */
 	public static void writeFileToDB(File src, File outFile)
 	{
+		copyFileToDB(src, outFile);
+	}
+
+	static boolean copyFileToDB(File src, File outFile)
+	{
 			Logger.debug(IwcmFsDB.class, "writeFileToDB2:" + outFile.getPath());
 			Connection db_conn = null;
 			PreparedStatement ps = null;
 
 			int fatId = -1;
-			try
+			try (FileInputStream in = new FileInputStream(src))
 			{
 				db_conn = DBPool.getConnection();
+				db_conn.setAutoCommit(false);
 				if (getFatIdTable().get(getVirtualPath(outFile.getPath())) != null)
 				{
 					fatId = getFatIdTable().get(getVirtualPath(outFile.getPath()));
@@ -874,46 +887,44 @@ public class IwcmFsDB
 							.prepareStatement("insert into file_fat (file_fat_id,fsize,virtual_path,depth,last_modified) values (?,?,?,?,?)");
 				fatId = PkeyGenerator.getNextValue(FAT_ID_COLUMN);
 				ps.setInt(1, fatId);
-				ps.setLong(2, src.length());
+				long size = src.length();
+				ps.setLong(2, size);
 				ps.setString(3, getVirtualPath(outFile.getPath()));
 				ps.setInt(4, IwcmFsDB.getDepth(getVirtualPath(outFile.getPath())));
 				Date dt=new Date();
 				ps.setLong(5,dt.getTime());
 				ps.execute();
 				ps.close();
-				byte[] data = null;
-				FileInputStream in = new FileInputStream(src);
 				ps = db_conn.prepareStatement("insert into file_data (file_fat_id,data) values (?,?)");
-				long numberOfBlocks = (long) Math.ceil((double) src.length() / (double) getBlockSize());
-				for (int i = 0; i < numberOfBlocks; i++)
+				for (long remaining = size; remaining > 0;)
 				{
-					data = new byte[getBlockSize()];
-					in.read(data);
+					int count = (int) Math.min(remaining, getBlockSize());
+					byte[] data = in.readNBytes(count);
+					if (data.length != count || count == 0) throw new IOException("Incomplete file: " + src);
 					ps.setInt(1, fatId);
-					if (i == numberOfBlocks - 1)
-					{
-						byte[] tmp = new byte[(int) (getBlockSize() - (numberOfBlocks * getBlockSize() - src.length()))];
-						System.arraycopy(data, 0, tmp, 0, tmp.length);
-
-						ps.setBytes(2, tmp);
-					}
-					else
-						ps.setBytes(2, data);
+					ps.setBytes(2, data);
 					ps.execute();
-					data = null;
+					remaining -= count;
 				}
+				db_conn.commit();
 				getFatIdTable().put(getVirtualPath(outFile.getPath()), fatId);
 				getModifiedTable().put(getVirtualPath(outFile.getPath()), dt.getTime());
 				ClusterDB.addRefresh(IwcmFsDB.class);
 				ps.close();
-				in.close();
 				db_conn.close();
 				ps = null;
 				db_conn = null;
+				return true;
 			}
 			catch (Exception ex)
 			{
+				if (db_conn != null)
+				{
+					try { db_conn.rollback(); }
+					catch (SQLException rollbackError) { ex.addSuppressed(rollbackError); }
+				}
 				sk.iway.iwcm.Logger.error(ex);
+				return false;
 			}
 			finally
 			{

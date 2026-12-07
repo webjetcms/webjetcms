@@ -897,7 +897,7 @@ public class CalendarDB
 		ResultSet rs = null;
 		try
 		{
-			String sql = "SELECT u.*, i.calendar_invitation_id, i.calendar_id, i.sent_date, i.status_date, i.status FROM users u, calendar_invitation i WHERE u.user_id=i.user_id AND i.calendar_invitation_id=?"+CloudToolsForCore.getDomainIdSqlWhere(true);
+			String sql = "SELECT u.*, i.calendar_invitation_id, i.calendar_id, i.sent_date, i.status_date, i.status FROM users u, calendar_invitation i WHERE u.user_id=i.user_id AND i.calendar_invitation_id=?"+CloudToolsForCore.getDomainIdSqlWhere(true, "i");
 
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);

@@ -69,6 +69,7 @@ class AiChatRenameSecurityTest {
         request.setParameter("prop", "yes");
         Identity user = new Identity();
         user.setAdmin(true);
+        user.setWritableFolders("*");
         request.getSession().setAttribute(Constants.USER_KEY, user);
         EditForm form = new EditForm();
         form.setDir(CHAT_ROOT + "/7/42/934be8ec-6b59-4cbe-9575-a1a69f943dea");

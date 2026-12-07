@@ -70,7 +70,7 @@ Pokud potřebujete monitorovat stav WebJETu přes [Nagios](http://www.nagios.org
 
 Uvedenou URL adresu lze volat i v sekundových intervalech, doporučujeme ji používat i v rámci clusteru pro monitorování dostupnosti jednotlivých nodů.
 
-**Povolené IP adresy**, pro které monitor.jsp korektně odpovídá se nastavují v konfigurační proměnné ```serverMonitoringEnableIPs```.
+**Povolené IP adresy** pro `monitor.jsp` se nastavují v konfigurační proměnné `serverMonitoringEnableIPs`. Stejný seznam zpřístupňuje i diagnostiku `/admin/mem.jsp`. Rozsah povolených adres ověřte podle [pokynů pro bezpečnostní testy](../pentests/README.md#přístup-k-monitorování-serveru).
 
 Součást monitoruje následující části:
 
@@ -91,6 +91,6 @@ Pokud je vše v pořádku odpovídá textem ```OK```. Pro monitorování **posta
 - ```monitorTestDocId``` - ​​ID stránky, jejíž databázové spojení (získání názvu) se testuje v komponentě `/components/server_monitoring/monitor.jsp` kterou může testovat dohledový SW (výchozí hodnota: 1)
 - ```serverMonitoringEnablePerformance``` - ​​je-li nastaveno na `true`, spouští monitorování rychlosti SQL dotazů, web stránek a aplikací (výchozí hodnota: false)
 - ```serverMonitoringEnableJPA``` - ​​pokud je nastaveno na `true`, spouští monitorování rychlosti provádění SQL dotazů pro JPA, má ale za následek zvýšení zátěže na paměť serveru (výchozí hodnota: false)
-- ```serverMonitoringEnableIPs``` - ​​Seznam IP adres ze kterých je dostupná komponenta `monitor.jsp` pro monitorování serveru (výchozí hodnota: 127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35)
+- `serverMonitoringEnableIPs` - ​​Čárkou oddělené zdrojové IP adresy a prefixy pro `monitor.jsp` a `/admin/mem.jsp`. Úplná IPv4 nebo IPv6 adresa se porovnává přesně ve tvaru, v jakém ji vidí WebJET. Například `192.168.1.5` povoluje jeden server a `192.168.` celý tento rozsah. Výchozí seznam obsahuje lokální i veřejné adresy a rozsahy. Prázdný seznam zamítne všechny adresy. Obě stránky používají aktuální hodnotu při každém požadavku.
 - ```monitoringPreheatTime``` - ​​Počet sekund potřebných pro zahřátí web sídla (načtení cache) po restartu, během kterého bude `monitor.jsp` komponenta vracet nedostupnost uzlu clusteru (výchozí hodnota: 0)
 - ```monitoringEnableCountUsersOnAllNodes``` - ​​Pokud veřejné uzly clusteru nemají možnost zapisovat do tabulky `_conf_/webjet_conf` nastavte na hodnotu `false`. Celkový počet `sessions` bude pak dostupný pouze součtem z jednotlivých záznamů v monitorování serveru.

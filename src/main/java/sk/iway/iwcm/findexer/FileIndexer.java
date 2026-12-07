@@ -7,6 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -76,6 +77,9 @@ public class FileIndexer
 
 	public static void indexDir(String dirUrl, List<ResultBean> indexedFiles, HttpServletRequest request, PrintWriter out)
 	{
+		Identity user = UsersDB.getCurrentUser(request);
+		if (user == null || Tools.isEmpty(dirUrl) || !user.isFolderWritable(dirUrl)) return;
+
 		Logger.println(FileIndexer.class,"index dir: " + dirUrl);
 
 		if (out != null)
@@ -321,6 +325,16 @@ public class FileIndexer
 		return FileIndexerTools.findGroup(groups,parentGroupId,name);
 	}
 
+	/** Returns the absolute virtual file path for manual indexing, or null if the path is invalid. */
+	public static String validateFilePathForIndexing(String dir, String file) {
+		if (Tools.isEmpty(file)) return null;
+		if (file.indexOf('/') == -1 && Tools.isNotEmpty(dir)) file = dir + "/" + file;
+		// getRealPath decodes percent escapes, so reject alternate separators before checking the parent.
+		String lowerPath = file.toLowerCase(Locale.ROOT);
+		if (!file.startsWith("/") || file.indexOf('\\') >= 0 || lowerPath.contains("%2f") || lowerPath.contains("%5c")) return null;
+		return file;
+	}
+
 	/**
 	 * Index file or folder. If user is not logged redirect to logon.
 	 *
@@ -341,9 +355,13 @@ public class FileIndexer
 			return;
 		}
 
-		if (Tools.isNotEmpty(file) && Tools.isEmpty(dir)) {
-			int last = file.lastIndexOf("/");
-			if (last > 0) dir = file.substring(0, last);
+		if (Tools.isNotEmpty(file)) {
+			file = validateFilePathForIndexing(dir, file);
+			if (file == null) {
+				response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
+			dir = file.substring(0, file.lastIndexOf('/') + 1);
 		}
 
 		List<ResultBean> indexedFiles = new ArrayList<>();
@@ -358,8 +376,6 @@ public class FileIndexer
 
 		if (user.isFolderWritable(dir)) {
 			if (Tools.isNotEmpty(file)) {
-				if(file.indexOf('/') == -1)
-					file = dir + "/" + file;
 				Logger.println(FileIndexer.class,"indexujem subor: " + file);
 				out.println(file);
 				out.println("<script type='text/javascript'>window.scrollBy(0, 1000);</script>");

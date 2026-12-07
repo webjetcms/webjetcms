@@ -5,6 +5,7 @@ import static sk.iway.iwcm.Tools.isEmpty;
 import java.util.Date;
 
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.sync.XmlImportIgnore;
 
 /** 
  * GalleryDimension.java - informacie o galerii
@@ -108,6 +109,8 @@ public class GalleryDimension
 		return watermarkSetup.getWatermarkPlacement();
 	}
 
+	// An unset value reads the live gallery configuration.
+	@XmlImportIgnore
 	public int getWatermarkSaturation()
 	{
 		return watermarkSetup.getWatermarkSaturation();

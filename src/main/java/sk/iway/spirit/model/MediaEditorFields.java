@@ -51,7 +51,7 @@ public class MediaEditorFields extends BaseEditorFields {
             }
         }
 
-        if(media.getMediaFkTableName().equals("documents") && media.getMediaFkId() != null && media.getMediaFkId().intValue() > 0) {
+        if("documents".equals(media.getMediaFkTableName()) && media.getMediaFkId() != null && media.getMediaFkId().intValue() > 0) {
             docDetails = WebpagesService.getBasicDoc(media.getMediaFkId().intValue());
         }
     }

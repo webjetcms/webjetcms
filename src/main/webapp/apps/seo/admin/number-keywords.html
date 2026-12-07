@@ -29,20 +29,21 @@
         window.location.href="/admin/skins/webjet6/searchall.jsp?text=" + keywordName + "&groupId=" + groupId;
     }
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.showLoader();
 
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#numberKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         numberKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,
             columns: columns,
             id: "numberKeywordsDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
@@ -51,7 +52,6 @@
         });
         numberKeywordsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
-        ChartTools.initGroupIdSelect();
         ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
 
         //Create and set amcharts

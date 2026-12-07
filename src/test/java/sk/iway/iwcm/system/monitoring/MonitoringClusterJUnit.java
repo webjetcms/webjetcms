@@ -2,12 +2,10 @@ package sk.iway.iwcm.system.monitoring;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.beans.XMLDecoder;
 import java.beans.XMLEncoder;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -17,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.stripes.SyncDirAction;
+import sk.iway.iwcm.sync.ExportXmlReader;
 
 /**
  *  MonitoringClusterJUnit.java
@@ -64,16 +62,9 @@ public class MonitoringClusterJUnit
 	}
 
 	@Test
-	@SuppressWarnings("unchecked")
 	public void xmlDeserialization() throws IOException {
 		xmlPersistence();
-		InputStream is = new ByteArrayInputStream(content().getBytes());
-		InputStream is2 = SyncDirAction.checkXmlForAttack(is);
-		XMLDecoder decoder = new XMLDecoder(is2);
-		List<ExecutionEntry> records = (List<ExecutionEntry>)decoder.readObject();
-		decoder.close();
-		try { is.close(); } catch (Exception ex) {};
-		try { is2.close(); } catch (Exception ex) {};
+		List<ExecutionEntry> records = ExportXmlReader.readList(new ByteArrayInputStream(out.toByteArray()), ExecutionEntry.class);
 		assertTrue(records.size() == 1);
 		assertTrue(records.get(0).getName().equals("SELECT 1 FROM documents"));
 	}

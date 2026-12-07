@@ -13,6 +13,7 @@ import java.util.Map;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -156,6 +157,29 @@ class PathFilterProtectedFilesTest extends BaseWebjetTest {
             }
             cache.verifyNoInteractions();
         }
+    }
+
+    /** S3 routing must leave source authorization to the servlet selected by the container. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GetProtectedFile", "thumbServlet"})
+    void delegatesMappedFileRequestsBeforeReadingS3(String servletName) throws Exception {
+        configureBackend("s3");
+        String path = "/files/sample.png";
+        MockHttpServletRequest request = request(path, "anonymous");
+        request.setServletPath(path);
+        request.setPathInfo(null);
+        HttpServletMapping mapping = mock(HttpServletMapping.class);
+        when(mapping.getServletName()).thenReturn(servletName);
+        request.setHttpServletMapping(mapping);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        new PathFilter().doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verifyNoInteractions(storage);
+        cache.verifyNoInteractions();
+        assertEquals("", response.getContentAsString());
     }
 
     private void configureBackend(String backend) throws Exception {

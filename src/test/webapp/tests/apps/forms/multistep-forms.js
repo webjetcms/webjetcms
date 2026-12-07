@@ -143,7 +143,7 @@ Scenario('Fill and test form content', async ({ I, DT, DTE, Document }) => {
 });
 
 Scenario('Insert multistep into page and test it', async ({ I, DTE, Document, Apps }) => {
-    insertMultistepForm(I, DTE, Apps, newMultistepFormName);
+    await insertMultistepForm(I, DTE, Apps, newMultistepFormName);
 
     I.say("Test visual of step one");
     I.amOnPage("/apps/multistep-formular/app-insert-test.html");
@@ -343,7 +343,7 @@ Scenario('Insert multistep into page and test it', async ({ I, DTE, Document, Ap
 
     //submit
     I.clickCss("button[type='submit']");
-    I.waitForText("Formulár bol úspešne odoslaný");
+    I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 });
 
 Scenario('Test form detail and filled data', async ({ I, DT, DTE }) => {
@@ -542,7 +542,7 @@ Scenario('Change form_settings and test it No.1', async ({ I, DT, DTE, TempMail 
     I.waitForText("Odstrániť súbor", 5, "a.dz-remove");
 
     I.clickCss("button[type='submit']");
-    I.waitForText("Formulár bol úspešne odoslaný");
+    I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 
     I.say("Test generated filled form in admin");
     I.amOnPage("/apps/form/admin/detail/?formName=" + newMultistepFormName);
@@ -695,7 +695,7 @@ Scenario('Change form_settings and test it No.2', async ({ I, DT, DTE, TempMail 
     I.waitForText("Odstrániť súbor", 5, "a.dz-remove");
 
     I.clickCss("button[type='submit']");
-    I.waitForText("Formulár bol úspešne odoslaný");
+    I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 
     I.say("Now check admin email");
     await TempMail.login(baseAdminMail);
@@ -810,9 +810,8 @@ Scenario('Remove archived form data', async ({ I, DT, DTE }) => {
     I.waitForText('Nenašli sa žiadne vyhovujúce záznamy', 10, '#formDetailArchivedTable');
 });
 
-Scenario('Remove original and duplicated form definitions', async ({ I, DT, DTE, Apps }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=" + appInsertTestPageId);
-    Apps.clearPageContent();
+Scenario('Remove original form definition and preserve its duplicate', async ({ I, DT, DTE, Apps }) => {
+    await clearFormTestPage(I, DTE, Apps, appInsertTestPageId);
     DTE.save();
     I.amOnPage("/apps/form/admin/");
 
@@ -821,13 +820,16 @@ Scenario('Remove original and duplicated form definitions', async ({ I, DT, DTE,
     removeFormDefinition(I, DT, newMultistepFormName);
     I.assertEqual(await getFormSettingsCount(I, newMultistepFormName), 0, "Deleting a form must remove its settings");
     I.assertEqual(await getFormSettingsCount(I, duplicatedMultistepFormName), 1, "Another form's settings must remain");
+});
+
+Scenario('Remove duplicated form definition', async ({ I, DT }) => {
+    I.amOnPage("/apps/form/admin/");
     removeFormDefinition(I, DT, duplicatedMultistepFormName);
     I.assertEqual(await getFormSettingsCount(I, duplicatedMultistepFormName), 0, "Deleting a duplicate must remove its settings");
 });
 
-Scenario('Insert and test multiple forms in one page - before clear page', ({ I, DTE, Apps }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=" + appMultiInsertTestPageId);
-    Apps.clearPageContent();
+Scenario('Insert and test multiple forms in one page - before clear page', async ({ I, DTE, Apps }) => {
+    await clearFormTestPage(I, DTE, Apps, appMultiInsertTestPageId);
     DTE.save();
 });
 
@@ -927,6 +929,7 @@ Scenario('Insert and test multiple forms in one page - test apps independent beh
     I.say("DO another change and check");
     I.fillField("#" + escapedFormIds[0] + " input#f1-meno-1", "X");
     I.click("#" + escapedFormIds[0] + " button[type='submit']");
+    I.waitForEnabled("#" + escapedFormIds[0] + " button[type='submit']", 10);
 
     I.dontSee(nameRequiredError, locate("#" + escapedFormIds[0]));
     I.waitForText(nameMinLengthError, 5, locate("#" + escapedFormIds[0]));
@@ -950,7 +953,7 @@ Scenario('Insert and test multiple forms in one page - test apps independent beh
     I.click("#" + escapedFormIds[0] + " button[type='submit']");
 
     I.say("BUT it must be detected as spam because both forms where submitted too fast - check spam message AND second form is untouched");
-    I.waitForText("Nastala chyba pri spracovani sekcie", 5, locate("#" + escapedFormIds[0] + " div.alert.alert-danger"));
+    I.waitForText("Formulár bol detekovaný ako SPAM", 5, "#" + escapedFormIds[0] + " div.alert.alert-danger");
     I.waitForText(formSendSuccessMessage, 5, locate("#" + escapedFormIds[1] + " div.alert.alert-success"));
 });
 
@@ -979,7 +982,7 @@ Scenario('RowView version - test appearance', async ({ I, DT, Document }) => {
     I.fillField("#f1-email-1", "test@balat.sk");
     I.fillField("#f1-adresa-1", "Askaban");
     I.clickCss("button[type='submit']");
-    I.waitForText("Formulár bol úspešne odoslaný");
+    I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 
     I.say('Test generated filled version of rowView form');
     I.amOnPage("/apps/form/admin/detail/?formName=Multistepform_rowView");
@@ -1099,10 +1102,21 @@ function compareTwoHtml(I, actualHtml, expectedHtml) {
         );
 }
 
+/** Opens and clears a form fixture in the same standard editor used to insert its component. */
+async function clearFormTestPage(I, DTE, Apps, docId) {
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=" + docId);
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    if (!await I.grabNumberOfVisibleElements('#trEditor iframe.cke_wysiwyg_frame')) {
+        Apps.switchEditor('standard');
+        I.waitForVisible('#trEditor iframe.cke_wysiwyg_frame', 20);
+    }
+    await DTE.fillCkeditor('');
+}
+
 /** Replaces the test page content so insertion does not depend on an earlier run's component. */
-function insertMultistepForm(I, DTE, Apps, formName) {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=" + appInsertTestPageId);
-    Apps.clearPageContent();
+async function insertMultistepForm(I, DTE, Apps, formName) {
+    await clearFormTestPage(I, DTE, Apps, appInsertTestPageId);
     Apps.openAppForInsert('Formulár', '#multistep_form-title');
     DTE.selectOption("formName", formName);
     DTE.selectOption("cssTemplate", "Bez šablóny");
@@ -1477,7 +1491,7 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     DTE.fillQuill("header", "autotest confirmation");
     DTE.save();
 
-    insertMultistepForm(I, DTE, Apps, specialFormName);
+    await insertMultistepForm(I, DTE, Apps, specialFormName);
 
     I.say("Test of step structure - showed must be labels not values");
     I.amOnPage("/apps/multistep-formular/app-insert-test.html");
@@ -1558,7 +1572,7 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     I.clickCss("button[type='submit']");
     I.waitForText("autotest confirmation", 10, ".step-header");
     I.clickCss("button[type='submit']");
-    I.waitForText("Formulár bol úspešne odoslaný");
+    I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 
     I.say('Check saved anwers');
     I.amOnPage("/apps/form/admin/detail/?formName=" + specialFormName);
@@ -1614,8 +1628,7 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
 });
 
 Scenario('Remove form 2 and test it @screenshot', async ({ I, DT, DTE, Apps }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=" + appInsertTestPageId);
-    Apps.clearPageContent();
+    await clearFormTestPage(I, DTE, Apps, appInsertTestPageId);
     DTE.save();
     I.amOnPage("/apps/form/admin/");
     removeFormDefinition(I, DT, specialFormName);

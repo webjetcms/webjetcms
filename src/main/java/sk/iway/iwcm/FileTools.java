@@ -40,6 +40,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.filebrowser.UnusedFile;
 import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmFileFilter;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -232,6 +233,9 @@ public class FileTools
 			if (destFile.getParentFile().exists()==false) destFile.getParentFile().mkdirs();
 
 			if (origFile.renameTo(destFile)) return true;
+
+			// A failed database move must keep its file history and original storage entry.
+			if (IwcmFsDB.useDBStorage(origFile.getVirtualPath()) || IwcmFsDB.useDBStorage(destFile.getVirtualPath())) return false;
 
 			Logger.debug(FileTools.class, "moveFile "+origFile.getAbsolutePath()+" to "+destFile.getAbsolutePath()+" fail, trying copy");
 

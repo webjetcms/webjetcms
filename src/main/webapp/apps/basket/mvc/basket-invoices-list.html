@@ -12,7 +12,9 @@
                 <td data-th-text="#{components.basket.invoice.currency}" >currency</td>
                 <td data-th-text="#{components.basket.invoice.state}" >status</td>
             </tr>
-            <tr data-th-each="data : ${dataList}" data-th-id="${data.invoiceId}" class="invoice-tr" th:attr="onclick=|showInvoiceDetails('${data.invoiceId}','${data.authorizationToken}', '${data.balanceToPay}')|">
+            <tr data-th-each="data : ${dataList}" data-th-id="${data.invoiceId}" class="invoice-tr"
+                th:attr="data-authorization-token=${data.authorizationToken},data-balance-to-pay=${data.balanceToPay}"
+                onclick="showInvoiceDetails(this.id, this.dataset.authorizationToken, this.dataset.balanceToPay)">
                 <td data-th-text="${data.invoiceId}">invoiceId</td>
                 <td data-th-text="${tools.formatDateTime(data.createDate)}">createDate</td>
                 <td data-th-text="${currencyTag.formatNumber(data.priceToPayVat)}">price</td>

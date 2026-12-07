@@ -107,7 +107,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -125,7 +125,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
             logonToolsMock.verify(() -> LogonTools.setUserToSession(eq(session), any(Identity.class)));
 
             // Overenie, že používateľ bol načítaný, nie vytvorený
-            usersDBMock.verify(() -> UsersDB.getUserByEmail("user@example.com", 1), times(1));
+            usersDBMock.verify(() -> UsersDB.getUsersByEmail("user@example.com"), times(1));
 
             // Overenie že sa nekontrolovali admin práva (žiadny error)
             verify(session, never()).setAttribute(eq("oauth2_logon_error"), any());
@@ -151,7 +151,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
             // Používateľ neexistuje
-            usersDBMock.when(() -> UsersDB.getUserByEmail("newuser@example.com", 1)).thenReturn(null);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("newuser@example.com")).thenReturn(List.of());
 
             // Mock vytvorenia nového používateľa
             UserDetails newUser = createTestUser("newuser@example.com", "Jane", "Smith");
@@ -164,9 +164,9 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
                 return true;
             });
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("newuser@example.com", 1))
-                .thenReturn(null)
-                .thenReturn(newUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("newuser@example.com"))
+                .thenReturn(List.of())
+                .thenReturn(List.of(newUser));
 
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -230,7 +230,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("keycloak.user@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("keycloak.user@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
 
             // Mock načítania user groups
@@ -304,7 +304,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
 
             userGroupsDBMock.when(UserGroupsDB::getInstance).thenReturn(mock(UserGroupsDB.class));
@@ -358,7 +358,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("google@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("google@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -402,7 +402,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -465,7 +465,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
         try (MockedStatic<UsersDB> usersDBMock = mockStatic(UsersDB.class)) {
 
             // Používateľ neexistuje
-            usersDBMock.when(() -> UsersDB.getUserByEmail("fail@example.com", 1)).thenReturn(null);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("fail@example.com")).thenReturn(List.of());
 
             // Vytvorenie používateľa zlyhá
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(false);
@@ -518,7 +518,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("update@example.com", 1)).thenReturn(existingUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("update@example.com")).thenReturn(List.of(existingUser));
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             authProviderMock.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class)))
                 .thenReturn(authentication);
@@ -580,9 +580,9 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
              MockedStatic<WebjetAuthentificationProvider> authProviderMock = mockStatic(WebjetAuthentificationProvider.class)) {
 
-            usersDBMock.when(() -> UsersDB.getUserByEmail("user@example.com", 1))
-                .thenReturn(null)
-                .thenReturn(newUser);
+            usersDBMock.when(() -> UsersDB.getUsersByEmail("user@example.com"))
+                .thenReturn(List.of())
+                .thenReturn(List.of(newUser));
 
             usersDBMock.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenAnswer(invocation -> {
                 UserDetails user = invocation.getArgument(0);
@@ -632,7 +632,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
              var logon = mockStatic(LogonTools.class);
              var providers = mockStatic(WebjetAuthentificationProvider.class);
              var devices = mockStatic(AdminDeviceService.class)) {
-            users.when(() -> UsersDB.getUserByEmail("device-owner@example.com", 1)).thenReturn(account);
+            users.when(() -> UsersDB.getUsersByEmail("device-owner@example.com")).thenReturn(List.of(account));
             users.when(() -> UsersDB.saveUser(any(UserDetails.class))).thenReturn(true);
             providers.when(() -> WebjetAuthentificationProvider.authenticate(any(Identity.class))).thenReturn(authentication);
             devices.when(() -> AdminDeviceService.getAfterLoginRedirect(request)).thenReturn(eventTarget);
@@ -656,6 +656,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
     private Map<String, Object> createGoogleOAuth2Attributes(String email, String givenName, String familyName) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "google-user-id");
@@ -666,6 +667,7 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
                                                                List<String> realmRoles, List<String> groups) {
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("email", email);
+        attributes.put("email_verified", true);
         attributes.put("given_name", givenName);
         attributes.put("family_name", familyName);
         attributes.put("sub", "keycloak-user-id");
