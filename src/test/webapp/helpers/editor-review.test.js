@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
 const sourceRoot = path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js');
+const axeRoot = path.resolve(sourceRoot, '../../node_modules/axe-core');
+const axeLocaleTemplate = require(path.join(axeRoot, 'locales/_template.json'));
 const read = file => fs.readFileSync(path.join(sourceRoot, file), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const previewResponse = { ok: true, virtualPath: '/page/', domainName: 'public.test' };
@@ -40,16 +42,19 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
         URL, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
         clearInterval: window.clearInterval, ResizeObserver: class { observe() {} disconnect() {} },
         loadAxeForTest: async () => ({ default: '/* engine boundary */' }),
+        loadAxeLocaleForTest: async language => ({ default: require(path.join(sourceRoot, `pages/web-pages-list/review-locales/${language}.json`)) }),
         WJ: { translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
     });
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, words, phraseCount}); }`, context);
     const source = read('pages/web-pages-list/editor-review.js').replace(/^import .*$/gm, '').replace(/^export /gm, '')
-        .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-source'\)/, 'loadAxeForTest()');
-    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, reviewSnapshot, markReviewSource, WCAG_TAGS}); }`, context);
+        .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-source'\)/, 'loadAxeForTest()')
+        .replace(/import\(\/\* webpackChunkName: "editor-review-axe-(sk|cs)" \*\/ '\.\/review-locales\/\1\.json'\)/g,
+            (match, language) => `loadAxeLocaleForTest('${language}')`);
+    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, reviewSnapshot, markReviewSource, reviewAxeLocale, WCAG_TAGS}); }`, context);
     const review = new context.EditorReview({ EDITOR: editor, DATA: { id: 'pages', url: '/admin/rest/web-pages' }, hasPermission: () => true });
     review.mount();
-    const engine = { run: async () => ({ violations: [], incomplete: [], passes: [] }) };
+    const engine = { configure() {}, run: async () => ({ violations: [], incomplete: [], passes: [] }) };
     review.loadFrame = async () => {
         review.frame = { contentWindow: { axe: engine }, remove() {} };
         return preview.window.document;
@@ -58,6 +63,89 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const analyze = options => context.analyzeSeo(preview.window.document, { pageUrl: 'https://public.test/page/', ...options });
     return { ...context, editor, review, requests, preview: preview.window.document, analyze, intervals, engine };
 }
+
+test('Slovak and Czech diagnostics cover every enabled WCAG check and retain measurement placeholders', async t => {
+    const f = fixture(t);
+    const axe = require(axeRoot);
+    const rules = axe._audit.rules.filter(rule => rule.tags.some(tag => f.WCAG_TAGS.includes(tag)));
+    const checks = new Set(rules.flatMap(rule => [...rule.any, ...rule.all, ...rule.none]).map(check => typeof check === 'string' ? check : check.id));
+    const verify = (original, translated, path) => {
+        if (typeof original === 'object') {
+            for (const [key, value] of Object.entries(original)) verify(value, translated?.[key], `${path}.${key}`);
+        } else {
+            assert.equal(typeof translated, 'string', `Missing ${path}`);
+            assert.notEqual(translated, original, `Untranslated ${path}`);
+            const placeholders = value => [...new Set(value.match(/\$\{[^}]+\}/g) || [])].sort();
+            assert.deepEqual(placeholders(translated), placeholders(original), `Lost data in ${path}`);
+        }
+    };
+    for (const language of ['sk', 'cs']) {
+        const locale = await f.reviewAxeLocale(language);
+        for (const id of checks) {
+            for (const outcome of ['fail', 'incomplete']) {
+                if (axeLocaleTemplate.checks[id][outcome]) {
+                    verify(axeLocaleTemplate.checks[id][outcome], locale.checks[id]?.[outcome], `${language}.${id}.${outcome}`);
+                }
+            }
+        }
+        verify(axeLocaleTemplate.failureSummaries, locale.failureSummaries, language);
+        verify(axeLocaleTemplate.incompleteFallbackMessage, locale.incompleteFallbackMessage, language);
+    }
+});
+
+test('Review configures the native locale for Slovak and both Czech codes, leaving English defaults untouched', async t => {
+    for (const [language, expected] of [['sk', 'sk'], ['cs', 'cs'], ['cz', 'cs'], ['en', null], ['unknown', null]]) {
+        const f = fixture(t);
+        f.window.userLng = language;
+        let configured = null;
+        f.engine.configure = ({ locale }) => { configured = locale.lang; };
+        f.engine.run = async () => {
+            assert.equal(configured, expected);
+            return { violations: [], incomplete: [], passes: [] };
+        };
+        const run = f.review.run(); await tick();
+        f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+        f.requests[1].deferred.resolve({}); await run;
+        assert.equal(configured, expected);
+        assert.match(f.review.status.textContent, /checked/);
+        assert.doesNotMatch(f.review.results.textContent, /wcagFailed/);
+    }
+});
+
+test('The actual axe engine renders translated contrast data, alternative fixes and incomplete reasons', async t => {
+    const f = fixture(t);
+    for (const [language, contrastText, imageText, incompleteText] of [
+        ['sk', 'Prvok má nedostatočný kontrast', 'Prvok nemá atribút alt.', 'obrázok na pozadí'],
+        ['cs', 'Prvek má nedostatečný kontrast', 'Prvek nemá atribut alt.', 'obrázku na pozadí'],
+        ['en', 'Element has insufficient color contrast', 'Element does not have an alt attribute', 'background image']
+    ]) {
+        const preview = new JSDOM('<!doctype html><html lang="sk"><head><title>Test</title></head><body><p>Footer</p><img src="photo.png"></body></html>', { runScripts: 'outside-only' });
+        t.after(() => preview.window.close());
+        preview.window.eval(fs.readFileSync(path.join(axeRoot, 'axe.min.js'), 'utf8'));
+        const axe = preview.window.axe;
+        const locale = await f.reviewAxeLocale(language);
+        if (locale) axe.configure({ locale });
+        let incomplete = false;
+        // JSDOM has no layout; provide measured check data but keep axe's real localization and reporter.
+        axe.configure({ rules: [{ id: 'color-contrast', selector: 'p', matches: () => true }], checks: [{ id: 'color-contrast', evaluate() {
+            this.data(incomplete ? { messageKey: 'bgImage' } : {
+                contrastRatio: 2.87, fgColor: '#ffffff', bgColor: '#00a3e0', fontSize: '10.5pt (14px)',
+                fontWeight: 'normal', expectedContrastRatio: '4.5:1'
+            });
+            return incomplete ? undefined : false;
+        } }] });
+        const options = { runOnly: { type: 'rule', values: ['color-contrast', 'image-alt'] } };
+        const result = await axe.run(preview.window.document, options);
+        const contrast = result.violations.find(rule => rule.id === 'color-contrast').nodes[0].failureSummary;
+        assert.ok(contrast.includes(contrastText), contrast);
+        for (const value of ['2.87', '#ffffff', '#00a3e0', '14px', '4.5:1']) assert.ok(contrast.includes(value));
+        assert.ok(result.violations.find(rule => rule.id === 'image-alt').nodes[0].failureSummary.includes(imageText));
+        if (language !== 'en') assert.doesNotMatch(contrast, /Fix any|Element has|Expected contrast/);
+        incomplete = true;
+        const unverified = await axe.run(preview.window.document, options);
+        assert.ok(unverified.incomplete.find(rule => rule.id === 'color-contrast').nodes[0].failureSummary.includes(incompleteText));
+    }
+});
 
 test('Review reads live Editor values and keeps configured-out fields without mutating or submitting the page', t => {
     const f = fixture(t);

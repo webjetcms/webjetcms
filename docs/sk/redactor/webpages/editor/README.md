@@ -25,6 +25,8 @@ Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete 
 
 Pri náleze v upravovanom obsahu použite **Ukázať v obsahu**. Editor prejde na príslušný prvok a krátko ho zvýrazní. V HTML režime je potrebné prepnúť na vizuálny editor. Tlačidlo **Otvoriť nastavenie** prepne na príslušné pole stránky. Problémy v šablóne alebo aplikácii sú označené samostatne a môžu vyžadovať zásah vývojára.
 
+V časti **Zobraziť podrobnosti** je HTML kód dotknutého prvku z náhľadu a vysvetlenie problému v jazyku administrácie. Pri kontraste sa zobrazí nameraný aj požadovaný pomer, farby a veľkosť písma. HTML kód a technické hodnoty atribútov sa neprekladajú.
+
 Po úprave obsahu alebo nastavení panel upozorní na neaktuálne výsledky. Použite **Skontrolovať znova**. Ak kontrola zlyhá, panel nezobrazí úspešný výsledok. Panel zavriete krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape, keď je fokus v paneli.
 
 Kontrola pracuje v prehliadači nad náhľadom aktuálnej stránky. Nekontroluje celý web, dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Náhľad načítava bežné zdroje šablóny a aplikácií; text sa neposiela externej SEO alebo WCAG službe. Dynamické stavy po interakcii, napríklad otvorené menu, overte samostatne.

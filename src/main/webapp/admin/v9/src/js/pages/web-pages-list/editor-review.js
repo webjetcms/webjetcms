@@ -4,6 +4,18 @@ import { analyzeSeo, REVIEW_MARKER, httpUrl } from './review-seo';
 const t = (key, ...params) => WJ.translate(`editor.review.${key}.js`, ...params);
 // Keep the supported WCAG levels aligned with src/test/webapp/helpers/a11yhelper.js.
 export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/**
+ * Loads custom axe diagnostics for the administration language; other languages use axe's English defaults.
+ * @param {string} language - Administration language, including WebJET's Czech code cz.
+ * @returns {Promise<Object|null>} Native axe locale, or null to retain the engine's default messages.
+ */
+export async function reviewAxeLocale(language = window.userLng || 'sk') {
+    if (language === 'sk') return (await import(/* webpackChunkName: "editor-review-axe-sk" */ './review-locales/sk.json')).default;
+    if (language === 'cs' || language === 'cz') return (await import(/* webpackChunkName: "editor-review-axe-cs" */ './review-locales/cs.json')).default;
+    return null;
+}
+
 const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
 const button = (label, action, className = 'btn btn-sm btn-outline-secondary', symbol) => {
     const element = node('button', className);
@@ -238,12 +250,14 @@ export class EditorReview {
             let accessibility = null;
             try {
                 const { default: axeSource } = await import(/* webpackChunkName: "editor-review-axe" */ 'axe-core/axe.min.js?review-source');
+                const axeLocale = await reviewAxeLocale();
                 if (generation !== this.generation) return;
                 const script = doc.createElement('script');
                 script.textContent = axeSource;
                 doc.head.append(script);
                 const engine = this.frame.contentWindow.axe;
                 if (!engine) throw new Error('Accessibility engine unavailable');
+                if (axeLocale) engine.configure({ locale: axeLocale });
                 // Incomplete results remain review items; they are never counted as passing checks.
                 accessibility = await this.withTimeout(engine.run(doc, { runOnly: { type: 'tag', values: WCAG_TAGS },
                     resultTypes: ['violations', 'incomplete', 'passes'], frameWaitTime: 3000 }), 30000);
