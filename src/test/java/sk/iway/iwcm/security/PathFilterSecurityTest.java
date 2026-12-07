@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -116,6 +118,33 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         request.setMethod(method);
         request.addHeader("Referer", referrer);
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
+    }
+
+    /** Only an allowed debug address can change the log level through the URL. */
+    @ParameterizedTest
+    @CsvSource({"192.0.2.5, 1", "192.0.2.50, 0"})
+    void logLevelOverrideRequiresDebugAddress(String remoteIp, int expectedChanges) throws Exception {
+        String path = "/catalog/diagnostic-settings.html";
+        var request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
+        request.setRemoteAddr(remoteIp);
+        request.setParameter("_logLevel", "debug");
+        var response = new MockHttpServletResponse();
+        var chain = mock(FilterChain.class);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var logs = mockStatic(Logger.class);
+             var documents = mockStatic(DocDB.class);
+             var redirects = mockStatic(DomainRedirectDB.class)) {
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+
+            new PathFilter().doFilter(request, response, chain);
+
+            logs.verify(() -> Logger.setWJLogLevel("debug"), times(expectedChanges));
+            verify(chain).doFilter(request, response);
+        }
     }
 
     // --- Tests for isPathBlocked ---

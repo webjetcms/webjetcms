@@ -18,6 +18,15 @@
 
 ## Safety
 
+- Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
+- The `v` parameter in CSS and JavaScript file addresses uses a nine-digit numeric version. Restarting the server or clearing the cache will restore the version without disclosing the start time (#444).
+- Debug URL parameters are disabled by default. To use them, enable the source IP address of the workstation in the new variable `serverDebugEnableIPs`. Access to monitoring pages is still controlled by `serverMonitoringEnableIPs`. [Parameter overview](sysadmin/pentests/README.md#debug-url-parameters) (#444).
+- The password recovery form in the administration sends the request via POST. It displays the same confirmation for both known and unknown accounts even when set to `formLoginProtect=false` (#442).
+- To create, edit, and delete a reservation object via the original form, the administrator needs the right to the **Reservations** application (`cmp_reservation`) (#442).
+- Approval links from the original booking form open a specific booking in the administration. The logged-in approver decides whether to approve or reject the booking. This also applies to links that have already been sent. [Approval of reservations](redactor/apps/reservation/reservations/README.md#approval-required) (#442).
+- Both the discussion forum and the discussion board display the name of the post author without a link to their email address. The change also applies to already published posts (#442).
+- We have removed the option to delete a reservation from the old public reservation list. The administrator can delete reservations in the administration. A logged-in user can cancel their own reservation in the [My Reservations] app (redactor/apps/reservation/my-reservations-app/README.md#delete-reservations) (#442).
+- The booking manager can only edit a booking in the domain to which it belongs. WebJET generates output for each visitor by default when logging in, resetting the password and viewing personal bookings, even when `cacheMinutes` is set. For custom JSPs, it also checks for cache exceptions based on the file selected for installation, template and language (#442).
 - Questions and answers when answered or deleted via email link verify the code of the specific question. The answer is sent to the address stored with the question (#443).
 - WebJET uses the normalized path from the URL when checking access and setting HTTP headers. When downloading files with diacritics in the name, it verifies the access rights of the folder and the indexed document before sending the file (#441).
 - The `multiDomainAdminHost` setting is also checked when submitting the administration login form and when preparing a login via OAuth2. The `doShowdocAction` parameter only allows internal forwarding of the request to the public login handler (#441).
@@ -43,6 +52,7 @@
 
 ## For the programmer
 
+- If your custom extension used the `ReservationManager.acceptReservation`, `getHashValue` or `sendApprovalStatusChangedEmail` methods, replace this call with a reference to `ReservationService.getAdminReservationPath(id)`. It returns the path to the reservation in the administration, where the approver makes a decision and WebJET sends the result to the requester (#442).
 - **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
   - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
   - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.

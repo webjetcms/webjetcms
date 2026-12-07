@@ -10,6 +10,8 @@ First, you need to identify the places where the slowdown occurs. If you can ide
 
 ### URL parameters
 
+In **Settings → Configuration**, add the source IP address of the diagnostic workstation to `serverDebugEnableIPs`. The default value is empty and WebJET then ignores the debug URL parameters. Separate multiple addresses or prefixes with commas. [Debug Parameters Overview](../pentests/README.md#debug-url-parameters)
+
 Using the URL parameter `?_writePerfStat=true`, it is possible to get a list of applications embedded in a web page with their execution time. For example, you can display the page `/sk/` as `/sk/?_writePerfStat=true`.
 
 When displaying a web page in this way, an expression of the type `PerfStat: 3 ms (+3) !INCLUDE(...)` is inserted into the HTML code after each application. It may not be easy to search for in the standard web page, so we recommend viewing the source code of the page - in the Chrome menu View-Developer-View source code. Then use the search in the browser for the expression `PerfStat:`.

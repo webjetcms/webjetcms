@@ -6,6 +6,7 @@ import sk.iway.iwcm.analytics.AnalyticsHelper;
 import sk.iway.iwcm.common.*;
 import sk.iway.iwcm.components.abtesting.ABTesting;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.components.response_header.rest.ResponseHeaderService;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.doc.DocDB;
@@ -504,7 +505,7 @@ public class PathFilter implements Filter
             }
 
 			String logLevel = req.getParameter("_logLevel");
-			if (logLevel != null) {
+			if (logLevel != null && MonitoringManager.isDebugIpAllowed(Tools.getRemoteIP(req))) {
 				Logger.setWJLogLevel(logLevel);
 			}
 

@@ -10,7 +10,7 @@ Clicking on the ![](admin-recover-password-btn.png ":no-zoom") option will displ
 
 ![](admin-recovery-page.png)
 
-You must enter your **email address** or **login name** in the field. Send the request by pressing the ![](admin-send-btn.png ":no-zoom" button. The displayed notification will warn you that if an account exists, an email will be sent to the appropriate email address.
+Enter **email address** or **login name** and press ![](admin-send-btn.png ":no-zoom"). The form will display the same confirmation for both known and unknown accounts. If the entered data belongs to an active administrator, WebJET will send an email to the address specified in their account.
 
 ![](admin-recovery-page-notif.png)
 

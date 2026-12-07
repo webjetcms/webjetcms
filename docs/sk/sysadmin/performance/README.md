@@ -10,6 +10,8 @@ Ako prvé je potrebné identifikovať miesta, kde dochádza k spomaleniu. Ak vie
 
 ### URL parametrom
 
+V **Nastavenia → Konfigurácia** pridajte zdrojovú IP adresu diagnostického pracoviska do `serverDebugEnableIPs`. Predvolená hodnota je prázdna a WebJET vtedy ladiace URL parametre ignoruje. Viaceré adresy alebo prefixy oddeľte čiarkami. [Prehľad ladiacich parametrov](../pentests/README.md#ladiace-url-parametre)
+
 Pomocou URL parametra `?_writePerfStat=true` je možné získať výpis aplikácií vložených vo web stránke s časom ich vykonania. Napríklad stránku `/sk/` zobrazíte ako `/sk/?_writePerfStat=true`.
 
 Pri takomto zobrazení web stránky sa do HTML kódu vloží po každej aplikácii výraz typu `PerfStat: 3 ms (+3) !INCLUDE(...)`. V štandardne zobrazenej web stránke nemusí byť dobre vyhľadateľný, preto odporúčame zobraziť zdrojový kód stránky - v Chrome menu Zobraziť-Vývojár-Zobraziť zdrojový kód. Následne použite vyhľadávanie v prehliadači výrazu `PerfStat:`.

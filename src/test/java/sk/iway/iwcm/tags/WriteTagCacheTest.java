@@ -43,7 +43,7 @@ class WriteTagCacheTest {
         Constants.setString("componentsNotCacheable", defaults);
     }
 
-    /** Two sessions must see their own form when either path is excluded. Public includes still use the cache. */
+    /** Untrusted diagnostic flags leave both session-specific rendering and public cache hits intact. */
     @ParameterizedTest
     @CsvSource({
         "/components/user/logon.jsp, /components/site/user/logon-en.jsp, true",
@@ -55,9 +55,11 @@ class WriteTagCacheTest {
     void rendersSessionSpecificForms(String original, String resolved, boolean excluded) throws Exception {
         var cache = mock(Cache.class);
         when(cache.getObject(startsWith("writeTag_!INCLUDE("))).thenReturn("Cached form");
-        try (var caches = mockStatic(Cache.class); var files = mockStatic(FileTools.class);
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+                var caches = mockStatic(Cache.class); var files = mockStatic(FileTools.class);
                 var spring = mockStatic(SpringContext.class); var docs = mockStatic(DocTools.class);
                 var props = mockStatic(Prop.class)) {
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             caches.when(Cache::getInstance).thenReturn(cache);
             files.when(() -> FileTools.exists(resolved)).thenReturn(true);
             spring.when(SpringContext::getApplicationContext).thenReturn(mock(ApplicationContext.class));
@@ -73,6 +75,9 @@ class WriteTagCacheTest {
 
             for (String form : new String[] {"Alice's form", "Bob's form"}) {
                 var request = spy(new MockHttpServletRequest());
+                request.setRemoteAddr("192.0.2.50");
+                request.setParameter("_writePerfStat", "true");
+                request.setParameter("_disableCache", "true");
                 request.setAttribute("path_filter_orig_path", "/test-page/");
                 request.setAttribute("PageLng", "en");
                 request.getSession().setAttribute("templateInstallName", "site");
