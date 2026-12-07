@@ -82,10 +82,12 @@ public class GdprRegExpDB extends JpaDB<GdprRegExpBean>
     {
         JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
         em.getTransaction().begin();
-        Query query = null;
-
-        query = em.createQuery("SELECT g.regexpValue FROM GdprRegExpBean g ", Long.class);
-
-        return JpaDB.getResultList(query);
+        try {
+            Query query = em.createQuery("SELECT g.regexpValue FROM GdprRegExpBean g ", Long.class);
+            return JpaDB.getResultList(query);
+        } finally {
+            //read only, the entity manager is bound to the thread and an active transaction would block the next begin()
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+        }
     }
 }

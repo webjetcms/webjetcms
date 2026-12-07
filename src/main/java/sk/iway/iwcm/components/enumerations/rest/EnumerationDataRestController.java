@@ -27,6 +27,7 @@ import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataEditorFields;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataRepository;
@@ -212,6 +213,17 @@ public class EnumerationDataRestController extends DatatableRestControllerV2<Enu
     @RequestMapping( value="/enum-type", params={ENUMERATION_TYPE_ID})
     public EnumerationTypeBean getEnumerationType(@RequestParam(ENUMERATION_TYPE_ID) Integer enumTypeId) {
         return enumerationTypeRepository.getNonHiddenByEnumId(enumTypeId, false);
+    }
+
+    @Override
+    public void afterSave(EnumerationDataBean entity, EnumerationDataBean saved) {
+        //cached items of EnumerationDataDB are read e.g. by EnumerationsDataConverter and UserTools
+        EnumerationDataDB.clearCache();
+    }
+
+    @Override
+    public void afterDelete(EnumerationDataBean entity, long id) {
+        EnumerationDataDB.clearCache();
     }
 
     @Override

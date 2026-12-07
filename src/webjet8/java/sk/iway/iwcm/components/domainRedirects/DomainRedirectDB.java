@@ -178,11 +178,12 @@ public class DomainRedirectDB
 		ReadQuery query = new ReadObjectQuery(DomainRedirectBean.class, expr);
 
 		em.getTransaction().begin();
-		Query q = em.createQuery(query);
-
-		return (DomainRedirectBean)q.getSingleResult();
-
-
+		try {
+			Query q = em.createQuery(query);
+			return (DomainRedirectBean)q.getSingleResult();
+		} finally {
+			rollbackIfActive(em);
+		}
 	}
 
 	public static List<DomainRedirectBean> getRedirectByDestDomain(String toDomain)
@@ -203,9 +204,20 @@ public class DomainRedirectDB
 		ReadQuery query = new ReadAllQuery(DomainRedirectBean.class, expr);
 
 		em.getTransaction().begin();
-		Query q = em.createQuery(query);
+		try {
+			Query q = em.createQuery(query);
+			return JpaDB.getResultList(q);
+		} finally {
+			rollbackIfActive(em);
+		}
+	}
 
-		return JpaDB.getResultList(q);
+	/**
+	 * Ends the read-only transaction started by the method, the entity manager is bound to the thread
+	 * and the next begin() in the same request would fail with "Transaction is already active".
+	 */
+	private static void rollbackIfActive(JpaEntityManager em) {
+		if (em.getTransaction().isActive()) em.getTransaction().rollback();
 	}
 
 	/**
