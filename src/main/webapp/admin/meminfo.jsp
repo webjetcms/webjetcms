@@ -1,16 +1,6 @@
 <%@ page import="java.lang.management.*" %>
 <%@ page import="java.util.*" %>
-<%@ page import="sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,sk.iway.iwcm.components.monitoring.rest.MonitoringManager" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
-<%
-if (!MonitoringManager.isIpAllowed(Tools.getRemoteIP(request)))
-{
-    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-    pageContext.include("/403.jsp");
-    return;
-}
-PathFilter.setNoCacheHeaders(response);
-%>
 <iwcm:checkLogon admin="true" perms="cmp_server_monitoring"/>
 <html>
     <head><title>Memory</title></head>

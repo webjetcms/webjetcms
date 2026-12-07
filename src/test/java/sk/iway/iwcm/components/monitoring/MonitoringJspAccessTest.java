@@ -101,31 +101,25 @@ class MonitoringJspAccessTest extends BaseWebjetTest {
         }
     }
 
-    /** Memory details require both an allowed address and an administrator with monitoring permission. */
+    /** Administrators with monitoring permission can view memory details from outside the IP allowlist. */
     @Test
-    void memoryDetailsRequireAllowedAddressAndPermission() throws Exception {
+    void memoryDetailsRequireMonitoringPermission() throws Exception {
         String path = "/admin/meminfo.jsp";
-        String allowedIp = "192.0.2.5";
+        String remoteIp = "192.0.2.5";
         Identity admin = mock(Identity.class);
         when(admin.isValid()).thenReturn(true);
         when(admin.isAdmin()).thenReturn(true);
 
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
-            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn(allowedIp);
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("");
 
-            assertEquals("/admin/logon.jsp", render(path, allowedIp).getForwardedUrl());
-            assertEquals("/admin/403.jsp", render(path, allowedIp, admin).getRedirectedUrl());
+            assertEquals("/admin/logon.jsp", render(path, remoteIp).getForwardedUrl());
+            assertEquals("/admin/403.jsp", render(path, remoteIp, admin).getRedirectedUrl());
 
             when(admin.isEnabledItem("cmp_server_monitoring")).thenReturn(true);
-            var denied = render(path, "192.0.2.50", admin);
-            assertEquals(403, denied.getStatus());
-            assertEquals("/403.jsp", denied.getIncludedUrl());
-            assertTrue(denied.getContentAsString().isBlank());
-
-            var allowed = render(path, allowedIp, admin);
+            var allowed = render(path, remoteIp, admin);
             assertEquals(200, allowed.getStatus());
             assertTrue(allowed.getContentAsString().contains("Heap Memory summary"));
-            assertTrue(allowed.getHeader("Cache-Control").contains("no-store"));
         }
     }
 

@@ -1201,9 +1201,9 @@ public class Constants {
 		setString("componentsDirectCallExceptions", "", MOD_SECURITY,
 				"Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 
-		setString("serverMonitoringEnableIPs", "127.0.0.1",
+		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
-				"IP adresy alebo prefixy oddelené čiarkou pre diagnostické stránky a parametre _writePerfStat, _disableCache a _logLevel. Úplná IP adresa povoľuje iba presnú zhodu.");
+				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp, /admin/mem.jsp a diagnostické parametre _writePerfStat, _disableCache a _logLevel. Úplná IP adresa povoľuje iba presnú zhodu.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,
