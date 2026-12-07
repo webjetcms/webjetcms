@@ -22,7 +22,11 @@ WebJET vloží za každou aplikaci do HTML údaj jako `PerfStat: 3 ms (+3) !INCL
 
 Tento výraz je ve formátu `PerfStat: 3 ms (+3)` kde první číslo znamená celkový čas provedení jednoho `iwcm:write` výrazu a číslo v závorce je čas provedení této aplikace. Následně následuje cesta k aplikaci a její parametry. Vás tedy zajímá primární číslo v závorce.
 
-Pomocí URL parametru `_disableCache=true` lze vypnout vyrovnávací paměť aplikací.
+Parametr `_disableCache=true` obejde vyrovnávací paměť aplikací pro jeden požadavek. Platí stejná kontrola IP adresy a hlavičky `Referer` jako při měření výkonu. Spusťte jej v konzole otevřené stránky.
+
+```javascript
+window.location.href = "/sk/?_disableCache=true";
+```
 
 ### Monitorování serveru
 

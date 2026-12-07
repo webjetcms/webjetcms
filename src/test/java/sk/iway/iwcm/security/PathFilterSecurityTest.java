@@ -121,7 +121,7 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
     }
 
-    /** Log-level changes and performance details require a trusted Referer in addition to the debug IP. */
+    /** Log-level changes, performance details and cache bypass require a debug IP and a trusted Referer. */
     @ParameterizedTest
     @CsvSource({
         "192.0.2.5, https://trusted.example/admin/, trusted.example, 1",
@@ -136,7 +136,6 @@ class PathFilterSecurityTest extends BaseWebjetTest {
     void diagnosticsRequireDebugAddressAndTrustedReferer(
             String remoteIp, String referer, String xsrfReferers, int expectedChanges) throws Exception {
         String path = "/catalog/diagnostic-settings.html";
-        String allowedIp = "192.0.2.5";
         var request = new MockHttpServletRequest("GET", path);
         request.setServletPath(path);
         request.setRemoteAddr(remoteIp);
@@ -153,15 +152,16 @@ class PathFilterSecurityTest extends BaseWebjetTest {
              var documents = mockStatic(DocDB.class);
              var redirects = mockStatic(DomainRedirectDB.class)) {
             config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
-            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn(allowedIp);
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
             config.when(() -> Constants.getString("xsrfReferers")).thenReturn(xsrfReferers);
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
 
             new PathFilter().doFilter(request, response, chain);
 
             logs.verify(() -> Logger.setWJLogLevel("debug"), times(expectedChanges));
-            assertEquals(expectedChanges == 1, MonitoringManager.isWritePerfStatEnabled(request));
-            assertEquals(allowedIp.equals(remoteIp), MonitoringManager.isCacheBypassEnabled(request));
+            boolean allowed = expectedChanges == 1;
+            assertEquals(allowed, MonitoringManager.isWritePerfStatEnabled(request));
+            assertEquals(allowed, MonitoringManager.isCacheBypassEnabled(request));
             verify(chain).doFilter(request, response);
         }
     }

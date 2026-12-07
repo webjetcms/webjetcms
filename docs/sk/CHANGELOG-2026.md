@@ -18,6 +18,7 @@
 
 ## Bezpečnosť
 
+- Parametre `_logLevel`, `_writePerfStat` a `_disableCache` vyžadujú povolenú IP adresu a dôveryhodnú hlavičku `Referer` pri zapnutej kontrole `xsrfReferers`. [Použitie ladiacich parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#445).
 - Kalendár udalostí - vypnutie modulu `cmp_calendar` vypne aj jeho verejné REST služby. Číselník `/rest/events-calendar/types` pri zapnutom module vracia iba ID a názov typov dostupných na danej doméne (#444).
 - Parameter `v` v adresách CSS a JavaScript súborov používa deväťmiestnu číselnú verziu. Reštart servera alebo vymazanie cache obnoví verziu bez zverejnenia času štartu (#444).
 - Ladiace URL parametre sú predvolene vypnuté. Na ich použitie povoľte zdrojovú IP adresu pracoviska v novej premennej `serverDebugEnableIPs`. Prístup k monitorovacím stránkam naďalej riadi `serverMonitoringEnableIPs`. [Prehľad parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#444).

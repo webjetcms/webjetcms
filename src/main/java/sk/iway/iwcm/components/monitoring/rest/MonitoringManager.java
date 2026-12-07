@@ -66,7 +66,7 @@ public class MonitoringManager {
 	}
 
 	/**
-	 * Checks the request for log-level changes and performance details.
+	 * Checks the request for log-level changes, performance details and cache bypass.
 	 *
 	 * @param request current HTTP request
 	 * @return true if the client address is allowed and the Referer passes the XSRF check
@@ -91,11 +91,11 @@ public class MonitoringManager {
 	 * Checks whether the client may bypass the component cache for this request.
 	 *
 	 * @param request current HTTP request
-	 * @return {@code true} if {@code _disableCache=true} was requested from an allowed debug address
+	 * @return {@code true} if {@code _disableCache=true} was requested from an allowed debug address with a trusted Referer
 	 */
 	public static boolean isCacheBypassEnabled(HttpServletRequest request)
 	{
-		return "true".equals(request.getParameter("_disableCache")) && isDebugIpAllowed(Tools.getRemoteIP(request));
+		return "true".equals(request.getParameter("_disableCache")) && isTrustedDebugRequest(request);
 	}
 
 }

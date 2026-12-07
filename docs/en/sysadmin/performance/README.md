@@ -22,7 +22,11 @@ WebJET inserts data into the HTML for each application as `PerfStat: 3 ms (+3) !
 
 This expression is in the format `PerfStat: 3 ms (+3)` where the first number means the total execution time of one `iwcm:write` expression and the number in parentheses is the execution time of this application. This is followed by the path to the application and its parameters. So you are interested in the primary number in parentheses.
 
-The application cache can be disabled using the URL parameter `_disableCache=true`.
+The `_disableCache=true` parameter bypasses the application cache for a single request. The same IP address and `Referer` header checks apply as in performance measurement. Run it in the console of the open page.
+
+```javascript
+window.location.href = "/sk/?_disableCache=true";
+```
 
 ### Server monitoring
 
