@@ -82,6 +82,15 @@ public class EditorFacade {
 		return save(entity, !AiToolService.isToolRequest(request, WebpagesRestController.class));
 	}
 
+	/**
+	 * Saves a page and applies its related editor updates.
+	 *
+	 * @param entity page to save, including its editor fields and destination folder
+	 * @param assignTempMedia whether to attach the current user's temporary media to a newly saved page.
+	 *        Folder creation and webpage tool requests pass {@code false} to preserve uploads for an open editor draft.
+	 * @return the saved page or revision with editor fields populated
+	 * @throws ResponseStatusException if the editor fields lack a positive destination folder ID
+	 */
 	private DocDetails save(DocDetails entity, boolean assignTempMedia) {
 		DocEditorFields fields = entity.getEditorFields();
 		if (fields == null || fields.getGroupDetails() == null || fields.getGroupDetails().getGroupId() < 1) {
@@ -234,6 +243,16 @@ public class EditorFacade {
         return getDocForEditor(docId, historyId, groupId, true);
     }
 
+    /**
+     * Loads a page or prepares a new page using the destination folder's defaults.
+     *
+     * @param docId page ID, {@code -1} for a new page using the folder's defaults, or the negated template page ID
+     * @param historyId history record ID, or {@code -1} to load the current page or prepare a new one
+     * @param groupId folder ID used to prepare a new page. For an existing page, a non-positive value lets the editor infer its folder.
+     * @param clearTempMedia whether to delete the current user's temporary media after the page is loaded.
+     *        Folder creation passes {@code false} to preserve uploads for an open editor draft. Webpage tool requests always skip this cleanup.
+     * @return the page prepared for editing, or {@code null} if the requested page or new-page folder is unavailable
+     */
     private DocDetails getDocForEditor(int docId, int historyId, int groupId, boolean clearTempMedia) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 		if (groupId < 1 && docId > 0) {

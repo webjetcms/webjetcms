@@ -296,7 +296,7 @@ Ak projekt chráni cieľovú URL vlastným servletovým filtrom, jeho URL vzor m
 
 ## Filtrovanie podľa domény
 
-Ak Spring DATA repozitár implementuje rozhranie `DomainIdRepository`, trieda `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Pri čítaní sa automatické filtrovanie aktivuje pre MultiWeb/Cloud inštaláciu alebo pri zapnutej konfiguračnej premennej `enableStaticFilesExternalDir`. Ak tabuľka potrebuje oddeliť údaje aj v ostatných inštaláciách, v konštruktore odovzdajte `alwaysScopeByDomain = true` ako tretí argument. Napríklad `AiSkillRestController` volá `super(skills, AiSkillEntity.class, true)`, aby aj vyhľadanie existujúcej zručnosti pri importe zostalo v aktuálnej doméne. Pri ukladaní cez `/editor` WebJET doplní doménu nového záznamu a pri aktualizácii overí zaslané `domainId`.
+Ak Spring DATA repozitár implementuje rozhranie `DomainIdRepository`, trieda `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Pri čítaní a vyhľadávaní existujúceho záznamu počas importu sa doménový filter použije v cloude alebo pri zapnutej konfiguračnej premennej `enableStaticFilesExternalDir`. Pri ukladaní cez `/editor` WebJET doplní doménu nového záznamu a pri aktualizácii overí zaslané `domainId`.
 
 Očakávanú doménu vracia chránená metóda `getDomainId()`. Jej predvolená implementácia používa aktuálnu doménu z `CloudToolsForCore.getDomainId()`. Hodnota sa používa pri štandardnom získaní jedného alebo všetkých záznamov, mazaní, vyhľadaní záznamu cez `findItemBy`, výpočte súm a pri doplnení alebo kontrole `domainId` počas uloženia.
 

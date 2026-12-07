@@ -36,7 +36,7 @@ public class AiSkillRestController extends DatatableRestControllerV2<AiSkillEnti
     private final AiSkillRepository skills;
 
     public AiSkillRestController(AiSkillRepository skills, AiToolService tools) {
-        super(skills, AiSkillEntity.class, true);
+        super(skills, AiSkillEntity.class);
         this.tools = tools;
         this.skills = skills;
     }

@@ -29,6 +29,7 @@ import ch.qos.logback.classic.Level;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.admin.upload.UploadSpringConfig;
@@ -552,21 +553,27 @@ class DatatableRestControllerV2Test extends BaseWebjetTest {
         assertEquals(1, controller.getAfterDeleteCounter());
     }
 
-    @Test
-    void skillImportMatchesNameInCurrentDomainWithGlobalScopingOff() throws Exception {
-        var skills = new AiSkillRestController(mock(AiSkillRepository.class), null);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void skillImportFollowsInstallationDomainScoping(boolean domainScopingEnabled) throws Exception {
         var imported = new AiSkillEntity();
         imported.setName("Translate");
         var manager = mock(JpaEntityManager.class);
         when(manager.createQuery(any(ReadAllQuery.class))).thenReturn(mock(Query.class));
-        try (var constants = mockStatic(Constants.class); var jpa = mockStatic(JpaTools.class)) {
+        try (var constants = mockStatic(Constants.class); var init = mockStatic(InitServlet.class);
+                var domain = mockStatic(CloudToolsForCore.class); var jpa = mockStatic(JpaTools.class)) {
+            constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(domainScopingEnabled);
+            init.when(InitServlet::isTypeCloud).thenReturn(false);
+            domain.when(CloudToolsForCore::getDomainId).thenReturn(domainScopingEnabled ? 25 : 1);
             jpa.when(() -> JpaTools.getSpringEntityManager(AiSkillEntity.class)).thenReturn(manager);
+            var skills = new AiSkillRestController(mock(AiSkillRepository.class), null);
             skills.findItemBy("name", imported);
             var query = ArgumentCaptor.forClass(ReadAllQuery.class);
             verify(manager).createQuery(query.capture());
             var builder = query.getValue().getExpressionBuilder();
-            assertEquals(builder.get("name").equal("Translate").and(builder.get("domainId").equal(1)),
-                    query.getValue().getSelectionCriteria());
+            var expected = builder.get("name").equal("Translate");
+            if (domainScopingEnabled) expected = expected.and(builder.get("domainId").equal(25));
+            assertEquals(expected, query.getValue().getSelectionCriteria());
         }
     }
 

@@ -93,6 +93,8 @@ import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.system.datatable.NotifyBean.NotifyType;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
+import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditor;
+import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.events.DatatableEventType;
 import sk.iway.iwcm.system.datatable.spring.DomainIdRepository;
@@ -146,15 +148,12 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	 * @param entityClass
 	 */
 	protected DatatableRestControllerV2(JpaRepository<T, Long> repo, Class<T> entityClass) {
-		this(repo, entityClass, false);
-	}
-
-	/** Allows a domain-owned table to retain its scope even in a single-domain installation. */
-	protected DatatableRestControllerV2(JpaRepository<T, Long> repo, Class<T> entityClass, boolean alwaysScopeByDomain) {
 		this.repo = repo;
 
-		checkDomainId = repo instanceof DomainIdRepository
-				&& (alwaysScopeByDomain || InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"));
+		//over, ci maju byt pouzite automaticke podmienky so stlpcom domain_id
+		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true) {
+			if (repo instanceof DomainIdRepository) checkDomainId = true;
+		}
 
 		this.entityClass = entityClass;
 	}
@@ -249,8 +248,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		Object value = bw.getPropertyValue(propertyName);
 		Expression exp = builder.get(propertyName).equal(value);
 
-		// A controller can require domain-scoped import matches even when installation-wide scoping is off.
-		if (checkDomainId || InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")) {
+		// Match imports within the current domain when the installation uses domain separation.
+		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")) {
 			if (bw.getPropertyType("domainId")!=null) {
 				exp = exp.and(builder.get("domainId").equal(getDomainId()));
 			}
@@ -2440,25 +2439,45 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			}
 		}
 
-		for (Field field : AuditEntityListener.getDeclaredFieldsTwoLevels(entityType)) {
-			DataTableColumn column = field.getAnnotation(DataTableColumn.class);
-			if (column == null) continue;
+		Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(entityType);
+		for (Field field : declaredFields) {
+			if (field.isAnnotationPresent(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class)) {
+				sk.iway.iwcm.system.datatable.annotations.DataTableColumn annotation = field.getAnnotation(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class);
+				boolean[] hiddenEditor = annotation.hiddenEditor();
+				// Settings can expose a field declared hiddenEditor=true, such as FileArchivatorBean.orderId.
+				// Checking only the annotation would show an editable field but silently discard its submitted value.
+				// Absent or null ("Unchanged") overrides preserve the annotation's original behavior.
+				boolean isHiddenEditor = hiddenEditorOverrides.getOrDefault(field.getName(), hiddenEditor.length > 0 && hiddenEditor[0]);
+				if (isHiddenEditor) {
+					ignoreProperties.add(field.getName());
+					continue;
+				}
 
-			String name = field.getName();
-			boolean[] hidden = column.hiddenEditor();
-			if (hiddenEditorOverrides.getOrDefault(name, hidden.length > 0 && hidden[0])) {
-				ignoreProperties.add(name);
-				continue;
-			}
+				Boolean disabledOverride = disabledOverrides.get(field.getName());
+				if (Boolean.TRUE.equals(disabledOverride)) {
+					ignoreProperties.add(field.getName());
+					continue;
+				}
 
-			// A saved setting overrides the annotation, including an explicit false.
-			Boolean disabled = disabledOverrides.get(name);
-			if (disabled == null) {
-				var editor = column.editor();
-				disabled = !"lastUpdate".equals(name) && editor.length > 0
-						&& Arrays.stream(editor[0].attr()).anyMatch(attr -> "disabled".equals(attr.key()));
+				// An explicit saved false enables copying; unchanged settings retain the legacy rules.
+				DataTableColumnEditor[] editor = annotation.editor();
+				if (disabledOverride == null && editor.length > 0) {
+					boolean isDisabled = false;
+					DataTableColumnEditorAttr[] attrs = editor[0].attr();
+					if (attrs.length > 0) {
+						for (DataTableColumnEditorAttr attr : attrs) {
+							if ("disabled".equals(attr.key())) {
+								isDisabled = true;
+								break;
+							}
+						}
+					}
+					//we allow updateDate, for others you can set alwaysCopyProperties=true in annotation
+					if (isDisabled && field.getName().equals("lastUpdate")==false) {
+						ignoreProperties.add(field.getName());
+					}
+				}
 			}
-			if (disabled) ignoreProperties.add(name);
 		}
 		return ignoreProperties;
 	}

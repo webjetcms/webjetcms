@@ -130,11 +130,20 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return saved;
     }
 
+    /**
+     * Restores hidden or disabled fields before saving the submitted page or its editor fields.
+     *
+     * @param entity submitted page or editor fields to update
+     * @param defaults matching object from the edited revision or the destination folder's new-page defaults
+     * @param fields names of the fields whose values should come from {@code defaults}
+     */
     private static void restoreNonEditableFields(Object entity, Object defaults, List<String> fields) {
         // Direct access preserves empty defaults even for setters that ignore empty strings.
         var target = new DirectFieldAccessor(entity);
         var source = new DirectFieldAccessor(defaults);
-        for (String name : fields) target.setPropertyValue(name, source.getPropertyValue(name));
+        for (String name : fields) {
+            target.setPropertyValue(name, source.getPropertyValue(name));
+        }
     }
 
     @Override
@@ -167,6 +176,14 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return saved;
     }
 
+    /**
+     * Validates and prepares a webpage submitted by an AI tool before saving it.
+     * Checks the destination and copy folders, restores non-editable defaults from the destination,
+     * and prepares submitted attribute values as new records using definitions from the current domain.
+     *
+     * @param entity submitted page to update in place with the validated folder, defaults and attribute values
+     * @throws ResponseStatusException if a destination is missing or disallowed, or an attribute definition is unknown
+     */
     private void validateToolCreate(DocDetails entity) {
         var fields = entity.getEditorFields();
         if (fields == null || fields.getGroupDetails() == null || fields.getGroupDetails().getGroupId() < 1)
@@ -314,6 +331,13 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return checkListAccess(super.findByColumns(params, pageable, search));
     }
 
+    /**
+     * Checks domain and page permissions for every result in an AI tool's list or search response.
+     *
+     * @param pages paginated webpage results to check
+     * @return the supplied result page
+     * @throws ResponseStatusException if any result in an AI tool request is outside the current domain or inaccessible
+     */
     private Page<DocDetails> checkListAccess(Page<DocDetails> pages) {
         if (AiToolService.isToolRequest(getRequest(), WebpagesRestController.class)) {
             for (DocDetails page : pages) {

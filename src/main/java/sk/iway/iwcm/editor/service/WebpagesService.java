@@ -112,22 +112,51 @@ public class WebpagesService {
 		this.prop = prop;
     }
 
-	/** Checks a persisted folder against the current tenant and the user's editable folders. */
+	/**
+	 * Checks whether a user can edit a stored folder. Cloud installations also enforce tenant ownership.
+	 *
+	 * @param user user whose folder permissions to check, or {@code null} if there is no user
+	 * @param groupId ID of the stored folder to check
+	 * @return {@code true} if the positive ID identifies a stored folder that passes the tenant and edit checks
+	 */
 	public static boolean isExistingGroupEditable(Identity user, int groupId) {
 		return groupId > 0 && isInTenant(GroupsDB.getInstance().getGroup(groupId)) && GroupsDB.isGroupEditable(user, groupId);
 	}
 
+	/**
+	 * Applies the cloud tenant check to a folder.
+	 *
+	 * @param group folder to check, or {@code null} if the lookup found no folder
+	 * @return {@code true} for a non-null folder if cloud mode is disabled or its domain exactly matches the current tenant
+	 */
 	static boolean isInTenant(GroupDetails group) {
 		return group != null && (InitServlet.isTypeCloud() == false
 				|| CloudToolsForCore.getDomainName().equals(group.getDomainName()));
 	}
 
+    /**
+     * Checks whether a folder is in scope for the current domain.
+     * Multi-domain mode accepts a folder with an empty domain name or a case-insensitive domain match.
+     * Cloud mode also requires an exact tenant match.
+     *
+     * @param folder folder to check, or {@code null} if the lookup found no folder
+     * @return {@code true} if the supplied folder is non-null and satisfies the applicable domain checks
+     */
     public static boolean isInCurrentDomain(GroupDetails folder) {
         return isInTenant(folder) && (!Constants.getBoolean("multiDomainEnabled") || Tools.isEmpty(folder.getDomainName())
                 || folder.getDomainName().equalsIgnoreCase(CloudToolsForCore.getDomainName()));
     }
 
-    /** Resolve the actual destination before exposing its defaults or inserting a page into it. */
+    /**
+     * Resolves the stored destination before returning its new-page defaults or creating a page there.
+     * The destination must be editable, in the current domain and outside the Trash.
+     *
+     * @param user user whose folder permissions and {@code addPage} permission to check
+     * @param groupId positive ID of the destination folder
+     * @return the stored folder that passed the checks
+     * @throws ResponseStatusException with status 404 if the folder is missing, outside the current domain or
+     *         inaccessible, 403 if the user lacks {@code addPage}, or 400 if the folder is in the Trash
+     */
     public static GroupDetails requireCreateFolder(Identity user, int groupId) {
         GroupDetails folder = groupId > 0 ? GroupsDB.getInstance().getGroup(groupId) : null;
         if (!isInCurrentDomain(folder) || !GroupsDB.isGroupEditable(user, groupId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
