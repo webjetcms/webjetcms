@@ -18,6 +18,8 @@ import sk.iway.iwcm.utils.IpAddressMatcher;
  */
 public class MonitoringManager {
 
+	private static final String DIAGNOSTIC_REFERER_ATTRIBUTE = MonitoringManager.class.getName() + ".trustedDiagnosticReferer";
+
 	//Refences
 	private MonitoringAggregator monitoringAggregator;
 
@@ -73,9 +75,15 @@ public class MonitoringManager {
 	 */
 	public static boolean isTrustedDebugRequest(HttpServletRequest request)
 	{
-		boolean isDebugIpAllowed = isDebugIpAllowed(Tools.getRemoteIP(request));
+		if (isDebugIpAllowed(Tools.getRemoteIP(request)) == false) return false;
+
+		if (request.getAttribute(DIAGNOSTIC_REFERER_ATTRIBUTE) instanceof Boolean trustedReferer) {
+			return trustedReferer;
+		}
+
 		boolean hasTrustedDiagnosticReferer = PathFilter.hasTrustedDiagnosticReferer(request);
-		return isDebugIpAllowed && hasTrustedDiagnosticReferer;
+		request.setAttribute(DIAGNOSTIC_REFERER_ATTRIBUTE, hasTrustedDiagnosticReferer);
+		return hasTrustedDiagnosticReferer;
 	}
 
 	/**
