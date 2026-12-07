@@ -27,7 +27,7 @@ Scenario('web-pages-list', ({ I, DT, DTE, Document }) => {
     DT.waitForLoader();
     I.clickCss("#pills-waiting-tab");
     DT.waitForLoader();
-    Document.screenshot("/_media/changelog/2021q1/2021-13-awaiting-approve.png", 1360, 500);
+    Document.screenshot("/redactor/webpages/awaiting-approval.png", 1360, 500);
 
     I.say("zobrazenie stranok aj z podadresarov");
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=67");
@@ -131,6 +131,18 @@ Scenario('web-pages-list', ({ I, DT, DTE, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=67");
     I.click({ css: "div.dt-scroll-headInner div.dt-filter-editorFields\\.statusIcons button.btn-outline-secondary" });
     Document.screenshot("/redactor/webpages/status-icons.png");
+});
+
+Scenario('webpage folder editor', ({ I, DT, DTE, Document }) => {
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=1");
+    I.waitForVisible('#SomStromcek li[id="1"] > a.jstree-clicked');
+    I.click(DT.btn.tree_edit_button);
+    DTE.waitForEditor("groups-datatable");
+    I.clickCss("#pills-dt-groups-datatable-basic-tab");
+    Document.screenshot("/redactor/webpages/group-editor.png");
+    I.clickCss("#pills-dt-groups-datatable-template-tab");
+    Document.screenshot("/redactor/webpages/group-editor-template.png");
+    DTE.cancel("groups-datatable");
 });
 
 Scenario('media', ({ I, DT, DTE, Document }) => {

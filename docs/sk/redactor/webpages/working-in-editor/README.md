@@ -374,15 +374,15 @@ Zobrazí sa vám dialógové okno pre vlastnosti bunky, v ktorom si môžete nas
 
 ## Vloženie aplikácie
 
-Pre vloženie aplikácie kliknite na ikonu modrej kocky aplikácie ![](components.png ":no-zoom"). Zobrazí sa nám dialógové okno so zoznamom aplikácií:
+Na paneli editora kliknite na ikonu **Aplikácie** ![](components.png ":no-zoom"). Vo vrchnej časti okna nájdete vybrané aplikácie. Tlačidlom **Vložiť do stránky** na ich karte otvoríte nastavenia aplikácie. Pod nimi je úplný zoznam dostupných aplikácií.
 
 ![](appstore.png)
 
-Do vyhľadávania môžete zadať názov aplikácie:
+Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie funguje aj bez diakritiky. Pri nadpise **Výsledky vyhľadávania** vidíte počet zhôd. Kliknutím na krížik vo vyhľadávacom poli znova zobrazíte celý zoznam.
 
 ![](appstore-search.png)
 
-Po kliknutí na meno aplikácie sa zobrazia podrobnosti o aplikácii - jej opis, fotky a možnosť vložiť aplikáciu do stránky:
+Kliknutím na názov aplikácie otvoríte jej opis a ukážky. Tlačidlo **Vrátiť sa späť na zoznam** vás vráti k pôvodnému výberu aj so zadaným vyhľadávaním.
 
 ![](appstore-insert.png)
 

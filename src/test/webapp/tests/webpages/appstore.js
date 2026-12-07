@@ -71,6 +71,33 @@ function testDemoComponent(I, testAllFields=false) {
     I.seeInField("#DTE_Field_stringField", stringField);
 }
 
+Scenario('Search the application catalog and return from details with the keyboard', ({ I }) => {
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.fillField('#search', 'FOTOGALERIA');
+    I.see('Fotogaléria', '.menu-app:not([hidden])');
+    I.dontSee('Demo komponenta', '.menuBox');
+    I.dontSeeElement('.promoBox');
+
+    I.pressKey('Tab');
+    I.seeElement('.clear-search:focus');
+    I.pressKey('Tab');
+    I.seeElement('.menu-app:focus');
+    I.pressKey('Enter');
+    I.seeElement('.button-back:focus');
+    I.pressKey('Enter');
+    I.seeElement('.menu-app:focus');
+    I.seeInField('#search', 'FOTOGALERIA');
+
+    I.fillField('#search', '[autotest]');
+    I.seeElement('.empty-results');
+    I.see('0', '.result-count');
+    I.dontSeeElement('.menu-app');
+    I.clickCss('.clear-search');
+    I.seeElement('#search:focus');
+    I.seeElement('.promoBox');
+    I.see('Demo komponenta', '.menu-app');
+});
+
 Scenario('spring - zoznam aplikacii', ({ I, DT, DTE, Browser }) => {
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=15257");
@@ -93,7 +120,7 @@ Scenario('spring - zoznam aplikacii', ({ I, DT, DTE, Browser }) => {
     I.switchTo("#editorComponent")
 
     I.see("Fotogaléria", "div.promoApp");
-    I.see("Demo komponenta", "div.menu-app");
+    I.see("Demo komponenta", ".menu-app");
 
     //klikni na demo komponentu
     I.clickCss("#demo-komponenta");
@@ -207,7 +234,7 @@ Scenario('jsp - zoznam aplikacii', ({ I, DTE, Browser }) => {
     I.wait(1);
 
     I.see("Fotogaléria", "div.promoApp");
-    I.see("Demo komponenta", "div.menu-app");
+    I.see("Demo komponenta", ".menu-app");
 
     if (Browser.isFirefox()) I.wait(3);
     I.waitForElement("#search", 10);

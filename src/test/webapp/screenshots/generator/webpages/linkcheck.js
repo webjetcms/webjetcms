@@ -11,7 +11,8 @@ Scenario('generovanie screenov',({ I, DTE, Document }) => {
 
     Document.screenshot("/redactor/webpages/linkcheck-datatable.png");
 
-    I.amOnPage('/admin/v9/webpages/web-pages-list/');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=' + groupId);
+    I.clickCss("#datatableInit_wrapper button.buttons-more-actions");
 
-    Document.screenshotElement("#datatableInit_wrapper > div.dt-header-row.clearfix.wp-header > div > div.col-auto > div > button.btn.btn-sm.btn-outline-secondary.buttons-linkcheck", "/redactor/webpages/linkcheck-href-button.png");
+    Document.screenshotElement("#datatableInit_wrapper .dt-more-actions-menu .buttons-linkcheck", "/redactor/webpages/linkcheck-href-button.png");
 });

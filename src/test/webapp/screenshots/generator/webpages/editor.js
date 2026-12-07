@@ -327,10 +327,11 @@ Scenario('editor - magicline', async ({ I, DTE, Document, Apps, Browser }) => {
 });
 
 Scenario('remove Pixabay image', ({ I, Document, i18n }) => {
+    const imageFile = '.elfinder-cwd-filename[title="car.jpg"]';
     I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy90ZXN0LXN0YXZvdi9tYW51YWx0ZXN0cGFnZQ_E_E");
 
-    I.waitForElement(`.elfinder-cwd-filename`);
-    I.rightClick(`.elfinder-cwd-filename`);
+    I.waitForVisible(imageFile);
+    I.rightClick(imageFile);
     I.waitForVisible('.elfinder-contextmenu', 10);
 
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjeditswitch');
@@ -341,13 +342,13 @@ Scenario('remove Pixabay image', ({ I, Document, i18n }) => {
     Document.screenshotElement("#galleryTable_modal", '/redactor/webpages/working-in-editor/image_dialog-pixabay-edit.png');
     I.closeCurrentTab();
 
-    I.waitForElement(`.elfinder-cwd-filename`);
-    I.rightClick(`.elfinder-cwd-filename`);
+    I.waitForVisible(imageFile);
+    I.rightClick(imageFile);
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss("span.elfinder-button-icon.elfinder-button-icon-rm");
     I.waitForElement(".elfinder-dialog-confirm");
     I.click( locate("button.ui-button > span.ui-button-text").withText(i18n.get("Delete")) );
-    I.waitForInvisible(`.elfinder-cwd-filename`);
+    I.waitForInvisible(imageFile);
 });
 
 // Keep cleanup after the metadata screenshot; @current also includes it when running only the editor scenario.
@@ -355,53 +356,68 @@ Scenario('working-in-editor cleanup', () => {
     fs.rmSync(pixabayImagePath, { force: true });
 });
 
-Scenario('appstore', ({ I, DTE, Document, i18n }) => {
+Scenario('appstore', ({ I, DTE, Document }) => {
+    const directory = "/redactor/webpages/working-in-editor/";
+    const dialog = ".cke_dialog_container .cke_dialog:visible";
+    function enterCatalog() {
+        I.switchTo("iframe.cke_dialog_ui_iframe");
+        I.switchTo("#editorComponent");
+    }
+    function captureDialog(filename) {
+        I.switchTo();
+        Document.screenshotElement(dialog, directory + filename);
+    }
 
+    I.resizeWindow(1440, 940);
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=17321");
     DTE.waitForEditor();
-    I.wait(6);
-
-    I.switchTo('.cke_wysiwyg_frame.cke_reset');
-    I.forceClick("#WebJETEditorBody p");
-    I.switchTo();
-
+    I.clickCss("#pills-dt-datatableInit-content-tab");
     I.clickCss("a.cke_button__components");
-    I.waitForElement("div.cke_editor_data_dialog");
-    I.wait(6);
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore.png");
+    I.waitForVisible(dialog);
+    enterCatalog();
+    I.waitForVisible(".menu-app");
+    captureDialog("appstore.png");
 
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent")
+    enterCatalog();
+    I.fillField("#search", "map");
+    I.waitForVisible("#components-map-title");
+    captureDialog("appstore-search.png");
 
-    I.waitForVisible("input#search");
-    I.fillField("input#search", i18n.get("map"));
-    I.waitForVisible("#components-map-title", 10);
-    I.wait(2);
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-search.png");
-
-    //klikni na demo komponentu
+    enterCatalog();
     I.clickCss("#components-map-title");
-    I.wait(3);
+    I.waitForVisible(".app:visible .button-back");
+    captureDialog("appstore-insert.png");
 
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-insert.png");
-
-    I.click("div.app-buy > a.buy");
-
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-editorcomponent.png");
-
-    I.switchTo();
+    enterCatalog();
+    I.clickCss(".app:visible .app-buy > a.buy");
+    I.waitForInvisible("#search");
+    captureDialog("appstore-editorcomponent.png");
     I.clickCss(".cke_dialog_ui_button_cancel");
     DTE.cancel();
 });
 
-Scenario('fontawesome', ({ I, DTE, Document }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=21");
+Scenario('fontawesome', async ({ I, DTE, Document }) => {
+    const url = "/admin/v9/webpages/web-pages-list/?docid=21";
+    const button = "a.cke_button__fontawesome";
+    I.amOnPage(url);
     DTE.waitForEditor();
-    I.wait(4);
-    Document.screenshotElement("a[title='Insert Font Awesome']", "/frontend/webpages/fontawesome/editor-toolbar-icon.png");
-    I.clickCss("a[title='Insert Font Awesome']");
-    I.wait(3);
-    Document.screenshot("/frontend/webpages/fontawesome/editor.png");
+    DTE.waitForCkeditor();
+    const previousPath = await I.executeScript(() => CKEDITOR.instances.data.config.editorFontAwesomeCssPath);
+    try {
+        if (!previousPath) {
+            const css = "/templates/aceintegration/jet/assets/fontawesome/css/";
+            Document.setConfigValue("editorFontAwesomeCssPath", css + "fontawesome.css\n" + css + "solid.css", true);
+            I.amOnPage(url);
+            DTE.waitForEditor();
+        }
+        I.waitForVisible(button);
+        Document.screenshotElement(button, "/frontend/webpages/fontawesome/editor-toolbar-icon.png");
+        I.clickCss(button);
+        await I.waitForVisible(".cke_editor_data_dialog .fontawesomeSearch");
+        Document.screenshot("/frontend/webpages/fontawesome/editor.png");
+    } finally {
+        if (!previousPath) Document.setConfigValue("editorFontAwesomeCssPath", "", true);
+    }
 });
 
 Scenario('editor-btn-dialog', ({ I, DTE, Document }) => {
@@ -416,13 +432,17 @@ Scenario('editor-btn-dialog', ({ I, DTE, Document }) => {
 
     I.switchTo();
 
-    I.click(locate("div.cke_dialog_container a.cke_dialog_tab").withText("Rozšírené"));
+    I.click(locate("div.cke_dialog_container a.cke_dialog_tab").withText(
+        { sk: "Rozšírené", cs: "Rozšířené", en: "Advanced" }[I.getConfLng()]
+    ));
     Document.screenshot('/redactor/webpages/working-in-editor/link_dialog_button_advanced.png');
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=153671");
     DTE.waitForEditor();
     I.switchTo(".cke_wysiwyg_frame.cke_reset");
-    I.click(locate("button.btn").withText("normal button"));
+    I.dispatchMouseEvent("button.btn-primary", "normal button");
+    I.switchTo();
+    I.waitForVisible(".cke_dialog_container .cke_dialog");
     Document.screenshot('/redactor/webpages/working-in-editor/wjformbutton.png');
 });
 
