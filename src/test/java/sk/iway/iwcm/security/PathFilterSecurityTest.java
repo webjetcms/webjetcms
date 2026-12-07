@@ -120,24 +120,37 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
     }
 
-    /** Only an allowed debug address can change the log level through the URL. */
+    /** A URL override needs an allowed debug address and a trusted Referer with XSRF checks enabled. */
     @ParameterizedTest
-    @CsvSource({"192.0.2.5, 1", "192.0.2.50, 0"})
-    void logLevelOverrideRequiresDebugAddress(String remoteIp, int expectedChanges) throws Exception {
+    @CsvSource({
+        "192.0.2.5, https://trusted.example/admin/, trusted.example, 1",
+        "192.0.2.50, https://trusted.example/admin/, trusted.example, 0",
+        "192.0.2.5, , trusted.example, 0",
+        "192.0.2.5, '   ', trusted.example, 0",
+        "192.0.2.5, https://untrusted.example/, trusted.example, 0",
+        "192.0.2.5, invalid, 'trusted.example, ,other.example', 0",
+        "192.0.2.5, https://trusted.example/admin/, '', 0",
+        "192.0.2.5, https://trusted.example/admin/, -, 0"
+    })
+    void logLevelOverrideRequiresDebugAddressAndTrustedReferer(
+            String remoteIp, String referer, String xsrfReferers, int expectedChanges) throws Exception {
         String path = "/catalog/diagnostic-settings.html";
         var request = new MockHttpServletRequest("GET", path);
         request.setServletPath(path);
         request.setRemoteAddr(remoteIp);
         request.setParameter("_logLevel", "debug");
+        if (referer != null) request.addHeader("Referer", referer);
         var response = new MockHttpServletResponse();
         var chain = mock(FilterChain.class);
 
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var logs = mockStatic(Logger.class);
+             var audit = mockStatic(Adminlog.class);
              var documents = mockStatic(DocDB.class);
              var redirects = mockStatic(DomainRedirectDB.class)) {
             config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
             config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn(xsrfReferers);
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
 
             new PathFilter().doFilter(request, response, chain);
