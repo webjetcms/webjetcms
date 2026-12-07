@@ -126,7 +126,7 @@ class ImageToolsAvifTest extends BaseWebjetTest {
         try {
             Constants.setString("imageMagickDir", System.getenv().getOrDefault("AVIF_TEST_IMAGEMAGICK_DIR", "/usr/bin"));
             requireCodec();
-            Path staging = Files.createDirectory(directory.resolve("staging"));
+            List<Path> stagedFiles = new ArrayList<>();
             Path source = directory.resolve("database/source.avif");
             Path target = directory.resolve((targetInDB ? "database/" : "local/") + "result.avif");
             Path original = Path.of("src/test/webapp/tests/webpages/"
@@ -136,19 +136,18 @@ class ImageToolsAvifTest extends BaseWebjetTest {
                 storage.when(() -> IwcmFsDB.getVirtualPath(anyString())).thenAnswer(call -> call.getArgument(0));
                 storage.when(() -> IwcmFsDB.useDBStorage(anyString()))
                     .thenAnswer(call -> ((String) call.getArgument(0)).contains("/database/"));
-                storage.when(() -> IwcmFsDB.getTempFilePath(anyString()))
-                    .thenAnswer(call -> staging.resolve(Path.of((String) call.getArgument(0)).getFileName()).toString());
-                storage.when(() -> IwcmFsDB.writeFileToDisk(any(File.class), any(File.class), eq(true)))
-                    .thenAnswer(call -> {
-                        Files.copy(original, ((File) call.getArgument(1)).toPath());
-                        return null;
-                    });
                 files.when(() -> FileTools.getFileExtension(anyString())).thenCallRealMethod();
                 files.when(() -> FileTools.copyFile(any(IwcmFile.class), any(IwcmFile.class))).thenAnswer(call -> {
-                    Path encoded = Path.of(((IwcmFile) call.getArgument(0)).getAbsolutePath());
+                    Path input = Path.of(((IwcmFile) call.getArgument(0)).getAbsolutePath());
                     Path destination = Path.of(((IwcmFile) call.getArgument(1)).getAbsolutePath());
+                    if (input.equals(source)) {
+                        stagedFiles.add(destination);
+                        input = original;
+                    } else {
+                        stagedFiles.add(input);
+                    }
                     Files.createDirectories(destination.getParent());
-                    Files.copy(encoded, destination);
+                    Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
                     return true;
                 });
 
@@ -162,9 +161,8 @@ class ImageToolsAvifTest extends BaseWebjetTest {
             assertDimensions(target, 20, 16);
             assertTransparent(target);
             if (animated) assertAnimation(target, 20, 16, 70, 230);
-            try (var stagedFiles = Files.list(staging)) {
-                assertEquals(0, stagedFiles.count(), "Temporary database input and output must be removed");
-            }
+            assertEquals(sourceInDB ? 2 : 1, stagedFiles.size(), "Track each temporary database input and output");
+            assertTrue(stagedFiles.stream().noneMatch(Files::exists), "Temporary database input and output must be removed");
         } finally {
             Constants.setString("imageMagickDir", previous);
         }
