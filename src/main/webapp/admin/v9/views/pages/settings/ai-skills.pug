@@ -4,6 +4,13 @@ block content
     - const includeSkills = false
     include ../../partials/ai-instructions-field
 
+    script
+        | const AiCatalogDialog = (() => {
+        include ai-catalog.js
+        include ai-catalog-dialog.js
+        | return AiCatalogDialog;
+        | })();
+
     script.
         window.helpLink = "/redactor/ai/settings/README";
         var aiSkillsDataTable;
@@ -20,6 +27,21 @@ block content
                 fetchOnEdit: true
             });
             aiSkillsDataTable.EDITOR.on("open", initAiInstructionsField);
+            let buttonCounter = 4;
+            let catalogDialog;
+            aiSkillsDataTable.button().add(buttonCounter++, {
+                text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
+                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-divider-left',
+                attr: {
+                    title: '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'aria-label': '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'data-toggle': 'tooltip'
+                },
+                action: function(event, dt, node) {
+                    catalogDialog ||= new AiCatalogDialog(aiSkillsDataTable, "skills");
+                    catalogDialog.open(node[0]);
+                }
+            });
         });
 
     table#aiSkillsDataTable.datatableInit.table(th:attr="aria-label=#{components.ai_assistants.skills.title}")

@@ -1,0 +1,192 @@
+Feature('ai.catalog-import');
+
+const github = 'https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants/**';
+const modal = '#ai-catalog-modal';
+const skillsEndpoint = '/admin/rest/settings/ai-skills';
+const assistantsEndpoint = '/admin/rest/ai/assistant-definition';
+let prefix;
+
+Before(({ I, login }) => {
+    login('admin');
+    if (!prefix) prefix = 'catalog-autotest-' + I.getRandomText();
+});
+
+function mockCatalog(I, files) {
+    I.mockRoute(github, route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const name = decodeURIComponent(url.pathname.split('/').pop());
+        const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
+        if (request.headers().accept.includes('raw')) return route.fulfill({ body: files[name], headers });
+        return route.fulfill({ json: Object.keys(files).map(name => ({ name, type: 'file' })), headers: { 'access-control-allow-origin': '*' } });
+    });
+}
+
+function open(I, DT, kind) {
+    I.amOnPage('/admin/v9/settings/ai-' + kind + '/?userlngr=true');
+    DT.waitForLoader(kind === 'skills' ? 'aiSkillsDataTable' : undefined);
+    I.clickCss('button.buttons-ai-catalog');
+    I.waitForVisible(modal, 10);
+    I.waitForText('Načítané položky:', 15, modal + ' .ai-catalog-status');
+}
+
+function row(filename) { return modal + ' [data-catalog-file="' + filename + '"]'; }
+
+function save(I, success = 1, failed = 0) {
+    I.clickCss(modal + ' .ai-catalog-save');
+    I.waitForText(`Uložené: ${success}. Neúspešné: ${failed}.`, 20, modal + ' .ai-catalog-status');
+}
+
+async function find(I, endpoint, name) {
+    const response = await I.executeScript(async url => {
+        const result = await fetch(url, { headers: { 'X-CSRF-Token': window.csrfToken } });
+        return { status: result.status, data: await result.json() };
+    }, endpoint + '/search/findByColumns?' + new URLSearchParams({ searchName: '^' + name + '$', size: '10' }));
+    I.assertEqual(response.status, 200);
+    return response.data.content;
+}
+
+function assistantFile(name, instructions, extra = {}) {
+    return '---\n' + JSON.stringify({ name, provider: 'gemini', action: 'live_chat', model: 'gemini-pro-latest',
+        className: 'sk.iway.iwcm.doc.DocDetails', fieldFrom: 'data', fieldTo: 'data', active: true, ...extra }) + '\n---\n\n' + instructions;
+}
+
+Scenario('selected skills are created and updated without duplicates and previews cannot execute HTML', async ({ I, DT }) => {
+    const name = prefix + '-skill';
+    const filename = name + '.md';
+    const omitted = prefix + '-unselected.md';
+    const body = '---\nname: inner-name\n---\n\n<img src=x onerror="window.catalogInjected=true">\nŽltý kôň | &amp;';
+    const files = { [filename]: body, [omitted]: 'Do not import' };
+    mockCatalog(I, files);
+    open(I, DT, 'skills');
+    I.verifyDisabled(modal + ' .ai-catalog-save');
+    I.clickCss(row(filename) + ' summary');
+    I.see('<img src=x', row(filename) + ' pre');
+    I.dontSeeElementInDOM(row(filename) + ' pre img');
+    I.assertFalse(await I.executeScript(() => Boolean(window.catalogInjected)));
+    I.checkOption(row(filename) + ' input');
+    save(I);
+    const created = await find(I, skillsEndpoint, name);
+    I.assertEqual(created.length, 1);
+    I.assertEqual(created[0].instructions, body);
+    I.assertEqual((await find(I, skillsEndpoint, prefix + '-unselected')).length, 0);
+
+    files[filename] = 'Updated skill instructions\nSecond line';
+    I.clickCss(modal + ' .ai-catalog-reload');
+    I.waitForText('Aktualizácia existujúceho záznamu', 15, row(filename));
+    I.checkOption(row(filename) + ' input');
+    save(I);
+    const updated = await find(I, skillsEndpoint, name);
+    I.assertEqual(updated.length, 1);
+    I.assertEqual(updated[0].id, created[0].id);
+    I.assertEqual(updated[0].instructions, files[filename]);
+    I.resizeWindow(700, 760);
+    I.clickCss(row(filename) + ' summary');
+    I.saveScreenshot('autotest-ai-catalog-mobile.png');
+    I.pressKey('Escape');
+    I.waitForInvisible(modal, 10);
+    I.waitForFunction(() => document.activeElement.matches('.buttons-ai-catalog'), 10);
+    I.wjSetDefaultWindowSize();
+    I.stopMockingRoute(github);
+});
+
+Scenario('assistant imports update declared settings and preserve local token limits and notifications', async ({ I, DT }) => {
+    const name = prefix + '-assistant';
+    const filename = name + '.md';
+    const instructions = '{"role":"autotest","skill":"@skill(' + prefix + '-skill)"}';
+    const files = { [filename]: assistantFile(name, instructions), [prefix + '-ignored.md']: assistantFile(prefix + '-ignored', 'Ignored') };
+    mockCatalog(I, files);
+    open(I, DT, 'assistants');
+    I.checkOption(row(filename) + ' input');
+    save(I);
+    const created = await find(I, assistantsEndpoint, name);
+    I.assertEqual(created.length, 1);
+    // Set installation-specific fixture settings through the same session-protected Editor API.
+    const setup = await I.executeScript(async ({ endpoint, id }) => {
+        const current = await (await fetch(endpoint + '/' + id, { headers: { 'X-CSRF-Token': window.csrfToken } })).json();
+        Object.assign(current, { tokenLimit: 123, useTokenLimits: true, notifEmail: 'catalog-autotest@example.com' });
+        return (await fetch(endpoint + '/editor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
+            body: JSON.stringify({ action: 'edit', data: { [id]: current } }) })).json();
+    }, { endpoint: assistantsEndpoint, id: created[0].id });
+    I.assertTrue(Array.isArray(setup.data) && setup.data.length === 1);
+    files[filename] = assistantFile(name, instructions + '\nUpdated', { model: 'gemini-flash-latest', active: false, description: 'Updated description' });
+    I.clickCss(modal + ' .ai-catalog-reload');
+    I.waitForText('Aktualizácia existujúceho záznamu', 15, row(filename));
+    I.checkOption(row(filename) + ' input');
+    save(I);
+    const updated = await find(I, assistantsEndpoint, name);
+    I.assertEqual(updated.length, 1);
+    I.assertEqual(updated[0].id, created[0].id);
+    I.assertEqual(updated[0].instructions, instructions + '\nUpdated');
+    I.assertEqual(updated[0].model, 'gemini-flash-latest');
+    I.assertEqual(updated[0].active, false);
+    I.assertEqual(updated[0].tokenLimit, 123);
+    I.assertEqual(updated[0].useTokenLimits, true);
+    I.assertEqual(updated[0].notifEmail, 'catalog-autotest@example.com');
+    I.assertEqual((await find(I, assistantsEndpoint, prefix + '-ignored')).length, 0);
+    I.saveScreenshot('autotest-ai-catalog-assistants.png');
+    I.stopMockingRoute(github);
+});
+
+Scenario('missing skills and malformed assistant metadata are visible and cannot be selected', async ({ I, DT }) => {
+    const missing = prefix + '-missing.md';
+    const malformed = prefix + '-malformed.md';
+    mockCatalog(I, { [missing]: assistantFile(prefix + '-missing', '@skill(' + prefix + '-absent)'), [malformed]: '{"instructions":"no header"}' });
+    open(I, DT, 'assistants');
+    I.see('Najprv importujte chýbajúce zručnosti', row(missing));
+    I.verifyDisabled(row(missing) + ' input');
+    I.verifyDisabled(row(malformed) + ' input');
+    I.verifyDisabled(modal + ' .ai-catalog-save');
+    I.stopMockingRoute(github);
+});
+
+Scenario('partial saves report HTTP 200 validation failures and keep successful rows from being resubmitted', async ({ I, DT }) => {
+    const good = prefix + '-partial-good.md';
+    const bad = prefix + '-partial-bad.md';
+    mockCatalog(I, { [good]: 'Good skill', [bad]: 'Bad skill' });
+    const posted = [];
+    I.mockRoute('**/admin/rest/settings/ai-skills/editor', route => {
+        const name = Object.values(route.request().postDataJSON().data)[0].name;
+        posted.push(name);
+        if (name.endsWith('-bad')) return route.fulfill({ json: { fieldErrors: [{ name: 'name', status: 'Validation autotest' }] } });
+        return route.continue();
+    });
+    open(I, DT, 'skills');
+    I.checkOption(modal + ' #ai-catalog-all');
+    save(I, 1, 1);
+    I.see('Validation autotest', row(bad));
+    I.verifyDisabled(row(good) + ' input');
+    await I.dontSeeCheckboxIsChecked(row(bad) + ' input');
+    I.assertEqual(posted.length, 2);
+    I.stopMockingRoute('**/admin/rest/settings/ai-skills/editor');
+    I.stopMockingRoute(github);
+});
+
+Scenario('unpublished GitHub files show an actionable error and can be reloaded', ({ I, DT }) => {
+    I.mockRoute(github, route => route.fulfill({ status: 404, json: { message: 'Not Found' }, headers: { 'access-control-allow-origin': '*' } }));
+    I.amOnPage('/admin/v9/settings/ai-skills/');
+    DT.waitForLoader('aiSkillsDataTable');
+    I.clickCss('button.buttons-ai-catalog');
+    I.waitForText('Priečinok alebo súbor nie je na GitHube dostupný.', 10, modal);
+    I.verifyDisabled(modal + ' .ai-catalog-save');
+    I.waitForEnabled(modal + ' .ai-catalog-reload');
+    I.stopMockingRoute(github);
+});
+
+Scenario('assistant catalog requires AI tools permission', ({ DT }) => {
+    DT.checkPerms('cmp_ai_tools', '/admin/v9/settings/ai-assistants/');
+});
+
+Scenario('skill catalog requires AI tools permission', ({ DT }) => {
+    DT.checkPerms('cmp_ai_tools', '/admin/v9/settings/ai-skills/', 'aiSkillsDataTable');
+});
+
+Scenario('remove catalog import fixtures', async ({ I, DT }) => {
+    I.amOnPage('/admin/v9/settings/ai-assistants/');
+    DT.filterContains('name', prefix);
+    if (await I.grabNumberOfVisibleElements(locate('#datatableInit tbody td.dt-row-edit').withText(prefix)) > 0) DT.deleteAll();
+    I.amOnPage('/admin/v9/settings/ai-skills/');
+    DT.filterContains('name', prefix, '#aiSkillsDataTable_wrapper');
+    if (await I.grabNumberOfVisibleElements(locate('#aiSkillsDataTable tbody td.dt-row-edit').withText(prefix)) > 0) DT.deleteAll('aiSkillsDataTable');
+});
+

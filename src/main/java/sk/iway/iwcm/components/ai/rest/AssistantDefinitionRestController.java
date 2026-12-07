@@ -10,6 +10,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -113,6 +114,12 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
         return assistant;
     }
 
+    /** Returns at most two matches so imports never choose an arbitrary existing assistant. */
+    @GetMapping("/catalog-match")
+    public List<AssistantDefinitionEntity> catalogMatch(@RequestParam String name, @RequestParam String provider) {
+        return repo.findCatalogMatches(getDomainId(), name, provider, PageRequest.of(0, 2));
+    }
+
     @Override
     public void getOptions(DatatablePageImpl<AssistantDefinitionEntity> page) {
         Long nextTokenReset = null;
@@ -149,8 +156,9 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
         if ("browser".equals(entity.getProvider()) && AiAssistantRuntime.hasReferences(entity.getInstructions())) {
             throwError("components.ai_assistants.references.browser_unsupported");
         }
-        var names = AiAssistantRuntime.referencedSkillNames(entity.getInstructions());
-        if (!names.isEmpty() && !skillRepository.findLinkedNames(getDomainId(), names).containsAll(names)) {
+        var names = AiSkillLink.nameKeys(AiAssistantRuntime.referencedSkillNames(entity.getInstructions()));
+        if (!names.isEmpty() && !AiSkillLink.unambiguousNameKeys(
+                skillRepository.findLinkedNamesIgnoreCase(getDomainId(), names)).containsAll(names)) {
             throwError("components.ai_assistants.skills.unavailable");
         }
         entity.setDomainId(getDomainId());
