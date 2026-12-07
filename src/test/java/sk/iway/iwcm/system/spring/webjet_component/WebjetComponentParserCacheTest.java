@@ -43,6 +43,7 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
         request.setRemoteAddr(remoteIp);
         request.setParameter("_writePerfStat", "true");
         request.setParameter("_disableCache", "true");
+        request.addHeader("Referer", "https://trusted.example/");
 
         var component = mock(WebjetComponentInterface.class);
         var context = mock(ApplicationContext.class);
@@ -60,6 +61,7 @@ class WebjetComponentParserCacheTest extends BaseWebjetTest {
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
             config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn("trusted.example");
             String result = parser.parse(request, response, include);
             if (allowed) {
                 assertTrue(result.startsWith("Fresh\nPerfStat: "), result);

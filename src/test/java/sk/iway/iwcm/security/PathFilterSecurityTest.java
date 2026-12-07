@@ -18,6 +18,7 @@ import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -120,7 +121,7 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
     }
 
-    /** A URL override needs an allowed debug address and a trusted Referer with XSRF checks enabled. */
+    /** Log-level changes and performance details require a trusted Referer in addition to the debug IP. */
     @ParameterizedTest
     @CsvSource({
         "192.0.2.5, https://trusted.example/admin/, trusted.example, 1",
@@ -132,13 +133,16 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         "192.0.2.5, https://trusted.example/admin/, '', 0",
         "192.0.2.5, https://trusted.example/admin/, -, 0"
     })
-    void logLevelOverrideRequiresDebugAddressAndTrustedReferer(
+    void diagnosticsRequireDebugAddressAndTrustedReferer(
             String remoteIp, String referer, String xsrfReferers, int expectedChanges) throws Exception {
         String path = "/catalog/diagnostic-settings.html";
+        String allowedIp = "192.0.2.5";
         var request = new MockHttpServletRequest("GET", path);
         request.setServletPath(path);
         request.setRemoteAddr(remoteIp);
         request.setParameter("_logLevel", "debug");
+        request.setParameter("_writePerfStat", "true");
+        request.setParameter("_disableCache", "true");
         if (referer != null) request.addHeader("Referer", referer);
         var response = new MockHttpServletResponse();
         var chain = mock(FilterChain.class);
@@ -149,13 +153,15 @@ class PathFilterSecurityTest extends BaseWebjetTest {
              var documents = mockStatic(DocDB.class);
              var redirects = mockStatic(DomainRedirectDB.class)) {
             config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
-            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn(allowedIp);
             config.when(() -> Constants.getString("xsrfReferers")).thenReturn(xsrfReferers);
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
 
             new PathFilter().doFilter(request, response, chain);
 
             logs.verify(() -> Logger.setWJLogLevel("debug"), times(expectedChanges));
+            assertEquals(expectedChanges == 1, MonitoringManager.isWritePerfStatEnabled(request));
+            assertEquals(allowedIp.equals(remoteIp), MonitoringManager.isCacheBypassEnabled(request));
             verify(chain).doFilter(request, response);
         }
     }

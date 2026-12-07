@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.monitoring.jpa.MonitoringEntity;
 import sk.iway.iwcm.utils.IpAddressMatcher;
@@ -65,14 +66,25 @@ public class MonitoringManager {
 	}
 
 	/**
+	 * Checks the request for log-level changes and performance details.
+	 *
+	 * @param request current HTTP request
+	 * @return true if the client address is allowed and the Referer passes the XSRF check
+	 */
+	public static boolean isTrustedDebugRequest(HttpServletRequest request)
+	{
+		return isDebugIpAllowed(Tools.getRemoteIP(request)) && PathFilter.hasTrustedDiagnosticReferer(request);
+	}
+
+	/**
 	 * Checks whether the client may display component render times and script sources.
 	 *
 	 * @param request current HTTP request
-	 * @return {@code true} if {@code _writePerfStat=true} was requested from an allowed debug address
+	 * @return {@code true} if {@code _writePerfStat=true} was requested from an allowed debug address with a trusted Referer
 	 */
 	public static boolean isWritePerfStatEnabled(HttpServletRequest request)
 	{
-		return isDiagnosticFlagEnabled(request, "_writePerfStat");
+		return "true".equals(request.getParameter("_writePerfStat")) && isTrustedDebugRequest(request);
 	}
 
 	/**
@@ -83,12 +95,7 @@ public class MonitoringManager {
 	 */
 	public static boolean isCacheBypassEnabled(HttpServletRequest request)
 	{
-		return isDiagnosticFlagEnabled(request, "_disableCache");
-	}
-
-	private static boolean isDiagnosticFlagEnabled(HttpServletRequest request, String parameter)
-	{
-		return "true".equals(request.getParameter(parameter)) && isDebugIpAllowed(Tools.getRemoteIP(request));
+		return "true".equals(request.getParameter("_disableCache")) && isDebugIpAllowed(Tools.getRemoteIP(request));
 	}
 
 }

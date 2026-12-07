@@ -12,9 +12,13 @@ Ako prvé je potrebné identifikovať miesta, kde dochádza k spomaleniu. Ak vie
 
 V **Nastavenia → Konfigurácia** pridajte zdrojovú IP adresu diagnostického pracoviska do `serverDebugEnableIPs`. Predvolená hodnota je prázdna a WebJET vtedy ladiace URL parametre ignoruje. Viaceré adresy alebo prefixy oddeľte čiarkami. [Prehľad ladiacich parametrov](../pentests/README.md#ladiace-url-parametre)
 
-Pomocou URL parametra `?_writePerfStat=true` je možné získať výpis aplikácií vložených vo web stránke s časom ich vykonania. Napríklad stránku `/sk/` zobrazíte ako `/sk/?_writePerfStat=true`.
+Parameter `_writePerfStat=true` zobrazí čas vykonania aplikácií na stránke, ak je kontrola `xsrfReferers` zapnutá a požiadavka obsahuje dôveryhodný `Referer`. Otvorte stránku `/sk/` a v konzole prehliadača spustite nasledujúci príkaz.
 
-Pri takomto zobrazení web stránky sa do HTML kódu vloží po každej aplikácii výraz typu `PerfStat: 3 ms (+3) !INCLUDE(...)`. V štandardne zobrazenej web stránke nemusí byť dobre vyhľadateľný, preto odporúčame zobraziť zdrojový kód stránky - v Chrome menu Zobraziť-Vývojár-Zobraziť zdrojový kód. Následne použite vyhľadávanie v prehliadači výrazu `PerfStat:`.
+```javascript
+window.location.href = "/sk/?_writePerfStat=true";
+```
+
+WebJET vloží za každú aplikáciu do HTML údaj ako `PerfStat: 3 ms (+3) !INCLUDE(...)`. V nástrojoch pre vývojárov otvorte kartu **Sieť (Network)**, vyberte požiadavku dokumentu s `_writePerfStat=true` a na karte **Odpoveď (Response)** vyhľadajte `PerfStat:`.
 
 Tento výraz je vo formáte `PerfStat: 3 ms (+3)` kde prvé číslo znamená celkový čas vykonania jedného `iwcm:write` výrazu a číslo v zátvorke je čas vykonania tejto aplikácie. Následne nasleduje cesta k aplikácii a jej parametre. Vás teda zaujíma primárne číslo v zátvorke.
 

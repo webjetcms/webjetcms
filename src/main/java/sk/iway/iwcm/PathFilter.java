@@ -505,8 +505,7 @@ public class PathFilter implements Filter
             }
 
 			String logLevel = req.getParameter("_logLevel");
-			if (logLevel != null && MonitoringManager.isDebugIpAllowed(Tools.getRemoteIP(req))
-					&& checkXsrf(req, true)) {
+			if (logLevel != null && MonitoringManager.isTrustedDebugRequest(req)) {
 				Logger.setWJLogLevel(logLevel);
 			}
 
@@ -1612,8 +1611,16 @@ public class PathFilter implements Filter
 	}
 
 	/**
-	 * Checks the configured referrers, requiring an enabled check and a usable Referer for diagnostic changes.
+	 * Requires a trusted Referer for diagnostic URL parameters.
+	 *
+	 * @param request current HTTP request
+	 * @return true if XSRF checks are enabled and the request has a trusted Referer
 	 */
+	public static boolean hasTrustedDiagnosticReferer(HttpServletRequest request)
+	{
+		return checkXsrf(request, true);
+	}
+
 	private static boolean checkXsrf(HttpServletRequest request, boolean requireReferer)
 	{
 		String trustedXsrfReferers = Constants.getString("xsrfReferers");
