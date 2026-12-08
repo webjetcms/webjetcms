@@ -421,6 +421,38 @@ class BranchMergeTest extends BranchJpaTest {
         }
     }
 
+    /** A template cached in MAIN before publication must display its previewed menu after the merge. */
+    @Test void publishesMenuOfCachedTemplate() throws Exception {
+        int menu = f.pages.get(1);
+        String templateName = "autotest R9 menu " + f.branch;
+        String published = "<nav>Published package menu</nav>";
+        Map<String,Object> page;
+        try (Connection connection = DBPool.getConnection()) {
+            page = BranchStore.readWork(connection, f.branch, BranchType.DOCUMENT, menu).orElseThrow();
+        }
+        String hash = BranchDocumentMapper.snapshot(page).hash();
+        page.put("data", published);
+        store.put(admin(), BranchType.DOCUMENT, menu, page, hash, false);
+
+        sql("INSERT INTO templates(temp_name,forward,menu_doc_id) VALUES (?,?,?)", templateName, "/templates/aceintegration/jet/blank.jsp", menu);
+        try {
+            TemplateDetails template = TemplatesDB.getInstance(true).getTemplate(templateName);
+            String originalMenu = (String)live(BranchType.DOCUMENT, menu).get("data");
+            assertNotEquals(published, originalMenu);
+            assertEquals(originalMenu, template.getMenuDocData());
+            try (var preview = BranchContexts.open(null, new BranchContext(f.branch, DOMAIN, user.getUserId(), BranchContext.Mode.PREVIEW))) {
+                assertEquals(published, template.getMenuDocData());
+            }
+            assertEquals(originalMenu, template.getMenuDocData());
+            merge(ready(), new BranchPublishService());
+            assertEquals("MERGED", detail().state(), detail().lastError());
+            assertEquals(published, TemplatesDB.getInstance().getTemplate(templateName).getMenuDocData());
+        } finally {
+            sql("DELETE FROM templates WHERE temp_name=?", templateName);
+            TemplatesDB.getInstance(true);
+        }
+    }
+
     /** Text, nullable flags and folder navigation modes survive comparison, preview and publication. */
     @Test void typedPreviewMatchesPublishedSnapshot() throws Exception {
         int id = f.pages.get(0);

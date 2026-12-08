@@ -3,6 +3,7 @@ package sk.iway.iwcm.doc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -52,6 +53,35 @@ class TemplatesDBDeviceTest extends BaseWebjetTest {
 		td.setTemplatesGroupId(groupId);
 		td.setTemplateInstallName(installName);
 		return td;
+	}
+
+	/** Mobile fragments must belong to the configured page, even when a sibling title shares its prefix. */
+	@Test
+	void choosesOnlyExactDeviceFragment() {
+		DocDetails menu = new DocDetails();
+		menu.setTitle("Menu");
+		menu.setGroupId(10);
+		menu.setData("Default menu");
+		DocDetails footer = new DocDetails();
+		footer.setDocId(2);
+		footer.setTitle("Menu footer device=phone");
+		footer.setData("Mobile footer");
+		DocDetails phoneMenu = new DocDetails();
+		phoneMenu.setDocId(3);
+		phoneMenu.setTitle("Menu DEVICE=Phone");
+		phoneMenu.setData("Mobile menu");
+
+		DocDB pages = mock(DocDB.class);
+		try (var access = mockStatic(DocDB.class)) {
+			access.when(DocDB::getInstance).thenReturn(pages);
+			when(pages.getDoc(1)).thenReturn(menu);
+			when(pages.getDoc(2)).thenReturn(footer);
+			when(pages.getDoc(3)).thenReturn(phoneMenu);
+			when(pages.getBasicDocDetailsByGroup(10, -1)).thenReturn(List.of(footer));
+			assertEquals("Default menu", TemplatesDB.getDeviceHeaderFooterMenu(1, "phone"));
+			when(pages.getBasicDocDetailsByGroup(10, -1)).thenReturn(List.of(footer, phoneMenu));
+			assertEquals("Mobile menu", TemplatesDB.getDeviceHeaderFooterMenu(1, "phone"));
+		}
 	}
 
 	@Test

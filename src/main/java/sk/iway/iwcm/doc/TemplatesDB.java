@@ -350,9 +350,10 @@ public class TemplatesDB extends DB
 		if (original == null) return "";
 		// Titles may store the equals sign of the device marker as an HTML entity.
 		String originalTitle = Parser.unescapeEntities(original.getTitle(), false);
+		String suffix = " device=" + device;
 		for (DocDetails candidate : docDB.getBasicDocDetailsByGroup(original.getGroupId(), -1)) {
 			String title = Parser.unescapeEntities(candidate.getTitle(), false);
-			if (title.startsWith(originalTitle) && title.toLowerCase(java.util.Locale.ROOT).contains("device=" + device)) {
+			if (title.startsWith(originalTitle) && title.substring(originalTitle.length()).equalsIgnoreCase(suffix)) {
 				DocDetails variant = docDB.getDoc(candidate.getDocId());
 				return variant == null ? original.getData() : variant.getData();
 			}

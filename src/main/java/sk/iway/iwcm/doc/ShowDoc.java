@@ -1587,14 +1587,13 @@ private static String combineCss(String cssStyle)
                 }
             }
 
-            if(foundDoc != null)
+            if (foundDoc != null && (Tools.isEmpty(foundDoc.getData()) || WebpagesService.DATA_NOT_LOADED.equals(foundDoc.getData())))
+            {
+                foundDoc = docDB.getDocAndAddToCacheIfNot(foundDoc.getDocId());
+            }
+            if (foundDoc != null)
             {
                 String docData = foundDoc.getData();
-                if (Tools.isEmpty(docData))
-                {
-                    foundDoc = docDB.getDocAndAddToCacheIfNot(foundDoc.getDocId());
-                    docData = foundDoc.getData();
-                }
                 if (Tools.isNotEmpty(docData) || "cloud".equals(Constants.getInstallName()))
                 {
                     //v cloude chceme zobrazit userovu paticku aj ked v nej zmazal text (chce ju mat prazdnu)

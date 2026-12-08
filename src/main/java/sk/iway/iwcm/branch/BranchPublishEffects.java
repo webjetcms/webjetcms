@@ -14,8 +14,9 @@ final class BranchPublishEffects {
         evictJpa();
         GroupsDB.getInstance(true);
         DocDB.getInstance(true);
+        TemplatesDB.getInstance(true);
         Cache.getInstance().clearAll();
-        // GroupsDB and DocDB already notify the cluster on a forced refresh.
+        // The folder, page and template caches notify the cluster on a forced refresh.
         ClusterDB.addRefresh(Cache.class);
     }
 

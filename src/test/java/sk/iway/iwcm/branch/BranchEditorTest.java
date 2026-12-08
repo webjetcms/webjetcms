@@ -166,6 +166,34 @@ class BranchEditorTest extends BranchJpaTest {
         assertEquals(production, fingerprint());
     }
 
+    /** Force-regenerating a folder without a default page preserves a distinct URL for each stored page. */
+    @Test void forceRegeneratesDistinctUrlsInFolderWithoutDefault() throws Exception {
+        int contact = liveDoc(other, "");
+        int prices = liveDoc(other, "");
+        try (var connection = DBPool.getConnection(); var update = connection.prepareStatement(
+                "UPDATE documents SET navbar=?, url_inherit_group=0, generate_url_from_title=0 WHERE doc_id=?")) {
+            update.setString(1, "Kontakt");
+            update.setInt(2, contact);
+            update.executeUpdate();
+            update.setString(1, "Cennik");
+            update.setInt(2, prices);
+            update.executeUpdate();
+        }
+        production = fingerprint();
+        in((request, editor) -> {
+            var folder = new GroupEditorField().fromGroupDetails(BranchView.current().group(other));
+            assertTrue(folder.getDefaultDocId() <= 0);
+            BranchEditor.attachHash(folder);
+            folder.setUrlDirName("archive");
+            folder.getEditorFields().setForceUrlDirNameChange(true);
+            new BranchEditor(request).saveGroup(folder, editor);
+            assertEquals(contact, DocDB.getDocIdFromURL("/autotest-p04/archive/kontakt.html", DOMAIN));
+            assertEquals(prices, DocDB.getDocIdFromURL("/autotest-p04/archive/cennik.html", DOMAIN));
+            return null;
+        });
+        assertEquals(production, fingerprint());
+    }
+
     /** An explicit regeneration also repairs an obsolete generated URL when the folder stays put. */
     @Test void forcesGeneratedUrlWithoutChangingTheFolderPath() throws Exception {
         int generated=liveDoc(other,"/obsolete.html");

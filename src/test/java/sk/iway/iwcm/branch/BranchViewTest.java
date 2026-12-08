@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.components.menu.MenuULLI;
 import sk.iway.iwcm.doc.*;
+import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.stat.BrowserDetector;
 
 /** Real DB-backed effective content and unchanged MenuULLI renderer checks. */
@@ -324,6 +325,23 @@ class BranchViewTest extends BranchJpaTest {
                 return null;
             });
         }
+    }
+
+    /** Both the local and language-specific template overrides render the body of the selected working page. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "EN"})
+    void rendersSelectedLocalMenuBody(String language) throws Exception {
+        String title = language.isEmpty() ? "Root page" : language + " Root page";
+        work(a, BranchType.DOCUMENT, child, Map.of("title", title), false);
+        in(preview(a), request -> {
+            request.setAttribute("group_lng", language);
+            var localPages = WebpagesService.getBasicDocDetailsByGroupRecursive(section, false);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(ShowDoc.class, "setRequestDocData",
+                "doc_menu", page, "Default menu", localPages, request);
+            assertEquals("<p>WORK body</p>", request.getAttribute("doc_menu"));
+            assertEquals(child, request.getAttribute("doc_menu-docId="));
+            return null;
+        });
     }
 
     /** A generated device template can be shared, including when its first reader previews a changed menu. */
