@@ -40,6 +40,7 @@ class BranchGatewayTest extends BranchJpaTest {
     private static final Path WEBAPP=Path.of("src/main/webapp").toAbsolutePath();
     private static final String TEMPLATE="/templates/aceintegration/jet/blank.jsp",MENU="/components/menu/menu_ul_li.jsp";
     private static final String DOMAIN="p03-gateway.example";
+    private static final int OFFER = 1_940_019, CAMPAIGN = 1_940_020;
     private static final int CATALOG = 1_940_017, PRICE_LIST = 1_940_018;
     private static final int ROOT=1_940_001,CHILD=1_940_002,TARGET=1_940_003,NESTED=1_940_004,HOME=1_940_011,PAGE=1_940_012,SECOND=1_940_013,DELETED=1_940_014,EXTRA=1_940_015,NESTED_PAGE=1_940_016;
     private final List<Integer> liveDocs=new ArrayList<>(),liveGroups=new ArrayList<>();
@@ -75,7 +76,11 @@ class BranchGatewayTest extends BranchJpaTest {
             Tomcat.addServlet(context, "default", new DefaultServlet());
             context.addMimeMapping("css", "text/css");
             StripesFilterIway stripes=new StripesFilterIway();
-            addFilter(context,"lifecycle",new Lifecycle());addFilter(context,"branch",new BranchFilter());addFilter(context,"stripes",stripes);
+            addFilter(context, "lifecycle", new Lifecycle(), "/*");
+            addFilter(context, "branch", new BranchFilter(), "/*");
+            addFilter(context, "stripes", stripes, "/*");
+            addFilter(context, "editorialRoutes", new PathFilter(), "/files/*", "/images/*",
+                prefix(a) + "/files/*", prefix(a) + "/images/*");
             context.findFilterDef("stripes").addInitParameter("ActionResolver.Packages","sk.iway.iwcm.components.news");
             Tomcat.addServlet(context,"stripesDispatcher",new DispatcherServlet());context.addServletMappingDecoded("*.action","stripesDispatcher");
             Tomcat.addServlet(context,"content",new Content());context.addServletMappingDecoded("/","content");
@@ -91,6 +96,7 @@ class BranchGatewayTest extends BranchJpaTest {
             HttpClient editor=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();assertEquals(204,get(editor,origin+"/_login?token="+token).statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/home.html").statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/images/p03.png").statusCode());
+            verifyEditorialRoutes(guest, editor, origin);
             verifyCampaignStylesheet(guest, editor, origin);
             verifyWildcardRoutes(guest, editor, origin);
             String live=html(editor,origin+"/home.html",false),work=html(editor,origin+prefix(a)+"/home.html",true),other=html(editor,origin+prefix(b)+"/home.html",true);
@@ -115,7 +121,16 @@ class BranchGatewayTest extends BranchJpaTest {
                 .header("Referer",origin+"/admin/").header("If-None-Match","\"p03-old\"").header("If-Modified-Since","Wed, 04 Nov 2026 10:00:00 GMT").GET().build(),HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200,conditional.statusCode());assertArrayEquals(aImage,conditional.body());assertTrue(conditional.headers().firstValue("cache-control").orElse("").contains("no-store"));
             long galleryBefore=count("SELECT COUNT(*) FROM gallery");
-            var thumb=get(editor,origin+prefix(a)+"/thumb/images/p03.png?w=16&h=16");assertEquals(200,thumb.statusCode());BufferedImage image=ImageIO.read(new ByteArrayInputStream(thumb.body()));assertEquals(16,image.getWidth());assertEquals(16,image.getHeight());assertEquals(galleryBefore,count("SELECT COUNT(*) FROM gallery"));
+            String thumbnailUrl = origin + prefix(a) + "/thumb/images/p03.png?w=16&h=16";
+            var thumb = get(editor, thumbnailUrl);
+            assertEquals(200, thumb.statusCode());
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(thumb.body()));
+            assertEquals(16, image.getWidth());
+            assertEquals(16, image.getHeight());
+            var cached = get(editor, thumbnailUrl);
+            assertEquals(200, cached.statusCode());
+            assertArrayEquals(thumb.body(), cached.body());
+            assertEquals(galleryBefore, count("SELECT COUNT(*) FROM gallery"));
             assertEquals("WORK A PDF",new String(get(editor,origin+prefix(a)+"/files/p03.pdf").body(),StandardCharsets.UTF_8));
             verifyFileSelections(editor,origin);
             var css=get(editor,origin+prefix(a)+"/templates/p03/probe.css");assertEquals(200,css.statusCode());assertTrue(new String(css.body(),StandardCharsets.UTF_8).contains(prefix(a)+"/images/p03.png"));assertEquals(200,get(editor,origin+prefix(a)+"/templates/p03/probe.js").statusCode());
@@ -136,6 +151,46 @@ class BranchGatewayTest extends BranchJpaTest {
         } finally {
             try{server.stop();server.destroy();}finally{SetCharacterEncodingFilter.setCurrentRequestBean(null);cleanup();config.forEach(Constants::setString);new sk.iway.iwcm.system.spring.components.SpringContext().setApplicationContext(originalSpring);spring.close();Constants.setServletContext(originalContext);GroupsDB.getInstance(true);DocDB.getInstance(true);}
         }
+    }
+
+    /** Follows an editorial link through the same virtual routing as the public site. */
+    private void verifyEditorialRoutes(HttpClient guest, HttpClient editor, String origin) throws Exception {
+        String offer = "/files/ponuka.html";
+        String previewHome = origin + prefix(a) + "/home.html";
+        var link = Jsoup.parse(html(editor, previewHome, true), previewHome).selectFirst("a#offer");
+        assertNotNull(link);
+        assertEquals(origin + prefix(a) + offer, link.absUrl("href"));
+        assertPageHeading(guest, origin + offer, false, "MAIN offer");
+        assertPageHeading(editor, link.absUrl("href"), true, "WORK offer");
+
+        String preview = origin + prefix(a);
+        assertPageHeading(guest, origin + "/images/kampan/", false, "MAIN campaign");
+        assertPageHeading(editor, preview + "/images/kampan/", true, "WORK campaign");
+        String workOnly = "/images/new-offer.html";
+        store.create(a, BranchType.DOCUMENT, doc(1, ROOT, "New offer", workOnly, "<h1>New WORK offer</h1>", 14));
+        assertEquals(404, get(guest, origin + workOnly).statusCode());
+        assertPageHeading(editor, preview + workOnly, true, "New WORK offer");
+
+        String physical = "/files/static.html";
+        Files.writeString(root.resolve(physical.substring(1)), "<h1>Static HTML</h1>");
+        assertPageHeading(guest, origin + physical, false, "Static HTML");
+        assertPageHeading(editor, preview + physical, true, "Static HTML");
+        Path replacement = Path.of(Constants.getString("branchStorageRoot"), "replacement.html");
+        Files.writeString(replacement, "<h1>WORK file</h1>");
+        file(a, physical, replacement, "text/html");
+        assertPageHeading(editor, preview + physical, true, "WORK file");
+        assertPageHeading(guest, origin + physical, false, "Static HTML");
+
+        Files.writeString(root.resolve(offer.substring(1)), "<h1>Shadowed file</h1>");
+        assertPageHeading(guest, origin + offer, false, "MAIN offer");
+        assertPageHeading(editor, link.absUrl("href"), true, "WORK offer");
+        change(a, BranchType.DOCUMENT, OFFER, Map.of(), true);
+        assertPageHeading(editor, link.absUrl("href"), true, "Shadowed file");
+        assertPageHeading(guest, origin + offer, false, "MAIN offer");
+
+        Files.createDirectory(root.resolve("images/empty"));
+        assertEquals(404, get(guest, origin + "/images/empty/").statusCode());
+        assertEquals(404, get(editor, preview + "/images/empty/").statusCode());
     }
 
     /** A detail handled by a wildcard page renders the content selected for each visitor. */
@@ -327,6 +382,11 @@ class BranchGatewayTest extends BranchJpaTest {
         String menu="!INCLUDE(/components/menu/menu_ul_li.jsp,rootGroupId="+ROOT+",openAllItems=true,classes=full,maxLevel=-1)!";
         String news="!INCLUDE(/components/news/news-velocity.jsp,groupIds="+ROOT+",alsoSubGroups=true,template=p03-gateway,publishType=all,perexNotRequired=false,order=priority,ascending=true,pageSize=2,paging=true)!";
         String body=menu+"<main><h1>LIVE home</h1>"+news+"<a id='absolute' href='https://"+DOMAIN+"/target.html?q=x#anchor'>Absolute</a><a id='relative' href='target.html?x=1#part'>Relative</a><a id='external' href='https://example.org/out'>External</a><img id='original' src='/images/p03.png'><img id='thumbnail' src='/thumb/images/p03.png?w=16&amp;h=16'><a id='pdf' href='/files/p03.pdf'>PDF</a><link rel='stylesheet' href='/templates/p03/probe.css'><script src='/templates/p03/probe.js'></script><form action='/submit' method='post'><button>Send</button></form></main>";
+        body += "<a id='offer' href='/files/ponuka.html'>Offer</a>";
+        document(CAMPAIGN, ROOT, "Campaign", "/images/kampan/", "<h1>MAIN campaign</h1>", 13);
+        change(a, BranchType.DOCUMENT, CAMPAIGN, Map.of("data", "<h1>WORK campaign</h1>"), false);
+        document(OFFER, ROOT, "Offer", "/files/ponuka.html", "<h1>MAIN offer</h1>", 12);
+        change(a, BranchType.DOCUMENT, OFFER, Map.of("data", "<h1>WORK offer</h1>"), false);
         document(HOME,ROOT,"Home","/home.html",body,1);document(PAGE,CHILD,"Child page","/child.html","<h1>LIVE child</h1>",2);document(SECOND,TARGET,"Target page","/target.html","<h1>LIVE target</h1>",3);document(DELETED,ROOT,"Deleted page","/delete.html","delete",4);document(EXTRA,CHILD,"Extra menu page","/extra.html","extra",6);document(NESTED_PAGE,NESTED,"Nested page","/nested.html","nested",7);
         document(CATALOG, ROOT, "Catalog", "/katalog/*", "<h1>MAIN catalog</h1>", 8);
         document(PRICE_LIST, ROOT, "Price list", "/katalog/cennik.html", "<h1>MAIN price list</h1>", 9);
@@ -353,7 +413,17 @@ class BranchGatewayTest extends BranchJpaTest {
     private void execute(Connection c,String sql,Object value)throws Exception{try(PreparedStatement p=c.prepareStatement(sql)){p.setObject(1,value);p.executeUpdate();}}
     private long count(String sql)throws Exception{try(Connection c=DBPool.getConnection();Statement p=c.createStatement();ResultSet r=p.executeQuery(sql)){r.next();return r.getLong(1);}}
     private static void image(Path file,Color color)throws IOException{BufferedImage image=new BufferedImage(64,64,BufferedImage.TYPE_INT_RGB);var graphics=image.createGraphics();graphics.setColor(color);graphics.fillRect(0,0,64,64);graphics.dispose();ImageIO.write(image,"png",file.toFile());}
-    private static void addFilter(Context context,String name,Filter filter){FilterDef def=new FilterDef();def.setFilterName(name);def.setFilter(filter);context.addFilterDef(def);FilterMap mapping=new FilterMap();mapping.setFilterName(name);mapping.addURLPattern("/*");mapping.setDispatcher("REQUEST");context.addFilterMap(mapping);}
+    private static void addFilter(Context context, String name, Filter filter, String... paths) {
+        FilterDef def = new FilterDef();
+        def.setFilterName(name);
+        def.setFilter(filter);
+        context.addFilterDef(def);
+        FilterMap mapping = new FilterMap();
+        mapping.setFilterName(name);
+        for (String path : paths) mapping.addURLPattern(path);
+        mapping.setDispatcher("REQUEST");
+        context.addFilterMap(mapping);
+    }
     private static String withoutBanner(String html){var document=Jsoup.parse(html);document.select("#branch-preview-status").remove();return document.outerHtml();}
     private static String prefix(BranchContext branch){return "/admin/webpages/branch-preview/"+branch.branchId();}
     private static HttpResponse<byte[]> get(HttpClient client,String url)throws Exception{return client.send(HttpRequest.newBuilder(URI.create(url)).header("Referer",URI.create(url).resolve("/admin/").toString()).GET().build(),HttpResponse.BodyHandlers.ofByteArray());}
@@ -372,7 +442,8 @@ class BranchGatewayTest extends BranchJpaTest {
                 return;
             }
             if(path.startsWith("/templates/p03/")||path.startsWith("/images/")||path.startsWith("/files/")){Path file=root.resolve(path.substring(1));if(!Files.isRegularFile(file)){response.sendError(404);return;}response.setContentType(path.endsWith(".css")?"text/css":path.endsWith(".js")?"text/javascript":"application/octet-stream");Files.copy(file,response.getOutputStream());return;}
-            int id = DocDB.getInstance().getVirtualPathDocId(path, DOMAIN);
+            int id = "/showdoc.do".equals(path) ? Integer.parseInt(request.getParameter("docid"))
+                : DocDB.getInstance().getVirtualPathDocId(path, DOMAIN);
             if(BranchContexts.current().isBranch()) {
                 assertEquals(DOMAIN,DocDB.getDomain(request));assertEquals(DOMAIN,SetCharacterEncodingFilter.getCurrentRequestBean().getDomain());
                 response.setHeader("X-P03-Logical-Domain",DocDB.getDomain(request));response.setHeader("X-P03-Request-Domain",SetCharacterEncodingFilter.getCurrentRequestBean().getDomain());

@@ -200,6 +200,9 @@ public class PathFilter implements Filter
 	public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain chain) throws IOException, ServletException
 	{
 		String path = null;
+		// A folder URL under /files/ or /images/ can identify a CMS page (e.g. /images/kampan/).
+		// Return 404 if page routing fails so the file handler cannot serve the physical folder.
+		boolean isStaticFilesFolderRequest = false;
 		DebugTimer timer = null;
 
 		HttpServletRequest req = (HttpServletRequest) servletRequest;
@@ -782,7 +785,9 @@ public class PathFilter implements Filter
 				return;
 			}
 
-			if (isJspFromStaticFiles(path, req.getServletPath()))
+			isStaticFilesFolderRequest = (path.startsWith("/files/") || path.startsWith("/images/"))
+				&& path.endsWith("/") && path.equals(req.getServletPath());
+			if (!isStaticFilesFolderRequest && isJspFromStaticFiles(path, req.getServletPath()))
 			{
 				Logger.debug(PathFilter.class, "Volane JSP z nepovoleneho adresara, path="+path);
 				//not found posielame aby sa admin cast tvarila akoze vobec neexistuje
@@ -919,7 +924,7 @@ public class PathFilter implements Filter
 
          	setDownloadHeaders(path, req, res);
 			boolean staticHeadersSet = setStaticContentHeaders(path, user, req, res);
-			if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
+			if (!isStaticFilesFolderRequest && staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 			{
 				if (writeAndCacheFile(path, res)) return;
 			}
@@ -952,7 +957,8 @@ public class PathFilter implements Filter
 			String domain = DocDB.getDomain(req);
 			int accessDocId = -1;
 			//files adresar musime nechat povoleny kvoli linkam z fulltext indexu (/files/subor.xls.html) a presmerovaniu na subor.xls
-			if (path.startsWith("/images")==false && path.startsWith("/css")==false && path.startsWith("/jscripts")==false && path.startsWith("/templates")==false)
+			if ((!path.startsWith("/images") || (path.startsWith("/images/") && DocDB.isVirtualPathCandidate(path)))
+				&& !path.startsWith("/css") && !path.startsWith("/jscripts") && !path.startsWith("/templates"))
 			{
 				// A/B selection uses LIVE variants; branch URLs must resolve only through the selected effective view.
 				if (Constants.getBoolean("ABTesting")==true && !sk.iway.iwcm.branch.BranchContexts.current(req).isBranch())
@@ -1091,6 +1097,10 @@ public class PathFilter implements Filter
 			}
 			else
 			{
+				if (isStaticFilesFolderRequest) {
+					res.sendError(HttpServletResponse.SC_NOT_FOUND);
+					return;
+				}
 				if ("/sitemap.xml".equals(path))
 				{
 					//nie je definovana stranka s URL /sitemap.xml, priamo forwardnem
@@ -1308,6 +1318,11 @@ public class PathFilter implements Filter
 			DBPool.getInstance().logConnections();
 		}
 
+		// A failed page lookup or forward must not expose the physical directory either.
+		if (isStaticFilesFolderRequest) {
+			if (!res.isCommitted()) res.sendError(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
 		if (handleStrutsRedirect(req, res)) return;
 
 		try

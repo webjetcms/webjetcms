@@ -101,6 +101,7 @@ abstract class BranchJpaTest extends BaseWebjetTest {
             factory.setPersistenceUnitPostProcessors(unit->{
                 unit.getManagedClassNames().removeIf(name->Files.exists(Path.of("build/classes/java/test",name.replace('.','/')+".class")));
                 unit.getManagedClassNames().add(sk.iway.iwcm.io.FileHistoryBean.class.getName());
+                unit.getManagedClassNames().add(sk.iway.iwcm.components.domainRedirects.DomainRedirectBean.class.getName());
             });
             return factory;
         }

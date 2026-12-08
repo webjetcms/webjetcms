@@ -357,6 +357,24 @@ public class DocDB extends DB
 	}
 
 	/**
+	 * Checks whether the request path is eligible for lookup in the CMS page URL index.
+	 * For example, {@code /files/ponuka.html} and {@code /images/kampan/} return
+	 * {@code true} even if no page exists at those URLs. A file path such as
+	 * {@code /files/cennik.pdf} and an administration path such as {@code /admin/index.html}
+	 * return {@code false}.
+	 *
+	 * @param path request path starting with {@code /}, without a query string
+	 * @return {@code true} if routing should look for a page, {@code false} if it should skip the lookup
+	 */
+	public static boolean isVirtualPathCandidate(String path)
+	{
+		if (path.startsWith("/admin")) return false;
+		if (path.startsWith("/css") || path.startsWith("/images") || path.startsWith("/files") || path.startsWith("/jscripts"))
+			return path.endsWith(".html") || path.endsWith("/");
+		return true;
+	}
+
+	/**
 	 * Ziska docId stranky so zadanym URL a zadanou domenou
 	 * @param virtualPath
 	 * @param domain
@@ -364,20 +382,7 @@ public class DocDB extends DB
 	 */
 	public int getVirtualPathDocId(String virtualPath, String domain)
 	{
-		//disallow webpages URL starts with /admin
-		if (virtualPath.startsWith("/admin")) return -1;
-
-		if (virtualPath.startsWith("/css")||
-			virtualPath.startsWith("/images")||
-			virtualPath.startsWith("/files") ||
-			virtualPath.startsWith("/jscripts"))
-		{
-			if (virtualPath.endsWith(".html") || virtualPath.endsWith("/")) {
-				//allow to create webpage in this folder with .html or / extension
-			} else {
-				return -1;
-			}
-		}
+		if (!isVirtualPathCandidate(virtualPath)) return -1;
 
 		WorkingPageView view = WorkingPageView.current();
 		if (view != null) return view.links().resolveVirtualPath(virtualPath);

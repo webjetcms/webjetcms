@@ -88,7 +88,7 @@ public final class BranchFilter implements Filter {
                 for(String parameter:Set.of("historyid","historyId","forward","forwarddoccompare","inlineEditorAdmin","docid","docId"))
                     if(request.getParameter(parameter)!=null) {response.sendError(400,"Unsupported preview parameter");return;}
                 String domain=BranchSelection.previewDomain(id,user);
-                boolean file = logicalPath.startsWith("/images/") || logicalPath.startsWith("/files/") || logicalPath.startsWith("/thumb/");
+                boolean file = logicalPath.startsWith("/thumb/") || isFilePath(logicalPath);
                 context=new BranchContext(id,domain,user.getUserId(),file ? BranchContext.Mode.FILE_PREVIEW : BranchContext.Mode.PREVIEW);
             } else {
                 String domain=access.requireDomain(request,user);
@@ -133,8 +133,11 @@ public final class BranchFilter implements Filter {
                     request.setAttribute("isPreview",Boolean.TRUE);request.setAttribute(BranchPreviewUrls.LOGICAL_PATH,logicalPath);
                     BranchPreviewResponseWrapper wrapped=new BranchPreviewResponseWrapper(response,request);
                     HttpServletRequest logical=new LogicalRequest(request,logicalPath);
-                    if(logicalPath.startsWith("/images/")||logicalPath.startsWith("/files/")) BranchFiles.serve(logicalPath,logical,wrapped);
-                    else if(logicalPath.startsWith("/thumb/")) BranchFiles.thumbnail(logicalPath.substring(6),logical,wrapped);
+                    if (isFilePath(logicalPath)) {
+                        if (DocDB.isVirtualPathCandidate(logicalPath) && renderPageAtFilePath(logicalPath, logical, wrapped, chain, context)) return;
+                        if (logicalPath.endsWith("/")) wrapped.sendError(404);
+                        else BranchFiles.serve(logicalPath, logical, wrapped);
+                    } else if (logicalPath.startsWith("/thumb/")) BranchFiles.thumbnail(logicalPath.substring(6),logical,wrapped);
                     else {
                         if(!isStaticAsset(logicalPath, request) && DocDB.getInstance().getVirtualPathDocId(logicalPath, context.domainName())<=0) wrapped.sendError(404);
                         else chain.doFilter(logical,wrapped);
@@ -154,6 +157,22 @@ public final class BranchFilter implements Filter {
             if(oldPreview==null)request.removeAttribute("isPreview");else request.setAttribute("isPreview",oldPreview);
             request.removeAttribute(BranchPreviewUrls.LOGICAL_PATH);
         }
+    }
+
+    /** Uses the working page index for ambiguous URLs and restores ordinary file permissions on a miss. */
+    private static boolean renderPageAtFilePath(String path, HttpServletRequest request, BranchPreviewResponseWrapper response,
+            FilterChain chain, BranchContext file) throws IOException, ServletException {
+        var page = new BranchContext(file.branchId(), file.domainName(), file.userId(), BranchContext.Mode.PREVIEW);
+        try (var ignored = BranchContexts.open(request, page)) {
+            if (DocDB.getInstance().getVirtualPathDocId(path, page.domainName()) <= 0) return false;
+            chain.doFilter(request, response);
+            response.finish();
+            return true;
+        }
+    }
+
+    private static boolean isFilePath(String path) {
+        return path.startsWith("/files/") || path.startsWith("/images/");
     }
 
     private static boolean isStaticAsset(String path, HttpServletRequest request) throws IOException {
