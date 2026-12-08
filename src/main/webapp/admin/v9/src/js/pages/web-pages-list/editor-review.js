@@ -17,11 +17,10 @@ export async function reviewAxeLocale(language = window.userLng || 'sk') {
 }
 
 const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
-const button = (label, action, className = 'btn btn-sm btn-outline-secondary', symbol) => {
+const button = (label, action, symbol, className = 'btn btn-sm btn-outline-secondary') => {
     const element = node('button', className);
     element.type = 'button';
-    if (symbol) element.append(icon(`ti-${symbol}`));
-    element.append(document.createTextNode(label));
+    element.append(icon(`ti-${symbol}`), document.createTextNode(label));
     element.addEventListener('click', action);
     return element;
 };
@@ -55,17 +54,7 @@ function signature(element) {
         normalize(element.textContent).slice(0, 160)]);
 }
 
-/**
- * Adds source markers to a detached preview, retaining full documents and fragment styles/scripts.
- * @param {string} html - Unsaved editor HTML, never modified in the live editor.
- * @returns {{html: string, sources: Map<string, {tag: string, signature: string, occurrence: number}>}} Preview HTML and source lookup.
- */
-export function markReviewSource(html) {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const fullDocument = /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s|(?:html|head|body)[\s>])/i.test(html);
-    const fragment = doc.createElement('template');
-    if (!fullDocument) fragment.innerHTML = html;
-    const root = fullDocument ? doc.body : fragment.content;
+function markElements(root) {
     const sources = new Map(), occurrences = new Map();
     root.querySelectorAll('*').forEach((element, index) => {
         const key = signature(element), occurrence = occurrences.get(key) || 0;
@@ -74,8 +63,26 @@ export function markReviewSource(html) {
         sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, occurrence });
         element.setAttribute(REVIEW_MARKER, id);
     });
-    const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '';
-    return { html: fullDocument ? doctype + doc.documentElement.outerHTML : fragment.innerHTML, sources };
+    return sources;
+}
+
+/**
+ * Adds source markers to a detached preview, retaining full documents and fragment styles/scripts.
+ * @param {string} html - Unsaved editor HTML, never modified in the live editor.
+ * @returns {{html: string, sources: Map<string, {tag: string, signature: string, occurrence: number}>}} Preview HTML and source lookup.
+ */
+export function markReviewSource(html) {
+    if (/^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s|(?:html|head|body)[\s>])/i.test(html)) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const sources = markElements(doc.body);
+        const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '';
+        return { html: doctype + doc.documentElement.outerHTML, sources };
+    }
+
+    const fragment = document.createElement('template');
+    fragment.innerHTML = html;
+    const sources = markElements(fragment.content);
+    return { html: fragment.innerHTML, sources };
 }
 
 /** Optional review sidebar for the full page editor, independent of the CKEditor distribution. */
@@ -101,7 +108,8 @@ export class EditorReview {
         this.dispose();
         this.modal = document.getElementById(`${this.table.DATA.id}_modal`);
         this.body = this.modal?.querySelector('.DTE_Body');
-        if (!this.body || !this.modal.querySelector('.dialog-buttons')) return;
+        const dialogButtons = this.modal?.querySelector('.dialog-buttons');
+        if (!this.body || !dialogButtons) return;
         this.pageKey = `${this.editor.currentJson?.groupId}:${this.editor.currentJson?.docId}`;
         this.controller = new AbortController();
         this.panel = node('aside', 'wj-editor-review');
@@ -112,13 +120,13 @@ export class EditorReview {
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.toggle(false); }
         });
         const heading = node('div', 'wj-editor-review__heading');
-        const close = button('', () => this.toggle(false), 'btn btn-sm btn-outline-secondary', 'x');
+        const close = button('', () => this.toggle(false), 'x');
         close.setAttribute('aria-label', WJ.translate('button.close'));
         heading.append(node('h2', '', t('title')), close);
         this.status = node('p', 'wj-editor-review__status', t('intro'));
         this.status.setAttribute('role', 'status');
         this.status.setAttribute('aria-live', 'polite');
-        this.refresh = button(t('run'), () => this.run(), 'btn btn-sm btn-outline-secondary', 'refresh');
+        this.refresh = button(t('run'), () => this.run(), 'refresh');
         const controls = node('div', 'wj-editor-review__controls');
         controls.append(this.status, this.refresh);
         const label = node('label', 'form-label', t('keyphrase'));
@@ -141,10 +149,10 @@ export class EditorReview {
         this.panel.append(heading, controls, this.results);
         containNativeScroll(this.panel, this.controller.signal);
         this.body.append(this.panel);
-        this.toggleButton = button(t('toggle'), () => this.toggle(this.panel.hidden), 'btn btn-outline-secondary wj-editor-review-toggle', 'list-check');
+        this.toggleButton = button(t('toggle'), () => this.toggle(this.panel.hidden), 'list-check', 'btn btn-outline-secondary wj-editor-review-toggle');
         this.toggleButton.setAttribute('aria-controls', this.panel.id);
         this.toggleButton.setAttribute('aria-expanded', 'false');
-        this.modal.querySelector('.dialog-buttons').prepend(this.toggleButton);
+        dialogButtons.prepend(this.toggleButton);
         this.timer = window.setInterval(() => {
             if (!this.panel.hidden && this.lastSnapshot && !this.busy) {
                 try { if (JSON.stringify(reviewSnapshot(this.editor)) !== this.lastSnapshot) this.markStale(); }
@@ -177,8 +185,9 @@ export class EditorReview {
         this.panel.classList.add('is-stale');
     }
 
-    ajax(options) {
-        const request = $.ajax({ timeout: 25000, ...options });
+    post(path, json) {
+        const request = $.ajax({ url: WJ.urlAddPath(this.table.DATA.url, path), method: 'POST',
+            contentType: 'application/json', data: json, timeout: 25000 });
         this.requests.add(request);
         request.always(() => this.requests.delete(request));
         return request;
@@ -231,12 +240,10 @@ export class EditorReview {
             const phrase = this.phrase.value;
             const marked = markReviewSource(snapshot.data || '');
             const preview = { ...snapshot, data: marked.html };
-            const endpoint = WJ.urlAddPath(this.table.DATA.url, '/preview/');
-            const response = await this.ajax({ url: endpoint, method: 'POST', contentType: 'application/json', data: JSON.stringify(preview) });
+            const response = await this.post('/preview/', JSON.stringify(preview));
             if (generation !== this.generation) return;
             if (response?.ok !== true) throw new Error('Preview was not prepared');
-            const headersPromise = this.ajax({ url: WJ.urlAddPath(this.table.DATA.url, '/http-headers'), method: 'POST',
-                contentType: 'application/json', data: JSON.stringify(snapshot) }).then(value => value, () => null);
+            const headersPromise = this.post('/http-headers', serialized).catch(() => null);
             const doc = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${generation}`, generation);
             const headers = await headersPromise;
             if (generation !== this.generation) return;
@@ -321,6 +328,33 @@ export class EditorReview {
         return source ? this.sources.get(source.getAttribute(REVIEW_MARKER)) : null;
     }
 
+    renderWcagRule(rule, status, doc) {
+        const translated = t(`axe.${rule.id}`);
+        const title = translated.startsWith('editor.review.') ? rule.help : translated;
+        const row = this.row(`${title} (${rule.nodes.length})`, status);
+        const details = node('details');
+        details.append(node('summary', '', t('details')));
+        rule.nodes.forEach(finding => {
+            let element;
+            try { element = doc.querySelector(finding.target[0]); } catch (error) { /* Nested or shadow targets need manual inspection. */ }
+            const source = this.target(element);
+            const item = node('div', 'wj-editor-review__target');
+            item.append(node('span', 'wj-editor-review__hint', source ? t('content') : t('template')));
+            item.append(node('code', '', finding.html));
+            if (source) item.append(button(t('showElement'), () => this.focusSource(source), 'focus-2'));
+            item.append(node('p', 'wj-editor-review__hint', finding.failureSummary || rule.description));
+            details.append(item);
+        });
+        const helpUrl = httpUrl(rule.helpUrl);
+        if (helpUrl?.hostname === 'dequeuniversity.com') {
+            const help = node('a', 'wj-editor-review__help', t('help'));
+            help.href = helpUrl.href; help.target = '_blank'; help.rel = 'noopener noreferrer';
+            details.append(help);
+        }
+        row.append(details);
+        return row;
+    }
+
     render(seo, accessibility, doc) {
         this.results.replaceChildren();
         const wcag = this.section(t('wcag'), accessibility?.violations.length, 'accessible');
@@ -328,37 +362,11 @@ export class EditorReview {
         if (!accessibility) wcag.append(node('p', 'wj-editor-review__failure', t('wcagFailed')));
         else {
             if (!accessibility.violations.length) wcag.append(this.row(t('noViolations'), 'pass'));
-            const showRule = (rule, status) => {
-                const translated = t(`axe.${rule.id}`);
-                const title = translated.startsWith('editor.review.') ? rule.help : translated;
-                const row = this.row(`${title} (${rule.nodes.length})`, status);
-                const details = node('details');
-                details.append(node('summary', '', t('details')));
-                rule.nodes.forEach(finding => {
-                    let element;
-                    try { element = doc.querySelector(finding.target[0]); } catch (error) { /* Nested or shadow targets need manual inspection. */ }
-                    const source = this.target(element);
-                    const item = node('div', 'wj-editor-review__target');
-                    item.append(node('span', 'wj-editor-review__hint', source ? t('content') : t('template')));
-                    item.append(node('code', '', finding.html));
-                    if (source) item.append(button(t('showElement'), () => this.focusSource(source), 'btn btn-sm btn-outline-secondary', 'focus-2'));
-                    item.append(node('p', 'wj-editor-review__hint', finding.failureSummary || rule.description));
-                    details.append(item);
-                });
-                const helpUrl = httpUrl(rule.helpUrl);
-                if (helpUrl?.hostname === 'dequeuniversity.com') {
-                    const help = node('a', 'wj-editor-review__help', t('help'));
-                    help.href = helpUrl.href; help.target = '_blank'; help.rel = 'noopener noreferrer';
-                    details.append(help);
-                }
-                row.append(details);
-                return row;
-            };
-            accessibility.violations.forEach(rule => wcag.append(showRule(rule, 'error')));
+            accessibility.violations.forEach(rule => wcag.append(this.renderWcagRule(rule, 'error', doc)));
             if (accessibility.incomplete.length) {
                 const incomplete = node('details', 'wj-editor-review__secondary');
                 incomplete.append(node('summary', '', t('manual', accessibility.incomplete.length)));
-                accessibility.incomplete.forEach(rule => incomplete.append(showRule(rule, 'review')));
+                accessibility.incomplete.forEach(rule => incomplete.append(this.renderWcagRule(rule, 'review', doc)));
                 wcag.append(incomplete);
             }
         }
@@ -376,8 +384,8 @@ export class EditorReview {
         [...seo.issues].sort((a, b) => priority[a.status] - priority[b.status]).forEach(issue => {
             const row = this.row(t(`seo.${issue.id}`, ...issue.params), issue.status);
             const source = this.target(issue.element);
-            if (source) row.append(button(t('showElement'), () => this.focusSource(source), 'btn btn-sm btn-outline-secondary', 'focus-2'));
-            else if (issue.field && issue.field !== 'template') row.append(button(t('settings'), () => this.focusField(issue.field), 'btn btn-sm btn-outline-secondary', 'settings'));
+            if (source) row.append(button(t('showElement'), () => this.focusSource(source), 'focus-2'));
+            else if (issue.field && issue.field !== 'template') row.append(button(t('settings'), () => this.focusField(issue.field), 'settings'));
             else if (issue.element || issue.field === 'template') row.append(node('p', 'wj-editor-review__hint', t('template')));
             (['error', 'review'].includes(issue.status) ? seoSection : additional).append(row);
         });

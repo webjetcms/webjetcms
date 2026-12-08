@@ -1455,41 +1455,21 @@ export class DatatablesCkEditor {
 						try
 						{
 
-							var input = {hasUserApproved:'true',formName:WJ.encodeValue(wjFormName)}
+							const encodedFormName = WJ.encodeValue(wjFormName);
 							$.ajax({
 								type: "POST",
 								url: "/components/form/admin_gdpr_check-ajax.jsp",
-								data: input,
-								success: async function(data){
-									data = $.trim(data);
-									if(data.indexOf('true') == 0)
-									{
-										$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName), refreshDialogSelects);
-										$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
-									}
-									else
-									{
-										var message = await WJ.translate("components.forms.alert.gdpr");
-										if(confirm(message))//pratest
-										{
-											$.post( "/components/form/admin_gdpr_check-ajax.jsp?addUserApprove=true&formName="+WJ.encodeValue(wjFormName), function( data ) {
-												data = $.trim(data);
-												if(data.indexOf('true') == 0)
-												{
-													//alert('ok');
-												}
-											});
-											$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName), refreshDialogSelects);
-											$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
-
+								data: { hasUserApproved: 'true', formName: encodedFormName },
+								success: function(data) {
+									if (!$.trim(data).startsWith('true')) {
+										if (!confirm(WJ.translate("components.forms.alert.gdpr"))) {
+											setTimeout(() => dialogDefinition.dialog.hide(), 1);
+											return;
 										}
-										else
-										{
-											setTimeout(function(){
-											dialogDefinition.dialog.hide()
-											}, 1);
-										}
+										$.post("/components/form/admin_gdpr_check-ajax.jsp?addUserApprove=true&formName=" + encodedFormName);
 									}
+									$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname=" + encodedFormName, refreshDialogSelects);
+									$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname=" + encodedFormName);
 								}
 							});
 						}

@@ -305,12 +305,12 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         entity.setVirtualPath(path);
 
         setPreviewObject(entity, request);
-        Map<String, Object> result = new HashMap<>();
-        result.put("ok", true);
-        result.put("virtualPath", path);
         String domain = GroupsDB.getInstance().getDomain(entity.getGroupId());
-        result.put("domainName", domain == null ? "" : domain);
-        return new JSONObject(result).toString();
+        return new JSONObject()
+            .put("ok", true)
+            .put("virtualPath", path)
+            .put("domainName", domain == null ? "" : domain)
+            .toString();
     }
 
     @Override

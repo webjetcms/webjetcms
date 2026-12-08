@@ -261,6 +261,7 @@ test('A complete review posts only preview/header requests and does not change e
     assert.match(JSON.parse(f.requests[0].options.data).data, /data-wj-review-node/);
     f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
     assert.equal(f.requests[1].options.url, '/admin/rest/web-pages/http-headers');
+    assert.equal(JSON.parse(f.requests[1].options.data).data, html);
     f.requests[1].deferred.resolve({}); await run;
     assert.equal(f.requests.length, 2);
     assert.equal(f.editor.get('data'), html);

@@ -96,9 +96,6 @@ private String editorUrl(AppBean app, String query) {
 <title><iwcm:text key="components.appstore.heading"/></title>
 <iwcm:combine type="js" set="adminJqueryJs" />
 
-
-<script type="text/javascript" src="/components/_common/javascript/jquery.cookie.js"></script>
-<script type="text/javascript" src="jquery.mousewheel.js"></script>
 <script type="text/javascript" src="jquery.cycle.js"></script>
 
 <iwcm:combine type="css" set="adminStandardCssWj9" />
@@ -229,10 +226,11 @@ private String editorUrl(AppBean app, String query) {
 				<div class="content app-desc">
 					<div class="container-lg">
 						<div class="row">
-							<% if (app.getGalleryImages()!=null && !app.getGalleryImages().isEmpty()) { %>
+							<% List<String> galleryImages = app.getGalleryImages();
+							if (!galleryImages.isEmpty()) { %>
 								<div class="col-sm-8 gallery">
 									<ul>
-									<% for (String path : app.getGalleryImages()) { %>
+									<% for (String path : galleryImages) { %>
 										<li><p class="text-center"><img class="img-responsive img-fluid" src="<%=ResponseUtils.filter(path)%>" alt="" loading="lazy" /></p></li>
 									<% } %>
 									</ul>
