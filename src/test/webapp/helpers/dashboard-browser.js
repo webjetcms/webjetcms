@@ -64,6 +64,30 @@ async function mockDashboardBootstrap(I, readData, readNoticePreferences, pageRo
     });
 }
 
+/** Installs a fresh, writable dashboard layout for one design or interaction scenario. */
+async function mockDashboardDesignSettings(I, settingsRoute) {
+    // Preference mutations stay in this intercepted fixture and never reach the account's stored profile.
+    const previewSettings = {
+        version: 1, configured: true, acknowledgedNewsVersion: null, domainOptions: {}, items: [
+            { id: 'design-autotest-pages', type: 'recent-pages', size: '3x3', options: {} },
+            { id: 'design-autotest-publishing', type: 'publishing', size: '2x3', options: {} },
+            { id: 'design-autotest-session', type: 'sessions', size: '2x3', options: {} },
+            { id: 'design-autotest-news', type: 'news', size: '3x2', options: {} },
+            { id: 'design-autotest-shortcut', type: 'shortcut', size: '1x1', options: { href: '/admin/v9/webpages/web-pages-list/', title: 'Web pages autotest' } }
+        ]
+    };
+    await I.mockRoute(settingsRoute, route => {
+        if (route.request().method() === 'PUT') Object.assign(previewSettings, route.request().postDataJSON(), { configured: true });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(previewSettings) });
+    });
+    const notices = [
+        { id: 'design-autotest-migration', severity: 'warning', icon: 'ti-database', title: 'Database migration autotest', bodyHtml: '<p>Statistics require a conversion autotest.</p>', action: { type: 'link', url: '/admin/v9/', label: 'Migration action autotest' } },
+        { id: 'design-autotest-security', severity: 'warning', icon: 'ti-shield-lock', title: 'Account protection autotest', bodyHtml: '<p>Enable a second verification factor autotest.</p>', action: { type: 'popup', url: '/admin/2factorauth.jsp', label: 'Security action autotest' } }
+    ];
+    await mockDashboardBootstrap(I, () => ({ settings: previewSettings, notices }));
+    return previewSettings;
+}
+
 /** Runs through I.executeScript to read fresh server preferences and sessions from the dashboard HTML. */
 async function readDashboardBootstrap(query = '') {
     const response = await fetch(`/admin/v9/${query}`, { credentials: 'same-origin' });
@@ -127,4 +151,4 @@ async function openDashboardSessions(I) {
     I.clickCss('[data-instance-id="autotest-session-dialog"] .md-dashboard__title-action');
 }
 
-module.exports = { showWidget, waitForWidgets, mockDashboardBootstrap, dashboardPageRoute, readDashboardBootstrap, restoreDefaultDashboard, showDashboardSessions, openDashboardSessions };
+module.exports = { showWidget, waitForWidgets, mockDashboardBootstrap, mockDashboardDesignSettings, dashboardPageRoute, readDashboardBootstrap, restoreDefaultDashboard, showDashboardSessions, openDashboardSessions };

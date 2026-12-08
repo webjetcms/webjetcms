@@ -15,7 +15,7 @@ User pairing is done based on email, which must be unique. When logging in for t
 To activate OAuth2, you need to set a configuration variable:
 
 ```properties
-oauth2_clients=google,keycloak
+oauth2_clients=google,facebook,keycloak
 ```
 
 If you need to display different providers in the administration or customer zone, you can set `oauth2_clientsIncludeAdmin` and `oauth2_clientsIncludeUser`:
@@ -26,6 +26,12 @@ oauth2_clientsIncludeUser=google,facebook
 ```
 
 in this case only `keycloak` will be displayed for the administration and `google` and `facebook` for the customer zone. The specified providers must be configured in `oauth2_clients` to be displayed on the login page. The default value is `*`, which means that every configured provider will be displayed.
+
+The value `oauth2_clientsIncludeAdmin` is also enforced during login, not just when displaying buttons. It is not possible to log in to the administration through a provider that is not listed there, and even a user with admin rights will not be able to log in to the customer zone through it.
+
+!> **Note:** if you are using a provider where anyone can create an account (e.g., a customer Keycloak realm, Google, Facebook), set `oauth2_clientsIncludeAdmin` to only administrators' providers. Both `*` and an empty value allow all configured registrations for administration. [Example of separating internal and customer realms](#internal-and-customer-realm-in-keycloak)
+
+WebJET matches accounts by email and requires `email_verified=true` at login. If the provider does not send the attribute and verifies address ownership in another way, you can specify its registration ID in `oauth2_clientsAllowMissingEmailVerified`. Separate multiple IDs with a comma. The list is empty by default. If the provider sends `false` or an invalid value, WebJET will reject the login even with the specified registration.
 
 ### Predefined providers
 
@@ -43,13 +49,24 @@ You can get the required values ​​via the [Google API Console](https://conso
 
 #### Facebook
 
+When logging in via Facebook, WebJET requests the fields `id`, `name` and `email` by default. Therefore, `email_verified` is missing from the response and WebJET rejects the login. Only allow the exception if you have verified that your integration confirms ownership of the email address in another way.
+
+If you are already using Facebook login, open **Settings → Configuration** in the administration and set the variable `oauth2_clientsAllowMissingEmailVerified` to the value `facebook`.
+
+**Example for customer zone.** Administrators already log in via `keycloak` and you want to add Facebook login for customers. In the Facebook application, set the return address `https://vasa-domena.sk/login/oauth2/code/facebook` with your own domain. Copy the values ​​`App ID` and `App Secret` from the application settings. [Facebook for Developers](https://developers.facebook.com/docs/facebook-login)
+
+Set these configuration variables in WebJET and restart the application server after adding the registration.
+
 ```properties
-oauth2_facebookClientId=your-facebook-client-id
-oauth2_facebookClientSecret=your-facebook-client-secret
-oauth2_facebookDefaultGroups=1,3
+oauth2_clients=keycloak,facebook
+oauth2_clientsIncludeAdmin=keycloak
+oauth2_clientsIncludeUser=facebook
+oauth2_facebookClientId=<App ID>
+oauth2_facebookClientSecret=<App Secret>
+oauth2_clientsAllowMissingEmailVerified=facebook
 ```
 
-You can get the required values ​​via [Facebook for Developers](https://developers.facebook.com/docs/facebook-login) in the My Apps section. Create an application, set up login actions. When registering an OAuth2 client with Facebook, you must set a redirect URI in the format `https://your-domain.com/login/oauth2/code/facebook`. In the `App settings` section, you will find `App ID` and `App Secret`, which you will use to configure WebJET CMS.
+With this setup, `email_verified` can only be missing when logging in via Facebook. When logging in via Keycloak, WebJET requires `email_verified=true`. If you want to include new customers from Facebook, for example, in groups with IDs 1 and 3, add `oauth2_facebookDefaultGroups=1,3`.
 
 #### GitHub
 
@@ -152,6 +169,8 @@ When a user logs in for the first time via OAuth2:
 2. **Create User** - A new user will be created in the WebJET database
 3. **Setting the login name** - The login name is preferably set from the attribute specified by the configuration variable `oauth2_usernameAttribute` (by default `preferred_username`), if it is not available, the part of the email before the at sign will be used.
 4. **Authorization** - The user is marked as authorized
+
+When logging into the administration, a new user is created only for the provider specified in `oauth2_clientsWithPermissions`. For other providers, the new user would never obtain admin rights, so it is not created and the login ends with the error `accessDenied`.
 
 User creation is done in `AbstractOAuth2SuccessHandler.createNewUserFromOAuth2()`:
 
@@ -355,7 +374,11 @@ if (userDetails.isAdmin() != isAdmin) {
 
 1. **Configurable synchronization** - Synchronization of groups and admin rights only works for OAuth2 providers configured in `oauth2_clientsWithPermissions`
 2. **Email validation** - Each user must have a valid email attribute
-3. **Email Uniqueness** - Email must be unique in the system
+3. **Email Uniqueness** - If the database finds multiple accounts for an email, WebJET will reject the login before the user is created or updated. For administrator recommendations, see [Security Tests](../../sysadmin/pentests/README.md#email-uniqueness-when-logining-via-oauth2).
+4. **Verified Email** - The provider must confirm ownership of the email address. The `email_verified` attribute may only be missing for registrations listed in `oauth2_clientsAllowMissingEmailVerified`.
+5. **Exact Email Match** - Database search is not case sensitive (e.g. PostgreSQL or MariaDB with `utf8mb4_general_ci` collation). Therefore, login will be denied if the found user's email differs from the OAuth2 email in any way other than case.
+6. **Administration providers** - You can only log in to the administration through providers from `oauth2_clientsIncludeAdmin`
+7. **Two-step verification for administrators** – After logging in via OAuth2, WebJET will also request a code when entering via the customer zone if the administrator has two-step verification enabled on the account. With `isGoogleAuthRequiredForAdmin=true` WebJET requires a code from each administrator. If the account does not yet have a paired authenticator, WebJET displays a QR code to set it up. This check also applies if the second factor is required by Keycloak itself. [Setting up two-step verification on an account](../../redactor/admin/logon.md#setting-up-two-step-verification)
 
 ### Error handling
 
@@ -445,6 +468,8 @@ if (oauth2LogonError != null) {
         case "oauth2_email_not_found" -> prop.getText("logon.err.oauth2_email_not_found");
         case "oauth2_user_create_failed" -> prop.getText("logon.err.oauth2_user_create_failed");
         case "oauth2_exception" -> prop.getText("logon.err.oauth2_exception");
+        case "oauth2_email_not_verified" -> prop.getText("logon.err.oauth2_email_not_verified");
+        case "oauth2_login_not_allowed" -> prop.getText("logon.err.oauth2_login_not_allowed");
         default -> prop.getText("logon.err.oauth2_unknown");
     };
     model.addAttribute("errors", errorMessage);
@@ -457,7 +482,9 @@ if (oauth2LogonError != null) {
 - `oauth2_email_not_found` - ​​OAuth2 provider did not return email attribute
 - `oauth2_user_create_failed` - ​​Failed to create new user in database
 - `oauth2_exception` - ​​General error during OAuth2 process
-- `accessDenied` - ​​User does not have admin rights after rights synchronization
+- `accessDenied` - ​​The user does not have admin rights after rights synchronization, or does not exist and the provider does not synchronize rights
+- `oauth2_email_not_verified` - ​​Attribute `email_verified` has the value `false` or an invalid value, or is missing and registration is not allowed with an exception.
+- `oauth2_login_not_allowed` - ​​The provider is not allowed to log in to the administration, the database found multiple accounts for the same email, or the email of the found user differs from the email from OAuth2 even after taking into account the case.
 
 ### Translation keys
 
@@ -469,6 +496,8 @@ logon.err.oauth2_email_not_found=OAuth2 prihlásenie zlyhalo: email sa nepodaril
 logon.err.oauth2_user_create_failed=OAuth2 prihlásenie zlyhalo: nepodarilo sa vytvoriť používateľa
 logon.err.oauth2_exception=OAuth2 prihlásenie zlyhalo: vyskytla sa neočakávaná chyba
 logon.err.oauth2_unknown=OAuth2 prihlásenie zlyhalo: neznáma chyba
+logon.err.oauth2_email_not_verified=OAuth2 prihlásenie zlyhalo: poskytovateľ neoveril e-mailovú adresu
+logon.err.oauth2_login_not_allowed=OAuth2 prihlásenie zlyhalo: prihlásenie týmto spôsobom nie je povolené
 ```
 
 ## OAuth2 Login Helper
@@ -680,6 +709,26 @@ NTLMAdminGroupName=webjet-admin
 - Log in via OAuth2 on the admin page: `https://your-domain.com/admin/logon/`
 - Verify group synchronization in the WebJET admin interface
 - Check logs for detailed synchronization information
+
+### Internal and customer realm in Keycloak
+
+If editors log in to `admin.example.sk` and customers to `www.example.sk`, create a separate client in each realm. In WebJET, use `keycloak` registration for the internal realm and `keycloakpublic` registration for the customer realm.
+
+```properties
+oauth2_clients=keycloak,keycloakpublic
+oauth2_clientsIncludeAdmin=keycloak
+oauth2_clientsIncludeUser=keycloakpublic
+oauth2_clientsWithPermissions=keycloak
+```
+
+WebJET will offer customers `keycloakpublic` on the login page. An account with administrator rights, even when entering through the customer zone, can only log in through `keycloak`. Groups and rights are synchronized only from this registration.
+
+In Keycloak, set each client's **Valid Redirect URIs** field to only the exact return address of their host. Replace the domain names with your own.
+
+| Client in Keycloak | Valid Redirect URIs |
+| --- | --- |
+| Client in internal realm | `https://admin.example.sk/login/oauth2/code/keycloak` |
+| Client in the customer realm | `https://www.example.sk/login/oauth2/code/keycloakpublic` |
 
 ### Google OAuth2
 

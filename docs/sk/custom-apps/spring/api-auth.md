@@ -4,6 +4,8 @@ Ak potrebujete pristupovať k REST službám/`API WebJET CMS` z externého syst�
 
 API [autorizáciu je možné zakázať](../../sysadmin/pentests/README.md#konfigurácia) v konfiguračnej premennej `springSecurityAllowedAuths` z ktorej odstránite hodnotu `api-token`.
 
+API kľúč možno použiť iba pre účet, pre ktorý sa pri prihlásení nevyžaduje [dvojstupňové overovanie](../../redactor/admin/logon.md#dvojstupňové-overovanie). Po zapnutí overovania prestane fungovať aj už vydaný kľúč.
+
 ## Nastavenie kľúča
 
 API kľúč je priradený k reálnemu používateľskému kontu. V editácii používateľa v karte Osobné údaje zadajte kľúč do poľa API kľúč. Odporúčame zadať znak ```*``` pre vygenerovanie náhodného API kľúča. Po vygenerovaní sa v notifikácii zobrazí kľúč a aj hodnota, ktorá sa zadáva do HTTP hlavičky.

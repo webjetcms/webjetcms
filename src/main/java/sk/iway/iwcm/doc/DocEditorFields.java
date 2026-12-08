@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Constants;
@@ -151,7 +153,8 @@ public class DocEditorFields extends BaseEditorFields {
     })
     private List<DocHistoryDto> history;
 
-    //zoznam CSS stylov
+    // The page editor needs the CSS styles in JSON only.
+    @Setter(onMethod_ = {@java.beans.Transient, @JsonIgnore(false)})
     List<Map<String, String>> styleComboList;
 
     //true - verejne publikovat

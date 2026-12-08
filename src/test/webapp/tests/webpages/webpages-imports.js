@@ -14,6 +14,22 @@ Before(({ I, login }) => {
    }
 });
 
+Scenario('Stiahnutie hotového exportu webových stránok', async ({ I }) => {
+    I.amOnPage("/components/import_web_pages/import_pages.jsp?groupId=59160");
+    I.checkOption("#type5");
+    I.clickCss("#btnOk");
+
+    const link = "a[href*='/export.sync?exportId=']";
+    I.waitForVisible(link, 60);
+    const filename = "autotest-export-" + I.getRandomText() + ".zip";
+    await I.handleDownloads(filename);
+    I.clickCss(link);
+    const downloaded = "../../../build/test/" + filename;
+    I.waitForFile(downloaded, 30);
+    I.seeFile(downloaded);
+    I.seeInThisFile("groups.xml");
+});
+
 Scenario('Over importovanie web stránok zo zip súboru (XML)', async ({ I, DT, DTE }) => {
 
     importGroupName = "Zip-Import-autotest-" + randomNumber;

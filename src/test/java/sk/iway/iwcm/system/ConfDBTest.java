@@ -28,7 +28,9 @@ import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.tags.WriteTag;
 
 class ConfDBTest {
 
@@ -71,6 +73,33 @@ class ConfDBTest {
         assertEquals(expectedValue, Constants.getString(name));
         assertEquals(1, catalogEntries.size());
         assertEquals(expectedValue, catalogEntries.get(0).getValue());
+    }
+
+    @Test
+    void directComponentCallsMatchThePublicReservationAndForumEntryPoints() {
+        String exceptions = "componentsDirectCallExceptions";
+        for (String page : List.of("addReservation.jsp", "reservation_getimage.jsp",
+                "reservation_list.jsp", "reservation-ajax_utf-8.jsp", "get_reservation_objects_ajax.jsp")) {
+            assertTrue(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
+        }
+        for (String page : List.of("room_list.jsp", "reservation_object_reservation_form.jsp",
+                "email_reservation.jsp", "email_reservation_detail.jsp", "addReservation.jsp.other.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
+        }
+        assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb.jsp", exceptions));
+        assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb_open.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/forum/forum_mb_view_user_profile.jsp", exceptions));
+        assertTrue(DocTools.isXssStrictUrlException("/components/user/change_password.jsp", exceptions));
+    }
+
+    /** Personalized JSPs, including installation-specific copies, bypass the component output cache. */
+    @Test
+    void excludesPersonalizedJspPathsFromCacheByDefault() {
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/reservation/reservation_list.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/forum/forum_mb.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/user/forget_password.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/customer/user/forget_password.jsp"));
+        assertFalse(WriteTag.isComponentCacheExcluded("/components/forum/forum.jsp"));
     }
 
     @Test

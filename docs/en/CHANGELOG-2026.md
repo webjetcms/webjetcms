@@ -1,5 +1,75 @@
 # List of changes version 2026
 
+## 2026.0-SNAPSHOT
+
+> Development version updated from the main repository.
+
+## Bug fixes
+
+- Importing web pages from a ZIP archive searches and creates subfolders in the domain of the selected folder. If the same path exists on two domains, it updates pages only in the target domain (#435).
+- When importing from a ZIP archive, the first page in an empty folder will retain its name. If it is followed by a page with a folder name, the import will save both pages (#435).
+- Importing web pages from a ZIP archive will create selected banners on the target domain. If the banner fails to save, a dialog will display its group and name (#435).
+- A classic form without attachments can be submitted even if file limit settings are unavailable (#434).
+- File Explorer redirects the user to a 403 page (#434) when opening or saving file properties in a folder without write permission.
+- Multi-step forms - after temporarily exceeding the submission limit, the visitor can repeat the last step even for forms with email verification. The limit now also applies to processors with self-storage. The allowed attempt will be counted towards the limit even if the subsequent validation of the last step finds an error (#434).
+- Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
+- Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
+- Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+
+## Safety
+
+- Parameters `_logLevel`, `_writePerfStat` and `_disableCache` require an allowed IP address and a trusted header `Referer` when checking `xsrfReferers` is enabled. [Using debug parameters](sysadmin/pentests/README.md#debug-url-parameters) (#445).
+- Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
+- The `v` parameter in CSS and JavaScript file addresses uses a nine-digit numeric version. Restarting the server or clearing the cache will restore the version without disclosing the start time (#444).
+- Debug URL parameters are disabled by default. To use them, enable the source IP address of the workstation in the new variable `serverDebugEnableIPs`. Access to monitoring pages is still controlled by `serverMonitoringEnableIPs`. [Parameter overview](sysadmin/pentests/README.md#debug-url-parameters) (#444).
+- The password recovery form in the administration sends the request via POST. It displays the same confirmation for both known and unknown accounts even when set to `formLoginProtect=false` (#442).
+- To create, edit, and delete a reservation object via the original form, the administrator needs the right to the **Reservations** application (`cmp_reservation`) (#442).
+- Approval links from the original booking form open a specific booking in the administration. The logged-in approver decides whether to approve or reject the booking. This also applies to links that have already been sent. [Approval of reservations](redactor/apps/reservation/reservations/README.md#approval-required) (#442).
+- Both the discussion forum and the discussion board display the name of the post author without a link to their email address. The change also applies to already published posts (#442).
+- We have removed the option to delete a reservation from the old public reservation list. The administrator can delete reservations in the administration. A logged-in user can cancel their own reservation in the [My Reservations] app (redactor/apps/reservation/my-reservations-app/README.md#delete-reservations) (#442).
+- The booking manager can only edit a booking in the domain to which it belongs. WebJET generates output for each visitor by default when logging in, resetting the password and viewing personal bookings, even when `cacheMinutes` is set. For custom JSPs, it also checks for cache exceptions based on the file selected for installation, template and language (#442).
+- Questions and answers when answered or deleted via email link verify the code of the specific question. The answer is sent to the address stored with the question (#443).
+- WebJET uses the normalized path from the URL when checking access and setting HTTP headers. When downloading files with diacritics in the name, it verifies the access rights of the folder and the indexed document before sending the file (#441).
+- The `multiDomainAdminHost` setting is also checked when submitting the administration login form and when preparing a login via OAuth2. The `doShowdocAction` parameter only allows internal forwarding of the request to the public login handler (#441).
+- Questions and answers, Survey, classic forms and return after disabling antispam protection allow only local paths by default. To redirect to another website, add its domain to the `allowedExternalHosts` setting. For tracked links from mass email, `replaceExternalLinks` must also be enabled. [Setting allowed domains](install/config/README.md#allowed-domains-for-redirects) (#440).
+- We fixed a bug in OAuth2 login that allowed an account to be taken over using an unverified email address. When logging in as an administrator, WebJET also checks the allowed provider and requires two-factor authentication to be set. [OAuth2 login security rules](install/oauth2/oauth2.md#oauth2-process-restrictions) (#439).
+- Accounts with two-factor authentication enabled or required will not log in via HTTP Basic, `x-auth-token`, `doFilterLogon`, or `wjlogontoken`. [Login Options](redactor/admin/logon.md#two-factor-authentication) (#438).
+- Both public REST services and server monitoring compare full IP addresses exactly. If local integration used the default permission for `127.0.0.1`, enable this address on the corresponding REST controller when upgrading. [Setting up REST services](custom-apps/spring/public-services.md) · [Remote monitoring](sysadmin/monitoring/README.md#remote-monitoring-server-run) (#438).
+- Headless API checks permissions when reading pages, navigating, and `adminCheckUserGroups=true` also in preview. It makes the published login page accessible even to an unlogged visitor of a protected website. Database search skips inaccessible pages. [Headless REST services](frontend/headless/services.md) · [Search permissions](redactor/apps/search/README.md#setting-search-type) (#438).
+- File Explorer requires the **Index Files** permission to both manually start indexing and to change a folder's indexing settings. A user without this permission can save other folder properties and the original indexing settings will be preserved (#437).
+- Administration only accepts named sets when merging JavaScript and CSS files. JVM memory diagnostics can be viewed by an administrator with **Control Panel - Server Monitoring** permission. The cloning page verifies permission to clone a structure when opened (#437).
+- WebJET stores export ZIP files, unpacked page imports, and data for restoring synchronization in the directory set in `syncExportStorageDir`. The import dialog uses the UUID in the link. The ZIP can be downloaded repeatedly by an administrator with synchronization rights and access to the exported folder. The scheduled task `AiTempFileRemover` deletes finished ZIP files and unpacked imports older than 24 hours. When updating [move older backups](redactor/webpages/import-export.md#úlojisko-exportov-obnovy) (#435).
+- When downloading a protected file or viewing its preview, access rights are verified based on the decoded file path. The check also applies to direct links with a domain alias. After logging in, the original link (#435) is preserved.
+- When opening a link like `/files//cennik%2Epdf`, a redirection to `/files/cennik.pdf` is performed. When POSTing with such a path, WebJET returns a 403 error, it is necessary to use standard characters in the URL address (#435).
+- **None** mode allows self-editing without approval. To read history and cancel planned changes outside of editable folders, the user needs **Approval** or **Approval - second level** permission (#434).
+- The most visited pages and SEO bots graphs show data from the same folders as the corresponding tables. When a page is moved, only views recorded in the allowed folders are counted in the daily traffic (#434).
+- When deleting a folder, File Explorer will check the write permissions for each of its subfolders, including the database storage. If a user lacks any permissions, the entire folder will be preserved (#434).
+- We fixed a bug that allowed code from modified XML to be executed on the server when importing pages, configuration, or archive files. The limit on the size of a single XML file after unpacking (`xmlImportMaxSizeMB`, default 64 MiB) also applies when downloading version lists and modules (#432).
+- Classic forms (FormMail) - return redirection is governed exclusively by the form settings in the administration. Historical parameters `forward`, `forwardFail` and `forwardType` sent in a URL or HTML form are ignored even when AJAX is sent. Before updating, transfer their values ​​to the **Redirect after completion**, **Redirect after error** and **Redirect method** fields. An empty setting will no longer use the value from the submitted form.
+
+## Performance
+
+- When importing web pages from a ZIP archive, a full refresh of the cached folders and pages is performed at the end of the import. Repeated requests for the same refresh will only be received once by other cluster nodes (#435).
+
+## For the programmer
+
+- If your custom extension used the `ReservationManager.acceptReservation`, `getHashValue` or `sendApprovalStatusChangedEmail` methods, replace this call with a reference to `ReservationService.getAdminReservationPath(id)`. It returns the path to the reservation in the administration, where the approver makes a decision and WebJET sends the result to the requester (#442).
+- **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
+  - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
+  - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.
+
+- In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
+
+- We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
+
+  If your application gets an error `Only variable expressions returning numbers or booleans are allowed in this context` when rendering the template, check the expressions in both `th:onclick` and `th:attr="onclick=…"`. Store the text value in the `data-*` attribute and read it in the click handler via `this.dataset`. If the value is already in the `id` attribute, just use `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 brings [**new version of PageBuilder**](#websites) with a Structure panel, a clearer block library, and copying blocks between pages. [**Scheduled publishing of pages and files**](#websites) allows you to prepare future content with images and documents that will remain protected until the publication date. The feature is enabled by the administrator.
@@ -429,6 +499,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Safety
 
+- Thymeleaf - update from `3.1.5.RELEASE` to `3.1.7.RELEASE` fixes a bug that allowed bypassing restrictions when evaluating expressions in templates ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Updated libraries `org.json 20260719`, PostgreSQL JDBC updated to `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` to `2.6.1`, Apache Commons Codec `1.23.0`, PDFBox library to `3.0.8` and Swagger UI to `5.34.1` with DOMPurify `3.4.17` (#421).
 - Weather - forecast import will reject XML with `DOCTYPE` declaration. If you use your own source in `weatherSourceApi`, it must provide a forecast without a DTD (#421).
 - Local AI - for `ai.djl:api 0.36.0`, a Dependency Check exception for `CVE-2026-129266` has been added. WebJET AI unpacks and verifies models with its own code. DJL tokenizers receive already verified local files (#421).

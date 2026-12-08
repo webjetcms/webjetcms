@@ -1,5 +1,75 @@
 # Seznam změn verze 2026
 
+## 2026.0-SNAPSHOT
+
+> Vývojová verze aktualizovaná z main repozitáře.
+
+## Oprava chyb
+
+- Import web stránek ze ZIP archivu vyhledává a vytváří podsložky v doméně zvolené složky. Při stejné cestě na dvou doménách aktualizuje stránky pouze v cílové doméně (#435).
+- Při importu ze ZIP archivu si první stránka v prázdné složce zachová svůj název. Pokud za ní následuje stránka s názvem složky, import uloží obě stránky (#435).
+- Import web stránek ze ZIP archivu vytvoří vybrané bannery v cílové doméně. Pokud se banner nepodaří uložit, dialog zobrazí jeho skupinu a název (#435).
+- Klasický formulář bez příloh lze odeslat i při nedostupném nastavení limitů souborů (#434).
+- Průzkumník souborů při otevření nebo uložení vlastností souboru ve složce bez práva zápisu přesměruje uživatele na stránku 403 (#434).
+- Vícekrokové formuláře - po dočasném překročení limitu odeslání může návštěvník zopakovat poslední krok iu formuláře s ověřením e-mailu. Limit nově platí i pro procesory s vlastním ukládáním. Povolený pokus se do limitu započte i tehdy, když následná validace posledního kroku najde chybu (#434).
+- Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
+- Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
+- Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
+
+## Bezpečnost
+
+- Parametry `_logLevel`, `_writePerfStat` a `_disableCache` vyžadují povolenou IP adresu a důvěryhodnou hlavičku `Referer` při zapnuté kontrole `xsrfReferers`. [Použití parametrů ladění](sysadmin/pentests/README.md#ladící-url-parametry) (#445).
+- Kalendář událostí - vypnutí modulu `cmp_calendar` vypne i jeho veřejné REST služby. Číselník `/rest/events-calendar/types` při zapnutém modulu vrací pouze ID a název typů dostupných na dané doméně (#444).
+- Parametr `v` v adresách CSS a JavaScript souborů používá devítimístnou číselnou verzi. Restart serveru nebo vymazání cache obnoví verzi bez zveřejnění času startu (#444).
+- Ladicí URL parametry jsou ve výchozím nastavení vypnuty. Pro jejich použití povolte zdrojovou IP adresu pracoviště v nové proměnné `serverDebugEnableIPs`. Přístup k monitorovacím stránkám nadále řídí `serverMonitoringEnableIPs`. [Přehled parametrů](sysadmin/pentests/README.md#ladící-url-parametry) (#444).
+- Formulář pro obnovu hesla v administraci odesílá žádost přes POST. Pro známý i neznámý účet zobrazí stejné potvrzení i při nastavení `formLoginProtect=false` (#442).
+- K vytvoření, úpravě i smazání rezervačního objektu přes původní formulář potřebuje správce právo na aplikaci **Rezervace** (`cmp_reservation`) (#442).
+- Schvalovací odkazy z původního rezervačního formuláře otevírají konkrétní rezervaci v administraci. O schválení nebo zamítnutí rozhodne přihlášený schvalovatel. Platí to i pro již odeslané odkazy. [Schvalování rezervací](redactor/apps/reservation/reservations/README.md#nutné-schválení) (#442).
+- Diskusní fórum i nástěnka diskusí zobrazují jméno autora příspěvku bez odkazu na jeho e-mailovou adresu. Změna se vztahuje i na již zveřejněné příspěvky (#442).
+- Ze starého veřejného seznamu rezervací jsme odstranili možnost smazat rezervaci. Správce může rezervace smazat v administraci. Přihlášený uživatel může vlastní rezervaci zrušit v aplikaci [Moje rezervace](redactor/apps/reservation/my-reservations-app/README.md#smazání-rezervace) (#442).
+- Správce rezervací může upravit rezervaci pouze v doméně, které patří. WebJET při přihlášení, obnově hesla a zobrazení osobních rezervací ve výchozím nastavení generuje výstup pro každého návštěvníka i při nastaveném `cacheMinutes`. U vlastních JSP kontroluje výjimky z vyrovnávací paměti i podle souboru vybraného pro instalaci, šablonu a jazyk (#442).
+- Otázky a odpovědi při odpovědi nebo smazání přes e-mailový odkaz ověřují kód konkrétní otázky. Odpověď se odesílá na adresu uloženou při otázce (#443).
+- WebJET při kontrole přístupu a nastavování HTTP hlaviček používá normalizovanou cestu z URL. Při stahování souborů s diakritikou v názvu ověřuje přístupová práva složky i indexovaného dokumentu před odesláním souboru (#441).
+- Nastavení `multiDomainAdminHost` se kontroluje i při odeslání přihlašovacího formuláře administrace a při přípravě přihlášení přes OAuth2. Parametr `doShowdocAction` povoluje pouze interní předání požadavku obsluze veřejného přihlášení (#441).
+- Otázky a odpovědi, Anketa, klasické formuláře a návrat po vypnutí antispamové ochrany ve výchozím nastavení povolují pouze lokální cesty. Pro přesměrování na jiný web přidejte jeho doménu do nastavení `allowedExternalHosts`. Pro sledované odkazy z hromadného e-mailu musí být zároveň zapnuto `replaceExternalLinks`. [Nastavení povolených domén](install/config/README.md#povolené-domény-pro-přesměrování) (#440).
+- Opravili jsme chybu při přihlašování přes OAuth2, která umožňovala převzít účet pomocí neověřené e-mailové adresy. Při přihlášení administrátora WebJET kontroluje i povoleného poskytovatele a vyžaduje nastavené dvoustupňové ověření. [Bezpečnostní pravidla přihlašování přes OAuth2](install/oauth2/oauth2.md#omezení-oauth2-procesů) (#439).
+- Účty se zapnutým nebo povinným dvoustupňovým ověřováním se přes HTTP Basic, `x-auth-token`, `doFilterLogon` ani `wjlogontoken` nepřihlásí. [Možnosti přihlášení](redactor/admin/logon.md#dvoustupňové-ověřování) (#438).
+- Veřejné REST služby i monitorování serveru porovnávají celé IP adresy přesně. Pokud lokální integrace využívala výchozí povolení pro `127.0.0.1`, při aktualizaci povolte tuto adresu na příslušném REST kontroléru. [Nastavení REST služeb](custom-apps/spring/public-services.md) · [Vzdálené monitorování](sysadmin/monitoring/README.md#vzdálené-monitorování-běhu-serveru) (#438).
+- Headless API kontroluje práva při čtení stránek, v navigaci a při `adminCheckUserGroups=true` i v náhledu. Zveřejněnou přihlašovací stránku zpřístupní i nepřihlášenému návštěvníkovi chráněného webu. Databázové vyhledávání vynechá nepřístupné stránky. [Headless REST služby](frontend/headless/services.md) · [Práva při vyhledávání](redactor/apps/search/README.md#nastavení-typu-vyhledávání) (#438).
+- Průzkumník souborů vyžaduje oprávnění **Indexování souborů** pro ruční spuštění indexování i pro změnu nastavení indexování složky. Uživatel bez tohoto oprávnění může uložit ostatní vlastnosti složky a původní nastavení indexování se zachová (#437).
+- Administrace při spojování JavaScript a CSS souborů přijímá pouze pojmenované sady. Diagnostiku paměti JVM může zobrazit správce s oprávněním **Ovládací panely - Monitorování serveru**. Stránka klonování ověřuje oprávnění ke klonování struktury již při otevření (#437).
+- WebJET ukládá exportní ZIP soubory, rozbalené importy stránek a údaje pro vrácení synchronizace do adresáře nastaveného v `syncExportStorageDir`. Importní dialog používá v odkazu UUID. ZIP si může opakovaně stáhnout administrátor s právem na synchronizaci a přístupem k exportované složce. Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové ZIP soubory i rozbalené importy starší 24 hodin. Při aktualizaci [přesuňte starší zálohy](redactor/webpages/import-export.md#úložiště-exportů-a-obnovy) (#435).
+- Při stahování chráněného souboru i zobrazení jeho náhledu se přístupová práva ověřují podle dekódované cesty k souboru. Kontrola platí i pro přímé odkazy s doménovým aliasem. Po přihlášení se zachová původní odkaz (#435).
+- Při otevření odkazu jako `/files//cennik%2Epdf` se provede přesměrování na `/files/cennik.pdf`. Při POST s takovou cestou WebJET vrátí chybu 403, je třeba použít standardní znaky v URL adrese (#435).
+- Režim **Žádná** umožňuje vlastní úpravy bez schválení. Ke čtení historie a rušení plánovaných změn mimo editovatelné složky potřebuje uživatel oprávnění **Schválení** nebo **Schválení - druhá úroveň** (#434).
+- Grafy nejnavštěvovanějších stránek a SEO robotů zobrazují údaje ze stejných složek jako příslušné tabulky. Při přesunuté stránce se do denní návštěvnosti započítají pouze zobrazení zaznamenaná v povolených složkách (#434).
+- Průzkumník souborů při mazání složky ověří právo zápisu do každé jeho podsložky i na databázovém úložišti. Pokud uživateli některé právo chybí, celá složka zůstane zachována (#434).
+- Opravili jsme chybu, která při importu stránek, konfigurace nebo archivu souborů umožňovala spustit na serveru kód z upraveného XML. Limit velikosti jednoho XML souboru po rozbalení (`xmlImportMaxSizeMB`, ve výchozím nastavení 64 MiB) platí i při stahování seznamů verzí a modulů (#432).
+- Klasické formuláře (FormMail) - návratové přesměrování se řídí výhradně nastaveními formuláře v administraci. Historické parametry `forward`, `forwardFail` a `forwardType` odeslané v URL nebo HTML formuláři se ignorují i ​​při AJAX odeslání. Před aktualizací přeneste jejich hodnoty do polí **Přesměrování po vyplnění**, **Přesměrování po chybě** a **Způsob přesměrování**. Prázdné nastavení již nepoužije hodnotu z odeslaného formuláře.
+
+## Výkon
+
+- Při importu web stránek ze ZIP archivu se úplná obnova cache složek a stránek provede na konci importu. Opakované požadavky na tutéž obnovu dostanou ostatní uzly clusteru pouze jednou (#435).
+
+## Pro programátora
+
+- Pokud vlastní rozšíření používalo metody `ReservationManager.acceptReservation`, `getHashValue` nebo `sendApprovalStatusChangedEmail`, nahraďte toto volání odkazem na `ReservationService.getAdminReservationPath(id)`. Vrátí cestu k rezervaci v administraci, kde schvalovatel rozhodne a WebJET odešle výsledek žadateli (#442).
+- **Otázky a odpovědi** – při aktualizaci na `2026.0-SNAPSHOT` upravte vlastní formuláře modulu (#443).
+  - **Zadání otázky.** Ve vlastní kopii `qa-ask.jsp` nahraďte skrytá pole `groupName` a `toEmail` polem `qaForm`. Jeho hodnotu získáte voláním `QADB.registerQuestionForm(request, groupName, toEmail)` při vykreslení formuláře. Skupinu a adresu příjemce WebJET při odeslání načte z relace návštěvníka. Po vypršení relace je třeba stránku s formulářem znovu načíst. Pokud chcete dostávat oznámení o nových otázkách, vyplňte **Email pro zasílání otázek** i ve formulářích, které dosud používaly výchozí adresu `webform@` na vaší doméně. Při prázdné hodnotě se otázka uloží bez odeslání oznámení.
+  - **Odpověď nebo smazání přes e-mailový odkaz.** Vlastní formulář musí odeslat požadavek metodou `POST` s identifikátorem otázky v poli `qaId` a kódem z odkazu v poli `hash`.
+
+- Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
+
+- Opravili jsme zobrazení formuláře pro rezervaci času a seznamu objednávek. Po aktualizaci na **Thymeleaf** `3.1.7.RELEASE` se tyto komponenty přestaly zobrazovat, protože jejich šablony vkládaly textovou hodnotu z modelu přímo do atributu `onclick`.
+
+  Pokud se ve vlastní aplikaci při vykreslení šablony objeví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, zkontrolujte výrazy v `th:onclick` i v `th:attr="onclick=…"`. Textovou hodnotu uložte do atributu `data-*` av obsluze kliknutí ji přečtěte přes `this.dataset`. Pokud je hodnota již v atributu `id`, stačí použít `this.id`.
+
+  ```html
+  <button type="button" th:attr="data-slot-id=${tableCell.id}" onclick="selectCell(this.dataset.slotId)">
+      Vybrať čas
+  </button>
+  ```
+
 ## 2026.40
 
 > WebJET CMS 2026.40 přináší [**novou verzi PageBuildera**](#webové-stránky) s panelem Struktura, přehlednější knihovnou bloků a kopírováním bloků mezi stránkami. [**Plánované publikování stránek i se soubory**](#webové-stránky) umožňuje připravit budoucí obsah s obrázky a dokumenty, které zůstanou chráněny až do termínu zveřejnění. Funkci zapíná správce.
@@ -429,6 +499,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Bezpečnost
 
+- Thymeleaf - aktualizace z `3.1.5.RELEASE` na `3.1.7.RELEASE` opravuje chybu, která umožňovala obejít omezení při vyhodnocování výrazů v šablonách ([CVE-2026-136410](https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-2wmw-5fmc-m25v)).
 - Aktualizované knihovny`org.json 20260719`, PostgreSQL JDBC aktualizován na `42.7.15`, MariaDB JDBC `3.5.11`, `json-smart` na `2.6.1`, Apache Commons Codec `1.23.0`, knihovna PDFBox na `3.0.8` a Swagger UI na @@ (#421).
 - Počasí - import předpovědi odmítne XML s deklarací `DOCTYPE`. Pokud používáte vlastní zdroj v `weatherSourceApi`, musí poskytovat předpověď bez DTD (#421).
 - Lokální AI - pro `ai.djl:api 0.36.0` přibyla výjimka Dependency Check pro `CVE-2026-129266`. WebJET AI rozbaluje a ověřuje modely vlastním kódem. Tokenizéry DJL dostávají již ověřené lokální soubory (#421).

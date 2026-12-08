@@ -53,9 +53,17 @@ Scenario('cache-objects', async ({ I, DT }) => {
 
   I.amOnPage("/admin/v9/settings/persistent-cache-objects/");
   I.waitForText('Persistent cache objekty', 10, '.nav-link.active');
-  I.see(I.getDefaultDomainName()+"/admin/mem.jsp");
-  //check there is current date on update field, so the data was updated tody
-  I.see(I.formatDate(new Date()), "#datatableInit tbody tr:nth-child(1) td:nth-child(5)");
+  const cacheRow = locate('#datatableInit tbody tr').withText(I.getDefaultDomainName() + '/admin/mem.jsp');
+  I.waitForVisible(cacheRow);
+  const intervalText = await I.grabTextFrom(cacheRow.find('td').at(4));
+  const refreshMinutes = Number(intervalText.replace(/\s/g, ''));
+  const nextRefresh = I.parseDateTime(await I.grabTextFrom(cacheRow.find('td').at(5)));
+  I.assertAbove(refreshMinutes, 0, 'The fixture must have a refresh interval.');
+  I.assertTrue(nextRefresh !== null, 'The next refresh must be a date and time.');
+  // The table shows the next scheduled refresh, which can fall after midnight.
+  const lastRefresh = nextRefresh.getTime() - refreshMinutes * 60000;
+  const age = Date.now() - lastRefresh;
+  I.assertTrue(age >= 0 && age < 24 * 60 * 60000, 'The cache entry must have been refreshed in the past 24 hours.');
 });
 
 Scenario('test permissions', ({ I }) => {

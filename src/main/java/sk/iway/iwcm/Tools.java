@@ -50,6 +50,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.math.BigDecimal;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.URL;
@@ -176,10 +177,9 @@ public class Tools
 	 */
 	public static boolean renameFile(String oldFilePath, String newFilePath)
 	{
-		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)))
+		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)) || IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(newFilePath)))
 		{
-			new IwcmFile(oldFilePath).renameTo(new IwcmFile(newFilePath));
-			return true;
+			return new IwcmFile(oldFilePath).renameTo(new IwcmFile(newFilePath));
 		}
 		boolean renamed = false;
 
@@ -497,53 +497,8 @@ public class Tools
 		{
 			try
 			{
-				if (timeOutSeconds < 1 && "cloud".equals(Constants.getInstallName())) timeOutSeconds = 120;
-
-				url = Tools.natUrl(url);
-
-				Logger.debug(Tools.class,"DownloadUrl: " + url);
-
-				//body obsahuje URL adresu, ktoru je treba stiahnut
-				URLConnection conn = null;
-				URL urlObj = new URL(url);
-
-				if (url.startsWith("https://"))
-				{
-					doNotVerifyCertificates(urlObj.getHost());
-				}
-
-				conn = urlObj.openConnection();
-
-				if(timeOutSeconds > 0)
-				{
-					conn.setConnectTimeout(timeOutSeconds*1000);
-					conn.setReadTimeout(timeOutSeconds*1000);
-				}
-				/*if (conn instanceof HttpURLConnection)
-				{
-					HttpURLConnection urlConn = (HttpURLConnection)conn;
-				}*/
-				if(cookies != null)
-				{
-					for (jakarta.servlet.http.Cookie cookie : cookies) {
-					    conn.addRequestProperty("Cookie", cookie.getName() + "=" + cookie.getValue());
-					}
-				}
-
-				if(headers != null && headers.keySet().size() > 0)
-				{
-					for(Map.Entry<String, String> entry : headers.entrySet())
-					{
-						conn.setRequestProperty(entry.getKey(), entry.getValue());
-					}
-				}
-
-				String ua = Constants.getString("downloadUrlUserAgent");
-				if(Tools.isNotEmpty(ua)) conn.addRequestProperty("User-Agent", ua);
-
-				conn.setAllowUserInteraction(false);
-				conn.setDoInput(true);
-				conn.setDoOutput(false);
+				url = natUrl(url);
+				URLConnection conn = createDownloadConnection(url, cookies, timeOutSeconds, headers);
 				conn.connect();
 				String location = conn.getHeaderField("Location");
 				String encoding = conn.getHeaderField("Content-Type");
@@ -595,6 +550,39 @@ public class Tools
 			}
 		}
 		return(body);
+	}
+
+	/** Opens a configured HTTP(S) connection. The caller reads and closes the response. */
+	public static HttpURLConnection openDownloadConnection(String url) throws IOException {
+		if (!url.startsWith("http://") && !url.startsWith("https://")) throw new IOException("Expected an HTTP(S) URL");
+		URLConnection connection = createDownloadConnection(natUrl(url), null, 0, null);
+		if (connection instanceof HttpURLConnection http) return http;
+		throw new IOException("Expected an HTTP(S) download connection");
+	}
+
+	private static URLConnection createDownloadConnection(String url, jakarta.servlet.http.Cookie[] cookies,
+			int timeOutSeconds, Map<String, String> headers) throws IOException {
+		Logger.debug(Tools.class, "DownloadUrl: " + url);
+		URL target = new URL(url);
+		if (url.startsWith("https://")) doNotVerifyCertificates(target.getHost());
+		URLConnection conn = target.openConnection();
+		if (timeOutSeconds < 1 && "cloud".equals(Constants.getInstallName())) timeOutSeconds = 120;
+		if (timeOutSeconds > 0) {
+			conn.setConnectTimeout(timeOutSeconds * 1000);
+			conn.setReadTimeout(timeOutSeconds * 1000);
+		}
+		if (cookies != null) {
+			for (jakarta.servlet.http.Cookie cookie : cookies) {
+				conn.addRequestProperty("Cookie", cookie.getName() + "=" + cookie.getValue());
+			}
+		}
+		if (headers != null) headers.forEach(conn::setRequestProperty);
+		String ua = Constants.getString("downloadUrlUserAgent");
+		if (Tools.isNotEmpty(ua)) conn.addRequestProperty("User-Agent", ua);
+		conn.setAllowUserInteraction(false);
+		conn.setDoInput(true);
+		conn.setDoOutput(false);
+		return conn;
 	}
 
 	/**

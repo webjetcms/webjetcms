@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.translation_keys.rest;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,11 +15,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEditorFields;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyRepository;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.i18n.PropDB;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
@@ -47,6 +50,19 @@ public class TranslationKeyController extends DatatableRestControllerV2<Translat
         DatatablePageImpl<TranslationKeyEntity> page = new DatatablePageImpl<>(translationKeyService.getTranslationKeys(getRequest(), pageable));
         processFromEntity(page, ProcessItemAction.GETALL);
         return page;
+    }
+
+    /** Returns a stored translation only when its key is visible under the list's read policy. */
+    @Override
+    public TranslationKeyEntity getOneItem(long id) {
+        Identity user = getUser();
+        if (user == null || id == -1) return null;
+
+        // List IDs are synthetic; authorize the actual DB key before enriching the response.
+        TranslationKeyEntity entity = getRepo().findById(id).orElse(null);
+        if (entity == null || PropDB.filterByPerms(user, Collections.singletonList(entity.getKey())).isEmpty()) return null;
+
+        return processFromEntity(entity, ProcessItemAction.GETONE, 1);
     }
 
     @Override

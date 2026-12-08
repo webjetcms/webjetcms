@@ -240,6 +240,8 @@ Scenario('Message board', async ({I, DT, DTE}) => {
 
     I.waitForElement("#forumContentDiv div.row2.even");
     I.see(body);
+    I.seeElement("#forumContentDiv .post-info .name");
+    I.dontSeeElementInDOM("#forumContentDiv .post-info .name a[href^='mailto:']");
 
     //Check delete
     I.wait(3);
@@ -315,6 +317,7 @@ Scenario("sending notifications to email", async ({I, DTE, TempMail, Document}) 
     I.dontSee('Prekročili ste limit, pri ktorom sa považujete za autora spamu.');
     I.wait(0.5);
     I.waitForText("Toto je VLASTNA odpoved na testovaci prispevok. "+random, 10)
+    I.dontSeeElementInDOM("#forumContentDiv .media-body > a[href^='mailto:']");
 
     I.say('Checking if the dialog was NOT received');
     await TempMail.login('webjetcms1');
@@ -414,21 +417,25 @@ Scenario("Verification of special actions", async ({I, DT, DTE, Document}) => {
     I.see(subject + "_1", 'h4.media-heading');
 
     I.amOnPage("/apps/forum/admin/");
-    DT.filterContains("subject", subject + "_1");
+    DT.filterEquals("subject", subject + "_1");
     DT.filterContains("question", question + " 1");
+    I.seeNumberOfElements('#forumDataTable tbody .ti-circle-check', 1);
 
     I.clickCss(".buttons-select-all");
     I.clickCss('.reject-forum');
+    I.waitForVisible('#forumDataTable tbody .ti-circle-x', 15);
 
     I.amOnPage("/apps/diskusia/");
     I.dontSee(subject + "_1", 'h4.media-heading');
 
     I.amOnPage("/apps/forum/admin/");
-    DT.filterContains("subject", subject + "_1");
+    DT.filterEquals("subject", subject + "_1");
     DT.filterContains("question", question + " 1");
+    I.seeNumberOfElements('#forumDataTable tbody .ti-circle-x', 1);
 
     I.clickCss(".buttons-select-all");
     I.clickCss('.approve-forum');
+    I.waitForVisible('#forumDataTable tbody .ti-circle-check', 15);
 
     I.amOnPage("/apps/diskusia/");
     I.see(subject + "_1", 'h4.media-heading');

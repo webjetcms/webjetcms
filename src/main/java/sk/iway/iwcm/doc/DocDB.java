@@ -16,6 +16,7 @@ import sk.iway.iwcm.components.perex_groups.PerexGroupsEntity;
 import sk.iway.iwcm.components.perex_groups.PerexGroupsService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.editor.*;
+import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
@@ -3100,14 +3101,20 @@ public class DocDB extends DB
 
 
 	/**
-	 * Replace oldText na newText vo vsetkych strankach
-	 * @param oldText
-	 * @param newText
-	 * @return
+	 * Replaces text only in persisted pages editable by the supplied request actor.
+	 * Each page is reloaded without the document cache before its write permission is checked.
+	 *
+	 * @param oldText text to replace
+	 * @param newText replacement text
+	 * @param user current request identity
+	 * @return pages whose content was changed by a successful update
 	 */
-	public List<DocDetails> replaceTextAll(String oldText, String newText)
+	public List<DocDetails> replaceTextAll(String oldText, String newText, Identity user)
 	{
 		List<DocDetails> docs = new ArrayList<>();
+		if (user == null || !user.isAdmin()) return docs;
+		List<Integer> docIds = new ArrayList<>();
+		EditorService editorService = new EditorService();
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 		ResultSet rs = null;
@@ -3115,39 +3122,41 @@ public class DocDB extends DB
 		{
 			//ziskaj udaje z db
 			db_conn = DBPool.getConnection(serverName);
-			ps = db_conn.prepareStatement("SELECT * FROM documents WHERE data LIKE ?");
+			ps = db_conn.prepareStatement("SELECT doc_id FROM documents WHERE data LIKE ?");
 			ps.setString(1, "%"+oldText+"%");
 			rs = ps.executeQuery();
 			while (rs.next())
 			{
-				DocDetails doc = new DocDetails();
-				doc.setDocId(rs.getInt("doc_id"));
-				doc.setTitle(getDbString(rs, "title"));
-				doc.setData(DB.getDbString(rs, "data"));
-
-				//Logger.println(this,"mam: " + doc.getTitle());
-
-				docs.add(doc);
+				docIds.add(rs.getInt("doc_id"));
 			}
 			rs.close();
 			ps.close();
+			rs = null;
+			ps = null;
 
 			//ok, mame zoznam, updatni to
-			for (DocDetails doc : docs)
+			for (int docId : docIds)
 			{
+				DocDetails doc = getDoc(docId, -1, false);
+				if (doc == null || !editorService.isPageEditable(user, doc, false)) continue;
+				String data = Tools.replace(doc.getData(), oldText, newText);
+				if (Objects.equals(data, doc.getData())) continue;
 				Logger.println(this,"updating link in: "+doc.getTitle());
-
-				doc.setData(Tools.replace(doc.getData(), oldText, newText));
 
 				ps = db_conn.prepareStatement("UPDATE documents SET data=?, data_asc=?, sync_status=1 WHERE doc_id=?");
 				//ps.setString(1, doc.getData());
 				//ps.setString(2, DB.internationalToEnglish(doc.getData()).toLowerCase());
-				DB.setClob(ps, 1, doc.getData());
-				DB.setClob(ps, 2, DB.internationalToEnglish(doc.getData()).toLowerCase());
+				DB.setClob(ps, 1, data);
+				DB.setClob(ps, 2, DB.internationalToEnglish(data).toLowerCase());
 
 				ps.setInt(3, doc.getDocId());
-				ps.executeUpdate();
+				if (ps.executeUpdate() > 0)
+				{
+					doc.setData(data);
+					docs.add(doc);
+				}
 				ps.close();
+				ps = null;
 
 				//DocDB.updateDataClob(db_conn, doc.getDocId(), -1, doc.getData(), DB.internationalToEnglish(doc.getData()).toLowerCase());
 			}
@@ -4102,6 +4111,76 @@ public class DocDB extends DB
 		return(maxP);
 	}
 
+    /**
+     * Checks whether a visitor may read the published page on the current domain.
+     * Page groups take precedence over folder groups and the site default.
+     * The configured login page is readable so visitors can sign in to a protected section.
+     * @param doc page to check, or null if the page was not found
+     * @param user current identity, or null for an anonymous visitor
+     * @return whether the page can be shown to this visitor
+     */
+    public static boolean isPageVisibleToUser(DocDetails doc, Identity user) {
+        if (doc == null || !doc.isAvailable() || doc.getGroupId() <= 0 || !CloudToolsForCore.isGroupFromMyDomain(doc.getGroupId())) {
+            return false;
+        }
+        GroupsDB groupsDB = GroupsDB.getInstance();
+        GroupDetails group = groupsDB.getGroup(doc.getGroupId());
+        if (group == null || (group.isInternal() && !Constants.getBoolean("webpagesAvailableInInternalFolders"))) {
+            return false;
+        }
+        if (Constants.getBoolean("showOnlyActualPublishedDoc") && !getInstance().canBeShown(doc)) {
+            return false;
+        }
+        if (canAccessPageGroups(doc, group, user)) {
+            return true;
+        }
+
+        // Visitors need to open the configured login page before they can sign in to the protected section.
+        int logonPageDocId = getLogonPageDocId(doc, groupsDB);
+        if (logonPageDocId > 0) {
+            if (logonPageDocId == doc.getDocId()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Resolves the login page configured on the document's folder or its nearest configured
+     * ancestor. A positive login page ID supplied on the document at runtime takes precedence,
+     * as in classic page rendering.
+     *
+     * @param doc the document whose login page is being resolved
+     * @param groupsDB the folder hierarchy to search
+     * @return the login page ID, or -1 if no login page is configured
+     */
+    public static int getLogonPageDocId(DocDetails doc, GroupsDB groupsDB) {
+        int logonPageDocId = doc.getLogonPageDocId();
+        return logonPageDocId > 0 ? logonPageDocId : groupsDB.getRecursiveLogonPageDocId(doc.getGroupId());
+    }
+
+    /**
+     * Checks whether the page's effective access groups allow the visitor to read it.
+     * Public page requests and headless previews share this check so they apply the same
+     * group rules while handling publication status separately.
+     *
+     * <p>The first non-empty group list applies, in order from the page to its containing
+     * folder to the site default ({@code passwordProtectedAutoId}). If all three are empty,
+     * group access is unrestricted. {@link #canAccess(String, Identity)} evaluates the
+     * selected list and applies the {@code adminCheckUserGroups} setting for administrators.
+     *
+     * @param doc the page whose access groups are checked
+     * @param group the folder that directly contains the page
+     * @param user the current visitor, or {@code null} for an anonymous visitor
+     * @return {@code true} if the group rules allow access to the page
+     */
+    public static boolean canAccessPageGroups(DocDetails doc, GroupDetails group, Identity user) {
+        String permissions = doc.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = group.getPasswordProtected();
+        if (Tools.isEmpty(permissions)) permissions = Constants.getString("passwordProtectedAutoId");
+        return canAccess(permissions, user);
+    }
+
 	/**
 	 * Otestuje, ci stranka je pristupna aktualne prihlasenemu clovekovi
 	 * @param doc
@@ -4134,6 +4213,13 @@ public class DocDB extends DB
 			}
 		}
 
+		if (Tools.isNotEmpty(passwordProtected)) Logger.debug(DocDB.class, "doc("+doc.getDocId()+").getPasswordProtected()="+passwordProtected);
+		return canAccess(passwordProtected, user);
+	}
+
+	/** Checks membership in the effective page or folder permissions, including email-only groups. */
+	public static boolean canAccess(String passwordProtected, Identity user)
+	{
 		if (Tools.isEmpty(passwordProtected)) return(true);
 
 		if (user == null)
@@ -4142,7 +4228,6 @@ public class DocDB extends DB
 			user = new Identity();
 		}
 
-		Logger.debug(DocDB.class, "doc("+doc.getDocId()+").getPasswordProtected()="+passwordProtected);
 		//zisti ci dany user ma pravo na skupinu pre web stranku
 		boolean canAccess = false;
 		if (Tools.isNotEmpty(user.getUserGroupsIds()))
@@ -5134,8 +5219,15 @@ public class DocDB extends DB
 				doc.setFieldC(DB.getDbString(rs, "field_c"));
 				doc.setPerexImage(DB.getDbString(rs, "perex_image"));
 
+				GroupsDB groupsDB = GroupsDB.getInstance();
+				GroupDetails group = groupsDB.getGroup(doc.getGroupId());
+				// A per-page refresh can follow a full reload. Keep generated URLs for legacy rows.
+				if (group != null && Tools.isEmpty(doc.getVirtualPath()))
+				{
+					String groupDiskPath = getGroupDiskPath(groupsDB.getGroupsAll(), group.getGroupId());
+					doc.setVirtualPath(getURLForStoredDoc(doc, group, groupDiskPath));
+				}
 				//POZOR: do fieldT si neskor ulozime DOMENU
-				GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
 				if (group != null && Tools.isNotEmpty(group.getDomainName()))
 				{
 					doc.setFieldT(group.getDomainName());

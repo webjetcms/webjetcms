@@ -143,12 +143,32 @@ public class IwcmFsVolume implements FsVolume
 		//adresar / nedovolime zmazat, to je nezmysel zmazat cely web
 		if (file.isDirectory() && canWrite(file) && "/".equals(file.getVirtualPath())==false)
 		{
+			if (!canDeleteTree(file)) return false;
+
 			//JEEFF FileUtils.deleteDirectory(file);
 			deleted = FileTools.deleteDirTree(file);
 			Adminlog.add(Adminlog.TYPE_FILE_DELETE, "elfinder deleteFolder, path="+file.getVirtualPath()+" deleted="+deleted, -1, -1);
 		}
 
 		return deleted;
+	}
+
+	/** Checks directory permissions before any file in the selected tree is deleted. */
+	private boolean canDeleteTree(IwcmFile directory)
+	{
+		if (directory.isJarPackaging() && !IwcmFsDB.useDBStorage(directory.getVirtualPath())) return true;
+		boolean writable = canWrite(directory);
+		if (!writable && !directory.isFile()) return false;
+
+		IwcmFile[] children = directory.listFiles();
+		if (children == null) return false;
+		// DB storage can also classify an extensionless file as a directory. Only a leaf inherits its parent's permission.
+		if (!writable) return children.length == 0;
+		for (IwcmFile child : children)
+		{
+			if (child.isDirectory() && !canDeleteTree(child)) return false;
+		}
+		return true;
 	}
 
 	private boolean canWrite(IwcmFile file)

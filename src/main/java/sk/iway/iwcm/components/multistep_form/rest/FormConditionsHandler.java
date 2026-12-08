@@ -40,6 +40,14 @@ public class FormConditionsHandler {
 
     private String formName;
     private HttpServletRequest request;
+    private final Set<String> currentStepFields;
+    private final Map<String, String> sessionDependencies = new HashMap<>();
+    private final Map<String, List<FormItemsConditionEntity>> validationConditions = new HashMap<>();
+
+    /** Returns the confirmed answers actually consulted by this validation's conditions. */
+    Map<String, String> getSessionDependencies() {
+        return new HashMap<>(sessionDependencies);
+    }
 
     private static String getConditionsCacheKey(Long formItemId, ConditionType conditionType, Integer domainId) {
         return CACHE_KEY_PREFIX + domainId + "." + formItemId + "." + conditionType.name();
@@ -96,10 +104,15 @@ public class FormConditionsHandler {
     }
 
     public FormConditionsHandler(String formName, HttpServletRequest request) {
+        this(formName, request, null);
+    }
+
+    FormConditionsHandler(String formName, HttpServletRequest request, Set<String> currentStepFields) {
 
         if(Tools.isEmpty(formName)) throw new IllegalArgumentException("Form name must be provided to FormConditionsHandler.");
         this.formName = formName;
         this.request = request;
+        this.currentStepFields = currentStepFields;
 
         this.formItemsConditionsRepository = getConditionsRepository();
 
@@ -148,16 +161,7 @@ public class FormConditionsHandler {
      */
     @Nullable
     private Boolean evaluateFieldConditions(FormItemEntity stepItem, JSONObject received, ConditionType conditionType) {
-        Integer domainId = CloudToolsForCore.getDomainId();
-        String cacheKey = getConditionsCacheKey(stepItem.getId(), conditionType, domainId);
-
-        @SuppressWarnings("unchecked")
-        List<FormItemsConditionEntity> conditions = (List<FormItemsConditionEntity>) Cache.getInstance().getObject(cacheKey);
-
-        if (conditions == null) {
-            conditions = formItemsConditionsRepository.findAllByFormItemIdAndConditionTypeAndDomainIdOrderBySortPriorityAsc(stepItem.getId(), conditionType, domainId);
-            Cache.getInstance().setObject(cacheKey, new ArrayList<>(conditions), CACHE_MINUTES);
-        }
+        List<FormItemsConditionEntity> conditions = getConditions(stepItem, conditionType);
 
         if (conditions == null || conditions.isEmpty()) return null; // no conditions found
 
@@ -175,7 +179,8 @@ public class FormConditionsHandler {
                 boolean caseInsensitive = Boolean.TRUE.equals(condition.getCaseInsensitive());
 
                 // First check current step data (received JSON), then previous steps from session.
-                String actualValue = received.optString(fieldId, null);
+                String actualValue = currentStepFields == null || currentStepFields.contains(fieldId)
+                    ? received.optString(fieldId, null) : null;
                 if (actualValue == null) {
                     actualValue = getSessionValue(fieldId, sessionPrefix);
                 }
@@ -203,11 +208,56 @@ public class FormConditionsHandler {
         }
     }
 
+    private List<FormItemsConditionEntity> getConditions(FormItemEntity stepItem, ConditionType conditionType) {
+        Integer domainId = CloudToolsForCore.getDomainId();
+        String cacheKey = getConditionsCacheKey(stepItem.getId(), conditionType, domainId);
+        if (validationConditions.containsKey(cacheKey)) return validationConditions.get(cacheKey);
+
+        @SuppressWarnings("unchecked")
+        List<FormItemsConditionEntity> conditions = (List<FormItemsConditionEntity>) Cache.getInstance().getObject(cacheKey);
+
+        if (conditions == null) {
+            conditions = formItemsConditionsRepository.findAllByFormItemIdAndConditionTypeAndDomainIdOrderBySortPriorityAsc(stepItem.getId(), conditionType, domainId);
+            Cache.getInstance().setObject(cacheKey, new ArrayList<>(conditions), CACHE_MINUTES);
+        }
+
+        // A confirmation describes the rules actually evaluated, even if the shared cache changes mid-request.
+        List<FormItemsConditionEntity> snapshot = new ArrayList<>();
+        for (FormItemsConditionEntity condition : conditions) {
+            FormItemsConditionEntity copy = new FormItemsConditionEntity();
+            copy.setItemFormId(condition.getItemFormId());
+            copy.setOperator(condition.getOperator());
+            copy.setValue(condition.getValue());
+            copy.setCaseInsensitive(condition.getCaseInsensitive());
+            copy.setJoinOperatorType(condition.getJoinOperatorType());
+            snapshot.add(copy);
+        }
+        validationConditions.put(cacheKey, snapshot);
+        return snapshot;
+    }
+
+    /** Binds a step confirmation to the current condition definitions, without reusing CAPTCHA. */
+    String getValidationRules(List<FormItemEntity> items) {
+        JSONArray rules = new JSONArray();
+        for (FormItemEntity item : items) {
+            for (ConditionType type : ConditionType.values()) {
+                JSONArray conditions = new JSONArray();
+                for (FormItemsConditionEntity condition : getConditions(item, type)) {
+                    conditions.put(new JSONArray().put(condition.getItemFormId()).put(condition.getOperator())
+                        .put(condition.getValue()).put(condition.getCaseInsensitive()).put(condition.getJoinOperatorType()));
+                }
+                rules.put(new JSONArray().put(item.getId()).put(type).put(conditions));
+            }
+        }
+        return rules.toString();
+    }
 
     /** Reads a saved answer from the HTTP session, returning an empty string if it is missing. */
     private String getSessionValue(String fieldId, String sessionPrefix) {
         Object value = request.getSession().getAttribute(sessionPrefix + fieldId);
-        return value == null ? "" : value.toString();
+        String answer = value == null ? "" : value.toString();
+        sessionDependencies.put(fieldId, answer);
+        return answer;
     }
 
     /**

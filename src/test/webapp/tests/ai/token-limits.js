@@ -208,13 +208,39 @@ function openWebPage(I, DTE) {
 async function startAssistant(I) {
     I.clickCss('.DTE_Field_Name_fieldS button.btn-ai');
     I.waitForVisible('#toast-container-ai', 10);
+    // Observe the actual POST from before the click so a timeout can distinguish a missing request from a pending one.
     return I.retry(0).usePlaywrightTo('wait for the non-streaming assistant response', async ({ page }) => {
-        const [response] = await Promise.all([
-            page.waitForResponse(response => response.request().method() === 'POST' &&
-                new URL(response.url()).pathname === '/admin/rest/ai/assistant/response/', { timeout: 180000 }),
-            page.locator('#toast-container-ai button.btn-ai-action').filter({ hasText: assistantName }).click()
-        ]);
-        return response.status();
+        const endpoint = '/admin/rest/ai/assistant/response/';
+        const matches = request => request.method() === 'POST' && new URL(request.url()).pathname === endpoint;
+        const startedAt = Date.now();
+        let sentAt;
+        let request;
+        let httpStatus;
+        const onRequest = candidate => {
+            if (matches(candidate)) {
+                request = candidate;
+                sentAt = Date.now();
+            }
+        };
+
+        page.on('request', onRequest);
+        try {
+            const [response] = await Promise.all([
+                page.waitForResponse(response => matches(response.request()), { timeout: 180000 }),
+                page.locator('#toast-container-ai button.btn-ai-action').filter({ hasText: assistantName }).click()
+            ]);
+            httpStatus = response.status();
+            return httpStatus;
+        } finally {
+            page.off('request', onRequest);
+            console.log('AI request diagnostics: ' + JSON.stringify({
+                endpoint,
+                sentAt: sentAt === undefined ? null : new Date(sentAt).toISOString(),
+                elapsedMs: Date.now() - (sentAt ?? startedAt),
+                httpStatus: httpStatus ?? null,
+                failure: request?.failure()?.errorText ?? null
+            }));
+        }
     });
 }
 

@@ -1069,6 +1069,7 @@ async function openWorkbenchFixture(I, DTE, Document) {
     I.resizeWindow(1440, 1000);
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
     DTE.waitForEditor();
+    DTE.waitForCkeditor();
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
     I.waitForVisible('.pb-workbench', 20);
     await I.executeScript(() => {
@@ -3895,6 +3896,16 @@ for (const action of [
             }
             I.switchTo();
             I.switchTo('#DTE_Field_data-pageBuilderIframe');
+            if (action.name === 'image') {
+                await I.usePlaywrightTo('wait for the image URL and preview in the CKEditor dialog', async ({page}) => {
+                    const frame = await getPageBuilderFrame(page);
+                    await frame.waitForFunction(url => {
+                        const dialog = CKEDITOR.dialog.getCurrent();
+                        const image = dialog.originalElement?.$;
+                        return dialog.getValueOf('info', 'txtUrl') === url && image?.getAttribute('src') === url && image.naturalWidth > 0;
+                    }, imageUrl, {timeout: 10000});
+                });
+            }
             I.clickCss('.cke_dialog_container:visible .cke_dialog_ui_button_ok');
             I.waitForInvisible('.cke_dialog_container', 10);
         }

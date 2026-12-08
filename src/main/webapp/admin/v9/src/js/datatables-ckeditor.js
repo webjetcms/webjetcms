@@ -2789,6 +2789,10 @@ export class DatatablesCkEditor {
 			// CodeMirror can have zero dimensions if it was initialized behind Page Builder.
 			this.editorHeightLatest = 0;
 			this.resizeEditor(this);
+			if (newEditingMode === 'html') {
+				// Resizing alone keeps the gutter width measured while CodeMirror was hidden.
+				this.myWindow['codemirror_' + ck.id]?.refresh();
+			}
 		});
 	}
 

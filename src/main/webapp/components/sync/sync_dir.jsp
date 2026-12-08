@@ -121,7 +121,7 @@ function setRequestParam(prefix) {
 <stripes:useActionBean var="actionBean" beanclass="sk.iway.iwcm.stripes.SyncDirAction"/>
 
 <iwcm:stripForm id="syncForm" action="<%=PathFilter.getOrigPath(request)%>" beanclass="sk.iway.iwcm.stripes.SyncDirAction" method="post" style="display:none;">
-	<input type="hidden" name="syncDir" value="<%=Tools.getParameterNotNull(request, "syncDir")%>" />
+	<input type="hidden" name="importId" value="<%=Tools.getParameterNotNull(request, "importId")%>" />
 	<input type="hidden" name="compareBy" value="<%=Tools.getParameterNotNull(request, "compareBy")%>" />
 	<table border="0" style="<%if (showForm==false) out.print("display: none;");	%>">
 		<tr>

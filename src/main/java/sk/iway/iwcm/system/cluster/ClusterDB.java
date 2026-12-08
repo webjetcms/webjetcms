@@ -78,6 +78,8 @@ public class ClusterDB
 		Logger.debug(ClusterDB.class, "thread: " + Thread.currentThread().getName());
 		if (ClusterRefresher.THREAD_NAME.equals(Thread.currentThread().getName())) return;
 
+		String key = id == null ? className : className + "-" + id;
+		if (PageImportCache.deferRefresh(key)) return;
 		String clusterMyNodeName = Constants.getString("clusterMyNodeName");
 		String clusterNames = Constants.getString("clusterNames");
 		if (Tools.isEmpty(clusterNames) || Tools.isEmpty(clusterMyNodeName)) return;
@@ -88,14 +90,11 @@ public class ClusterDB
 
 			SimpleQuery query = new SimpleQuery();
 
-			String idAppend = "";
-			if (id != null) idAppend = "-"+id;
-
 			for (String nodeName : getClusterNodeNames())
 			{
 				if (nodeName.equalsIgnoreCase(clusterMyNodeName)) continue;
 
-				query.execute(INSERT_REFRESH, nodeName, className+idAppend, t, getNodeSource(clusterMyNodeName));
+				query.execute(INSERT_REFRESH, nodeName, key, t, getNodeSource(clusterMyNodeName));
 			}
 		}
 		catch (Exception ex)

@@ -70,7 +70,7 @@ Ak potrebujete monitorovať stav WebJETu cez [Nagios](http://www.nagios.org)/[Za
 
 Uvedenú URL adresu je možné volať aj v sekundových intervaloch, odporúčame ju používať aj vrámci clustra pre monitorovanie dostupnosti jednotlivých nodov.
 
-**Povolené IP adresy**, pre ktoré monitor.jsp korektne odpovedá sa nastavujú v konfiguračnej premennej ```serverMonitoringEnableIPs```.
+**Povolené IP adresy** v `serverMonitoringEnableIPs` platia pre `monitor.jsp` a `/admin/mem.jsp`. Ladiace URL parametre majú samostatný zoznam `serverDebugEnableIPs`. Stránka `/admin/meminfo.jsp` vyžaduje prihlásenie administrátora s oprávnením **Monitorovanie servera**. Rozsah povolených adries overte podľa [pokynov pre bezpečnostné testy](../pentests/README.md#prístup-k-monitorovaniu-servera).
 
 Komponenta monitoruje nasledovné časti:
 
@@ -91,6 +91,6 @@ Ak je všetko v poriadku odpovedá textom ```OK```. Pre monitorovanie **postaču
 - ```monitorTestDocId``` - ID stránky, ktorej databázové spojenie (získanie názvu) sa testuje v komponente `/components/server_monitoring/monitor.jsp` ktorú môže testovať dohľadový SW (predvolená hodnota: 1)
 - ```serverMonitoringEnablePerformance``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti SQL dotazov, web stránok a aplikácií (predvolená hodnota: false)
 - ```serverMonitoringEnableJPA``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti vykonávania SQL dotazov pre JPA, má ale za následok zvýšenie záťaže na pamäť servera (predvolená hodnota: false)
-- ```serverMonitoringEnableIPs``` - Zoznam IP adries z ktorých je dostupná komponenta `monitor.jsp` pre monitorovanie servera (predvolená hodnota: 127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.)
+- `serverMonitoringEnableIPs` - Čiarkou oddelené zdrojové IP adresy a prefixy pre monitorovacie stránky. Úplná IPv4 alebo IPv6 adresa sa porovnáva presne v tvare, v akom ju vidí WebJET. Napríklad `192.168.1.5` povoľuje jeden server a `192.168.` celý tento rozsah. Predvolený zoznam zahŕňa lokálne a verejné IP adresy aj privátne rozsahy. Prázdny zoznam zamietne všetky adresy. Pri každej požiadavke sa používa aktuálna hodnota nastavenia.
 - ```monitoringPreheatTime``` - Počet sekúnd potrebných pre zahriatie web sídla (načítanie cache) po reštarte, počas ktorého bude `monitor.jsp` komponenta vracať nedostupnosť uzla clustra (predvolená hodnota: 0)
 - ```monitoringEnableCountUsersOnAllNodes``` - Ak verejné uzle clustra nemajú možnosť zapisovať do tabuľky `_conf_/webjet_conf` nastavte na hodnotu `false`. Celkový počet `sessions` bude potom dostupný len súčtom z jednotlivých záznamov v monitorovaní servera.
