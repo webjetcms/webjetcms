@@ -31,7 +31,7 @@ import sk.iway.iwcm.users.UsersDB;
 import sk.iway.tags.CurrencyTag;
 
 @WebjetComponent("sk.iway.iwcm.components.basket.mvc.BasketInvoicesListApp")
-@WebjetAppStore(nameKey = "apps.basket.invoiceslist.title", descKey="apps.basket.invoiceslist.desc", imagePath = "ti ti-receipt-euro", galleryImages = "/apps/basket/mvc/", commonSettings = true)
+@WebjetAppStore(nameKey = "apps.basket.invoiceslist.title", descKey="apps.basket.invoiceslist.desc", itemKey = "app-basket-invoices-list", imagePath = "ti ti-receipt-euro", galleryImages = "/apps/basket/mvc/", commonSettings = true)
 @Getter
 @Setter
 public class BasketInvoicesListApp extends WebjetComponentAbstract {

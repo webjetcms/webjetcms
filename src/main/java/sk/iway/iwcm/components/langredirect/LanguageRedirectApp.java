@@ -39,6 +39,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "apps.app-language-redirect.title",
     descKey = "apps.app-language-redirect.desc",
+    itemKey = "app-language-redirect",
     imagePath = "ti ti-language",
     galleryImages = "/apps/app-language-redirect/screenshot-1.jpg,/apps/app-language-redirect/screenshot-2.jpg,/apps/app-language-redirect/screenshot-3.jpg",
     commonSettings = false

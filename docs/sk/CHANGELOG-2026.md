@@ -4,6 +4,10 @@
 
 > Vývojová verzia aktualizovaná z main repozitára.
 
+## Webové stránky
+
+- V [dialógu na vloženie aplikácie](redactor/webpages/working-in-editor/README.md#vloženie-aplikácie) si môžete vybrať aplikáciu podľa ukážky alebo kategórie a z vybranej karty priamo otvoriť jej nastavenia. Cez prekladové kľúče nastavíte [kategórie, ich obsah a najviac dve aplikácie s veľkou kartou](custom-apps/appstore/README.md#kategórie-aplikácií) pre každú kategóriu.
+
 ## Oprava chýb
 
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).

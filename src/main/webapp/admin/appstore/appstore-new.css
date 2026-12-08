@@ -51,43 +51,66 @@ body {
     display: none !important;
 }
 
-.appStore .block-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--wj-nice-gray-100, #dddfe6);
+.appStore .catalog {
+    --store-line: var(--wj-nice-gray-100, #dddfe6);
+    --store-muted: var(--wj-gray-text, #626b80);
+    --store-blue: var(--wj-primary-hover, #0054d5);
+    display: grid;
+    grid-template: "toolbar toolbar" auto "library content" minmax(0, 1fr) / clamp(148px, 18%, 196px) minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
     background: white;
+}
+
+.appStore .block-header {
+    grid-area: toolbar;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 18px;
+    border-bottom: 1px solid var(--store-line);
+}
+
+.appStore .store-brand, .appStore .nav-choice, .appStore .see-all,
+.appStore .promoApp .buy, .appStore .poster-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.appStore .store-brand {
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.appStore .store-brand .ti {
+    padding: 5px;
+    background: var(--wj-primary, #0063fb);
+    color: white;
+    border-radius: 7px;
 }
 
 .appStore .app-search {
     position: relative;
+    width: min(45%, 300px);
 }
 
 .appStore .app-search > .ti {
     position: absolute;
     top: 50%;
-    left: 12px;
+    left: 10px;
     transform: translateY(-50%);
-    color: var(--wj-gray-text, #686f83);
-    font-size: 18px;
-    pointer-events: none;
+    color: var(--store-muted);
 }
 
 .appStore input.search {
     width: 100%;
-    height: 38px;
-    padding: 6px 40px;
-    border: 1px solid var(--wj-nice-gray-200, #b2b8c8);
-    border-radius: var(--wj-border-radius, 6px);
-    background: white;
-    color: inherit;
+    height: 35px;
+    padding: 5px 35px;
     font: inherit;
-}
-
-.appStore input.search::placeholder {
-    color: var(--wj-gray-text, #686f83);
-    opacity: 1;
+    background: var(--wj-nice-gray, #f3f3f6);
 }
 
 .appStore input.search::-webkit-search-cancel-button {
@@ -96,149 +119,478 @@ body {
 
 .appStore .clear-search {
     position: absolute;
-    inset: 3px 3px 3px auto;
-    width: 32px;
+    inset: 3px 4px 3px auto;
+    width: 28px;
     border: 0;
     border-radius: 4px;
     background: transparent;
-    color: var(--wj-gray-text, #686f83);
 }
 
 .appStore .clear-search:hover {
+    background: var(--store-line);
+}
+
+.appStore .library {
+    grid-area: library;
+    padding: 19px 9px;
+    overflow: auto;
     background: var(--wj-nice-gray, #f3f3f6);
+    border-right: 1px solid var(--store-line);
 }
 
-.appStore .catalog {
-    padding: 16px 0 20px;
+.appStore .mobile-view {
+    display: none;
 }
 
-.appStore .promoBox {
-    margin-bottom: 20px;
-}
-
-.appStore .catalog h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 10px;
-    color: var(--wj-secondary, #13151b);
-    font-size: 16px;
+.appStore .overline, .appStore .poster-tag {
+    text-transform: uppercase;
     font-weight: 700;
-    line-height: 1.5;
+    letter-spacing: .1em;
+    font-size: 11px;
 }
 
-.appStore .catalog h2 > .ti {
-    color: var(--wj-gray-text, #686f83);
-    font-size: 18px;
+.appStore .rail .overline {
+    padding: 0 8px 7px;
+    color: var(--store-muted);
+}
+
+.appStore .categories-label {
+    margin-top: 21px;
+}
+
+.appStore .nav-choice {
+    width: 100%;
+    gap: 9px;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.appStore .nav-choice .ti {
+    font-size: 17px;
+}
+
+.appStore .nav-choice:hover {
+    background: white;
+}
+
+.appStore .nav-choice[aria-current="true"] {
+    background: var(--bs-primary-bg-subtle, #e6efff);
+    color: var(--store-blue);
+    font-weight: 700;
+}
+
+.appStore .catalog-content {
+    grid-area: content;
+    min-width: 0;
+    overflow: auto;
+    padding: 20px clamp(14px, 2.4vw, 30px);
+    scrollbar-width: thin;
+}
+
+.appStore .catalog-kicker {
+    color: var(--store-blue);
+}
+
+.appStore .catalog h1 {
+    margin: 3px 0 14px;
+    font-size: clamp(26px, 3.8vw, 36px);
+    font-weight: 700;
+    letter-spacing: -.035em;
+    line-height: 1.12;
 }
 
 .appStore .result-count {
-    padding: 0 7px;
-    border-radius: 10px;
-    background: var(--wj-nice-gray-100, #dddfe6);
-    color: var(--wj-secondary, #13151b);
-    font-size: 12px;
-    font-weight: 400;
+    display: inline-block;
+    vertical-align: middle;
+    padding: 3px 7px;
+    border-radius: 20px;
+    font-size: 13px;
+    letter-spacing: normal;
+    background: var(--wj-nice-gray, #f3f3f6);
+}
+
+.appStore .promoBox {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 19px;
+}
+
+.appStore .promoBox:has(> :only-child) {
+    grid-template-columns: 1fr;
+}
+
+.appStore .promoBox:has(> :nth-child(2):last-child) {
+    grid-template-columns: 1.25fr 1fr;
+}
+
+/* Keep the catalog visible even when an installation promotes several apps. */
+.appStore .promoBox:has(> :nth-child(3)) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(200px, 45%);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    padding-bottom: 5px;
+}
+
+.appStore .promoBox > .promoApp {
+    scroll-snap-align: start;
+}
+
+.appStore .promoApp {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 11px;
+    background: #293951;
+    color: white;
+}
+
+.appStore .promoApp .app-choice {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 35px;
+    width: 100%;
+    min-height: clamp(150px, min(22vw, 32vh), 215px);
+    padding: 15px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.appStore .cover-art, .appStore .cover-icon {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    overflow: hidden;
+}
+
+.appStore .cover-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.appStore .cover-art.block-photo img {
+    width: 115%;
+    height: 123%;
+    max-width: none;
+    margin: -2% 0 0 -7%;
+    object-position: center top;
+}
+
+.appStore .cover-icon {
+    display: grid;
+    place-items: center;
+}
+
+.appStore .cover-icon :is(img, i) {
+    width: 60px;
+    font-size: 60px;
+}
+
+.appStore .promoApp .app-choice::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, #12151e20 12%, transparent 32%, #110d16b8 75%, #110c14f5);
+}
+
+.appStore .promoApp.copper {
+    color: #482718;
+    background: #ffead6;
+}
+
+.appStore .copper .app-choice::after {
+    display: none;
+}
+
+.appStore .copper .app-choice {
+    background: #ffead6;
+}
+
+.appStore .copper .cover-art {
+    inset: 4% 5% auto auto;
+    height: 64%;
+    width: auto;
+    max-width: 58%;
+    aspect-ratio: 146 / 123;
+    mix-blend-mode: multiply;
+    transform: rotate(-8deg);
+}
+
+.appStore .copper .cover-art img {
+    position: absolute;
+    left: -4.1%;
+    top: -27.6%;
+    width: 241.1%;
+    max-width: none;
+    height: auto;
+}
+
+.appStore .copper .poster-copy {
+    align-self: stretch;
+    position: relative;
+}
+
+.appStore .copper .title {
+    max-width: 12ch;
+}
+
+/* Keep interface screenshots legible beside the title, even on a single wide card. */
+.appStore .framed-preview {
+    container: framed-preview / inline-size;
+    background: #e4f0f7;
+    color: #17364b;
+}
+
+.appStore .framed-preview:nth-child(2) {
+    background: #f0eafa;
+    color: #392b50;
+}
+
+.appStore .framed-preview .app-choice::after {
+    display: none;
+}
+
+.appStore .framed-preview .cover-art {
+    inset: 23% -3% auto auto;
+    width: 46%;
+    height: 66%;
+    padding: 5px;
+    border-radius: 7px;
+    background: white;
+    box-shadow: 0 4px 14px #253c542b;
+    transform: rotate(-4deg);
+}
+
+.appStore .framed-preview .cover-art img {
+    object-fit: contain;
+}
+
+.appStore .framed-preview .poster-copy {
+    max-width: 56%;
+    text-wrap: balance;
+}
+
+.appStore .cover-art img[src*="/components/gallery/screenshot-1"] {
+    transform: scale(1.65);
+}
+
+.appStore .cover-art img[src*="/components/video/screenshot-1"] {
+    object-position: left bottom;
+    transform: scale(3.2);
+    transform-origin: 5% 87%;
+}
+
+.appStore .poster-tag, .appStore .promoApp .buy {
+    padding: 4px 8px;
+    border-radius: 20px;
+    background: white;
+    line-height: 1.3;
+}
+
+.appStore .poster-tag {
+    max-width: calc(100% - 66px);
+    color: #3d3541;
+    font-size: 10px;
+    letter-spacing: .06em;
+}
+
+.appStore .promoApp .buy {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    min-height: 27px;
+    color: var(--store-blue);
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 1px 5px #24203125;
+    text-decoration: none;
+}
+
+.appStore .promoApp .buy:hover {
+    background: var(--bs-primary-bg-subtle, #e6efff);
+}
+
+.appStore .promoApp .title {
+    display: block;
+    font-size: clamp(22px, 3vw, 30px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+}
+
+.appStore .framed-preview .title {
+    font-size: clamp(22px, 2.6vw, 27px);
+    line-height: 1.1;
+}
+
+/* When the title and screenshot cannot share a row, give the title the full card width. */
+@container framed-preview (max-width: 315px) {
+    .appStore .framed-preview .app-choice {
+        gap: 8px;
+    }
+
+    .appStore .framed-preview .poster-tag {
+        order: -1;
+    }
+
+    .appStore .framed-preview .cover-art {
+        position: static;
+        align-self: flex-end;
+        width: 72%;
+        height: 54px;
+    }
+
+    .appStore .framed-preview .poster-copy {
+        max-width: 100%;
+    }
+}
+
+.appStore .poster-caption {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.25;
+}
+
+.appStore .promoApp .app-choice:hover .title, .appStore .menu-app:hover .title, .appStore .see-all:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.appStore .list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 5px;
+}
+
+.appStore .list-header h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -.02em;
+}
+
+.appStore .see-all {
+    border: 0;
+    padding: 5px 0;
+    background: transparent;
+    color: var(--store-blue);
+    font: inherit;
+    font-weight: 700;
 }
 
 .appStore .card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
 }
 
-.appStore .promoApp,
 .appStore .menu-app {
-    min-width: 0;
-    border: 1px solid var(--wj-nice-gray-100, #dddfe6);
-    border-radius: var(--wj-border-radius, 6px);
-    background: white;
-}
-
-.appStore .promoApp {
-    display: flex;
-    flex-direction: column;
-}
-
-.appStore .app-choice {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
     width: 100%;
-    padding: 10px 12px;
-    color: var(--wj-secondary, #13151b);
+    padding: 9px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--store-line);
+    background: white;
+    color: inherit;
     font: inherit;
     text-align: left;
-    cursor: pointer;
-    scroll-margin-top: 72px;
-}
-
-.appStore .promoApp .app-choice {
-    flex-grow: 1;
-    padding: 12px;
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
 }
 
 .appStore .icon-tile {
+    position: relative;
     display: grid;
-    flex: 0 0 auto;
     place-items: center;
     width: 38px;
     height: 38px;
-    border-radius: var(--wj-border-radius, 6px);
+    flex: none;
+    overflow: hidden;
+    border-radius: 8px;
     background: var(--wj-nice-gray, #f3f3f6);
 }
 
 .appStore .icon-tile img {
-    width: 32px;
-    height: 32px;
+    width: 29px;
+    height: 29px;
     object-fit: contain;
 }
 
 .appStore .icon-tile .fa-icon {
-    font-size: 26px;
-    line-height: 1;
+    font-size: 22px;
 }
 
-.appStore .promoApp .icon-tile {
-    width: 44px;
-    height: 44px;
-    background: var(--bs-primary-bg-subtle, #e7f0ff);
+.appStore .icon-tile img.thumb-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
-.appStore .promoApp .icon-tile img {
-    width: 36px;
-    height: 36px;
+/* Use the page content inside these screenshots for the small catalog thumbnails. */
+.appStore #components-gallery-title .thumb-photo[src$="/screenshot-1.jpg"] {
+    position: absolute;
+    width: 880%;
+    height: auto;
+    max-width: none;
+    left: -220%;
+    top: -145%;
 }
 
-.appStore .info {
+.appStore #components-news-title .thumb-photo[src$="/screenshot-1.jpg"] {
+    position: absolute;
+    width: 880%;
+    height: auto;
+    max-width: none;
+    left: -155%;
+    top: -50%;
+}
+
+.appStore #components-video-title .thumb-photo {
+    transform: scale(1.8);
+    object-position: left bottom;
+    transform-origin: left bottom;
+}
+
+.appStore .menu-app .info {
     min-width: 0;
 }
 
-.appStore .title,
-.appStore .info .price {
+.appStore .menu-app .title {
     display: block;
-}
-
-.appStore .title {
-    line-height: 1.3;
+    font-weight: 700;
+    line-height: 1.25;
     overflow-wrap: anywhere;
 }
 
-.appStore .promoApp .title {
-    font-weight: 700;
-}
-
-.appStore .price {
-    color: var(--wj-gray-text, #686f83);
+.appStore .subtitle, .appStore .price {
+    color: var(--wj-gray-text, #626b80);
     font-size: 12px;
 }
 
 .appStore .menu-app > .ti {
     margin-left: auto;
-    color: var(--wj-gray-text, #686f83);
+    color: var(--store-muted);
 }
 
 .appStore .buy {
@@ -248,42 +600,90 @@ body {
     gap: 6px;
     padding: 6px 12px;
     border-radius: var(--wj-border-radius, 6px);
-    color: var(--wj-primary-hover, #0054d5);
-    text-align: center;
     text-decoration: none;
 }
 
-.appStore .promoApp .buy {
-    border-top: 1px solid var(--wj-nice-gray-100, #dddfe6);
-    border-radius: 0 0 var(--wj-border-radius, 6px) var(--wj-border-radius, 6px);
-}
-
-.appStore .promoApp .buy:hover,
-.appStore .app-choice:hover {
-    background: var(--bs-primary-bg-subtle, #e7f0ff);
-    color: var(--wj-primary-hover, #0054d5);
-}
-
-.appStore :is(input, button, a):focus-visible {
+.appStore :is(input, button, select, a):focus-visible {
     outline: 2px solid var(--wj-primary, #0063fb);
-    outline-offset: 2px;
+    outline-offset: -2px;
 }
 
 .appStore .empty-results {
     padding: 28px 12px;
-    border: 1px dashed var(--wj-nice-gray-200, #b2b8c8);
-    border-radius: var(--wj-border-radius, 6px);
-    background: white;
-    color: var(--wj-gray-text, #686f83);
+    color: var(--store-muted);
     text-align: center;
+}
+
+.appStore .empty-results p {
+    margin: 4px 0;
 }
 
 .appStore .empty-results .ti {
     font-size: 24px;
 }
 
-.appStore .empty-results p {
-    margin: 4px 0 0;
+@media (max-width: 650px) {
+    .appStore .catalog {
+        grid-template: "toolbar" auto "library" auto "content" minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    .appStore .library {
+        padding: 6px 12px;
+        border: 0;
+        border-bottom: 1px solid var(--store-line);
+    }
+
+    .appStore .rail {
+        display: none;
+    }
+
+    .appStore .mobile-view {
+        display: block;
+    }
+
+    .appStore .catalog-content {
+        padding: 14px 12px;
+    }
+
+    .appStore .promoApp .buy span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+
+    .appStore .promoApp .buy {
+        justify-content: center;
+        width: 28px;
+        padding: 4px;
+    }
+
+    .appStore .poster-tag {
+        max-width: calc(100% - 33px);
+    }
+}
+
+@media (max-width: 480px) {
+    .appStore .block-header {
+        padding: 7px 12px;
+    }
+
+    .appStore .app-search {
+        width: 52%;
+    }
+
+    .appStore .card-grid, .appStore .promoBox, .appStore .promoBox:has(> :nth-child(2):last-child) {
+        grid-template-columns: 1fr;
+    }
+
+    .appStore .promoApp .app-choice {
+        min-height: 145px;
+    }
+
+    .appStore .copper .cover-art {
+        max-width: 42%;
+    }
 }
 
 .appStore .app {
@@ -414,24 +814,5 @@ body {
     .appStore .container-lg {
         margin-right: 12px;
         margin-left: 12px;
-    }
-
-    .appStore .card-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .appStore .app-choice {
-        gap: 8px;
-        padding: 8px;
-    }
-
-    .appStore .menu-app > .ti {
-        display: none;
-    }
-}
-
-@media (max-width: 359px) {
-    .appStore .card-grid {
-        grid-template-columns: minmax(0, 1fr);
     }
 }

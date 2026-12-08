@@ -95,10 +95,67 @@ Scenario('Search the application catalog and return from details with the keyboa
     I.clickCss('.clear-search');
     I.seeElement('#search:focus');
     I.seeElement('.promoBox');
-    I.see('Demo komponenta', '.menu-app');
+    I.seeElement('.nav-choice[data-view="discover"][aria-current="true"]');
 });
 
-Scenario('spring - zoznam aplikacii', ({ I, DT, DTE, Browser }) => {
+async function checkFeaturedDetail(I, card) {
+    const href = await I.grabAttributeFrom(card + ' .buy', 'href');
+    I.clickCss(card + ' .app-choice');
+    I.seeAttributesOnElements('.app:visible .app-buy .buy', { href });
+    I.clickCss('.app:visible .button-back');
+    I.seeElement(card + ' .app-choice:focus');
+}
+
+Scenario('Browse overlapping categories and search the whole catalog', async ({ I }) => {
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.clickCss('.nav-choice[data-view="media"]');
+    I.seeNumberOfElements('.promoApp', 2);
+    I.see('Fotogaléria', '.promoApp:first-child .title');
+    I.see('Video', '.promoApp:last-child .title');
+    I.see('OBRÁZKY A VIDEO', '.promoApp:first-child .poster-tag');
+    await checkFeaturedDetail(I, '#promo-components-gallery-title');
+    I.dontSeeElement('#components-map-title');
+    I.fillField('#search', 'a');
+    I.dontSeeElement('.promoBox');
+    I.seeElement('#components-gallery-title');
+    I.seeElement('#components-map-title');
+    I.clickCss('.clear-search');
+    I.seeElement('.nav-choice[data-view="media"][aria-current="true"]');
+    I.seeElement('#promo-components-gallery-title');
+    I.dontSeeElement('#components-gallery-title');
+    I.dontSeeElement('#components-map-title');
+
+    I.clickCss('.nav-choice[data-view="content"]');
+    I.clickCss('#components-gallery-title');
+    I.see('Fotogaléria', '.app:visible h2');
+    I.clickCss('.app:visible .button-back');
+    I.seeElement('#components-gallery-title:focus');
+    I.clickCss('.nav-choice[data-view="contact"]');
+    I.seeNumberOfElements('.promoApp', 1);
+    I.see('Mapa', '.promoApp .title');
+    I.clickCss('.nav-choice[data-view="all"]');
+    I.dontSeeElement('.promoBox');
+    I.seeNumberOfElements('#components-gallery-title', 1);
+    I.seeElement('#components-map-title');
+    I.seeElement('.menu-app[data-item-key="menuBanner"][data-categories~="marketing"]');
+    I.seeElement('.menu-app[data-item-key="cmp_calendar:news"][data-categories~="content"]');
+    I.dontSeeElement('.menu-app[data-item-key="cmp_calendar"][data-categories~="content"]');
+});
+
+Scenario('Choose a category in a narrow app insert dialog', ({ I }) => {
+    I.resizeWindow(425, 700);
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.seeElement('.mobile-view');
+    I.dontSeeElement('.rail');
+    I.selectOption('.mobile-view', 'Podujatia');
+    I.seeElement('#promo-components-calendar-title');
+    I.clickCss('#components-map-title');
+    I.clickCss('.app:visible .button-back');
+    I.seeInField('.mobile-view', 'events');
+    I.seeElement('#components-map-title:focus');
+});
+
+Scenario('spring - zoznam aplikacii', async ({ I, DT, DTE, Browser }) => {
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=15257");
     I.click(DT.btn.add_button);
@@ -119,7 +176,8 @@ Scenario('spring - zoznam aplikacii', ({ I, DT, DTE, Browser }) => {
     I.switchTo("iframe.cke_dialog_ui_iframe");
     I.switchTo("#editorComponent")
 
-    I.see("Fotogaléria", "div.promoApp");
+    await checkFeaturedDetail(I, '.promoApp:first-child');
+    I.clickCss('.nav-choice[data-view="all"]');
     I.see("Demo komponenta", ".menu-app");
 
     //klikni na demo komponentu
@@ -233,8 +291,7 @@ Scenario('jsp - zoznam aplikacii', ({ I, DTE, Browser }) => {
     I.switchTo("#editorComponent");
     I.wait(1);
 
-    I.see("Fotogaléria", "div.promoApp");
-    I.see("Demo komponenta", ".menu-app");
+    I.seeElement(".promoApp .buy");
 
     if (Browser.isFirefox()) I.wait(3);
     I.waitForElement("#search", 10);

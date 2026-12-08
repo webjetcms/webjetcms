@@ -374,11 +374,13 @@ Zobrazí sa vám dialógové okno pre vlastnosti bunky, v ktorom si môžete nas
 
 ## Vloženie aplikácie
 
-Na paneli editora kliknite na ikonu **Aplikácie** ![](components.png ":no-zoom"). Vo vrchnej časti okna nájdete vybrané aplikácie. Tlačidlom **Vložiť do stránky** na ich karte otvoríte nastavenia aplikácie. Pod nimi je úplný zoznam dostupných aplikácií.
+Na paneli editora kliknite na ikonu **Aplikácie** ![](components.png ":no-zoom"). V časti **Objavovať** nájdete vybrané aplikácie s ukážkami. Tlačidlom **Vložiť** na karte otvoríte nastavenia aplikácie.
+
+Vľavo vyberte kategóriu alebo **Všetky aplikácie**. V úzkom okne je výber nad zoznamom. Jednu aplikáciu môžete nájsť vo viacerých kategóriách. V predvolenom nastavení patrí napríklad **Mapa** do kategórií **Kontakt** aj **Podujatia**. Na začiatku kategórie môžu byť jedna alebo dve veľké karty s ukážkami aplikácií. Správca môže [zmeniť kategórie, ich obsah aj výber veľkých kariet](../../../custom-apps/appstore/README.md#kategórie-aplikácií).
 
 ![](appstore.png)
 
-Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie funguje aj bez diakritiky. Pri nadpise **Výsledky vyhľadávania** vidíte počet zhôd. Kliknutím na krížik vo vyhľadávacom poli znova zobrazíte celý zoznam.
+Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie funguje aj bez diakritiky. Pri nadpise **Výsledky vyhľadávania** vidíte počet zhôd. Vyhľadáva sa vo všetkých dostupných aplikáciách. Kliknutím na krížik vo vyhľadávacom poli sa vrátite do vybratej kategórie.
 
 ![](appstore-search.png)
 
