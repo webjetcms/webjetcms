@@ -210,6 +210,13 @@ test('Preview marking preserves fragment styles and scripts and complete HTML do
     parsed.defaultView.close();
 });
 
+test('Duplicate page titles exclude inline SVG titles', t => {
+    const f = fixture(t, '<svg><title>Logo</title></svg>');
+    assert.ok(f.analyze().issues.some(x => x.id === 'titlePresent'));
+    f.preview.head.insertAdjacentHTML('beforeend', '<title>Second page title</title>');
+    assert.ok(f.analyze().issues.some(x => x.id === 'titleDuplicate'));
+});
+
 test('Canonical URLs reject blank, non-web and fragmented values', t => {
     const f = fixture(t);
     assert.equal(f.httpUrl(undefined, 'https://public.test'), null);
@@ -270,9 +277,18 @@ test('A complete review posts only preview/header requests and does not change e
     assert.equal(f.review.frame, null);
 });
 
-test('Closing while the preview is pending aborts work and prevents stale results attaching to a reopened editor', async t => {
+test('A failed content read stops the review before previewing', async t => {
     const f = fixture(t);
+    f.editor.field('data').get = () => undefined;
+    await f.review.run();
+    assert.equal(f.requests.length, 0);
+    assert.match(f.review.status.textContent, /failed/);
+});
+
+test('Closing while the preview is pending aborts work and prevents stale results attaching to a reopened editor', async t => {
+    const f = fixture(t, '');
     const run = f.review.run(); await tick();
+    assert.equal(JSON.parse(f.requests[0].options.data).data, '');
     f.review.dispose(); f.review.mount();
     f.requests[0].deferred.resolve(previewResponse); await run;
     assert.equal(f.requests.length, 1);

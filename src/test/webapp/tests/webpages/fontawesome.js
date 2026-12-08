@@ -17,7 +17,8 @@ function navigateToEditor(I, DTE) {
 
 function openFontAwesomeDialog(I) {
     I.clickCss('.cke_button.cke_button__fontawesome');
-    I.waitForElement('.cke_editor_data_dialog > table', 10);
+    I.waitForVisible('.cke_fontawesome_dialog', 10);
+    return I.executeScript(() => '#' + CKEDITOR.dialog.getCurrent().getContentElement('insertFontawesome', 'fontawesomeSearch').getInputElement().getId());
 }
 
 Scenario('Verify absence of FontAwesome button when no editorFontAwesomeCssPath is set', ({ I, DTE, Document }) => {
@@ -30,17 +31,17 @@ Scenario('Validate FontAwesome dialog and screenshot comparison for taxi icon', 
     Document.setConfigValue('editorFontAwesomeCssPath', defaultEditorFontAwesomeCssPath);
     Document.setConfigValue('editorFontAwesomeCustomIcons', '');
     navigateToEditor(I, DTE);
-    openFontAwesomeDialog(I);
-    I.fillField(locate("div.fontawesomeSearch").find('input'), 'Super Magic Wand');
-    I.dontSeeElement('#fontawesome-data > a > .fa.fa-wand-magic-sparkles');
-    I.fillField(locate("div.fontawesomeSearch").find('input'), 'taxi');
-    await Document.compareScreenshotElement('#fontawesome-data > a > .fa.fa.taxi', 'fontawesome-taxi.png', null, null, 12);
+    const searchInput = await openFontAwesomeDialog(I);
+    I.fillField(searchInput, 'Super Magic Wand');
+    I.dontSeeElement('.fontawesomeIconsSelector button:not([hidden]) > .fa-wand-magic-sparkles');
+    I.fillField(searchInput, 'taxi');
+    await Document.compareScreenshotElement('.fontawesomeIconsSelector button:not([hidden]) > .fa-taxi', 'fontawesome-taxi.png', null, null, 12);
 });
 
-Scenario('Verify FontAwesome dialog and icon presence when defaultEditorFontAwesomeCustomIcons is set', ({ I, DTE, Document }) => {
+Scenario('Verify FontAwesome dialog and icon presence when defaultEditorFontAwesomeCustomIcons is set', async ({ I, DTE, Document }) => {
     Document.setConfigValue('editorFontAwesomeCustomIcons', defaultEditorFontAwesomeCustomIcons);
     navigateToEditor(I, DTE);
-    openFontAwesomeDialog(I);
-    I.fillField(locate("div.fontawesomeSearch").find('input'), 'Super Magic Wand');
-    I.seeElement('#fontawesome-data > a > .fa.fa-wand-magic-sparkles');
+    const searchInput = await openFontAwesomeDialog(I);
+    I.fillField(searchInput, 'Super Magic Wand');
+    I.seeElement('.fontawesomeIconsSelector button:not([hidden]) > .fa-wand-magic-sparkles');
 });

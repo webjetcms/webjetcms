@@ -135,6 +135,10 @@ Scenario('Choose a category in a narrow app insert dialog', ({ I }) => {
     I.clickCss('.app:visible .button-back');
     I.seeInField('.mobile-view', 'events');
     I.seeElement('#components-map-title:focus');
+    I.fillField('#search', 'Video');
+    I.seeInField('.mobile-view', 'search');
+    I.selectOption('.mobile-view', 'Podujatia');
+    I.seeElement('#promo-components-calendar-title');
 });
 
 Scenario('Open gallery settings directly from a featured card', ({ I, DT, DTE, Apps }) => {

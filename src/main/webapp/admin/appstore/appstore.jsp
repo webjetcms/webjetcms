@@ -119,6 +119,7 @@ private String editorUrl(AppBean app, String query) {
 				<% } } %>
 			</div>
 			<select class="mobile-view form-select" aria-label="<%=attributeText(prop, "components.appstore.library")%>">
+				<option value="search" disabled hidden><iwcm:text key="components.search.search_results"/></option>
 				<option value="discover"><iwcm:text key="components.appstore.discover"/></option>
 				<option value="all"><iwcm:text key="components.appstore.all"/></option>
 				<% for (Category category : availableCategories) { %>

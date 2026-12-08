@@ -94,7 +94,17 @@ if (editingMode == InlineEditor.EditingMode.pageBuilder) { %>
             window.dispatchEvent(new CustomEvent(name, {detail: detail}));
         };
 
-        window.WJ.initTooltip($(".wj-editor-controls__devices a"), "wj-editor-controls-tooltip");
+        const devices = $(".wj-editor-controls__devices a");
+        window.WJ.initTooltip(devices, "wj-editor-controls-tooltip");
+        const disposeDeviceTooltips = event => {
+            if (event.persisted) return;
+            devices.each((_, device) => {
+                window.parent.bootstrap.Tooltip.getInstance(device)?.dispose();
+                window.parent.jQuery(device).off(".wjTooltipA11y").removeAttr("aria-describedby");
+            });
+        };
+        document.addEventListener("WJ.PageBuilder.close", disposeDeviceTooltips, { once: true });
+        window.addEventListener("pagehide", disposeDeviceTooltips);
         let pageDiv = $("#wjInline-docdata");
         // Keep initial user input out of the snapshot while inline editors normalize their HTML.
         document.body.inert = true;

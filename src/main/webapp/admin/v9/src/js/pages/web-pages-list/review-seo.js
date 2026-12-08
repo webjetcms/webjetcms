@@ -60,7 +60,7 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     const totalWords = words(text).length;
 
     if (!title) add('titleMissing', 'error', [], null, 'title');
-    else if (doc.querySelectorAll('title').length > 1) add('titleDuplicate', 'error', [], null, 'template');
+    else if (doc.querySelectorAll('head > title').length > 1) add('titleDuplicate', 'error', [], null, 'template');
     else add(title.length > 60 ? 'titleLong' : 'titlePresent', title.length > 60 ? 'review' : 'pass', [title.length], null, 'title');
 
     if (!description) add('descriptionMissing', 'review', [], null, 'description');

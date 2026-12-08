@@ -347,7 +347,7 @@ Scenario('PageBuilder releases toolbar tooltips and keeps frame events local', a
     I.switchTo();
     const before = await I.executeScript(selector => {
         const builder = document.querySelector(selector).contentWindow;
-        const buttons = Array.from(builder.document.querySelectorAll('.wj-cke-toolbar__more, .cke_button__paste[data-bs-title]'));
+        const buttons = Array.from(builder.document.querySelectorAll('.wj-cke-toolbar__more, .cke_button__paste[data-bs-title], .wj-editor-controls__devices a'));
         window.autotestPageBuilderButtons = buttons;
         let received = false;
         builder.addEventListener('autotest-toolbar', () => { received = true; }, { once: true });

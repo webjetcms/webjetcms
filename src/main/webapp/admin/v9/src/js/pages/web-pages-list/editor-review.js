@@ -236,9 +236,10 @@ export class EditorReview {
             await this.withTimeout(this.editor.field('data').s.opts.wjeditorReadyPromise, 25000);
             if (generation !== this.generation) return;
             const snapshot = reviewSnapshot(this.editor);
+            if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
             const serialized = JSON.stringify(snapshot);
             const phrase = this.phrase.value;
-            const marked = markReviewSource(snapshot.data || '');
+            const marked = markReviewSource(snapshot.data);
             const preview = { ...snapshot, data: marked.html };
             const response = await this.post('/preview/', JSON.stringify(preview));
             if (generation !== this.generation) return;

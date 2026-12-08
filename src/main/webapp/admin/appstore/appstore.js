@@ -47,7 +47,7 @@ $(() => {
         featuredSlot.replaceChildren(...(shelf ? [shelf] : []));
         grid.replaceChildren(...visible);
         for (const button of choices) button.setAttribute("aria-current", String(!query && button === selected));
-        select.value = view;
+        select.value = query ? "search" : view;
         content.querySelector(".view-title").textContent = query ? catalog.dataset.resultsLabel : selected.textContent.trim();
         const count = content.querySelector(".result-count");
         count.hidden = discover;
