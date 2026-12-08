@@ -58,7 +58,6 @@ class LegacyConfigurationReadSecurityTest {
     private static JspFactory previousFactory;
     private static MockServletContext web;
     private Path fs;
-    private MockHttpSession session;
     private String uploadName;
     private Map<String, String> beforeFs;
     private List<List<Object>> beforeRows;
@@ -83,6 +82,7 @@ class LegacyConfigurationReadSecurityTest {
         keep(Mockito.mockConstruction(AuditEntityListener.class, (mock, context) -> { throw forbidden("audit construction"); }));
         keep(Mockito.mockStatic(Constants.class, call -> switch (call.getMethod().getName()) {
             case "getStringExecuteMacro" -> {
+                if ("syncExportStorageDir".equals(call.getArgument(0))) yield fs.toString();
                 assertEquals("configEnabledKeys", call.getArgument(0));
                 yield prefix;
             }
@@ -97,9 +97,9 @@ class LegacyConfigurationReadSecurityTest {
             case "isEmpty", "isNotEmpty", "getIntValue", "getTokens", "getRequestParameter", "getRequestParameterUnsafe",
                  "getParamAttribute", "escapeHtml", "sessionGetAttribute", "replace", "join" -> call.callRealMethod();
             case "getRealPath" -> {
-                if ("/WEB-INF/tmp/".equals(call.getArgument(0))) yield fs.toString();
+                // Older baseline JSPs open the fixture directly.
                 assertEquals("/WEB-INF/tmp/" + uploadName, call.getArgument(0));
-                yield fs.resolve(uploadName).toString();
+                yield scratch.resolve("inert.xml").toString();
             }
             case "getServerName" -> "f104.invalid";
             case "formatDateTimeSeconds" -> "dummy-date";
@@ -178,10 +178,8 @@ class LegacyConfigurationReadSecurityTest {
             encoder.setExceptionListener(error -> { throw forbidden(error); });
             encoder.writeObject(imported);
         }
-        session = new MockHttpSession(web);
-        session.setAttribute(Constants.USER_KEY, actor);
         MockHttpServletRequest upload = new MockHttpServletRequest(web);
-        upload.setSession(session);
+        upload.getSession().setAttribute(Constants.USER_KEY, actor);
         ActionBeanContext context = new ActionBeanContext();
         context.setRequest(upload);
         ConfImportAction action = new ConfImportAction();
@@ -295,6 +293,13 @@ class LegacyConfigurationReadSecurityTest {
     }
 
     @Test
+    void onlyUploaderCanPreviewOrConfirmConfigurationImport() throws Exception {
+        actor.setUserId(105);
+        assertTrue(dispatch(true, Map.of()).contains("Nebol vybrany subor"));
+        assertTrue(dispatch(true, Map.of("konf_saved", "yes")).contains("Nebol vybrany subor"));
+    }
+
+    @Test
     void eachDispatchUsesCurrentSessionPermissions() throws Exception {
         assertFalse(dispatch(true, Map.of()).contains("DB-DUMMY-forbidden.title"));
         actor.getDisabledItemsTable().remove("conf.show_all_variables");
@@ -314,7 +319,7 @@ class LegacyConfigurationReadSecurityTest {
         request.setMethod("POST");
         request.setRequestURI(path);
         request.setServletPath(path);
-        request.setSession(session);
+        request.getSession().setAttribute(Constants.USER_KEY, actor);
         request.setAttribute("PageLng", "sk");
         if (preview) {
             request.setAttribute("successful", "true");

@@ -1,6 +1,5 @@
 package sk.iway.iwcm.system;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,6 +17,7 @@ import net.sourceforge.stripes.action.HandlesEvent;
 import net.sourceforge.stripes.action.Resolution;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 
 /**
@@ -47,13 +47,10 @@ public class ConfImportAction extends WebJETActionBean
         String extension = archive ? ".zip" : ".xml";
         if (xmlFile != null && xmlFile.getFileName() != null && xmlFile.getFileName().toLowerCase(Locale.ROOT).endsWith(extension))
         {
-            try
+            try (InputStream input = xmlFile.getInputStream())
             {
-                Path directory = Path.of(Tools.getRealPath(archive ? archiveDir : "/WEB-INF/tmp/"));
-                File uploaded = saveTemporaryFile(directory, extension, xmlFile);
-                if (!archive)
-                    PendingConfImport.register(getSession(), uploaded);
-                getRequest().setAttribute("file_name", uploaded.getName());
+                String name = archive ? saveArchive(archiveDir, input) : SyncImportStorage.storeConfiguration(getCurrentUser(), input);
+                getRequest().setAttribute("file_name", name);
                 getRequest().setAttribute("successful", "true");
             }
             catch (IOException ex)
@@ -64,12 +61,11 @@ public class ConfImportAction extends WebJETActionBean
         return new ForwardResolution(RESOLUTION_CONTINUE);
     }
 
-    private static File saveTemporaryFile(Path directory, String extension, FileBean upload) throws IOException
+    private static String saveArchive(String archiveDir, InputStream input) throws IOException
     {
-        Files.createDirectories(directory);
-        Path file = Files.createTempFile(directory, "import-", extension);
-        try (InputStream input = upload.getInputStream();
-             OutputStream output = Files.newOutputStream(file, LinkOption.NOFOLLOW_LINKS))
+        Path directory = Files.createDirectories(Path.of(Tools.getRealPath(archiveDir)));
+        Path file = Files.createTempFile(directory, "import-", ".zip");
+        try (OutputStream output = Files.newOutputStream(file, LinkOption.NOFOLLOW_LINKS))
         {
             input.transferTo(output);
         }
@@ -78,7 +74,7 @@ public class ConfImportAction extends WebJETActionBean
             Files.deleteIfExists(file);
             throw ex;
         }
-        return file.toFile();
+        return file.getFileName().toString();
     }
 
     public FileBean getXmlFile()

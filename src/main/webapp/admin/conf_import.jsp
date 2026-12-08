@@ -2,10 +2,10 @@
 <%@page import="sk.iway.iwcm.Adminlog,sk.iway.iwcm.users.UsersDB"%>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Logger,sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,
-sk.iway.iwcm.system.PendingConfImport,sk.iway.iwcm.sync.ExportXmlReader,sk.iway.iwcm.system.ConfDB,
+sk.iway.iwcm.sync.export.SyncImportStorage,sk.iway.iwcm.sync.ExportXmlReader,sk.iway.iwcm.system.ConfDB,
 sk.iway.iwcm.system.ConfDetails"%>
 
-<%@page import="java.io.InputStream, java.util.*"%>
+<%@page import="java.io.InputStream,java.nio.file.Files,java.nio.file.LinkOption,java.nio.file.Path,java.util.*,org.springframework.util.FileSystemUtils"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
@@ -190,25 +190,25 @@ if( request.getAttribute("successful") == null )
 }
 else
 {
-	String fileName = (String) request.getAttribute("file_name");
-	if (fileName == null) fileName = request.getParameter("file_name");
-	PendingConfImport pending = PendingConfImport.find(session, fileName);
-	if (pending == null)
+	String importId = (String) request.getAttribute("file_name");
+	if (importId == null) importId = request.getParameter("file_name");
+	Identity user = UsersDB.getCurrentUser(request);
+	Path upload = SyncImportStorage.findConfiguration(user, importId);
+	if (upload == null)
 	{
 		out.print("Nebol vybrany subor");
 		return;
 	}
 
-	Identity user = UsersDB.getCurrentUser(request);
 	List<ConfDetails> updates;
-	try (InputStream is = pending.openStream())
+	try (InputStream is = Files.newInputStream(upload, LinkOption.NOFOLLOW_LINKS))
 	{
 		updates = ConfDB.filterConfDetailsByPerms(user, ExportXmlReader.readList(is, ConfDetails.class));
 	}
 	catch (ExportXmlReader.SizeLimitExceededException ex)
 	{
 		Logger.error(ex);
-		out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", fileName, Integer.toString(ex.getLimitMiB())));
+		out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", importId, Integer.toString(ex.getLimitMiB())));
 		return;
 	}
 	catch (java.io.IOException ex)
@@ -296,7 +296,7 @@ else
 					"<td style=\"text-align:center;\"><input id=\""+normalized+"\" name=\"ch_"+normalized+"\" class=\"chk_cls\" "+checkedChboxAct+" type=\"checkbox\">&nbsp; </td></tr>");
 			}%>
 			</table>
-			<input type="hidden" name="file_name" value="<%=ResponseUtils.filter(pending.getName())%>">
+			<input type="hidden" name="file_name" value="<%=ResponseUtils.filter(importId)%>">
 			<input type="hidden" name="konf_saved" value="yes">
 			<input type="submit" id="submitKonfForm" style="display: none;">
 			</form>
@@ -334,11 +334,11 @@ else
 				out.print("<p>"+parny+" ");%>
 				<iwcm:text key="admin.conf_import.zmenene_premenne"/></p><%
 
-				String file = "/WEB-INF/tmp/" + pending.getName();
+				String file = upload.getParent().getFileName() + "/" + upload.getFileName();
 				try
 				{
-					pending.delete(session);
-					Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file " + file, -1, -1);
+					if (FileSystemUtils.deleteRecursively(upload.getParent()))
+						Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file " + file, -1, -1);
 				}
 				catch (java.io.IOException ex)
 				{
