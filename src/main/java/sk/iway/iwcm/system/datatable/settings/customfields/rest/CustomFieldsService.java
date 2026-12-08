@@ -508,15 +508,6 @@ public class CustomFieldsService {
     public boolean validateSpecificClass(CustomFieldsEntity entity, String action, Errors errors, Long id, Prop prop) {
         if (entity == null) return true;
 
-        String dependencyError = getDependencyError(entity);
-        if (dependencyError != null) {
-            errors.rejectValue("errorField.templatesGroupId", null, prop.getText(dependencyError)); //NOSONAR
-            if (hasId(entity.getBonusEntityId())) {
-                errors.rejectValue("errorField.bonusEntityId", null, prop.getText(dependencyError)); //NOSONAR
-            }
-            return false;
-        }
-
         if (EnumerationDataBean.class.getName().equals(entity.getClassName())) {
             return validateEnumerationStringField(entity, action, errors, id, prop);
         }

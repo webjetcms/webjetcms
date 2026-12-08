@@ -55,6 +55,18 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
         if("create".equals(target.getAction()) || "edit".equals(target.getAction())) {
             if (customFieldsService.validateSpecificClass(entity, target.getAction(), errors, id, getProp()) == false) return;
 
+            // Validate imported dependencies after merging; the database constraint checks duplicates.
+            if (isImporting()) return;
+
+            String dependencyError = CustomFieldsService.getDependencyError(entity);
+            if (dependencyError != null) {
+                errors.rejectValue("errorField.templatesGroupId", null, getProp().getText(dependencyError)); //NOSONAR
+                if (entity.getBonusEntityId() > 0) {
+                    errors.rejectValue("errorField.bonusEntityId", null, getProp().getText(dependencyError)); //NOSONAR
+                }
+                return;
+            }
+
             Long existingId = customFieldsRepository.findDuplicate(entity.getClassName(), entity.getAlphabet(), entity.getEntityId(),
                 Tools.isEmpty(entity.getBonusClassName()) ? null : entity.getBonusClassName(), entity.getBonusEntityId(), entity.getTemplatesGroupId(),
                 Tools.isEmpty(entity.getInstallName()) ? null : entity.getInstallName(), CloudToolsForCore.getDomainId()).orElse(-1L);
@@ -135,11 +147,22 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             if (columns == null || columns.contains("installName") == false) entity.setInstallName(original.getInstallName());
         }
         super.copyEntityIntoOriginal(entity, original);
-        if (isImporting()) beforeSave(original);
+        validateRestrictions(original);
+    }
+
+    @Override
+    public CustomFieldsEntity insertItem(CustomFieldsEntity entity) {
+        validateRestrictions(entity);
+        return super.insertItem(entity);
     }
 
     @Override
     public void beforeSave(CustomFieldsEntity entity) {
+        entity.normalizeRestrictions();
+    }
+
+    /** Validates complete restrictions after an update merge or before insertion. */
+    private void validateRestrictions(CustomFieldsEntity entity) {
         entity.normalizeRestrictions();
         String dependencyError = CustomFieldsService.getDependencyError(entity);
         if (dependencyError != null) throwError(dependencyError);
