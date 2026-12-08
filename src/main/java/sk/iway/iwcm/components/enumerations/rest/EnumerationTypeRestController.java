@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataRepository;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeEditorFields;
@@ -114,6 +115,18 @@ public class EnumerationTypeRestController extends DatatableRestControllerV2<Enu
             etef.toEnumerationType(entity, enumerationTypeRepository, getProp());
         }
         return entity;
+    }
+
+    @Override
+    public void afterSave(EnumerationTypeBean entity, EnumerationTypeBean saved) {
+        //cached items of EnumerationDataDB hold their type
+        EnumerationDataDB.clearCache();
+    }
+
+    @Override
+    public void afterDelete(EnumerationTypeBean entity, long id) {
+        //deleting a type hides all its items
+        EnumerationDataDB.clearCache();
     }
 
     @Override

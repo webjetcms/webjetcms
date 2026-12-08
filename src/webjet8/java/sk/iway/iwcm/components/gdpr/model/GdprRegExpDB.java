@@ -3,10 +3,6 @@ package sk.iway.iwcm.components.gdpr.model;
 import java.util.Date;
 import java.util.List;
 
-import javax.persistence.Query;
-
-import org.eclipse.persistence.jpa.JpaEntityManager;
-
 import sk.iway.iwcm.database.JpaDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
 
@@ -80,12 +76,8 @@ public class GdprRegExpDB extends JpaDB<GdprRegExpBean>
 
     public static List<String> getAllRegexpString()
     {
-        JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-        em.getTransaction().begin();
-        Query query = null;
-
-        query = em.createQuery("SELECT g.regexpValue FROM GdprRegExpBean g ", Long.class);
-
-        return JpaDB.getResultList(query);
+        return JpaTools.getEclipseLinkEntityManager()
+            .createQuery("SELECT g.regexpValue FROM GdprRegExpBean g", String.class)
+            .getResultList();
     }
 }

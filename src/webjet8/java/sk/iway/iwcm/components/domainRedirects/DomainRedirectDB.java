@@ -5,8 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.persistence.Query;
-
 import org.eclipse.persistence.expressions.Expression;
 import org.eclipse.persistence.expressions.ExpressionBuilder;
 import org.eclipse.persistence.jpa.JpaEntityManager;
@@ -177,12 +175,7 @@ public class DomainRedirectDB
 		Expression expr = builder.get("redirectFrom").equal(sourceDomain);
 		ReadQuery query = new ReadObjectQuery(DomainRedirectBean.class, expr);
 
-		em.getTransaction().begin();
-		Query q = em.createQuery(query);
-
-		return (DomainRedirectBean)q.getSingleResult();
-
-
+		return (DomainRedirectBean) em.createQuery(query).getSingleResult();
 	}
 
 	public static List<DomainRedirectBean> getRedirectByDestDomain(String toDomain)
@@ -202,10 +195,7 @@ public class DomainRedirectDB
 
 		ReadQuery query = new ReadAllQuery(DomainRedirectBean.class, expr);
 
-		em.getTransaction().begin();
-		Query q = em.createQuery(query);
-
-		return JpaDB.getResultList(q);
+		return JpaDB.getResultList(em.createQuery(query));
 	}
 
 	/**
