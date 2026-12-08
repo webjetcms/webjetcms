@@ -1,0 +1,88 @@
+# Architektúra WebJET CMS
+
+WebJET CMS je modulárna webová aplikácia v jazyku Java. Redaktor spravuje obsah v administrácii, návštevník si prezerá publikované stránky. Obe časti používajú spoločné jadro a relačnú databázu. Môžu bežať na jednom aplikačnom serveri alebo na oddelených uzloch.
+
+## Logická architektúra
+
+Schéma znázorňuje vrstvy WebJET CMS zdola nahor. Na platforme Java beží aplikačný server. Jadro CMS využíva databázu a spoločné knižnice na spracovanie obsahu. Jeho služby používajú aplikácie vo verejnom webe aj nástroje redaktora v administrácii.
+
+![Logické vrstvy WebJET CMS od operačného systému, JVM a Tomcatu cez databázu, frameworky a služby jadra až po aplikácie a administráciu](logical-architecture.png ":size=540")
+
+### Aplikačný server a technológie
+
+WebJET CMS možno prevádzkovať v systéme Linux aj Windows Server. Aplikácia sa nasadzuje ako archív WAR na Apache Tomcat 11 s prostredím OpenJDK 17. Tomcat poskytuje rozhrania Jakarta Servlet 6.1 na spracovanie webových požiadaviek a Jakarta Pages (JSP) 4.0 na vykresľovanie šablón. Na odosielanie e-mailov používa WebJET CMS rozhranie Jakarta Mail (v schéme Java Mail) s implementáciou Eclipse Angus. Prevádzkové záznamy zapisuje cez SLF4J a Logback.
+
+### Databáza a súbory
+
+Obsah a história stránok, používateľské účty a konfigurácia sú uložené v relačnej databáze. WebJET CMS podporuje MariaDB, MySQL, Microsoft SQL Server, Oracle a PostgreSQL. Podporované verzie uvádzajú [požiadavky na server](setup/README.md#základné-požiadavky-na-server). Repozitáre Spring Data JPA využívajú EclipseLink na mapovanie Java objektov na databázové záznamy. Časti jadra vykonávajú aj priame SQL dotazy cez JDBC.
+
+Nahraté obrázky a súbory WebJET CMS štandardne ukladá do súborového systému. Databázové úložisko IWFS sa zapína nastavením `iwfs_useDB`. Priečinky, ktorých obsah sa má ukladať do databázy, určuje `iwfs_dirsInDB`.
+
+### Frameworky a služby jadra
+
+WebJET CMS používa Spring Framework 7. V aplikáciách postavených na Spring MVC prijíma požiadavku kontrolér. Výsledok môže vykresliť šablóna Thymeleaf alebo JSP. Cez REST môže server poslať údaje priamo do prehliadača, napríklad do editovateľnej tabuľky DataTables v administrácii. Prístup k chráneným REST službám kontroluje Spring Security spolu s [oprávneniami WebJET CMS](../custom-apps/spring/rest-url.md). Ďalšie príklady obsahuje kapitola [Použité frameworky](../developer/frameworks/README.md).
+
+Keď návštevník otvorí stránku, jadro ju vyhľadá podľa domény a URL, overí prístup a zostaví HTML z publikovaného obsahu, šablóny projektu a vložených aplikácií. Jadro tiež kontroluje nahrávané súbory, zaznamenáva udalosti do [auditu](../sysadmin/audit/README.md) a spúšťa [naplánované úlohy](../admin/settings/cronjob/README.md). Správca môže sledovať čas generovania stránok aj vykonávania SQL dotazov v [monitorovaní servera](../sysadmin/monitoring/README.md).
+
+### Aplikácie a administrácia
+
+Aplikácie dopĺňajú verejný web napríklad o novinky, fotogalériu, formulár alebo vyhľadávanie. Pri [fulltextovom vyhľadávaní](../redactor/apps/search/README.md) môže aplikácia vyhľadávať v indexe Apache Lucene. Vývojár môže do zákazníckeho projektu pridať [vlastnú aplikáciu](../custom-apps/spring-mvc/README.md), sprístupniť ju redaktorovi v editore a doplniť obrazovku na správu jej údajov.
+
+V administrácii redaktor skladá stránku v editore alebo v nástroji Page Builder a vkladá do nej aplikácie. Editor komunikuje so serverom cez REST. Pri uložení server overí oprávnenia redaktora. Podľa zvolenej akcie a nastavení stránku uloží ako pracovnú verziu, odošle ju na [schválenie](../redactor/webpages/approve/README.md) alebo ju publikuje. Publikovanie možno naplánovať aj na určený čas.
+
+## Nasadenie na jednom serveri a v klastri
+
+V základnom nasadení jeden uzol WebJET CMS typu `full` obsluhuje návštevníkov aj administráciu a pripája sa k databáze. V klastri môžete tieto dve úlohy oddeliť.
+
+### Oddelenie verejného webu a administrácie
+
+V tomto nasadení je z internetu dostupná iba prezentačná časť v oddelenej sieťovej zóne (DMZ). Redaktori otvárajú administráciu z vnútornej siete. Verejný prístup k nej blokujú pravidlá smerovania a firewallu.
+
+![Sieťové oddelenie WebJET CMS. Návštevníci pristupujú cez load balancer na verejné uzly v DMZ. Redaktori pristupujú na administračný uzol z vnútornej siete.](network-architecture.png)
+
+| Zóna | Nasadený archív a úloha uzla |
+| --- | --- |
+| Prezentačná časť (DMZ) | Na uzloch `app1` a `app2` je nasadený verejný WAR bez administračnej časti (typ uzla `public`). Load balancer (`NLB`) medzi ne rozdeľuje požiadavky návštevníkov. |
+| Vnútorná sieť | Na uzle `cms` je nasadený plný WAR s administráciou (typ uzla `full`). Redaktori sa pripájajú priamo na tento uzol, kde upravujú a publikujú obsah. |
+
+Pri [zostavení distribúcie](versions.md#spustenie-a-vytvorenie-distribúcie) možno pre obe zóny vytvoriť samostatné archívy. Napríklad v projekte `basecms` so Spring Boot vytvorí úloha `buildAllArtifacts` verejný archív `basecms-public.war` a plný archív `basecms-plain.war` pre externý Tomcat.
+
+Keď redaktor publikuje stránku, interný uzol zapíše zmenu do spoločnej databázy. Verejné uzly čítajú publikovaný obsah cez databázové spojenie povolené na vnútornom firewalle. Uzly si cez tabuľku `cluster_refresher` odovzdávajú oznámenia o obnove vyrovnávacej pamäte.
+
+Ak sa nahraté súbory ukladajú na disk, príslušné priečinky musia byť dostupné na všetkých uzloch, ktoré tieto súbory používajú, napríklad cez zdieľaný súborový systém. Pri databázovom úložisku uzly k súborom vo vybraných priečinkoch pristupujú cez spoločnú databázu.
+
+Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README.md#cluster) a [Nastavenie load balancera](../sysadmin/pentests/README.md#nastavenie-load-balancera). Databázové oprávnenia verejného uzla možno [obmedziť podľa toho, ktoré tabuľky používa](config/ro-user.md).
+
+### Nasadenie odolné voči výpadkom v dvoch dátových centrách
+
+V tomto príklade nasadenia odolného voči výpadkom (*fault-tolerant deployment*) sú v primárnom dátovom centre (DC1) zdvojené vstupné aj dátové služby. Druhé dátové centrum (DC2) uchováva kópie údajov na obnovu pri výpadku celej lokality.
+
+![DC1 s dvojicami load balancerov, cache serverov, databázových a súborových serverov a s viacerými aplikačnými uzlami. V DC2 sú databázová a súborová replika.](fault-tolerant-deployment.png)
+
+**Vysoká dostupnosť v DC1.** Požiadavky návštevníkov prechádzajú cez firewall k dvojici load balancerov (LB1 a LB2). Za nimi sú dva cache servery. Tie môžu napríklad odoslať obrázok z vyrovnávacej pamäte. Požiadavky, ktoré vyžadujú spracovanie vo WebJET CMS, smerujú na aplikačné uzly označené `app`. Ich počet sa volí podľa záťaže. Pri výpadku jedného uzla možno požiadavky smerovať na ostatné.
+
+Na dátovej vrstve tvoria dvojice databázové servery DB1 a DB2 a súborové servery FS01 a FS02. Databáza uchováva napríklad publikované stránky, súborové servery sprístupňujú aplikačným uzlom nahraté obrázky a prílohy. Replikáciu údajov a prepnutie pri výpadku zabezpečuje zvolená databázová a úložisková infraštruktúra.
+
+**Obnova pri výpadku DC1 (disaster recovery).** Do externého dátového centra sa replikujú databázové údaje na DB3 a súbory na FS32. Schéma v DC2 zobrazuje dátovú vrstvu. Na obnovenie webu po výpadku DC1 treba mať pripravené aj aplikačné prostredie s prístupom k obom replikám a spôsob, ako doň presmerovať návštevníkov. Čas obnovy závisí od postupu prepnutia a aktuálnosť obnovených údajov od spôsobu replikácie.
+
+## Výkonnosť a škálovateľnosť
+
+WebJET CMS možno škálovať horizontálne pridaním verejných aplikačných uzlov za load balancer. Počet uzlov závisí od počtu súbežných požiadaviek v špičke a od toho, koľko práce vyžaduje jedna požiadavka. Zobrazenie článku z vyrovnávacej pamäte zaťaží server inak ako vyhľadávanie alebo zostavenie stránky pre prihláseného používateľa.
+
+Vyrovnávacia pamäť znižuje záťaž na troch úrovniach.
+
+- **Obsah stránky.** Pri často navštevovanej stránke môže redaktor povoliť [uloženie jej obsahu do pamäte aplikačného uzla](../sysadmin/performance/README.md#optimalizácia-databázových-požiadaviek). Pri ďalšom zobrazení uzol ušetrí databázový dotaz na načítanie obsahu.
+- **Výstup aplikácie.** Napríklad pri zozname noviniek možno nastaviť, koľko minút budú návštevníci dostávať už vygenerované HTML. Prvá požiadavka krátko pred uplynutím tejto doby môže spustiť obnovu. Zdieľaná pamäť je vhodná pre výstup, ktorý je pre návštevníkov rovnaký. Údaje z externej služby môže aplikácia [obnovovať na pozadí](../sysadmin/data-deleting/README.md#persistent-cache-objekty).
+- **Prehliadač a reverzná proxy.** Pri statických súboroch, napríklad obrázkoch a štýloch, WebJET nastavuje dobu platnosti cez HTTP hlavičku `Cache-Control`. V režime `nginxProxyMode` s kladnou hodnotou `nginxProxyModePageCacheTime` môže proxy NGINX odoslať z pamäte aj celú verejnú stránku bez požiadavky na aplikačný uzol. Pravidlá na proxy musia zo zdieľanej pamäte vylúčiť administráciu a odpovede závislé od používateľa.
+
+Pri návrhu kapacity vychádzajte zo [základných požiadaviek na server](setup/README.md#základné-požiadavky-na-server) a očakávanú špičku overte záťažovým testom na typických stránkach. [Monitorovanie servera](../sysadmin/monitoring/README.md) ukáže využitie procesora, pamäte a databázových spojení. Po zapnutí merania výkonu možno porovnať časy generovania stránok, vykonávania aplikácií a SQL dotazov. Pred pridaním uzlov tak môžete zistiť, či odozvu obmedzuje aplikačný server, [databáza alebo zdieľaný súborový systém](../sysadmin/performance/README.md#meranie-výkonu-databázového-servera-a-súborového-systému).
+
+## Bezpečnosť
+
+**Prístup k administrácii a obsahu.** Administráciu možno prevádzkovať vo vnútornej sieti, obmedziť jej dostupnosť podľa IP adresy a pri prihlásení vyžadovať dvojfaktorové overenie. Pri lokálnych účtoch WebJET predvolene používa na hašovanie hesiel BCrypt. Opakované neúspešné prihlásenia môže dočasne zablokovať. Podrobnosti uvádza [nastavenie prihlasovania](../sysadmin/pentests/README.md#prihlasovanie-do-administrácie). [Skupiny práv](../admin/users/perm-groups.md) určujú, ktoré stránky, priečinky a aplikácie môže redaktor spravovať. Na verejnom webe možno prístup k [zaheslovaným stránkam](../redactor/zaheslovana-zona/README.md) povoliť vybraným skupinám návštevníkov.
+
+**Ochrana požiadaviek.** Súčasťou ochrany proti XSS je kontrola nepovolených výrazov v URL a parametroch požiadaviek. Pri volaní chránených REST služieb z administrácie WebJET overuje oprávnenia používateľa a kontroluje [CSRF token](../custom-apps/spring/rest-url.md#csrf-token). Pri práci s databázou umožňujú JPA a parametrizované SQL dotazy cez JDBC odovzdávať vstupné hodnoty oddelene od príkazu, čo chráni pred SQL injection. Pri nahrávaní súborov možno obmedziť povolené prípony a veľkosť.
+
+**Ochrana pred preťažením.** Vo formulároch a ďalších vybraných aplikáciách možno [obmedziť počet a frekvenciu požiadaviek](config/spam-protection.md) z jednej IP adresy. V klastri tieto limity vyhodnocuje každý uzol samostatne. Ak má obmedzenie platiť pre celý web, nastavuje sa na vstupnej proxy pred aplikačnými uzlami.
+
+**Ochrana údajov a audit.** Prenos medzi prehliadačom a serverom chráni HTTPS. Pre konkrétny formulár môže správca zapnúť aj [šifrovanie hodnôt ukladaných do databázy](../redactor/apps/form/encryption.md). Na ich prečítanie je potom potrebný príslušný privátny kľúč. V [audite](../sysadmin/audit/README.md) môže správca podľa času, typu udalosti alebo používateľa dohľadať napríklad neúspešné prihlásenie, zmenu oprávnení alebo zmenu konfigurácie.
