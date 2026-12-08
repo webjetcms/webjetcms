@@ -50,8 +50,7 @@ Scenario('tooltip editor', ({ I, DTE, Document }) => {
     }    
 
     DTE.waitForEditor();
-    Document.screenshotElement("span.cke_button__tooltip_icon", "/redactor/apps/tooltip/editor-tooltip-icon.png");
-
+    DTE.waitForCkeditor();
     I.click("span.cke_button__tooltip_icon");
     switch (I.getConfLng()) {
         case "sk":

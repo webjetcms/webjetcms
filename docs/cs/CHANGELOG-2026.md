@@ -4,6 +4,10 @@
 
 > Vývojová verze aktualizovaná z main repozitáře.
 
+## Webové stránky
+
+- V [dialogu pro vložení aplikace](redactor/webpages/working-in-editor/README.md#vložení-aplikace) můžete vybrat aplikaci podle náhledu nebo kategorie a přímo z karty otevřít její nastavení. Pomocí překladových klíčů můžete [nastavit kategorie, jejich obsah a až dvě aplikace s velkou kartou v každé kategorii](custom-apps/appstore/README.md#kategorie-aplikací).
+
 ## Oprava chyb
 
 - Import web stránek ze ZIP archivu vyhledává a vytváří podsložky v doméně zvolené složky. Při stejné cestě na dvou doménách aktualizuje stránky pouze v cílové doméně (#435).
@@ -110,6 +114,9 @@
 Sledování zařízení lze vypnout nastavením konfigurační proměnné `adminNewDeviceDetectionEnabled` na false. Při přihlášení se také zjišťuje [přibližná poloha](admin/setup/configuration/dashboard.md#orientační-poloha-přihlášení) podle IP adresy, vypnout se dá nastavením `adminLoginLocationApiKey` na hodnotu `DISABLED`.
 
 ### Webové stránky
+
+- Nový panel [Kontrola přístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-přístupnosti-a-seo) v editoru stránek kontroluje neuložený náhled. Zobrazí zjištěné problémy, doporučení a náhled výsledku vyhledávání s URL podle vybrané složky a nastavení adresy (#58890).
+- Editor stránek má sjednocený vzhled ikon, panelů nástrojů, nabídek a dialogových oken. Při zapnutém Grid Editoru zůstávají dostupné ovládací prvky rozvržení a přepínání zařízení (#58890).
 
 - Editor stránek - nová nabídka [Styly](redactor/webpages/working-in-editor/README.md#práce-se-styly-a-formátování-textu). Zobrazuje aktivní styly s možností jejich odebrání a umožňuje vybrat upravovaný odstavec, sloupec či celou sekci. Pro správnou funkčnost je třeba mít správně nastavené [CSS selektory](frontend/page-builder/blocks.md#selektory-struktury) a vytvořené [doplňkové komentáře](frontend/examples/template-bare/README.md#vyhledávání-a-skupiny-stylů) v CSS soubor (#356).
 

@@ -4,6 +4,10 @@
 
 > Development version updated from the main repository.
 
+## Websites
+
+- In the [app insertion dialog](redactor/webpages/working-in-editor/README.md#embedding-an-application), you can choose an app by preview or category and open its settings directly from the card. Use translation keys to [configure categories, their members and up to two featured apps per category](custom-apps/appstore/README.md#app-categories).
+
 ## Bug fixes
 
 - Importing web pages from a ZIP archive searches and creates subfolders in the domain of the selected folder. If the same path exists on two domains, it updates pages only in the target domain (#435).
@@ -110,6 +114,9 @@
 Device tracking can be disabled by setting the configuration variable `adminNewDeviceDetectionEnabled` to false. When logging in, the [approximate location](admin/setup/configuration/dashboard.md#login-approximate-location) is also determined by the IP address, which can be disabled by setting `adminLoginLocationApiKey` to the value `DISABLED`.
 
 ### Websites
+
+- The page editor’s [accessibility and SEO review](redactor/webpages/editor/README.md#accessibility-and-seo-review) checks the unsaved page preview. It shows findings, recommendations and a search result preview whose URL reflects the selected folder and address settings (#58890).
+- The page editor now uses a consistent design for icons, toolbars, menus and dialogs. When the Grid Editor is enabled, layout controls and device switching remain available (#58890).
 
 - Page editor - new menu [Styles](redactor/webpages/working-in-editor/README.md#working-with-styles-and-text-formatting). It displays active styles with the option to remove them and allows you to select the edited paragraph, column or entire section. For proper functionality, it is necessary to have correctly set [CSS selectors](frontend/page-builder/blocks.md#structure-selectors) and created [additional comments](frontend/examples/template-bare/README.md#searching-and-style-groups) in the CSS file of the website. (#356).
 

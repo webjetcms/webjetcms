@@ -180,7 +180,7 @@ Scenario('media', ({ I, DT, DTE, Document }) => {
     Document.screenshot("/redactor/webpages/media-groups.png", 1280, 490);
 });
 
-Scenario('historia', ({ I, DT, DTE, Document, i18n }) => {
+Scenario('historia', ({ I, DT, DTE, Document }) => {
     //media
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=22956");
     DTE.waitForEditor();
@@ -193,18 +193,6 @@ Scenario('historia', ({ I, DT, DTE, Document, i18n }) => {
     I.waitForInvisible("#datatableFieldDTE_Field_editorFields-history_processing", 120);
 
     Document.screenshotElement(null, "/redactor/webpages/history.png");
-
-    I.fillField(".dt-filter-from-publishStartStringExtra", i18n.getDate("01/10/2025"));
-    I.clickCss("button.dt-filtrujem-publishStartStringExtra");
-    DT.waitForLoader();
-    I.clickCss("#datatableFieldDTE_Field_editorFields-history tr:nth-child(1) td.dt-select-td");
-
-    Document.screenshotElement("#panel-body-dt-datatableInit-history button.buttons-history-edit", "/redactor/webpages/history-btn-edit.png");
-    Document.screenshotElement("#panel-body-dt-datatableInit-history button.buttons-history-preview", "/redactor/webpages/history-btn-preview.png");
-    Document.screenshotElement("#panel-body-dt-datatableInit-history button.buttons-history-compare", "/redactor/webpages/history-btn-compare.png");
-
-    Document.screenshotElement("#panel-body-dt-datatableInit-history button.buttons-history-remove", "/redactor/webpages/history-btn-remove.png");
-
 });
 
 Scenario('konfiguracia', ({ I, DTE, Document }) => {

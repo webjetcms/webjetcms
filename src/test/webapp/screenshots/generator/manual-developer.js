@@ -107,9 +107,13 @@ Scenario('appstore', ({ I, DTE, Document, Apps }) => {
     DTE.waitForCkeditor();
     I.clickCss("#pills-dt-datatableInit-content-tab");
     Apps.openAppPicker();
+    I.clickCss('.nav-choice[data-view="all"]');
+    I.waitForVisible("#demo-komponenta");
+    I.waitForVisible("#apps-contact-title");
     Document.screenshot("/custom-apps/appstore/appstore.png");
 
-    Apps.openAppDetail("#demo-komponenta");
+    I.clickCss("#demo-komponenta");
+    I.waitForVisible(".app:visible .button-back");
     Document.screenshot("/custom-apps/appstore/democomponent-desc.png");
     Apps.addAppToPage();
     DTE.waitForEditor("component-datatable");
@@ -122,7 +126,7 @@ Scenario('appstore', ({ I, DTE, Document, Apps }) => {
     Apps.openAppForInsert(null, "#apps-contact-title");
     Document.screenshot("/custom-apps/appstore/contacts-prop.png");
 
-});
+}).tag('@editor-docs');
 
 Scenario('allure', ({ I, Document }) => {
     I.amOnPage("http://docs.webjetcms.sk/allure/chromium/");

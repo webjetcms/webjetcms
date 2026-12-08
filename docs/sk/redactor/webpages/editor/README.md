@@ -8,6 +8,8 @@ Ak idete vytvoriť novú web stránku, najprv sa musíte nastaviť do správneho
 
 V karte „Obsah“ je možné upravovať obsahovú časť samotnej web stránky. Editácia stránok ponúka štandardné funkcie úpravy obsahu dokumentov podobné funkciám bežne používaných v aplikáciách MS Word a Excel. Väčšina príkazov je prístupná pomocou formátovacích tlačidiel z nástrojovej lišty editora. Kontextové funkcie sú prístupné po kliknutí pravým tlačítkom myši nad príslušným objektom stránky, napr. obrázkom, tabuľkou, označeným blokom textu a pod.
 
+![Otvorená karta Obsah s panelom nástrojov editora](tab-content.png)
+
 Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo šablóny (pole Typ editora stránok). Aktuálne sú podporované nasledovné typy editorov:
 
 - Štandardný - editor typu `WYSIWYG`, teda vizuálny editor v ktorom to čo vidíte na obrazovke sa aj uloží. Práca je podobná práci v MS Word, kedy viete jednoducho označiť text, nastaviť tučné písmo, vkladať obrázky atď.
@@ -19,6 +21,8 @@ Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo �
 Tlačidlo **Kontrola** v hlavičke editora otvorí bočný panel a skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
 
 Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete ho upravovať aj počas zobrazenej kontroly. Po zatvorení panela editor opäť využije celú šírku.
+
+![Výsledky kontroly vedľa upravovanej stránky](review-panel.png)
 
 - **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Nájde napríklad chýbajúce textové alternatívy obrázkov, nepomenované odkazy a tlačidlá, formulárové polia bez popisu či nedostatočný kontrast. Nejednoznačné výsledky sú v časti **Vyžaduje overenie**. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG: ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
 - **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta tagoch a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. Zobrazuje tiež ukážku výsledku vyhľadávania, počet slov, obrázkov a odkazov a odporúčania pre čitateľnosť. Voliteľná **Kľúčová fráza** umožní overiť jej výskyt v titulku, popise, hlavnom nadpise a úvode; zostáva len počas práce v otvorenej administrácii. Odporúčané dĺžky sú pomôckou, nie podmienkou hodnotenia vo vyhľadávači.

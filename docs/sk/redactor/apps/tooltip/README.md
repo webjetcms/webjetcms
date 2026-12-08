@@ -33,7 +33,7 @@ V záložke Import sa nachádza formulár pre nahratie excelu s nápovedami. For
 
 Vytvorenie bubliny nad odborným výrazom je možné priamo v editore označením odborného výrazu a následným kliknutím na ikonu:
 
-- ![](editor-tooltip-icon.png ":no-zoom") Vložiť nápovedu
+- <button type="button" class="editor-button" disabled aria-label="Vložiť Tooltip"><i class="ti ti-help-circle" aria-hidden="true"></i></button> Vložiť nápovedu
 
 Otvorí sa dialógové okno, v poli Tooltip (kľúč) zadajte začiatok odborného výrazu. Zo servera sa načíta zoznam výrazov obsahujúcich zadaný text, kliknutím myšou vyberte presný výraz:
 

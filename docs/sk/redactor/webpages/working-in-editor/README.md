@@ -8,11 +8,11 @@ Prehľad skratiek pre textový editor aj ďalšie časti administrácie nájdete
 
 ## Panel nástrojov v úzkom okne
 
-Ak sa všetky nástroje nezmestia vedľa seba, časť skupín nájdete pod tlačidlom **… Ďalšie nástroje**. Lišta sa tak nezalomí do ďalšieho pásu a prepínač editora aj rozmerov zostane dostupný. Funguje to v Štandardnom editore aj v Page Builderi, napríklad pri mobilnom zobrazení. Po rozšírení okna sa skupiny vrátia na pôvodné miesta.
+V úzkom okne sa skupiny nástrojov zalomia do ďalších riadkov. Aj pri náhľade telefónu v Page Builderi tak môžete vložiť obrázok alebo aplikáciu priamo z lišty.
 
-![Panel Ďalšie nástroje v mobilnom náhľade Page Buildera](toolbar-overflow.png)
+![Panel nástrojov vo viacerých riadkoch v náhľade telefónu](toolbar-overflow.png)
 
-Panel zostáva otvorený pri formátovaní textu, takže môžete použiť viac nástrojov za sebou. Zatvoríte ho kliknutím mimo panela, opätovným kliknutím na **…**, krížikom alebo klávesom **Escape**. Zatvorí sa aj pri prechode do iného bloku či otvorení dialógu. Dlhší obsah panela môžete posúvať.
+Ak používate vzhľad s jednoriadkovou lištou, ďalšie skupiny otvoríte tlačidlom **… Ďalšie nástroje**. Panel zostáva otvorený pri formátovaní textu, takže môžete použiť viac nástrojov za sebou. Zatvoríte ho kliknutím mimo panela, opätovným kliknutím na **…**, krížikom alebo klávesom **Escape**. Zatvorí sa aj pri prechode do iného bloku či otvorení dialógu. Dlhší obsah panela môžete posúvať.
 
 Ak sa dialóg, napríklad Obrázok, Odkaz alebo Aplikácie, nezmestí do šírky náhľadu v Page Builderi, automaticky sa otvorí vo veľkosti okna prehliadača. Po potvrdení alebo zatvorení dialógu sa obnoví pôvodná šírka náhľadu a posun stránky. Počas automatického rozšírenia sa tlačidlo **Zmenšiť** nezobrazuje.
 
@@ -33,23 +33,21 @@ Pokiaľ chcete, aby sa text po napísaní medzery nezalomil, môžete okrem norm
 
 ### Vloženie z iného dokumentu
 
-**Klasické vloženie textu** z panelu nástrojov pomocou ikony alebo kombináciou kláves ```CTRL + v```. Pri vložení textu týmto spôsobom sa text vloží aj s pôvodným formátovaním zdrojového textu. Tento spôsob je však neželaný hlavne z dôvodu ponechania jednotného štýlovania textov na celom webe podľa preddefinovaných štýlov.
+Na paneli nástrojov kliknite na <button type="button" class="editor-button editor-button--large editor-button--paste" disabled aria-label="Vložiť"><i class="ti ti-clipboard-text" aria-hidden="true"></i></button> **Vložiť** alebo stlačte `Ctrl+V`. Vložený text si zachová pôvodné formátovanie, ktoré sa môže líšiť od štýlu stránky.
 
-![](paste.png)
-
-**Vloženie neformátovaného textu** z panelu nástrojov pomocou ikony ![](paste_text.png ":no-zoom"). Môžete použiť aj skratku pre vloženie bez formátovania, ktorú poskytuje váš prehliadač. Jej podoba závisí od prehliadača a operačného systému, napríklad ```CTRL + t``` či ```CTRL + SHIFT + v```
+**Vloženie neformátovaného textu** z panelu nástrojov pomocou ikony <button type="button" class="editor-button" disabled aria-label="Vložiť ako čistý text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button>. Môžete použiť aj skratku pre vloženie bez formátovania, ktorú poskytuje váš prehliadač. Jej podoba závisí od prehliadača a operačného systému, napríklad ```CTRL + t``` či ```CTRL + SHIFT + v```
 Tento spôsob vkladania textu vám text vloží bez akéhokoľvek formátovania, pre vkladanie bežného textu je preto najvhodnejší.
 
-**Vloženie textu z ```Word``` / ```Excel``` súboru** z panelu nástrojov pomocou ikony ![](paste_from_word.png ":no-zoom").
+**Vloženie textu z ```Word``` / ```Excel``` súboru** z panelu nástrojov pomocou ikony <button type="button" class="editor-button" disabled aria-label="Vložiť z Wordu"><i class="ti ti-file-word" aria-hidden="true"></i></button>.
 Táto možnosť vloží text so zachovanými odsekmi a tabuľkami, ale očistený od všetkých štýlov z pôvodného dokumentu.
 
 ### Kopírovanie textu
 
-Kopírovanie textu je možné označením textu a kliknutím na ikonku ![](copy.png ":no-zoom" ) (alebo kombináciou kláves ```CTRL + c```).
+Kopírovanie textu je možné označením textu a kliknutím na ikonku <button type="button" class="editor-button editor-button--muted" disabled aria-label="Kopírovať"><i class="ti ti-copy" aria-hidden="true"></i></button> (alebo kombináciou kláves ```CTRL + c```).
 
 ### Vystrihnutie textu
 
-Vystrihnutie textu je možné označením textu a kliknutím na ikonku ![](cut.png ":no-zoom" ) (alebo kombináciou kláves ```CTRL + x```).
+Vystrihnutie textu je možné označením textu a kliknutím na ikonku <button type="button" class="editor-button editor-button--muted" disabled aria-label="Vystrihnúť"><i class="ti ti-cut" aria-hidden="true"></i></button> (alebo kombináciou kláves ```CTRL + x```).
 
 ## Práca so štýlmi a formátovanie textu
 
@@ -109,27 +107,27 @@ Definovanie dostupných štýlov opisuje [manuál pre web dizajnéra](../../../f
 
 Ďalší spôsob formátovania textu je pomocou nasledujúcich štandardných nástrojov (aplikujú sa označením textu, ktorý chcete upraviť):
 
-- ![](bold.png ":no-zoom"), **hrubé písmo**
-- ![](italic.png ":no-zoom"), *kurzíva*
-- ![](underline.png ":no-zoom"), <ins>podčiarknutie</ins>
-- ![](strike.png ":no-zoom"), ~~prečiarknutie~~
-- ![](subscript.png ":no-zoom"), <sub>horný index</sub>
-- ![](superscript.png ":no-zoom"), <sup>dolný  index</sup>
+- <button type="button" class="editor-button" disabled aria-label="Tučné"><i class="ti ti-bold" aria-hidden="true"></i></button>, **hrubé písmo**
+- <button type="button" class="editor-button" disabled aria-label="Kurzíva"><i class="ti ti-italic" aria-hidden="true"></i></button>, *kurzíva*
+- <button type="button" class="editor-button" disabled aria-label="Podčiarknuté"><i class="ti ti-underline" aria-hidden="true"></i></button>, <ins>podčiarknutie</ins>
+- <button type="button" class="editor-button" disabled aria-label="Prečiarknuté"><i class="ti ti-strikethrough" aria-hidden="true"></i></button>, ~~prečiarknutie~~
+- <button type="button" class="editor-button" disabled aria-label="Dolný index"><i class="ti ti-subscript" aria-hidden="true"></i></button>, <sub>dolný index</sub>
+- <button type="button" class="editor-button" disabled aria-label="Horný index"><i class="ti ti-superscript" aria-hidden="true"></i></button>, <sup>horný index</sup>
 
-Formátovanie textu pomocou nástroja na zmenu farby textu ![](bcg_color.png ":no-zoom") a podfarbenia textu ![](text_color.png ":no-zoom") odporúčame nepoužívať, nakoľko spôsobuje grafickú nekonzistentnosť web stránky a degraduje jej hodnotu v rámci web sídla.
+Pre jednotný vzhľad stránky použite preddefinované štýly. Ručné nastavenie farby textu <button type="button" class="editor-button editor-button--menu" disabled aria-label="Farba textu"><i class="ti ti-text-color" aria-hidden="true"></i></button> alebo jeho pozadia <button type="button" class="editor-button editor-button--menu" disabled aria-label="Farba pozadia"><i class="ti ti-highlight" aria-hidden="true"></i></button> môže vzhľad stránky narušiť.
 
 ## Odstraňovanie formátovania
 
 Ak chcete zmeniť nadpis na bežný odsek, kliknite doň a v ponuke **Štýly → Formát odseku** vyberte **Odsek**. CSS štýly odoberajte samostatne kliknutím na aktívnu položku alebo na **×** pri jej názve.
 
-Pokiaľ chcete odstrániť z textu bežné formátovanie napríklad tučný text alebo kurzívu, môžete to spraviť dvomi spôsobmi. Buď po označení daného textu znova kliknete na daný formátovací nástroj, až kým sa formátovanie nezruší, alebo použijete univerzálny nástroj na odstraňovanie formátovania ![](remove_format.png ":no-zoom")
+Pokiaľ chcete odstrániť z textu bežné formátovanie napríklad tučný text alebo kurzívu, môžete to spraviť dvomi spôsobmi. Buď po označení daného textu znova kliknete na daný formátovací nástroj, až kým sa formátovanie nezruší, alebo použijete univerzálny nástroj na odstraňovanie formátovania <button type="button" class="editor-button" disabled aria-label="Odstrániť formátovanie"><i class="ti ti-clear-formatting" aria-hidden="true"></i></button>
 
-Tento nástroj funguje tak, že formátovaný text označíte a po kliknutí na ![](remove_format.png ":no-zoom") sa odstráni formátovanie na označenom texte. Tento nástroj odstraňuje aj kombinované formátovanie na texte (napr. kurzíva a tučný text spolu)
+Tento nástroj funguje tak, že formátovaný text označíte a po kliknutí na <button type="button" class="editor-button" disabled aria-label="Odstrániť formátovanie"><i class="ti ti-clear-formatting" aria-hidden="true"></i></button> sa odstráni formátovanie na označenom texte. Tento nástroj odstraňuje aj kombinované formátovanie na texte (napr. kurzíva a tučný text spolu)
 
 ## Zoznamy (odrážkové / číslované) a odsadenie textu
 
-Na vytvorenie očíslovaného zoznamu slúži ikonka ![](numbered_list.png ":no-zoom").
-Na vytvorenie odrážkového (nečíslovaného) zoznamu slúži ikonka ![](bulleted_list.png ":no-zoom").
+Na vytvorenie očíslovaného zoznamu slúži ikonka <button type="button" class="editor-button" disabled aria-label="Vložiť/odstrániť číslovaný zoznam"><i class="ti ti-list-numbers" aria-hidden="true"></i></button>.
+Na vytvorenie odrážkového (nečíslovaného) zoznamu slúži ikonka <button type="button" class="editor-button" disabled aria-label="Vložiť/odstrániť zoznam s odrážkami"><i class="ti ti-list" aria-hidden="true"></i></button>.
 
 Z obyčajného odseku vytvoríte zoznam tak, že kliknete do daného odseku a kliknete na ikonku požadovaného zoznamu (číslovaný alebo odrážkový).
 
@@ -139,13 +137,13 @@ Pokiaľ chcete zmeniť typ odrážok pri číslovanom zozname, kliknite do polo�
 
 ![](list_settings.png)
 
-Pokiaľ chcete vytvoriť vnorený zoznam, kliknete do danej položky zoznamu a kliknutím na ikonku odsadenia doprava ![](indent.png ":no-zoom") vytvoríte vnorený zoznam. Zrušiť vnorený zoznam môžete ikonkou na odsadenie textu doľava ![](outdent.png ":no-zoom").
+Pokiaľ chcete vytvoriť vnorený zoznam, kliknete do danej položky zoznamu a kliknutím na ikonku odsadenia doprava <button type="button" class="editor-button" disabled aria-label="Zväčšiť odsadenie"><i class="ti ti-indent-increase" aria-hidden="true"></i></button> vytvoríte vnorený zoznam. Zrušiť vnorený zoznam môžete ikonkou na odsadenie textu doľava <button type="button" class="editor-button editor-button--muted" disabled aria-label="Zmenšiť odsadenie"><i class="ti ti-indent-decrease" aria-hidden="true"></i></button>.
 
 Vytváranie zoznamu ukončíte dvoj násobným stlačením klávesy ```ENTER``` na konci zoznamu.
 
 ## Odkazy na súbory a nahrávanie súborov
 
-Ak chcete vytvoriť odkaz na dokument/súbor označte si text, ktorý má byť odkazom, kliknete na ikonku Odkaz ![](link.png ":no-zoom") alebo pomocou skratky ```CTRL + k```, zobrazí sa vám dialógové okno pre vytvorenie odkazu:
+Ak chcete vytvoriť odkaz na dokument/súbor označte si text, ktorý má byť odkazom, kliknete na ikonku Odkaz <button type="button" class="editor-button" disabled aria-label="Odkaz"><i class="ti ti-link" aria-hidden="true"></i></button> alebo pomocou skratky ```CTRL + k```, zobrazí sa vám dialógové okno pre vytvorenie odkazu:
 
 ![](link_dialog.png)
 
@@ -176,7 +174,7 @@ V dialógu **Odkaz** ich označuje ikona <i class="ti ti-folder-x"></i> iba na �
 
 Podľa smernice na prístupnosť web sídla by všetky textové súbory na stiahnutie nachádzajúce sa na web stránkach mali byť uverejňované hlavne vo formáte ```PDF```. Formáty používané aplikáciou ```Word``` a ```Excel``` (```DOC``` a ```XLS```) nie sú vyhovujúce.
 
-Pokiaľ máte na to oprávnenie, tak môžete v danom adresári pre súbory vytvárať aj nové pod-adresáre kliknutím na ikonku ![](elfinder_addFolder.png ":no-zoom").
+Pokiaľ máte na to oprávnenie, tak môžete v danom adresári pre súbory vytvárať aj nové pod-adresáre kliknutím na ikonku <button type="button" class="editor-button editor-button--action editor-button--add" disabled aria-label="Nový priečinok"><i class="ti ti-folder-plus" aria-hidden="true"></i></button>.
 Názvy súborov na serveri by nemali obsahovať medzery, špeciálne znaky a písmená s diakritikou.
 
 ## Vkladanie a úprava odkazov na iné web stránky
@@ -185,7 +183,7 @@ Linky / odkazy na ďalšie stránky vkladáte podobne ako odkaz na dokument/súb
 
 ![](link_dialog-webpage.png)
 
-- Označte text (slovo), ktorý má byť klikateľný ako odkaz. Potom kliknete na ikonku Odkaz ![](link.png ":no-zoom") alebo pomocou skratky ```CTRL+ k```. Otvorí sa vám dialógové okno, v ktorom je potrebné zvoliť položku **Web stránky** a v stromovej štruktúre vyhľadať stránku na ktorú chcete vytvoriť odkaz. Po kliknutí na meno stránky sa vám do poľa URL adresa skopíruje adresa označenej stránky. Potvrdením ```OK``` sa vám na stránke vytvorí odkaz na zvolenú web stránku.
+- Označte text (slovo), ktorý má byť klikateľný ako odkaz. Potom kliknete na ikonku Odkaz <button type="button" class="editor-button" disabled aria-label="Odkaz"><i class="ti ti-link" aria-hidden="true"></i></button> alebo pomocou skratky ```CTRL+ k```. Otvorí sa vám dialógové okno, v ktorom je potrebné zvoliť položku **Web stránky** a v stromovej štruktúre vyhľadať stránku na ktorú chcete vytvoriť odkaz. Po kliknutí na meno stránky sa vám do poľa URL adresa skopíruje adresa označenej stránky. Potvrdením ```OK``` sa vám na stránke vytvorí odkaz na zvolenú web stránku.
 
 - Ak chcete vložiť odkaz na stránku nachádzajúcu sa na inom web sídle (linka na externú web stránku), zadajte jej adresu priamo do poľa URL adresa (aj s prefixom ```https://```). Zároveň sa automaticky zmení pole **Cieľ** (v karte Cieľ) na hodnotu **Nové okno (```_blank```)**, čo zabezpečí, že po kliknutí na tento odkaz sa stránka otvorí v novom okne/karte prehliadača. Pole **Cieľ** sa na hodnotu  **Nové okno (```_blank```)** nastavuje aj v prípade, ak chcete vytvoriť odkaz na dokument na stiahnutie. Ak nechcete, aby sa odkaz otvoril do nového okna, treba parameter **Cieľ** nastaviť na hodnotu **To isté okno ```_self```**. Pri odkazoch na externé web stránky a na dokumenty je však otvorenie odkazu do nového okna odporúčané.
 
@@ -199,13 +197,15 @@ V karte rozšírené je možné nastaviť ďalšie atribúty ako ID elementu, ti
 
 ![](link_dialog_button_advanced.png)
 
-Podobne existuje dialógové okno pre tlačidlá (element `button`) aj s podporou SVG ikon. Ten vložíte kliknutím na menu výberové menu pre vloženie formuláru a následne možnosť Tlačidlo. Viac informácií je v [sekcii pre web dizajnéra](../../../frontend/setup/ckeditor.md#tlačidlo).
+V ponuke formulárových prvkov vyberte **Tlačidlo**. V jeho nastaveniach môžete pridať aj SVG ikonu. Podrobnosti nájdete v [návode pre web dizajnéra](../../../frontend/setup/ckeditor.md#tlačidlo).
+
+![Ponuka formulárových prvkov v editore](form-menu.png)
 
 ![](wjformbutton.png)
 
 ## Vkladanie obrázkov
 
-Ak chcete vložiť na stránku obrázok, umiestnite kurzor na riadok alebo do bunky tabuľky, kde sa obrázok má nachádzať, a kliknite na ikonku pre vloženie obrázku ![](image.png ":no-zoom").
+Ak chcete vložiť na stránku obrázok, umiestnite kurzor na riadok alebo do bunky tabuľky, kde sa obrázok má nachádzať, a kliknite na ikonku pre vloženie obrázku <button type="button" class="editor-button editor-button--large editor-button--image" disabled aria-label="Obrázok"><i class="ti ti-photo" aria-hidden="true"></i></button>.
 
 Ak chcete zmeniť existujúci obrázok je potrebné najprv raz kliknúť na obrázok, ktorý si želáte zmeniť. Následne je treba kliknúť na rovnakú ikonku vložiť/zmeniť obrázok alebo cez kontextové menu na položku **Vlastnosti obrázku**. Ďalší postup je v oboch prípadoch zhodný.
 
@@ -324,7 +324,7 @@ Tabuľku je možné vytvoriť dvomi spôsobmi. Použiť preddefinovanú oštýlo
 
 ### Vytvorenie farebnej tabuľky
 
-Tabuľku vytvoríte kliknutím na ikonku **Vložiť tabuľku**,  ![](table.png ":no-zoom"):
+Tabuľku vytvoríte kliknutím na ikonku **Vložiť tabuľku**,  <button type="button" class="editor-button editor-button--menu" disabled aria-label="Tabuľka"><i class="ti ti-table" aria-hidden="true"></i></button>:
 
 ![](table_preview.png)
 
@@ -338,7 +338,7 @@ Tu môžete nastaviť počet stĺpcov a riadkov. Pokiaľ chcete, aby sa tabuľka
 
 Pri vkladaní tabuľky z iných aplikácií, resp. dokumentov cez klávesovú skratku ```CTRL + v``` sa vás systém automaticky spýta, či chcete tabuľku vyčistiť. Pokiaľ kliknete ```OK```, tak editor očistí tabuľku  od neželaných formátovacích znakov pôvodného dokumentu, ale ponechá štruktúru tabuľky v pôvodnej forme.
 
-Tabuľka zostane v obsahu stránky zachovaná aj vtedy, ak použijete na vkladanie textu nástroj na vkladanie textu z ```Word``` / ```Excel``` súboru ![](paste_from_word.png ":no-zoom").
+Tabuľka zostane v obsahu stránky zachovaná aj vtedy, ak použijete na vkladanie textu nástroj na vkladanie textu z ```Word``` / ```Excel``` súboru <button type="button" class="editor-button" disabled aria-label="Vložiť z Wordu"><i class="ti ti-file-word" aria-hidden="true"></i></button>.
 
 ### Úprava existujúcej tabuľky
 
@@ -374,23 +374,29 @@ Zobrazí sa vám dialógové okno pre vlastnosti bunky, v ktorom si môžete nas
 
 ## Vloženie aplikácie
 
-Na paneli editora kliknite na ikonu **Aplikácie** ![](components.png ":no-zoom"). V časti **Objavovať** nájdete vybrané aplikácie s ukážkami. Tlačidlom **Vložiť** na karte otvoríte nastavenia aplikácie.
+Na paneli editora kliknite na ikonu **Aplikácie** <button type="button" class="editor-button editor-button--large editor-button--apps" disabled aria-label="Aplikácie"><i class="ti ti-box" aria-hidden="true"></i></button>. V časti **Objavovať** nájdete vybrané aplikácie s ukážkami. Tlačidlom **Vložiť** na karte otvoríte nastavenia aplikácie.
 
-Vľavo vyberte kategóriu alebo **Všetky aplikácie**. V úzkom okne je výber nad zoznamom. Jednu aplikáciu môžete nájsť vo viacerých kategóriách. V predvolenom nastavení patrí napríklad **Mapa** do kategórií **Kontakt** aj **Podujatia**. Na začiatku kategórie môžu byť jedna alebo dve veľké karty s ukážkami aplikácií. Správca môže [zmeniť kategórie, ich obsah aj výber veľkých kariet](../../../custom-apps/appstore/README.md#kategórie-aplikácií).
+![Vybrané aplikácie v časti Objavovať](appstore.png)
 
-![](appstore.png)
+Vľavo vyberte kategóriu alebo **Všetky aplikácie**. Jednu aplikáciu môžete nájsť vo viacerých kategóriách. V predvolenom nastavení patrí napríklad **Mapa** do kategórií **Kontakt** aj **Podujatia**. Na začiatku kategórie môžu byť jedna alebo dve veľké karty s ukážkami aplikácií. Správca môže [zmeniť kategórie, ich obsah aj výber veľkých kariet](../../../custom-apps/appstore/README.md#kategórie-aplikácií).
+
+![Fotogaléria a Video v kategórii Obrázky a video](../../../custom-apps/appstore/category-featured.png)
+
+V úzkom okne vyberte kategóriu alebo všetky aplikácie z ponuky nad zoznamom.
+
+![Výber kategórie nad zoznamom aplikácií](appstore-narrow.png)
 
 Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie funguje aj bez diakritiky. Pri nadpise **Výsledky vyhľadávania** vidíte počet zhôd. Vyhľadáva sa vo všetkých dostupných aplikáciách. Kliknutím na krížik vo vyhľadávacom poli sa vrátite do vybratej kategórie.
 
-![](appstore-search.png)
+![Výsledky vyhľadávania výrazu map](appstore-search.png)
 
 Kliknutím na názov aplikácie otvoríte jej opis a ukážky. Tlačidlo **Vrátiť sa späť na zoznam** vás vráti k pôvodnému výberu aj so zadaným vyhľadávaním.
 
-![](appstore-insert.png)
+![Opis a ukážka aplikácie Mapa](appstore-insert.png)
 
-Pri kliknutí na tlačidlo "Vložiť do stránky" sa aplikácia vloží do stránky a zobrazia sa nastavenia aplikácie:
+Tlačidlom **Vložiť do stránky** otvoríte nastavenia mapy. Potvrdením nastavení vložíte mapu do editora.
 
-![](appstore-editorcomponent.png)
+![Nastavenia mapy pred vložením](appstore-editorcomponent.png)
 
 Ak už je aplikácia vložená v stránke kliknutím do vnútra aplikácie sa vám zobrazí rovnaké okno nastavenia aplikácie. Môžete tak jednoducho upraviť jej existujúce nastavenia.
 
@@ -422,19 +428,19 @@ Ak je nastavená niektorá z týchto hodnôt, výstup aplikácie sa automaticky 
 
 Editor stránky ponúka možnosť vkladania prednastavených blokov (```HTML``` objektov) na stránku. Napr. tabuľka, text, kontaktný formulár atď. Viete vložiť aj obsah inej stránky do aktuálnej stránky (napr. opakujúci sa formulár).
 
-Zobrazenie blokov vykonáte kliknutím na ikonu ![](../../apps/htmlbox/htmlbox_icon.png ":no-zoom")  v editore stránky, ktorá zobrazí dialógové okno s kategóriami blokov.
+Zobrazenie blokov vykonáte kliknutím na ikonu <button type="button" class="editor-button editor-button--large editor-button--blocks" disabled aria-label="Vložiť predpripravený blok"><i class="ti ti-layout-board-split" aria-hidden="true"></i></button>  v editore stránky, ktorá zobrazí dialógové okno s kategóriami blokov.
 
 Viac informácii v opise aplikácie [pred-pripravené bloky](../../apps/htmlbox/README.md).
 
 ## Vkladanie špeciálnych znakov
 
-Môžu nastať prípady, keď budete potrebovať pri písaní napísať aj znaky, ktoré slovenská klávesnica neobsahuje, napríklad znak Dolára (```$```), Euro (```€```) alebo zavináč (```@```). Na uľahčenie práce máte k dispozícii vkladanie špeciálnych znakov pomocou pripraveného modulu. Kliknutím na ikonku ![](specialchar.png ":no-zoom") sa vám zobrazí dialógové okno s ponukou špeciálnych (ale aj štandardných) znakov.
+Ak chcete vložiť znak, ktorý nemáte na klávesnici (napríklad `$`, `€` alebo `@`), kliknite na <button type="button" class="editor-button" disabled aria-label="Vložiť špeciálny znak"><i class="ti ti-omega" aria-hidden="true"></i></button> **Vložiť špeciálny znak** a vyberte ho z ponuky.
 
 ![](specialchar_dialog.png)
 
 Po kliknutí na požadovaný znak sa vám daný znak napíše na pozíciu kurzora. Špeciálne znaky sa vkladajú ako text, takže nemajú žiadne ďalšie nastavenia.
 
-!> Upozornenie: ikona pre vkladanie špeciálnych znakov môže byť v niektorých prípadoch zmenená na ikonu ![](../../../frontend/webpages/fontawesome/editor-toolbar-icon.png ":no-zoom") pre vkladanie [FontAwesome](../../../frontend/webpages/fontawesome/README.md) obrázkov.
+!> Upozornenie: ikona pre vkladanie špeciálnych znakov môže byť v niektorých prípadoch zmenená na ikonu <button type="button" class="editor-button" disabled aria-label="Vložiť ikonu Font Awesome"><i class="ti ti-icons" aria-hidden="true"></i></button> pre vkladanie [FontAwesome](../../../frontend/webpages/fontawesome/README.md) obrázkov.
 
 ## Vkladanie textu na ťažko dostupné miesta
 
