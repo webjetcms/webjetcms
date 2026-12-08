@@ -10,6 +10,7 @@
 
 ## Oprava chýb
 
+- Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).
@@ -23,6 +24,10 @@
 
 ## Bezpečnosť
 
+- Parametre `_logLevel`, `_writePerfStat` a `_disableCache` vyžadujú povolenú IP adresu a dôveryhodnú hlavičku `Referer` pri zapnutej kontrole `xsrfReferers`. [Použitie ladiacich parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#445).
+- Kalendár udalostí - vypnutie modulu `cmp_calendar` vypne aj jeho verejné REST služby. Číselník `/rest/events-calendar/types` pri zapnutom module vracia iba ID a názov typov dostupných na danej doméne (#444).
+- Parameter `v` v adresách CSS a JavaScript súborov používa deväťmiestnu číselnú verziu. Reštart servera alebo vymazanie cache obnoví verziu bez zverejnenia času štartu (#444).
+- Ladiace URL parametre sú predvolene vypnuté. Na ich použitie povoľte zdrojovú IP adresu pracoviska v novej premennej `serverDebugEnableIPs`. Prístup k monitorovacím stránkam naďalej riadi `serverMonitoringEnableIPs`. [Prehľad parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#444).
 - Formulár na obnovu hesla v administrácii odosiela žiadosť cez POST. Pre známy aj neznámy účet zobrazí rovnaké potvrdenie aj pri nastavení `formLoginProtect=false` (#442).
 - Na vytvorenie, úpravu aj zmazanie rezervačného objektu cez pôvodný formulár potrebuje správca právo na aplikáciu **Rezervácie** (`cmp_reservation`) (#442).
 - Schvaľovacie odkazy z pôvodného rezervačného formulára otvárajú konkrétnu rezerváciu v administrácii. O schválení alebo zamietnutí rozhodne prihlásený schvaľovateľ. Platí to aj pre už odoslané odkazy. [Schvaľovanie rezervácií](redactor/apps/reservation/reservations/README.md#nutné-schválenie) (#442).
@@ -893,6 +898,7 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 - Cluster - optimalizované zapisovanie zmeny v clustri pri štarte nového uzla (#337).
 - Redis - zlepšený prenos informácie o nahrávanom súbore v session (#342).
 - Aplikácie - opravené rešpektovanie nastavenia `domainName` v súbore `modinfo.properties` pri zobrazení ľavého menu a overovaní prístupu k modulu vrátane REST API. V nastavení práv sa moduly filtrujú podľa domény iba pri oddelení používateľov podľa domén (MultiWeb alebo `usersSplitByDomain=true`), pri spoločných používateľoch sa zobrazujú práva modulov zo všetkých domén.
+- Bezpečnosť - import konfigurácie a archívu súborov overuje oprávnenie príslušného modulu a ukladá dočasné súbory pod názvami pridelenými serverom. Náhľad aj potvrdenie importu konfigurácie používajú iba súbor nahratý v aktuálnej relácii. Čistenie súborov odmieta cesty mimo adresára WebJETu. Voľba Štatistika sa presunula na `/admin/update/cleanup.jsp` s oprávnením `modUpdate`.
 - Bezpečnosť - aktualizovaná knižnica `FreeMarker` z verzie `2.3.34` na `2.3.35`.
 - Bezpečnosť - aktualizovaná knižnica `Hibernate Validator` z verzie `6.2.5.Final` na `6.2.6.Final` s opravou `CVE-2026-93879`. Zachovaná kompatibilita s `javax.validation`.
 - Bezpečnosť - aktualizované závislosti zostavenia administrácie `PostCSS` z verzie `8.5.12` na `8.5.23` a `source-map-js` z verzie `1.2.1` na `1.2.2` s opravami `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` a `CVE-2026-93749`.

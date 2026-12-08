@@ -1,4 +1,4 @@
-<%@page import="java.util.List"%><%@page import="sk.iway.iwcm.database.SimpleQuery"%>
+<%@page import="java.util.List"%><%@page import="sk.iway.iwcm.components.monitoring.rest.MonitoringManager"%>
 <%@ page contentType="text/html" import="java.util.*,java.io.*,sk.iway.iwcm.*" %>
 <%@page import="sk.iway.iwcm.stat.SessionHolder"%>
 <%@page import="sk.iway.iwcm.system.dbpool.ConfigurableDataSource"%><%!
@@ -7,19 +7,23 @@
 
 %><%
 
-if (sk.iway.iwcm.components.monitoring.rest.MonitoringManager.isIpAllowed(Tools.getRemoteIP(request))==false)
+String remoteIp = Tools.getRemoteIP(request);
+if (MonitoringManager.isIpAllowed(remoteIp)==false)
 {
-	Logger.error(sk.iway.iwcm.components.monitoring.rest.MonitoringManager.class, "mem.jsp, forbidden for IP "+Tools.getRemoteIP(request));
+	Logger.error(MonitoringManager.class, "mem.jsp, forbidden for IP "+remoteIp);
 
 	response.setStatus(403);
 	pageContext.include("/403.jsp");
 	return;
 }
 
+PathFilter.setNoCacheHeaders(response);
+boolean debugIpAllowed = MonitoringManager.isDebugIpAllowed(remoteIp);
+
 %>
 <html>
 <head>
-<%if (Tools.getRequestParameter(request, "printTrace")==null && Tools.getRequestParameter(request, "gc")==null) { %>
+<%if (!debugIpAllowed || (Tools.getRequestParameter(request, "printTrace")==null && Tools.getRequestParameter(request, "gc")==null)) { %>
 <meta http-equiv='refresh' content='5; url=mem.jsp'>
 <% } %>
 
@@ -68,7 +72,7 @@ body
        Locale l = Locale.getDefault();
        out.println("country="+l.getCountry()+" lang="+l.getLanguage());
 
-       if ("true".equals(Tools.getRequestParameter(request, "gc")))
+       if (debugIpAllowed && "true".equals(Tools.getRequestParameter(request, "gc")))
        {
         System.gc();
         out.println("<br>AFTER GC:<br>");
@@ -82,7 +86,7 @@ body
           out.println("Max  = <b>"+(max/1024/1024)+"</b> MB ("+max+" bytes)<br>");
           out.println("<br>");
        }
-       if ("true".equals(Tools.getRequestParameter(request, "finalize")) )
+       if (debugIpAllowed && "true".equals(Tools.getRequestParameter(request, "finalize")))
        {
         System.runFinalization();
         out.println("<br>AFTER Finalize:<br>");

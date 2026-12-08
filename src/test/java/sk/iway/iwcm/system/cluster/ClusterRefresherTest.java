@@ -51,6 +51,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.system.fulltext.indexed.Documents;
 import sk.iway.iwcm.system.jpa.JpaTools;
+import sk.iway.iwcm.tags.CombineTag;
 
 class ClusterRefresherTest {
 
@@ -285,6 +286,22 @@ class ClusterRefresherTest {
 
             verify(docDB, times(2)).updateInternalCaches(10);
             assertEquals(List.of(DOC_PREFIX + "10"), acknowledgements);
+        }
+    }
+
+    /** A node applies the received asset version or resets it locally if the payload cannot be parsed. */
+    @ParameterizedTest
+    @CsvSource({"123456789, 123456789", "'', -1", "invalid, -1", "9223372036854775808, -1"})
+    void handlesAssetVersionRefresh(String payload, long expectedVersion) {
+        String event = "sk.iway.iwcm.tags.CombineTag-" + payload;
+        constants.when(() -> Constants.getString("clusterNames")).thenReturn("node1,node2");
+        try (var queries = namedQueries(event); var combine = mockStatic(CombineTag.class)) {
+            new ClusterRefresher().run();
+
+            if (expectedVersion == -1) combine.verify(CombineTag::resetVersion);
+            else combine.verify(() -> CombineTag.setVersion(expectedVersion));
+            combine.verifyNoMoreInteractions();
+            assertEquals(List.of(event), acknowledgements);
         }
     }
 
