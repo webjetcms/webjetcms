@@ -217,6 +217,22 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
         assertEquals(FOLDER_PATH, DocDB.getURLForStoredDoc(page, group, FOLDER_PATH));
     }
 
+    /** The working index retains link values even if a component edits the original page bean. */
+    @Test
+    void linkIndexOwnsItsPathsAndExternalTargets() {
+        page.setDocId(73);
+        page.setVirtualPath("/original/");
+        page.setExternalLink("https://example.com/news");
+        PageLinks links = new PageLinks(List.of(page));
+        page.setVirtualPath("/changed/");
+        page.setExternalLink("/another-target/");
+        assertEquals(73, links.docIdFromUrl("/original"));
+        assertEquals(-1, links.docIdFromUrl("/changed/"));
+        assertEquals("https://example.com/news", links.docLink(73));
+        assertEquals("#nopage", links.docLink(74));
+        assertEquals("javascript:void(0)", links.docLink(0));
+    }
+
     /** Initial URL-cache loading must not initialize templates before JPA is ready. */
     @Test
     void generatesStartupFallbackWithoutLoadingTemplates() {

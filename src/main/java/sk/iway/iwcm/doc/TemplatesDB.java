@@ -9,7 +9,8 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.beanutils.BeanUtils;
+import org.jsoup.parser.Parser;
+import org.springframework.beans.BeanUtils;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
@@ -295,19 +296,13 @@ public class TemplatesDB extends DB
 
 				//vytvor pseudo sablonu pre dane device
 				TemplateDetails deviceTemp = new TemplateDetails();
-				BeanUtils.copyProperties(deviceTemp, original);
+				// Copy configuration only. Reading the lazy fragment properties here would cache the current view.
+				BeanUtils.copyProperties(original, deviceTemp, "availableGrooupsList", "headerDocData", "footerDocData",
+					"menuDocData", "rightMenuDocData", "objectADocData", "objectBDocData", "objectCDocData", "objectDDocData");
 				deviceTemp.setTempId(-1);
 				deviceTemp.setTempName(original.getTempName()+" device="+device);
 
-				deviceTemp.setHeaderDocData(getDeviceHeaderFooterMenu(original.getHeaderDocId(), bd));
-				deviceTemp.setMenuDocData(getDeviceHeaderFooterMenu(original.getMenuDocId(), bd));
-				deviceTemp.setRightMenuDocData(getDeviceHeaderFooterMenu(original.getRightMenuDocId(), bd));
-				deviceTemp.setFooterDocData(getDeviceHeaderFooterMenu(original.getFooterDocId(), bd));
-
-				deviceTemp.setObjectADocData(getDeviceHeaderFooterMenu(original.getObjectADocId(), bd));
-				deviceTemp.setObjectBDocData(getDeviceHeaderFooterMenu(original.getObjectBDocId(), bd));
-				deviceTemp.setObjectCDocData(getDeviceHeaderFooterMenu(original.getObjectCDocId(), bd));
-				deviceTemp.setObjectDDocData(getDeviceHeaderFooterMenu(original.getObjectDDocId(), bd));
+				deviceTemp.setDeviceType(device);
 
 				//uloz do listu
 				temps.add(deviceTemp);
@@ -347,32 +342,23 @@ public class TemplatesDB extends DB
 		return false;
 	}
 
-   private String getDeviceHeaderFooterMenu(int origDocId, BrowserDetector bd)
-   {
-   	if (origDocId<1) return null;
-
-   	DocDB docDB = DocDB.getInstance();
-   	//tu nemoze byt BasicDocDetails pretoze dole potrebujem origDoc.getData
-   	DocDetails origDoc = docDB.getDoc(origDocId);
-   	if (origDoc != null)
-   	{
-   		List<DocDetails> docs = docDB.getBasicDocDetailsByGroup(origDoc.getGroupId(), -1);
-   		for (DocDetails doc:docs)
-   		{
-   			//Logger.debug(TemplatesDB.class, "Testing: "+origDoc.getTitle()+" d="+bd.getBrowserDeviceType()+" vs "+doc.getTitle()+" device="+bd.getBrowserDeviceType()+" p1="+doc.getTitle().startsWith(origDoc.getTitle())+" p2="+(doc.getTitle().toLowerCase().indexOf("device="+bd.getBrowserDeviceType())));
-   			if (doc.getTitle().startsWith(origDoc.getTitle()) && doc.getTitle().toLowerCase().indexOf("device="+bd.getBrowserDeviceType())!=-1)
-            {
-   				//musim ziskat komplet dokument
-   				DocDetails docFull = docDB.getDoc(doc.getDocId());
-   				if (docFull!=null) return docFull.getData();
-   				return origDoc.getData();
-            }
-   		}
-   		return origDoc.getData();
-   	}
-
-   	return null;
-   }
+	/** Resolves the template fragment for the device in the same page view as its original. */
+	static String getDeviceHeaderFooterMenu(int origDocId, String device) {
+		if (origDocId < 1) return "";
+		DocDB docDB = DocDB.getInstance();
+		DocDetails original = docDB.getDoc(origDocId);
+		if (original == null) return "";
+		// Titles may store the equals sign of the device marker as an HTML entity.
+		String originalTitle = Parser.unescapeEntities(original.getTitle(), false);
+		for (DocDetails candidate : docDB.getBasicDocDetailsByGroup(original.getGroupId(), -1)) {
+			String title = Parser.unescapeEntities(candidate.getTitle(), false);
+			if (title.startsWith(originalTitle) && title.toLowerCase(java.util.Locale.ROOT).contains("device=" + device)) {
+				DocDetails variant = docDB.getDoc(candidate.getDocId());
+				return variant == null ? original.getData() : variant.getData();
+			}
+		}
+		return original.getData();
+	}
 
 	/**
 	 * Vrati subor na zaklade jeho mena a browser detector

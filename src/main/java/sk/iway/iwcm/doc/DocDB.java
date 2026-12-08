@@ -366,7 +366,7 @@ public class DocDB extends DB
 	{
 		// Shared LIVE URL indexes do not contain new, moved or deleted branch pages.
 		WorkingPageView view = WorkingPageView.current();
-		if (view != null) return view.docIdFromUrl(virtualPath);
+		if (view != null) return view.links().docIdFromUrl(virtualPath);
 		//disallow webpages URL starts with /admin
 		if (virtualPath.startsWith("/admin")) return -1;
 
@@ -922,7 +922,7 @@ public class DocDB extends DB
 
 				doc = getDocDetails(rs, no_data);
                 // A moved WORK ancestor can change the URL even when this document itself is unchanged.
-                if (view != null) view.normalizeUrl(doc);
+                if (view != null) doc.setVirtualPath(resolvePageUrl(doc, view.groupsDb(), false));
 
 				ret.add(doc);
 			}
@@ -2836,7 +2836,7 @@ public class DocDB extends DB
 	{
 		// Resolve against effective URLs, not the shared LIVE URL cache.
 		WorkingPageView view = WorkingPageView.current();
-		if (view != null) return view.docIdFromUrl(url);
+		if (view != null) return view.links().docIdFromUrl(url);
 		Logger.debug(DocDB.class, "getDocIdFromURLImpl, url="+url+" domain="+domain);
 		try
 		{
@@ -2949,6 +2949,16 @@ public class DocDB extends DB
 		return getURL(doc, group, groupDiskPath, null);
 	}
 
+    /** Resolves a page against the supplied tree, keeping the editor rule for a new page. */
+    public static String resolvePageUrl(DocDetails doc, GroupsDB tree, boolean editorInput) {
+        String path = doc.getVirtualPath();
+        if (path.contains("/")) return path;
+        GroupDetails group = tree.getGroup(doc.getGroupId());
+        if (group == null) return path;
+        String folder = getGroupDiskPath(tree.getGroupsAll(), group.getGroupId());
+        return editorInput ? getURL(doc, group, folder) : getURLForStoredDoc(doc, group, folder);
+    }
+
 	/** Resolves a persisted page's URL using the same legacy default-page rule as the URL index. */
 	public static String getURLForStoredDoc(DocDetails doc, GroupDetails group, String groupDiskPath)
 	{
@@ -3060,7 +3070,7 @@ public class DocDB extends DB
         WorkingPageView branch = WorkingPageView.current();
         if (branch != null) {
             if (Tools.isNotEmpty(externalLink)) return externalLink;
-            String url = branch.docLink(docId);
+            String url = branch.links().docLink(docId);
             if (alwaysIncludeHttpPrefix && url.startsWith("/")) return "https://" + branch.domainName() + url;
             return url;
         }
@@ -5393,6 +5403,8 @@ public class DocDB extends DB
 	 */
 	public DocDetails getDocAndAddToCacheIfNot(int docId)
 	{
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return view.document(docId, false);
 		DocDetails doc = null;
 		if (cachedDocs!=null)
 		{

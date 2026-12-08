@@ -25,8 +25,21 @@ public final class BranchView implements WorkingPageView {
     private final Map<Integer, GroupDetails> groups = new LinkedHashMap<>();
     private final Map<Integer,Map<String,Object>> appliedGroupBases = new HashMap<>();
     private GroupsDB groupsDb;
-    private Map<Integer,DocDetails> metadata;
+    private final Map<Integer,DocDetails> metadata = new LinkedHashMap<>();
+    private PageLinks links;
     private BranchMedia media;
+
+    /** Only the completed tree is available to customer row mappers during construction. */
+    private record Loading(BranchView view) { }
+
+    static final WorkingPageView.Provider PROVIDER = new WorkingPageView.Provider() {
+        @Override public WorkingPageView get() { return current(); }
+        @Override public GroupsDB groupsDb() {
+            if (RequestBean.getAttribute(ATTRIBUTE) instanceof Loading loading && loading.view.groupsDb != null)
+                return loading.view.groupsDb;
+            return get().groupsDb();
+        }
+    };
 
     private BranchView(BranchContext context) { this.context = context; }
 
@@ -41,6 +54,8 @@ public final class BranchView implements WorkingPageView {
         BranchContext context = BranchContexts.current();
         // File requests use the production domain, file permissions and gallery settings.
         if (!context.isBranch() || context.mode() == BranchContext.Mode.FILE_PREVIEW) return null;
+        if (RequestBean.getAttribute(ATTRIBUTE) instanceof Loading)
+            throw new IllegalStateException("Page view is still being loaded");
         BranchView cached = loaded(context);
         if (cached != null) return cached;
         try (Connection connection = DBPool.getConnection()) {
@@ -58,11 +73,15 @@ public final class BranchView implements WorkingPageView {
     static void invalidate() { RequestBean.setAttribute(ATTRIBUTE, null); }
 
     static BranchView reload(Connection connection) throws SQLException {
-        invalidate();
         BranchView view = new BranchView(BranchContexts.current());
-        view.load(connection);
-        RequestBean.setAttribute(ATTRIBUTE, view);
-        return view;
+        RequestBean.setAttribute(ATTRIBUTE, new Loading(view));
+        try {
+            view.load(connection);
+            RequestBean.setAttribute(ATTRIBUTE, view);
+            return view;
+        } finally {
+            if (RequestBean.getAttribute(ATTRIBUTE) instanceof Loading) invalidate();
+        }
     }
 
     private void load(Connection connection) throws SQLException {
@@ -186,10 +205,12 @@ public final class BranchView implements WorkingPageView {
             Map<String, Object> live = BranchStore.readLive(connection,BranchType.DOCUMENT,id).orElse(null);
             BranchSnapshot snapshot = live == null ? BranchSnapshot.absent() : BranchDocumentMapper.snapshot(live,
                 inTrash(id(live,"group_id"), liveGroups) ? BranchSnapshot.State.TRASH : BranchSnapshot.State.ACTIVE);
-            if (!select(BranchType.DOCUMENT,row,snapshot) || "DELETE".equals(row.get("operation"))) continue;
+            BranchChange change = BranchStore.change(BranchType.DOCUMENT, row);
+            if (!select(BranchType.DOCUMENT, row, snapshot, change) || "DELETE".equals(row.get("operation"))) continue;
             if (!groups.containsKey(id(row,"group_id"))) continue;
             Map<String,Object> initial = row;
-            Map<String,Object> derived = derived(row,live != null && id(live,"group_id") != id(row,"group_id"));
+            boolean moved = live != null && id(live,"group_id") != id(row,"group_id");
+            Map<String,Object> derived = derived(row, moved, change.base().state() == BranchSnapshot.State.ABSENT);
             Map<String,Object> projection = new LinkedHashMap<>(BranchDocumentMapper.project(row,live,initial,derived));
             projection.put("virtual_path",derived.get("virtual_path"));
             documentRows.add(projection);
@@ -208,7 +229,8 @@ public final class BranchView implements WorkingPageView {
         }
         deriveRedirects(connection);
         // Resolve generated navigation links only after the complete page/tree relation exists.
-        metadata();
+        for (DocDetails page : documents(true)) metadata.put(page.getDocId(), page);
+        links = new PageLinks(metadata.values());
         for (GroupDetails group:groups.values()) {
             if (metadata.containsKey(group.getDefaultDocId())) group.setDefaultDocId(group.getDefaultDocId(), this::docLink);
         }
@@ -314,16 +336,16 @@ public final class BranchView implements WorkingPageView {
             .contains(DB.internationalToEnglish(trash).toLowerCase(Locale.ROOT));
     }
 
-    private Map<String,Object> derived(Map<String,Object> row) throws SQLException { return derived(row,false); }
+    private Map<String,Object> derived(Map<String,Object> row) throws SQLException { return derived(row,false,false); }
 
     /** The folder move may already be public when an inherited page resumes. */
     Map<String,Object> inheritedLocation(Map<String,Object> live) throws SQLException {
-        var location=derived(live,true);
+        var location=derived(live,true,false);
         location.remove("data_asc");
         return location;
     }
 
-    private Map<String,Object> derived(Map<String,Object> row,boolean movedDocument) throws SQLException {
+    private Map<String,Object> derived(Map<String,Object> row, boolean movedDocument, boolean newPage) throws SQLException {
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("external_link",row.get("external_link"));
         result.put("data_asc", DB.internationalToEnglish(org.jsoup.Jsoup.parse(Objects.toString(row.get("data"),"")).text()).toLowerCase(Locale.ROOT));
@@ -332,7 +354,7 @@ public final class BranchView implements WorkingPageView {
         try (var rs = BranchRows.result(row)) {
             DocDetails doc = DocDB.getDocDetails(rs,false,true);
             if (movedDocument || changedAncestor(doc.getGroupId(), false)) prepareInheritedUrl(doc);
-            normalizeUrl(doc);
+            doc.setVirtualPath(DocDB.resolvePageUrl(doc, groupsDb, newPage));
             result.put("virtual_path", doc.getVirtualPath());
             result.put("file_name", groupsDb.getDocumentFileName(doc.getGroupId()));
         }
@@ -349,7 +371,10 @@ public final class BranchView implements WorkingPageView {
             int index = source.bind(statement,1); statement.setInt(index,id);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) return null;
-                DocDetails doc = DocDB.getDocDetails(result,noData); editorHash(doc,result); normalizeUrl(doc); return doc;
+                DocDetails doc = DocDB.getDocDetails(result, noData);
+                editorHash(doc, result);
+                doc.setVirtualPath(DocDB.resolvePageUrl(doc, groupsDb, false));
+                return doc;
             }
         } catch (SQLException ex) { throw new IllegalStateException("Cannot load branch document",ex); }
     }
@@ -382,23 +407,24 @@ public final class BranchView implements WorkingPageView {
             "SELECT "+documentColumns("d",noData)+",u.title AS u_title,u.first_name,u.last_name,u.email,u.photo FROM "+source.sql()+" LEFT JOIN users u ON u.user_id=d.author_id ORDER BY d.doc_id")) {
             source.bind(statement,1); List<DocDetails> result = new ArrayList<>();
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) { DocDetails doc = DocDB.getDocDetails(rows,noData); normalizeUrl(doc); result.add(doc); }
+                while (rows.next()) {
+                    DocDetails doc = DocDB.getDocDetails(rows, noData);
+                    doc.setVirtualPath(DocDB.resolvePageUrl(doc, groupsDb, false));
+                    result.add(doc);
+                }
             }
             return result;
         } catch (SQLException ex) { throw new IllegalStateException("Cannot list branch documents",ex); }
     }
 
-    private Map<Integer,DocDetails> metadata() {
-        if (metadata == null) {
-            metadata = new LinkedHashMap<>();
-            for (DocDetails document:documents(true)) metadata.put(document.getDocId(),document);
-        }
-        return metadata;
-    }
+    DocDetails metadataDocument(int id) { return metadata.get(id); }
+    Collection<DocDetails> metadataDocuments() { return Collections.unmodifiableCollection(metadata.values()); }
+    @Override public PageLinks links() { return links; }
+    /** Resolves editor input against this view's tree. */
+    public void normalizeUrl(DocDetails doc) { doc.setVirtualPath(DocDB.resolvePageUrl(doc, groupsDb, true)); }
+    public int docIdFromUrl(String path) { return links.docIdFromUrl(path); }
+    public String docLink(int id) { return links.docLink(id); }
 
-    @Override public DocDetails metadataDocument(int id) { return metadata().get(id); }
-    /** Already loaded metadata belonging to this view; consumers must leave the beans unchanged. */
-    @Override public Collection<DocDetails> metadataDocuments() { return Collections.unmodifiableCollection(metadata().values()); }
     @Override public String domainName() { return context.domainName(); }
 
     @Override public BranchSql.Fragment documentSource() {

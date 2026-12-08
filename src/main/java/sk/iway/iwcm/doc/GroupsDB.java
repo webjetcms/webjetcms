@@ -108,8 +108,8 @@ public class GroupsDB extends DB
 	public static GroupsDB getInstance(jakarta.servlet.ServletContext servletContext, boolean force_refresh, String serverName)
 	{
 		// Keep existing tree/menu callers on a detached request-local facade, away from shared LIVE objects.
-		WorkingPageView view = WorkingPageView.current();
-		if (view != null) return view.groupsDb();
+		WorkingPageView.Provider pages = WorkingPageView.provider();
+		if (pages != null) return pages.groupsDb();
 		//try to get it from server space
 		if (force_refresh == false)
 		{

@@ -1,17 +1,23 @@
 package sk.iway.iwcm.branch;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.*;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.nio.file.*;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.components.menu.MenuULLI;
 import sk.iway.iwcm.doc.*;
+import sk.iway.iwcm.stat.BrowserDetector;
 
 /** Real DB-backed effective content and unchanged MenuULLI renderer checks. */
 @EnabledIfEnvironmentVariable(named="WEBJET_P03_DB",matches="true")
@@ -285,6 +291,130 @@ class BranchViewTest extends BranchJpaTest {
             assertEquals(sk.iway.iwcm.editor.service.WebpagesService.DATA_NOT_LOADED,DocDB.getInstance().getBasicDocDetails(inherited,false).getData());
             assertTrue(BranchView.current().documents(true).stream().allMatch(doc->sk.iway.iwcm.editor.service.WebpagesService.DATA_NOT_LOADED.equals(doc.getData())));
             assertEquals(inherited,BranchReadService.docIdFromUrl(full.getVirtualPath()));
+            return null;
+        });
+    }
+
+    /** Shared template slots and the document cache must read the selected version in either request order. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void templateFragmentsStayInTheirView(boolean previewFirst) throws Exception {
+        TemplateDetails template = new TemplateDetails();
+        template.setHeaderDocId(child);
+        template.setFooterDocId(child);
+        template.setMenuDocId(child);
+        template.setRightMenuDocId(child);
+        template.setObjectADocId(child);
+        template.setObjectBDocId(child);
+        template.setObjectCDocId(child);
+        template.setObjectDDocId(child);
+
+        DocDB.getInstance(true);
+        BranchContext main = BranchContext.live(DOMAIN, 1);
+        BranchContext work = preview(a);
+        for (BranchContext context : previewFirst ? List.of(work, main, work) : List.of(main, work, main)) {
+            String expected = context.isBranch() ? "<p>WORK body</p>" : "<p>LIVE body</p>";
+            in(context, request -> {
+                List<String> fragments = List.of(template.getHeaderDocData(), template.getFooterDocData(),
+                    template.getMenuDocData(), template.getRightMenuDocData(), template.getObjectADocData(),
+                    template.getObjectBDocData(), template.getObjectCDocData(), template.getObjectDDocData());
+                assertEquals(Collections.nCopies(8, expected), fragments);
+                assertEquals(expected, DocDB.getInstance().getDocAndAddToCacheIfNot(child).getData());
+                assertEquals(expected, DocDB.getInstance().getDoc(child).getData());
+                return null;
+            });
+        }
+    }
+
+    /** A generated device template can be shared, including when its first reader previews a changed menu. */
+    @Test void deviceTemplateResolvesItsMenuInEachView() throws Exception {
+        int phonePage = liveDoc("Original page device=phone", section, "/p03-menu/phone.html", 30);
+        try (var connection = DBPool.getConnection(); var update = connection.prepareStatement("UPDATE documents SET data=? WHERE doc_id=?")) {
+            update.setString(1, "Phone MAIN");
+            update.setInt(2, phonePage);
+            update.executeUpdate();
+        }
+        work(a, BranchType.DOCUMENT, phonePage, Map.of("title", "Changed page device=phone", "data", "Phone WORK"), false);
+        DocDB.getInstance(true);
+        TemplateDetails original = new TemplateDetails();
+        original.setTempName("autotest device " + child);
+        original.setMenuDocId(child);
+        TemplatesDB templates = mock(TemplatesDB.class, CALLS_REAL_METHODS);
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "temps", new ArrayList<>(List.of(original)));
+        BrowserDetector phone = mock(BrowserDetector.class);
+        when(phone.getBrowserDeviceType()).thenReturn("phone");
+        TemplateDetails device = in(preview(a), request -> {
+            TemplateDetails generated = templates.getTemplate(original, phone);
+            assertEquals("Phone WORK", generated.getMenuDocData());
+            return generated;
+        });
+        in(BranchContext.live(DOMAIN, 1), request -> {
+            assertSame(device, templates.getTemplate(original, phone));
+            assertEquals("Phone MAIN", device.getMenuDocData());
+            return null;
+        });
+        in(preview(a), request -> { assertEquals("Phone WORK", device.getMenuDocData()); return null; });
+    }
+
+    /** Unassigned stored pages keep their distinct MAIN URLs. The first new page can still take the folder URL. */
+    @Test void storedAndNewPagesInFolderWithoutDefault() throws Exception {
+        int folder = liveGroup("Legacy", root, "legacy");
+        int contact = liveDoc("Kontakt", folder, "", 10);
+        int prices = liveDoc("Cennik", folder, "", 20);
+        String base = "/p03-menu/legacy/";
+        GroupsDB.getInstance(true);
+        DocDB.getInstance(true);
+        Map<String,Object> fields = new LinkedHashMap<>(BranchDocumentMapper.initialValues(1, 1, Instant.now(), false));
+        fields.putAll(Map.of("group_id", folder, "title", "New page", "navbar", "New page", "available", true));
+        int fresh = ((Number)store.create(a, BranchType.DOCUMENT, fields).get("doc_id")).intValue();
+        for (BranchContext context : List.of(BranchContext.live(DOMAIN, 1), preview(a))) {
+            in(context, request -> {
+                assertEquals(contact, DocDB.getDocIdFromURL(base + "kontakt.html", DOMAIN));
+                assertEquals(prices, DocDB.getDocIdFromURL(base + "cennik.html", DOMAIN));
+                if (context.isBranch()) {
+                    assertEquals(base + "kontakt.html", DocDB.getInstance().getDocLink(contact));
+                    assertEquals(base + "cennik.html", DocDB.getInstance().getDoc(prices).getVirtualPath());
+                    assertEquals(fresh, DocDB.getDocIdFromURL(base, DOMAIN));
+                }
+                return null;
+            });
+        }
+        work(a, BranchType.GROUP, folder, Map.of("url_dir_name", "archive"), false);
+        in(preview(a), request -> {
+            assertEquals(contact, DocDB.getDocIdFromURL("/p03-menu/archive/kontakt.html", DOMAIN));
+            assertEquals(prices, DocDB.getDocIdFromURL("/p03-menu/archive/cennik.html", DOMAIN));
+            return null;
+        });
+    }
+
+    /** Customer document mapping can use the completed working tree while the URL index is loading. */
+    @Test void customerDocumentMapperReadsWorkingTreeDuringLoad() throws Exception {
+        in(preview(a), request -> {
+            AtomicBoolean mapping = new AtomicBoolean();
+            AtomicInteger mapped = new AtomicInteger();
+            try (var custom = mockStatic(DataAccessHelper.class, CALLS_REAL_METHODS)) {
+                custom.when(() -> DataAccessHelper.docLoadData(any(ResultSet.class), any(DocDetails.class)))
+                    .thenAnswer(call -> {
+                        call.callRealMethod();
+                        DocDetails doc = call.getArgument(1);
+                        if (doc.getDocId() != child) return null;
+                        assertFalse(mapping.getAndSet(true), "Mapping re-entered while resolving the working tree");
+                        try {
+                            GroupsDB tree = GroupsDB.getInstance();
+                            assertEquals("Changed section", tree.getGroup(section).getGroupName());
+                            try (var main = BranchContexts.live(request, DOMAIN, 1)) {
+                                assertEquals("Original section", GroupsDB.getInstance().getGroup(section).getGroupName());
+                            }
+                            assertSame(tree, GroupsDB.getInstance());
+                            mapped.incrementAndGet();
+                        } finally {
+                            mapping.set(false);
+                        }
+                        return null;
+                    });
+                assertEquals(child, DocDB.getDocIdFromURL("/p03-menu/changed/", DOMAIN));
+                assertTrue(mapped.get() > 0);
+            }
             return null;
         });
     }

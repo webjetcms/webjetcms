@@ -437,6 +437,17 @@ public class TemplateDetails {
         return forward;
     }
 
+    // Generated device templates share their configuration. Fragment HTML belongs to the selected page view.
+    private String deviceType;
+
+    void setDeviceType(String deviceType) {
+        this.deviceType = deviceType;
+    }
+
+    private String loadFragment(int docId) {
+        return deviceType == null ? TemplatesDB.getDocData(docId) : TemplatesDB.getDeviceHeaderFooterMenu(docId, deviceType);
+    }
+
     /**
      * Sets the headerDocId attribute of the TemplateDetails object
      *
@@ -470,7 +481,8 @@ public class TemplateDetails {
      * @return The headerDocData value
      */
     public String getHeaderDocData() {
-        if (headerDocData==null) headerDocData = TemplatesDB.getDocData(getHeaderDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getHeaderDocId());
+        if (headerDocData == null) headerDocData = loadFragment(getHeaderDocId());
         return headerDocData;
     }
 
@@ -507,7 +519,8 @@ public class TemplateDetails {
      * @return The footerDocData value
      */
     public String getFooterDocData() {
-        if (footerDocData==null) footerDocData = TemplatesDB.getDocData(getFooterDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getFooterDocId());
+        if (footerDocData == null) footerDocData = loadFragment(getFooterDocId());
         return footerDocData;
     }
 
@@ -560,7 +573,8 @@ public class TemplateDetails {
     }
 
     public String getMenuDocData() {
-        if (menuDocData==null) menuDocData = TemplatesDB.getDocData(getMenuDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getMenuDocId());
+        if (menuDocData == null) menuDocData = loadFragment(getMenuDocId());
         return menuDocData;
     }
 
@@ -573,7 +587,8 @@ public class TemplateDetails {
     }
 
     public String getRightMenuDocData() {
-        if (rightMenuDocData==null) rightMenuDocData = TemplatesDB.getDocData(getRightMenuDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getRightMenuDocId());
+        if (rightMenuDocData == null) rightMenuDocData = loadFragment(getRightMenuDocId());
         return rightMenuDocData;
     }
 
@@ -633,7 +648,8 @@ public class TemplateDetails {
     }
 
     public String getObjectADocData() {
-        if (objectADocData==null) objectADocData = TemplatesDB.getDocData(getObjectADocId());
+        if (WorkingPageView.isActive()) return loadFragment(getObjectADocId());
+        if (objectADocData == null) objectADocData = loadFragment(getObjectADocId());
         return objectADocData;
     }
 
@@ -642,7 +658,8 @@ public class TemplateDetails {
     }
 
     public String getObjectBDocData() {
-        if (objectBDocData==null) objectBDocData = TemplatesDB.getDocData(getObjectBDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getObjectBDocId());
+        if (objectBDocData == null) objectBDocData = loadFragment(getObjectBDocId());
         return objectBDocData;
     }
 
@@ -651,7 +668,8 @@ public class TemplateDetails {
     }
 
     public String getObjectCDocData() {
-        if (objectCDocData==null) objectCDocData = TemplatesDB.getDocData(getObjectCDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getObjectCDocId());
+        if (objectCDocData == null) objectCDocData = loadFragment(getObjectCDocId());
         return objectCDocData;
     }
 
@@ -660,7 +678,8 @@ public class TemplateDetails {
     }
 
     public String getObjectDDocData() {
-        if (objectDDocData==null) objectDDocData = TemplatesDB.getDocData(getObjectDDocId());
+        if (WorkingPageView.isActive()) return loadFragment(getObjectDDocId());
+        if (objectDDocData == null) objectDDocData = loadFragment(getObjectDDocId());
         return objectDDocData;
     }
 

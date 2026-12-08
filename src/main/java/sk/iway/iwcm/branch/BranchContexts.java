@@ -53,7 +53,7 @@ public final class BranchContexts {
             beanValue = RequestBean.getAttribute(ATTRIBUTE);
             pageProvider = RequestBean.getAttribute(WorkingPageView.Provider.class.getName());
             WorkingPageView.Provider provider = switch (context.mode()) {
-                case ADMIN, PREVIEW -> BranchView::current;
+                case ADMIN, PREVIEW -> BranchView.PROVIDER;
                 case LIVE, FILE_PREVIEW -> null;
             };
             RequestBean.setAttribute(WorkingPageView.Provider.class.getName(), provider);

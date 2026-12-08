@@ -22,7 +22,7 @@ public final class BranchReadService {
     public static String docLink(int id) {
         if (id < 1) return "javascript:void(0)";
         WorkingPageView view = WorkingPageView.current();
-        if (view != null) return view.docLink(id);
+        if (view != null) return view.links().docLink(id);
         DocDetails doc = getDoc(id);
         if (doc == null) return "#nopage";
         return sk.iway.iwcm.Tools.isNotEmpty(doc.getExternalLink()) ? doc.getExternalLink() : doc.getVirtualPath();

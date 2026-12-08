@@ -276,7 +276,7 @@ public final class BranchEditor {
             DocDetails effective = after.document(doc.getDocId(),true);
             String projectedUrl = effective.getVirtualPath();
             effective.setVirtualPath(input);
-            after.normalizeUrl(effective);
+            effective.setVirtualPath(DocDB.resolvePageUrl(effective, after.groupsDb(), true));
             if (effective.getVirtualPath().equals(projectedUrl)) continue;
             var values = row(connection,BranchType.DOCUMENT,doc.getDocId());
             values.put("virtual_path",effective.getVirtualPath());
