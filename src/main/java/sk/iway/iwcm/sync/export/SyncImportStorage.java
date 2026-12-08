@@ -17,9 +17,10 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipInputStream;
 
-/** Unpacked page imports in the private storage shared by the cluster. */
+/** Page and configuration import workspaces in the private storage shared by the cluster. */
 public final class SyncImportStorage {
-    static final Pattern DIRECTORY_NAME = Pattern.compile("import-d[0-9]+-g[0-9]+-" + SyncExportStorage.UUID_PATTERN.pattern());
+    private static final String CONFIG_PREFIX = "import-config-";
+    static final Pattern DIRECTORY_NAME = Pattern.compile("(?:import-d[0-9]+-g[0-9]+-|" + CONFIG_PREFIX + ")" + SyncExportStorage.UUID_PATTERN.pattern());
 
     private SyncImportStorage() {}
 
@@ -27,13 +28,51 @@ public final class SyncImportStorage {
         return SyncExportStorage.storageRoot().resolve("import-" + SyncExportStorage.scopePrefix(groupId) + "-" + importId);
     }
 
+    private static Path createWorkspace(Path directory) throws IOException {
+        Files.createDirectories(directory.getParent());
+        return Files.createDirectory(directory);
+    }
+
+    private static boolean canImportConfiguration(Identity user) {
+        return user != null && user.getUserId() > 0 && user.isAdmin() && user.isEnabledItem("menuConfig");
+    }
+
+    private static Path configurationFile(Identity user, String importId) throws IOException {
+        return SyncExportStorage.storageRoot().resolve(CONFIG_PREFIX + importId).resolve("u" + user.getUserId() + ".xml");
+    }
+
+    /** Stores the XML for its uploader and returns the UUID used by the configuration dialog. */
+    public static String storeConfiguration(Identity user, InputStream input) throws IOException {
+        if (!canImportConfiguration(user)) throw new AccessDeniedException("Configuration import");
+        String importId = UUID.randomUUID().toString();
+        Path file = configurationFile(user, importId);
+        Path workspace = createWorkspace(file.getParent());
+        try {
+            Path pending = Files.createTempFile(workspace, "upload-", ".tmp");
+            try (var output = Files.newOutputStream(pending, LinkOption.NOFOLLOW_LINKS)) {
+                input.transferTo(output);
+            }
+            Files.move(pending, file);
+        } catch (IOException | RuntimeException e) {
+            discardFailedImport(workspace, e);
+            throw e;
+        }
+        return importId;
+    }
+
+    /** Finds the requesting administrator's uploaded XML for preview or confirmation. */
+    public static Path findConfiguration(Identity user, String importId) throws IOException {
+        if (importId == null || !SyncExportStorage.UUID_PATTERN.matcher(importId).matches() || !canImportConfiguration(user)) return null;
+        Path file = configurationFile(user, importId);
+        return Files.isDirectory(file.getParent(), LinkOption.NOFOLLOW_LINKS)
+                && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) ? file : null;
+    }
+
     /** Extracts one upload into a new workspace and returns the UUID used by the import dialog. */
     public static String unpack(Identity user, int groupId, InputStream input) throws IOException {
         if (!SyncExportStorage.canAccess(user, groupId)) throw new AccessDeniedException("Page import");
         String importId = UUID.randomUUID().toString();
-        Path workspace = directory(groupId, importId);
-        Files.createDirectories(workspace.getParent());
-        Files.createDirectory(workspace);
+        Path workspace = createWorkspace(directory(groupId, importId));
         try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
@@ -52,14 +91,18 @@ public final class SyncImportStorage {
             if (!Files.isRegularFile(workspace.resolve("groups.xml"))) throw new IOException("Missing groups.xml in page import");
             Files.setLastModifiedTime(workspace, FileTime.from(Instant.now()));
         } catch (IOException | RuntimeException e) {
-            try {
-                FileSystemUtils.deleteRecursively(workspace);
-            } catch (IOException cleanupError) {
-                e.addSuppressed(cleanupError);
-            }
+            discardFailedImport(workspace, e);
             throw e;
         }
         return importId;
+    }
+
+    private static void discardFailedImport(Path workspace, Exception failure) {
+        try {
+            FileSystemUtils.deleteRecursively(workspace);
+        } catch (IOException cleanupError) {
+            failure.addSuppressed(cleanupError);
+        }
     }
 
     /**

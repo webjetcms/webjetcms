@@ -107,7 +107,8 @@ Scenario("Device type checkbox save", ({I, DTE, Document}) => {
     DTE.cancel();
 });
 
-Scenario("Cache", async ({I}) => {
+Scenario("Cache", async ({I, Document}) => {
+    Document.setConfigValue("serverDebugEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1");
     I.amOnPage("/apps/spring-app/cache-test.html?NO_WJTOOLBAR=true");
     I.waitForElement("p.currentDate", 10);
     var date = await I.grabTextFrom("p.currentDate");
@@ -134,9 +135,14 @@ Scenario("Cache", async ({I}) => {
 
     //
     I.say("Date must be changed after refresh with URL parameter - not cached");
-    I.amOnPage("/apps/spring-app/cache-test.html?_disableCache=true");
+
+    await I.amOnPageAsync("/apps/spring-app/cache-test.html?_disableCache=true");
     I.waitForElement("p.currentDate", 10);
     I.dontSee(date, "p.currentDate");
+});
+
+Scenario("Cache cleanup", async ({I, Document}) => {
+    Document.setConfigValue("serverDebugEnableIPs", "");
 });
 
 async function checkWrapperSettings(I, DTE, Document, docId, text) {

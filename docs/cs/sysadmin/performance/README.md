@@ -10,13 +10,23 @@ Jako první je třeba identifikovat místa, kde dochází ke zpomalení. Pokud u
 
 ### URL parametrem
 
-Pomocí URL parametru `?_writePerfStat=true` lze získat výpis aplikací vložených ve web stránce s časem jejich provedení. Například stránku `/sk/` zobrazíte jako `/sk/?_writePerfStat=true`.
+V **Nastavení → Konfigurace** přidejte zdrojovou IP adresu diagnostického pracoviště do `serverDebugEnableIPs`. Výchozí hodnota je prázdná a WebJET tehdy ladící URL parametry ignoruje. Více adresy nebo prefixy oddělte čárkami. [Přehled ladících parametrů](../pentests/README.md#ladící-url-parametry)
 
-Při takovém zobrazení web stránky se do HTML kódu vloží po každé aplikaci výraz typu `PerfStat: 3 ms (+3) !INCLUDE(...)`. Ve standardně zobrazené webové stránce nemusí být dobře dohledatelný, proto doporučujeme zobrazit zdrojový kód stránky - v Chrome menu Zobrazit-Vývojář-Zobrazit zdrojový kód. Následně použijte vyhledávání v prohlížeči výrazu `PerfStat:`.
+Parametr `_writePerfStat=true` zobrazí čas provedení aplikací na stránce, pokud je kontrola `xsrfReferers` zapnuta a požadavek obsahuje důvěryhodný `Referer`. Otevřete stránku `/sk/` a v konzole prohlížeče spusťte následující příkaz.
+
+```javascript
+window.location.href = "/sk/?_writePerfStat=true";
+```
+
+WebJET vloží za každou aplikaci do HTML údaj jako `PerfStat: 3 ms (+3) !INCLUDE(...)`. V nástrojích pro vývojáře otevřete kartu **Síť (Network)**, vyberte požadavek dokumentu s `_writePerfStat=true` a na kartě **Odpověď (Response)** vyhledejte `PerfStat:`.
 
 Tento výraz je ve formátu `PerfStat: 3 ms (+3)` kde první číslo znamená celkový čas provedení jednoho `iwcm:write` výrazu a číslo v závorce je čas provedení této aplikace. Následně následuje cesta k aplikaci a její parametry. Vás tedy zajímá primární číslo v závorce.
 
-Pomocí URL parametru `_disableCache=true` lze vypnout vyrovnávací paměť aplikací.
+Parametr `_disableCache=true` obejde vyrovnávací paměť aplikací pro jeden požadavek. Platí stejná kontrola IP adresy a hlavičky `Referer` jako při měření výkonu. Spusťte jej v konzole otevřené stránky.
+
+```javascript
+window.location.href = "/sk/?_disableCache=true";
+```
 
 ### Monitorování serveru
 

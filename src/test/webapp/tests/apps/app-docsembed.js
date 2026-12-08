@@ -95,9 +95,8 @@ Scenario('testovanie app - Vlozenie dokumentu', async ({ I, DTE, Apps, Document 
     I.switchToNextTab();
 
     I.waitForInvisible('.loader', 120);
-    I.wait(1);
-    within({ frame: 'iframe[src*="docs.webjetcms.sk"]' }, () => {
-        I.see("Používateľská príručka");
+    await within({ frame: 'iframe[src*="docs.webjetcms.sk"]' }, () => {
+        I.waitForText("Používateľská príručka", 60, "p");
     });
 });
 
