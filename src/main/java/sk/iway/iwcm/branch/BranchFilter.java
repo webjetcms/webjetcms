@@ -136,8 +136,7 @@ public final class BranchFilter implements Filter {
                     if(logicalPath.startsWith("/images/")||logicalPath.startsWith("/files/")) BranchFiles.serve(logicalPath,logical,wrapped);
                     else if(logicalPath.startsWith("/thumb/")) BranchFiles.thumbnail(logicalPath.substring(6),logical,wrapped);
                     else {
-                        boolean asset=logicalPath.startsWith("/templates/")||logicalPath.startsWith("/components/")||logicalPath.startsWith("/apps/");
-                        if(!asset && DocDB.getDocIdFromURL(logicalPath, context.domainName())<=0) wrapped.sendError(404);
+                        if(!isStaticAsset(logicalPath, request) && DocDB.getDocIdFromURL(logicalPath, context.domainName())<=0) wrapped.sendError(404);
                         else chain.doFilter(logical,wrapped);
                     }
                     wrapped.finish();
@@ -155,6 +154,14 @@ public final class BranchFilter implements Filter {
             if(oldPreview==null)request.removeAttribute("isPreview");else request.setAttribute("isPreview",oldPreview);
             request.removeAttribute(BranchPreviewUrls.LOGICAL_PATH);
         }
+    }
+
+    private static boolean isStaticAsset(String path, HttpServletRequest request) throws IOException {
+        if (BranchPreviewUrls.inTemplateOrApplication(path)) return true;
+        // Case aliases of editorial roots must not bypass selection or file protection on case-insensitive storage.
+        return BranchPreviewUrls.isStyleResource(path) && !Strings.CI.contains(path, "/admin/")
+            && !Strings.CI.startsWithAny(path, "/files/", "/images/", "/thumb/")
+            && PathFilter.hasStaticFile(path, request.getServletContext());
     }
 
     private static boolean isAdminPath(String path) {

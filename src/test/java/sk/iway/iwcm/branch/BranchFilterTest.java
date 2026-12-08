@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.ModuleInfo;
@@ -324,6 +326,26 @@ class BranchFilterTest {
         assertEquals(404,response.getStatus());
         selection.verifyNoInteractions();
         assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+    }
+
+    /** A stylesheet suffix cannot turn a missing file or a reserved route into a preview endpoint. */
+    @Test void previewRejectsNonContentRoutes() throws Exception {
+        selection.when(() -> BranchSelection.previewDomain(42, admin)).thenReturn(DOMAIN);
+        var resources = mock(ServletContext.class);
+        when(resources.getResource(anyString())).thenReturn(getClass().getResource("BranchFilterTest.class"));
+        when(resources.getResource("/css/missing.css")).thenReturn(null);
+        var preview = spy(request);
+        doReturn(resources).when(preview).getServletContext();
+        try (var documents = mockStatic(DocDB.class)) {
+            for (String path : List.of("/admin/private.css", "/WEB-INF/private.css", "/META-INF/private.css",
+                    "/Files/protected/style.css", "/site/admin/private.css", "/templates/page.jsp",
+                    "/css/generate.action", "/css/missing.css", "/unknown")) {
+                preview.setRequestURI(BranchPreviewUrls.PREFIX + "42" + path);
+                response = new MockHttpServletResponse();
+                filter.doFilter(preview, response, (in, out) -> fail("Dispatched " + path));
+                assertEquals(404, response.getStatus(), path);
+            }
+        }
     }
 
     @Test void adminPreviewRedirectsToHttpsBeforeResolvingTheBranch()throws Exception {

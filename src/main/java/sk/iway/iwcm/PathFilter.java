@@ -37,6 +37,7 @@ import jakarta.servlet.jsp.PageContext;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.MalformedURLException;
 import java.net.SocketException;
 import java.net.URL;
 import java.sql.Connection;
@@ -1191,12 +1192,7 @@ public class PathFilter implements Filter
 			if (customPath != null)
 			{
 				//skontroluj, ci pozadovany subor nie je custom
-				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
-
-				if (f.exists()==false)
-				{
-					f = new IwcmFile(Tools.getRealPath("/templates/" + Constants.getInstallName() + "/assets" + path));
-				}
+				IwcmFile f = customStaticFile(path);
 
 				if (f.exists()==false && path.contains("/admin/docsify/") && "iwcm.interway.sk".equals(req.getServerName()) && user != null && user.isAdmin() && path.contains("..")==false)
                 {
@@ -1999,6 +1995,19 @@ public class PathFilter implements Filter
 			}
 		}
 		return true;
+	}
+
+	private static IwcmFile customStaticFile(String path) {
+		IwcmFile file = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
+		return file.exists() ? file : IwcmFile.fromVirtualPath("/templates/" + Constants.getInstallName() + "/assets" + path);
+	}
+
+	/** Checks for a static resource at the logical URL before dispatching it through the usual access checks. */
+	public static boolean hasStaticFile(String path, ServletContext context) throws MalformedURLException {
+		if (customPath != null && customStaticFile(path).isFile()) return true;
+		if (FilePathTools.isExternalDir(path) && FileTools.isFile(path)) return true;
+		URL resource = context.getResource(path);
+		return resource != null && !resource.getPath().endsWith("/");
 	}
 
 	/**

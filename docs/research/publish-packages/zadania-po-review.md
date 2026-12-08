@@ -274,6 +274,16 @@ GitHub uvádzal cieľ `main` na `5a649fc7a9947de35fbf406fae306d05a2ab6697`. Tent
 | P2 | Existujúca šablóna zavolá `DocDB.getURLFromDocId(id, request)` pre novú stránku balíka. V jednej šablóne a relácii pre #1950091 vrátilo toto API `/showdoc.do?docid=1950091` (404), kým `getDocLink` otvorilo pracovný obsah (200). Prvé API číta zdieľané dáta MAIN. Používajú ho aj existujúce JSP. [Čítanie URL](../../../src/main/java/sk/iway/iwcm/doc/DocDB.java#L2883) · [Volajúci v košíku](../../../src/main/webapp/components/basket/products.jsp#L282) | Pri pracovnom čítaní odvodiť virtuálnu cestu z aktuálneho pohľadu. Zachovať podpis aj význam metódy vrátane správania v MAIN a rozdielu medzi virtuálnou cestou a externým odkazom. |
 | P3 | Pri zapnutom `WEBJET_P07_DB` test po spustení plánovača na verejnom uzle prečíta výsledok cez administrátorské `detail()`. Na aktuálnom HEAD skončil výnimkou o povinnom administrátorskom uzle pred porovnaním stavu. [Zlyhaná kontrola](../../../src/test/java/sk/iway/iwcm/branch/BranchMergeTest.java#L1444) | Overiť stav naplánovaného balíka priamo v DB a ponechať kontrolu nezmeneného obsahu MAIN. Produkčné obmedzenie na administrátorský uzol je správne. |
 
+### Výsledok opravy prvého P2 – statické CSS v náhľade
+
+Pred opravou na `ab7957b08` načítal anonymný klient štýl `/css/kampan.css` z odkazu vo vyrenderovanej JSP šablóne. Relatívny odkaz `url('../images/banner.png')` v štýle vrátil pôvodný červený banner. V náhľade balíka #9321 rovnaký HTTP test zlyhal už pri načítaní CSS. HTML obsahovalo správny prefix náhľadu, ale brána pre štýl vyžadovala ID redakčnej stránky a vrátila 404. [Regresný test](../../../src/test/java/sk/iway/iwcm/branch/BranchGatewayTest.java#L140)
+
+Brána teraz mimo adresárov šablón a aplikácií overí, či požadované CSS, obrázok alebo písmo existuje ako statický súbor. Takú požiadavku odovzdá bežnej obsluhe pod logickou cestou. Pri načítaní CSS sa preto relatívny odkaz vyhodnotí voči adrese štýlu a obrázok pod `/images/` vyberie čítačka súborov balíka. Ostatné cesty naďalej potrebujú ID stránky alebo vlastné povolené smerovanie. [Výber cieľa](../../../src/main/java/sk/iway/iwcm/branch/BranchFilter.java#L139) · [Vyhľadanie statického súboru](../../../src/main/java/sk/iway/iwcm/PathFilter.java#L2006)
+
+Po oprave dostali oba HTTP klienty z odkazu v HTML stav 200 a typ `text/css`. Z URL v prijatom štýle dostal redaktor presné bajty modrého pracovného PNG, anonymný návštevník presné bajty červeného PNG z MAIN. Chránený štýl pod `/files/`, obrázok aj miniatúra vrátili po obmedzení prístupu 403. Administrácia, `WEB-INF`, `META-INF`, spustiteľné cesty, chýbajúce CSS a neznáma cesta bez ID skončili na bráne so stavom 404. [Kontrola smerovania](../../../src/test/java/sk/iway/iwcm/branch/BranchFilterTest.java#L332)
+
+Na Jave 17 a izolovanej MariaDB 12.2.2 prešlo všetkých 111 testov v triedach `BranchGatewayTest`, `BranchFilterTest`, `BranchPreviewUrlsTest`, `BranchThumbnailTest`, `PathFilterSecurityTest` a `PathFilterLegacyLoginTest`. HTTP regresia bežala s `WEBJET_P03_DB=true` a profilom `/poolman-local-p01.xml`.
+
 ### Verdikt k pôvodným trom zisteniam
 
 | Zistenie | Výsledok overený na tomto HEAD |

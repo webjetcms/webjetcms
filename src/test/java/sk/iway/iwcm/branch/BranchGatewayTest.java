@@ -12,6 +12,7 @@ import java.nio.file.*;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 import jakarta.servlet.*;
@@ -19,6 +20,7 @@ import jakarta.servlet.http.*;
 import net.sourceforge.stripes.controller.DispatcherServlet;
 import net.sourceforge.stripes.controller.StripesFilterIway;
 import org.apache.catalina.Context;
+import org.apache.catalina.servlets.DefaultServlet;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
 import org.apache.jasper.servlet.JspServlet;
@@ -69,6 +71,8 @@ class BranchGatewayTest extends BranchJpaTest {
             server.setBaseDir(root.resolve("tomcat").toString());server.setPort(0);server.getConnector().setProperty("address","127.0.0.1");
             Context context=server.addContext("",root.toString());((org.apache.tomcat.util.scan.StandardJarScanner)context.getJarScanner()).setScanManifest(false);context.setParentClassLoader(getClass().getClassLoader());context.addServletContainerInitializer(new JasperInitializer(),null);
             Tomcat.addServlet(context,"jsp",new JspServlet()).setLoadOnStartup(1);context.addServletMappingDecoded("*.jsp","jsp");
+            Tomcat.addServlet(context, "default", new DefaultServlet());
+            context.addMimeMapping("css", "text/css");
             StripesFilterIway stripes=new StripesFilterIway();
             addFilter(context,"lifecycle",new Lifecycle());addFilter(context,"branch",new BranchFilter());addFilter(context,"stripes",stripes);
             context.findFilterDef("stripes").addInitParameter("ActionResolver.Packages","sk.iway.iwcm.components.news");
@@ -86,6 +90,7 @@ class BranchGatewayTest extends BranchJpaTest {
             HttpClient editor=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();assertEquals(204,get(editor,origin+"/_login?token="+token).statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/home.html").statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/images/p03.png").statusCode());
+            verifyCampaignStylesheet(guest, editor, origin);
             String live=html(editor,origin+"/home.html",false),work=html(editor,origin+prefix(a)+"/home.html",true),other=html(editor,origin+prefix(b)+"/home.html",true);
             assertTrue(live.contains("LIVE home"));assertTrue(work.contains("WORK A home"));assertTrue(other.contains("WORK B home"));assertFalse(live.contains("WORK A home"));
             String forwardedLive=html(editor,origin+"/home.html?dispatch=forward",false);
@@ -131,14 +136,45 @@ class BranchGatewayTest extends BranchJpaTest {
         }
     }
 
-    /** Both the original and a cached thumbnail honor the file's protection and the package state. */
+    /** Follows the template's stylesheet and its background image in anonymous and preview sessions. */
+    private void verifyCampaignStylesheet(HttpClient guest, HttpClient editor, String origin) throws Exception {
+        Path liveBanner = root.resolve("images/banner.png");
+        Path workBanner = Path.of(Constants.getString("branchStorageRoot"), "work-banner.png");
+        image(liveBanner, Color.RED);
+        image(workBanner, Color.BLUE);
+        file(a, "/images/banner.png", workBanner, "image/png");
+
+        assertCampaignBanner(guest, origin + "/home.html", false, Files.readAllBytes(liveBanner));
+        assertCampaignBanner(editor, origin + prefix(a) + "/home.html", true, Files.readAllBytes(workBanner));
+    }
+
+    private static void assertCampaignBanner(HttpClient client, String pageUrl, boolean preview, byte[] expectedBanner) throws Exception {
+        var page = Jsoup.parse(html(client, pageUrl, preview), pageUrl);
+        var link = page.head().selectFirst("link#campaign[rel=stylesheet]");
+        assertNotNull(link);
+        var css = get(client, link.absUrl("href"));
+        assertEquals(200, css.statusCode(), css.uri().toString());
+        assertTrue(css.headers().firstValue("Content-Type").orElse("").startsWith("text/css"));
+        String style = new String(css.body(), StandardCharsets.UTF_8);
+        var background = Pattern.compile("background-image:\\s*url\\(['\"]?([^)'\"]+)['\"]?\\)").matcher(style);
+        assertTrue(background.find(), style);
+        var banner = get(client, css.uri().resolve(background.group(1)).toString());
+        assertEquals(200, banner.statusCode(), banner.uri().toString());
+        assertArrayEquals(expectedBanner, banner.body(), banner.uri().toString());
+    }
+
+    /** Protected files and cached thumbnails honor the editor's access and the package state. */
     private void verifyCachedThumbnailAccess(HttpClient editor, String origin) throws Exception {
         String directory = "/files/p03-guarded";
         String logical = directory + "/photo.png";
         file(a, logical, root.resolve("images/p03.png"), "image/png");
         String original = origin + prefix(a) + logical;
         String thumbnail = origin + prefix(a) + "/thumb" + logical + "?w=16&h=16";
+        String stylesheet = directory + "/kampan.css";
+        file(a, stylesheet, root.resolve("css/kampan.css"), "text/css");
+        String stylesheetUrl = origin + prefix(a) + stylesheet;
         assertEquals(204, get(editor, origin + "/_login?token=" + token).statusCode());
+        assertEquals(200, get(editor, stylesheetUrl).statusCode());
         var first = get(editor, thumbnail);
         assertEquals(200, first.statusCode());
         assertEquals(16, ImageIO.read(new ByteArrayInputStream(first.body())).getWidth());
@@ -148,7 +184,7 @@ class BranchGatewayTest extends BranchJpaTest {
             execute(connection, "INSERT INTO dirprop(dir_url,password_protected) VALUES (?,'1940077')", directory);
             try {
                 PathFilter.reloadProtectedDirs();
-                for (String url : List.of(original, thumbnail)) {
+                for (String url : List.of(original, thumbnail, stylesheetUrl)) {
                     var denied = get(editor, url);
                     assertEquals(403, denied.statusCode());
                     assertTrue(denied.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
@@ -234,6 +270,8 @@ class BranchGatewayTest extends BranchJpaTest {
             Path target=root.resolve(file.substring(1));Files.createDirectories(target.getParent());Files.copy(WEBAPP.resolve(file.substring(1)),target);
         }
         Path assets=root.resolve("templates/p03");Files.createDirectories(assets);Files.writeString(assets.resolve("probe.css"),"body{background-image:url('/images/p03.png')}");Files.writeString(assets.resolve("probe.js"),"document.documentElement.dataset.probe='ready';");
+        Files.createDirectories(root.resolve("css"));
+        Files.writeString(root.resolve("css/kampan.css"), ".campaign { background-image: url('../images/banner.png'); }");
         Files.createDirectories(root.resolve("images"));image(root.resolve("images/p03.png"),Color.RED);Files.createDirectories(root.resolve("files"));Files.writeString(root.resolve("files/p03.pdf"),"LIVE PDF");
     }
     private void fixture() throws Exception {
@@ -282,6 +320,10 @@ class BranchGatewayTest extends BranchJpaTest {
             if("/_login".equals(request.getRequestURI())){if(!token.equals(request.getParameter("token"))){response.sendError(403);return;}Identity user=new Identity();user.setAdmin(true);user.setUserId(1);user.setEditableGroups(Integer.toString(ROOT));user.setUserGroupsIds(Objects.toString(request.getParameter("groups"),""));request.getSession().setAttribute(Constants.USER_KEY,user);request.getSession().setAttribute("preview.editorDomainName",Objects.toString(request.getParameter("domain"),DOMAIN));response.setStatus(204);return;}
             if("/_session-domain".equals(request.getRequestURI())){if(!token.equals(request.getParameter("token"))){response.sendError(403);return;}response.setContentType("text/plain;charset=UTF-8");response.getWriter().print(request.getSession().getAttribute("preview.editorDomainName"));return;}
             String path=request.getRequestURI();
+            if (path.startsWith("/css/")) {
+                request.getServletContext().getNamedDispatcher("default").forward(request, response);
+                return;
+            }
             if(path.startsWith("/templates/p03/")||path.startsWith("/images/")||path.startsWith("/files/")){Path file=root.resolve(path.substring(1));if(!Files.isRegularFile(file)){response.sendError(404);return;}response.setContentType(path.endsWith(".css")?"text/css":path.endsWith(".js")?"text/javascript":"application/octet-stream");Files.copy(file,response.getOutputStream());return;}
             int id=BranchContexts.current().isBranch()?BranchReadService.docIdFromUrl(path):DocDB.getInstance().getDocIdFromURL(path,DOMAIN);
             if(BranchContexts.current().isBranch()) {
@@ -293,6 +335,7 @@ class BranchGatewayTest extends BranchJpaTest {
             if(request.getParameter("menuCase")!=null){menuCase(request,response,request.getParameter("menuCase"));return;}
             if("true".equals(request.getParameter("menuVariables"))){variables(request,response);return;}
             response.setContentType("text/html;charset=UTF-8");
+            request.setAttribute("html_head", "<link id='campaign' rel='stylesheet' href='/css/kampan.css'>");
             if("forward".equals(request.getParameter("dispatch")))request.getRequestDispatcher("/_p03-template-stage").forward(request,response);
             else request.getRequestDispatcher(TEMPLATE).include(request,response);
         }

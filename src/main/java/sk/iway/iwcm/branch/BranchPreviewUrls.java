@@ -2,7 +2,9 @@ package sk.iway.iwcm.branch;
 
 import java.net.URI;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.Strings;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -13,6 +15,7 @@ import sk.iway.iwcm.Tools;
 public final class BranchPreviewUrls {
     public static final String PREFIX = "/admin/webpages/branch-preview/";
     public static final String LOGICAL_PATH = BranchPreviewUrls.class.getName()+".path";
+    private static final Pattern STYLE_RESOURCE = Pattern.compile("\\.(css|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)\\z", Pattern.CASE_INSENSITIVE);
     private BranchPreviewUrls() { }
 
     public static String toPreviewUrl(String value, HttpServletRequest request) {
@@ -35,11 +38,18 @@ public final class BranchPreviewUrls {
 
     static boolean allowed(String path) {
         if (path == null || !path.startsWith("/") || path.contains("\\") || path.contains("..") || path.contains(";") || path.startsWith("//")) return false;
-        if (path.startsWith("/admin/") || path.startsWith("/WEB-INF/") || path.startsWith("/META-INF/") || path.startsWith(PREFIX)) return false;
+        if (Strings.CI.startsWithAny(path, "/admin/", "/WEB-INF/", "/META-INF/") || path.contains("/./")) return false;
         if (path.startsWith("/images/") || path.startsWith("/files/") || path.startsWith("/thumb/")) return true;
-        if (path.startsWith("/templates/") || path.startsWith("/components/") || path.startsWith("/apps/"))
-            return path.matches("(?i).*\\.(css|js|png|jpg|jpeg|gif|svg|webp|woff2?|ttf|ico)$");
+        if (inTemplateOrApplication(path)) return isStyleResource(path) || Strings.CI.endsWith(path, ".js");
         return !path.matches("(?i).*\\.(jsp|action|do|php|aspx)$");
+    }
+
+    static boolean inTemplateOrApplication(String path) {
+        return path.startsWith("/templates/") || path.startsWith("/components/") || path.startsWith("/apps/");
+    }
+
+    static boolean isStyleResource(String path) {
+        return STYLE_RESOURCE.matcher(path).find();
     }
 
     public static String rewriteHtml(String html, HttpServletRequest request) {
