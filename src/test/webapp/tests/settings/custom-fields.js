@@ -105,7 +105,7 @@ Scenario('Custom fields required logic test @screenshot', async ({ I, DT, DTE, D
 
     I.say("Now test duplicity check");
     I.amOnPage("/admin/v9/settings/custom-fields/");
-    addCustomFieldSetting(I, DTE, docClass, requiredOverrideAlphabet.toLowerCase(), null, false, "Kombinácia polí „Použiť pre entitu“, „Voliteľné pole“, „ID entity“, „Závislé od entity“ a „ID závislej entity“ musí byť jedinečná. Zadajte inú hodnotu pre jedno z týchto polí.");
+    addCustomFieldSetting(I, DTE, docClass, requiredOverrideAlphabet.toLowerCase(), null, false, "Kombinácia entity, voliteľného poľa a všetkých obmedzení na karte Závislé od musí byť jedinečná. Zadajte inú hodnotu pre jedno z týchto polí.");
 
     I.say("Try save it but for specific entityId - should pass");
     I.fillField("#DTE_Field_entityId", docId_1);

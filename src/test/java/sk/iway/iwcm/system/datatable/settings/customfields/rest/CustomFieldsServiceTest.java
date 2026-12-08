@@ -66,10 +66,9 @@ class CustomFieldsServiceTest {
         CustomFieldsEntity globalField = folderField("text", "Global folder field");
         CustomFieldsEntity specificField = folderField(type, "Specific folder field");
         CustomFieldsRepository repository = mock(CustomFieldsRepository.class);
-        when(repository.findAllGlobalCustomFields(GroupDetails.class.getName(), CURRENT_DOMAIN_ID))
-            .thenReturn(List.of(globalField));
-        when(repository.findAllByClassNameAndEntityId(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID))
-            .thenAnswer(invocation -> groupId > 0 ? new ArrayList<>(List.of(specificField)) : new ArrayList<>());
+        specificField.setEntityId((long) groupId);
+        when(repository.findAllCandidates(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID))
+            .thenReturn(groupId > 0 ? List.of(globalField, specificField) : List.of(globalField));
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(prop.getText(anyString(), anyBoolean(), anyBoolean()))
@@ -120,8 +119,7 @@ class CustomFieldsServiceTest {
             controller.validateEditorForCustomFields(null, request, null, errors, (long) groupId, group);
             assertFalse(errors.hasErrors(), "Missing required custom fields must not block deletion");
 
-            verify(repository, atLeastOnce()).findAllGlobalCustomFields(GroupDetails.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository, atLeastOnce()).findAllByClassNameAndEntityId(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID);
+            verify(repository, atLeastOnce()).findAllCandidates(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID);
             logger.verifyNoInteractions();
         }
     }
@@ -216,8 +214,7 @@ class CustomFieldsServiceTest {
     @Test
     void usesResolvedDomainForRuntimeLookup() {
         CustomFieldsRepository repository = mock(CustomFieldsRepository.class);
-        when(repository.findAllGlobalCustomFields(anyString(), anyInt())).thenReturn(List.of());
-        when(repository.findAllByClassNameAndEntityId(anyString(), anyLong(), anyInt()))
+        when(repository.findAllCandidates(anyString(), anyLong(), anyInt()))
             .thenAnswer(invocation -> new ArrayList<CustomFieldsEntity>());
 
         try (MockedStatic<Tools> tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
@@ -241,12 +238,9 @@ class CustomFieldsServiceTest {
             assertTrue(enumerationFields.isEmpty(), "The mocked enumeration lookup must return an empty result");
             assertTrue(regularFields.isEmpty(), "The mocked regular lookup must return an empty result");
             assertTrue(templateFields.isEmpty(), "The mocked template lookup must return an empty result");
-            verify(repository).findAllGlobalCustomFields(EnumerationDataBean.class.getName(), COMMON_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(EnumerationDataBean.class.getName(), ENTITY_ID, COMMON_DOMAIN_ID);
-            verify(repository).findAllGlobalCustomFields(CustomFieldsEntity.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(CustomFieldsEntity.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
-            verify(repository).findAllGlobalCustomFields(TemplateDetails.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(TemplateDetails.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
+            verify(repository).findAllCandidates(EnumerationDataBean.class.getName(), ENTITY_ID, COMMON_DOMAIN_ID);
+            verify(repository).findAllCandidates(CustomFieldsEntity.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
+            verify(repository).findAllCandidates(TemplateDetails.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
             logger.verifyNoInteractions();
         }
     }

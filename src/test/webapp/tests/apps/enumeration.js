@@ -374,6 +374,8 @@ Scenario('Enumeration string field type setup', async ({I, DTE, DT}) => {
 
     I.clickCss(stringFieldsWrapper + " button.buttons-create");
     DTE.waitForEditor(stringFieldsTableId);
+    I.dontSeeElement(stringFieldsModal + ' .DTE_Field_Name_templatesGroupId');
+    I.dontSeeElement(stringFieldsModal + ' .DTE_Field_Name_installName');
     const alphabetOptions = await I.executeScript((selector) => {
         return Array.from(document.querySelectorAll(selector)).map(option => option.value);
     }, stringFieldsModal + " #DTE_Field_alphabet option");

@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
@@ -97,6 +98,16 @@ public class CustomFieldsEntity {
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off")
     private Long bonusEntityId;
 
+    @Column(name = "templates_group_id")
+    @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.templatesGroupId", tab = "bonus", className = "ai-off")
+    private Long templatesGroupId;
+
+    @Column(name = "install_name", length = 128)
+    @Size(max = 128)
+    @DataTableColumn(inputType = DataTableColumnType.TEXT, title = "settings.custom-fields.installName", tab = "bonus", className = "ai-off",
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "maxlength", value = "128")))
+    private String installName;
+
     @Column(name="domain_id")
 	private Integer domainId;
 
@@ -157,17 +168,20 @@ public class CustomFieldsEntity {
         return alphabet.charAt(0);
     }
 
+    /** Normalizes optional restrictions before validation and persistence. */
     @PrePersist
     @PreUpdate
-    private void normalizeBonusFields() {
-        if(Tools.isEmpty(bonusClassName)) {
-            bonusClassName = "";
-        }
+    public void normalizeRestrictions() {
+        bonusClassName = bonusClassName == null ? "" : bonusClassName.trim();
+        installName = installName == null ? "" : installName.trim();
         if(bonusEntityId == null || bonusEntityId < 1) {
             bonusEntityId = 0L;
         }
         if(entityId == null || entityId < 1) {
             entityId = 0L;
+        }
+        if(templatesGroupId == null || templatesGroupId < 1) {
+            templatesGroupId = 0L;
         }
     }
 }

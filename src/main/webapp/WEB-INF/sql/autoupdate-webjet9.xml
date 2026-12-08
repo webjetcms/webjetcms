@@ -4575,5 +4575,37 @@
             </object>
         </void>
 
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>sivan</string></void>
+                <void property="date"><string>08.12.2026</string></void>
+                <void property="desc"><string>dt_customfields - template group and installation restrictions</string></void>
+                <void property="mysql"><string>
+                    ALTER TABLE dt_customfields ADD COLUMN templates_group_id INT NOT NULL DEFAULT 0, ADD COLUMN install_name VARCHAR(128) NOT NULL DEFAULT '';
+                    ALTER TABLE dt_customfields DROP INDEX uk_custom_fields_class_alpha_entity;
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    ALTER TABLE dt_customfields ADD CONSTRAINT uk_custom_fields_class_alpha_entity UNIQUE (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
+                <void property="mssql"><string>
+                    ALTER TABLE dt_customfields ADD templates_group_id INT NOT NULL DEFAULT 0, install_name NVARCHAR(128) NOT NULL DEFAULT '';
+                    ALTER TABLE dt_customfields DROP CONSTRAINT {CONSTRAIN:uk_custom_fields_class_alpha_entity};
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    ALTER TABLE dt_customfields ADD CONSTRAINT uk_custom_fields_class_alpha_entity UNIQUE (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
+                <void property="oracle"><string>
+                    ALTER TABLE dt_customfields ADD (templates_group_id INTEGER DEFAULT 0 NOT NULL, install_name NVARCHAR2(128));
+                    ALTER TABLE dt_customfields DROP CONSTRAINT {CONSTRAIN:class_name};
+                    UPDATE dt_customfields SET entity_id = NVL(entity_id, 0), bonus_entity_id = NVL(bonus_entity_id, 0);
+                    CREATE UNIQUE INDEX uk_cf_class_alpha_entity ON dt_customfields (class_name, alphabet, NVL(entity_id, 0), NVL(bonus_class_name, ' '), NVL(bonus_entity_id, 0), domain_id, templates_group_id, NVL(install_name, ' '));
+                </string></void>
+                <void property="pgsql"><string>
+                    ALTER TABLE dt_customfields ADD COLUMN templates_group_id INT NOT NULL DEFAULT 0, ADD COLUMN install_name VARCHAR(128) NOT NULL DEFAULT '';
+                    DROP INDEX uk_custom_fields_class_alpha_entity;
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    CREATE UNIQUE INDEX uk_custom_fields_class_alpha_entity ON dt_customfields (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
+            </object>
+        </void>
+
     </object>
 </java>

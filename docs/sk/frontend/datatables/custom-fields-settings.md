@@ -20,7 +20,7 @@ Tabuľka obsahuje nasledovné stĺpce:
 | --- | --- |
 | **Použiť pre entitu** | Názov triedy entity (napr. `sk.iway.iwcm.doc.DocDetails`), pre ktorú sa nastavenie aplikuje. Pole podporuje autocomplete - po zadaní aspoň 1 znaku sa zobrazia návrhy dostupných entít, ktoré využívajú voliteľné polia. |
 | **Voliteľné pole** | Písmeno abecedy (A-Z), ktorým sa identifikuje voliteľné pole. V nastaveniach polí zodpovedá názvom `fieldA`, `fieldB` atď.; v prekladových kľúčoch sa používa zápis `field_A`, `field_B`. |
-| **ID entity** | Voliteľné ID konkrétnej entity (napr. ID stránky). Ak nie je zadané, nastavenie sa aplikuje globálne pre všetky entity danej triedy. |
+| **ID entity** | Voliteľné ID konkrétnej entity (napr. ID stránky). Ak nie je zadané, nastavenie nie je obmedzené na konkrétne ID; ostatné vyplnené podmienky na karte Závislé od naďalej platia. |
 | **Typ poľa** | Typ voliteľného poľa (napr. `text`, `textarea`, `boolean`, `number` atď.). |
 | **Popis poľa** | Popis (label), ktorý sa zobrazí pri voliteľnom poli v editore (môžete zadať prekladový kľúč). |
 | **Tooltip poľa** | Text nápovedy, ktorý sa zobrazí po prejdení myšou ponad ikonu <i class="ti ti-info-circle"></i>. |
@@ -121,28 +121,40 @@ Staršie záznamy s typom `enumeration` sa pri otvorení v editore automaticky z
 
 ## Karta Závislé od
 
-V karte **Závislé od** je možné nastaviť polia:
+Na karte **Závislé od** môžete obmedziť použitie nastavenia podľa šablóny, skupiny šablón alebo názvu inštalácie. Všetky obmedzenia sú voliteľné. **Každá vyplnená podmienka sa musí splniť súčasne**, vrátane poľa **ID entity** na karte Základné.
 
 | Stĺpec | Popis |
 | --- | --- |
-| **Závislé od entity** | Názov triedy od ktorej je toto nastavenie závislé, používa sa len pre `DocDetails` webové stránky kde je možné mať závislosť na šablóne, nastavte `sk.iway.iwcm.doc.TemplateDetails` |
-| **ID závislej entity** | ID entity od ktorej je nastavenie závislé, ak sa má voliteľné pole takto nastaviť len pre šablónu s ID 6 nastavte hodnotu 6 |
+| **Závislé od entity** | Trieda závislej entity. Pre webové stránky (`DocDetails`) zadajte `sk.iway.iwcm.doc.TemplateDetails`, aby sa kontrolovala použitá šablóna. |
+| **ID závislej entity** | ID použitej šablóny. Napríklad hodnota `6` obmedzí nastavenie na stránky so šablónou s ID 6. |
+| **Skupina šablón** | Výber skupiny, do ktorej musí patriť šablóna webovej stránky. Prázdny výber znamená ľubovoľnú skupinu. Výber sa zobrazí, keď je **Závislé od entity** nastavené na `sk.iway.iwcm.doc.TemplateDetails`. Nemožno ho kombinovať s poľom **ID závislej entity**. |
+| **Názov inštalácie** | Musí sa presne zhodovať s aktuálnym názvom z `Constants.getInstallName()`, vrátane veľkosti písmen. Podporuje aj názov odvodený z aliasu domény. Platí pre všetky podporované entity. Maximálna dĺžka je 128 znakov; medzery na začiatku a na konci sa odstránia. |
+
+Prázdne hodnoty neobmedzujú použitie nastavenia. Pri číselných ID má rovnaký význam hodnota `0`. Ak sa vyžaduje šablóna alebo skupina šablón a príslušný kontext nie je dostupný, nastavenie sa nepoužije.
+
+Pri závislosti od `TemplateDetails` sú **ID závislej entity** a **Skupina šablón** alternatívy: vyplňte najviac jednu z týchto hodnôt. Po vyplnení jednej sa druhá zablokuje; vymazaním hodnoty sa opäť sprístupní. Pri zmene závislej entity na inú triedu sa skupina šablón skryje a vymaže. **ID entity** na karte Základné zostáva samostatnou voliteľnou podmienkou a môžete ho kombinovať s oboma alternatívami. **Názov inštalácie** je tiež dostupný pre obe alternatívy a pre všetky entity.
+
+Napríklad nastavte **Závislé od entity** na `sk.iway.iwcm.doc.TemplateDetails`, vyberte **Skupinu šablón** `Firemný web` a nechajte **ID závislej entity** prázdne. Nastavenie sa použije pre stránky so všetkými šablónami z tejto skupiny, bez vytvárania samostatného záznamu pre každú šablónu. Ak vyplníte aj **Názov inštalácie** `firma`, nastavenie sa použije len v tejto inštalácii. Pre jedinú šablónu namiesto skupiny vyplňte jej **ID závislej entity**, napríklad `6`.
 
 ![](custom-fields-settings-editor-bonus.png)
 
 ## Priorita nastavení
 
-Nastavenia sa aplikujú podľa priority:
+Najprv sa vyberú záznamy, ktoré spĺňajú všetky podmienky. Ak ich pre rovnaké voliteľné pole vyhovuje viac, použije sa nastavenie s vyššou prioritou. Poradie od najnižšej priority je:
 
-1. **Globálne nastavenia** - záznamy bez vyplneného `ID entity` platia pre všetky entity danej triedy.
-2. **Špecifické nastavenia** - záznamy s vyplneným `ID entity` majú vyššiu prioritu a prepíšu globálne nastavenia pre daný identifikátor.
-3. **Závislé od** - pre niektoré entity (napr. `DocDetails`) sa automaticky aplikuje aj kontext šablóny (`TemplateDetails`) podľa použitého ID šablóny, ktorý má najvyššiu prioritu.
+1. **Globálne nastavenie** bez obmedzení.
+2. **Názov inštalácie**.
+3. **ID entity**.
+4. **Skupina šablón**.
+5. **Závislá entita (šablóna)**.
 
-Napr. pre web stránku (`DocDetails`) je možné nastaviť pole A ako povinné globálne (bez ID entity), ale pre stránky so šablónou s konkrétnym ID môže byť táto povinnosť prepísaná.
+Pri kombinovaných pravidlách sa porovnávajú vyplnené obmedzenia v poradí **ID závislej entity → Závislé od entity → Skupina šablón → ID entity → Názov inštalácie**. Prvé odlišné obmedzenie rozhodne v prospech záznamu, ktorý ho má vyplnené. Nastavenie pre konkrétnu šablónu tak naďalej prepisuje nastavenie pre konkrétnu stránku. Pri rovnakej šablóne vyhrá pravidlo s ďalším zodpovedajúcim obmedzením.
+
+**Zmena oproti staršiemu správaniu:** pri pravidle závislom od šablóny sa kontroluje aj vyplnené **ID entity**. Takéto pravidlo sa už nepoužije pre všetky stránky s danou šablónou.
 
 ## Validácia
 
-Kombinácia polí `Použiť pre entitu`, `Voliteľné pole`, `ID entity`, `Závislé od entity` a `ID závislej entity` musí byť jedinečná. Systém nedovolí vytvoriť duplicitný záznam s rovnakou kombináciou týchto hodnôt.
+Kombinácia polí **Použiť pre entitu**, **Voliteľné pole**, **ID entity** a všetkých obmedzení na karte **Závislé od** musí byť v aktuálnej doméne jedinečná. Záznamy s odlišnou skupinou šablón alebo názvom inštalácie môžu existovať vedľa seba. Systém nedovolí uložiť duplicitnú kombináciu. Aj pri importe odmietne súčasne vyplnené **ID závislej entity** a **Skupinu šablón** alebo skupinu šablón bez závislosti od `TemplateDetails`.
 
 ## Povinné polia
 

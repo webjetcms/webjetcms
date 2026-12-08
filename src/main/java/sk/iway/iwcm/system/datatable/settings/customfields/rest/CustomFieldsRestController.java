@@ -2,6 +2,7 @@ package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,6 +16,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.template_groups.TemplateGroupsService;
+import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.Datatable;
@@ -32,15 +35,19 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
     public final CustomFieldsRepository customFieldsRepository;
     public final CustomFieldsService customFieldsService;
 
+    private final TemplateGroupsService templateGroupsService;
+
     @Autowired
-    public CustomFieldsRestController(CustomFieldsRepository customFieldsRepository, CustomFieldsService customFieldsService) {
+    public CustomFieldsRestController(CustomFieldsRepository customFieldsRepository, CustomFieldsService customFieldsService, TemplateGroupsService templateGroupsService) {
         super(customFieldsRepository, CustomFieldsEntity.class);
         this.customFieldsRepository = customFieldsRepository;
         this.customFieldsService = customFieldsService;
+        this.templateGroupsService = templateGroupsService;
     }
 
     @Override
     public void validateEditor(HttpServletRequest request, DatatableRequest<Long, CustomFieldsEntity> target, Identity user, Errors errors, Long id, CustomFieldsEntity entity) {
+        entity.normalizeRestrictions();
         super.validateEditor(request, target, user, errors, id, entity);
 
         if(errors.hasErrors()) return;
@@ -48,14 +55,9 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
         if("create".equals(target.getAction()) || "edit".equals(target.getAction())) {
             if (customFieldsService.validateSpecificClass(entity, target.getAction(), errors, id, getProp()) == false) return;
 
-            Long bonusEntityId = entity.getBonusEntityId() != null ? entity.getBonusEntityId() : 0L;
-            Long entityId = entity.getEntityId() != null ? entity.getEntityId() : 0L;
-            Long existingId;
-            if (Tools.isEmpty(entity.getBonusClassName())) {
-                existingId = customFieldsRepository.getEntityIdWithoutBonusClassName(entity.getClassName(), entity.getAlphabet(), entityId, bonusEntityId, CloudToolsForCore.getDomainId()).orElse(-1L);
-            } else {
-                existingId = customFieldsRepository.getEntityId(entity.getClassName(), entity.getAlphabet(), entityId, entity.getBonusClassName(), bonusEntityId, CloudToolsForCore.getDomainId()).orElse(-1L);
-            }
+            Long existingId = customFieldsRepository.findDuplicate(entity.getClassName(), entity.getAlphabet(), entity.getEntityId(),
+                Tools.isEmpty(entity.getBonusClassName()) ? null : entity.getBonusClassName(), entity.getBonusEntityId(), entity.getTemplatesGroupId(),
+                Tools.isEmpty(entity.getInstallName()) ? null : entity.getInstallName(), CloudToolsForCore.getDomainId()).orElse(-1L);
 
             boolean isDuplicate = false;
             if("create".equals(target.getAction()) && existingId > 0) isDuplicate = true;
@@ -63,7 +65,7 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
 
             if(isDuplicate) {
                 String errorMessage = getProp().getText("settings.custom-fields.duplicity-err");
-                // This combination of className, alphabet and entityId already exists, so we cannot allow it
+                // Reject the complete combination of entity and dependency restrictions.
                 errors.rejectValue("errorField.className", null, errorMessage); //NOSONAR
                 errors.rejectValue("errorField.alphabet", null, errorMessage); //NOSONAR
                 errors.rejectValue("errorField.entityId", null, errorMessage); //NOSONAR
@@ -85,6 +87,11 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             options.add(String.valueOf(c));
         }
 
+        List<LabelValue> templateGroups = new ArrayList<>();
+        templateGroups.add(new LabelValue("", "0"));
+        templateGroupsService.getTemplateGroups(getUser()).forEach(group ->
+            templateGroups.add(new LabelValue(group.getName(), String.valueOf(group.getTemplatesGroupId()))));
+        page.addOptions("templatesGroupId", templateGroups, "label", "value", false);
         page.addOptions("alphabet", options, null, null, false);
         page.addOptions("type", CustomFieldsService.getFieldsTypes(getProp()), "label", "value", false);
         page.addOptions("specificFieldsVisibility", CustomFieldsService.getSpecificFieldVisibility(), "label", "value", false);
@@ -113,6 +120,29 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
         }
 
         return entity;
+    }
+
+    /** Preserves omitted import restrictions and validates the merged configuration. */
+    @Override
+    protected void copyEntityIntoOriginal(CustomFieldsEntity entity, CustomFieldsEntity original) {
+        if (isImporting()) {
+            Set<String> columns = getImportedColumns();
+            // Normalization supplies defaults even for columns absent from the spreadsheet.
+            if (columns == null || columns.contains("entityId") == false) entity.setEntityId(original.getEntityId());
+            if (columns == null || columns.contains("bonusClassName") == false) entity.setBonusClassName(original.getBonusClassName());
+            if (columns == null || columns.contains("bonusEntityId") == false) entity.setBonusEntityId(original.getBonusEntityId());
+            if (columns == null || columns.contains("templatesGroupId") == false) entity.setTemplatesGroupId(original.getTemplatesGroupId());
+            if (columns == null || columns.contains("installName") == false) entity.setInstallName(original.getInstallName());
+        }
+        super.copyEntityIntoOriginal(entity, original);
+        if (isImporting()) beforeSave(original);
+    }
+
+    @Override
+    public void beforeSave(CustomFieldsEntity entity) {
+        entity.normalizeRestrictions();
+        String dependencyError = CustomFieldsService.getDependencyError(entity);
+        if (dependencyError != null) throwError(dependencyError);
     }
 
     @Override

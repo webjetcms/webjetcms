@@ -23,6 +23,39 @@ block content
             });
 
             customFieldsDataTable.EDITOR.on("open", function () {
+                const editor = customFieldsDataTable.EDITOR;
+                const dependencyClass = editor.field("bonusClassName");
+                const dependencyId = editor.field("bonusEntityId");
+                const templateGroup = editor.field("templatesGroupId");
+
+                const updateDependencies = (className = dependencyClass.val()) => {
+                    const isTemplate = className === "sk.iway.iwcm.doc.TemplateDetails";
+                    if (isTemplate) templateGroup.show();
+                    else {
+                        if (Number(templateGroup.val()) > 0) templateGroup.val("0");
+                        templateGroup.hide();
+                    }
+
+                    const hasDependencyId = Number(dependencyId.val()) > 0;
+                    const hasTemplateGroup = isTemplate && Number(templateGroup.val()) > 0;
+                    // Keep both fields editable when repairing an imported conflicting configuration.
+                    if (hasTemplateGroup && !hasDependencyId) dependencyId.disable();
+                    else dependencyId.enable();
+                    if (hasDependencyId && !hasTemplateGroup) templateGroup.disable();
+                    else templateGroup.enable();
+                    const select = $(templateGroup.input());
+                    if (select.data("selectpicker")) select.selectpicker("refresh");
+                };
+
+                [dependencyClass, dependencyId, templateGroup].forEach(field => {
+                    $(field.input()).off(".customFieldDependencies")
+                        .on("input.customFieldDependencies change.customFieldDependencies autocompletechange.customFieldDependencies", () => updateDependencies());
+                });
+                $(dependencyClass.input()).on("autocompleteselect.customFieldDependencies", (event, ui) => updateDependencies(ui.item.value));
+                updateDependencies();
+            });
+
+            customFieldsDataTable.EDITOR.on("open", function () {
                 const specificFieldsVisibility = customFieldsDataTable.DATA.jsonOptions.specificFieldsVisibility;
                 const typeSelect = document.getElementById("DTE_Field_type");
 

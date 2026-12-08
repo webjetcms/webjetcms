@@ -120,6 +120,9 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
             builder.equal(bonusClassName, "")
         ));
         predicates.add(builder.equal(root.get("bonusEntityId"), 0L));
+        predicates.add(builder.equal(root.get("templatesGroupId"), 0L));
+        Path<String> installName = root.get("installName");
+        predicates.add(builder.or(builder.isNull(installName), builder.equal(installName, "")));
         predicates.add(builder.equal(root.get("domainId"), getDomainId()));
         predicates.add(root.get("alphabet").in(ALPHABETS));
         super.addSpecSearch(params, predicates, root, builder);
@@ -281,6 +284,8 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
         entity.setDomainId(getDomainId());
         entity.setBonusClassName("");
         entity.setBonusEntityId(0L);
+        entity.setTemplatesGroupId(0L);
+        entity.setInstallName("");
 
         if (CustomFieldsService.isEnumerationStringAlphabet(entity.getAlphabet())) {
             entity.setLabel(EnumerationService.getStringFieldName(enumerationType, entity.getAlphabet().charAt(0)));
@@ -293,6 +298,8 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
             && Objects.equals(enumerationType.getId(), entity.getEntityId())
             && Tools.isEmpty(entity.getBonusClassName())
             && (entity.getBonusEntityId() == null || entity.getBonusEntityId() == 0)
+            && (entity.getTemplatesGroupId() == null || entity.getTemplatesGroupId() == 0)
+            && Tools.isEmpty(entity.getInstallName())
             && Objects.equals(getDomainId(), entity.getDomainId())
             && ALPHABETS.contains(entity.getAlphabet());
     }

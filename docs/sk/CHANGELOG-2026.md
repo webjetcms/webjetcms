@@ -4,6 +4,10 @@
 
 > Vývojová verzia aktualizovaná z main repozitára.
 
+## Nové funkcie
+
+- Voliteľné polia - na karte [Závislé od](frontend/datatables/custom-fields-settings.md#karta-závislé-od) môžete obmedziť nastavenie podľa skupiny šablón a názvu inštalácie. Pri závislosti od `TemplateDetails` môžete namiesto ID závislej entity vybrať skupinu šablón a použiť jedno nastavenie pre všetky šablóny v skupine. Názov inštalácie je dostupný pre všetky entity. Všetky vyplnené podmienky sa musia splniť súčasne. Aj pri závislosti od šablóny sa kontroluje zadané ID entity.
+
 ## Oprava chýb
 
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.

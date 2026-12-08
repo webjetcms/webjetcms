@@ -1,7 +1,7 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.Errors;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
@@ -63,9 +64,8 @@ public class CustomFieldsService {
     /**
      * Retrieves custom fields as a map indexed by their character alphabet key.
      *
-     * <p>Combines global fields (no entityId), specific entity fields, and bonus context fields
-     * with appropriate priority handling. Specific fields override global fields, and bonus fields
-     * have the highest priority.</p>
+     * <p>All populated restrictions must match. Matching configurations are ordered by installation,
+     * entity ID, template group and bonus context, with bonus context taking highest priority.</p>
      *
      * @param main the search context containing className and entityId
      * @return map of custom fields indexed by their single-character alphabet key, or empty map if invalid params
@@ -97,8 +97,7 @@ public class CustomFieldsService {
     /**
      * Retrieves custom fields for the given search context.
      *
-     * <p>Fetches global fields (no entityId), specific entity fields, and bonus context fields
-     * when available. Specific fields override global fields, and bonus fields have the highest priority.</p>
+     * <p>Derives the page template context and applies all restrictions before resolving priority.</p>
      *
      * @param main the search context containing className and entityId
      * @return list of merged custom fields with priority handling, or empty list if invalid params
@@ -116,16 +115,12 @@ public class CustomFieldsService {
     /**
      * Retrieves custom fields for the given main and bonus search contexts.
      *
-     * <p>Combines three field sources in priority order (lowest to highest):
-     * <ol>
-     * <li>Global fields - no entityId, apply to all entities of a class</li>
-     * <li>Specific fields - have matching entityId, override global fields</li>
-     * <li>Bonus fields - from bonus class context, have highest priority</li>
-     * </ol>
-     * </p>
+     * <p>Each populated restriction must match. Priority increases with installation name, entity ID,
+     * template group, bonus class and bonus ID, in that order. Additional restrictions break ties
+     * within the same higher-priority context.</p>
      *
      * @param main primary search context with className and entityId
-     * @param bonus optional secondary context for bonus class fields; if null, only main context is used
+     * @param bonus optional secondary context for dependency class and ID restrictions
      * @return merged list of custom fields with priority-based deduplication, or empty list if invalid params
      */
     public static List<CustomFieldsEntity> getCustomFields(CustomFieldsSearchDto main, CustomFieldsSearchDto bonus) {
@@ -143,23 +138,18 @@ public class CustomFieldsService {
 
         int domainId = DomainIdScopeResolver.resolve(main.getClassName());
 
-        // First get all fields that have no entityId set - these are for all entities of specified class name (global fields)
-        List<CustomFieldsEntity> globalCustomFields = customFieldsRepository.findAllGlobalCustomFields(main.getClassName(), domainId);
-
-        // Now get all fields for the specific entityId (specific fields) for the same class name - these will override global fields if there are any
-        List<CustomFieldsEntity> classCustomFields = customFieldsRepository.findAllByClassNameAndEntityId(main.getClassName(), main.getEntityId(), domainId);
-
-        // Specific fields have higher priority than global ones, so we will override global fields with specific ones if there are any
-        mergeLists(globalCustomFields, classCustomFields);
-
-        // if bonusClassName is provided do merge BUT bonus class fields has HIGHEST priority
-        if(bonus != null && bonus.isValid() == true) {
-            List<CustomFieldsEntity> bonusClassCustomFields = customFieldsRepository.findAllByClassNameAndBonusContext(main.getClassName(), bonus.getClassName(), bonus.getEntityId(), domainId);
-            mergeLists(classCustomFields, bonusClassCustomFields);
-            classCustomFields = bonusClassCustomFields;
+        String installName = Constants.getInstallName();
+        TemplateDetails template = getTemplate(main, bonus);
+        Long templatesGroupId = template == null ? null : template.getTemplatesGroupId();
+        Map<Character, CustomFieldsEntity> effective = new LinkedHashMap<>();
+        for (CustomFieldsEntity field : customFieldsRepository.findAllCandidates(main.getClassName(), main.getEntityId(), domainId)) {
+            if (field.getCharacterAlphabet() == null || matchesRestrictions(field, main, bonus, templatesGroupId, installName) == false) continue;
+            CustomFieldsEntity previous = effective.get(field.getCharacterAlphabet());
+            if (previous == null || restrictionPriority(field) > restrictionPriority(previous)) {
+                effective.put(field.getCharacterAlphabet(), field);
+            }
         }
-
-        return classCustomFields;
+        return new ArrayList<>(effective.values());
     }
 
     /**
@@ -451,42 +441,57 @@ public class CustomFieldsService {
      * @return derived bonus lookup context, or {@code null} when not applicable
      */
     private static CustomFieldsSearchDto tryGetBonus(CustomFieldsSearchDto main) {
-        if("sk.iway.iwcm.doc.DocDetails".equals(main.getClassName()) && main.getBonusParam() instanceof Integer tempId) {
-            // Try get temp
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(tempId);
-            if(temp != null) {
-                return new CustomFieldsSearchDto(temp.getClass().getName(), temp.getTempId());
-            }
-        }
-
-        return null;
+        TemplateDetails template = getTemplate(main, null);
+        if (template == null) return null;
+        return new CustomFieldsSearchDto(TemplateDetails.class.getName(), template.getTempId());
     }
 
-    /**
-     * Merges two custom fields lists by alphabet key while preserving higher-priority entries.
-     *
-     * @param lesserPriorityList source list with lower-priority values
-     * @param higherPriorityList target list with higher-priority values
-     */
-    private static void mergeLists(List<CustomFieldsEntity> lesserPriorityList, List<CustomFieldsEntity> higherPriorityList) {
-        if(lesserPriorityList == null || higherPriorityList == null) return;
-
-        Set<String> higherPriorityAlphabets = new HashSet<>();
-        for(CustomFieldsEntity higher : higherPriorityList) {
-            if(higher != null && Tools.isEmpty(higher.getAlphabet()) == false) {
-                higherPriorityAlphabets.add(higher.getAlphabet());
-            }
+    /** Resolves a page template, including callers that supply an explicit template bonus context. */
+    private static TemplateDetails getTemplate(CustomFieldsSearchDto main, CustomFieldsSearchDto bonus) {
+        long templateId = 0;
+        if ("sk.iway.iwcm.doc.DocDetails".equals(main.getClassName()) && main.getBonusParam() instanceof Number value) templateId = value.longValue();
+        else if (bonus != null && TemplateDetails.class.getName().equals(bonus.getClassName()) && hasId(bonus.getEntityId())) {
+            templateId = bonus.getEntityId();
         }
+        if (templateId < 1 || templateId > Integer.MAX_VALUE) return null;
+        return TemplatesDB.getInstance().getTemplate((int) templateId);
+    }
 
-        for(CustomFieldsEntity lesser : lesserPriorityList) {
-            if(lesser == null || Tools.isEmpty(lesser.getAlphabet())) {
-                continue;
-            }
+    private static boolean matchesRestrictions(CustomFieldsEntity field, CustomFieldsSearchDto main,
+            CustomFieldsSearchDto bonus, Long templatesGroupId, String installName) {
+        if (getDependencyError(field) != null) return false;
+        if (hasId(field.getEntityId()) && Objects.equals(field.getEntityId(), main.getEntityId()) == false) return false;
+        if (Tools.isNotEmpty(field.getBonusClassName())
+                && (bonus == null || bonus.isValid() == false || field.getBonusClassName().equals(bonus.getClassName()) == false)) return false;
+        if (hasId(field.getBonusEntityId())
+                && (bonus == null || bonus.isValid() == false || Objects.equals(field.getBonusEntityId(), bonus.getEntityId()) == false)) return false;
+        if (hasId(field.getTemplatesGroupId()) && Objects.equals(field.getTemplatesGroupId(), templatesGroupId) == false) return false;
+        return Tools.isEmpty(field.getInstallName()) || field.getInstallName().trim().equals(installName);
+    }
 
-            if(higherPriorityAlphabets.add(lesser.getAlphabet())) {
-                higherPriorityList.add(lesser);
-            }
+    /** Each higher-priority restriction outweighs every combination of lower-priority restrictions. */
+    private static int restrictionPriority(CustomFieldsEntity field) {
+        int priority = 0;
+        if (Tools.isNotEmpty(field.getInstallName())) priority += 1;
+        if (hasId(field.getEntityId())) priority += 2;
+        if (hasId(field.getTemplatesGroupId())) priority += 4;
+        if (Tools.isNotEmpty(field.getBonusClassName())) priority += 8;
+        if (hasId(field.getBonusEntityId())) priority += 16;
+        return priority;
+    }
+
+    private static boolean hasId(Long id) {
+        return id != null && id > 0;
+    }
+
+    /** Returns the validation message key for an unsupported dependency combination, or null when valid. */
+    static String getDependencyError(CustomFieldsEntity entity) {
+        if (hasId(entity.getTemplatesGroupId()) == false) return null;
+        if (TemplateDetails.class.getName().equals(entity.getBonusClassName()) == false) {
+            return "settings.custom-fields.templatesGroupId.templateOnly";
         }
+        if (hasId(entity.getBonusEntityId())) return "settings.custom-fields.templatesGroupId.exclusive";
+        return null;
     }
 
     /* PUBLIC METHODS  */
@@ -502,6 +507,15 @@ public class CustomFieldsService {
      */
     public boolean validateSpecificClass(CustomFieldsEntity entity, String action, Errors errors, Long id, Prop prop) {
         if (entity == null) return true;
+
+        String dependencyError = getDependencyError(entity);
+        if (dependencyError != null) {
+            errors.rejectValue("errorField.templatesGroupId", null, prop.getText(dependencyError)); //NOSONAR
+            if (hasId(entity.getBonusEntityId())) {
+                errors.rejectValue("errorField.bonusEntityId", null, prop.getText(dependencyError)); //NOSONAR
+            }
+            return false;
+        }
 
         if (EnumerationDataBean.class.getName().equals(entity.getClassName())) {
             return validateEnumerationStringField(entity, action, errors, id, prop);
@@ -571,6 +585,8 @@ public class CustomFieldsService {
             && Objects.equals(DomainIdScopeResolver.resolve(entity.getClassName()), stored.getDomainId())
             && Tools.isEmpty(stored.getBonusClassName())
             && (stored.getBonusEntityId() == null || stored.getBonusEntityId() == 0)
+            && (stored.getTemplatesGroupId() == null || stored.getTemplatesGroupId() == 0)
+            && Tools.isEmpty(stored.getInstallName())
             && Objects.equals(alphabet, stored.getAlphabet());
         if (editingExistingField) return true;
 
