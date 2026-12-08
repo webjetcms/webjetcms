@@ -11,6 +11,8 @@ import java.util.stream.Stream;
 import jakarta.persistence.Persistence;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.jsp.JspFactory;
+import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.action.FileBean;
 import org.apache.jasper.runtime.JspFactoryImpl;
 import org.apache.jasper.servlet.JasperInitializer;
 import org.apache.jasper.servlet.JspServlet;
@@ -35,6 +37,7 @@ import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.stripes.SyncDirAction;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.ConfDetails;
+import sk.iway.iwcm.system.ConfImportAction;
 import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.system.jpa.JpaTools;
@@ -55,6 +58,8 @@ class LegacyConfigurationReadSecurityTest {
     private static JspFactory previousFactory;
     private static MockServletContext web;
     private Path fs;
+    private MockHttpSession session;
+    private String uploadName;
     private Map<String, String> beforeFs;
     private List<List<Object>> beforeRows;
     private Map<String, String> beforeRuntime;
@@ -92,8 +97,9 @@ class LegacyConfigurationReadSecurityTest {
             case "isEmpty", "isNotEmpty", "getIntValue", "getTokens", "getRequestParameter", "getRequestParameterUnsafe",
                  "getParamAttribute", "escapeHtml", "sessionGetAttribute", "replace", "join" -> call.callRealMethod();
             case "getRealPath" -> {
-                assertEquals("/WEB-INF/tmp/inert.xml", call.getArgument(0));
-                yield fs.resolve("inert.xml").toString();
+                if ("/WEB-INF/tmp/".equals(call.getArgument(0))) yield fs.toString();
+                assertEquals("/WEB-INF/tmp/" + uploadName, call.getArgument(0));
+                yield fs.resolve(uploadName).toString();
             }
             case "getServerName" -> "f104.invalid";
             case "formatDateTimeSeconds" -> "dummy-date";
@@ -167,11 +173,23 @@ class LegacyConfigurationReadSecurityTest {
         ArrayList<ConfDetails> imported = new ArrayList<>();
         for (String name : List.of("allowed.title", "forbidden.title", "installName", "allowed_title", "second.title", "allowed.importOnly", "forbidden.importOnly"))
             imported.add(new ConfDetails(name, "IMPORT-DUMMY-" + name));
-        // Only these inert bean properties enter XMLDecoder; no user-supplied XML is executed.
-        try (XMLEncoder encoder = new XMLEncoder(Files.newOutputStream(fs.resolve("inert.xml")))) {
+        Path fixture = scratch.resolve("inert.xml");
+        try (XMLEncoder encoder = new XMLEncoder(Files.newOutputStream(fixture))) {
             encoder.setExceptionListener(error -> { throw forbidden(error); });
             encoder.writeObject(imported);
         }
+        session = new MockHttpSession(web);
+        session.setAttribute(Constants.USER_KEY, actor);
+        MockHttpServletRequest upload = new MockHttpServletRequest(web);
+        upload.setSession(session);
+        ActionBeanContext context = new ActionBeanContext();
+        context.setRequest(upload);
+        ConfImportAction action = new ConfImportAction();
+        action.setContext(context);
+        action.setXmlFile(new FileBean(fixture.toFile(), "application/xml", "inert.xml"));
+        action.saveFile();
+        uploadName = (String) upload.getAttribute("file_name");
+        assertNotNull(uploadName);
         beforeFs = snapshotFs();
         beforeRows = snapshotRows();
         beforeRuntime = new TreeMap<>(runtime);
@@ -296,12 +314,11 @@ class LegacyConfigurationReadSecurityTest {
         request.setMethod("POST");
         request.setRequestURI(path);
         request.setServletPath(path);
-        request.setSession(new MockHttpSession(web));
-        request.getSession().setAttribute(Constants.USER_KEY, actor);
+        request.setSession(session);
         request.setAttribute("PageLng", "sk");
         if (preview) {
             request.setAttribute("successful", "true");
-            request.setAttribute("file_name", "inert.xml");
+            request.setAttribute("file_name", uploadName);
         }
         parameters.forEach(request::setParameter);
         MockHttpServletResponse response = new MockHttpServletResponse();
