@@ -38,7 +38,7 @@
 - Opravené zacyklenie pri HTTP presmerovaniach počas sťahovania súborov, načítaní nastavení používateľa, inicializácii generátora primárnych kľúčov a obnove cache súborov uložených v databáze. Doplnené ukončovacie podmienky opakovaných pokusov. Ak generátor primárnych kľúčov zostane nedostupný aj po jednom pokuse o vytvorenie záznamu a obnove cache, metódy `PkeyGenerator.getNextValue(String)` a `getNextValueAsLong(String)` vyhodia `IllegalStateException`. Volajúci musí prerušiť operáciu vyžadujúcu identifikátor a odovzdať chybu svojmu spracovaniu výnimiek (#412).
 - Menu - opravené generovanie atribútu `class` na položke `<li>` pri použití nastavenia Menu Info (`menuInfoDirName`). Trieda `menu-info-li` sa pridáva k ostatným CSS triedam položky.
 - Manažér dokumentov - pri úprave metadát aj pri nahratí nového súboru sa zachová názov priečinka vrátane predložiek, napríklad `-pre-`.
-- Konfigurácia - opravené zverejnenie naplánovaných zmien konfiguračných premenných. Úloha `ConfPreparedPublisher` v automatizovaných úlohách mala od roku 2014 nastavený rok `2013`, preto sa nikdy nespustila a zmena s dátumom platnosti sa neuplatnila. Aktualizácia databázy nastaví rok na `*`, ak ho administrátor nezmenil. **Pozor:** po aktualizácii sa do 5 minút naraz uplatnia všetky naplánované zmeny, ktorých dátum platnosti už uplynul, aj staré. Pred aktualizáciou ich skontrolujte dotazom `SELECT name, value, date_prepared FROM _conf_prepared_ WHERE date_prepared IS NOT NULL AND date_published IS NULL` a nechcené zmažte (#446).
+- Konfigurácia - opravené automatické vykonanie naplánovaných zmien opravením nastavenia úlohy `ConfPreparedPublisher` (#446).
 
 ## 2026.0.40
 
