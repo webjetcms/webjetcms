@@ -141,7 +141,7 @@ Just like in the **Approval** tab, the buttons offer 3 different states:
 
 A reservation needs to be approved if the booking object has an approver set up and the person creating/editing the reservation is not an approver. The logged-in person is NOT an approver if their email does not match the approved email set up in the booking object.
 
-In this case, a request for approval of the reservation will be sent to the approver's email. Such a request contains basic information about the reservation as well as a direct link to this reservation.
+The approver will receive an email with the booking details and a link to the administration. After logging in, they will open the booking and select **Approve** or **Reject**. They will need access to the **Reservations** application and an account with the email address specified for the booking object. Only after the decision has been made will the requester receive an email about the status change.
 
 ### Automatic approval
 

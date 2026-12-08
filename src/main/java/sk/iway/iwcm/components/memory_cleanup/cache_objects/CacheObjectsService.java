@@ -70,11 +70,10 @@ public class CacheObjectsService {
             ClusterDB.addRefresh("sk.iway.iwcm.Cache-delAll");
 
             //zmen version tag
-            long now = Tools.getNow();
-            ClusterDB.addRefresh("sk.iway.iwcm.tags.CombineTag-"+now);
+            CombineTag.resetVersion();
+            ClusterDB.addRefresh("sk.iway.iwcm.tags.CombineTag-"+CombineTag.getVersion());
 
             DB.resetHtmlAllowedFields();
-            CombineTag.setVersion(now);
 
             //Clear all spam protection maps
             SpamProtection.clearAll();

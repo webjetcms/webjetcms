@@ -12,22 +12,34 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 
 import org.eclipse.persistence.jpa.JpaEntityManager;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import sk.iway.iwcm.database.JpaDB;
+import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.jpa.JpaTools;
 
 @Tag(name="", description = "Vracia eventy z kalendaru udalosti")
 @RestController
 @RequestMapping(path = "/rest/events-calendar")
 public class CalendarService {
+    /** Checks module availability before Spring invokes any public calendar endpoint. */
+    @ModelAttribute
+    void requireCalendarModule() {
+        if (!Modules.getInstance().isAvailable("cmp_calendar")) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
     public List<EventsCalendarBean> getEventsBetweenDates(@RequestParam Date from, @RequestParam Date to)
     {
         JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
@@ -119,8 +131,12 @@ public class CalendarService {
 
     @Operation(summary = "getEventTypes", description = "Vrati typy eventov")
     @RequestMapping(path="/types", method={RequestMethod.GET})
-    public List<CalendarTypeBean> getEventTypes()
+    public List<EventType> getEventTypes()
     {
-        return new JpaDB<CalendarTypeBean>(CalendarTypeBean.class).getAll();
+        return EventTypeDB.getTypes().stream()
+                .map(type -> new EventType(type.getTypeId(), type.getName()))
+                .toList();
     }
+
+    public record EventType(int id, String name) {}
 }

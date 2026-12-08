@@ -19,6 +19,12 @@ V sekcii inštalácia je zoznam [najpoužívanejších konfiguračných premenn�
 
 Pozadie a označenie prostredia v administrácii opisuje [Konfigurácia úvodnej obrazovky](dashboard.md).
 
+## Import konfigurácie z XML
+
+WebJET uloží každý nahraný XML súbor do vlastného priečinka `import-config-<UUID>/` v úložisku `syncExportStorageDir`. Dva importy otvorené v rôznych kartách tak môžu používať aj súbory s rovnakým názvom.
+
+Náhľad aj potvrdenie importu sú dostupné správcovi, ktorý súbor nahral a má právo na konfiguráciu. Po potvrdení WebJET priečinok odstráni. Nedokončené importy staršie ako 24 hodín odstráni denná úloha `AiTempFileRemover` pri najbližšom spustení. Ak chcete po odstránení pokračovať v importe, nahrajte XML súbor znova. [Nastavenie spoločného úložiska](../../../redactor/webpages/import-export.md#úložisko-exportov-a-obnovy)
+
 ## Pridávanie konfiguračných premenných
 
 Pri pridávaní je najdôležitejší parameter **Názov konfigurácie**, ktorý sa správa ako textové pole s funkciou automatického doplnenia. Pri zadávaní názvu konfigurácie bude ponúkať názvy už existujúcich premenných, vrátane tých, ktoré ešte nie sú upravené (nie sú v tabuľke).

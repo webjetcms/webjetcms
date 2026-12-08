@@ -35,6 +35,7 @@ import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.components.WebjetComponentAbstract;
 import sk.iway.iwcm.common.SearchTools;
 import sk.iway.iwcm.common.WriteTagToolsForCore;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -368,11 +369,9 @@ public class WriteTag extends BodyTagSupport
 		HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
 		HttpServletResponse response = (HttpServletResponse) pageContext.getResponse();
 
-		boolean writePerfStat = false;
-		if ("true".equals(request.getParameter("_writePerfStat"))) writePerfStat = true;
-		boolean disableCache = false;
-		if (request.getAttribute("isPreview") != null) disableCache = true;
-		if ("true".equals(request.getParameter("_disableCache"))) disableCache = true;
+		boolean writePerfStat = MonitoringManager.isWritePerfStatEnabled(request);
+		if (writePerfStat) PathFilter.setNoCacheHeaders(response);
+		boolean disableCache = request.getAttribute("isPreview") != null || MonitoringManager.isCacheBypassEnabled(request);
 
 		buff = WriteTagToolsForCore.fixXhtml(buff, request);
 		buff = WriteTagToolsForCore.preventSpam(buff, request);
@@ -541,7 +540,7 @@ public class WriteTag extends BodyTagSupport
 									{
 										//skus ziskat z cache
 										String htmlCode = (String)c.getObject(cacheKey);
-										if (htmlCode == null)
+										if (htmlCode == null && !writePerfStat)
 										{
 											//nastav do cache nieco, aby ostatne thready nespustili lavinu
 											c.setObjectSeconds(cacheKey, "<!-- caching data, try reload -->", 120, false);
@@ -819,7 +818,8 @@ public class WriteTag extends BodyTagSupport
 
 									if (inlineEditingAppendEndDiv) content.append("</div>");
 
-									if (cacheTime > 0)
+									// Nested includes can add diagnostic output to this component's HTML.
+									if (cacheTime > 0 && !writePerfStat)
 									{
 										Logger.debug(WriteTag.class, "Setting to cache: "+cacheKey);
 										c.setObjectSeconds(cacheKey, htmlCode.toString(), cacheTime*60, true);

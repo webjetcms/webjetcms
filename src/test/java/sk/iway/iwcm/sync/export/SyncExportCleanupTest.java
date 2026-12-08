@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.components.ai.rest.AiTempFileRemover;
@@ -55,6 +57,17 @@ class SyncExportCleanupTest {
              var groups = mockStatic(GroupsDB.class);
              var images = mockStatic(AiTempFileStorage.class)) {
             constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(root.toString());
+            Identity admin = mock(Identity.class);
+            when(admin.getUserId()).thenReturn(41);
+            when(admin.isAdmin()).thenReturn(true);
+            when(admin.isEnabledItem("menuConfig")).thenReturn(true);
+            String expiredId = SyncImportStorage.storeConfiguration(admin, InputStream.nullInputStream());
+            Path expiredConfig = SyncImportStorage.findConfiguration(admin, expiredId).getParent();
+            Files.setLastModifiedTime(expiredConfig, Files.getLastModifiedTime(expired));
+            String recentId = SyncImportStorage.storeConfiguration(admin, InputStream.nullInputStream());
+            Path recentConfig = SyncImportStorage.findConfiguration(admin, recentId);
+            Path manualConfig = oldFile(root.resolve("import-config-manual"), "settings.xml");
+            Files.setLastModifiedTime(manualConfig.getParent(), Files.getLastModifiedTime(expired));
             AiTempFileRemover.main(new String[0]);
             AiTempFileRemover.main(new String[0]);
             groups.verifyNoInteractions();
@@ -62,7 +75,9 @@ class SyncExportCleanupTest {
             assertFalse(Files.exists(expired.getParent()));
             assertFalse(Files.exists(mixed));
             assertFalse(Files.exists(expiredImport));
-            for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note, recentImport, manual)) {
+            assertFalse(Files.exists(expiredConfig));
+            assertNull(SyncImportStorage.findConfiguration(admin, expiredId));
+            for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note, recentImport, manual, recentConfig, manualConfig)) {
                 assertTrue(Files.isRegularFile(retained), retained.toString());
             }
         }

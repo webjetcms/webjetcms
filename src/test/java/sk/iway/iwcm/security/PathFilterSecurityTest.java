@@ -13,10 +13,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -32,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -116,6 +119,51 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         request.setMethod(method);
         request.addHeader("Referer", referrer);
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
+    }
+
+    /** Log-level changes, performance details and cache bypass require a debug IP and a trusted Referer. */
+    @ParameterizedTest
+    @CsvSource({
+        "192.0.2.5, https://trusted.example/admin/, trusted.example, 1",
+        "192.0.2.50, https://trusted.example/admin/, trusted.example, 0",
+        "192.0.2.5, , trusted.example, 0",
+        "192.0.2.5, '   ', trusted.example, 0",
+        "192.0.2.5, https://untrusted.example/, trusted.example, 0",
+        "192.0.2.5, invalid, 'trusted.example, ,other.example', 0",
+        "192.0.2.5, https://trusted.example/admin/, '', 0",
+        "192.0.2.5, https://trusted.example/admin/, -, 0"
+    })
+    void diagnosticsRequireDebugAddressAndTrustedReferer(
+            String remoteIp, String referer, String xsrfReferers, int expectedChanges) throws Exception {
+        String path = "/catalog/diagnostic-settings.html";
+        var request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
+        request.setRemoteAddr(remoteIp);
+        request.setParameter("_logLevel", "debug");
+        request.setParameter("_writePerfStat", "true");
+        request.setParameter("_disableCache", "true");
+        if (referer != null) request.addHeader("Referer", referer);
+        var response = new MockHttpServletResponse();
+        var chain = mock(FilterChain.class);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var logs = mockStatic(Logger.class);
+             var audit = mockStatic(Adminlog.class);
+             var documents = mockStatic(DocDB.class);
+             var redirects = mockStatic(DomainRedirectDB.class)) {
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn(xsrfReferers);
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+
+            new PathFilter().doFilter(request, response, chain);
+
+            logs.verify(() -> Logger.setWJLogLevel("debug"), times(expectedChanges));
+            boolean allowed = expectedChanges == 1;
+            assertEquals(allowed, MonitoringManager.isWritePerfStatEnabled(request));
+            assertEquals(allowed, MonitoringManager.isCacheBypassEnabled(request));
+            verify(chain).doFilter(request, response);
+        }
     }
 
     // --- Tests for isPathBlocked ---

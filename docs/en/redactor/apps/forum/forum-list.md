@@ -6,6 +6,8 @@ The discussion list is located in the Posts section. It contains a list of all p
 
 ## Post editing
 
+The original form loads the data of an existing post only to the administrator with the right to the discussion forum (`cmp_diskusia`). The email, city and country in the profile are visible to its owner and the administrator with this right, if they have access to the forum.
+
 To edit a post, use the ![](editButton.png ":no-zoom") button, which will bring up the editor and is active only if at least one post is selected. The editor can also be called up by clicking on the value of the **Title** column in the table.
 
 ![](forum-list-editor.png)
@@ -18,7 +20,7 @@ Post editing is located in the **Post** editor tab and contains the following fi
 - **Active** - you can set the activity of the post
 - **Text** - the actual text of the post
 - **Author** - name of the author of the post
-- **E-mail** - email address of the author of the post, a notification is sent to it if the reply option to the post is selected
+- **Email** - if notification of replies is enabled, the forum sends it to this address. In a public discussion, the author's name is displayed with the post without a link to the email.
 
 ## Discussion/forum setup
 

@@ -1,7 +1,10 @@
 package sk.iway.iwcm.tags;
 
-import java.util.Date;
+import java.nio.ByteBuffer;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+
+import org.apache.commons.codec.digest.DigestUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.JspException;
@@ -18,7 +21,7 @@ import sk.iway.iwcm.i18n.Prop;
 
 
 /**
- *  Trieda pre vygenerovanie linky na /admin/scripts/combine.jsp kde je ako verzia uvedeny timestamp startu servera (kvoli efektivite) a aktualny jazyk
+ * Generates versioned CSS and JavaScript URLs for the current language.
  *
  *@Title        Interway Content Management
  *@Company      Interway s.r.o. (www.interway.sk)
@@ -29,7 +32,9 @@ import sk.iway.iwcm.i18n.Prop;
 @SuppressWarnings({"java:S1104", "java:S3008", "java:S1444"})
 public final class CombineTag extends BodyTagSupport
 {
-	private static Date versionDateTime = new Date();
+	private static final long MIN_VERSION = 100_000_000L;
+	private static final long VERSION_LIMIT = 1_000_000_000L;
+	private static volatile long assetVersion = newVersion();
 
 	private static final long serialVersionUID = -7352999434842740830L;
 	private static final Pattern SET_NAME = Pattern.compile("[a-zA-Z0-9_.-]+");
@@ -391,21 +396,38 @@ public final class CombineTag extends BodyTagSupport
 	}
 
 	/**
-	 * Vrati verziu aktualnych suborov, aby sa spravne cachovali subory
-	 * @return
+	 * Returns the numeric cache version shared by asset URLs on this node.
+	 * @return the current nine-digit version
 	 */
 	public static long getVersion()
 	{
-		return versionDateTime.getTime();
+		return assetVersion;
 	}
 
+	/**
+	 * Applies the same version on each cluster node, including when an older node
+	 * sends a timestamp during a rolling upgrade.
+	 * @param version cache version received from the cluster
+	 */
 	public static void setVersion(long version)
 	{
-		versionDateTime = new Date(version);
+		assetVersion = version >= MIN_VERSION && version < VERSION_LIMIT ? version : numericVersion(Long.toString(version));
 	}
 
+	/** Generates a new version for asset URLs after a cache reset. */
 	public static void resetVersion()
 	{
-		versionDateTime = new Date();
+		assetVersion = newVersion();
+	}
+
+	private static long newVersion()
+	{
+		return ThreadLocalRandom.current().nextLong(MIN_VERSION, VERSION_LIMIT);
+	}
+
+	private static long numericVersion(String value)
+	{
+		long hash = ByteBuffer.wrap(DigestUtils.sha256(value)).getLong();
+		return MIN_VERSION + Math.floorMod(hash, VERSION_LIMIT - MIN_VERSION);
 	}
 }
