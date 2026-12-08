@@ -136,13 +136,74 @@ Scenario("stripes app in webpage", ({ I }) => {
     I.seeInField("#usrSignature", text);
 });
 
-Scenario('stripes JSP admin form', ({ I }) => {
-    I.amOnPage("/admin/conf_import.jsp");
-    I.attachFile('#xmlFile', "tests/admin/conf.xml");
-    I.clickCss("#btnOk");
+const configurationFile = "autotest-configuration.XML";
 
-    I.waitForText("24payEshopId", 10, "table[name=vypis_konfiguracie] tbody tr td");
-    I.seeInField("input[name=new_24payEshopId]", "HAHA");
+function openConfigurationPreview(I) {
+    I.amOnPage("/admin/conf_import.jsp");
+    I.attachFile("#xmlFile", "tests/admin/" + configurationFile);
+    I.clickCss("#btnOk");
+    I.waitForVisible("form[name=konf_var]", 10);
+}
+
+Scenario('configuration import keeps same-name uploads independent across tabs', async ({ I }) => {
+    async function openPreview() {
+        openConfigurationPreview(I);
+        I.seeInField("input[name=new_autotestConfigImport]", "autotest preview value");
+        const upload = await I.grabValueFrom("form[name=konf_var] input[name=file_name]");
+        I.assertNotEqual(upload, configurationFile);
+        return upload;
+    }
+
+    async function confirmWithoutChanges() {
+        I.uncheckOption("input[name=ch_autotestConfigImport]");
+        I.dontSeeElementInDOM("form[name=konf_var] input:checked");
+        I.clickCss("#btnOk");
+        const summary = "#dialogCentralRow .padding10 > p";
+        I.waitForVisible(summary, 10);
+        I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    }
+
+    const firstUpload = await openPreview();
+    I.openNewTab();
+    const secondUpload = await openPreview();
+    I.assertNotEqual(firstUpload, secondUpload);
+    await confirmWithoutChanges();
+    I.closeCurrentTab();
+    await confirmWithoutChanges();
+});
+
+Scenario('configuration import checks key permissions at preview and confirmation', async ({ I }) => {
+    openConfigurationPreview(I);
+    I.checkOption("input[name=ch_autotestConfigImport]");
+    I.dontSeeElementInDOM("form[name=konf_var] input:checked:not([name=ch_autotestConfigImport])");
+
+    I.openNewTab();
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=conf.show_all_variables");
+    openConfigurationPreview(I);
+    I.dontSeeElementInDOM("input[name=new_autotestConfigImport]");
+    I.dontSeeElementInDOM("input[name=act_structureMirroringConfig]");
+    I.closeCurrentTab();
+
+    I.clickCss("#btnOk");
+    const summary = "#dialogCentralRow .padding10 > p";
+    I.waitForVisible(summary, 10);
+    I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    I.logout();
+});
+
+Scenario('configuration and archive import require their respective permissions', ({ I }) => {
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuFileArchivImportFiles");
+    I.amOnPage("/components/file_archiv/import_archiv.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitForVisible("#xmlFile", 10);
+
+    // Restore the archive permission before testing the configuration permission.
+    I.relogin("admin");
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuConfig");
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.logout();
 });
 
 Scenario('ckeditor image paste @manual', ({ I, DT, DTE }) => {
