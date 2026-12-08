@@ -5,8 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.persistence.Query;
-
 import org.eclipse.persistence.expressions.Expression;
 import org.eclipse.persistence.expressions.ExpressionBuilder;
 import org.eclipse.persistence.jpa.JpaEntityManager;
@@ -177,13 +175,7 @@ public class DomainRedirectDB
 		Expression expr = builder.get("redirectFrom").equal(sourceDomain);
 		ReadQuery query = new ReadObjectQuery(DomainRedirectBean.class, expr);
 
-		em.getTransaction().begin();
-		try {
-			Query q = em.createQuery(query);
-			return (DomainRedirectBean)q.getSingleResult();
-		} finally {
-			rollbackIfActive(em);
-		}
+		return (DomainRedirectBean) em.createQuery(query).getSingleResult();
 	}
 
 	public static List<DomainRedirectBean> getRedirectByDestDomain(String toDomain)
@@ -203,21 +195,7 @@ public class DomainRedirectDB
 
 		ReadQuery query = new ReadAllQuery(DomainRedirectBean.class, expr);
 
-		em.getTransaction().begin();
-		try {
-			Query q = em.createQuery(query);
-			return JpaDB.getResultList(q);
-		} finally {
-			rollbackIfActive(em);
-		}
-	}
-
-	/**
-	 * Ends the read-only transaction started by the method, the entity manager is bound to the thread
-	 * and the next begin() in the same request would fail with "Transaction is currently active".
-	 */
-	private static void rollbackIfActive(JpaEntityManager em) {
-		if (em.getTransaction().isActive()) em.getTransaction().rollback();
+		return JpaDB.getResultList(em.createQuery(query));
 	}
 
 	/**

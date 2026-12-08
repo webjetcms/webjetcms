@@ -39,7 +39,7 @@
 - Menu - opravené generovanie atribútu `class` na položke `<li>` pri použití nastavenia Menu Info (`menuInfoDirName`). Trieda `menu-info-li` sa pridáva k ostatným CSS triedam položky.
 - Manažér dokumentov - pri úprave metadát aj pri nahratí nového súboru sa zachová názov priečinka vrátane predložiek, napríklad `-pre-`.
 - Číselníky - po pridaní, úprave, importe alebo zmazaní položky či typu číselníka v administrácii sa vymaže cache položiek. Metódy `EnumerationDataDB.getEnumerationDataById` a `getString1`, ktoré používa napríklad prevod hodnoty číselníka v entitách a hľadanie nadriadeného v `UserTools`, predtým vracali až 8 hodín starú hodnotu. Pridaná metóda `EnumerationDataDB.clearCache()`, ktorá v clustri vymaže cache aj na ostatných uzloch (#447).
-- Databáza - metódy čítania `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` ukončia transakciu, ktorú začali. Ďalší začiatok transakcie v tej istej požiadavke tak neskončí chybou `Transaction is currently active` (#447).
+- Databáza - metódy `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čítajú údaje bez otvorenia vlastnej transakcie. Tým sa predíde chybe `Transaction is currently active` pri opakovanom volaní v tej istej požiadavke (#447).
 
 ## 2026.0.40
 
