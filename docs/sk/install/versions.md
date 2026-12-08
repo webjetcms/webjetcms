@@ -1,6 +1,6 @@
 # Predpoklady a verzie
 
-Aktuálna verzia WebJET CMS vyžaduje `Java 17` a `Tomcat 11`.
+Aktuálna verzia WebJET CMS vyžaduje `Java 17` a `Tomcat 11`. Posledný rad WebJET CMS pre Tomcat 9 je `2026.0` s balíkmi `javax`.
 
 Základný projekt vo formáte gradle nájdete na [githube webjetcms/basecms](https://github.com/webjetcms/basecms).
 
@@ -8,7 +8,7 @@ V gradle projektoch stačí zadať verziu v build.gradle:
 
 ```gradle
 ext {
-    webjetVersion = "2026.0";
+    webjetVersion = "2026.18.28-jakarta";
 }
 ```
 

@@ -50,7 +50,7 @@ Java/Spring rozšírenia, DataTable administrácia a REST poskytujú základ pre
 
 Pre prvé zákaznícke nasadenie dokumentácia výslovne odporúča repozitár [basecms](https://github.com/webjetcms/basecms), nie vývojový repozitár jadra. [Zriadenie novej inštalácie](../sk/install/setup/README.md) opisuje databázu a prvotné nastavenie; [predpoklady a verzie](../sk/install/versions.md) rozlišujú podporované varianty.
 
-Technické predpoklady na rôznych miestach dokumentácie nie sú úplne jednotné: všeobecný setup uvádza aj Tomcat 9, aktuálny build a verzia Jakarta používajú Tomcat 11. Na marketingovej stránke preto držať vysvetlenie pri Java/Spring a posielať záujemcu do verziovanej dokumentácie. Nepísať neoverený univerzálny návod „spustite za päť minút“.
+Aktuálna verzia WebJET CMS vyžaduje Java 17 a Apache Tomcat 11. Na marketingovej stránke stačí uviesť Java/Spring a odkázať na požiadavky pre konkrétnu verziu WebJET CMS. Nepísať neoverený univerzálny návod „spustite za päť minút“.
 
 ## Možnosti navigácie na rozhodnutie
 
