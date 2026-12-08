@@ -12,7 +12,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- *  CSRF.java - trieda pre zakladnu ochranu pred CSRF utokmi
+ * Stores CSRF tokens in two session lists, each limited by {@code csrfMaxTokensInSession}.
+ * Newly issued tokens use the original list in issuance order. The first successful AJAX check
+ * moves a token to the reusable list. Later AJAX checks move it to the end of that list.
+ * Each list evicts its oldest entry independently, so issuing form tokens cannot evict an active
+ * AJAX token. A single-use check consumes the token from either list, including after promotion.
+ * Every changed list is written back to the session so Redis can replicate it.
  *
  *@Title        webjet7
  *@Company      Interway s.r.o. (www.interway.sk)
@@ -24,7 +29,11 @@ import java.util.List;
  */
 public class CSRF
 {
+	/** Newly issued tokens, also used by sessions created before the reusable list was introduced. */
 	private static final String SESSION_KEY = "webjet-csrf-tokens-list";
+
+	/** Tokens verified by AJAX, ordered from least to most recently used. */
+	private static final String AJAX_SESSION_KEY = "webjet-csrf-ajax-tokens-list";
 
 	private static final String PARAMETER_NAME = "__token";
 
@@ -86,7 +95,13 @@ public class CSRF
 	public static String getCsrfToken(HttpSession session, boolean saveToSession)
 	{
 		String token = CryptoUtil.encrypt(session.getId()+"-"+Tools.getNow());
-		if (saveToSession) setTokenToSession(session, token);
+		if (saveToSession)
+		{
+			synchronized (session)
+			{
+				appendToken(session, SESSION_KEY, getTokenList(session, SESSION_KEY), token);
+			}
+		}
 
 		return token;
 	}
@@ -147,6 +162,7 @@ public class CSRF
 		return verifyToken(session, tokenValue, false);
 	}
 
+	/** Checks both lists under the same session lock used for issuance, so local requests cannot interleave updates. */
 	private static boolean verifyToken(HttpSession session, String tokenValue, boolean deleteToken)
 	{
 		if (Tools.isEmpty(tokenValue))
@@ -155,45 +171,46 @@ public class CSRF
 			return false;
 		}
 
-		@SuppressWarnings("unchecked")
-		List<String> tokenList = (List<String>)Tools.sessionGetAttribute(session, SESSION_KEY);
-		if (tokenList == null)
+		if (session == null)
 		{
 			RequestBean.addError("CSRF list in session is empty");
 			return false;
 		}
 
-		boolean tokenFound = false;
 		try
 		{
-			//tu nam hrozi zmena pola, pri standardnej praci pouzivatela by ale problem byt nemal
-			int position = 0;
-			for (position = 0; position<tokenList.size(); position++)
+			synchronized (session)
 			{
-				if (tokenValue.equals(tokenList.get(position)))
+				List<String> ajaxTokens = getTokenList(session, AJAX_SESSION_KEY);
+				int position = ajaxTokens.lastIndexOf(tokenValue);
+				if (position >= 0 && !deleteToken)
 				{
-					tokenFound = true;
-					if (deleteToken)
+					if (position < ajaxTokens.size() - 1)
 					{
-						tokenList.remove(position);
-						//redis trigger session update
-						Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
+						ajaxTokens.remove(position);
+						appendToken(session, AJAX_SESSION_KEY, ajaxTokens, tokenValue);
 					}
-					else if (position < tokenList.size() - 1) //If the token is at the end of the array, it does not need to be moved, because it is already there
-					{
-						//LRU: move the used token to the end so that it isn't pushed out by new tokens
-						tokenList.remove(position);
-						tokenList.add(tokenValue);
-						//redis trigger session update
-						Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
-					}
-					break;
+					return true;
 				}
-			}
 
-			if (tokenFound==false)
-			{
-				RequestBean.addError("CSRF token not found, token="+tokenValue+" tokenList.size="+tokenList.size());
+				List<String> issuedTokens = getTokenList(session, SESSION_KEY);
+				boolean wasIssued = issuedTokens.removeIf(tokenValue::equals);
+				if (wasIssued)
+				{
+					Tools.sessionSetAttribute(session, SESSION_KEY, issuedTokens);
+					if (!deleteToken) appendToken(session, AJAX_SESSION_KEY, ajaxTokens, tokenValue);
+				}
+
+				if (deleteToken && position >= 0)
+				{
+					ajaxTokens.remove(position);
+					Tools.sessionSetAttribute(session, AJAX_SESSION_KEY, ajaxTokens);
+					return true;
+				}
+
+				if (wasIssued) return true;
+				if (issuedTokens.isEmpty() && ajaxTokens.isEmpty()) RequestBean.addError("CSRF list in session is empty");
+				else RequestBean.addError("CSRF token not found, tokenList.size="+issuedTokens.size()+" ajaxTokenList.size="+ajaxTokens.size());
 			}
 		}
 		catch (Exception e)
@@ -202,35 +219,24 @@ public class CSRF
 			RequestBean.addError("CSRF token error "+e.getMessage());
 		}
 
-		return tokenFound;
+		return false;
 	}
 
-	private static void setTokenToSession(HttpSession session, String token)
+	/** Reads the session list or returns an empty list to be stored on its first insertion. */
+	@SuppressWarnings("unchecked")
+	private static List<String> getTokenList(HttpSession session, String key)
 	{
-		@SuppressWarnings("unchecked")
-		List<String> tokenList = (List<String>)Tools.sessionGetAttribute(session, SESSION_KEY);
-		if (tokenList == null)
-		{
-			tokenList = new ArrayList<String>();
-			Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
-		}
+		List<String> tokens = (List<String>)Tools.sessionGetAttribute(session, key);
+		return tokens == null ? new ArrayList<>() : tokens;
+	}
 
-		tokenList.add(token);
-
-		try
-		{
-			if (tokenList.size()> Constants.getInt("csrfMaxTokensInSession"))
-			{
-				tokenList.remove(0);
-			}
-		}
-		catch (Exception e)
-		{
-			sk.iway.iwcm.Logger.error(e);
-		}
-
-		//this update tokenList also in redis
-		Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
+	/** Appends the newest token, trims the oldest entries and publishes the change for Redis. */
+	private static void appendToken(HttpSession session, String key, List<String> tokens, String token)
+	{
+		tokens.add(token);
+		int limit = Math.max(0, Constants.getInt("csrfMaxTokensInSession"));
+		if (tokens.size() > limit) tokens.subList(0, tokens.size() - limit).clear();
+		Tools.sessionSetAttribute(session, key, tokens);
 	}
 
 	/**
