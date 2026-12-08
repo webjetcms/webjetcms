@@ -6,7 +6,7 @@ Before(({ I, login, i18n }) => {
     imgSuffix = i18n.getImgSuffix();
 });
 
-Scenario('reservation screens - admin section', ({ I, DTE, Document }) => {
+Scenario('reservation screens - admin section', ({ I, DTE, Document, Apps }) => {
     let searchText;
     switch (I.getConfLng()) {
         case 'sk':
@@ -37,21 +37,8 @@ Scenario('reservation screens - admin section', ({ I, DTE, Document }) => {
     Document.screenshotElement("div.cke_dialog_body", "/redactor/apps/reservation/day-book-app/app-editor.png");
     I.clickCss("a.cke_dialog_ui_button_ok");
 
-    I.clickCss("a.cke_button__components");
-
-    //1. iframe
-    I.waitForElement("div.cke_dialog_body > table.cke_dialog_contents > tbody > tr > td.cke_dialog_contents_body > div > table > tbody > tr > td > iframe", 5);
-    I.switchTo("div.cke_dialog_body > table.cke_dialog_contents > tbody > tr > td.cke_dialog_contents_body > div > table > tbody > tr > td > iframe");
-
-    //2. iframe
-    I.switchTo("iframe#editorComponent");
-    I.seeElement("input#search");
-    I.wait(2);
-    I.fillField("input#search", searchText);
-
-    I.waitForElement(appId);
-    I.wait(2);
-    I.clickCss(appId);
+    Apps.openAppPicker();
+    Apps.openAppDetail(appId, searchText);
 
     switch (I.getConfLng()) {
         case 'en':

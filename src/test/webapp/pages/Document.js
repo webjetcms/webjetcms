@@ -96,16 +96,10 @@ module.exports = {
         I.wait(5);
       }
 
-      I.switchTo('.cke_wysiwyg_frame.cke_reset');
-      I.switchTo(locate("iframe.wj_component").first());
-      I.click("a.inlineComponentButton.cke_button");
-
-      I.wait(5);
+      I.switchTo();
+      Apps.openCurrentAppEditor(null, true);
 
       if (typeof callback == "function" && callback != null) {
-        I.switchTo();
-        I.switchTo(".cke_dialog_ui_iframe");
-        I.switchTo("#editorComponent");
         callback(this, I, DT, DTE, Apps);
       }
 
@@ -222,27 +216,14 @@ module.exports = {
    */
   editorComponentOpen() {
     I.switchTo();
-    I.waitForElement(".cke_wysiwyg_frame.cke_reset", 10);
-    I.wait(1);
-    I.switchTo('.cke_wysiwyg_frame.cke_reset');
-    I.wait(1);
-    I.waitForElement("iframe.wj_component", 10);
-    I.wait(3);
-    I.clickCss("iframe.wj_component");
-    I.wait(3);
-
-    I.switchTo();
-    I.switchTo(".cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent");
+    Apps.openCurrentAppEditor(null);
   },
 
   /**
    * Click on OK button in editor_component dialog in ckeditor
    */
   editorComponentOk() {
-    I.switchTo();
-    I.clickCss("a.cke_dialog_ui_button_ok");
-    I.wait(6);
+    Apps.confirm();
   },
 
   /**

@@ -265,28 +265,19 @@ Scenario('Import', async ({ I, Document, i18n }) => {
     Document.screenshot("/redactor/files/file-archive/import_replace_done.png");
 });
 
-Scenario('File archive editor app', async ({ I, DT, DTE,  Document, i18n }) => {
-    let confLng = I.getConfLng();
-
+Scenario('File archive editor app', async ({ I, DT, DTE, Document, i18n, Apps }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=77668");
     DTE.waitForEditor();
 
-    I.wait(6);
-    I.click("a.cke_button__components");
-    I.waitForElement("div.cke_editor_data_dialog");
-    I.wait(2);
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent");
-
-    I.fillField("#search", i18n.get("Document manager"));
-    I.waitForVisible("#components-file_archiv-name");
-    I.clickCss("#components-file_archiv-name");
-
-    I.waitForElement(locate(".app-name > h2").withText(i18n.get("Document manager")), 10);
+    DTE.waitForCkeditor();
+    I.clickCss("#pills-dt-datatableInit-content-tab");
+    Apps.openAppPicker();
+    Apps.openAppDetail("#components-file_archiv-name", i18n.get("Document manager"));
+    I.see(i18n.get("Document manager"), ".app:visible h2");
 
     Document.screenshot("/redactor/files/file-archive/file-archiv-app-insert.png");
 
-    I.clickCss(".app-buy");
+    Apps.addAppToPage();
     I.waitForVisible("#panel-body-dt-component-datatable-basic");
 
     doTabScreen(I, Document, "file-archiv-app-tab-base.png", true);
