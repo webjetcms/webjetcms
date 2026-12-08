@@ -136,13 +136,50 @@ Scenario("stripes app in webpage", ({ I }) => {
     I.seeInField("#usrSignature", text);
 });
 
-Scenario('stripes JSP admin form', ({ I }) => {
-    I.amOnPage("/admin/conf_import.jsp");
-    I.attachFile('#xmlFile', "tests/admin/conf.xml");
-    I.clickCss("#btnOk");
+Scenario('configuration import keeps same-name uploads independent across tabs', async ({ I }) => {
+    const filename = "autotest-configuration.XML";
+    async function openPreview() {
+        I.amOnPage("/admin/conf_import.jsp");
+        I.attachFile("#xmlFile", "tests/admin/" + filename);
+        I.clickCss("#btnOk");
+        I.waitForVisible("input[name=new_autotestConfigImport]", 10);
+        I.seeInField("input[name=new_autotestConfigImport]", "autotest preview value");
+        const upload = await I.grabValueFrom("form[name=konf_var] input[name=file_name]");
+        I.assertNotEqual(upload, filename);
+        return upload;
+    }
 
-    I.waitForText("24payEshopId", 10, "table[name=vypis_konfiguracie] tbody tr td");
-    I.seeInField("input[name=new_24payEshopId]", "HAHA");
+    async function confirmWithoutChanges() {
+        I.uncheckOption("input[name=ch_autotestConfigImport]");
+        I.dontSeeElementInDOM("form[name=konf_var] input:checked");
+        I.clickCss("#btnOk");
+        const summary = "#dialogCentralRow .padding10 > p";
+        I.waitForVisible(summary, 10);
+        I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    }
+
+    const firstUpload = await openPreview();
+    I.openNewTab();
+    const secondUpload = await openPreview();
+    I.assertNotEqual(firstUpload, secondUpload);
+    await confirmWithoutChanges();
+    I.closeCurrentTab();
+    await confirmWithoutChanges();
+});
+
+Scenario('configuration and archive import require their respective permissions', ({ I }) => {
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuFileArchivImportFiles");
+    I.amOnPage("/components/file_archiv/import_archiv.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitForVisible("#xmlFile", 10);
+
+    // Restore the archive permission before testing the configuration permission.
+    I.relogin("admin");
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuConfig");
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.logout();
 });
 
 Scenario('ckeditor image paste @manual', ({ I, DT, DTE }) => {

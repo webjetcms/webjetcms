@@ -1,12 +1,14 @@
-<%@page import="java.util.List"%><%@page import="sk.iway.iwcm.io.IwcmFile"%>
+<%@page import="java.util.List"%>
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8"
 import="sk.iway.iwcm.*,
 sk.iway.iwcm.system.*,
+sk.iway.iwcm.database.SimpleQuery,
+sk.iway.iwcm.update.ApplicationFileCleanup,
 java.io.*,
-java.util.*,
-java.sql.*" %>
+java.nio.file.*,
+java.util.*" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <iwcm:checkLogon admin="true" perms="modUpdate"/>
@@ -16,161 +18,47 @@ java.sql.*" %>
 	response.setHeader("Cache-Control","no-Cache");
 %>
 <%!
-private boolean deleteImpl(File f, HttpServletRequest request)
+private boolean beforeFileDelete(Path entry, JspWriter out, HttpServletRequest request) throws IOException
 {
-	if ("iwcm.interway.sk".equals(request.getServerName()) && f.getAbsolutePath().indexOf("stary_pocitac")==-1 && f.getAbsolutePath().indexOf("c:\\temp\\")==-1)
+	String path = entry.toString();
+	out.println("&nbsp;&nbsp;&nbsp;Deleting: " + Tools.escapeHtml(path) + "<br>");
+	if ("iwcm.interway.sk".equals(request.getServerName()) && !path.contains("stary_pocitac") && !path.contains("c:\\temp\\"))
 	{
-		System.out.println("IWCM DELETE: " + f.getAbsolutePath());
-		return(true);
+		System.out.println("IWCM DELETE: " + path);
+		return false;
 	}
-	else
-	{
-		return(f.delete());
-	}
+	return true;
 }
-
-public void delCVS(String rootPath, JspWriter out, HttpServletRequest request) throws IOException
+%>
+<%
+boolean cleanup = "cleanup".equals(Tools.getRequestParameter(request, "doAction"));
+ApplicationFileCleanup fileCleanup = null;
+Path cvsDirectory = null;
+if (cleanup)
 {
-	File rootFile = new File(rootPath);
-	File parentFile = rootFile.getParentFile();
-	File files[] = rootFile.listFiles();
-	int len = files.length;
-	int i;
-	for (i=0; i<len; i++)
+	String realPath = application.getRealPath("/");
+	if (realPath != null)
 	{
-		if (files[i].isDirectory())
+		JspWriter cleanupOutput = out;
+		fileCleanup = new ApplicationFileCleanup(Paths.get(realPath), entry -> beforeFileDelete(entry, cleanupOutput, request));
+	}
+	if ("true".equalsIgnoreCase(Tools.getRequestParameter(request, "cvs")))
+	{
+		if (fileCleanup == null)
 		{
-			//zavolaj rekurziu
-			delCVS(files[i].getAbsolutePath(), out, request);
-			//ak je to adresar CVS, vymaz
-			if ("CVS".equals(files[i].getName()) || ".svn".equals(files[i].getName()))
-			{
-				out.println("&nbsp;&nbsp;&nbsp;Deleting DIR: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-				IwcmFile file = new IwcmFile(files[i]);
-				FileTools.deleteDirTree(file);
-			}
+			response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Application directory unavailable");
+			return;
 		}
-		else
+		try
 		{
-			if ("CVS".equals(rootFile.getName()) || files[i].getAbsolutePath().toLowerCase().endsWith(".bak") || files[i].getAbsolutePath().endsWith(".DS_Store"))
-			{
-				out.println("&nbsp;&nbsp;&nbsp;Deleting FILE: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-				deleteImpl(files[i], request);
-			}
+			cvsDirectory = fileCleanup.resolveVersionDirectory(request.getParameter("cvsPath"));
+		}
+		catch (IllegalArgumentException | IOException ex)
+		{
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid cleanup directory");
+			return;
 		}
 	}
-}
-
-public void delModule(ModuleInfo m, JspWriter out, HttpServletRequest request)
-{
-	File f = new File(sk.iway.iwcm.Tools.getRealPath(m.getPath()));
-	if (f.isFile() && f.canWrite())
-	{
-		deleteImpl(f, request);
-	}
-}
-
-public void delComponent(String path, JspWriter out, HttpServletRequest request) throws IOException
-{
-	File f = new File(sk.iway.iwcm.Tools.getRealPath(path));
-	if (f.isFile())
-	{
-		f = f.getParentFile();
-	}
-
-	if (f.isDirectory() && f.canWrite())
-	{
-		//zmaz adresar
-		delDir(f.getAbsolutePath(), out, request);
-	}
-}
-
-private void delDir(String realPath, JspWriter out, HttpServletRequest request) throws IOException
-{
-	File rootDir = new File(realPath);
-	if (rootDir.isDirectory() && rootDir.canWrite())
-	{
-		//zmaz vsetko v adresari rekurzivne
-		File files[] = rootDir.listFiles();
-		int len = files.length;
-		int i;
-		for (i=0; i<len; i++)
-		{
-			if (files[i].isDirectory())
-			{
-				//zavolaj rekurziu
-				delDir(files[i].getAbsolutePath(), out, request);
-				//vymaz adresar (jeho podadresare by uz mali byt vymazane)
-				deleteImpl(files[i], request);
-			}
-			else
-			{
-				out.println("&nbsp;&nbsp;&nbsp;Deleting FILE: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-				deleteImpl(files[i], request);
-			}
-		}
-
-		//zmaz tento adresar
-		deleteImpl(rootDir, request);
-	}
-}
-public void delClusterPublic(String rootURL, JspWriter out, HttpServletRequest request) throws IOException
-{
-	File rootFile = new File(sk.iway.iwcm.Tools.getRealPath(rootURL));
-	File files[] = rootFile.listFiles();
-	int len = files.length;
-	int i;
-	for (i=0; i<len; i++)
-	{
-		if (files[i].isDirectory())
-		{
-			//zavolaj rekurziu
-			delClusterPublic(rootURL+"/"+files[i].getName(), out, request);
-			if (rootFile.getName().startsWith("admin"))
-			{
-				out.println("&nbsp;&nbsp;&nbsp;Deleting DIR: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-				delDir(files[i].getAbsolutePath(), out, request);
-			}
-		}
-		else
-		{
-			if (rootFile.getName().startsWith("admin"))
-			{
-				out.println("&nbsp;&nbsp;&nbsp;Deleting FILE: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-				deleteImpl(files[i], request);
-			}
-		}
-	}
-}
-public void delClusterAdmin(String rootURL, JspWriter out, HttpServletRequest request) throws IOException
-{
-	if (rootURL.startsWith("/admin/update")) return;
-	if (rootURL.startsWith("/admin/css")) return;
-	if (rootURL.startsWith("/admin/scripts")) return;
-
-	File rootFile = new File(sk.iway.iwcm.Tools.getRealPath(rootURL));
-	File files[] = rootFile.listFiles();
-	int len = files.length;
-	int i;
-	for (i=0; i<len; i++)
-	{
-		if (files[i].isDirectory())
-		{
-			//zavolaj rekurziu
-			delClusterAdmin(rootURL+files[i].getName()+"/", out, request);
-		}
-		else
-		{
-			if (files[i].getName().equals("index.jsp") || files[i].getName().equals("logon.jsp") || files[i].getName().indexOf("layout_")!=-1)
-			{
-				continue;
-			}
-			out.println("&nbsp;&nbsp;&nbsp;Deleting FILE: " + Tools.escapeHtml(files[i].getAbsolutePath())+"<br>");
-			deleteImpl(files[i], request);
-		}
-	}
-	out.println("&nbsp;&nbsp;&nbsp;Deleting DIR: " + Tools.escapeHtml(rootFile.getAbsolutePath())+"<br>");
-	if ("/admin/".equals(rootURL)==false) delDir(rootFile.getAbsolutePath(), out, request);
 }
 %>
 <% System.out.println("-3"); %>
@@ -184,32 +72,23 @@ List allModules = modules.getAvailableModules();
 
 System.out.println("-1");
 
-if ("cleanup".equals(Tools.getRequestParameter(request, "doAction")))
+if (cleanup)
 {
 	System.out.println("0");
 
-	if ("true".equalsIgnoreCase(Tools.getRequestParameter(request, "cvs")))
+	if (cvsDirectory != null)
 	{
 		out.println("<b>Cleaning CVS files:</b><br>");
-		//zrusi vsetky CVS adresare
-		String cvsPath = sk.iway.iwcm.Tools.getRealPath("/");
-		if (Tools.getRequestParameter(request, "cvsPath")!=null)
-		{
-			cvsPath = Tools.getRequestParameter(request, "cvsPath");
-		}
-
-		delCVS(cvsPath, out, request);
+		fileCleanup.cleanVersionFiles(cvsDirectory);
 	}
 
 	if ("true".equalsIgnoreCase(Tools.getRequestParameter(request, "cluster")))
 	{
 		String type = Constants.getString("clusterMyNodeType");
 		out.println("<b>Cleaning cluster files "+type+":</b><br>");
-		//zrusi vsetky CVS adresare
-		if ("public".equals(type))
+		if (fileCleanup != null && "public".equals(type))
 		{
-			delClusterAdmin("/admin/", out, request);
-			//delClusterPublic("/components/", out, request);
+			fileCleanup.cleanClusterAdmin();
 		}
 	}
 
@@ -224,15 +103,8 @@ if ("cleanup".equals(Tools.getRequestParameter(request, "doAction")))
 		{
 			out.println("<b>Deleting module: " + m.getItemKey() + " path=" + m.getPath() + "</b><br>");
 
-			if (m.getPath().startsWith("/components"))
-			{
-				delComponent(m.getPath(), out, request);
-			}
-			else
-			{
-				delModule(m, out, request);
-			}
-
+			if (fileCleanup != null)
+				fileCleanup.deleteModule(Paths.get(Tools.getRealPath(m.getPath())), m.getPath().startsWith("/components/"));
 		}
 	}
 
@@ -240,15 +112,9 @@ if ("cleanup".equals(Tools.getRequestParameter(request, "doAction")))
 
 	//komponenty
 	String components[] = Tools.getRequestParameterValues(request, "componentsDelete");
-	if (components != null)
+	if (components != null && fileCleanup != null)
 	{
-		int size = components.length;
-		int i;
-		for (i=0; i<size; i++)
-		{
-			out.println("<b>Deleting component: " + components[i] + "</b><br>");
-			delComponent("/components/"+components[i], out, request);
-		}
+		fileCleanup.deleteComponents(components);
 	}
 
 	System.out.println("3");
@@ -256,6 +122,33 @@ if ("cleanup".equals(Tools.getRequestParameter(request, "doAction")))
 	//refreshni zoznam modulov
 	modules = Modules.getInstance(null, true);
 	allModules = modules.getAvailableModules();
+
+	if ("POST".equals(request.getMethod()) && "true".equals(Tools.getRequestParameter(request, "statLog")))
+	{
+		List<String> commands = List.of(
+			"DELETE FROM stat_browser",
+			"DELETE FROM stat_country",
+			"DELETE FROM stat_doc",
+			"DELETE FROM stat_error",
+			"DELETE FROM stat_from",
+			"DELETE FROM stat_searchengine",
+			"DELETE FROM stat_site_days",
+			"DELETE FROM stat_site_hours",
+			"DELETE FROM stat_userlogon",
+			"DELETE FROM stat_views",
+			"UPDATE documents SET views_total=0, views_month=0"
+		);
+		try
+		{
+			new SimpleQuery().executeInTransaction(commands, Collections.nCopies(commands.size(), null));
+			out.println("Statistics data deleted<br><br>");
+		}
+		catch (IllegalStateException ex)
+		{
+			sk.iway.iwcm.Logger.error(ex);
+			out.println("Error deleting statistics data<br><br>");
+		}
+	}
 }
 
 request.setAttribute("modules", allModules);
@@ -271,7 +164,7 @@ request.setAttribute("modules", allModules);
 
 	<h2>Vymazanie modulov:</h2>
 	<iwcm:iterate name="modules" id="m" type="sk.iway.iwcm.system.ModuleInfo">
-		<input type="checkbox" name="m_<iwcm:beanWrite name="m" property="itemKey" <% if (m.isAvailable()==false) out.print(" checked='checked'"); %>/>" value="delete"> <iwcm:text key="<%=m.getNameKey()%>"/> [<iwcm:beanWrite name="m" property="itemKey"/>]<br>
+		<input type="checkbox" name="m_<iwcm:beanWrite name="m" property="itemKey"/>" value="delete"<%=m.isAvailable() ? "" : " checked"%>> <iwcm:text key="<%=m.getNameKey()%>"/> [<iwcm:beanWrite name="m" property="itemKey"/>]<br>
 	</iwcm:iterate>
 
 	<h2>Vymazanie komponent:</h2>
@@ -283,9 +176,7 @@ if (dirPath!=null)
    String toolbarPath;
    File dir = new File(dirPath);
    File files[] = dir.listFiles();
-   int size = files.length;
-   int i;
-   for (i=0; i<size; i++)
+   for (int i=0; files != null && i<files.length; i++)
    {
       dir = files[i];
       if (dir.isDirectory())
@@ -300,6 +191,9 @@ if (dirPath!=null)
 }//dirPath!=null
 
 %>
+
+	<h2><iwcm:text key="components.data.deleting"/></h2>
+	<label><input type="checkbox" name="statLog" value="true"> <iwcm:text key="components.data.deleting.stats"/></label><br>
 
 	<input type="submit" name="bSubmit" value="Cleanup">
 	<input type="hidden" name="doAction" value="cleanup">

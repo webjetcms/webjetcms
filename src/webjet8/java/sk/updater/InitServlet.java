@@ -4353,6 +4353,7 @@ public class InitServlet extends HttpServlet
         files.add("/components/news/perex_group_not.jsp");
 
 		files.add("/components/htmlbox/editor_toolbar.jsp");
+		files.add("/admin/cleanup.jsp");
 
 		for (String file : files)
 		{

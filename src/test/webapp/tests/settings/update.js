@@ -31,9 +31,21 @@ Scenario('update from file', async ({ I }) => {
 
 });
 
+Scenario('statistics cleanup is opt-in on the update cleanup page', async ({ I }) => {
+    I.amOnPage("/admin/update/cleanup.jsp");
+    const statistics = 'form[action="cleanup.jsp"][method="post"] input[name="statLog"][value="true"]';
+    I.waitForVisible(statistics, 10);
+    I.dontSeeCheckboxIsChecked(statistics);
+
+    const oldPageStatus = await I.executeScript(async () => (await fetch("/admin/cleanup.jsp")).status);
+    I.assertEqual(oldPageStatus, 404);
+});
+
 Scenario('test perms', async ({ I }) => {
     I.amOnPage("/admin/v9/settings/update/?removePerm=modUpdate");
     I.see("Na túto aplikáciu/funkciu nemáte prístupové práva");
+    I.amOnPage("/admin/update/cleanup.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
 });
 
 Scenario('logout', ({ I }) => {

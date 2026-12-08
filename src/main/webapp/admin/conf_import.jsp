@@ -2,15 +2,16 @@
 <%@page import="sk.iway.iwcm.Adminlog"%>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Logger,sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,
-sk.iway.iwcm.io.IwcmFile,sk.iway.iwcm.stripes.SyncDirAction,sk.iway.iwcm.sync.WarningListener,sk.iway.iwcm.system.ConfDB,
+sk.iway.iwcm.system.PendingConfImport,sk.iway.iwcm.stripes.SyncDirAction,sk.iway.iwcm.sync.WarningListener,sk.iway.iwcm.system.ConfDB,
 sk.iway.iwcm.system.ConfDetails,java.beans.XMLDecoder,java.io.File"%>
 
-<%@page import="java.io.FileInputStream, java.io.InputStream, java.util.*"%>
+<%@page import="java.io.InputStream, java.util.*"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%@ taglib uri="/WEB-INF/displaytag.tld" prefix="display" %>
 <%@ taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%>
+<iwcm:checkLogon admin="true" perms="menuConfig"/>
 
 
 	<%Prop prop = Prop.getInstance();
@@ -140,7 +141,7 @@ public class SortByName implements Comparator<ConfDetails> {
 			var file = $('#xmlFile').val();
 			if(file.length > 0)
 			{
-				if(file.indexOf(".xml") > 0)
+				if(file.toLowerCase().endsWith(".xml"))
 					$('#saveFileForm').click();
 				else
 					alert('Súbor nie je v správnom formáte');
@@ -161,14 +162,13 @@ public class SortByName implements Comparator<ConfDetails> {
 
 
 <%
-if(Tools.getRequestParameter(request, "konf_saved") != null && Tools.getRequestParameter(request, "konf_saved").equals("yes"))
-{
-	request.setAttribute("successful","yes_was");
-}
-
 if (Tools.getRequestParameter(request, "saveFile") != null)
 {
 	pageContext.include("/sk/iway/iwcm/system/ConfImport.action");
+}
+else if ("yes".equals(Tools.getRequestParameter(request, "konf_saved")))
+{
+	request.setAttribute("successful","yes_was");
 }
 
 if( request.getAttribute("successful") == null )
@@ -191,31 +191,31 @@ if( request.getAttribute("successful") == null )
 else
 {
 	List<ConfDetails> allInOne = new ArrayList<ConfDetails>();
-	String fileName = ResponseUtils.filter(Tools.getParamAttribute("file_name",request));
-
-	if( fileName == null || fileName.length() < 3)
+	String fileName = (String) request.getAttribute("file_name");
+	if (fileName == null) fileName = request.getParameter("file_name");
+	PendingConfImport pending = PendingConfImport.find(session, fileName);
+	if (pending == null)
 	{
 		out.print("Nebol vybrany subor");
 		return;
 	}
 
-	File f = new File(Tools.getRealPath("/WEB-INF/tmp/"+fileName));
-	InputStream is = new FileInputStream(f);
-	is = SyncDirAction.checkXmlForAttack(is);
-	XMLDecoder decoder = new XMLDecoder(is, null, new WarningListener());
-	Object objUpdates = decoder.readObject();
+	Object objUpdates;
+	try (InputStream is = pending.openStream();
+			XMLDecoder decoder = new XMLDecoder(SyncDirAction.checkXmlForAttack(is), null, new WarningListener()))
+	{
+		objUpdates = decoder.readObject();
+	}
 
 	if (!(objUpdates instanceof ArrayList))
 	{
 		out.print("Nepodporovany typ suboru");
-		decoder.close();
 		return;
 	}
 
 	//zo suboru
 	List<ConfDetails> updates = (List<ConfDetails>)objUpdates;
 
-	decoder.close();
 	if(updates != null)
 	{
 		for (int i=0; i<updates.size(); i++)
@@ -317,7 +317,7 @@ else
 					"<td style=\"text-align:center;\"><input id=\""+normalized+"\" name=\"ch_"+normalized+"\" class=\"chk_cls\" "+checkedChboxAct+" type=\"checkbox\">&nbsp; </td></tr>");
 			}%>
 			</table>
-			<input type="hidden" name="file_name" value="<%=request.getAttribute("file_name")%>">
+			<input type="hidden" name="file_name" value="<%=ResponseUtils.filter(pending.getName())%>">
 			<input type="hidden" name="konf_saved" value="yes">
 			<input type="submit" id="submitKonfForm" style="display: none;">
 			</form>
@@ -353,24 +353,16 @@ else
 				out.print("<p>"+parny+" ");%>
 				<iwcm:text key="admin.conf_import.zmenene_premenne"/></p><%
 
-				//vymazanie nacitaneho konfiguracneho suboru
-				String file = "/WEB-INF/tmp/"+fileName;
-				if (Tools.isNotEmpty(file))
+				String file = "/WEB-INF/tmp/" + pending.getName();
+				try
 				{
-					try
-					{
-						IwcmFile fi = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(file));
-						if (fi.exists())
-						{
-							Logger.debug(null,"conf_import.jsp: DELETING FILE: "+file);
-							Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file "+file, -1, -1);
-							fi.delete();
-						}
-					}
-					catch (Exception ex)
-					{
-						%><b><iwcm:text key="admin.conf_import.subor_nebol_vymazany" param1="<%=file%>"/></b><%
-					}
+					pending.delete(session);
+					Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file " + file, -1, -1);
+				}
+				catch (java.io.IOException ex)
+				{
+					Logger.error(ex);
+					%><b><iwcm:text key="admin.conf_import.subor_nebol_vymazany" param1="<%=file%>"/></b><%
 				}
 				%>
 				<script type="text/javascript">
