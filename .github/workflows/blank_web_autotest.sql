@@ -742,6 +742,21 @@ CREATE TABLE `ai_assistants` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
+# Dump of table ai_skills
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `ai_skills`;
+
+CREATE TABLE `ai_skills` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `instructions` mediumtext NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `ix_ai_skills_domain` (`domain_id`,`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
 # Dump of table alarm_action
 # ------------------------------------------------------------
 
