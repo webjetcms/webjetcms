@@ -14,16 +14,19 @@ Before(({ I, login, DT }) => {
 });
 
 /** Verifies the folder-based creation example and the saved page schema without calling a write tool. */
-Scenario('web page tool preview shows folder defaults are loaded by WebJET', async ({ I, DT, DTE }) => {
+Scenario('web page tool preview shows folder defaults are loaded by WebJET @screenshot', async ({ I, DT, DTE, Document }) => {
+    Document.screenshot('/redactor/ai/tools/tools-datatable.png', 1440, 780);
     DT.filterEquals('name', 'webpages_add', '#' + table + '_wrapper');
     I.click('webpages_add', '#' + table + ' tbody');
     DTE.waitForEditor(table);
+    Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/tools/tool-detail.png');
     I.clickCss('#pills-dt-' + table + '-input-tab');
     I.seeInField(modal + ' #DTE_Field_required', 'body, body.title, groupId');
 
     const example = JSON.parse(await I.grabValueFrom(modal + ' #DTE_Field_inputSchema'));
     I.assertDeepEqual(example, { body: { title: 'string' }, groupId: 1 });
     I.dontSeeElement(inputTree);
+    Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/tools/tool-input-example.png');
 
     I.clickCss('label[for="ai-tool-input-view-schema"]');
     I.waitForVisible(inputTree, 10);
@@ -38,6 +41,7 @@ Scenario('web page tool preview shows folder defaults are loaded by WebJET', asy
     I.dontSee('$ref', inputTree);
     I.dontSee('doc_details_', inputTree);
     I.saveScreenshot('autotest-ai-tools-schema.png');
+    Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/tools/tool-input-schema.png');
     I.resizeWindow(700, 760);
     I.seeElement(inputTree + ' [data-property="body.title"] .ai-tool-schema-required');
     I.saveScreenshot('autotest-ai-tools-schema-mobile.png');
@@ -65,6 +69,7 @@ Scenario('web page tool preview shows folder defaults are loaded by WebJET', asy
     I.dontSee('$defs', outputTree);
     I.dontSee('$ref', outputTree);
     I.dontSee('doc_details_', outputTree);
+    Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/tools/tool-output-schema.png');
     DTE.cancel(table);
 
     I.click('webpages_add', '#' + table + ' tbody');

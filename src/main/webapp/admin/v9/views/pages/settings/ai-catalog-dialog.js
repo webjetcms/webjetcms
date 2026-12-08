@@ -50,7 +50,7 @@ class AiCatalogDialog {
         this.root.querySelector('.ai-catalog-source').textContent = new URL(githubUrl(kind)).pathname.slice('/repos/'.length).replace('/contents/', ' · ');
         document.body.append(this.root);
         this.modal = new bootstrap.Modal(this.root);
-        this.root.querySelector('.show-help').addEventListener('click', () => WJ.showHelpWindow());
+        this.root.querySelector('.show-help').addEventListener('click', () => WJ.showHelpWindow('/redactor/ai/github/README'));
         this.root.querySelectorAll('.maximize, .minimize').forEach(button => button.addEventListener('click', () => {
             const fullscreen = this.root.querySelector('.modal-dialog').classList.toggle('modal-fullscreen');
             this.root.querySelector(fullscreen ? '.minimize' : '.maximize').focus();

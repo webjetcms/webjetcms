@@ -52,6 +52,23 @@ npm run scr screenshots/generator/manual-sysadmin.js
 npm run scr:current
 ```
 
+## Snímky z existujúcich E2E testov
+
+Volania `Document.screenshot()` a `Document.screenshotElement()` môžete pridať aj do existujúceho E2E scenára a jeho názov označiť `@screenshot`. Obrázky sa ukladajú iba pri `CODECEPT_SCREENSHOTS=true`; samotné označenie slúži na výber scenárov. Pri bežnom behu sa snímky dokumentácie neprepisujú.
+
+Snímky AI nástrojov, zručností, importu z GitHubu a četu vygenerujete proti spustenému lokálnemu WebJETu:
+
+```shell
+cd src/test/webapp
+CODECEPT_URL='http://iwcm.interway.sk' CODECEPT_SHOW=false CODECEPT_SCREENSHOTS=true npx codeceptjs run tests/ai/ai-tools.js --grep '@screenshot'
+CODECEPT_URL='http://iwcm.interway.sk' CODECEPT_SHOW=false CODECEPT_SCREENSHOTS=true npx codeceptjs run tests/ai/catalog-import.js --grep '@screenshot'
+CODECEPT_URL='http://iwcm.interway.sk' CODECEPT_SHOW=false CODECEPT_SCREENSHOTS=true npx codeceptjs run tests/ai/chat-quick-search.js --grep '@screenshot'
+```
+
+Používajú sa bežné testovacie prihlasovacie údaje. Obrázky sa uložia do priečinkov `settings/`, `tools/`, `skills/`, `github/` a `chat/` v `docs/sk/redactor/ai/`. Jazykový adresár určuje `CODECEPT_LNG`, predvolene `sk`; tieto scenáre majú slovenské ukážkové texty a kontroly.
+
+Test katalógu nahrádza odpovede GitHubu ukážkovými súbormi a vytvára iba záznamy s jedinečným prefixom `catalog-autotest-`. Jeho záverečný scenár ich odstráni a má tiež označenie `@screenshot`, preto ho pri filtrovaní nevynechajte. Čet používa ukážkové odpovede AI aj nástrojov, takže generovanie obrázkov nevolá poskytovateľa AI ani nevytvára webovú stránku. Katalóg nástrojov sa načítava zo spustenej aplikácie. Snímky zachytávajú skutočné rozhranie s reprodukovateľnými testovacími údajmi.
+
 ## Úprava CSS štýlov
 
 V niektorých prípadoch pri vytvorení snímky elementu je vhodné mať zobrazenú väčšiu časť (okraje), prípadne elementu nastaviť vhodnú CSS triedu (napr. na orámovanie elementu). Z automatizovaného testu je možné vykonať JavaScript kód v kontexte stránky. Príklad je v teste [manual-redactor.js](../../../src/test/webapp/screenshots/generator/manual-redactor.js):

@@ -32,7 +32,7 @@ Ak má asistent overiť existenciu stránky podľa ID, môžete mu zadať naprí
 
 > Keď používateľ zadá ID stránky, over jej dostupnosť pomocou `@tool(webpages_exists)`. Ak ID chýba, vyžiadaj si ho.
 
-Ak tento postup používa viac asistentov, uložte ho ako [zručnosť](../settings/README.md#zručnosti) a odkážte na ňu v ich inštrukciách. Značky ako `{userPrompt}` alebo `{inputText}`, za ktoré má WebJET dosadiť údaje z aktuálnej požiadavky, vložte do hlavných inštrukcií asistenta.
+Ak tento postup používa viac asistentov, uložte ho ako [zručnosť](../skills/README.md) a odkážte na ňu v ich inštrukciách. Značky ako `{userPrompt}` alebo `{inputText}`, za ktoré má WebJET dosadiť údaje z aktuálnej požiadavky, vložte do hlavných inštrukcií asistenta.
 
 ## Obrázky
 

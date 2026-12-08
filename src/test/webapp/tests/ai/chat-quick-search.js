@@ -77,40 +77,56 @@ Scenario('An owner can finish a stuck deletion from saved chat history', async (
     I.assertTrue(deleted);
 });
 
-Scenario('Folder confirmation continues the locked chat and the gauge shows recorded usage', async ({ I }) => {
-    const assistant = { assistantId: 7, description: 'Folder autotest', provider: 'gemini', action: 'live_chat', toolsEnabled: true };
+Scenario('Folder confirmation continues the locked chat and the gauge shows recorded usage @screenshot', async ({ I, Document }) => {
+    const assistant = { assistantId: 7, description: 'Tvorba webových stránok – autotest', provider: 'gemini', action: 'live_chat', toolsEnabled: true };
     const second = { ...assistant, assistantId: 8, description: 'Second autotest' };
     const prompts = [];
     I.mockRoute('**/admin/rest/admin-settings/', route => route.fulfill({ json: {} }));
     I.mockRoute('**/admin/rest/ai/assistant/chat-assistants/', route => route.fulfill({ json: [assistant, second] }));
     I.mockRoute('**/admin/rest/ai/assistant/runtime/?*', route => route.fulfill({ json: assistant }));
     I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
+    // Sample tool responses keep documentation repeatable without creating a real web page or calling an AI provider.
+    I.mockRoute('**/admin/rest/ai/tools/ai_tools_load_skill/call', route => route.fulfill({ json: { instructions: 'Vytvor pracovnú verziu vo vybranom priečinku.' } }));
+    I.mockRoute('**/admin/rest/ai/tools/webpages_add/call', route => route.fulfill({ json: { id: 12345, historyId: 67890, publicationStatus: 'draft' } }));
     I.mockRoute('**/admin/rest/ai/assistant/response/', route => {
-        prompts.push(route.request().postDataJSON().userPrompt);
+        const { userPrompt, toolResults = [] } = route.request().postDataJSON();
+        if (!toolResults.length) prompts.push(userPrompt);
         const first = prompts.length === 1;
-        return route.fulfill({ json: { response: first ? 'Choose a folder' : 'Folder received', folderRequested: first,
+        if (!first && toolResults.length < 2) {
+            const toolCall = toolResults.length === 0
+                ? { name: 'ai_tools_load_skill', arguments: { name: 'Webpages_Management_1.0' }, write: false }
+                : { name: 'webpages_add', arguments: { groupId: 42, body: { title: 'Školenie WebJET CMS – autotest', data: '<p>Pozvánka na školenie pre redaktorov.</p>' } }, write: true };
+            return route.fulfill({ json: { toolCall, totalTokens: 0, tokenBreakdown: { inputTokens: 0, outputTokens: 0 }, conversationId: 'folder-autotest' } });
+        }
+        return route.fulfill({ json: { response: first ? 'Vyberte priečinok, do ktorého mám uložiť pracovnú verziu stránky.' : 'Pracovná verzia stránky **Školenie WebJET CMS – autotest** je pripravená v priečinku **/Školenia – autotest**.\n\n- ID stránky: **12345**\n- Stav: **pracovná verzia**, nezverejnená.\n\nOtvorte stránku v zozname webových stránok a skontrolujte jej obsah.', folderRequested: first,
             totalTokens: first ? 17 : 25, tokenBreakdown: { inputTokens: first ? 10 : 20, outputTokens: first ? 7 : 5 }, conversationId: 'folder-autotest' } });
     });
     I.mockRoute('**/admin/rest/groups/tree/tree?*', route => route.fulfill({ json: { result: true, items: [
-        { id: '42', text: '<span class="jstree-text-icon ti ti-lock-filled"></span> Folder autotest', icon: 'ti ti-folder-filled', children: false,
-            groupDetails: { groupId: 42, fullPath: '/Folder autotest' } }
+        { id: '42', text: '<span class="jstree-text-icon ti ti-lock-filled"></span> Školenia – autotest', icon: 'ti ti-folder-filled', children: false,
+            groupDetails: { groupId: 42, fullPath: '/Školenia – autotest' } }
     ] } }));
     I.amOnPage('/admin/v9/');
+    I.resizeWindow(1440, 1000);
     openChat(I);
-    I.fillField(`${chat} .ai-chat-input`, 'Create a page autotest');
+    I.fillField(`${chat} .ai-chat-input`, 'Vytvor pracovnú verziu stránky Školenie WebJET CMS – autotest s pozvánkou na školenie pre redaktorov. Pred uložením sa ma opýtaj na priečinok.');
+    Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-tools-start.png');
     I.clickCss(`${chat} .btn-ai-chat-send`);
     I.waitForVisible(`${chat} .ai-chat-host__locked-assistant`, 10);
     I.dontSeeElement(`${chat} .ai-chat-host__assistant .dropdown-toggle`);
     const tree = `${chat} .ai-chat-folder-picker`;
     I.waitForVisible(`${tree} .jstree-anchor`, 10);
     I.seeElement(`${tree} .jstree-anchor .ti-lock-filled`);
+    I.click(locate(`${tree} .jstree-anchor`).withText('Školenia – autotest'));
+    I.waitForText('/Školenia – autotest', 5, `${tree} .ai-chat-folder-path`);
+    Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-folder.png');
     I.fillField(`${chat} .ai-chat-input`, 'Keep this unsent draft');
-    I.click(locate(`${tree} .jstree-anchor`).withText('Folder autotest'));
-    I.waitForText('/Folder autotest', 5, `${tree} .ai-chat-folder-path`);
     I.clickCss(`${tree} .btn-primary`);
-    await I.waitForText('Folder received', 10, chat);
-    I.see('Použité tokeny: 17', locate(`${chat} .ai-chat-assistant`).withText('Choose a folder'));
-    I.see('Použité tokeny: 25', locate(`${chat} .ai-chat-assistant`).withText('Folder received'));
+    await I.waitForText('Pracovná verzia stránky', 10, chat);
+    I.see('Použité tokeny: 17', locate(`${chat} .ai-chat-assistant`).withText('Vyberte priečinok'));
+    I.see('Použité tokeny: 25', locate(`${chat} .ai-chat-assistant`).withText('Pracovná verzia stránky'));
+    I.clickCss(`${chat} .ai-chat-tool-activity summary`);
+    I.see('ai_tools_load_skill', `${chat} .ai-chat-tool-activity`);
+    I.see('webpages_add — HTTP 200 (ID 12345)', `${chat} .ai-chat-message-status`);
     I.assertEqual(prompts.length, 2);
     I.assertContain(prompts[1], '42');
     I.seeInField(`${chat} .ai-chat-input`, 'Keep this unsent draft');
@@ -119,6 +135,13 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     I.waitForText('30', 5, '.tooltip.show dd');
     I.see('12', '.tooltip.show dd');
     I.see('42', '.tooltip.show dd');
+    if (Document.isScreenshotsEnabled()) {
+        I.fillField(`${chat} .ai-chat-input`, 'Doplň do pozvánky, že školenie začína o 9:00.');
+        I.moveCursorTo(`${modal} .md-quick-search__input-row`);
+        I.waitForInvisible('.tooltip.show', 5);
+        I.scrollTo(locate(`${chat} .ai-chat-assistant .ai-chat-message-actions`).last());
+        Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-tool-calls.png');
+    }
     if (await I.grabNumberOfVisibleElements(`${chat} .ai-chat-host__new`)) I.clickCss(`${chat} .ai-chat-host__new`);
     else I.clickCss(`${chat} [data-ai-action="new"]`);
     I.waitForVisible(`${chat} .ai-chat-host__assistant .dropdown-toggle`, 5);

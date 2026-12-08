@@ -1,0 +1,31 @@
+# Nástroje
+
+Na stránke **AI nástroje → Nástroje** vidíte REST operácie, ku ktorým máte prístup. Zoznam môžete filtrovať napríklad podľa názvu nástroja alebo HTTP metódy. Slúži na prezeranie dostupných operácií; otvorenie detailu nástroj nespustí a v tomto zozname sa nástroje nevytvárajú ani neupravujú.
+
+![Katalóg nástrojov s názvami, HTTP metódami a REST cestami](tools-datatable.png)
+
+1. Vyhľadajte nástroj, napríklad `webpages_add`, a kliknite na jeho názov.
+2. Na karte **Základné** skontrolujte opis, HTTP metódu a REST cestu.
+3. Na karte **Vstupné argumenty** si pozrite povinné údaje a príklad volania.
+4. Na karte **Očakávaná odpoveď** overte, aké údaje nástroj vráti.
+5. Ak ho má asistent používať, vložte odkaz na nástroj alebo jeho skupinu do [inštrukcií asistenta](../settings/README.md#karta---inštrukcie), prípadne do priradenej [zručnosti](../skills/README.md). Viditeľnosť v katalógu sama osebe nástroj asistentovi nepriraďuje.
+
+![Základné informácie o nástroji na vytvorenie stránky](tool-detail.png)
+
+![Príklad argumentov nástroja webpages_add s názvom stránky a cieľovým priečinkom](tool-input-example.png)
+
+Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinné vnorené polia. Pri nástroji `webpages_edit` medzi nimi nájdete aj `body.editorFields.groupDetails.groupId`.
+
+Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
+
+![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)
+
+Pri `webpages_add` sú povinné `groupId` a `body.title`. Polia `data`, `navbar` a `publish` sú voliteľné. WebJET prevezme predvolené nastavenia cieľového priečinka; bez požiadavky na publikovanie vytvorí pracovnú verziu. Odpoveď obsahuje identifikátory a stav uloženia.
+
+![Schéma odpovede s ID stránky, ID verzie a stavom publikovania](tool-output-schema.png)
+
+Nástroje skupiny **Konfigurácia** posielajú asistentovi hodnoty bežných aj vlastných premenných, napríklad `smtpPort`. Pri šifrovanej hodnote alebo názve, ktorý WebJET vyhodnotí ako citlivý, nástroj vynechá polia `value`, `displayValue` a `oldValue`. Názov kontroluje podľa častí slov, napríklad `pass`, `heslo`, `secret`, `key` alebo `token`. Pri otázke, či je nastavené `smtpPassword`, asistent dostane `redacted: true` a v poli `configured` zistí, či má heslo v bežiacej aplikácii neprázdnu hodnotu.
+
+Reštart CMS cez administráciu aj cez nástroj `server_maintenance_restart` vyžaduje právo **Reštart servera** (`modRestart`). Nástroj môžete asistentovi priradiť samostatne alebo spolu so skupinou **Konfigurácia**.
+
+Prepínač **Zoskupiť podľa REST kontroléra** zobrazí názov súboru každého kontroléra a počet jeho dostupných koncových bodov. Stĺpec **Prefix REST cesty** zobrazuje spoločnú časť ich ciest, napríklad `/admin/rest/settings/configuration` pre `ConfigurationController.java`. V stĺpci **Opis** si môžete prečítať, aké údaje kontrolér spravuje. Kliknutím na názov súboru otvoríte ponuku **Koncový bod**. Operáciu môžete vyhľadať podľa názvu nástroja, HTTP metódy alebo REST cesty. Výberom inej operácie v tom istom okne zmeníte náhľad.

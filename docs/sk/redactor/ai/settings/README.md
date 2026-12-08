@@ -1,6 +1,16 @@
 # Nastavenie
 
-Tento dokument popisuje správu a konfiguráciu AI asistentov vo WebJET CMS. V sekcii **AI nástroje → Asistenti** môžete vytvárať a upravovať jednotlivých asistentov, pričom každý záznam predstavuje konkrétny typ akcie s vybraným poskytovateľom AI služieb. Nastavenia umožňujú určiť, kde (v ktorej tabuľke) a pre ktoré pole alebo polia bude daný asistent dostupný, čiže bude vykonávať nastavenú akciu.
+V sekcii **AI nástroje** nastavíte asistentov, ich spoločné postupy a prístup k operáciám WebJET CMS:
+
+| Položka menu | Čo v nej nastavíte alebo zistíte | Príklad |
+| --- | --- | --- |
+| **Asistenti** | Poskytovateľa, model, inštrukcie a polia, pri ktorých sa asistent ponúkne. | Asistent pripraví obsah stránky podľa zadania v čete. |
+| **[Nástroje](../tools/README.md)** | Prehľad dostupných operácií, ich argumentov a odpovedí. | `webpages_add` uloží novú stránku do vybraného priečinka. |
+| **[Zručnosti](../skills/README.md)** | Opakovane použiteľný postup, ktorý priradíte jednému alebo viacerým asistentom. | Postup tvorby pracovnej verzie stránky. |
+
+Zručnosť opisuje **ako postupovať**, nástroj vykonáva **konkrétnu operáciu**. Asistent môže používať oboje podľa odkazov vo svojich inštrukciách a oprávnení prihláseného používateľa. Samotné vytvorenie zručnosti ju ešte nepriradí asistentovi.
+
+Hotových asistentov môžete [importovať alebo aktualizovať z GitHubu](../github/README.md). Na ich správu potrebujete oprávnenie **AI nástroje**. Nastavenia a import platia pre aktuálne zvolenú doménu.
 
 Stĺpec **Stav** v zozname asistentov zobrazuje možné stavy:
 
@@ -12,31 +22,7 @@ Pomocou filtra v tomto stĺpci môžete vyhľadať napríklad asistentov so stav
 
 ![](datatable.png)
 
-## Zručnosti
-
-Ak má viac asistentov používať rovnaký postup, vytvorte ho raz v **AI nástroje → Zručnosti**. Na karte **Základné** zadajte názov, na karte **Inštrukcie** napíšte postup a zručnosť uložte. V [inštrukciách asistenta](#karta---inštrukcie) ju potom vyberte podľa názvu. Asistenti v tej istej doméne môžu používať tú istú zručnosť. V jej texte môžete odkazovať na nástroje a skupiny. Ďalšie zručnosti priraďujte priamo asistentovi.
-
-Pri vytváraní alebo úprave zručnosti sa na karte **Inštrukcie** automaticky zobrazí panel **Odkazy na nástroje**. Kliknutím na ikonu bočného panela <i class="ti ti-layout-sidebar-right" aria-hidden="true"></i> vpravo nad inštrukciami ho môžete skryť a znova otvoriť. Kliknite do poľa **Vyhľadať skupinu** a vyberte skupinu zo zoznamu. Ak začnete písať jej názov, ponuka sa zúži na zodpovedajúce skupiny. Nástroje vybranej skupiny môžete filtrovať podľa HTTP metódy, napríklad na nástroje `GET` v skupine **Konfigurácia**. Vymazaním názvu skupiny zobrazíte nástroje zvolenej metódy zo všetkých skupín.
-
-Kliknutím na riadok vložíte na miesto kurzora odkaz na nástroj, napríklad `@tool(configuration_get_autocomplete_detail)`. Tlačidlo **Vložiť skupinu** v hlavičke panela vloží odkaz na všetky nástroje vybranej skupiny, napríklad `@group(configuration)`, aj keď máte zapnutý filter metódy.
-
-Pri kontrole jedinečnosti názvu v doméne, importe aj načítaní zručnosti WebJET nerozlišuje veľké a malé písmená. Odkazy `@skill(PageBuilder_1.0)` a `@skill(pagebuilder_1.0)` preto načítajú tú istú zručnosť. Ak zmeníte názov aj inak než veľkosťou písmen, upravte ho aj v odkazoch v inštrukciách asistentov.
-
-Asistent dostane stručný zoznam priradených zručností s názvom, ukážkou textu a verziou. Úplné inštrukcie si vyžiada až vtedy, keď ich potrebuje na splnenie požiadavky. Nástroj `ai_tools_load_skill` sa sprístupní automaticky; do inštrukcií stačí vložiť odkaz `@skill(...)`.
-
-V pokračujúcom čete môže asistent použiť už načítanú zručnosť z kontextu rozhovoru. Po úprave zručnosti sa zmení jej verzia v zozname a asistent má pred ďalším použitím načítať aktuálny text. Samostatná požiadavka bez histórie potrebuje zručnosť načítať znova. Nástroje, na ktoré zručnosť odkazuje, zostávajú dostupné podľa oprávnení používateľa.
-
-Načítavanie podľa potreby šetrí tokeny pri požiadavkách, ktoré zručnosť nepoužijú. Aj už načítaný text v kontexte rozhovoru však môže vstupovať do spotreby tokenov poskytovateľa.
-
 !>**Upozornenie:** Nastavenia by mala vykonávať iba osoba, ktorá má dostatočné znalosti o fungovaní AI asistentov a rozumie možnostiam jednotlivých poskytovateľov. Nesprávne nastavenie môže viesť k neoptimálnemu správaniu asistenta alebo k obmedzeniu jeho funkčnosti. Odporúčame, aby konfiguráciu vykonával administrátor alebo technicky zdatný používateľ, ktorý vie správne zadať inštrukcie a parametre pre konkrétneho AI poskytovateľa.
-
-## Import z GitHubu
-
-V zoznamoch **Asistenti** a **Zručnosti** kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu**. Otvorí sa dialóg so súbormi Markdown zo spoločného katalógu. Pri každej položke vidíte, či sa vytvorí nový záznam alebo aktualizuje existujúci. Kliknutím na **Náhľad** rozbalíte obsah súboru priamo pod riadkom. Náhľad môžete otvoriť aj bez označenia položky.
-
-Označte požadované položky a kliknite na **Importovať vybrané**. Číslo v zátvorke udáva počet označených položiek. Zručnosti sa párujú podľa názvu, asistenti podľa názvu a poskytovateľa, bez rozlišovania veľkých a malých písmen. Aktualizácia nahradí inštrukcie a nastavenia uvedené v súbore. Zachová ID záznamu, pôvodný zápis názvu, miestne limity tokenov a adresu pre upozornenia. Ak rovnakému názvu zodpovedá viac záznamov, import sa zastaví pri danej položke, aby ste mohli duplicity odstrániť.
-
-Ak asistent odkazuje na zručnosť, ktorá ešte neexistuje, najprv ju importujte v zozname **Zručnosti**. Chýbajúce zručnosti a neplatné súbory sú označené chybou a nedajú sa vybrať. Po uložení sa pri každej vybranej položke zobrazí výsledok. Neúspešné uloženia sa automaticky neopakujú; pri nejasnom výsledku skontrolujte záznam a pred ďalším pokusom kliknite na **Znova načítať**.
 
 ## Základné informácie
 
@@ -122,7 +108,11 @@ V texte inštrukcií majú odkazy na nástroje modré pozadie, odkazy na skupiny
 - Kliknutím na názov nástroja vložíte napríklad `@tool(configuration_get_autocomplete_detail)`.
 - Tlačidlom **Vložiť skupinu** vložíte napríklad `@group(configuration)`. Asistent pri spustení sprístupní nástroje, ktoré do skupiny práve patria a na ktoré má používateľ oprávnenie.
 
-Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo ukážky jej inštrukcií. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda.
+![Priradenie nástrojov cez panel Odkazy v inštrukciách asistenta](assistant-tools.png)
+
+Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo ukážky jej inštrukcií. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda. Postup vytvorenia nájdete v časti [Zručnosti](../skills/README.md).
+
+![Vyhľadanie a priradenie zručnosti asistentovi](assistant-skills.png)
 
 Pri zmene poskytovateľa na **Prehliadač** odstráňte z inštrukcií všetky odkazy `@skill(...)`, `@tool(...)` a `@group(...)`, aby sa asistent dal uložiť. V starších asistentoch s týmto poskytovateľom sa odkazy pri spustení ignorujú.
 
@@ -213,20 +203,6 @@ Hodnota **Deň v týždni = `1`** znamená pondelok, `0` znamená nedeľu. Zodpo
 
 Ak má aspoň jeden asistent v aktuálnej doméne nastavený limit tokenov väčší ako nula a existuje povolená úloha `AiTokenUsageReset` s budúcim termínom spustenia, pri načítaní zoznamu asistentov sa na 10 sekúnd zobrazí informačná notifikácia **Najbližšie vynulovanie počtu použitých tokenov** s dátumom a časom. Pri viacerých povolených úlohách sa zobrazí najbližší termín. Pri filtrovaní alebo stránkovaní tabuľky sa notifikácia zopakuje iba vtedy, ak sa termín zmenil.
 
-## Katalóg nástrojov
-
-Na stránke **AI nástroje → Nástroje** vidíte REST operácie, ku ktorým máte prístup. Kliknutím na názov nástroja otvoríte jeho opis, vstupné argumenty a očakávanú odpoveď.
-
-Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinné vnorené polia. Pri nástroji `webpages_edit` medzi nimi nájdete aj `body.editorFields.groupDetails.groupId`.
-
-Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
-
-Nástroje skupiny **Konfigurácia** posielajú asistentovi hodnoty bežných aj vlastných premenných, napríklad `smtpPort`. Pri šifrovanej hodnote alebo názve, ktorý WebJET vyhodnotí ako citlivý, nástroj vynechá polia `value`, `displayValue` a `oldValue`. Názov kontroluje podľa častí slov, napríklad `pass`, `heslo`, `secret`, `key` alebo `token`. Pri otázke, či je nastavené `smtpPassword`, asistent dostane `redacted: true` a v poli `configured` zistí, či má heslo v bežiacej aplikácii neprázdnu hodnotu.
-
-Reštart CMS cez administráciu aj cez nástroj `server_maintenance_restart` vyžaduje právo **Reštart servera** (`modRestart`). Nástroj môžete asistentovi priradiť samostatne alebo spolu so skupinou **Konfigurácia**.
-
-Prepínač **Zoskupiť podľa REST kontroléra** zobrazí názov súboru každého kontroléra a počet jeho dostupných koncových bodov. Stĺpec **Prefix REST cesty** zobrazuje spoločnú časť ich ciest, napríklad `/admin/rest/settings/configuration` pre `ConfigurationController.java`. V stĺpci **Opis** si môžete prečítať, aké údaje kontrolér spravuje. Kliknutím na názov súboru otvoríte ponuku **Koncový bod**. Operáciu môžete vyhľadať podľa názvu nástroja, HTTP metódy alebo REST cesty. Výberom inej operácie v tom istom okne zmeníte náhľad.
-
 ## Nastavenie četového asistenta
 
 Aktualizácia pridá do predvolenej domény štyroch univerzálnych asistentov v skupine **Čet**:
@@ -244,7 +220,7 @@ V ponuke sa zobrazí názov modelu (`{model}`). Asistenti majú zapnuté postupn
 
 Vlastného četového asistenta nastavíte takto:
 
-1. V **Nastavenia → AI asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
+1. V **AI nástroje → Asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
 2. Na karte **Akcia** vyberte **Typ požiadavky → Čet**.
 3. Pre zobrazenie v rýchlom vyhľadávaní pridajte do **Cieľového poľa** hodnotu `top-search-field`. Ďalšie cieľové polia oddeľte čiarkou. Napríklad pre entitu `sk.iway.iwcm.doc.DocDetails` a cieľ `title,top-search-field` bude asistent dostupný pri názve stránky aj v rýchlom vyhľadávaní. Ak má byť dostupný iba v rýchlom vyhľadávaní, stačí nastaviť **Použiť pre Entitu** na `CHAT_SEARCH`.
 4. Na karte **Poskytovateľ** vyberte nakonfigurovaného poskytovateľa a model podporujúci požadovaný spôsob práce.

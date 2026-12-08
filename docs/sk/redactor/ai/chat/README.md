@@ -41,6 +41,26 @@ Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania
 
 Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruší aj z inej karty prehliadača. Už spustený zápis sa môže dokončiť.
 
+### Príklad: vytvorenie pracovnej verzie stránky
+
+Použite asistenta, ktorý má priradenú zručnosť pre správu stránok a nástroj `webpages_add`. Názov asistenta v ponuke závisí od jeho nastavenia. Bežný četový asistent bez priradených nástrojov môže pripraviť text, ale nevykoná uloženie stránky.
+
+1. Otvorte **Hľadať… → AI Čet**, začnite nový čet a vyberte asistenta.
+2. Napíšte napríklad: „Vytvor pracovnú verziu stránky Školenie WebJET CMS s pozvánkou na školenie pre redaktorov. Pred uložením sa ma opýtaj na priečinok.“
+
+![Výber asistenta a pripravené zadanie na vytvorenie pracovnej verzie stránky](chat-tools-start.png)
+
+3. Keď asistent požiada o cieľ, vyberte priečinok v zobrazenom strome. Skontrolujte cestu pod stromom a kliknite na **Použiť priečinok**. Výber sa odošle do rovnakého rozhovoru.
+
+![Výber cieľového priečinka pred uložením stránky](chat-folder.png)
+
+4. Počkajte na dokončenie odpovede. Rozbaľte **Volania nástrojov**: v ukážke sa najprv načíta zručnosť cez `ai_tools_load_skill` a potom sa zavolá `webpages_add`. Konkrétne poradie a počet volaní závisia od asistenta, modelu a zadania.
+5. Skontrolujte výsledok zápisu a ID stránky pod odpoveďou. V **Webových stránkach** otvorte cieľový priečinok a overte pracovnú verziu. Ďalšou správou môžete požiadať o úpravu; ak má asistent priradený nástroj na úpravu stránky, môže zmenu aj uložiť.
+
+![Dokončený rozhovor s volaniami nástrojov, výsledkom zápisu a ID uloženej stránky](chat-tool-calls.png)
+
+Snímky zobrazujú ukážkové zadanie a testovacie údaje. ID stránky a spotreba tokenov sa pri skutočnom použití líšia. Nástroj môže zmeniť záznam už počas rozhovoru; tlačidlá **Pridať** a **Nahradiť obsah** slúžia na vloženie textovej odpovede do poľa v editore a nie sú potvrdením zápisu nástroja. Ak chcete iba návrh bez uloženia, uveďte to priamo v zadaní.
+
 ## Nový čet a návrat k rozhovoru
 
 **Nový čet** začne samostatný rozhovor so zvoleným asistentom. Posledný výber asistenta na karte **AI Čet** sa ukladá do používateľských nastavení administrácie a obnoví sa aj po obnovení stránky alebo opätovnom prihlásení. Ak už asistent nie je dostupný, vyberie sa prvý z aktuálnej ponuky. Čet pri poli používa asistenta vybraného v editore.
