@@ -1,5 +1,5 @@
 <%@page import="java.util.List"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
-<%@page import="sk.iway.iwcm.Adminlog"%>
+<%@page import="sk.iway.iwcm.Adminlog,sk.iway.iwcm.users.UsersDB"%>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Logger,sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,
 sk.iway.iwcm.system.PendingConfImport,sk.iway.iwcm.stripes.SyncDirAction,sk.iway.iwcm.sync.WarningListener,sk.iway.iwcm.system.ConfDB,
@@ -190,7 +190,6 @@ if( request.getAttribute("successful") == null )
 }
 else
 {
-	List<ConfDetails> allInOne = new ArrayList<ConfDetails>();
 	String fileName = (String) request.getAttribute("file_name");
 	if (fileName == null) fileName = request.getParameter("file_name");
 	PendingConfImport pending = PendingConfImport.find(session, fileName);
@@ -214,35 +213,14 @@ else
 	}
 
 	//zo suboru
-	List<ConfDetails> updates = (List<ConfDetails>)objUpdates;
+	Identity user = UsersDB.getCurrentUser(request);
+	List<ConfDetails> updates = ConfDB.filterConfDetailsByPerms(user, (List<ConfDetails>)objUpdates);
 
 	if(updates != null)
 	{
-		for (int i=0; i<updates.size(); i++)
-		{
-			allInOne.add( updates.get(i));
-		}
-
-		// z aktualneho WJ
-		if (ConfDB.getConfig() != null)
-			request.setAttribute("conf", ConfDB.getConfig());
-		List conf = (ArrayList)request.getAttribute("conf");
-		List<ConfDetails> confSearch = new ArrayList<ConfDetails>();
-
-		Iterator iter;
-		iter = conf.iterator();
-		ConfDetails con;
-
-		while (iter.hasNext())
-		{
-			con = (ConfDetails)iter.next();
-			confSearch.add(con);
-		}
-
-		for(int i = 0; i< confSearch.size(); i++)
-		{
-			allInOne.add(confSearch.get(i));
-		}
+		List<ConfDetails> confSearch = ConfDB.filterConfDetailsByPerms(user, ConfDB.getConfig());
+		List<ConfDetails> allInOne = new ArrayList<>(updates);
+		allInOne.addAll(confSearch);
 
 		// vymazeme duplicity
 		for(int i=0; i < ( allInOne.size() ); i++) {
@@ -331,6 +309,7 @@ else
 			<div class="padding10">
 				<%
 				int parny=0;
+				String[] enabledKeys = Tools.getTokens(Constants.getStringExecuteMacro("configEnabledKeys"), ",");
 				for(ConfDetails cf : allInOne)
 				{
 					String normalized = normalizeName(cf.getName());
@@ -338,6 +317,7 @@ else
 					String newValue = Tools.getRequestParameterUnsafe(request, "new_"+normalized);
 					if( "on".equals(Tools.getRequestParameter(request, "ch_"+normalized)) && actValue != null)
 					{
+						if (!ConfDB.isKeyVisibleToUser(user, enabledKeys, cf.getName())) continue;
 						parny++;
 						if(parny == 1)
 						{%>

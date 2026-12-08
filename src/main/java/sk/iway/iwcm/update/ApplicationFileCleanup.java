@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SecureDirectoryStream;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -58,7 +57,7 @@ public final class ApplicationFileCleanup {
             Path components = root.resolve("components");
             if (directory.startsWith(components) && !directory.equals(components)) cleanDirectory(directory, true);
         } else if (Files.isRegularFile(path, NOFOLLOW_LINKS)) {
-            deleteEntry(path, false);
+            deleteEntry(path);
         }
     }
 
@@ -73,7 +72,7 @@ public final class ApplicationFileCleanup {
                     if (!name.startsWith("update") && !name.startsWith("css") && !name.startsWith("scripts"))
                         cleanDirectory(entry, true);
                 } else if (!name.equals("index.jsp") && !name.equals("logon.jsp") && !name.contains("layout_")) {
-                    deleteEntry(entry, false);
+                    deleteEntry(entry);
                 }
             }
         }
@@ -93,34 +92,15 @@ public final class ApplicationFileCleanup {
                     cleanDirectory(entry, deleteTree || "CVS".equals(name) || ".svn".equals(name));
                 } else if (deleteTree || directory.endsWith("CVS") ||
                         name.toLowerCase(Locale.ROOT).endsWith(".bak") || name.endsWith(".DS_Store")) {
-                    deleteEntry(entry, false);
+                    deleteEntry(entry);
                 }
             }
         }
-        if (deleteTree) deleteEntry(directory, true);
+        if (deleteTree) deleteEntry(directory);
     }
 
-    private void deleteEntry(Path entry, boolean directory) throws IOException {
-        if (entry.equals(root) || !isLocalDirectory(entry.getParent()) || !beforeDelete.test(entry)) return;
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
-            if (stream instanceof SecureDirectoryStream<Path> secureRoot) {
-                deleteRelative(secureRoot, root.relativize(entry), directory);
-            } else if (isLocalDirectory(entry.getParent())) {
-                Files.deleteIfExists(entry);
-            }
-        }
-    }
-
-    // Anchor the unlink to the opened root even if an intermediate directory is replaced.
-    private static void deleteRelative(SecureDirectoryStream<Path> parent, Path relative, boolean directory) throws IOException {
-        Path name = relative.getName(0);
-        if (relative.getNameCount() == 1) {
-            if (directory) parent.deleteDirectory(name);
-            else parent.deleteFile(name);
-        } else {
-            try (SecureDirectoryStream<Path> child = parent.newDirectoryStream(name, NOFOLLOW_LINKS)) {
-                deleteRelative(child, relative.subpath(1, relative.getNameCount()), directory);
-            }
-        }
+    private void deleteEntry(Path entry) throws IOException {
+        if (entry.equals(root) || !isLocalDirectory(entry.getParent())) return;
+        if (beforeDelete.test(entry)) Files.deleteIfExists(entry);
     }
 }

@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +62,21 @@ class ApplicationFileCleanupTest {
         assertFalse(Files.exists(dsStore));
         assertTrue(Files.exists(keep));
         assertTrue(Files.exists(separateBackup));
+    }
+
+    @Test
+    void cleansVersionFilesOnZipFileSystem() throws IOException {
+        try (FileSystem zip = FileSystems.newFileSystem(temp.resolve("application.zip"), Map.of("create", "true"))) {
+            Path zipRoot = zip.getPath("/");
+            Path backup = Files.createFile(zipRoot.resolve("file.bak"));
+            Path keep = Files.createFile(zipRoot.resolve("file.txt"));
+            ApplicationFileCleanup zipCleanup = new ApplicationFileCleanup(zipRoot, entry -> true);
+
+            zipCleanup.cleanVersionFiles(zipRoot);
+
+            assertFalse(Files.exists(backup));
+            assertTrue(Files.exists(keep));
+        }
     }
 
     @Test

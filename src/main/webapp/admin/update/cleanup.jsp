@@ -4,6 +4,7 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8"
 import="sk.iway.iwcm.*,
 sk.iway.iwcm.system.*,
+sk.iway.iwcm.system.stripes.CSRF,
 sk.iway.iwcm.database.SimpleQuery,
 sk.iway.iwcm.update.ApplicationFileCleanup,
 java.io.*,
@@ -36,6 +37,17 @@ ApplicationFileCleanup fileCleanup = null;
 Path cvsDirectory = null;
 if (cleanup)
 {
+	if (!"POST".equals(request.getMethod()))
+	{
+		response.setHeader("Allow", "POST");
+		response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+		return;
+	}
+	if (!CSRF.verifyTokenAndDeleteIt(request))
+	{
+		response.sendError(HttpServletResponse.SC_FORBIDDEN);
+		return;
+	}
 	String realPath = application.getRealPath("/");
 	if (realPath != null)
 	{
@@ -123,7 +135,7 @@ if (cleanup)
 	modules = Modules.getInstance(null, true);
 	allModules = modules.getAvailableModules();
 
-	if ("POST".equals(request.getMethod()) && "true".equals(Tools.getRequestParameter(request, "statLog")))
+	if ("true".equals(Tools.getRequestParameter(request, "statLog")))
 	{
 		List<String> commands = List.of(
 			"DELETE FROM stat_browser",
@@ -157,6 +169,7 @@ request.setAttribute("modules", allModules);
 <h1>Vymazanie nepotrebných súborov a modulov</h1>
 
 <form action="cleanup.jsp" method="post">
+	<%=CSRF.getCsrfTokenInputFiled(session)%>
 
 	<h2>Vymazanie súborov:</h2>
 	<input type="checkbox" name="cvs" value="true"> CVS &amp; SVN &amp; .bak<br>

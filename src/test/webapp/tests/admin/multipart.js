@@ -136,16 +136,21 @@ Scenario("stripes app in webpage", ({ I }) => {
     I.seeInField("#usrSignature", text);
 });
 
+const configurationFile = "autotest-configuration.XML";
+
+function openConfigurationPreview(I) {
+    I.amOnPage("/admin/conf_import.jsp");
+    I.attachFile("#xmlFile", "tests/admin/" + configurationFile);
+    I.clickCss("#btnOk");
+    I.waitForVisible("form[name=konf_var]", 10);
+}
+
 Scenario('configuration import keeps same-name uploads independent across tabs', async ({ I }) => {
-    const filename = "autotest-configuration.XML";
     async function openPreview() {
-        I.amOnPage("/admin/conf_import.jsp");
-        I.attachFile("#xmlFile", "tests/admin/" + filename);
-        I.clickCss("#btnOk");
-        I.waitForVisible("input[name=new_autotestConfigImport]", 10);
+        openConfigurationPreview(I);
         I.seeInField("input[name=new_autotestConfigImport]", "autotest preview value");
         const upload = await I.grabValueFrom("form[name=konf_var] input[name=file_name]");
-        I.assertNotEqual(upload, filename);
+        I.assertNotEqual(upload, configurationFile);
         return upload;
     }
 
@@ -165,6 +170,25 @@ Scenario('configuration import keeps same-name uploads independent across tabs',
     await confirmWithoutChanges();
     I.closeCurrentTab();
     await confirmWithoutChanges();
+});
+
+Scenario('configuration import checks key permissions at preview and confirmation', async ({ I }) => {
+    openConfigurationPreview(I);
+    I.checkOption("input[name=ch_autotestConfigImport]");
+    I.dontSeeElementInDOM("form[name=konf_var] input:checked:not([name=ch_autotestConfigImport])");
+
+    I.openNewTab();
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=conf.show_all_variables");
+    openConfigurationPreview(I);
+    I.dontSeeElementInDOM("input[name=new_autotestConfigImport]");
+    I.dontSeeElementInDOM("input[name=act_structureMirroringConfig]");
+    I.closeCurrentTab();
+
+    I.clickCss("#btnOk");
+    const summary = "#dialogCentralRow .padding10 > p";
+    I.waitForVisible(summary, 10);
+    I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    I.logout();
 });
 
 Scenario('configuration and archive import require their respective permissions', ({ I }) => {
