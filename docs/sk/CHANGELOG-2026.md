@@ -58,9 +58,8 @@
 - **Otázky a odpovede** – pri aktualizácii na `2026.0-SNAPSHOT` upravte vlastné formuláre modulu (#443).
   - **Zadanie otázky.** Vo vlastnej kópii `qa-ask.jsp` nahraďte skryté polia `groupName` a `toEmail` poľom `qaForm`. Jeho hodnotu získate volaním `QADB.registerQuestionForm(request, groupName, toEmail)` pri vykreslení formulára. Skupinu a adresu príjemcu WebJET pri odoslaní načíta z relácie návštevníka. Po vypršaní relácie treba stránku s formulárom znova načítať. Ak chcete dostávať oznámenia o nových otázkach, vyplňte **Email pre zasielanie otázok** aj vo formulároch, ktoré doteraz používali predvolenú adresu `webform@` na vašej doméne. Pri prázdnej hodnote sa otázka uloží bez odoslania oznámenia.
   - **Odpoveď alebo zmazanie cez e-mailový odkaz.** Vlastný formulár musí odoslať požiadavku metódou `POST` s identifikátorom otázky v poli `qaId` a kódom z odkazu v poli `hash`.
-
+- Audit - opravená chyba rovnakej hodnoty auditného záznamu pre mazanie a uzatvorenie príspevku v diskusii `FORUM_DELETE` s hodnotou `862` (#449).
 - Vo vlastných rozšíreniach nahraďte volania `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čítaním. Konfiguračný export načítate cez `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čítačka a nastavenie `XMLDecoderAllowedClasses` už nemá účinok (#432).
-
 - Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
 
   Ak sa vo vlastnej aplikácii pri vykreslení šablóny objaví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, skontrolujte výrazy v `th:onclick` aj v `th:attr="onclick=…"`. Textovú hodnotu uložte do atribútu `data-*` a v obsluhe kliknutia ju prečítajte cez `this.dataset`. Ak je hodnota už v atribúte `id`, stačí použiť `this.id`.
