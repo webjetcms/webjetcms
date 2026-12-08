@@ -1436,12 +1436,24 @@ class BranchMergeTest extends BranchJpaTest {
     }
 
     /** T12: a future term is not claimed and public nodes never run publication. */
-    @Test @EnabledIfEnvironmentVariable(named="WEBJET_P07_DB",matches="true") void p07CronRespectsFutureTimeAndSkipsPublicNode()throws Exception {
-        var before=ready();service.schedule(f.branch,DOMAIN,user,before.revision(),before.preparationHash(),System.currentTimeMillis()+120_000);
-        Map<String,String> live=productionInputs();BranchScheduler.main(new String[0]);assertEquals("SCHEDULED",detail().state());assertEquals(live,productionInputs());
-        sql("UPDATE branches SET publish_at=? WHERE id="+f.branch, Timestamp.from(Instant.now().minusSeconds(1)));
-        Constants.setString("clusterMyNodeType","public");
-        BranchScheduler.main(new String[0]);assertEquals("SCHEDULED",detail().state());assertEquals(live,productionInputs());
+    @Test @EnabledIfEnvironmentVariable(named="WEBJET_P07_DB",matches="true")
+    void p07CronRespectsFutureTimeAndSkipsPublicNode() throws Exception {
+        var before = ready();
+        service.schedule(f.branch, DOMAIN, user, before.revision(), before.preparationHash(), System.currentTimeMillis() + 120_000);
+        var live = productionInputs();
+        BranchScheduler.main(new String[0]);
+        assertEquals("SCHEDULED", detail().state());
+        assertEquals(live, productionInputs());
+
+        sql("UPDATE branches SET publish_at=? WHERE id=?", Timestamp.from(Instant.now().minusSeconds(1)), f.branch);
+        try {
+            Constants.setString("clusterMyNodeType", "public");
+            BranchScheduler.main(new String[0]);
+            assertEquals("SCHEDULED", query("SELECT state FROM branches WHERE id=" + f.branch));
+            assertEquals(live, productionInputs());
+        } finally {
+            Constants.setString("clusterMyNodeType", original.get("clusterMyNodeType"));
+        }
     }
 
     /** Concurrent cron candidates use independent connections and only one can claim the package. */
