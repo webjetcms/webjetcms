@@ -28,8 +28,8 @@ Scenario('preview loads on Basic and follows unsaved settings', async ({ I, DTE 
     I.checkOption('#DTE_Field_searchable_1');
     I.waitForText('X-Robots-Tag: noindex, nofollow', 10, output);
     I.selectOption('#DTE_Field_followLinks', 'Povoliť nasledovanie odkazov (follow)');
-    I.waitForText('X-Robots-Tag: noindex', 10, output);
-    I.assertEqual((await I.grabTextFrom(output)).split('\n')[0], 'X-Robots-Tag: noindex', 'Follow must remove nofollow');
+    // The previous noindex, nofollow line has the same prefix until the preview request finishes.
+    I.waitForFunction(selector => document.querySelector(selector)?.textContent.split('\n')[0] === 'X-Robots-Tag: noindex', [output], 10);
     I.selectOption('#DTE_Field_followLinks', 'Zakázať nasledovanie odkazov (nofollow)');
     I.waitForText('X-Robots-Tag: noindex, nofollow', 10, output);
     I.checkOption('#DTE_Field_searchable_0');

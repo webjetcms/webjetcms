@@ -15,6 +15,8 @@ Scenario("logovanie v pamati s ERROR levelom @singlethread", ({ I, DT, DTE }) =>
     DT.waitForLoader();
 
     I.clickCss("#datatableInit_wrapper button.buttons-create");
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
     I.clickCss("#pills-dt-datatableInit-basic-tab");
     I.fillField("Názov web stránky", "Test");
     DTE.save();

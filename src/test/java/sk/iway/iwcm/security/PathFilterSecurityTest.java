@@ -13,19 +13,29 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 import java.lang.reflect.Method;
+import java.util.List;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
@@ -109,6 +119,51 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         request.setMethod(method);
         request.addHeader("Referer", referrer);
         return (Boolean) checkAccessToAdminMethod.invoke(new PathFilter(), path, request, new MockHttpServletResponse());
+    }
+
+    /** Log-level changes, performance details and cache bypass require a debug IP and a trusted Referer. */
+    @ParameterizedTest
+    @CsvSource({
+        "192.0.2.5, https://trusted.example/admin/, trusted.example, 1",
+        "192.0.2.50, https://trusted.example/admin/, trusted.example, 0",
+        "192.0.2.5, , trusted.example, 0",
+        "192.0.2.5, '   ', trusted.example, 0",
+        "192.0.2.5, https://untrusted.example/, trusted.example, 0",
+        "192.0.2.5, invalid, 'trusted.example, ,other.example', 0",
+        "192.0.2.5, https://trusted.example/admin/, '', 0",
+        "192.0.2.5, https://trusted.example/admin/, -, 0"
+    })
+    void diagnosticsRequireDebugAddressAndTrustedReferer(
+            String remoteIp, String referer, String xsrfReferers, int expectedChanges) throws Exception {
+        String path = "/catalog/diagnostic-settings.html";
+        var request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
+        request.setRemoteAddr(remoteIp);
+        request.setParameter("_logLevel", "debug");
+        request.setParameter("_writePerfStat", "true");
+        request.setParameter("_disableCache", "true");
+        if (referer != null) request.addHeader("Referer", referer);
+        var response = new MockHttpServletResponse();
+        var chain = mock(FilterChain.class);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var logs = mockStatic(Logger.class);
+             var audit = mockStatic(Adminlog.class);
+             var documents = mockStatic(DocDB.class);
+             var redirects = mockStatic(DomainRedirectDB.class)) {
+            config.when(() -> Constants.getString("serverMonitoringEnableIPs")).thenReturn("192.0.2.50");
+            config.when(() -> Constants.getString("serverDebugEnableIPs")).thenReturn("192.0.2.5");
+            config.when(() -> Constants.getString("xsrfReferers")).thenReturn(xsrfReferers);
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+
+            new PathFilter().doFilter(request, response, chain);
+
+            logs.verify(() -> Logger.setWJLogLevel("debug"), times(expectedChanges));
+            boolean allowed = expectedChanges == 1;
+            assertEquals(allowed, MonitoringManager.isWritePerfStatEnabled(request));
+            assertEquals(allowed, MonitoringManager.isCacheBypassEnabled(request));
+            verify(chain).doFilter(request, response);
+        }
     }
 
     // --- Tests for isPathBlocked ---
@@ -219,6 +274,159 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             "Path traversal with ../ should be blocked");
         assertFalse((Boolean) isPathSafeMethod.invoke(null, "/files/.."),
             "The final parent directory segment should also be blocked");
+    }
+
+    /** Path checks decode unreserved ASCII and preserve the spelling of the other URL escapes. */
+    @ParameterizedTest
+    @CsvSource({
+        "/%63atalog/, /catalog/",
+        "/%63atalog/Price%2dList%2Epdf, /catalog/Price-List.pdf",
+        "/%63atalog/cena%2B%C4%BE%2b.pdf, /catalog/cena%2B%C4%BE%2b.pdf",
+        "/%63atalog/a%2Fb%3Bc%2564%20.pdf, /catalog/a%2Fb%3Bc%2564%20.pdf",
+        "/catalog/year=2026.html, /catalog/year=2026.html"
+    })
+    void normalizesOnlyUnreservedAsciiForPathChecks(String requestedPath, String expected) throws Exception {
+        Method normalize = PathFilter.class.getDeclaredMethod("normalizePathForChecks", String.class);
+        normalize.setAccessible(true);
+
+        assertEquals(expected, normalize.invoke(null, requestedPath));
+    }
+
+    /** Both header filters apply the same rules to equivalent URLs while keeping the requested path. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void appliesHeadersToEquivalentPaths(boolean originAllowed) throws Exception {
+        String path = "/catalog/icon.svg";
+        String allowedOrigin = "https://allowed.example";
+        String origin = originAllowed ? allowedOrigin : "https://unlisted.example";
+        String svgPolicy = "default-src 'none'";
+        var requestBean = new RequestBean();
+        requestBean.setHeaderOrigin(origin);
+
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var encoding = mockStatic(SetCharacterEncodingFilter.class, CALLS_REAL_METHODS);
+             var docs = mockStatic(DocDB.class);
+             var redirects = mockStatic(DomainRedirectDB.class)) {
+            config.when(() -> Constants.getString("responseHeaders")).thenReturn("/catalog/:X-Test-Header:matched");
+            config.when(() -> Constants.getString("xRobotsTagUrls")).thenReturn("/catalog/*.svg");
+            config.when(() -> Constants.getStringExecuteMacro("xRobotsTagValue")).thenReturn("noindex");
+            config.when(() -> Constants.getString("accessControlAllowOriginUrls")).thenReturn("/catalog/*.svg");
+            config.when(() -> Constants.getString("accessControlAllowedOrigins")).thenReturn(allowedOrigin);
+            config.when(() -> Constants.getStringExecuteMacro("accessControlAllowOriginValue")).thenReturn(allowedOrigin);
+            config.when(() -> Constants.getStringExecuteMacro("accessControlAllowMethods")).thenReturn("GET,OPTIONS");
+            config.when(() -> Constants.getStringExecuteMacro("contentSecurityPolicySvg")).thenReturn(svgPolicy);
+            config.when(() -> Constants.getString("contentSecurityPolicy")).thenReturn("default-src 'self'");
+            encoding.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(requestBean);
+            docs.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            PathFilter.resetResponseHeaders();
+
+            for (String url : List.of(path, "/%63atalog/icon.sv%67")) {
+                var request = new MockHttpServletRequest("GET", "/cms" + url);
+                request.setContextPath("/cms");
+                request.setServletPath(path);
+                request.addHeader("Origin", origin);
+
+                var commonHeaders = new MockHttpServletResponse();
+                SetCharacterEncodingFilter.setCommonHeaders(commonHeaders, request);
+                assertEquals(svgPolicy, commonHeaders.getHeader("Content-Security-Policy"), url);
+
+                var pathHeaders = new MockHttpServletResponse();
+                var chain = mock(FilterChain.class);
+                new PathFilter().doFilter(request, pathHeaders, chain);
+                verify(chain).doFilter(request, pathHeaders);
+                assertEquals("matched", pathHeaders.getHeader("X-Test-Header"), url);
+                assertEquals("noindex", pathHeaders.getHeader("X-Robots-Tag"), url);
+                assertEquals(url, PathFilter.getOrigPath(request));
+
+                for (MockHttpServletResponse response : List.of(commonHeaders, pathHeaders)) {
+                    assertEquals(originAllowed ? allowedOrigin : null, response.getHeader("Access-Control-Allow-Origin"), url);
+                    assertEquals(originAllowed ? "GET,OPTIONS" : null, response.getHeader("Access-Control-Allow-Methods"), url);
+                }
+
+                SetCharacterEncodingFilter.setCommonHeaders(pathHeaders, request);
+                assertEquals(svgPolicy, pathHeaders.getHeader("Content-Security-Policy"), url);
+            }
+        } finally {
+            PathFilter.resetResponseHeaders();
+        }
+    }
+
+    /** The filter matches the configured rule and keeps the requested URL for its callers. */
+    @Test
+    void appliesBlockedPathRuleWithoutChangingOriginalUrl() throws Exception {
+        String configuredPaths = Constants.getString("pathFilterBlockedPaths");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/%63atalog/document.pdf");
+        request.setServletPath("/catalog/document.pdf");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        try {
+            Constants.setString("pathFilterBlockedPaths", "/catalog/document.pdf");
+            PathFilter.resetBlockedPaths();
+
+            new PathFilter().doFilter(request, response, chain);
+
+            assertEquals(404, response.getStatus());
+            assertEquals(request.getRequestURI(), PathFilter.getOrigPath(request));
+            verifyNoInteractions(chain);
+        } finally {
+            Constants.setString("pathFilterBlockedPaths", configuredPaths);
+            PathFilter.resetBlockedPaths();
+        }
+    }
+
+    /** Direct component calls are rejected for both spellings of the same path. */
+    @ParameterizedTest
+    @ValueSource(strings = { "/components/path-filter-fixture/view.jsp", "/%63omponents/path-filter-fixture/view.jsp" })
+    void rejectsDirectComponentCalls(String requestedPath) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", requestedPath);
+        request.setServletPath("/components/path-filter-fixture/view.jsp");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
+            new PathFilter().doFilter(request, response, chain);
+            assertEquals(403, response.getStatus());
+            verifyNoInteractions(chain);
+        }
+    }
+
+    /** A virtual page is looked up by its normalized path while links can use the original URL. */
+    @Test
+    void looksUpVirtualPageByNormalizedPath() throws Exception {
+        String path = "/archiv/~rok.html";
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/archiv/%7Erok.html");
+        request.setServletPath(path);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        DocDB docDB = mock(DocDB.class);
+
+        try (MockedStatic<DocDB> documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(docDB);
+            documents.when(() -> DocDB.getDomain(request)).thenReturn("localhost");
+
+            new PathFilter().doFilter(request, response, mock(FilterChain.class));
+
+            verify(docDB).getVirtualPathDocId(path, "localhost");
+            assertEquals(request.getRequestURI(), PathFilter.getOrigPath(request));
+        }
+    }
+
+    /** A submitted action can only forward the request to the public login handler. */
+    @ParameterizedTest
+    @CsvSource({ "/usrlogon.do, /usrlogon.struts", "/sample-public-action.do,", "'/usrlogon.do '," })
+    void forwardsOnlyTheExactPublicLoginAction(String action, String expectedForward) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/showdoc.do");
+        request.setServletPath("/showdoc.do");
+        request.addHeader("Referer", "http://localhost/showdoc.do");
+        request.setParameter("doShowdocAction", action);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        new PathFilter().doFilter(request, response, chain);
+
+        assertEquals(expectedForward, response.getForwardedUrl());
+        if (expectedForward == null) verify(chain).doFilter(request, response);
+        else verifyNoInteractions(chain);
     }
 
     /** A single redirect fixes dots, repeated slashes, or both, and preserves the context and query. */

@@ -141,7 +141,7 @@ Stejně jako v kartě **Schvalování** i tlačítka nabízejí 3 různé stavy 
 
 Rezervaci je třeba schválit v případě, že rezervační objekt má nastaveného schvalovatele a osoba co vytváří/upravuje rezervaci není schvalovatel. Přihlášená osoba NENÍ schvalovatel, pokud se jeho email neshoduje s nastaveným emailem schvalovatele v rezervačním objektu.
 
-V takovém případě se odešle na email schvalovatele žádost o schválení rezervace. Taková žádost obsahuje základní informace o rezervaci, jakož i přímý odkaz na tuto rezervaci.
+Schvalovatel obdrží e-mail s údaji rezervace a odkazem do administrace. Po přihlášení otevře rezervaci a zvolí **Schválit** nebo **Zamítnout**. Potřebuje přístup do aplikace **Rezervace** a účet s e-mailovou adresou uvedenou u rezervačního objektu. Teprve po rozhodnutí obdrží žadatel e-mail o změně stavu.
 
 ### Automatické schválení
 

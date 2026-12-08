@@ -74,6 +74,7 @@ public class AdminLogonController {
     private static final String CHANGE_PASSWORD_FORM = "/admin/skins/webjet8/logon-spring-change-password";
     private static final String TWOFA_PASSWORD_FORM = "/admin/skins/webjet8/logon-spring-2fa"; //NOSONAR
     private static final String LICENSE = "/wjerrorpages/setup/license";
+    private static final String ADMIN_HOSTS_CONFIG = "multiDomainAdminHost";
 
     private final UserDetailsRepository userDetailsRepository;
 
@@ -235,6 +236,26 @@ public class AdminLogonController {
     @GetMapping("logon/")
     public String showForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session)
     {
+        return prepareLogonForm(userForm, model, request, session, null);
+    }
+
+    @PostMapping(value = "logon/", params = "loginName")
+    public String requestPasswordReset(@RequestParam("loginName") String loginName, UserForm userForm, ModelMap model,
+            HttpServletRequest request, HttpSession session) {
+        return prepareLogonForm(userForm, model, request, session, loginName);
+    }
+
+    private String prepareLogonForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session,
+            String passwordResetLogin)
+    {
+        String adminHosts = Constants.getString(ADMIN_HOSTS_CONFIG);
+        if (!isAdminHostAllowed(request, adminHosts)) {
+            if (Constants.getBoolean("adminLogonShowSimpleErrorMessage")) return "/404.jsp";
+
+            String[] hosts = Tools.getTokens(adminHosts, ",");
+            return "redirect:" + request.getScheme() + "://" + hosts[0] + "/admin/";
+        }
+
         if (session.getAttribute(AdminDeviceService.PENDING_LOGIN) != null) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
         if (session.getAttribute(LogonTools.PENDING_TWO_FACTOR_USER) != null) return TWOFA_PASSWORD_FORM;
         Identity user = UsersDB.getCurrentUser(session);
@@ -253,23 +274,6 @@ public class AdminLogonController {
         if  (request.getParameter("language")==null && request.getSession().getAttribute(Prop.SESSION_I18N_PROP_LNG)==null && Tools.isNotEmpty(Constants.getString("defaultLanguage")))
         {
             request.getSession().setAttribute(Prop.SESSION_I18N_PROP_LNG, Constants.getString("defaultLanguage"));
-        }
-
-        String adminHost = Constants.getString("multiDomainAdminHost");
-        //out.println("adminHost="+adminHost+" domain="+DocDB.getDomain(request));
-
-        String serverName = Tools.getServerName(request);
-        if (("iwcm.interway.sk".equals(request.getServerName())==false && "localhost".equals(request.getServerName())==false) && Tools.isNotEmpty(adminHost) && (","+adminHost+",").indexOf(","+serverName+",")==-1)
-        {
-            if (Constants.getBoolean("adminLogonShowSimpleErrorMessage"))
-            {
-                return "/404.jsp";
-            }
-            else
-            {
-                String[] hosts = Tools.getTokens(adminHost, ",");
-                return "redirect:"+request.getScheme()+"://"+hosts[0]+"/admin/";
-            }
         }
 
         if (Tools.isNotEmpty(Constants.getString("defaultLanguage"))) userForm.setLanguage(Constants.getString("defaultLanguage"));
@@ -299,11 +303,12 @@ public class AdminLogonController {
             session.removeAttribute("oauth2_logon_error");
         }
 
-        if(request.getParameter("loginName") != null)
-        {
-            String loginName = request.getParameter("loginName");
+        if (Tools.isNotEmpty(passwordResetLogin)) {
             request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
-            UserChangePasswordService.sendPassword(request,loginName);
+            UserChangePasswordService.sendPassword(request, passwordResetLogin);
+            if (request.getAttribute("error.logon.user.blocked") == null) {
+                model.addAttribute("passwordResetRequested", true);
+            }
         }
 
         String autoRedirect = addOAuth2UrlsToModel(request, model);
@@ -365,6 +370,7 @@ public class AdminLogonController {
 
     @PostMapping("logon/")
     public String submit(@ModelAttribute("userForm") UserForm userForm, BindingResult result, ModelMap model, HttpServletRequest request, HttpServletResponse response) {
+        requireAdminHost(request);
         if (InitServlet.verify(request) == false)
             return SpringUrlMapping.redirect(LICENSE);
 
@@ -438,8 +444,24 @@ public class AdminLogonController {
     @GetMapping("logon/setadmin/")
     @ResponseBody
     public String setAdmin(HttpServletRequest request) {
+        requireAdminHost(request);
         OAuth2LoginHelper.setAdminLogin(request);
         return "OK";
+    }
+
+    private static void requireAdminHost(HttpServletRequest request) {
+        if (!isAdminHostAllowed(request, Constants.getString(ADMIN_HOSTS_CONFIG))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private static boolean isAdminHostAllowed(HttpServletRequest request, String adminHosts) {
+        if (Tools.isEmpty(adminHosts)) return true;
+
+        String requestHost = request.getServerName();
+        if ("localhost".equals(requestHost) || "iwcm.interway.sk".equals(requestHost)) return true;
+
+        return ("," + adminHosts + ",").contains("," + Tools.getServerName(request) + ",");
     }
 
     private void determineLanguage(HttpSession session, HttpServletRequest request, HttpServletResponse response) {

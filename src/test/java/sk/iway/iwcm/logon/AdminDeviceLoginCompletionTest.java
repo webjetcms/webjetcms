@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -50,6 +52,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.ui.ModelMap;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.Password;
 import sk.iway.iwcm.Adminlog;
@@ -74,9 +77,10 @@ import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.devices.AdminDeviceService;
 
-/** Verifies that administrator device recognition waits for all required authentication steps. */
+/** Verifies administrator login host restrictions and device recognition after authentication. */
 class AdminDeviceLoginCompletionTest {
     private static final String EVENT_TARGET = "/admin/v9/?securityEvent=23";
+    private static final String LOGON_FORM = "/admin/skins/webjet8/logon-spring";
     private static final String TWO_FACTOR_FORM = "/admin/skins/webjet8/logon-spring-2fa";
     private static final String PASSWORD_FORM = "/admin/skins/webjet8/logon-spring-change-password";
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -140,6 +144,58 @@ class AdminDeviceLoginCompletionTest {
         for (int index = staticMocks.size() - 1; index >= 0; index--) staticMocks.get(index).close();
     }
 
+    /** An unlisted host receives the configured error or redirect even during an existing challenge. */
+    @ParameterizedTest
+    @CsvSource({"true,/404.jsp", "false,redirect:https://admin.example.test/admin/"})
+    void rejectsUnlistedHostBeforeShowingLoginForm(boolean showSimpleError, String expectedView) {
+        constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("admin.example.test,other-admin.example.test");
+        constants.when(() -> Constants.getBoolean("adminLogonShowSimpleErrorMessage")).thenReturn(showSimpleError);
+        request.setServerName("public.example.test");
+        request.setScheme("https");
+        request.setMethod("GET");
+        var session = request.getSession();
+        session.setAttribute(LogonTools.PENDING_TWO_FACTOR_USER, new Identity());
+
+        assertEquals(expectedView, controller.showForm(form, new ModelMap(), request, session));
+    }
+
+    /** An unlisted host cannot authenticate by password or set the administrator OAuth2 context. */
+    @Test
+    void rejectsLoginActionsBeforeChangingAuthenticationState() {
+        constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("admin.example.test");
+        request.setServerName("public.example.test");
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class, this::submit).getStatusCode());
+        logon.verifyNoInteractions();
+
+        request.setMethod("GET");
+        assertEquals(HttpStatus.NOT_FOUND,
+            assertThrows(ResponseStatusException.class, () -> controller.setAdmin(request)).getStatusCode());
+        assertFalse(OAuth2LoginHelper.isAdminLogin(request));
+        assertNull(request.getSession(false));
+    }
+
+    /** The login form, OAuth2 context and password flow remain available on permitted hosts. */
+    @ParameterizedTest
+    @CsvSource({
+        "'other-admin.example.test,admin.example.test',admin.example.test",
+        "'',public.example.test",
+        "admin.example.test,localhost",
+        "admin.example.test,iwcm.interway.sk"
+    })
+    void permitsLoginActionsOnAllowedHosts(String adminHosts, String serverName) {
+        constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn(adminHosts);
+        request.setServerName(serverName);
+        request.setMethod("GET");
+
+        assertEquals(LOGON_FORM, controller.showForm(form, new ModelMap(), request, request.getSession()));
+        assertEquals("OK", controller.setAdmin(request));
+        assertTrue(OAuth2LoginHelper.isAdminLoginAndClear(request));
+
+        request.setMethod("POST");
+        assertEquals("redirect:" + EVENT_TARGET, submit());
+    }
+
     /** A normal successful login records the authenticated browser and preserves the security-event destination. */
     @Test
     void recordsNormalLoginBeforeRedirect() {
@@ -156,7 +212,7 @@ class AdminDeviceLoginCompletionTest {
                 errors.put("ERROR_KEY", "Invalid credentials");
                 return "logon_ok_admin";
             });
-        assertEquals("/admin/skins/webjet8/logon-spring", submit());
+        assertEquals(LOGON_FORM, submit());
         devices.verifyNoInteractions();
         logon.verify(() -> LogonTools.afterSuccessLogon(request, response), never());
     }

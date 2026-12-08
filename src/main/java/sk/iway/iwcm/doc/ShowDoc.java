@@ -37,6 +37,7 @@ import sk.iway.iwcm.common.BlogTools;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.components.response_header.rest.ResponseHeaderService;
 import sk.iway.iwcm.doc.ninja.Amp;
 import sk.iway.iwcm.doc.ninja.Ninja;
@@ -1024,7 +1025,7 @@ private static String combineCss(String cssStyle)
             Logger.error(ShowDoc.class, ex);
         }
 
-        if (request.getAttribute("isPreview") != null) {
+        if (request.getAttribute("isPreview") != null || MonitoringManager.isWritePerfStatEnabled(request)) {
             PathFilter.setNoCacheHeaders(response);
         } else if (Constants.getBoolean("nginxProxyMode"))
         {
@@ -1716,15 +1717,12 @@ private static String combineCss(String cssStyle)
     }
 
     /**
-     * Test if doShowdocAction request parameter is allowed/valid
-     * @param doShowdocAction
-     * @return
+     * Allows the public login form to select its handler for an internal forward.
+     * @param doShowdocAction requested action from the form
+     * @return whether the action exactly matches the public login route
      */
     public static boolean isDoShowdocActionAllowed(String doShowdocAction) {
-        if (doShowdocAction != null && doShowdocAction.length()>3 && !doShowdocAction.contains("WEB-INF") && doShowdocAction.endsWith(".do") && !doShowdocAction.contains("/admin/")) {
-         return true;
-        }
-        return false;
+        return "/usrlogon.do".equals(doShowdocAction);
     }
 
     /**

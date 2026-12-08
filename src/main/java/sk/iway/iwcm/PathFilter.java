@@ -6,6 +6,7 @@ import sk.iway.iwcm.analytics.AnalyticsHelper;
 import sk.iway.iwcm.common.*;
 import sk.iway.iwcm.components.abtesting.ABTesting;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.components.response_header.rest.ResponseHeaderService;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.doc.DocDB;
@@ -47,6 +48,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * Filter premapovava volania na virtualne adresare a stranky do volani na
@@ -66,6 +68,8 @@ public class PathFilter implements Filter
 	private static final String CHECK_ADMIN_SESSION_KEY = "pathFilter.checkAdmin";
 	private static final String CHECK_WEB_ACCESS_SESSION_KEY = "pathFilter.checkWebAccess";
 	private static final String CHECK_DOMAIN_SESSION_KEY = "pathFilter.checkDomain";
+	private static final String FILE_DOC_STATS_REQUEST_KEY = "pathFilter.fileDocStats";
+	private static final Pattern PATH_ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
 	private static String customPath = null;
 	private static Map<String, EditForm> passwordProtected;
 	public static final String REQUEST_START_TIME = "pathFilet.requestStartTime";
@@ -208,7 +212,7 @@ public class PathFilter implements Filter
 		HttpServletRequest req = (HttpServletRequest) servletRequest;
 		HttpServletResponse res = (HttpServletResponse) servletResponse;
 
-		// Servlet mapping has already decoded the path, including any encoded directory names.
+		// Tomcat's decoded dispatch target can include a welcome file, such as /admin/index.jsp for /admin/.
 		String mappedPath = req.getServletPath();
 		if (req.getPathInfo() != null) mappedPath += req.getPathInfo();
 		boolean aliasedProtectedFile = !Objects.equals(mappedPath, ProtectedFileAccess.removeDomainAlias(mappedPath));
@@ -243,7 +247,13 @@ public class PathFilter implements Filter
 			String qs = req.getQueryString();
 			boolean isFirstPathFilterCall = (req.getAttribute("path_filter_orig_path")==null);
 			req.setAttribute("path_filter_query_string", qs);
+			// getOrigPath() exposes the requested URL for redirects and form actions.
 			req.setAttribute("path_filter_orig_path", path);
+
+			// getRequestURI() retains the requested trailing slash and original percent-encoding.
+			// Decode only unreserved ASCII for checks, keeping UTF-8 escapes such as %C4%BE.
+			String unsafePath = path;
+			path = normalizePathForChecks(path);
 
 			setNginxProxyMode(req, res);
 			setXFrameOptions(res);
@@ -313,9 +323,11 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (isPathSafe(path)==false)
+			//we must check original encoded path for safety
+			if (isPathSafe(unsafePath)==false)
 			{
-				if (DocTools.isXssStrictUrlException(path, "xssProtectionStrictGetUrlException")==false)
+				//also check for exceptions with original encoded path
+				if (DocTools.isXssStrictUrlException(unsafePath, "xssProtectionStrictGetUrlException")==false)
 				{
 					//je to pokus o XSS: /404.html/'onmouseover=prompt(915761)
 					Adminlog.add(Adminlog.TYPE_XSS, "XSS path="+path, -1, -1);
@@ -325,7 +337,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (Tools.replace(path.toLowerCase(), ";jsessionid", "jsessionid").contains(";"))
+			if (Tools.replace(unsafePath.toLowerCase(), ";jsessionid", "jsessionid").contains(";"))
 			{
 				//utok typu /;/admin/help/search.jsp, povolene je len ;jsessionid
 				res.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -353,7 +365,7 @@ public class PathFilter implements Filter
 			}
 
 			//check for blocked file/directory metadata
-			if (isPathBlocked(path))
+			if (isPathBlocked(path) || (!path.equals(unsafePath) && isPathBlocked(unsafePath)))
 			{
 				res.setStatus(HttpServletResponse.SC_NOT_FOUND);
 				forwardSafely("/404.jsp", req, res);
@@ -397,7 +409,7 @@ public class PathFilter implements Filter
 			}
 
 			//kontrola IP adries pre web sidlo, ci sa moze zobrazit
-			if (!checkWebAccess(req, path))
+			if (!checkWebAccessForNormalizedPath(req, path))
 			{
 				Logger.debug(PathFilter.class, "checkWebAccess=false, forbidden access, path="+path+" ip="+Tools.getRemoteIP(req));
 				res.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -407,7 +419,8 @@ public class PathFilter implements Filter
 
 			//kontrola na domenove presmerovania
 			String serverName = Tools.getServerName(req, false);
-			String redir = DomainRedirectDB.translate(serverName, path, req.getQueryString(), Tools.isSecure(req));
+			//use unsafePath for domain redirect check because redirect is with original encoded path
+			String redir = DomainRedirectDB.translate(serverName, unsafePath, req.getQueryString(), Tools.isSecure(req));
 			if (redir != null)
 			{
 				res.setStatus(301);
@@ -492,7 +505,7 @@ public class PathFilter implements Filter
             }
 
 			String logLevel = req.getParameter("_logLevel");
-			if (logLevel != null) {
+			if (logLevel != null && MonitoringManager.isTrustedDebugRequest(req)) {
 				Logger.setWJLogLevel(logLevel);
 			}
 
@@ -602,7 +615,7 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (!checkCSRFToken(path, req)) {
+			if (!checkCSRFToken(path, unsafePath, req)) {
 				Logger.debug(PathFilter.class, "CSRF token missing - header param X-CSRF-Token");
 				res.setStatus(HttpServletResponse.SC_FORBIDDEN);
 				forwardSafely("/403.jsp", req, res);
@@ -778,17 +791,35 @@ public class PathFilter implements Filter
 				return;
 			}
 
-			//skontroluj password protected
-			EditForm ef = isPasswordProtected(path, req);
+			// dirprop and file reads share the decoded path. DocDB still looks up the URL keys.
+			String filePath = path;
+			if (path.startsWith("/files/") || mappedPath.startsWith("/files/") ||
+				((path.startsWith("/images/gallery/") || mappedPath.startsWith("/images/gallery/")) && Constants.getBoolean("galleryCheckUserPerms"))) {
+				filePath = ProtectedFileAccess.normalizePath(unsafePath, res);
+				if (filePath == null) return;
+			}
+			HttpSession session = req.getSession();
+			EditForm ef = checkFileDocPermissions(unsafePath, req, session, getDirectoryPermissions(filePath));
 			if (ef != null && ef.isAccessibleFor(user)==false)
 			{
-				if (doFileForbiddenRedirect(ef, user, path, req, res)) return;
+				if (doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
+			}
+			// Check the normalized URL key as well when its spelling differs.
+			if (!path.equals(unsafePath)) {
+				ef = checkFileDocPermissions(path, req, session, null);
+				if (ef != null && !ef.isAccessibleFor(user) && doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
 			}
 
 			// These servlets check permissions on the resolved source before sending any file or cached image.
 			HttpServletMapping mapping = req.getHttpServletMapping();
 			boolean servletServesFile = mapping != null &&
 				("GetProtectedFile".equals(mapping.getServletName()) || "thumbServlet".equals(mapping.getServletName()));
+
+			// Folder indexing can store the decoded file path as the document URL key.
+			if (!servletServesFile && !filePath.equals(unsafePath) && !filePath.equals(path)) {
+				ef = checkFileDocPermissions(filePath, req, session, null);
+				if (ef != null && !ef.isAccessibleFor(user) && doFileForbiddenRedirect(ef, user, unsafePath, req, res)) return;
+			}
 
 			if (!servletServesFile && path.contains("admin/") && (path.endsWith(".js") || path.endsWith(".html")))
 			{
@@ -818,10 +849,10 @@ public class PathFilter implements Filter
 			//nastav kodovanie JS suborom
 			if (!servletServesFile && path.indexOf("admin/")==-1 && path.endsWith(".js"))
 			{
-				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
+				IwcmFile f = new IwcmFile(Tools.getRealPath(filePath));
 
 				//otestuj, ci existuje nahrada
-				File fNahrada = new File(Tools.getRealPath(path+".jsp"));
+				File fNahrada = new File(Tools.getRealPath(filePath+".jsp"));
 				if (fNahrada.exists() && fNahrada.canRead())
 				{
 					//jsp subor by mal nastavit kodovanie spravne
@@ -834,7 +865,7 @@ public class PathFilter implements Filter
 					if (customPath != null)
 					{
 						//skontroluj, ci pozadovany subor nie je custom
-						fCusom = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
+						fCusom = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + filePath.replace('/', File.separatorChar));
 						if (fCusom.exists() && fCusom.canRead()) f = fCusom;
 					}
 					String customUrl = WriteTagToolsForCore.getCustomPageNull(path, req);
@@ -852,7 +883,7 @@ public class PathFilter implements Filter
 
 						if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 						{
-							if (writeAndCacheFile(path, res)) return;
+						if (writeAndCacheFile(filePath, res)) return;
 						}
 						FilePathTools.writeFileOut(f, req, res);
 						if (timer != null)
@@ -889,7 +920,7 @@ public class PathFilter implements Filter
 			boolean staticHeadersSet = !servletServesFile && setStaticContentHeaders(path, user, req, res);
 			if (staticHeadersSet && IwcmFsDB.useDBStorage()==false && FileCache.useFileCache())
 			{
-				if (writeAndCacheFile(path, res)) return;
+				if (writeAndCacheFile(filePath, res)) return;
 			}
 
 			//toto standardne Tomcat nepozna, pridame hlavicky podla specky
@@ -1158,11 +1189,11 @@ public class PathFilter implements Filter
 			if (!servletServesFile && customPath != null)
 			{
 				//skontroluj, ci pozadovany subor nie je custom
-				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + path.replace('/', File.separatorChar));
+				IwcmFile f = new IwcmFile(customPath + File.separatorChar + Constants.getInstallName() + filePath.replace('/', File.separatorChar));
 
 				if (f.exists()==false)
 				{
-					f = new IwcmFile(Tools.getRealPath("/templates/" + Constants.getInstallName() + "/assets" + path));
+					f = new IwcmFile(Tools.getRealPath("/templates/" + Constants.getInstallName() + "/assets" + filePath));
 				}
 
 				if (f.exists()==false && path.contains("/admin/docsify/") && "iwcm.interway.sk".equals(req.getServerName()) && user != null && user.isAdmin() && path.contains("..")==false)
@@ -1198,10 +1229,10 @@ public class PathFilter implements Filter
 				}
 			}
 
-			if (!servletServesFile && FilePathTools.isExternalDir(path) && path.startsWith("/files/protected/")==false)
+			if (!servletServesFile && FilePathTools.isExternalDir(filePath) && filePath.startsWith("/files/protected/")==false)
 			{
 				//externy adresar pre cloudStaticFilesDir folder
-				boolean fileWritten = FilePathTools.writeFileOut(path, req, res);
+				boolean fileWritten = FilePathTools.writeFileOut(filePath, req, res);
 				if (fileWritten)
 				{
 					if (timer != null)
@@ -1221,7 +1252,7 @@ public class PathFilter implements Filter
 				if (Tools.isEmpty(mimeType)) mimeType = "application/octet-stream";
 				if (mimeType.startsWith("image/") && path.startsWith("/images"))
 				{
-					IwcmFile f = new IwcmFile(Tools.getRealPath(path));
+					IwcmFile f = new IwcmFile(Tools.getRealPath(filePath));
 					if (f.exists() && f.canRead()) {
 						FilePathTools.writeFileOut(f, req, res);
 						//Logger.println(this,"Zapisany subor: " + path);
@@ -1350,6 +1381,11 @@ public class PathFilter implements Filter
 	 * @return
 	 */
 	public static boolean checkWebAccess(HttpServletRequest request, String path)
+	{
+		return checkWebAccessForNormalizedPath(request, normalizePathForChecks(path));
+	}
+
+	private static boolean checkWebAccessForNormalizedPath(HttpServletRequest request, String path)
 	{
         Identity user = UsersDB.getCurrentUser(request);
 
@@ -1520,7 +1556,7 @@ public class PathFilter implements Filter
 
     /**
      * Overi, ci je potrebna XSRF kontrola (kontrola referera)
-     * ta sa robi pri POST alebo ked v URL su nejake parametre (okrem vynimiek definovanych v xsrfParamNameException ako docid, _logLevel, combineEnabled atd)
+     * ta sa robi pri POST alebo ked v URL su nejake parametre (okrem vynimiek definovanych v xsrfParamNameException ako docid, combineEnabled atd)
      * @param request
      * @return
      */
@@ -1571,13 +1607,31 @@ public class PathFilter implements Filter
 	 */
 	private static boolean checkXsrf(HttpServletRequest request)
 	{
+		return checkXsrf(request, false);
+	}
+
+	/**
+	 * Requires a trusted Referer for diagnostic URL parameters.
+	 *
+	 * @param request current HTTP request
+	 * @return true if XSRF checks are enabled and the request has a trusted Referer
+	 */
+	public static boolean hasTrustedDiagnosticReferer(HttpServletRequest request)
+	{
+		return checkXsrf(request, true);
+	}
+
+	private static boolean checkXsrf(HttpServletRequest request, boolean requireReferer)
+	{
 		String trustedXsrfReferers = Constants.getString("xsrfReferers");
 		//ten length je tam aby v Oracle DB bolo mozne v konfiguracii nastavit znak -
-		if(Tools.isEmpty(trustedXsrfReferers) || trustedXsrfReferers.length()<2) return true;
+		if(Tools.isEmpty(trustedXsrfReferers) || trustedXsrfReferers.length()<2) return !requireReferer;
 
 		String remoteReferrer = request.getHeader("referer");
 		if(Tools.isEmpty(remoteReferrer))
         {
+            if (requireReferer) return false;
+
             //vynimka pre elfinder download - /admin/elfinder-connector/?cmd=file&target=iwcm_2_L2ZpbGVzL3pfb19wcmlzcF9uYV9wb2hyZWJfcGRmLnBkZg_E_E&download=1&volumes=files
             //nechcel som dat vynimku pre cely elfinder-connector, preto sa testuje parameter download
             String path = PathFilter.getOrigPath(request);
@@ -1613,6 +1667,8 @@ public class PathFilter implements Filter
 		{
 			Logger.debug(PathFilter.class,"Failed to create URL from referrer: " + remoteReferrer);
 		}
+		if (requireReferer && Tools.isEmpty(remoteReferrerServer)) return false;
+
 		for(String trustedReferrer : trustedXsrfReferers.split(","))
 		{
 			trustedReferrer = trustedReferrer.trim();
@@ -1763,19 +1819,16 @@ public class PathFilter implements Filter
 	 */
 	public static EditForm isPasswordProtected(String url, HttpServletRequest request, HttpSession session)
 	{
-		boolean galleryCheckUserPerms = Constants.getBoolean("galleryCheckUserPerms");
-		if (url.startsWith("/files")==false && (url.startsWith("/images/gallery/")==false || galleryCheckUserPerms == false))
-		{
-			return(null);
-		}
+		return checkFileDocPermissions(url, request, session, getDirectoryPermissions(url));
+	}
 
-		if (session == null && request != null) session = request.getSession();
-
+	private static EditForm getDirectoryPermissions(String filePath) {
+		if (!filePath.startsWith("/files") && !(filePath.startsWith("/images/gallery/") && Constants.getBoolean("galleryCheckUserPerms"))) return null;
 		EditForm efBestMatch = null;
 
 		if(passwordProtected != null && passwordProtected.size() > 0)
 		{
-			String testPath = url;
+			String testPath = filePath;
 			int start = 1; //nastavit musim na 1, aby v pripade prvej podmienky islo do while cyklu
 			if (testPath.endsWith("/")) testPath = testPath.substring(0, testPath.length()-1);
 			else if(testPath.contains(".")) //ak sa jedna o subor - vytiahnem adresar
@@ -1804,9 +1857,13 @@ public class PathFilter implements Filter
 				if (start > 0) testPath = testPath.substring(0, start); //substring len v pripade ak lomitko nieje na zaciatku
 			}
 		}
+		return efBestMatch;
+	}
 
+	private static EditForm checkFileDocPermissions(String url, HttpServletRequest request, HttpSession session, EditForm efBestMatch) {
 		if (url.startsWith("/files"))
 		{
+			if (session == null && request != null) session = request.getSession();
 			//pre files skus skontrolovat ci nie je zaheslovany v sekcii /files/
 			DocDB docDB = DocDB.getInstance();
 			int docId = docDB.getDocIdFromURLImpl(url+".html", null);
@@ -1845,7 +1902,15 @@ public class PathFilter implements Filter
 						{
 							if (request != null)
 							{
-								StatDB.add(request.getSession(), request, null, docId);
+								// The filter and download servlet can check the same document. Request scope
+								// lets later downloads in the same session be counted separately.
+								@SuppressWarnings("unchecked")
+								Set<Integer> countedDocIds = (Set<Integer>) request.getAttribute(FILE_DOC_STATS_REQUEST_KEY);
+								if (countedDocIds == null) {
+									countedDocIds = new HashSet<>();
+									request.setAttribute(FILE_DOC_STATS_REQUEST_KEY, countedDocIds);
+								}
+								if (countedDocIds.add(docId)) StatDB.add(request.getSession(), request, null, docId);
 							}
 						}
 						catch (Exception e)
@@ -2346,6 +2411,7 @@ public class PathFilter implements Filter
 	 * The supplied servlet response is not modified.
 	 */
 	public static java.util.Map<String, String> previewPageHeaders(String path, DocDetails doc, HttpServletRequest request, HttpServletResponse response) {
+		path = normalizePathForChecks(path);
 		java.util.Map<String, String> headers = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		HttpServletResponse collector = new jakarta.servlet.http.HttpServletResponseWrapper(response) {
 			@Override
@@ -2747,10 +2813,11 @@ public class PathFilter implements Filter
 	}
 
 	//pre WebJET 9 kontrolujeme pri REST volaniach CSRF token
-	private boolean checkCSRFToken(String path, HttpServletRequest request) {
+	private boolean checkCSRFToken(String path, String unsafePath, HttpServletRequest request) {
 
 		//check URL against custom CSRF required URLs #57521
-		boolean isCsrfRequired = DocTools.isUrlAllowed(path, "csrfRequiredUrls", false);
+		boolean isCsrfRequired = DocTools.isUrlAllowed(path, "csrfRequiredUrls", false)
+				|| (!path.equals(unsafePath) && DocTools.isUrlAllowed(unsafePath, "csrfRequiredUrls", false));
 		if (isCsrfRequired) {
 			String token = request.getParameter(CSRF.getParameterName());
             if (Tools.isEmpty(token)) token = request.getHeader("x-csrf-token");
@@ -2894,6 +2961,27 @@ public class PathFilter implements Filter
 		} catch (IllegalArgumentException ex) {
 			return false;
 		}
+	}
+
+	/**
+	 * Decodes escaped unreserved ASCII for path checks. For example, {@code %7E} becomes
+	 * {@code ~}, and a UTF-8 escape such as {@code %c4%be} retains its original spelling.
+	 * A {@code UriUtils.decode}/{@code UriUtils.encode} round trip would rewrite literal
+	 * {@code =} and {@code +} as {@code %3D} and {@code %2B}, changing URL lookup keys.
+	 * Replacing {@code %2F} with {@code /} would turn {@code /archiv/a%2Fb.html} into
+	 * {@code /archiv/a/b.html}, changing the path segments.
+	 *
+	 * @param path requested URL path
+	 * @return path with only unreserved ASCII escapes decoded
+	 */
+	static String normalizePathForChecks(String path) {
+		if (path.indexOf('%') < 0) return path;
+
+		return PATH_ESCAPE.matcher(path).replaceAll(match -> {
+			char decoded = (char) Integer.parseInt(match.group(1), 16);
+			boolean unreserved = decoded < 128 && (Character.isLetterOrDigit(decoded) || "-._~".indexOf(decoded) >= 0);
+			return unreserved ? String.valueOf(decoded) : match.group();
+		});
 	}
 
 	private static boolean isPathSafe(String path) {
