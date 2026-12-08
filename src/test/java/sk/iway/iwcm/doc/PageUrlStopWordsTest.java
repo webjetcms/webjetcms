@@ -233,6 +233,25 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
         assertEquals("javascript:void(0)", links.docLink(0));
     }
 
+    /** Routing uses the nearest wildcard, while an exact lookup only finds the stored path. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void distinguishesRequestRoutingFromExactUrlLookup(boolean lastSlash) {
+        Constants.setBoolean("virtualPathLastSlash", lastSlash);
+        page.setDocId(73);
+        page.setVirtualPath("/catalog/*");
+        DocDetails sale = new DocDetails();
+        sale.setDocId(74);
+        sale.setVirtualPath("/catalog/sale/*");
+        PageLinks links = new PageLinks(List.of(page, sale));
+
+        assertEquals(74, links.docIdFromUrl("/catalog/sale/*"));
+        assertEquals(-1, links.docIdFromUrl("/catalog/sale/product.html"));
+        assertEquals(74, links.resolveVirtualPath("/catalog/sale/product.html"));
+        assertEquals(73, links.resolveVirtualPath("/catalog/regular/product.html"));
+        assertEquals(-1, links.resolveVirtualPath("/catalog/sale/missing.css"));
+    }
+
     /** Initial URL-cache loading must not initialize templates before JPA is ready. */
     @Test
     void generatesStartupFallbackWithoutLoadingTemplates() {

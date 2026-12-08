@@ -337,6 +337,7 @@ class BranchFilterTest {
         var preview = spy(request);
         doReturn(resources).when(preview).getServletContext();
         try (var documents = mockStatic(DocDB.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
             for (String path : List.of("/admin/private.css", "/WEB-INF/private.css", "/META-INF/private.css",
                     "/Files/protected/style.css", "/site/admin/private.css", "/templates/page.jsp",
                     "/css/generate.action", "/css/missing.css", "/unknown")) {

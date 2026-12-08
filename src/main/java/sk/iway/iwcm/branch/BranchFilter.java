@@ -136,7 +136,7 @@ public final class BranchFilter implements Filter {
                     if(logicalPath.startsWith("/images/")||logicalPath.startsWith("/files/")) BranchFiles.serve(logicalPath,logical,wrapped);
                     else if(logicalPath.startsWith("/thumb/")) BranchFiles.thumbnail(logicalPath.substring(6),logical,wrapped);
                     else {
-                        if(!isStaticAsset(logicalPath, request) && DocDB.getDocIdFromURL(logicalPath, context.domainName())<=0) wrapped.sendError(404);
+                        if(!isStaticAsset(logicalPath, request) && DocDB.getInstance().getVirtualPathDocId(logicalPath, context.domainName())<=0) wrapped.sendError(404);
                         else chain.doFilter(logical,wrapped);
                     }
                     wrapped.finish();

@@ -364,9 +364,6 @@ public class DocDB extends DB
 	 */
 	public int getVirtualPathDocId(String virtualPath, String domain)
 	{
-		// Shared LIVE URL indexes do not contain new, moved or deleted branch pages.
-		WorkingPageView view = WorkingPageView.current();
-		if (view != null) return view.links().docIdFromUrl(virtualPath);
 		//disallow webpages URL starts with /admin
 		if (virtualPath.startsWith("/admin")) return -1;
 
@@ -382,6 +379,9 @@ public class DocDB extends DB
 			}
 		}
 
+		WorkingPageView view = WorkingPageView.current();
+		if (view != null) return view.links().resolveVirtualPath(virtualPath);
+
 		if (Tools.isEmpty(domain) || Constants.getBoolean("multiDomainEnabled")==false) domain = "default";
 		TObjectIntHashMap<String> urlsByUrl = getUrlsByUrlDomains(domain, false);
 		//Logger.debug(DocDB.class, "getVirtualPathDocId: domain="+domain+" hashSize="+urlsByUrl.size());
@@ -394,6 +394,12 @@ public class DocDB extends DB
 	 * @return
 	 */
 	public int getVirtualPathDocId(String virtualPath, TObjectIntHashMap<String> urlsByUrl)
+	{
+		return resolveVirtualPath(virtualPath, urlsByUrl);
+	}
+
+	/** Resolves a request against the selected URL index, trying exact paths before wildcard paths. */
+	static int resolveVirtualPath(String virtualPath, TObjectIntHashMap<String> urlsByUrl)
 	{
 		if (urlsByUrl!=null)
 		{
@@ -3096,9 +3102,7 @@ public class DocDB extends DB
 				//jeeff: uprava pre cloud, ale asi nema smysel robit linku na doc ktory neexistuje
 				url = "#nopage";
 			}
-			else url = doc.getVirtualPath();
-			url = Tools.replace(url, "*", "");
-			url = Tools.replace(url, "//", "/");
+			else url = pageLinkFromVirtualPath(doc.getVirtualPath());
 
 			if (request!=null && doc!=null)
 			{
@@ -3133,6 +3137,12 @@ public class DocDB extends DB
 		if ("cloud".equals(Constants.getInstallName())) return "";
 
 		return("/showdoc.do?docid="+docId);
+	}
+
+	/** Turns a stored virtual path such as /catalog/* into the URL used in page links. */
+	static String pageLinkFromVirtualPath(String path)
+	{
+		return Tools.replace(Tools.replace(path, "*", ""), "//", "/");
 	}
 
 
