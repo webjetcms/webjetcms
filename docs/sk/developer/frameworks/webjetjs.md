@@ -461,9 +461,7 @@ $('#pills-linkcheck a[data-wj-toggle="tab"]').on('click', function (e) {
 
 ## Kontrola práv
 
-Pri zobrazení web stránky je vygenerovaný objekt ```window.nopermsJavascript``` so zoznamom práv, ktoré používateľ nemá povolené. Toto pole nikdy nepoužívajte priamo, pre kontrolu práv použite API volanie:
-
-- ```WJ.hasPermission(permission)``` - vráti ```true```, ak aktuálne prihlásený používateľ má povolené právo ```permission```. Inak vráti false.
+`WJ.hasPermission(permission)` vráti `true`, ak má prihlásený používateľ zadané právo. Použite rovnaký názov práva ako na serveri, napríklad `WJ.hasPermission('users.edit_admins')`. Funkcia pri vyhľadaní v zozname zakázaných práv `window.nopermsJavascript` sama nahradí bodky podčiarkovníkmi. Funguje aj volanie so zápisom `users_edit_admins` ale odporúčame používať presne formu ako je v Java kóde.
 
 ## Markdown parser
 

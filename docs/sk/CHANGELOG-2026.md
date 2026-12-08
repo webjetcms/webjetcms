@@ -529,9 +529,6 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 - Galéria - metóda `sk.iway.iwcm.gallery.GalleryDB.resizePicture(String realPath, String dir)` vracia namiesto `void` výsledok spracovania typu `int`: `0` pri úspechu, inak kód chyby. Po aktualizácii je potrebné prekompilovať závislý Java kód aj JSP súbory, napríklad vyčistením pracovného priečinka konkrétnej aplikácie v Tomcat (#371).
 - Viackrokové formuláre - metódy `validateStep` a `runStepInterceptor` rozhrania [FormProcessorInterface](custom-apps/apps/multistep-forms/README.md#rozhranie-formprocessorinterface) dostávajú za `formName` nový parameter `FormSettingsEntity formSettings`. Ak používate vlastnú Java triedu na spracovanie formulárov je potrebné ju upraviť a znova skompilovať. Nastavenia už nemusia načítavať podľa mena formulára, ale dostanete ho priamo (#364).
 - Viackrokové formuláre - identifikátor polí sa už generuje z názvu s odstráneným HTML kódom (použije sa len text). Ak máte v názve poľa použité HTM formátovanie pre rádio skupiny, tak znovu uložte **všetky jej možnosti**. Aktualizujte aj podmienky a odkazy na zmenené identifikátory (#396).
-- Offline verzia - metóda `OfflineService.downloadUrl(String basePath, HttpServletRequest req)` má nový druhý parameter `String servletContextUserKey`, kľúč, pod ktorým export odovzdáva prihláseného používateľa sťahovaniu stránok. Vlastný kód, ktorý metódu volá, upravte a prekompilujte (#448).
-- Zamykanie záznamov v editore - metódy `EditorLockingBean.getEntityId()` a `setEntityId()` používajú namiesto `int` typ `long`. Vlastný kód, ktorý ich volá, prekompilujte, pri priradení do `int` ho upravte (#448).
-- Viackrokové formuláre - služba `FormMailService` už nemá konštruktor s parametrom `FormSettingsRepository`, získate ju zo Springu. Metóda `sendMail` dostáva za parametrom `form` nové parametre `Map<String, String> formData` a `FormSettingsEntity formSettings` (#448).
 
 #### Ďalšie zmeny
 

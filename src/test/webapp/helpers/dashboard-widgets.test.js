@@ -2027,7 +2027,7 @@ test('Administrator table uses safe account and session summaries and omits logo
         data.loggedAdmins[1].clients = ['Chrome · macOS'];
         return { ok: true, json: async () => ({ success: true }) };
     } });
-    window.WJ.hasPermission = permission => permission !== 'users_edit_admins';
+    window.WJ.hasPermission = permission => permission !== 'users.edit_admins';
     sessionDialogFixture(context, window);
     scope.showActiveSessions(context);
     const root = window.document.querySelector('.md-dashboard-modal--sessions');
@@ -2123,7 +2123,7 @@ test('Administrator tab refreshes, retries, respects permissions and aborts on c
         data: { currentSessions: { currentSessionId: 'current', userSessions: [] } },
         fetchResponse: async () => ({ ok: !fail, status: fail ? 403 : 200, json: async () => fail ? {} : users })
     });
-    window.WJ.hasPermission = permission => permission === 'users_edit_admins';
+    window.WJ.hasPermission = permission => permission === 'users.edit_admins';
     const dialog = sessionDialogFixture(context, window);
     scope.showActiveSessions(context);
     let root = window.document.querySelector('.md-dashboard-modal--sessions');

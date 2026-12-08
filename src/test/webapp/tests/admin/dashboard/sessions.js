@@ -457,7 +457,7 @@ Scenario('Administrator session summaries match the design and coordinate author
     });
     I.refreshPage();
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
-    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'This fixture account must have administrator management permission.');
+    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users.edit_admins')), 'This fixture account must have administrator management permission.');
     for (const size of ['2x2', '2x3']) {
         await showWidget(I, `admins-autotest-${size}`);
         await I.see('4', `[data-instance-id="admins-autotest-${size}"] .md-dashboard-widget__admin-total`);
@@ -526,7 +526,7 @@ Scenario('Administrator list and logout enforce independent permissions through 
     permissionsChanged = true;
     I.amOnPage('/admin/v9/?removePerm=welcomeShowLoggedAdmins');
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
-    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'List revocation must retain administrator management.');
+    I.assertTrue(await I.executeScript(() => WJ.hasPermission('users.edit_admins')), 'List revocation must retain administrator management.');
     let result = await I.executeScript(async () => {
         const list = await fetch('/admin/rest/sessions/administrators', { headers: { 'X-CSRF-Token': window.csrfToken } });
         const logout = await fetch('/admin/rest/sessions/logout-administrator', {
@@ -546,7 +546,8 @@ Scenario('Administrator list and logout enforce independent permissions through 
     I.amOnPage('/admin/v9/?removePerm=users.edit_admins');
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
     I.assertTrue(await I.executeScript(() => WJ.hasPermission('welcomeShowLoggedAdmins')), 'Management revocation must retain list permission.');
-    I.assertFalse(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'The client must see the revoked management permission.');
+    I.assertFalse(await I.executeScript(() => WJ.hasPermission('users.edit_admins')), 'The client must see the revoked management permission.');
+    I.assertFalse(await I.executeScript(() => WJ.hasPermission('users_edit_admins')), 'The legacy spelling must also reflect the revoked permission.');
     result = await I.executeScript(async () => {
         const list = await fetch('/admin/rest/sessions/administrators', { headers: { 'X-CSRF-Token': window.csrfToken } });
         const logout = await fetch('/admin/rest/sessions/logout-administrator', {
