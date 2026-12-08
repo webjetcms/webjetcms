@@ -173,8 +173,20 @@ public class CSRF
 				if (tokenValue.equals(tokenList.get(position)))
 				{
 					tokenFound = true;
-					if(deleteToken)
+					if (deleteToken)
+					{
 						tokenList.remove(position);
+						//redis trigger session update
+						Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
+					}
+					else if (position < tokenList.size() - 1) //If the token is at the end of the array, it does not need to be moved, because it is already there
+					{
+						//LRU: move the used token to the end so that it isn't pushed out by new tokens
+						tokenList.remove(position);
+						tokenList.add(tokenValue);
+						//redis trigger session update
+						Tools.sessionSetAttribute(session, SESSION_KEY, tokenList);
+					}
 					break;
 				}
 			}
