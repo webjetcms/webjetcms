@@ -320,6 +320,21 @@ V MariaDB general logu mal pracovný PDF aj PNG po **2 čítacie dotazy** (balí
 
 Na Jave 17 a izolovanej MariaDB s profilom `poolman-local-p01.xml` a príznakmi `WEBJET_P03_DB=true`, `WEBJET_P05_DB=true` prešlo **182 zo 182 testov** v 11 triedach vrátane regresií CSS a zástupných URL.
 
+### Virtuálna URL z `DocDB.getURLFromDocId()` v náhľade
+
+**Štvrtý P2 je opravený.** Pred opravou vrátila regresná JSP pre novú stránku `/showdoc.do?docid=1950455`. Test presunutej stránky očakával `/p03-menu/changed/` a dostal pôvodnú cestu `/p03-menu/original/`. `DocDB.getURLFromDocId()` teraz v pracovnom pohľade číta virtuálnu cestu z indexu účinných stránok. Prefix dopĺňa brána pri výstupe HTML. [DocDB](../../../src/main/java/sk/iway/iwcm/doc/DocDB.java) · [Pracovný index](../../../src/main/java/sk/iway/iwcm/doc/PageLinks.java)
+
+HTTP test v Tomcate vykreslil skúšobnú šablónu aj existujúcu JSP košíka. Pri presunutej stránke overil MAIN pred náhľadom aj po ňom v tom istom behu. [HTTP regresia](../../../src/test/java/sk/iway/iwcm/branch/BranchGatewayTest.java) · [JSP košíka](../../../src/main/webapp/components/basket/products.jsp#L282)
+
+| Stránka | MAIN | Logická URL v náhľade | Výsledok v HTML |
+| --- | --- | --- | --- |
+| Nová stránka `/new.html` iba v balíku | Anonymná požiadavka na `/new.html` vrátila 404. | `/new.html` | Odkaz košíka dostal prefix balíka a po otvorení vrátil HTTP 200 s nadpisom `WORK new default`. |
+| Presunutá stránka | `/child.html` | `/renamed.html` | Košík v MAIN odkázal na `/child.html`, v náhľade na `/renamed.html` s prefixom balíka. |
+
+Pri stránke s vlastnou virtuálnou cestou a externým odkazom vrátilo `getURLFromDocId()` v náhľade `/p03-menu/changed/` a `getDocLink()` vrátilo `https://example.org/campaign`. Volanie s `request == null` fungovalo v oboch pohľadoch. Pre zástupnú cestu `/katalog/*` vrátilo API v náhľade `/katalog/` a v MAIN doterajšie `/katalog//`. Neznáme ID v MAIN vrátilo `/showdoc.do?docid=2147483647`. [Test pracovných odkazov](../../../src/test/java/sk/iway/iwcm/branch/BranchViewTest.java)
+
+Na Jave 17 a izolovanej MariaDB 12.2.2 prešlo **206 z 206 testov** vrátane testov DocDB, pracovných odkazov a brány náhľadu. Sada zahŕňala aj regresie CSS šablóny, zástupných URL a redakčných stránok pod `/files/` a `/images/`.
+
 ### Verdikt k pôvodným trom zisteniam
 
 | Zistenie | Výsledok overený na tomto HEAD |

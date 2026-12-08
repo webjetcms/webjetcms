@@ -2871,44 +2871,29 @@ public class DocDB extends DB
 		return(-1);
 	}
 
-	/**
-	 * ziska URL z docId
-	 * POZOR: pred url je nutne dat contextPath!!
-	 * @param docId
-	 * @return
-	 */
-	private static String getURLFromDocId(int docId)
-	{
-		DocDB docDB = DocDB.getInstance();
-		return(docDB.getURLFromDocIdImpl(docId));
-	}
-
-	/**
-	 * ziska URL z docId
-	 * POZOR: pred url je nutne dat contextPath!!
-	 * @param docId
-	 * @return
-	 */
 	private String getURLFromDocIdImpl(int docId)
 	{
-		DocDetails doc = basicAllDocsTable.get(docId);
-
-		if (doc==null) return "/showdoc.do?docid="+docId;
-
-		String url = doc.getVirtualPath();
-		url = Tools.replace(url, "*", "");
-		return(url);
+		String path;
+		WorkingPageView view = WorkingPageView.current();
+		if (view == null) {
+			DocDetails doc = basicAllDocsTable.get(docId);
+			path = doc == null ? null : doc.getVirtualPath();
+		} else {
+			path = view.links().virtualPath(docId);
+		}
+		return path == null ? "/showdoc.do?docid=" + docId : Tools.replace(path, "*", "");
 	}
 
 	/**
-	 * ziska URL z docId
-	 * @param docId
-	 * @param request
-	 * @return
+	 * Returns the page's logical virtual URL in the current page view, without wildcard markers or a preview prefix.
+	 * Callers are responsible for the servlet context path.
+	 * @param docId page ID
+	 * @param request retained for compatibility and may be {@code null}
+	 * @return the virtual URL or the showdoc fallback for an unknown page
 	 */
 	public static String getURLFromDocId(int docId, HttpServletRequest request)
 	{
-		return(getURLFromDocId(docId));
+		return DocDB.getInstance().getURLFromDocIdImpl(docId);
 	}
 
 

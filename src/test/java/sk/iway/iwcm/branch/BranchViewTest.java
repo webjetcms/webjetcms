@@ -89,6 +89,26 @@ class BranchViewTest extends BranchJpaTest {
         }
     }
 
+    /** The legacy API returns the page's virtual URL even when the working link points to an external site. */
+    @Test void legacyPageUrlKeepsVirtualPathForExternalLink() throws Exception {
+        String externalUrl = "https://example.org/campaign";
+        work(a, BranchType.DOCUMENT, child, Map.of("external_link", externalUrl), false);
+        DocDB.getInstance(true);
+
+        in(preview(a), request -> {
+            assertEquals("/p03-menu/changed/", DocDB.getURLFromDocId(child, request));
+            assertEquals("/p03-menu/changed/", DocDB.getURLFromDocId(child, null));
+            assertEquals(externalUrl, DocDB.getInstance().getDocLink(child));
+            return null;
+        });
+        in(BranchContext.live(DOMAIN, 1), request -> {
+            assertEquals("/p03-menu/original/", DocDB.getURLFromDocId(child, request));
+            assertEquals("/p03-menu/original/", DocDB.getURLFromDocId(child, null));
+            assertEquals("/showdoc.do?docid=2147483647", DocDB.getURLFromDocId(Integer.MAX_VALUE, request));
+            return null;
+        });
+    }
+
     @Test void newDefaultMoveDeleteAndHiddenRoot() throws Exception {
         Map<String,Object> folder=new LinkedHashMap<>(BranchGroupMapper.initialValues(1,DOMAIN));
         folder.put("group_name","Added section");folder.put("navbar","Added navigation");folder.put("parent_group_id",root);folder.put("url_dir_name","added");

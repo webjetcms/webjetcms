@@ -27,6 +27,7 @@ import org.apache.jasper.servlet.JspServlet;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -39,6 +40,8 @@ import sk.iway.iwcm.doc.*;
 class BranchGatewayTest extends BranchJpaTest {
     private static final Path WEBAPP=Path.of("src/main/webapp").toAbsolutePath();
     private static final String TEMPLATE="/templates/aceintegration/jet/blank.jsp",MENU="/components/menu/menu_ul_li.jsp";
+    private static final String LEGACY_LINK_TEMPLATE = "/templates/p03/legacy-link.jsp";
+    private static final String BASKET_PRODUCTS = "/components/basket/products.jsp";
     private static final String DOMAIN="p03-gateway.example";
     private static final int OFFER = 1_940_019, CAMPAIGN = 1_940_020;
     private static final int CATALOG = 1_940_017, PRICE_LIST = 1_940_018;
@@ -96,6 +99,7 @@ class BranchGatewayTest extends BranchJpaTest {
             HttpClient editor=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();assertEquals(204,get(editor,origin+"/_login?token="+token).statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/home.html").statusCode());
             assertEquals(403,get(editor,origin+prefix(forbidden)+"/images/p03.png").statusCode());
+            verifyLegacyPageLinks(guest, editor, origin);
             verifyEditorialRoutes(guest, editor, origin);
             verifyCampaignStylesheet(guest, editor, origin);
             verifyWildcardRoutes(guest, editor, origin);
@@ -191,6 +195,43 @@ class BranchGatewayTest extends BranchJpaTest {
         Files.createDirectory(root.resolve("images/empty"));
         assertEquals(404, get(guest, origin + "/images/empty/").statusCode());
         assertEquals(404, get(editor, preview + "/images/empty/").statusCode());
+    }
+
+    /** Follows a JSP's legacy link to a new working page and checks that moved URLs stay isolated from MAIN. */
+    private void verifyLegacyPageLinks(HttpClient guest, HttpClient editor, String origin) throws Exception {
+        String live = origin + "/home.html?legacyLink=";
+        String preview = origin + prefix(a) + "/home.html?legacyLink=";
+        assertLegacyPageLink(guest, live + PAGE, false, "/child.html", "/child.html");
+
+        String newLink = assertLegacyPageLink(editor, preview + newPage, true, "/new.html", prefix(a) + "/new.html");
+        assertPageHeading(editor, newLink, true, "WORK new default");
+        assertEquals(404, get(guest, origin + "/new.html").statusCode());
+
+        assertLegacyPageLink(editor, preview + PAGE, true, "/renamed.html", prefix(a) + "/renamed.html");
+        assertLegacyPageLink(guest, live + PAGE, false, "/child.html", "/child.html");
+        assertLegacyPageLink(guest, live + CATALOG, false, "/katalog//", "/katalog//");
+        assertLegacyPageLink(editor, preview + CATALOG, true, "/katalog/", prefix(a) + "/katalog/");
+
+        String liveBasket = origin + "/home.html?basketGroup=" + ROOT;
+        String previewBasket = origin + prefix(a) + "/home.html?basketGroup=";
+        assertEquals("/child.html", basketCategoryLink(guest, liveBasket, false, "Child").attr("href"));
+        assertEquals(prefix(a) + "/renamed.html", basketCategoryLink(editor, previewBasket + newGroup, true, "Renamed A").attr("href"));
+        var newCategory = basketCategoryLink(editor, previewBasket + ROOT, true, "New section A");
+        assertEquals(prefix(a) + "/new.html", newCategory.attr("href"));
+        assertPageHeading(editor, newCategory.absUrl("href"), true, "WORK new default");
+    }
+
+    private static String assertLegacyPageLink(HttpClient client, String page, boolean preview, String logicalUrl, String href) throws Exception {
+        var link = Jsoup.parse(html(client, page, preview), page).selectFirst("a#legacy-link");
+        assertNotNull(link, page);
+        assertEquals(logicalUrl, link.attr("data-logical-url"), page);
+        assertEquals(href, link.attr("href"), page);
+        return link.absUrl("href");
+    }
+
+    private static Element basketCategoryLink(HttpClient client, String page, boolean preview, String category) throws Exception {
+        return Jsoup.parse(html(client, page, preview), page).select(".productsTags a").stream()
+            .filter(link -> category.equals(link.text())).findFirst().orElseThrow(() -> new AssertionError("Missing basket category " + category));
     }
 
     /** A detail handled by a wildcard page renders the content selected for each visitor. */
@@ -365,10 +406,15 @@ class BranchGatewayTest extends BranchJpaTest {
         }
     }
     private void prepareRoot() throws Exception {
-        for(String file:List.of(TEMPLATE,MENU,"/components/news/news-velocity.jsp","/components/maybeError.jsp","/WEB-INF/iwcm.tld","/WEB-INF/iway.tld","/WEB-INF/displaytag.tld")) {
+        for(String file:List.of(TEMPLATE,MENU,BASKET_PRODUCTS,"/components/news/news-velocity.jsp","/components/maybeError.jsp","/WEB-INF/iwcm.tld","/WEB-INF/iway.tld","/WEB-INF/displaytag.tld")) {
             Path target=root.resolve(file.substring(1));Files.createDirectories(target.getParent());Files.copy(WEBAPP.resolve(file.substring(1)),target);
         }
         Path assets=root.resolve("templates/p03");Files.createDirectories(assets);Files.writeString(assets.resolve("probe.css"),"body{background-image:url('/images/p03.png')}");Files.writeString(assets.resolve("probe.js"),"document.documentElement.dataset.probe='ready';");
+        Files.writeString(root.resolve(LEGACY_LINK_TEMPLATE.substring(1)), """
+            <%@ page import="sk.iway.iwcm.doc.DocDB" %>
+            <% String url = DocDB.getURLFromDocId(Integer.parseInt(request.getParameter("legacyLink")), request); %>
+            <a id="legacy-link" href="<%=url%>" data-logical-url="<%=url%>">Linked page</a>
+            """);
         Files.createDirectories(root.resolve("css"));
         Files.writeString(root.resolve("css/kampan.css"), ".campaign { background-image: url('../images/banner.png'); }");
         Files.createDirectories(root.resolve("images"));image(root.resolve("images/p03.png"),Color.RED);Files.createDirectories(root.resolve("files"));Files.writeString(root.resolve("files/p03.pdf"),"LIVE PDF");
@@ -453,6 +499,16 @@ class BranchGatewayTest extends BranchJpaTest {
             if(request.getParameter("menuCase")!=null){menuCase(request,response,request.getParameter("menuCase"));return;}
             if("true".equals(request.getParameter("menuVariables"))){variables(request,response);return;}
             response.setContentType("text/html;charset=UTF-8");
+            if (request.getParameter("legacyLink") != null) {
+                request.getRequestDispatcher(LEGACY_LINK_TEMPLATE).include(request, response);
+                return;
+            }
+            String basketGroup = request.getParameter("basketGroup");
+            if (basketGroup != null) {
+                request.setAttribute("includePageParams", "groupIds=" + Integer.parseInt(basketGroup) + ",showSort=false");
+                request.getRequestDispatcher(BASKET_PRODUCTS).include(request, response);
+                return;
+            }
             request.setAttribute("html_head", "<link id='campaign' rel='stylesheet' href='/css/kampan.css'>");
             if("forward".equals(request.getParameter("dispatch")))request.getRequestDispatcher("/_p03-template-stage").forward(request,response);
             else request.getRequestDispatcher(TEMPLATE).include(request,response);
