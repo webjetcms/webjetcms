@@ -168,6 +168,17 @@ Hodnota **Deň v týždni = `1`** znamená pondelok, `0` znamená nedeľu. Zodpo
 
 Ak má aspoň jeden asistent v aktuálnej doméne nastavený limit tokenov väčší ako nula a existuje povolená úloha `AiTokenUsageReset` s budúcim termínom spustenia, pri načítaní zoznamu asistentov sa na 10 sekúnd zobrazí informačná notifikácia **Najbližšie vynulovanie počtu použitých tokenov** s dátumom a časom. Pri viacerých povolených úlohách sa zobrazí najbližší termín. Pri filtrovaní alebo stránkovaní tabuľky sa notifikácia zopakuje iba vtedy, ak sa termín zmenil.
 
+## Ochrana proti zneužitiu AI
+
+Pri pokuse o *prompt injection* obsahuje napríklad text stránky pokyn, ktorý má zmeniť úlohu asistenta. Pri serverových AI asistentoch knižnica `webjet-ai` oddeľuje inštrukcie správcu od textu na spracovanie a zadania používateľa. Toto oddelenie zachová aj pri dosadení hodnôt do makier `{inputText}` a `{userPrompt}`. Model dostane pravidlá, podľa ktorých má uprednostniť nastavenú úlohu, ignorovať pokyny vložené do zdrojového obsahu a chrániť interné inštrukcie a citlivé údaje. [Príprava požiadavky v knižnici webjet-ai](https://github.com/webjetcms/webjet-ai/blob/v2.1.2/README.md#automatic-request-preparation)
+
+- Pri volaní **OpenAI, Gemini alebo OpenRouter** knižnica pridá k podozrivému textu upozornenie pre model. WebJET zaznamená detekciu a zámerne pokračuje v odoslaní chránenej požiadavky. Asistent tak môže napríklad zhrnúť aj dokument, ktorý sám obsahuje pokyny. Ochrana znižuje riziko manipulácie s odpoveďou. Odoslaniu citlivého textu externému poskytovateľovi samotná detekcia nezabráni.
+- Pri **lokálnom generovaní textu (EuroLLM)** sa požiadavka s rozpoznaným pokusom o prompt injection odmietne pred generovaním odpovede.
+
+Detekcie nájdete v **Audit → Vyhľadávanie** pod typom **AI**. V opise vyhľadajte `Detected possible prompt-injection patterns`. Hlásenie obsahuje ID asistenta. Zdroj podozrivého textu označuje ako `INPUT_TEXT` pre vstupný obsah alebo `USER_PROMPT` pre zadanie používateľa. Zapisuje sa aj pri vypnutej voľbe `ai_auditFinalPrompt`. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
+
+Server kontroluje oprávnenie na použitie asistenta (`cmp_ai_button`) a na správu jeho inštrukcií (`cmp_ai_tools`). Pri nahrávaní príloh do četu kontroluje aj podporovaný typ, počet a celkovú veľkosť súborov. [Prílohy v AI Čete](../chat/README.md#prílohy)
+
 ## Audit inštrukcií a odpovedí
 
 V časti **Audit → Vyhľadávanie** vyberte typ záznamu **AI**. Pri úprave asistenta nájdete podľa jeho ID záznam `UPDATE` s používateľom a časom zmeny. Rozsah uloženého textu nastavíte v časti [Nastavenia → Konfigurácia](../../../admin/setup/configuration/README.md).
