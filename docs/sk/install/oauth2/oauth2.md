@@ -532,7 +532,7 @@ public void onAuthenticationSuccess(HttpServletRequest request, HttpServletRespo
     // Použije helper na zistenie typu prihlásenia a vyčistí session atribút
     boolean isAdminLogin = OAuth2LoginHelper.isAdminLoginAndClear(request);
 
-    Logger.info(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
+    Logger.debug(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
 
     if (isAdminLogin) {
         adminHandler.onAuthenticationSuccess(request, response, authentication);
@@ -601,30 +601,11 @@ if (Tools.isNotEmpty(Constants.getString("oauth2_clients")) && clientRegistratio
 
 ### Logovanie
 
-OAuth2 Success Handlers obsahujú podrobné logovanie pre diagnostiku:
+Pri úspešnom prihlásení cez OAuth2 do administrácie aj do zákazníckej zóny nájdete lokálne prihlasovacie meno v audite `USER_LOGON`. Tento záznam vzniká aj pri bežnej úrovni prevádzkového logovania `INFO`.
 
-**OAuth2DynamicSuccessHandler**:
+Pri riešení problémov so spárovaním účtu alebo so synchronizáciou skupín zapnite úroveň `DEBUG` pre balík `sk.iway.iwcm.system.spring.oauth2`. V logu uvidíte poskytovateľa, názvy prijatých atribútov, prihlasovacie meno po spárovaní účtu a výsledok mapovania skupín. WebJET do týchto správ nepridáva samostatné pole s e-mailom. Ak je prihlasovacím menom e-mailová adresa, objaví sa v diagnostike aj v audite. [Nastavenie úrovní logovania](../../sysadmin/audit/audit-log-levels.md)
 
-```java
-Logger.info(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
-```
-
-**AbstractOAuth2SuccessHandler**:
-
-```java
-Logger.debug(AbstractOAuth2SuccessHandler.class, "Detected OAuth2 provider ID: " + providerId);
-Logger.debug(AbstractOAuth2SuccessHandler.class, "Provider '" + providerId + "' shouldSyncPermissions: " + shouldSync);
-Logger.info(AbstractOAuth2SuccessHandler.class, "Final extracted groups: " + groups);
-```
-
-**OAuth2AdminSuccessHandler / OAuth2UserSuccessHandler**:
-
-```java
-Logger.info(class, "Created new user for email: " + email);
-Logger.info(class, "Applying OAuth2 permissions for provider: " + providerId);
-Logger.info(class, "Found OAuth2 groups for user " + email + ": " + groups);
-Logger.info(class, "Synchronized user " + email + " to " + newUserGroups.size() + " user groups");
-```
+Pri odmietnutí prihlásenia WebJET zapíše dôvod na úrovni `WARN` alebo `ERROR`, napríklad že poskytovateľ neoveril e-mail. Pri chybe autentifikácie od poskytovateľa sa do prevádzkového logu aj auditu `USER_LOGON` zapíše interný kód chyby, napríklad `oauth2_access_denied`. Text výnimky od poskytovateľa sa do týchto záznamov neprenáša.
 
 ### Časté problémy
 
