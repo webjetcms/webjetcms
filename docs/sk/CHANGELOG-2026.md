@@ -55,6 +55,7 @@
 
 ## Pre programátora
 
+- V dokumentácii REST služieb pribudol [príklad čítania odoslaných formulárov cez API kľúč](custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
 - Ak vlastné rozšírenie používalo metódy `ReservationManager.acceptReservation`, `getHashValue` alebo `sendApprovalStatusChangedEmail`, nahraďte toto volanie odkazom na `ReservationService.getAdminReservationPath(id)`. Vráti cestu k rezervácii v administrácii, kde schvaľovateľ rozhodne a WebJET odošle výsledok žiadateľovi (#442).
 - **Otázky a odpovede** – pri aktualizácii na `2026.0-SNAPSHOT` upravte vlastné formuláre modulu (#443).
   - **Zadanie otázky.** Vo vlastnej kópii `qa-ask.jsp` nahraďte skryté polia `groupName` a `toEmail` poľom `qaForm`. Jeho hodnotu získate volaním `QADB.registerQuestionForm(request, groupName, toEmail)` pri vykreslení formulára. Skupinu a adresu príjemcu WebJET pri odoslaní načíta z relácie návštevníka. Po vypršaní relácie treba stránku s formulárom znova načítať. Ak chcete dostávať oznámenia o nových otázkach, vyplňte **Email pre zasielanie otázok** aj vo formulároch, ktoré doteraz používali predvolenú adresu `webform@` na vašej doméne. Pri prázdnej hodnote sa otázka uloží bez odoslania oznámenia.
@@ -83,7 +84,7 @@
 >
 > [**Novú úvodnú obrazovku**](#úvodná-obrazovka) si prispôsobíte výberom widgetov, ich veľkosťou a poradím. Potrebné údaje tak máte na jednom mieste. [**Rýchle vyhľadávanie**](#úvodná-obrazovka) dostupné v celej administrácii cez Ctrl+K / ⌘K pomôže nájsť stránky, súbory aj nastavenia.
 >
-> [**Sémantické vyhľadávanie**](#sémantické-vyhľadávanie) umožňuje návštevníkom nájsť stránky podľa významu otázky a voliteľne zobraziť AI odpoveď zostavenú z obsahu webu. Nový [**headless režim**](#headless-režim) sprístupňuje obsah, navigáciu, vyhľadávanie a formuláre cez REST API pre webové aplikácie s vlastným frontendom.
+> [**Sémantické vyhľadávanie**](#sémantické-vyhľadávanie) umožňuje návštevníkom nájsť stránky podľa významu otázky a voliteľne zobraziť AI odpoveď zostavenú z obsahu webu. Nový [**headless režim**](#headless-režim) sprístupňuje obsah stránok, navigáciu, novinky a výsledky vyhľadávania cez REST API pre webové aplikácie s vlastným frontendom.
 
 !>**Pred aktualizáciou:** Preštudujte si [prelomové zmeny](#prelomové-zmeny) a požiadavky na úpravu prostredia, konfigurácie či vlastných rozšírení.
 
@@ -221,7 +222,7 @@ Sledovanie zariadení sa dá vypnúť nastavením konfiguračnej premennej `admi
 
 ### Headless režim
 
-Pridaná [podpora headless režimu](frontend/headless/README.md), v ktorom WebJET CMS slúži čisto ako `backend` CMS. Obsah, navigácia, vyhľadávanie a formuláre sú dostupné cez REST API. Frontend aplikácia (napr. Astro, Next.js, Vue, React alebo akýkoľvek HTTP klient) si dáta stiahne a zobrazuje ich podľa vlastných šablón (#258).
+Pridaná [podpora headless režimu](frontend/headless/README.md), v ktorom WebJET CMS slúži čisto ako `backend` CMS. Cez REST API sú dostupné obsah stránok, navigácia, novinky a výsledky vyhľadávania. Frontend aplikácia (napr. Astro, Next.js, Vue, React alebo akýkoľvek HTTP klient) si dáta stiahne a zobrazuje ich podľa vlastných šablón (#258).
 
 ![](frontend/headless/home.png)
 
