@@ -66,23 +66,23 @@ držané len v pamäti servera, takže po jeho reštarte sa začnú evidovať na
 
 ## Vzdialené monitorovanie behu servera
 
-Ak potrebujete monitorovať stav WebJETu cez [Nagios](http://www.nagios.org)/[Zabbix](https://www.zabbix.com) alebo inú službu, WebJET poskytuje na URL adrese ```/components/server_monitoring/monitor.jsp``` svoj stav. Odpovedá HTTP **stavom 200 ak je všetko v poriadku**, alebo **stavom 500** (Internal Server Error) ak **nie sú splnené všetky kontroly**.
+Na adrese `/components/server_monitoring/monitor.jsp` WebJET CMS pri každej požiadavke skontroluje aplikačný uzol, ktorý ju prijal. Pri úspechu vráti HTTP `200` a text `OK`, pri neúspešnej kontrole HTTP `500` a dôvod chyby. Stav môže pravidelne čítať aj externý dohľad, napríklad [Nagios](http://www.nagios.org) alebo [Zabbix](https://www.zabbix.com).
 
-Uvedenú URL adresu je možné volať aj v sekundových intervaloch, odporúčame ju používať aj vrámci clustra pre monitorovanie dostupnosti jednotlivých nodov.
+Na load balanceri nastavte kontrolu každého uzla samostatne. Použite URL bez parametra `nagios`, aby kontrola zohľadnila aj nastavený čas po štarte (`monitoringPreheatTime`). Parameter `nagios` túto časovú kontrolu preskočí. O vyradení uzla zo smerovania a jeho opätovnom zaradení rozhoduje load balancer podľa výsledkov kontrol. [Smerovanie pri výpadku](../../install/architecture.md#pripravenosť-uzla-a-smerovanie-pri-výpadku)
 
-**Povolené IP adresy** v `serverMonitoringEnableIPs` platia pre `monitor.jsp` a `/admin/mem.jsp`. Ladiace URL parametre majú samostatný zoznam `serverDebugEnableIPs`. Stránka `/admin/meminfo.jsp` vyžaduje prihlásenie administrátora s oprávnením **Monitorovanie servera**. Rozsah povolených adries overte podľa [pokynov pre bezpečnostné testy](../pentests/README.md#prístup-k-monitorovaniu-servera).
+**Povolené IP adresy** v `serverMonitoringEnableIPs` platia pre `monitor.jsp` a `/admin/mem.jsp`. Povoľte zdrojovú IP adresu sondy, ako ju vidí WebJET. Pri zamietnutí prístupu vráti `monitor.jsp` HTTP `403`. Ladiace URL parametre majú samostatný zoznam `serverDebugEnableIPs`. Stránka `/admin/meminfo.jsp` vyžaduje prihlásenie administrátora s oprávnením **Monitorovanie servera**. Rozsah povolených adries overte podľa [pokynov pre bezpečnostné testy](../pentests/README.md#prístup-k-monitorovaniu-servera).
 
 Komponenta monitoruje nasledovné časti:
 
 - **Inicializácia WebJETu**, vrátane jeho ```preheating``` (čakanie na inicializáciu cache objektov, alebo úloh na pozadí). Čas preheating sa nastavuje v konf. premennej monitoringPreheatTime (predvolene 0). WebJET odpovedá textom ```NOT INITIALISED``` ak nie je korektne inicializovaný (napr. nie je vôbec konektivita do databázy pri jeho štarte, alebo má neplatnú licenciu). Textom ```TOO SHORT AFTER START``` odpovedá počas preheating času (zaradenie do clustra by malo čakať na dokončenie načítania cache objektov/úloh na pozadí).
-- Monitorovanie **dostupnosti databázového spojenia** - vykonáva sa SQL select z tabuľky `documents` (konkrétne ```SELECT title FROM documents WHERE doc_id=?```), pričom v konfiguračnej premennej ```monitorTestDocId``` je docid testovanej stránky. Ak sa SQL dotaz nepodarí odpovedá textom ```DEFAULT DOC NOT FOUND```.
+- **Dostupnosť databázy** – kontrola načíta názov stránky s ID `monitorTestDocId` z tabuľky `documents`. Pri hodnote `-1` použije ID `1`, pri hodnote `0` kontrolu databázy preskočí. Ak stránku nenájde alebo má prázdny názov, vráti text `DEFAULT DOC NOT FOUND`.
 - **Dostupnosť šablón** - ak je zoznam inicializovaných šablón menší ako 3 odpovedá textom ```NOT ENOUGHT TEMPLATES```.
 - **Zápis údajov štatistiky** - overuje, že v zásobníku zápisu štatistík nie je podozrivo veľa záznamov (ich počet sa nastavuje v konfiguračnej premennej ```statBufferSuspicionThreshold```, predvolene 1000). Ak zásobník zápisu štatistík obsahuje väčšie množstvo údajov na zápis indikuje to buď problém s výkonom SQL servera, alebo problém s úlohami na pozadí. V prípade prekročenia počtu záznamov odpovedá textom ```STAT BUFFER SUSPICION```.
 - Ak nastane **iná chyba** odpovedá textom ```EXCEPTION: xxxx```.
 
 WebJET je možné aj manuálne **prepnúť do servisného režimu** nastavením konfiguračnej premennej ```monitorMaintenanceMode``` na true. Vtedy monitor.jsp odpovedá textom ```UNAVAILABLE```.
 
-Ak je všetko v poriadku odpovedá textom ```OK```. Pre monitorovanie **postačuje  sledovať HTTP stav** odpovede, text je len informačný pre presnejšie určenie problému.
+Pre monitorovanie postačuje sledovať HTTP stav odpovede. Text odpovede pomáha určiť príčinu chyby.
 
 ## Konfiguračné premenné
 

@@ -55,13 +55,25 @@ Keď redaktor publikuje stránku, interný uzol zapíše zmenu do spoločnej dat
 
 Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README.md#cluster) a [Nastavenie load balancera](../sysadmin/pentests/README.md#nastavenie-load-balancera). Databázové oprávnenia verejného uzla možno [obmedziť podľa toho, ktoré tabuľky používa](config/ro-user.md).
 
+#### Pripravenosť uzla a smerovanie pri výpadku
+
+WebJET CMS na každom aplikačnom uzle poskytuje kontrolný bod `/components/server_monitoring/monitor.jsp`. Pri požiadavke z povolenej IP adresy overí stav osloveného uzla. Ak kontroly prejdú, vráti HTTP `200` s textom `OK`. Ak niektorá kontrola zlyhá alebo je uzol v servisnom režime, vráti HTTP `500`. [Kontroly uzla a nastavenie prístupu](../sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera)
+
+V klastri nastavte externý load balancer tak, aby pravidelne volal kontrolný bod priamo na každom uzle. Ak uzol opakovane vráti chybu alebo neodpovie včas, **load balancer ho vyradí zo smerovania** a nové požiadavky posiela na ostatné pripravené uzly. Po úspešných kontrolách ho môže opäť zaradiť. Interval, časový limit a počet kontrol na vyradenie a opätovné zaradenie určuje konfigurácia load balancera.
+
+Takéto nasadenie umožňuje obslúžiť nové požiadavky pri lokálnom výpadku jedného aplikačného uzla, pokiaľ je dostupný aspoň jeden ďalší uzol s rovnakou úlohou. Výpadok spoločnej databázy môže zasiahnuť všetky uzly. Jej dostupnosť preto závisí aj od redundancie databázovej vrstvy.
+
+#### Plánované odstávky
+
+Pri plánovanej údržbe alebo nasadení novej verzie možno uzly aktualizovať po jednom. Kým jeden uzol reštartujete, požiadavky obsluhujú ostatné uzly s rovnakou úlohou. Aktualizácia môže prebehnúť bez výpadku služby, ak majú tieto uzly dostatočnú kapacitu a pôvodná aj nová verzia môžu počas nasadenia pracovať so spoločnou databázou. [Postupná aktualizácia uzlov v klastri](../sysadmin/update/README.md#postupná-aktualizácia-uzlov-v-klastri)
+
 ### GEO Cluster – nasadenie v dvoch dátových centrách
 
 V tomto príklade nasadenia odolného voči výpadkom (*fault-tolerant deployment*) sú v primárnom dátovom centre (DC1) zdvojené vstupné aj dátové služby. Druhé dátové centrum (DC2) uchováva kópie údajov na obnovu pri výpadku celej lokality.
 
 ![DC1 s dvojicami load balancerov, cache serverov, databázových a súborových serverov a s viacerými aplikačnými uzlami. V DC2 sú databázová a súborová replika.](fault-tolerant-deployment.png)
 
-**Vysoká dostupnosť v DC1.** Požiadavky návštevníkov prechádzajú cez firewall k dvojici load balancerov (LB1 a LB2). Za nimi sú dva cache servery. Tie môžu napríklad odoslať obrázok z vyrovnávacej pamäte. Požiadavky, ktoré vyžadujú spracovanie vo WebJET CMS, smerujú na aplikačné uzly označené `app`. Ich počet sa volí podľa záťaže. Pri výpadku jedného uzla možno požiadavky smerovať na ostatné.
+**Vysoká dostupnosť v DC1.** Požiadavky návštevníkov prechádzajú cez firewall k dvojici load balancerov (LB1 a LB2). Za nimi sú dva cache servery. Tie môžu napríklad odoslať obrázok z vyrovnávacej pamäte. Požiadavky, ktoré vyžadujú spracovanie vo WebJET CMS, smerujú na aplikačné uzly označené `app`. Ich počet sa volí podľa záťaže. [Smerovanie pri výpadku aplikačného uzla](#pripravenosť-uzla-a-smerovanie-pri-výpadku)
 
 Na dátovej vrstve tvoria dvojice databázové servery DB1 a DB2 a súborové servery FS01 a FS02. Databáza uchováva napríklad publikované stránky, súborové servery sprístupňujú aplikačným uzlom nahraté obrázky a prílohy. Replikáciu údajov a prepnutie pri výpadku zabezpečuje zvolená databázová a úložisková infraštruktúra.
 

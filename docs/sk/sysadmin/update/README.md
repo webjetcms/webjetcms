@@ -23,3 +23,16 @@ Podporovaná je taktiež možnosť využiť aktualizovanie zo súboru. Táto mo�
 Následne budete vyzvaný k výberu a následnému nahratiu súboru pomocou tlačidla ![](file-submit-button.png ":no-zoom"). Ak bude súbor úspešne nahratý, budete vyzvaný k spusteniu samotnej aktualizácie pomocou tlačidla ![](submit-button.png ":no-zoom").
 
 ![](upload-page.png)
+
+## Postupná aktualizácia uzlov v klastri
+
+Pri postupnej aktualizácii (*rolling update*) môže web zostať dostupný, ak ho obsluhujú aspoň dva uzly s rovnakou úlohou a zostávajúce uzly zvládnu prevádzku počas reštartu jedného z nich. Nasadenie riadi prevádzkovateľ alebo jeho nasadzovací nástroj. Load balancer smeruje požiadavky a WebJET CMS poskytuje stav každého uzla. Ak má administrácia jediný uzol, jeho reštart dočasne preruší prácu redaktorov aj vtedy, keď verejný web zostane dostupný.
+
+**Pred nasadením overte spoločnú databázu.** WebJET CMS pri štarte spracúva databázové zmeny novej verzie. Pri vývoji uprednostňujeme spätne kompatibilné zmeny, napríklad pridanie nepovinného stĺpca alebo stĺpca s predvolenou hodnotou. Na testovacej kópii databázy overte, že pôvodná verzia funguje aj počas migrácie. Po migrácii vyskúšajte čítanie aj zápis z oboch verzií vrátane zákazníckych rozšírení. Ak migrácia napríklad premenuje tabuľku, ktorú pôvodná verzia ešte používa, alebo na dlhší čas zablokuje zápis, naplánujte pre dotknutú službu servisné okno.
+
+1. Na load balanceri vyraďte jeden uzol z prijímania nových požiadaviek. Ak vydanie mení databázu, ako prvý vyberte uzol s oprávneniami na vykonanie migrácií (typicky administračný uzol). Overte, že prevádzku prebrali ostatné uzly, a pred zastavením počkajte na dokončenie rozpracovaných požiadaviek.
+2. Na vyradený uzol nasaďte novú verziu a spustite ho. V jeho štartovacom logu overte výsledok databázových migrácií.
+3. Priamo na aktualizovanom uzle skontrolujte `/components/server_monitoring/monitor.jsp` bez parametra `nagios`. Počkajte na HTTP `200` s textom `OK` a overte aj typickú operáciu pre daný uzol, napríklad zobrazenie stránky. [Kontrola pripravenosti uzla](../monitoring/README.md#vzdialené-monitorovanie-behu-servera)
+4. Zaraďte uzol späť do smerovania. Overte, že úspešne obsluhuje požiadavky cez load balancer, a až potom zopakujte postup pre ďalší uzol. Ak niektorá kontrola zlyhá, smerujte požiadavky iba na funkčné uzly a aktualizáciu pozastavte. Návrat k pôvodnej verzii aplikácie je možný, ak dokáže pracovať s už vykonanými zmenami schémy a údajov.
+
+Pri údržbe alebo reštarte uzla použite rovnaký postup aj bez zmeny verzie. Ak Tomcat uchováva relácie iba lokálne, po presmerovaní na iný uzol sa používateľ môže musieť znova prihlásiť. Pri zdieľaných reláciách overte, že ich obe verzie vedia načítať. [Zdieľanie používateľských relácií medzi uzlami](../../install/architecture.md#zdieľanie-používateľských-relácií-medzi-uzlami)
