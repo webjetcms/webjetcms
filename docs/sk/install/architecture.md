@@ -144,12 +144,18 @@ WebJET CMS možno škálovať horizontálne pridaním verejných aplikačných u
 Vyrovnávacia pamäť znižuje záťaž na troch úrovniach.
 
 - **Obsah stránky.** Pri často navštevovanej stránke môže redaktor povoliť [uloženie jej obsahu do pamäte aplikačného uzla](../sysadmin/performance/README.md#optimalizácia-databázových-požiadaviek). Pri ďalšom zobrazení uzol ušetrí databázový dotaz na načítanie obsahu.
-- **Výstup aplikácie.** Napríklad pri zozname noviniek možno nastaviť, koľko minút budú návštevníci dostávať už vygenerované HTML. Prvá požiadavka krátko pred uplynutím tejto doby môže spustiť obnovu. Zdieľaná pamäť je vhodná pre výstup, ktorý je pre návštevníkov rovnaký. Údaje z externej služby môže aplikácia [obnovovať na pozadí](../sysadmin/data-deleting/README.md#persistent-cache-objekty).
+- **Výstup aplikácie.** Napríklad pri zozname noviniek možno nastaviť, koľko minút budú návštevníci dostávať už vygenerované HTML. Prvá požiadavka krátko pred uplynutím tejto doby môže spustiť obnovu. Zdieľaná pamäť je vhodná pre výstup, ktorý je pre návštevníkov rovnaký.
 - **Prehliadač a reverzná proxy.** Pri statických súboroch, napríklad obrázkoch a štýloch, WebJET nastavuje dobu platnosti cez HTTP hlavičku `Cache-Control`. V režime `nginxProxyMode` s kladnou hodnotou `nginxProxyModePageCacheTime` môže proxy NGINX odoslať z pamäte aj celú verejnú stránku bez požiadavky na aplikačný uzol. Pravidlá na proxy musia zo zdieľanej pamäte vylúčiť administráciu a odpovede závislé od používateľa.
 
 Pri návrhu kapacity vychádzajte zo [základných požiadaviek na server](setup/README.md#základné-požiadavky-na-server) a očakávanú špičku overte záťažovým testom na typických stránkach. [Monitorovanie servera](../sysadmin/monitoring/README.md) ukáže využitie procesora, pamäte a databázových spojení. Po zapnutí merania výkonu možno porovnať časy generovania stránok, vykonávania aplikácií a SQL dotazov. Pred pridaním uzlov tak môžete zistiť, či odozvu obmedzuje aplikačný server, [databáza alebo zdieľaný súborový systém](../sysadmin/performance/README.md#meranie-výkonu-databázového-servera-a-súborového-systému).
 
 ![Zaznamenané hodnoty v monitorovaní servera. Grafy porovnávajú voľnú a celkovú pamäť jednotlivých uzlov v čase.](../sysadmin/monitoring/historical.png ":size=960")
+
+### Asynchrónne a dávkové spracovanie
+
+WebJET CMS spúšťa naplánované úlohy mimo HTTP požiadavky používateľa. Plánovač (`crontab`) spúšťa vstavané úlohy, napríklad dávkový zápis štatistík návštevnosti, aj vlastné Java triedy nasadené v zákazníckom projekte. O tom, či konkrétna operácia prebehne na pozadí, rozhoduje jej implementácia. Napríklad nočný import vývojár pripraví ako úlohu a správca nastaví čas a uzol spustenia. [Nastavenie automatizovaných úloh](../admin/settings/cronjob/README.md)
+
+Pri čítaní textových údajov z externej URL môže aplikácia použiť Persistent Cache. Pri prvom volaní pre URL bez uloženého výsledku aplikácia čaká na stiahnutie. Ďalšie požiadavky môžu čítať uložený text, kým ho naplánovaná úloha obnovuje na pozadí. [Persistent cache objekty](../sysadmin/data-deleting/README.md#persistent-cache-objekty)
 
 ## Bezpečnosť
 
