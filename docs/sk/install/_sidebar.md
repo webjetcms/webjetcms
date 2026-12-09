@@ -6,6 +6,7 @@
   - [Architektúra WebJET CMS](/install/architecture.md)
   - [Predpoklady a verzie](/install/versions.md)
   - [Zriadenie novej inštalácie](/install/setup/README.md)
+  - [Spustenie v kontajneroch](/install/containers.md)
   - [Nastavenie licenčného čísla](/install/license/README.md)
 - Konfigurácia
   - [Základná konfigurácia](/install/config/README.md)
