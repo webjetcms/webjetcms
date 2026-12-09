@@ -18,6 +18,7 @@ Vysvetlenie použitých piktogramov:
 - [ ] Analyzovať používanie JS funkcie `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstrániť starú `PathFilter.getCustomPath()`.
 - [ ] Doplniť možnosť nastaviť API endpoint pre AI integrácie (OpenAI, Gemini...), teraz sú natvrdo v AI knižnici.
+- [ ] Prihlasovanie - pridať nastavenie, ktorým správca vypne lokálne prihlásenie v administrácii aj v zákazníckej zóne. Po zapnutí má server povoliť používateľom prihlásenie výhradne cez firemného poskytovateľa OAuth2, napríklad Keycloak.
 
 ## 2026
 

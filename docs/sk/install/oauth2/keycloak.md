@@ -3,6 +3,8 @@
 
 Tento návod popisuje kompletný postup inštalácie lokálneho Keycloak servera cez Docker a jeho konfiguráciu pre prihlasovanie do WebJET CMS vrátane synchronizácie skupín a práv.
 
+Pripojením Keycloaku pridáte firemné SSO. Používatelia s platným lokálnym heslom sa naďalej môžu prihlasovať aj priamo do WebJET CMS. Podmienky pre výhradné SSO opisuje časť [Firemné SSO a prihlásenie lokálnym heslom](oauth2.md#firemné-sso-a-prihlásenie-lokálnym-heslom).
+
 ## 1. Inštalácia Keycloak
 
 ### Spustenie cez Docker Compose

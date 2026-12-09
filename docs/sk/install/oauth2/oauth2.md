@@ -2,11 +2,23 @@
 
 WebJET CMS podporuje OAuth2 autentifikáciu pre prihlasovanie používateľov prostredníctvom externých poskytovateľov ako sú Google, Facebook, GitHub, Keycloak a ďalších. Konfigurácia sa číta pri inicializácii WebJET CMS, po zmene hodnôt alebo prvotnom nastavení je potrebné reštartovať aplikačný server.
 
-Párovanie používateľov sa vykonáva na základe emailu, ktorý musí byť jedinečný. Pri prvom prihlásení cez OAuth2 sa vytvorí nový používateľ v databáze WebJET s nastaveným prihlasovacím meno, menom, priezviskom a autorizáciou. Skupiny používateľov a skupiny práv sa synchronizujú na základe zhody mena. Administrátori sa nastavujú automaticky na základe členstva v skupine definovanej v konfiguračnej premennej `NTLMAdminGroupName`.
+Pri prihlásení cez OAuth2 overí identitu používateľa externý poskytovateľ. WebJET CMS podľa jedinečného e-mailu vyhľadá lokálny používateľský profil, v ktorom eviduje skupiny a oprávnenia. Pri zapnutej synchronizácii priraďuje skupiny podľa zhody názvov. Pri vstupe do administrácie určuje administrátorské práva podľa členstva v skupine nastavenej v `NTLMAdminGroupName`.
 
 <div class="video-container">
     <iframe width="560" height="315" src="https://www.youtube.com/embed/q8xs3qDq-G4" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Firemné SSO a prihlásenie lokálnym heslom
+
+**Zapnutie OAuth2 ponechá prihlásenie menom a heslom vo WebJET CMS aktívne.** Nastavenie `oauth2_clientsIncludeAdmin=keycloak` určuje, ktorého poskytovateľa administrácia akceptuje pri prihlásení cez OAuth2. Nastavenie `oauth2_adminLogonAutoRedirect` presmeruje používateľa z prihlasovacej stránky administrácie na poskytovateľa. Ani jedno nastavenie nezakáže overenie lokálneho hesla na serveri.
+
+Lokálny profil je potrebný aj pri firemnom SSO. Ak WebJET CMS nájde profil s rovnakým e-mailom, použije ho a ponechá mu doterajšie heslo. Ak vytvára nový profil, vygeneruje mu náhodné 32-znakové heslo. Firemné heslo sa z Keycloaku do WebJET CMS neprenáša. Štandardná obnova hesla vo WebJET CMS umožňuje používateľovi nastaviť si lokálne heslo aj po zapnutí OAuth2.
+
+Ak firemná politika povoľuje **iba prihlásenie cez SSO**, v štandardnej konfigurácii OAuth2 na to nie je prepínač. Zákaz lokálneho prihlásenia treba vynútiť v konkrétnom nasadení, napríklad vlastným serverovým filtrom, ktorý odmietne prihlásenie heslom v administrácii aj v zákazníckej zóne. Obnovu hesla v takom nasadení povoľte iba u poskytovateľa identity.
+
+Pre REST služby vypnite HTTP Basic odstránením hodnoty `basic` zo zoznamu `springSecurityAllowedAuths`. Ak politika vylučuje aj prístup cez API kľúč, odstráňte aj hodnotu `api-token`. Prihlásenie lokálnym prístupovým kľúčom vypnete nastavením `password_passKeyEnabled=false`. Po zmene nastavení reštartujte aplikačný server.
+
+Ak firma používa Active Directory s protokolom Kerberos, overenie cez Kerberos/SPNEGO môže zabezpečiť Keycloak. WebJET CMS v tejto integrácii komunikuje s Keycloakom cez OpenID Connect (OIDC). [Nastavenie Kerberos v Keycloaku](https://www.keycloak.org/docs/latest/server_admin/#_kerberos)
 
 ## Konfigurácia
 
@@ -163,7 +175,7 @@ Príklad: `https://your-domain.com/login/oauth2/code/google`
 
 ### Vytvorenie nového používateľa
 
-Keď sa používateľ prihlási prvýkrát cez OAuth2:
+Ak pre e-mail od poskytovateľa ešte neexistuje profil a WebJET CMS môže vytvoriť nového používateľa, vykoná tieto kroky.
 
 1. **Extrakcia údajov** - Z OAuth2 atribútov sa extrahuje email, meno, priezvisko a prihlasovacie meno (username)
 2. **Vytvorenie používateľa** - Vytvorí sa nový používateľ v WebJET databáze
@@ -191,6 +203,7 @@ if (username != null && !username.trim().isEmpty()) {
 }
 userDetails.setLogin(login);
 userDetails.setAuthorized(true);
+userDetails.setPassword(Password.generateStringHash(32));
 boolean isUserSaved = UsersDB.saveUser(userDetails);
 ```
 
@@ -377,7 +390,7 @@ if (userDetails.isAdmin() != isAdmin) {
 3. **Jedinečnosť e-mailu** - Ak databáza nájde pre e-mail viac účtov, WebJET odmietne prihlásenie ešte pred vytvorením alebo aktualizáciou používateľa. Odporúčanie pre správcu nájdete v časti [Bezpečnostné testy](../../sysadmin/pentests/README.md#jedinečnosť-e-mailu-pri-prihlásení-cez-oauth2).
 4. **Overený e-mail** - Poskytovateľ musí potvrdiť vlastníctvo e-mailovej adresy. Atribút `email_verified` môže chýbať iba pri registráciách uvedených v `oauth2_clientsAllowMissingEmailVerified`.
 5. **Presná zhoda emailu** - Vyhľadanie v databáze nerozlišuje diakritiku (napr. PostgreSQL alebo MariaDB s kolaciou `utf8mb4_general_ci`). Prihlásenie sa preto odmietne, ak sa email nájdeného používateľa líši od emailu z OAuth2 inak ako veľkosťou písmen
-6. **Poskytovatelia pre administráciu** - Do administrácie sa dá prihlásiť iba cez poskytovateľov z `oauth2_clientsIncludeAdmin`
+6. **Poskytovatelia pre administráciu** - Pri prihlásení do administrácie cez OAuth2 WebJET CMS akceptuje iba poskytovateľov povolených v `oauth2_clientsIncludeAdmin`.
 7. **Dvojstupňové overovanie administrátora** – Po prihlásení cez OAuth2 si WebJET vyžiada kód aj pri vstupe cez zákaznícku zónu, ak má administrátor na účte zapnuté dvojstupňové overovanie. Pri `isGoogleAuthRequiredForAdmin=true` WebJET vyžaduje kód od každého administrátora. Ak účet ešte nemá spárovaný autentifikátor, WebJET zobrazí QR kód na jeho nastavenie. Táto kontrola platí aj vtedy, keď druhý faktor vyžaduje samotný Keycloak. [Nastavenie dvojstupňového overovania na účte](../../redactor/admin/logon.md#nastavenie-dvojstupňového-overovania)
 
 ### Spracovanie chýb
@@ -585,7 +598,7 @@ OAuth2 tlačidlá sa zobrazujú automaticky ak je nastavená konfiguračná prem
 </c:if>
 ```
 
-Ak je nastavená konfiguračná premenná `oauth2_adminLogonAutoRedirect` na názov poskytovateľa (napr. `Keycloak` alebo `Google`), prihlasovacia stránka do administrácie automaticky presmeruje na daného OAuth2 poskytovateľa. Nezobrazí sa teda ani štandardný prihlasovací formulár WebJET CMS.
+Na automatické presmerovanie z prihlasovacej stránky administrácie nastavte `oauth2_adminLogonAutoRedirect` na zobrazovaný názov klienta. Napríklad pri `oauth2_keycloakClientName=Keycloak Login` zadajte `oauth2_adminLogonAutoRedirect=Keycloak Login`. Rozsah tohto nastavenia vysvetľuje časť [Firemné SSO a prihlásenie lokálnym heslom](#firemné-sso-a-prihlásenie-lokálnym-heslom).
 
 ### Generovanie OAuth2 URL
 
@@ -721,7 +734,7 @@ oauth2_clientsIncludeUser=keycloakpublic
 oauth2_clientsWithPermissions=keycloak
 ```
 
-WebJET ponúkne zákazníkom na prihlasovacej stránke `keycloakpublic`. Účet s administrátorskými právami sa aj pri vstupe cez zákaznícku zónu môže prihlásiť iba cez `keycloak`. Iba z tejto registrácie sa synchronizujú skupiny a práva.
+WebJET ponúkne zákazníkom na prihlasovacej stránke `keycloakpublic`. Pri prihlásení účtu s administrátorskými právami cez OAuth2 akceptuje iba registráciu `keycloak`, a to aj pri vstupe cez zákaznícku zónu. Iba z tejto registrácie sa synchronizujú skupiny a práva.
 
 V Keycloaku nastavte každému klientovi v poli **Valid Redirect URIs** iba presnú návratovú adresu jeho hosta. Názvy domén nahraďte vlastnými.
 
