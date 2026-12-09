@@ -24,6 +24,14 @@ Následne budete vyzvaný k výberu a následnému nahratiu súboru pomocou tla�
 
 ![](upload-page.png)
 
+## Optimalizácia identifikátorov prehliadačov :id=stat-browser-migration
+
+Ak historické štatistiky rozlišujú jednotlivé verzie toho istého prehliadača, môžete ich zlúčiť. V administrácii otvorte `/admin/v9/settings/stat-browser-migration/`.
+
+1. Kliknite na **Analyzovať** a skontrolujte navrhované zlúčenia.
+2. Kliknite na **Spustiť / pokračovať**. Migrácia upraví historické záznamy na pozadí. Tlačidlom **Pozastaviť** ju môžete prerušiť a neskôr pokračovať.
+3. Po dokončení kliknite na **Finalizovať**, ak je tlačidlo aktívne. Po potvrdení WebJET CMS odstráni nepoužívané identifikátory a ponechá tie, na ktoré sa údaje stále odkazujú.
+
 ## Postupná aktualizácia uzlov v klastri
 
 Pri postupnej aktualizácii (*rolling update*) môže web zostať dostupný, ak ho obsluhujú aspoň dva uzly s rovnakou úlohou a zostávajúce uzly zvládnu prevádzku počas reštartu jedného z nich. Nasadenie riadi prevádzkovateľ alebo jeho nasadzovací nástroj. Load balancer smeruje požiadavky a WebJET CMS poskytuje stav každého uzla. Ak má administrácia jediný uzol, jeho reštart dočasne preruší prácu redaktorov aj vtedy, keď verejný web zostane dostupný.

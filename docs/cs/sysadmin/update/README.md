@@ -23,3 +23,11 @@ Podporována je také možnost využít aktualizování ze souboru. Tuto možnos
 Následně budete vyzváni k výběru a následnému nahrání souboru pomocí tlačítka ![](file-submit-button.png ":no-zoom"). Pokud bude soubor úspěšně nahrán, budete vyzváni ke spuštění samotné aktualizace pomocí tlačítka ![](submit-button.png ":no-zoom").
 
 ![](upload-page.png)
+
+## Optimalizace identifikátorů prohlížečů :id=stat-browser-migration
+
+Pokud historické statistiky rozlišují jednotlivé verze téhož prohlížeče, můžete je sloučit. V administraci otevřete `/admin/v9/settings/stat-browser-migration/`.
+
+1. Klikněte na **Analyzovat** a zkontrolujte navrhovaná sloučení.
+2. Klikněte na **Spustit / pokračovat**. Migrace upraví historické záznamy na pozadí. Tlačítkem **Pozastavit** ji můžete přerušit a později pokračovat.
+3. Po dokončení klikněte na **Finalizovat**, pokud je tlačítko aktivní. Po potvrzení WebJET CMS odstraní nepoužívané identifikátory a ponechá ty, na které se data stále odkazují.
