@@ -313,12 +313,13 @@ class AiChatServiceTest {
         verifyNoInteractions(statistics);
     }
 
-    /** Disabling or truncating audit content preserves assistant metadata, thread IDs and consumption. */
+    /** The content limit can omit, preserve or truncate a saved turn independently of its metadata. */
     @ParameterizedTest
-    @ValueSource(ints = {0, 40})
+    @ValueSource(ints = {-1, 0, 40})
     void respectsAuditContentLimit(int maxLength) {
         when(configuration.auditMaxLength()).thenReturn(maxLength);
-        var prepared = prepare(null, null);
+        String question = "question ".repeat(150) + "end";
+        var prepared = service.prepare(new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, question, null), scope);
         execute(prepared);
 
         var description = org.mockito.ArgumentCaptor.forClass(String.class);
@@ -327,10 +328,13 @@ class AiChatServiceTest {
         assertTrue(value.contains("Assistant ID: 12"));
         assertTrue(value.contains("Thread ID: " + prepared.turn().thread().getId()));
         assertTrue(value.contains("total_tokens: 3"));
-        if (maxLength == 0) {
+        if (maxLength < 0) {
             assertFalse(value.contains("Input value:"));
             assertFalse(value.contains("User prompt:"));
             assertFalse(value.contains("AI response:"));
+        } else if (maxLength == 0) {
+            assertTrue(value.contains(question));
+            assertTrue(value.endsWith("AI response:\nAnswer"));
         } else {
             int contentStart = value.indexOf("\nInput value:\n");
             assertTrue(contentStart > 0);

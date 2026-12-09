@@ -89,7 +89,9 @@ Táto karta slúži na výber poskytovateľa AI služieb, ktorý bude použitý 
 
 ### Karta - Inštrukcie
 
-Táto karta je kľúčová pre správne fungovanie asistenta. Obsahuje jedno pole, do ktorého zadávate detailné inštrukcie, čo má asistent vykonať po spustení. Inštrukcie by mali byť jasné, konkrétne a zrozumiteľné, aby asistent vedel presne, akú úlohu má splniť. Správne zadané inštrukcie zabezpečia, že asistent bude vykonávať požadované akcie efektívne a podľa očakávaní. Viac sa dočítate v časti [písanie inštrukcií](../instructions/README.md).
+Na karte **Inštrukcie** vidíte celé aktuálne znenie promptu asistenta. S oprávnením na správu AI asistentov (`cmp_ai_tools`) ho môžete upraviť a uložiť priamo v administrácii. Príklady nájdete v kapitole [Písanie inštrukcií](../instructions/README.md).
+
+WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybrať a obnoviť. Predchádzajúce znenie môžete prečítať v audite, ak ho audit pri zmene zaznamenal celé. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
 
 ![](datatable-instructions-tab.png)
 
@@ -165,6 +167,23 @@ Hodnota **Deň v týždni = `1`** znamená pondelok, `0` znamená nedeľu. Zodpo
 Úloha vynuluje spotrebu **všetkých AI asistentov vo všetkých doménach**. Neprijíma parameter domény. Nastavené limity ani historické štatistiky nemení a počet aktualizovaných asistentov zapíše do auditu automatizovaných úloh.
 
 Ak má aspoň jeden asistent v aktuálnej doméne nastavený limit tokenov väčší ako nula a existuje povolená úloha `AiTokenUsageReset` s budúcim termínom spustenia, pri načítaní zoznamu asistentov sa na 10 sekúnd zobrazí informačná notifikácia **Najbližšie vynulovanie počtu použitých tokenov** s dátumom a časom. Pri viacerých povolených úlohách sa zobrazí najbližší termín. Pri filtrovaní alebo stránkovaní tabuľky sa notifikácia zopakuje iba vtedy, ak sa termín zmenil.
+
+## Audit inštrukcií a odpovedí
+
+V časti **Audit → Vyhľadávanie** vyberte typ záznamu **AI**. Pri úprave asistenta nájdete podľa jeho ID záznam `UPDATE` s používateľom a časom zmeny. Rozsah uloženého textu nastavíte v časti [Nastavenia → Konfigurácia](../../../admin/setup/configuration/README.md).
+
+| Čo chcete dohľadať | Konfiguračná premenná | Predvolený limit |
+| --- | --- | --- |
+| Pôvodné a nové znenie uložených inštrukcií (pole `instructions`) | `auditMaxChangeLength` | 100 znakov pre každú hodnotu zvlášť. Nastavenie platí aj pre ostatné auditované databázové entity. |
+| Text úspešného volania asistenta na serveri | `ai_auditMaxLength` | 1 000 znakov spolu pre vstup, voliteľné zadanie používateľa a odpoveď AI vrátane označení týchto častí. Dlhý vstup tak môže vyčerpať limit ešte pred odpoveďou. |
+
+Ak potrebujete dohľadať celé pôvodné aj nové znenie promptu, nastavte **`auditMaxChangeLength=0`** ešte pred úpravou asistenta. WebJET potom porovná obe hodnoty v plnej dĺžke. Pri kladnom limite porovnáva už skrátené hodnoty. Ak sa líšia až za uloženým začiatkom textu, pole `instructions` sa medzi zmenenými poľami nezobrazí.
+
+Ak potrebujete dohľadať celý text vstupu, zadania a odpovede, nastavte **`ai_auditMaxLength=0`**. Pri chybe volania poskytovateľa táto hodnota vypne aj skracovanie vstupu, zadania a chybovej odpovede v diagnostickom zázname. Pri inej hodnote má každá z týchto diagnostických položiek limit najmenej 1 000 znakov.
+
+**Pri aktualizácii:** Ak ste doteraz používali `ai_auditMaxLength=0` na vynechanie obsahu úspešných volaní, nastavte `-1`, aby audit naďalej ukladal iba údaje o volaní a spotrebe tokenov.
+
+Pri zápise do databázy sa na celý opis udalosti vrátane všetkých polí vzťahuje aj `adminlogDescriptionMaxLength` (predvolene `60000`). Pri dlhších promptoch alebo odpovediach overte kapacitu stĺpca a tento limit zvýšte alebo nastavte na `0`. Zmeny limitov sa prejavia pri nových záznamoch. [Dĺžka opisu udalosti v databázovom audite](../../../sysadmin/audit/README.md#dĺžka-opisu-udalosti)
 
 ## Nastavenie četového asistenta
 

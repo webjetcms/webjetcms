@@ -71,6 +71,8 @@
   </button>
   ```
 
+- Audit - nastavením `auditMaxChangeLength=0` možno zaznamenať celé zmenené hodnoty a nastavením `ai_auditMaxLength=0` celý vstup a text odpovede AI. Ak ste nulou vynechávali obsah úspešných AI volaní, pred aktualizáciou nastavte `ai_auditMaxLength=-1`. Limit opisu pri zápise do databázy určuje nová premenná `adminlogDescriptionMaxLength` (predvolene `60000`). [Nastavenie auditu inštrukcií a odpovedí](redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí)
+
 ## 2026.40
 
 > WebJET CMS 2026.40 prináša [**novú verziu PageBuildera**](#webové-stránky) s panelom Štruktúra, prehľadnejšou knižnicou blokov a kopírovaním blokov medzi stránkami. [**Plánované publikovanie stránok aj so súbormi**](#webové-stránky) umožňuje pripraviť budúci obsah s obrázkami a dokumentmi, ktoré zostanú chránené až do termínu zverejnenia. Funkciu zapína správca.

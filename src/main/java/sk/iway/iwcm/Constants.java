@@ -1942,7 +1942,7 @@ public class Constants {
 		setString("auditHideProperties", "password,password2,password_salt,html_data,hash", MOD_AUDIT,
 				"Zoznam nazvov vlastnosti objektu, ktorych hodnota sa nebude auditovat, napr. password, do auditu sa pre taketo property vypisu len *****");
 		setInt("auditMaxChangeLength", 100, MOD_AUDIT,
-				"Maximalny pocet znakov auditu pri porovnani zmien v databazovych entitach");
+				"Maximálny počet znakov jednej hodnoty pri porovnaní zmien v databázových entitách. 0 = porovnať a zapísať celú hodnotu.");
 		setString("auditJpaDisabledEntities",
 				"",
 				mods(MOD_AUDIT, MOD_DATABASE),

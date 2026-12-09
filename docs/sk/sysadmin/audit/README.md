@@ -5,11 +5,18 @@ Filtrovanie je možné podľa typu auditných záznamov, času, používateľa a
 
 ![](audit-search.png)
 
+## Dĺžka opisu udalosti
+
+V časti **Nastavenia → Konfigurácia** určuje premenná `adminlogDescriptionMaxLength` dĺžku opisu udalosti pri zápise do databázy. Predvolená hodnota je `60000` znakov. Po doplnení údajov požiadavky (napríklad URI a domény) môže mať celý zápis najviac o 5 000 znakov viac. Pri hodnote `0` WebJET uloží opis aj údaje požiadavky bez tohto skrátenia.
+
+Pred zvýšením alebo vypnutím limitu overte kapacitu stĺpca `description` v auditnej tabuľke. V dodanej schéme pre MariaDB má stĺpec `_adminlog_.description` typ `TEXT` s kapacitou 65 535 **bajtov**. Pri texte s diakritikou alebo emoji môže byť počet znakov podstatne menší. Ak potrebujete dlhšie záznamy, správca databázy môže napríklad zväčšiť stĺpec príkazom `ALTER TABLE _adminlog_ MODIFY description LONGTEXT` a potom zvýšiť limit vo WebJET CMS. [Typ TEXT v MariaDB](https://mariadb.com/docs/server/reference/data-types/string-data-types/text)
+
 # Typy auditných záznamov
 
 Každý auditný záznam automaticky zaznamená dátum a čas, ID prihláseného používateľa, IP adresu a ak je povolený reverzný DNS server aj meno počítača. Do textu auditného záznamu sa automaticky vkladá meno uzla clustra, URI adresa, doména a hodnota http hlavičky User-Agent.
 
 - ```ADMINLOG_NOTIFY``` - zmena v zozname notifikácií v aplikácii Audit.
+- `AI` - zmeny nastavení AI asistentov vrátane inštrukcií a záznamy o volaniach asistentov. [Rozsah auditu inštrukcií a odpovedí](../../redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí)
 - ```BANNER``` - operácie v aplikácii Bannerový systém
 - ```BASKET``` - operácie v aplikácii Elektronický obchod
 - ```CALENDAR``` - operácie v aplikácii Kalendár udalostí

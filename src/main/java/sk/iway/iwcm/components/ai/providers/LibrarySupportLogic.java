@@ -1123,8 +1123,8 @@ public abstract class LibrarySupportLogic implements AiInterface {
 
     private String auditValue(String value) {
         if (Tools.isEmpty(value)) return " - ";
-        int maxLength = Math.max(configurationService.auditMaxLength(), 1000);
-        return DB.prepareString(value, maxLength);
+        int maxLength = configurationService.auditMaxLength();
+        return maxLength == 0 ? value : DB.prepareString(value, Math.max(maxLength, 1000));
     }
 
     private static TokenUsage safeUsage(TokenUsage usage) {

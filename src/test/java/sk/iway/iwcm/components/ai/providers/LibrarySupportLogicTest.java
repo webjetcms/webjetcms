@@ -378,6 +378,27 @@ class LibrarySupportLogicTest {
         }
     }
 
+    /** A zero diagnostic limit includes the full provider response, while a positive limit keeps the diagnostic minimum. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 40})
+    void respectsProviderErrorAuditLimit(int maxLength) throws Exception {
+        AiClient client = mock(AiClient.class);
+        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
+        when(configuration.auditMaxLength()).thenReturn(maxLength);
+        when(configuration.resolve(any(), any())).thenReturn(AiProviderConfig.empty());
+        TestLibrarySupportLogic logic = new TestLibrarySupportLogic(client, configuration);
+        String rawResponse = "x".repeat(1500) + "end";
+        when(client.listModels(any(), any())).thenThrow(new AiProviderException("test-provider", 400,
+            "Invalid request", rawResponse, false, null, AiErrorCategory.INVALID_CONTINUATION));
+        try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
+            logic.getSupportedModels(null, null);
+            ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+            audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(-1), eq(-1)));
+            String expected = maxLength == 0 ? rawResponse : "x".repeat(999);
+            assertTrue(message.getValue().endsWith("Full response:\n" + expected));
+        }
+    }
+
     /** Blank local generations must become errors before success auditing or editor updates. */
     @ParameterizedTest
     @NullAndEmptySource

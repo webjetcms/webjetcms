@@ -39,15 +39,16 @@ public final class AiAuditLog {
         audit.append("\t total_tokens: ").append(normalizedUsage.totalTokens()).append('\n');
     }
 
-    /** Appends input, user prompt and output within the configured content limit; zero omits content. */
+    /** A zero limit includes the full content. A negative limit omits it. */
     public static void appendResponse(StringBuilder audit, Pair<String, String> input, String textResponse, int maxLength) {
-        if (maxLength <= 0) return;
+        if (maxLength < 0) return;
         StringBuilder details = new StringBuilder("\nInput value:\n");
         details.append(Tools.isEmpty(input.getFirst()) ? " - " : input.getFirst());
         if (Tools.isNotEmpty(input.getSecond())) {
             details.append("\nUser prompt:\n").append(input.getSecond());
         }
         details.append("\nAI response:\n").append(textResponse);
-        audit.append(DB.prepareString(details.toString(), maxLength));
+        if (maxLength == 0) audit.append(details);
+        else audit.append(DB.prepareString(details.toString(), maxLength));
     }
 }

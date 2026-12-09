@@ -17,6 +17,7 @@ Vysvetlenie použitých piktogramov:
 - [ ] Refaktorovať kód na `Modulith` architektúru, umožní lepšie oddeliť jednotlivé sekcie/moduly.
 - [ ] Analyzovať používanie JS funkcie `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstrániť starú `PathFilter.getCustomPath()`.
+- [ ] Doplniť možnosť nastaviť API endpoint pre AI integrácie (OpenAI, Gemini...), teraz sú natvrdo v AI knižnici.
 
 ## 2026
 
