@@ -57,7 +57,7 @@ Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README
 
 ### Zdieľanie statických súborov medzi uzlami
 
-Uzly klastra môžu zdieľať nahraté obrázky a súbory cez sieťový súborový systém (napríklad NFS) alebo ich ukladať do spoločnej databázy pomocou IWFS.
+Uzly klastra môžu zdieľať nahraté obrázky a súbory cez sieťový súborový systém (napríklad NFS), cez spoločnú databázu (IWFS) alebo cez objektové úložisko kompatibilné s rozhraním S3.
 
 #### Sieťový súborový systém (NFS)
 
@@ -84,13 +84,34 @@ Inštalácia s názvom `cloud` člení cestu aj podľa prvých troch znakov dom�
 
 #### Databázové úložisko (IWFS)
 
-Ak chcete súbory z vybraných priečinkov ukladať do databázy, nastavte `iwfs_useDB=true`. V premennej `iwfs_dirsInDB` uveďte priečinky, napríklad `/files/;/images/;`. Obsah súborov z týchto priečinkov potom uzly zapisujú a čítajú cez spoločnú databázu. Ostatné priečinky naďalej používajú súborový systém.
+Ak chcete súbory z vybraných priečinkov ukladať do databázy, nastavte `iwfs_useDB=true`. V premennej `iwfs_dirsInDB` uveďte virtuálne priečinky, napríklad `/files/;/images/;`. Súbor nahratý na jednom uzle môžu ostatné uzly čítať zo spoločnej databázy pod rovnakou URL.
+
+Pri zápise a čítaní súboru IWFS používa dve tabuľky.
+
+- `file_fat` eviduje súbory a priečinky. Pre súbor uchováva jeho identifikátor `file_fat_id`, virtuálnu cestu, veľkosť a čas poslednej zmeny.
+- `file_data` uchováva samotný obsah. Pri zápise WebJET rozdelí súbor na bloky a každý uloží ako samostatný riadok s rovnakým `file_fat_id`. Veľkosť bloku určuje `iwfs_blockSize` (predvolene 1 MiB). Pri čítaní `IwcmInputStream` načítava bloky postupne podľa rastúceho `node_id`.
+
+Každý uzol si v pamäti udržiava mapovanie virtuálnych ciest na identifikátory súborov. Po zápise WebJET oznámi ostatným uzlom klastra, aby si toto mapovanie obnovili.
+
+**Vyrovnávacia pamäť pri sťahovaní.** Pri zapnutom `iwfs_useFileCache` môže filter `IwcmFsFilter` odoslať napríklad opakovane žiadané malé logo z pamäte uzla a ušetriť čítanie blokov z databázy. Limit na jeden súbor určuje `iwfs_maxFileSize`, limit na celú vyrovnávaciu pamäť určuje `iwfs_maxCacheSize`. Samostatnou možnosťou je `iwfs_writeToDisk`, pri ktorej si uzol môže uložiť lokálnu kópiu súboru. Ak čas jej poslednej zmeny zodpovedá údaju z IWFS, súbor sa pri ďalšej požiadavke môže odoslať z disku.
+
+#### S3 – objektové úložisko
+
+V novom projekte môžu všetky uzly ukladať súbory do spoločného bucketu cez rozhranie S3. Po nastavení pripojenia k úložisku zapnite `s3Enabled=true`. V `s3BucketName` zadajte názov existujúceho bucketu a v `s3UseForDirs` vyberte virtuálne priečinky, napríklad `/files,/images,/shared`. Redaktori naďalej nahrávajú súbory cez prieskumník alebo galériu a návštevníci k nim pristupujú cez rovnaké URL.
 
 ### Zdieľanie používateľských relácií medzi uzlami
 
-V základnom nasadení uchováva HTTP reláciu vrátane prihlásenia Tomcat na uzle, ktorý ju vytvoril. Pri viacerých uzloch s lokálnymi reláciami nastavte na load balanceri smerovanie požiadaviek tej istej relácie na pôvodný uzol (*sticky sessions*). Ak tento uzol vypadne, používateľ sa pri prechode na ďalší uzol môže musieť znova prihlásiť.
+#### Smerovanie relácie na jeden uzol (sticky sessions)
 
-Ak má používateľ pokračovať v tej istej relácii aj po zmene uzla, Tomcat môže ukladať relácie do spoločného Redisu pomocou správcu relácií Redisson. Uzly tej istej aplikácie musia používať rovnaký Redis a rovnakú predponu kľúčov (`redis.key.prefix`). Ďalší uzol potom môže podľa identifikátora relácie načítať jej uložený stav. Postup pre dodaný kontajner opisuje kapitola [Relácie v Redise](containers.md#relácie-v-redise).
+V základnom nasadení uchováva Tomcat HTTP reláciu vrátane prihlásenia iba na uzle, ktorý ju vytvoril. Na load balanceri nastavte smerovanie požiadaviek tej istej relácie vždy na tento uzol.
+
+**Pri výpadku uzla** začne používateľ na náhradnom uzle novú reláciu. Pri prístupe do administrácie alebo k chránenému obsahu môže byť potrebné opätovné prihlásenie.
+
+#### Zdieľanie relácií cez Redis
+
+Tomcat môže pomocou správcu relácií Redisson ukladať relácie do spoločného Redisu. Uzly tej istej aplikácie musia používať rovnaký Redis a rovnakú predponu kľúčov (`redis.key.prefix`). Postup pre dodaný kontajner opisuje kapitola [Relácie v Redise](containers.md#relácie-v-redise).
+
+**Pri výpadku uzla** môže náhradný uzol podľa identifikátora relácie načítať jej posledný uložený stav. Ak je Redis dostupný a uložená relácia je stále platná, používateľ pokračuje bez opätovného prihlásenia.
 
 ### Nasadenie odolné voči výpadkom v dvoch dátových centrách
 
