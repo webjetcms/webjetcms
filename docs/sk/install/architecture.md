@@ -168,3 +168,28 @@ Jedna inštalácia WebJET CMS môže v spoločnej databáze spravovať viacero d
 | Prevádzkové údaje | Audit zhromažďuje udalosti celej inštalácie. Monitorovanie zbiera hodnoty podľa aplikačných uzlov. Spoločný je aj plán automatizovaných úloh, pri ktorých možno určiť uzol vykonania. |
 
 V režime **MultiWeb** sa z riadiacej domény štandardne spravujú aj niektoré pravidlá uložené podľa domény. Napríklad pravidlá HTTP hlavičiek aj regulárne výrazy GDPR majú v databáze stĺpec `domain_id`. Riadiaca doména zároveň sprístupňuje operácie pre celú inštaláciu, napríklad aktualizáciu a reštart. Ďalšie obmedzenia administrácie opisuje [MultiWeb – aplikácie dostupné len v riadiacej doméne](multiweb/README.md#aplikácie-dostupné-len-v-riadiacej-doméne).
+
+## Auditovanie
+
+V administrácii v časti **Audit → Vyhľadávanie** správca dohľadá, kto a kedy vykonal auditovanú zmenu. WebJET CMS ukladá do databázy čas, typ a opis udalosti, pri operácii prihláseného používateľa aj jeho ID. Záznam môže obsahovať aj IP adresu, doménu a adresu požiadavky. Prehľad udalostí a ukážku vyhľadávania obsahuje [dokumentácia k auditu](../sysadmin/audit/README.md).
+
+Rozsah auditu závisí od operácie. Napríklad pri úprave objednávky v elektronickom obchode záznam obsahuje pôvodné a nové hodnoty zmenených polí. Pri prihlásení sa zaznamenáva samotná udalosť. Vo vlastnej aplikácii môže vývojár zapnúť [auditovanie zmien JPA entít](../developer/backend/auditing.md) alebo zapísať konkrétnu udalosť cez `Adminlog.add(...)`.
+
+V časti **Audit → Zoznam notifikácií** môže správca vybrať typ udalosti, zadať e-mail príjemcu a prípadne spresniť, aký text má opis udalosti obsahovať. Takto môže napríklad dostávať upozornenia na databázové chyby typu `SQLERROR`. [Nastavenie notifikácií](../sysadmin/audit/audit-notifications.md)
+
+### Odosielanie auditu do externej platformy
+
+Auditné záznamy možno odosielať aj do centrálnej platformy, napríklad do Logmanu. Ak platforma zbiera súbory, premennou `auditFileLocation` možno nastaviť cestu k súboru, do ktorého WebJET CMS zapisuje auditné udalosti. Na priamy prenos vývojár implementuje rozhranie `sk.iway.iwcm.AdminlogCustomLogger` a do premennej `adminlogCustomLogger` zadá úplný názov triedy vrátane balíka. Pri zápise auditu WebJET CMS zavolá jej metódu `addLog` a odovzdá jej typ udalosti, kontext požiadavky (`RequestBean`), pôvodný opis udalosti a čas.
+
+Pre priame napojenie na Logman treba poznať protokol a formát, ktorý prijíma konkrétna inštalácia. Integrácia podľa nich pripraví a odošle záznam. Ak sa vyžaduje doručenie aj po výpadku spojenia, uchovanie neodoslaných záznamov a opakovanie prenosu musí zabezpečiť integrácia.
+
+## Logovanie
+
+Prevádzkové správy a chyby zapisuje WebJET CMS cez rozhranie **SLF4J** a knižnicu **Logback**. Cieľ zápisu určuje *appender* v súbore `WEB-INF/classes/logback.xml`. Pre celú aplikáciu aj pre jednotlivé Java balíky môže správca nastaviť [úroveň logovania](../sysadmin/audit/audit-log-levels.md).
+
+- `ConsoleAppender` v predvolenej konfigurácii zapisuje na štandardný výstup aplikačného servera.
+- `InMemoryLoggerAppender` je súčasťou predvolenej konfigurácie WebJET CMS. Po zapnutí `loggingInMemoryEnabled=true` sprístupní v časti **Audit → Posledné logy** posledné správy z vybraného uzla klastra. Počet správ určuje `loggingInMemoryQueueSize` (predvolene 200). [Posledné logy](../sysadmin/audit/memory-logging.md)
+- `FileAppender` zapisuje do súboru. `RollingFileAppender` umožňuje súbory striedať podľa času alebo veľkosti, napríklad pri zbere logov zo súborov.
+- `SyslogAppender` odosiela správy na syslog server. `SSLSocketAppender` posiela cez TLS udalosti vo formáte Logbacku príjemcovi, ktorý ich dokáže spracovať. [Sieťové appendery Logbacku](https://logback.qos.ch/manual/appenders-network.html)
+
+Pre centrálny zber prevádzkových logov vyberte existujúci appender podľa vstupu logovacej platformy. Ak platforma vyžaduje vlastný formát alebo spôsob prenosu, možno doplniť vlastný appender odvodený od `AppenderBase`. [Konfigurácia logovania vo WebJET CMS](config/README.md#logovanie) a [implementácia vlastného appendera](https://logback.qos.ch/manual/appenders-extending.html).
