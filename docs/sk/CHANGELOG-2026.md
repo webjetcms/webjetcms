@@ -436,6 +436,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Oprava chýb
 
+- [Prieskumník](redactor/files/fbrowser/README.md) - upravený dizajn a ovládanie elFinder podľa administrácie WebJET CMS vrátane nástrojovej lišty a jednotnej bublinovej nápovedy. Pridané vyhľadávanie priečinkov podľa názvu aj v nerozbalených vetvách so zachovaním hierarchie a zvýraznením zhôd. Úprava HTML položky z vetvy **Webové stránky** otvára editor stránky v novej karte prehliadača.
 - Webové stránky - po premenovaní alebo presune priečinka možno jeho podpriečinky hneď vyhľadať podľa novej celej cesty (#428).
 - Webové stránky - hromadná zmena vlastností priečinka, napríklad zobrazenia v menu, sa uplatní aj na podpriečinky práve vytvorené na inom uzle clustra (#428).
 - Webové stránky - pri mazaní stránky práve vytvorenej na inom uzle clustra sa potvrdzovacie okno so zoznamom zrkadlených stránok otvorí aj pred synchronizáciou lokálnej cache (#428).
