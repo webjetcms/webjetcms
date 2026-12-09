@@ -36,6 +36,7 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.providers.*;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Scope;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Turn;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
 import sk.iway.iwcm.i18n.Prop;
@@ -194,6 +195,12 @@ public class AiChatService implements DisposableBean {
             status = "complete";
             category = null;
             result = completedResponse(text.toString(), tokens);
+            return result;
+        } catch (BlockedException exception) {
+            category = BlockedException.CATEGORY;
+            retryable = false;
+            lifecycle = new AiRequestLifecycle(State.NOT_SUBMITTED, null);
+            result = failure(category, null, retryable, request);
             return result;
         } catch (AiChatAttachments.UnreadableException exception) {
             category = "ATTACHMENT_INVALID";
@@ -431,6 +438,7 @@ public class AiChatService implements DisposableBean {
     }
 
     private static AssistantResponseDTO failure(String category, Integer status, Boolean retryable, HttpServletRequest request) {
+        if (BlockedException.CATEGORY.equals(category)) return AssistantResponseDTO.promptInjectionBlocked(Prop.getInstance(request));
         AssistantResponseDTO result = new AssistantResponseDTO();
         String messageKey = switch (category) {
             case "TOKEN_LIMIT_REACHED" -> "components.ai_assistants.token_limit.reached.js";

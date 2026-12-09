@@ -57,6 +57,7 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.providers.LibrarySupportLogic;
 import sk.iway.iwcm.components.ai.providers.WebjetAiConfigurationService;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatEntity;
 import sk.iway.iwcm.i18n.Prop;
@@ -369,6 +370,26 @@ class AiChatServiceTest {
         assertEquals(3, records.getValue().getUsedTokens());
         audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), startsWith("CANCELLED: Assistant (openai)"), eq(3), eq(-1)));
         assertEquals(3, store.get(prepared.turn().thread().getId(), scope).messages().get(1).getTotalTokens());
+    }
+
+    /** A locally blocked turn has no remote storage to clean up and retains its reason on replay. */
+    @Test
+    void retainsPromptInjectionBlockInHistory() throws Exception {
+        doThrow(new BlockedException()).when(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
+        var prepared = prepare(null, null);
+        var response = execute(prepared);
+        assertEquals(BlockedException.CATEGORY, response.getErrorCategory());
+        assertEquals("components.ai_assistants.chat.history.promptInjectionBlocked.js", response.getError());
+        assertFalse(response.getRetryable());
+        String id = prepared.turn().thread().getId();
+        var saved = new AiChatStore().get(id, scope).messages().get(1);
+        assertFalse(saved.isStorageUnknown());
+        assertEquals(0, saved.getTotalTokens());
+        assertFalse(saved.getRetryable());
+        var replay = service.prepare(new AiChatRequest(id, 12L, saved.getRequestId(), 0L, "Question", null), scope);
+        assertEquals(response.getError(), execute(replay).getError());
+        verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
+        verifyNoInteractions(statistics);
     }
 
     /** Provider retry recommendations survive both transports, a store reload and an idempotent result replay. */

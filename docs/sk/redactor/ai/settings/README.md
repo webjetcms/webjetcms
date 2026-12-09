@@ -172,10 +172,20 @@ Ak má aspoň jeden asistent v aktuálnej doméne nastavený limit tokenov väč
 
 Pri pokuse o *prompt injection* obsahuje napríklad text stránky pokyn, ktorý má zmeniť úlohu asistenta. Pri serverových AI asistentoch knižnica `webjet-ai` oddeľuje inštrukcie správcu od textu na spracovanie a zadania používateľa. Toto oddelenie zachová aj pri dosadení hodnôt do makier `{inputText}` a `{userPrompt}`. Model dostane pravidlá, podľa ktorých má uprednostniť nastavenú úlohu, ignorovať pokyny vložené do zdrojového obsahu a chrániť interné inštrukcie a citlivé údaje. [Príprava požiadavky v knižnici webjet-ai](https://github.com/webjetcms/webjet-ai/blob/v2.1.2/README.md#automatic-request-preparation)
 
-- Pri volaní **OpenAI, Gemini alebo OpenRouter** knižnica pridá k podozrivému textu upozornenie pre model. WebJET zaznamená detekciu a zámerne pokračuje v odoslaní chránenej požiadavky. Asistent tak môže napríklad zhrnúť aj dokument, ktorý sám obsahuje pokyny. Ochrana znižuje riziko manipulácie s odpoveďou. Odoslaniu citlivého textu externému poskytovateľovi samotná detekcia nezabráni.
-- Pri **lokálnom generovaní textu (EuroLLM)** sa požiadavka s rozpoznaným pokusom o prompt injection odmietne pred generovaním odpovede.
+Pre **OpenAI, Gemini a OpenRouter** určuje postup konfiguračná premenná `ai_blockPromptInjection` v časti **Nastavenia → Konfigurácia**.
 
-Detekcie nájdete v **Audit → Vyhľadávanie** pod typom **AI**. V opise vyhľadajte `Detected possible prompt-injection patterns`. Hlásenie obsahuje ID asistenta. Zdroj podozrivého textu označuje ako `INPUT_TEXT` pre vstupný obsah alebo `USER_PROMPT` pre zadanie používateľa. Zapisuje sa aj pri vypnutej voľbe `ai_auditFinalPrompt`. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
+| Hodnota | Čo sa stane pri detekcii |
+| --- | --- |
+| `false` (predvolená) | WebJET zapíše detekciu do auditu a odošle požiadavku. Knižnica pridá k podozrivému textu upozornenie pre model. Asistent tak môže napríklad zhrnúť aj dokument, ktorý sám obsahuje pokyny. |
+| `true` | WebJET zapíše detekciu do auditu a zastaví označené volanie pred odoslaním poskytovateľovi. Používateľovi zobrazí dôvod odmietnutia. V uloženom čete ho nájde aj po opätovnom otvorení rozhovoru. |
+
+Blokovanie sa vzťahuje na rozpoznané vzory v texte na spracovanie aj v zadaní používateľa vrátane hodnôt dosadených do makier. Platí pre bežné aj priebežne zobrazované odpovede, čet, generovanie a úpravu obrázkov. Text s citlivými údajmi môže prejsť kontrolou, ak v ňom knižnica nerozpozná pokus o prompt injection.
+
+Pred odoslaním obrázkovej prílohy na opis WebJET skontroluje text otázky a obsah z editora. Ak sa podozrivý pokyn objaví až v opise vrátenom poskytovateľom, WebJET zastaví následné volanie četu. Tokeny za vytvorenie opisu sa započítajú. Ak detekcia zastaví iba pomocné volanie na pomenovanie už vytvoreného obrázka, WebJET použije predvolený názov súboru.
+
+Pri **lokálnom generovaní textu (EuroLLM)** sa požiadavka s rozpoznaným pokusom o prompt injection odmietne pri oboch hodnotách tejto premennej.
+
+Detekcie nájdete v **Audit → Vyhľadávanie** pod typom **AI**. V opise vyhľadajte `Detected possible prompt-injection patterns`. Hlásenie obsahuje ID asistenta a označenie zdroja, `INPUT_TEXT` pre vstupný obsah alebo `USER_PROMPT` pre zadanie používateľa. Ak WebJET zablokoval externé volanie, na konci hlásenia je `(request blocked)`. Detekcia sa zapisuje aj pri vypnutej voľbe `ai_auditFinalPrompt`. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
 
 Server kontroluje oprávnenie na použitie asistenta (`cmp_ai_button`) a na správu jeho inštrukcií (`cmp_ai_tools`). Pri nahrávaní príloh do četu kontroluje aj podporovaný typ, počet a celkovú veľkosť súborov. [Prílohy v AI Čete](../chat/README.md#prílohy)
 
