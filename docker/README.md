@@ -1,11 +1,11 @@
 # Docker Image
 
-Docker Compose example for building and running WebJET CMS with a fresh MariaDB database.
+Docker Compose example for deploying a prepared WebJET CMS WAR on Tomcat 11 with MariaDB.
 
 ## Basic information
 
 - Base image `tomcat:11-jre17-temurin-noble`
-- Java 17 and Node.js 22 for building WebJET
+- Java 17 for running WebJET
 - MariaDB 11.8 for the example database
 - CATALINA_HOME `/usr/local/tomcat`
 - JAVA_HOME `/opt/java/openjdk`
@@ -13,58 +13,24 @@ Docker Compose example for building and running WebJET CMS with a fresh MariaDB 
 - WebJET static files `/home/tomcat/static_files`
 - User `tomcat`
 
-## Build
+## WAR archive
 
-Set `GPR_USER` and `GPR_API_KEY` for GitHub Packages in your environment. The Compose build also reads them from its environment file. A core build requires the licensed `Editor-2.5.2.zip` at `src/main/webapp/admin/v9/src/js/plugins/`. Docker runs Gradle and npm during the build. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry)
+Place the complete Tomcat-ready WAR at `build/libs/webjetcms.war`. To deploy a different archive from `build/libs/`, set `WAR_FILE` in `docker/.env` to its path relative to the repository root.
 
-```bash
-/bin/bash ./build.sh
+For example, for basecms with a separate plain WAR, use:
+
+```dotenv
+ARTIFACT_NAME=basecms
+WAR_FILE=build/libs/basecms-plain.war
 ```
 
-In WebJET CMS core, the script builds the standard WAR and tags the image `webjetcms/webjetcms-admin:local`. With a basecms project that uses the Jakarta edition, it runs `buildAllArtifacts` to build both images for that project.
+Docker unpacks the archive into Tomcat's configured application directory. The Compose database settings use a separate Poolman configuration file.
 
-- `webjetcms/basecms-public:local` for public node deployment
-- `webjetcms/basecms-admin:local` for an admin node or single-node deployment
+### Build images separately
 
-### Set specific image name and version
+From the repository root, run `./docker/build.sh` to package the prepared WAR into an image. Pass an optional tag as the first argument. The default tag is `local`.
 
-Image name is composed of following parts:
-
-- `webjetcms` - image name prefix, script variable `IMAGE_NAME_PREFIX`
-- `basecms` - project name, script variable `PROJECT_NAME`
-- `admin` or `public` - this is the type of image
-- `local` - default tag of the image, script variable `IMAGE_VERSION`
-
-In your forked project you should edit the `build.sh` script and change variable `IMAGE_NAME_PREFIX`.
-Variable `PROJECT_NAME` is parsed from `settings.gradle` file from `rootProject.name` property.
-Version of the image can be set as a parameter of the script `./build.sh`. When not set, it will use default value from `build.sh` script.
-
-Example:
-
-[settings.gradle](../settings.gradle)
-
-```groovy
-rootProject.name = 'my-project'
-```
-
-[build.sh](./build.sh)
-
-```bash
-# ...
-IMAGE_NAME_PREFIX="my-client"
-# ...
-```
-
-run
-
-```bash
-./build.sh "v12.23.1"
-```
-
-It will build images:
-
-- `my-client/my-project-admin:v12.23.1`
-- `my-client/my-project-public:v12.23.1`
+The script gets the image name from `rootProject.name`. It prefers `build/libs/<project>-plain.war` when present, or uses `build/libs/<project>.war`. Set `WAR_FILE` in the shell to override this path. For basecms, the script also packages the prepared `build/libs/<project>-public.war` into the public image.
 
 ## Configuration
 
@@ -77,19 +43,19 @@ It will build images:
 
 ## Simple deployment example
 
-From the repository root, build and start the web application and database.
+From the repository root, start the prepared WAR and the database.
 
 ```bash
 ./docker/start-webjet.sh
 ```
 
-The script uses [.env.example](./.env.example) for defaults. Set local overrides such as ports or GitHub Packages credentials in `docker/.env`.
+The script uses [.env.example](./.env.example) for defaults. Set overrides such as the WAR path or ports in `docker/.env`.
 
 - MariaDB imports [create_db.sql](./db/create_db.sql) when it initializes the database volume. WebJET runs its schema updates at startup.
+- The sample homepage uses `templates/basecms/test/home-page.jsp` from the deployed WAR.
 - WebJET is available at [http://localhost](http://localhost) and [https://localhost](https://localhost). The image generates a self-signed certificate for local HTTPS.
 - Sign in to the [administration](http://localhost/admin/) with `admin` and `heslo`. WebJET prompts you to change the password.
 - MariaDB is available on port `3307`. The ports and database credentials are set in [.env.example](./.env.example).
-- When copying the example to basecms, set `ARTIFACT_NAME` to its Gradle `rootProject.name`. The build prefers the `-plain.war` produced by migrated basecms projects.
 
 ### Redis sessions
 

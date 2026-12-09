@@ -25,20 +25,26 @@ fi
 
 build_image() {
   local variant=$1
+  local war_file=$2
   local image_tag="${IMAGE_NAME_PREFIX}/${PROJECT_NAME}-${variant}:${IMAGE_VERSION}"
+  if [ ! -f "../$war_file" ]; then
+    printf 'Missing WAR archive: %s\n' "$war_file" >&2
+    exit 1
+  fi
   echo "building image ${image_tag}"
   docker build \
-    --build-arg "ARTIFACT_NAME=${PROJECT_NAME}" \
-    --secret id=GPR_USER,env=GPR_USER \
-    --secret id=GPR_API_KEY,env=GPR_API_KEY \
-    --target "runtime-${variant}" \
+    --build-arg "WAR_FILE=${war_file}" \
     -t "${image_tag}" \
     -f Dockerfile ../
 }
 
-build_image admin
+admin_war=${WAR_FILE:-build/libs/${PROJECT_NAME}.war}
+if [ -z "$WAR_FILE" ] && [ -f "../build/libs/${PROJECT_NAME}-plain.war" ]; then
+  admin_war="build/libs/${PROJECT_NAME}-plain.war"
+fi
+build_image admin "$admin_war"
 
-# Core produces the standard WAR. Basecms also produces a public WAR.
+# Basecms also has a separately prepared public WAR.
 if [ "$PROJECT_NAME" != webjetcms ]; then
-  build_image public
+  build_image public "build/libs/${PROJECT_NAME}-public.war"
 fi

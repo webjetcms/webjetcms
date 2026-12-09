@@ -35,16 +35,12 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-      target: runtime-admin
       args:
-        ARTIFACT_NAME: ${ARTIFACT_NAME:-webjetcms}
-      secrets:
-        - GPR_USER
-        - GPR_API_KEY
+        WAR_FILE: ${WAR_FILE:-build/libs/${ARTIFACT_NAME:-webjetcms}.war}
     hostname: webjet
     environment:
       # server settings - you should allways set JAVA_OPTS and TZ for proper functioning
-      - JAVA_OPTS=-XX:InitialRAMPercentage=20 -XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=70 -Dsun.net.client.defaultConnectTimeout=300000 -Dsun.net.client.defaultReadTimeout=300000 -Dorg.apache.jasper.compiler.Parser.STRICT_QUOTE_ESCAPING=false -Dorg.apache.jasper.compiler.Generator.STRICT_GET_PROPERTY=false -Dfile.encoding=UTF-8 -Duser.language=sk -Duser.country=SK
+      - JAVA_OPTS=-XX:InitialRAMPercentage=20 -XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=70 -Dsun.net.client.defaultConnectTimeout=300000 -Dsun.net.client.defaultReadTimeout=300000 -Dorg.apache.jasper.compiler.Parser.STRICT_QUOTE_ESCAPING=false -Dorg.apache.jasper.compiler.Generator.STRICT_GET_PROPERTY=false -Dfile.encoding=UTF-8 -Duser.language=sk -Duser.country=SK -DwebjetPoolmanPath=/usr/local/tomcat/conf/poolman.xml
       - TZ=${LOCAL_TIME_ZONE}
       # database connection - WebJET specific ENV variables
       - webjetDbDriver=org.mariadb.jdbc.Driver
@@ -68,12 +64,6 @@ services:
     depends_on:
       mariadb:
         condition: service_healthy
-
-secrets:
-  GPR_USER:
-    environment: GPR_USER
-  GPR_API_KEY:
-    environment: GPR_API_KEY
 
 volumes:
   static-files:
