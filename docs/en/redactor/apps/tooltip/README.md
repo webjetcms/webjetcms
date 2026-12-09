@@ -33,7 +33,7 @@ The Import tab contains a form for uploading an Excel file with instructions. Th
 
 You can create a bubble above a technical term directly in the editor by selecting the technical term and then clicking on the icon:
 
-- ![](editor-tooltip-icon.png ":no-zoom") Insert tooltip
+- <button type="button" class="editor-button" disabled aria-label="Insert tooltip"><i class="ti ti-help-circle" aria-hidden="true"></i></button> Insert tooltip
 
 A dialog box will open, enter the beginning of a technical term in the Tooltip field. A list of terms containing the entered text will be retrieved from the server, click with the mouse to select the exact term:
 

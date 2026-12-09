@@ -1,7 +1,10 @@
+<%@page import="org.apache.commons.text.StringEscapeUtils"%>
+<%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
 <%@page import="sk.iway.iwcm.doc.DocDB"%>
 <%@page import="sk.iway.iwcm.common.DocTools"%>
 <%@page import="sk.iway.iwcm.editor.appstore.AppBean"%>
 <%@page import="sk.iway.iwcm.editor.appstore.AppManager"%>
+<%@page import="sk.iway.iwcm.editor.appstore.AppManager.Category"%>
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8"  import="sk.iway.iwcm.system.*,sk.iway.iwcm.users.*,sk.iway.iwcm.*,java.util.*,java.io.*,sk.iway.iwcm.i18n.Prop"
@@ -9,16 +12,47 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><iwcm:checkLogon admin="true" perms='<%=Constants.getString("webpagesFunctionsPerms")%>'/><% request.setAttribute("closeTable", true);
 %><%!
 
+private static final Set<String> PHOTO_APPS = Set.of("menuGallery", "cmp_video", "cmp_news",
+	"app-map", "cmp_content-block", "cmp_basket", "carousel_slider");
+
+private static final Map<String, String> CAPTION_KEYS = Map.of(
+	"menuGallery", "gallery", "cmp_video", "video", "cmp_news", "news",
+	"app-map", "map", "formsimple", "formsimple", "cmp_calendar", "calendar");
+
+private String attributeText(Prop prop, String key) {
+	return ResponseUtils.filter(StringEscapeUtils.unescapeHtml4(prop.getText(key)));
+}
+
+private String firstPreview(AppBean app) {
+	List<String> images = app.getGalleryImages();
+	return images.isEmpty() ? "" : images.get(0);
+}
+
 private String formatDesc(String desc) {
 	if (desc == null) return "";
 	desc = Tools.replace(desc, "\n", "<br/>");
 	return desc;
 }
 
-%><%
-	//Cache c = Cache.getInstance();
-	//c.removeObject("cloud.AppManager.appsList");
+private String appKey(AppBean app) {
+	return DocTools.removeChars(app.getNameKey(), true).replace('.', '-');
+}
 
+private String appIcon(AppBean app) {
+	String image = app.getImagePath();
+	if (Tools.isNotEmpty(image) && image.contains("/")) {
+		return "<img src=\"" + ResponseUtils.filter(image) + "\" alt=\"\" />";
+	}
+	String icon = Tools.isNotEmpty(image) && image.startsWith("ti") && image.contains(" ") ? image : "ti ti-apps";
+	return "<i class=\"fa-icon " + ResponseUtils.filter(icon) + "\" aria-hidden=\"true\"></i>";
+}
+
+private String editorUrl(AppBean app, String query) {
+	String action = app.getComponentClickAction();
+	return ResponseUtils.filter(action.startsWith("/") ? action : "/components/" + action + "/editor_component.jsp" + query);
+}
+
+%><%
 	Prop prop = Prop.getInstance(sk.iway.iwcm.Constants.getServletContext(), request);
 	request.setAttribute("dialogTitle", prop.getText("components.cloud.apps.title"));
 	request.setAttribute("dialogDesc", prop.getText("components.cloud.apps.description"));
@@ -31,352 +65,159 @@ private String formatDesc(String desc) {
 	int groupId = Tools.getIntValue(Tools.getRequestParameter(request, "groupId"), -1);
 	String title = Tools.getRequestParameter(request, "title");
 
+	String editorQuery = "?docId=" + docId + "&groupId=" + groupId + "&title=" + Tools.URLEncode(title);
+
+	List<String> promoKeys = Arrays.asList(Tools.getTokens(Constants.getString("appstorePromo"), ","));
+	String domain = DocDB.getDomain(request);
+	if (domain != null) domain = domain.toLowerCase();
+	List<AppBean> appsList = new ArrayList<>();
+	Map<String, AppBean> appsByKey = new HashMap<>();
+	List<AppBean> featuredApps = new ArrayList<>();
+	for (AppBean app : AppManager.getAppsList(request, true)) {
+		if (Tools.isNotEmpty(app.getDomainName()) && !app.getDomainName().contains(domain)) continue;
+		if ("components.user.title".equals(app.getNameKey()) || "components.form.title".equals(app.getNameKey())) continue;
+		appsList.add(app);
+		appsByKey.putIfAbsent(app.getCategoryItemKey(), app);
+		if (promoKeys.contains(app.getComponentClickAction()) || promoKeys.contains(app.getItemKey())) featuredApps.add(app);
+	}
+
+	List<Category> availableCategories = AppManager.getCategories(appsList);
+	Map<String, List<Category>> memberships = new HashMap<>();
+	Map<String, Category> featuredViews = new LinkedHashMap<>();
+	if (!featuredApps.isEmpty()) featuredViews.put("discover", null);
+	for (Category category : availableCategories) {
+		if (!category.featuredAppKeys().isEmpty()) featuredViews.put(category.id(), category);
+		for (String key : category.appKeys()) memberships.computeIfAbsent(key, k -> new ArrayList<>()).add(category);
+	}
 %><!DOCTYPE html>
-<html>
+<html lang="<%=ResponseUtils.filter(Prop.getLngForJavascript(request))%>">
 
 <head>
+<title><iwcm:text key="components.appstore.heading"/></title>
 <iwcm:combine type="js" set="adminJqueryJs" />
 
-
-<script type="text/javascript" src="/components/_common/javascript/jquery.cookie.js"></script>
-<script type="text/javascript" src="jquery.mousewheel.js"></script>
 <script type="text/javascript" src="jquery.cycle.js"></script>
 
 <iwcm:combine type="css" set="adminStandardCssWj9" />
 
-<script type="text/javascript">
-
-var pageSize = 4,
-	 actualHeight = 0,
-	 pageHeight = 0;
-
-var activeDetail = null;
-
-function Ok(){
-	if(activeDetail!=null){
-		componentClick(activeDetail);
-	}
-	else{
-	return false;
-	}
-}
-
-    var isSmall = false;
-
-// zmensovanie headera
-$(window).scroll(function (event) {
-    var scroll = $(window).scrollTop();
-    if(scroll>100){
-
-
-
-    	$(".block-header span").fadeOut(function(){
-
-    		$(".block-header").addClass("small");
-    		$(".block-header").height(60);
-
-    	});
-
-    	if(!isSmall){
-	$(".block-header input.search").stop().animate({
-    			"right": -360,
-    			"left": "auto"},1000
-    			 );		}
-
-   		isSmall = true;
-
-
-    }else{
-    	//$(".block-header input.search").stop().fadeOut();
-    	$(".block-header span").stop().fadeIn();
-    	$(".block-header").removeClass("small");
-    	$(".block-header").stop().height(170);
-
-if(isSmall){
-	$(".block-header input.search").stop().animate({
-    			"right": "50%",
-    			"left": "50%"},1000
-    			 );		}
-	    	isSmall = false;
-
-    }
-});
-
-
-$("document").ready(function()
-{
-	$("div.gallery ul").each(function(i){
-
-		// zobrazujem pretoze cycle nieco pokazi na skrytom dive
-		$(this).parents(".app").show();
-
-		// vytvaram pagere pre vsetky galerie
-		$(this).parent(".gallery").append('<div class="cycle-pager cycle-pager'+ i +'"></div>');
-
-		// cycle na vsetky ul v galeriach
-		$(this).cycle({
-			pager:  '.cycle-pager' + i,
-			/*
-		   next:   '.cycle-next',
-		   prev:   '.cycle-prev',
-		 	timeout: 0,
-		 	*/
-		   cleartypeNoBg: true
-		});
-
-		$(this).parents(".app").hide();
-	});
-
-
-	$(".app .button-back").click(function(){
-		hideApps();
-		$(".menu .menu-app").removeClass("selected");
-		$(".menu,.promoApp, .block-header").fadeIn();
-		return false;
-	});
-
-	$("div.promo .promoApp").click(function(event){
-		showFeatured($(this).attr("id").replace("promo-", ""));
-	});
-
-	$(".menu .menu-app").click(function(){
-
-		// pokial je selected tak skryjem apps
-		if ($(this).hasClass("selected")) {
-			hideApps();
-			activeDetail = null;
-			return;
-		}
-		// odstranim classu selected
-		$(".menu .menu-app").removeClass("selected");
-
-		// podla li si najdem nazov divu v store
-		var app = $(this).data("app");
-
-		// skryjem vsetky predosle app
-		$(".store .app").hide();
-
-		// zobrazim app podla premennej app
-		//$(".promoApp, .block-header").fadeOut();
-		$(".menu,.promoApp, .block-header").fadeOut(function(){'fast',	$(".store").find("." + app).fadeIn();});
-
-		activeDetail = $(this).data("app-action");
-		// pre li nastavim classu selected
-		$(this).addClass("selected");
-	});
-
-	// vyhladavanie
-
-	// prepisem filter aby bol case a accent insensitive
-	jQuery.expr[':'].contains = function(a, i, m) {
-    var rExps=[
-        {re: /[\xC0-\xC6]/g, ch: "A"},
-        {re: /[\xE0-\xE6]/g, ch: "a"},
-        {re: /[\xC8-\xCB]/g, ch: "E"},
-        {re: /[\xE8-\xEB]/g, ch: "e"},
-        {re: /[\xCC-\xCF]/g, ch: "I"},
-        {re: /[\xEC-\xEF]/g, ch: "i"},
-        {re: /[\xD2-\xD6]/g, ch: "O"},
-        {re: /[\xF2-\xF6]/g, ch: "o"},
-        {re: /[\xD9-\xDC]/g, ch: "U"},
-        {re: /[\xF9-\xFC]/g, ch: "u"},
-        {re: /[\xC7-\xE7]/g, ch: "c"},
-        {re: /[\xD1]/g, ch: "N"},
-        {re: /[\xF1]/g, ch: "n"}
-    ];
-
-    var element = $(a).text();
-    var search  = m[3];
-
-    $.each(rExps, function() {
-         element    = element.replace(this.re, this.ch);
-         search     = search.replace(this.re, this.ch);
-    });
-
-    return element.toUpperCase()
-        .indexOf(search.toUpperCase()) >= 0;
-};
-
-	$("#search").on("keyup",function(){
-		if($(this).val()!=""){
-			$(".promoBox").fadeOut();
-			$(".menu-app").stop().fadeOut();
-			$(".menu-app").find(".title:contains("+$(this).val()+")").parent().parent().parent().stop().fadeIn();
-		} else {
-			$(".menu-app, .promoBox").fadeIn();
-		}
-	});
-	/// end vyhladavanie
-
-	/// end of ready
-});
-
-function showFeatured(key)
-{
-	$("#"+key).click();
-}
-
-function hideApps () {
-	$(".menu li").removeClass("selected");
-	$(".store .app").hide();
-}
-
-function componentClick(componentName, width, height)
-{
-	if (typeof width == "undefined") {
-		width = 400;
-	}
-
-	if (typeof height == "undefined") {
-		height = 330;
-	}
-
-  	var url = '/components/'+componentName+'/editor_component.jsp?docId=<%=docId%>&groupId=<%=groupId%>&title='+encodeURIComponent('<%=title%>');
-  	if(componentName.indexOf("/")==0) url = componentName;
-  	window.location.href = url;
-}
-
-
-
-</script>
-<link rel="stylesheet" type="text/css" href="appstore-new.css?t=<%=Tools.getNow() %>" />
-<style type="text/css">
-	div.menu-app .col-sm-4 {
-		text-align: center;
-	}
-	div.menu-app .fa-icon {
-		font-size: 42px;
-		line-height: 42px;
-		vertical-align: middle;
-		padding: 4px;
-		margin: 0px;
-	}
-	div.promoBox .fa-icon {
-		font-size: 52px;
-		line-height: 52px;
-		padding: 4px;
-		margin: 0px;
-	}
-	div.app-info .fa-icon {
-		font-size: 60px;
-		line-height: 60px;
-		padding: 4px;
-		margin: 0px;
-	}
-</style>
-
+<script src="appstore.js?v=<%=Tools.getNow()%>" defer></script>
+<link rel="stylesheet" href="appstore-new.css?v=<%=Tools.getNow()%>" />
 </head>
 <body>
 
 <div class="appStore clearfix">
-	<div class="block-header">
-		<div class="content">
-			<div class="container">
-				<h1><iwcm:text key="components.appstore.heading"/></h1>
-				<span><iwcm:text key="components.appstore.desc"/></span>
-				<input type="text" id="search" class="search">
+	<div class="catalog" data-results-label="<%=attributeText(prop, "components.search.search_results")%>">
+		<nav class="library" aria-label="<%=attributeText(prop, "components.appstore.library")%>">
+			<div class="rail">
+				<div class="overline"><iwcm:text key="components.appstore.library"/></div>
+				<button type="button" class="nav-choice" data-view="discover" aria-current="true"><i class="ti ti-compass" aria-hidden="true"></i><iwcm:text key="components.appstore.discover"/></button>
+				<button type="button" class="nav-choice" data-view="all"><i class="ti ti-apps" aria-hidden="true"></i><iwcm:text key="components.appstore.all"/></button>
+				<% if (!availableCategories.isEmpty()) { %>
+				<div class="overline categories-label"><iwcm:text key="components.appstore.categories"/></div>
+				<% for (Category category : availableCategories) { %>
+				<button type="button" class="nav-choice" data-view="<%=category.id()%>"><i class="ti ti-<%=category.icon()%>" aria-hidden="true"></i><%=ResponseUtils.filter(category.label(prop))%></button>
+				<% } } %>
 			</div>
-		</div>
+			<select class="mobile-view form-select" aria-label="<%=attributeText(prop, "components.appstore.library")%>">
+				<option value="search" disabled hidden><iwcm:text key="components.search.search_results"/></option>
+				<option value="discover"><iwcm:text key="components.appstore.discover"/></option>
+				<option value="all"><iwcm:text key="components.appstore.all"/></option>
+				<% for (Category category : availableCategories) { %>
+				<option value="<%=category.id()%>"><%=ResponseUtils.filter(category.label(prop))%></option>
+				<% } %>
+			</select>
+		</nav>
+		<header class="block-header">
+			<span class="store-brand"><i class="ti ti-apps" aria-hidden="true"></i> WebJET CMS</span>
+			<div class="app-search">
+				<i class="ti ti-search" aria-hidden="true"></i>
+				<input type="search" id="search" class="search form-control" aria-label="<%=attributeText(prop, "components.search.search")%>" placeholder="<%=attributeText(prop, "components.search.search")%>">
+				<button type="button" class="clear-search" aria-label="<%=attributeText(prop, "components.appstore.clear")%>" hidden><i class="ti ti-x" aria-hidden="true"></i></button>
+			</div>
+		</header>
+		<main class="catalog-content">
+			<div class="overline catalog-kicker"><i class="ti ti-sparkles" aria-hidden="true"></i> <iwcm:text key="components.cloud.apps.featured"/></div>
+			<h1 aria-live="polite" aria-atomic="true"><span class="view-title"><iwcm:text key="components.appstore.discover"/></span> <span class="result-count" hidden></span></h1>
+			<div class="featured-views">
+			<% for (Map.Entry<String, Category> view : featuredViews.entrySet()) {
+				Category selectedCategory = view.getValue();
+				List<AppBean> posters = selectedCategory == null ? featuredApps : selectedCategory.featuredAppKeys().stream().map(appsByKey::get).toList();
+			%>
+			<template data-view="<%=view.getKey()%>">
+			<section class="promoBox" aria-label="<%=attributeText(prop, "components.cloud.apps.featured")%>">
+				<% for (AppBean app : posters) {
+					String cover = firstPreview(app);
+					boolean copper = cover.startsWith("/components/basket/screenshot-1");
+					boolean block = cover.startsWith("/components/content-block/screenshot-1");
+					Category category = selectedCategory == null ? memberships.get(app.getCategoryItemKey()).get(0) : selectedCategory;
+					String captionKey = copper ? "shop" : block ? "block" : CAPTION_KEYS.get(app.getCategoryItemKey());
+				%>
+				<div class="promoApp<%=copper ? " copper" : !cover.isEmpty() && !PHOTO_APPS.contains(app.getCategoryItemKey()) ? " framed-preview" : ""%>" id="promo-<%=appKey(app)%>">
+					<button type="button" class="app-choice" aria-controls="app-detail-<%=appsList.indexOf(app)%>">
+						<% if (!cover.isEmpty()) { %>
+						<span class="cover-art<%=block ? " block-photo" : ""%>"><img src="<%=ResponseUtils.filter(cover)%>" alt=""></span>
+						<% } else { %><span class="cover-icon"><%=appIcon(app)%></span><% } %>
+						<span class="poster-tag"><i class="ti ti-<%=category.icon()%>" aria-hidden="true"></i><%=ResponseUtils.filter(category.label(prop))%></span>
+						<span class="poster-copy"><span class="title"><iwcm:text key="<%=app.getNameKey()%>"/></span>
+							<% if (captionKey != null) { %><span class="poster-caption"><iwcm:text key='<%="components.appstore.caption." + captionKey%>'/></span><% } %>
+							<% if (!app.isFree()) { %><span class="poster-caption"><%=app.getPriceEur()%> €</span><% } %>
+						</span>
+					</button>
+					<a href="<%=editorUrl(app, editorQuery)%>" class="buy" aria-label="<%=ResponseUtils.filter(prop.getText("components.cloud.apps.insertToYourSite")+" – "+prop.getText(app.getNameKey()))%>"><i class="ti ti-plus" aria-hidden="true"></i><span><iwcm:text key="components.appstore.insert"/></span></a>
+				</div>
+				<% } %>
+			</section>
+			</template>
+			<% } %>
+			</div>
+			<section class="menuBox" aria-label="<%=attributeText(prop, "components.appstore.heading")%>">
+				<div class="list-header">
+					<h2><iwcm:text key="components.appstore.more"/></h2>
+					<button type="button" class="see-all"><iwcm:text key="components.appstore.showAll"/> <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+				</div>
+				<div class="card-grid">
+					<% for (int i = 0; i < appsList.size(); i++) {
+						AppBean app = appsList.get(i);
+						String itemKey = app.getCategoryItemKey();
+						String thumb = PHOTO_APPS.contains(itemKey) ? firstPreview(app) : "";
+						List<Category> categories = memberships.get(itemKey);
+						String caption = CAPTION_KEYS.containsKey(itemKey) ? prop.getText("components.appstore.caption."+CAPTION_KEYS.get(itemKey)) : categories.get(0).label(prop);
+					%>
+					<button type="button" class="app-choice menu-app" id="<%=appKey(app)%>" aria-controls="app-detail-<%=i%>" data-item-key="<%=ResponseUtils.filter(itemKey)%>" data-app-action="<%=ResponseUtils.filter(app.getComponentClickAction())%>" data-categories="<%=categories.stream().map(Category::id).collect(java.util.stream.Collectors.joining(" "))%>">
+						<span class="icon-tile"><% if (!thumb.isEmpty()) { %><img class="thumb-photo" src="<%=ResponseUtils.filter(thumb)%>" loading="lazy" alt=""><% } else { %><%=appIcon(app)%><% } %></span>
+						<span class="info"><span class="title"><iwcm:text key="<%=app.getNameKey()%>"/></span><span class="subtitle"><%=ResponseUtils.filter(caption)%><% if (!app.isFree()) { %> · <%=app.getPriceEur()%> €<% } %></span></span>
+						<i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</button>
+					<% } %>
+				</div>
+				<div class="empty-results" hidden>
+					<i class="ti ti-search" aria-hidden="true"></i>
+					<p><iwcm:text key="components.monitoring.no_results"/></p>
+				</div>
+			</section>
+		</main>
 	</div>
 	<div class="store">
-
-		<div class="promo">
-			<div class="promoBox">
-				<%
-
-				String appstorePromo = Constants.getString("appstorePromo");
-				List<String> appstorePromoList = null;
-
-				if(Tools.isNotEmpty(appstorePromo)){
-					appstorePromoList = Arrays.asList(appstorePromo.split(","));
-				}
-
-				String domain = DocDB.getDomain(request);
-				if (domain != null) domain = domain.toLowerCase();
-
-				// second params true - filter out hidden apps
-				List<AppBean> appsListAll = AppManager.getAppsList(request, true);
-				List<AppBean> appsList = new ArrayList<AppBean>();
-				for (AppBean app : appsListAll)
-				{
-					//filtrujeme az tu, lebo zoznamALL je cachovany
-					if (Tools.isNotEmpty(app.getDomainName()) && app.getDomainName().contains(domain)==false) continue;
-					if ("components.user.title".equals(app.getNameKey())) continue;
-					if ("components.form.title".equals(app.getNameKey())) continue;
-
-					appsList.add(app);
-				}
-
-
-				int appCounter = 1;
-				%>
-			<div class="content">
-				<div class="container">
-					<div class="row">
-						<%
-						for (AppBean app : appsList)
-						{
-							if (!appstorePromoList.contains(app.getComponentClickAction()) && !appstorePromoList.contains(app.getItemKey()))
-							{
-								continue;
-							}
-						%>
-						<div class=" col-sm-3 promoApp-col">
-							<div class="promoApp<%=appCounter %> promoApp <%= (appCounter%2==0) ? "promoAppLeft" : "promoAppRight" %>"  id="promo-<%=DocTools.removeChars(app.getNameKey(), true).replace('.', '-') %>">
-								<div class="img">
-									<%
-									if (app.getImagePath().contains("/") )out.println("<img src=\""+app.getImagePath()+"\" alt=\"\" />");
-									else if (app.getImagePath().startsWith("ti") && app.getImagePath().contains(" ")) out.println("<i class=\"fa-icon "+app.getImagePath()+"\"></i>");
-									%>
-								</div>
-								<div class="info">
-									<h3><iwcm:text key="<%=app.getNameKey() %>"/></h3>
-									<%	if (app.isFree()) {%><span class="price free"><iwcm:text key="components.cloud.appstore.free"/></span><% } else { %><span class="price"><%=app.getPriceEur() %> €</span><% } %>
-									<a href="javascript:componentClick('<%=app.getComponentClickAction()%>')" class="buy"><iwcm:text key="components.cloud.apps.insertToYourSite"/></a>
-								</div>
-								<div class="clearer"></div>
-							</div>
-						</div>
-						<%
-							appCounter++;
-						}
-						if (appCounter%2==1) {
-							//out.print("</div>");
-						}
-						%>
-					</div>
-
-				</div>
-			</div>
-		</div>
-
-		<%
-
-		appCounter = 1;
-		for (AppBean app : appsList)
-		{
-			%>
-			<div class="app<%=appCounter %> app app-<%=DocTools.removeChars(app.getNameKey(), true).replace('.', '-') %>">
+		<% for (int i = 0; i < appsList.size(); i++) {
+			AppBean app = appsList.get(i); %>
+			<div id="app-detail-<%=i%>" class="app app-<%=appKey(app)%>">
 				<div class="app-header content">
 					<div class="container">
-					<a class="button-back"><img alt="<iwcm:text key="components.appstore.return"/>" src="/admin/appstore/images/btn-back.png"><iwcm:text key="components.appstore.return"/></a>
+					<button type="button" class="button-back"><i class="ti ti-arrow-left" aria-hidden="true"></i><iwcm:text key="components.appstore.return"/></button>
 					</div>
 				</div>
 				<div class="content app-info">
 					<div class="container">
 						<div class="row">
 							<div class="col-sm-2 img">
-								<%
-								if (app.getImagePath().contains("/") )out.println("<img src=\""+app.getImagePath()+"\" alt=\"\" />");
-								else if (app.getImagePath().startsWith("ti") && app.getImagePath().contains(" ")) out.println("<i class=\"fa-icon "+app.getImagePath()+"\"></i>");
-								%>
+								<%=appIcon(app)%>
 							</div>
 							<div class="col-sm-6 app-name">
 								<h2><iwcm:text key="<%=app.getNameKey() %>"/></h2>
 								<%	if (app.isFree()) {%><span class="price free"><iwcm:text key="components.cloud.appstore.free"/></span><% } else { %><span class="price"><%=app.getPriceEur() %> €</span><% } %>
 							</div>
 							<div class="col-sm-4 app-buy">
-								<a href="javascript:componentClick('<%=app.getComponentClickAction()%>')" class="buy"><iwcm:text key="components.cloud.apps.insertToYourSite"/></a>
+								<a href="<%=editorUrl(app, editorQuery)%>" class="buy"><iwcm:text key="components.cloud.apps.insertToYourSite"/></a>
 							</div>
 
 						</div>
@@ -386,81 +227,30 @@ function componentClick(componentName, width, height)
 				<div class="content app-desc">
 					<div class="container-lg">
 						<div class="row">
-						<%
-						if (app.getGalleryImages()!=null && app.getGalleryImages().size()>0) {
-						%>
-							<div class="col-sm-8 gallery">
-								<ul>
-								<% for (String path : app.getGalleryImages()) { %>
-									<li><p class="text-center"><img class="img-responsive img-fluid" src="<%=path %>" alt="" loading="lazy" /></p></li>
-								<% } %>
-								</ul>
-							</div>
-						<% } %>
-						<div class="col-sm-4">
-							<div class="description">
-								<%
-								if(Tools.isNotEmpty(app.getDescriptionKey()) && app.getDescriptionKey().indexOf(" ") > -1) out.print(app.getDescriptionKey());
-								else out.print(formatDesc(prop.getText(app.getDescriptionKey())));
-								%>
+							<% List<String> galleryImages = app.getGalleryImages();
+							if (!galleryImages.isEmpty()) { %>
+								<div class="col-sm-8 gallery">
+									<ul>
+									<% for (String path : galleryImages) { %>
+										<li><p class="text-center"><img class="img-responsive img-fluid" src="<%=ResponseUtils.filter(path)%>" alt="" loading="lazy" /></p></li>
+									<% } %>
+									</ul>
+								</div>
+							<% } %>
+							<div class="col-sm-4">
+								<div class="description">
+									<%
+									if(Tools.isNotEmpty(app.getDescriptionKey()) && app.getDescriptionKey().indexOf(" ") > -1) out.print(app.getDescriptionKey());
+									else out.print(formatDesc(prop.getText(app.getDescriptionKey())));
+									%>
+								</div>
 							</div>
 						</div>
 					</div>
 				</div>
-
 			</div>
-
-
-
-			</div>
-			<%
-			appCounter++;
-		}
-		%>
-
+		<% } %>
 	</div>
-
-	<div class="menu content">
-
-		<div class="menuBox container">
-			<div class="row">
-				<%
-				appCounter = 1;
-
-				for (AppBean app : appsList)
-				{
-					//System.out.println("domain NAME="+app.getDomainName()+" domain="+DocDB.getDomain(request));
-
-					//System.out.println(app.getNameKey());
-					%>
-					<div class="menu-app col-sm-3 col-lg-2" data-app-action="<%=app.getComponentClickAction() %>" data-app="app<%=appCounter%>" id="<%=DocTools.removeChars(app.getNameKey(), true).replace('.', '-')%>">
-						<div class="row">
-							<div class="col-sm-4">
-								<div class="img">
-									<%
-									if (app.getImagePath().contains("/") )out.println("<img src=\""+app.getImagePath()+"\" alt=\"\" />");
-									else if (app.getImagePath().startsWith("ti") && app.getImagePath().contains(" ")) out.println("<i class=\"fa-icon "+app.getImagePath()+"\"></i>");
-									%>
-								</div>
-							</div>
-							<div class="col-sm-8 info">
-
-									<span class="title"><iwcm:text key="<%=app.getNameKey() %>"/></span>
-									<%	if (app.isFree()) {%><br><span class="price free"><iwcm:text key="components.cloud.appstore.free"/></span><% } else { %><br><span class="price"><%=app.getPriceEur() %> €</span><% } %>
-
-							</div>
-						</div>
-					</div>
-					<%
-					appCounter++;
-				} %>
-			</div>
-		</div>
-
-
-	</div>
-
-</div>
 </div>
 </body>
 </html>

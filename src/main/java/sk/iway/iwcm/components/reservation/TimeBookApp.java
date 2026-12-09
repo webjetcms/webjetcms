@@ -50,7 +50,7 @@ import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
 import sk.iway.iwcm.users.UsersDB;
 
 @WebjetComponent("sk.iway.iwcm.components.reservation.TimeBookApp")
-@WebjetAppStore(nameKey = "components.reservation.time_book.title", descKey="components.reservation.time_book.desc", imagePath = "ti ti-calendar-check text-success bg-light", galleryImages = "/apps/reservation/mvc/app-page.png", commonSettings = true)
+@WebjetAppStore(nameKey = "components.reservation.time_book.title", descKey="components.reservation.time_book.desc", itemKey = "app-reservation-time-book", imagePath = "ti ti-calendar-check text-success bg-light", galleryImages = "/apps/reservation/mvc/app-page.png", commonSettings = true)
 @Getter
 @Setter
 public class TimeBookApp extends WebjetComponentAbstract {

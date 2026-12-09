@@ -95,9 +95,10 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 		table.templateSelect { background-color: white; }
 		a.thumbImage { font-family: Arial, Verdana, Tahoma, sans-serif; border: 1px solid #ddd; font-size: 13px; color: black; display: block; margin: 10px; padding: 10px; text-decoration: none; cursor: pointer; }
 		a.thumbImage:nth-child(even) { background-color: #e9e9e9; }
-		a.thumbImage:hover { background-color: #b5e3b0; }
+		a.thumbImage:hover { background-color: #f3f6fb; border-color: #8c9bb3; }
+		a.thumbImage:focus-visible { outline: 2px solid #0063ff; outline-offset: 2px; }
 		a.thumbImage img { clear: both; border: 1px solid #eee; max-width:100%; height:auto; margin-top: 10px; }
-		a.thumbImage.selected { background-color: #29c01a;color:#fff}
+		a.thumbImage.selected { background-color: #eaf3ff; border-color: #0063ff; color: #14171c; box-shadow: inset 0 0 0 1px #0063ff; }
 		div.filterOptions { width:100%; padding: 10px; margin-top:-30px;}
 		div.filterOptions select{ width: 200px;}
 	</style>

@@ -81,19 +81,7 @@ Scenario('recover screens', ({ I, DT, DTE, Document, i18n }) => {
     I.click(DT.btn.tree_recovery_button);
     I.waitForElement("div.toast-info");
 
-    switch (confLng) {
-        case "sk":
-            I.see("Ste si istý, že chcete obnoviť priečinok", "div.toast-title");
-            break;
-        case "en":
-            I.see("Are you sure you want to recover this folder?", "div.toast-title");
-            break;
-        case "cs":
-            I.see("Jste si jisti, že chcete adresář obnovit?", "div.toast-title");
-            break;
-        default:
-            I.see("Unknown language message", "div.toast-title");
-    }
+    I.waitForVisible("div.toast-info .toastr-buttons button.btn-primary");
 
     I.moveCursorTo("div.toast-title");
     Document.screenshotElement("div.toast-info", "/redactor/webpages/recover-folder-info.png");

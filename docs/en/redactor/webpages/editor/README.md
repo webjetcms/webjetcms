@@ -8,11 +8,32 @@ If you are going to create a new website, you must first navigate to the correct
 
 In the "Content" tab, you can edit the content part of the web page itself. Page editing offers standard document content editing functions similar to those commonly used in MS Word and Excel applications. Most commands are accessible using the formatting buttons from the editor toolbar. Contextual functions are accessible by right-clicking on the relevant page object, e.g. an image, a table, a marked block of text, etc.
 
+![Content tab with the page editor toolbar](tab-content.png)
+
 Several editor types are available depending on the template group or template settings (Page Editor Type field). The following editor types are currently supported:
 
 - Standard - `WYSIWYG` type editor, i.e. a visual editor in which what you see on the screen is also saved. The work is similar to working in MS Word, where you can easily highlight text, set bold font, insert images, etc.
 - HTML editor - when opened, the HTML code of the page is displayed. It is intended for special pages whose code would be corrupted with an editor of the `WYSIWYG` type, e.g. pages for mass email, which contain the entire HTML code including the header and footer. In such cases, the code is typically supplied by an external agency and is simply inserted into the page without the need for any changes.
 - Page Builder - a mode for composing a web page from [prepared blocks](../pagebuilder.md), allows you to easily edit, add, move the order of blocks, etc. It is designed for creating complex web pages.
+
+## Accessibility and SEO review
+
+Click **Review** in the editor header to check the current unsaved preview, including its template and embedded apps. The check leaves the content unchanged and does not save or publish the page. You can save a draft even if the review finds problems.
+
+The panel opens on the right. You can keep editing the page beside the results. Closing the panel gives the editor its full width again.
+
+![Review results alongside the page being edited](review-panel.png)
+
+- **Accessibility** runs automated axe-core checks for WCAG 2.2 levels A and AA. It can flag missing image alternatives, unnamed links or buttons, unlabelled form fields, and insufficient contrast. Inconclusive results appear under **Needs review**. A page with no reported violations still needs manual checks for keyboard operation, meaningful descriptions, reading order, and media captions.
+- **SEO** checks the page title, meta description, headings, canonical URL, indexing directives in meta tags and HTTP headers, empty links, missing anchor targets, and JSON-LD syntax. It also shows a search result preview, word, image and link counts, and readability recommendations. Enter a **Focus keyphrase** to check whether it appears in the title, description, main heading and introduction. The phrase is kept only while the administration is open. The suggested lengths are guidelines and do not determine search rankings.
+
+For a finding in editable content, click **Show in content** to jump to the element and highlight it briefly. Switch from HTML mode to the visual editor to use this action. **Open setting** takes you to the relevant page field. Findings in a template or an app are labelled separately and may need a developer.
+
+Expand **Show details** to see the affected element’s preview HTML and an explanation in the administration language. For contrast issues, the details include the measured and required ratios, colours and font size. The HTML and attribute values remain as written.
+
+After you change the content or settings, the panel marks the results as out of date. Click **Check again** to refresh them. If the check fails, the panel reports the failure. Close it with the close button, click **Review** again, or press Escape while focus is in the panel.
+
+The check runs in the browser on the current page preview. It does not crawl the site, test link destinations, inspect `robots.txt` or the sitemap, or measure performance. The preview loads the usual template and app resources. No page text is sent to an external SEO or WCAG service. Check states that require interaction, such as an open menu, separately.
 
 ## Basic tab
 

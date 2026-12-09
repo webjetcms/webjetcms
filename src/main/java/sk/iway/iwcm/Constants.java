@@ -1547,7 +1547,7 @@ public class Constants {
 		setBoolean("SpringRequiresSecure", false, MOD_SECURITY,
 				"Ak je nastavene na true, vyzaduje httpS pripojenie pre Spring volania");
 
-		setString("appstorePromo", "cmp_news,menuGallery,menuBanner,cmp_video", MOD_EDITOR, "zoznam klucov promo aplikacii v appstore");
+		setString("appstorePromo", "cmp_content-block,basket", MOD_EDITOR, "zoznam klucov promo aplikacii v appstore");
 
 		setBoolean("elfinderMetadataEnabled", false, mods(MOD_SECURITY, MOD_ELFINDER),
 				"Ak je nastavene na true, tak sa povoli metadata plugin pre elfinder (nastavenie opravneni na subory)");

@@ -3,7 +3,7 @@
 
 Editor stránky nabízí možnost vkládání přednastavených bloků (```HTML``` objektů) na stránku. Např. tabulka, text, kontaktní formulář atp. Umíte vložit i obsah jiné stránky do aktuální stránky (např. opakující se formulář).
 
-Dostupné bloky zobrazíte kliknutím na ikonu ![](htmlbox_icon.png ":no-zoom") v editoru stránky, čímž otevřete dialog s kategoriemi bloků, nebo přidáním aplikace **Předpřipravené bloky**.
+Dostupné bloky zobrazíte kliknutím na ikonu <button type="button" class="editor-button editor-button--large editor-button--blocks" disabled aria-label="Vložit předpřipravený blok"><i class="ti ti-layout-board-split" aria-hidden="true"></i></button> v editoru stránky, čímž otevřete dialog s kategoriemi bloků, nebo přidáním aplikace **Předpřipravené bloky**.
 
 Typy bloků (HTML objektů), které můžete vložit přes **Typ kódu pro vložení**:
 

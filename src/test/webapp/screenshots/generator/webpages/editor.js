@@ -8,13 +8,14 @@ Before(({ I, login }) => {
     login('admin');
 });
 
-Scenario('editor', ({I, DTE, Document}) => {
-
+Scenario('editor', ({ I, DTE, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=25");
     DTE.waitForEditor();
+    DTE.waitForCkeditor();
     Document.screenshot("/redactor/webpages/editor/tab-content.png");
 
     I.clickCss("a.cke_button__pastefromword");
+    I.waitForVisible(".cke_paste_dialog");
     Document.screenshot("/redactor/webpages/editor/paste-word.png");
     I.clickCss("div.cke_dialog_container a.cke_dialog_ui_button.cke_dialog_ui_button_cancel");
 
@@ -34,7 +35,17 @@ Scenario('editor', ({I, DTE, Document}) => {
     DTE.waitForEditor();
     I.waitForElement("div.CodeMirror-code", 10);
     Document.screenshot("/redactor/webpages/editor/html-mode.png");
-});
+}).tag('@editor-docs');
+
+Scenario('Editor review panel', ({ I, DTE, Document }) => {
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=16");
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.clickCss(".wj-editor-review-toggle");
+    I.waitForVisible(".wj-editor-review__results:not([aria-busy]) .wj-editor-review__section", 60);
+    I.dontSeeElement(".wj-editor-review__failure");
+    Document.screenshot("/redactor/webpages/editor/review-panel.png");
+}).tag('@editor-docs');
 
 Scenario('file-archive-read-only-icon', ({ I, DTE, Document, i18n }) => {
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=16');
@@ -50,6 +61,35 @@ Scenario('file-archive-read-only-icon', ({ I, DTE, Document, i18n }) => {
     Document.screenshotElement(locate('.cke_dialog.cke_browser_webkit.cke_ltr').last(), '/redactor/webpages/working-in-editor/link_dialog-read-only-archive.png');
 });
 
+Scenario('Editor toolbar', ({ I, DTE, Document }) => {
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=100605");
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    Document.screenshotElement('.DTE.DTE_Action_Edit.modal-content', '/redactor/webpages/working-in-editor/editor_preview.png');
+
+    I.clickCss("#cke_data .cke_toolbox a.cke_button__wjforms");
+    const panel = ".cke_panel:visible";
+    I.waitForVisible(panel + " iframe.cke_panel_frame");
+    Document.screenshotElement(panel, "/redactor/webpages/working-in-editor/form-menu.png");
+}).tag('@editor-docs');
+
+Scenario('Page Builder toolbar in the phone preview', ({ I, DTE, Document }) => {
+    Document.resetPageBuilderMode();
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=57");
+    DTE.waitForEditor();
+    I.switchTo("#DTE_Field_data-pageBuilderIframe");
+    I.waitForVisible(".wj-cke-toolbar", 20);
+    I.click("a[href*=\"pbSetWindowSize('phone')\"]");
+    I.waitForVisible(".wj-cke-toolbar--wrap .cke_button__components:visible", 10);
+    I.moveCursorTo(".exit-inline-editor");
+    I.switchTo();
+    Document.screenshotElement("#DTE_Field_data-pageBuilderIframe", "/redactor/webpages/working-in-editor/toolbar-overflow.png");
+    I.switchTo("#DTE_Field_data-pageBuilderIframe");
+    I.click("a[href*=\"pbSetWindowSize('desktop')\"]");
+    I.switchTo();
+    DTE.cancel();
+}).tag('@editor-docs');
+
 Scenario('working-in-editor', ({ I, Document, DTE, i18n }) => {
     // Remove the Pixabay image left by a previous run, including another language.
     fs.rmSync(pixabayImagePath, { force: true });
@@ -57,76 +97,17 @@ Scenario('working-in-editor', ({ I, Document, DTE, i18n }) => {
     Document.setConfigValue("ckeditor_svgIcon_path", "");
     Document.setConfigValue('editorFontAwesomeCssPath', "");
 
-    // Show the overflow tools in the mobile Page Builder preview.
-    Document.resetPageBuilderMode();
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=57");
-    DTE.waitForEditor();
-    I.switchTo("#DTE_Field_data-pageBuilderIframe");
-    I.waitForVisible(".wj-cke-toolbar", 20);
-    I.waitForText("Editor:", 10, ".exit-inline-editor");
-    I.click("a[href*=\"pbSetWindowSize('phone')\"]");
-    I.waitForVisible(".wj-cke-toolbar__more:visible", 10);
-    I.click(".wj-cke-toolbar__more:visible");
-    I.waitForVisible(".wj-cke-overflow", 10);
-    I.moveCursorTo(".exit-inline-editor");
-    I.switchTo();
-    Document.screenshotElement("#DTE_Field_data-pageBuilderIframe", "/redactor/webpages/working-in-editor/toolbar-overflow.png");
-    I.switchTo("#DTE_Field_data-pageBuilderIframe");
-    I.pressKey("Escape");
-    I.click("a[href*=\"pbSetWindowSize('desktop')\"]");
-    I.switchTo();
-    DTE.cancel();
-
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=100605");
     DTE.waitForEditor();
 
     const toolbar = "#cke_data .cke_toolbox";
     const settingDialogA = ".cke_panel.cke_menu_panel";
 
-    Document.screenshotElement('.DTE.DTE_Action_Edit.modal-content','/redactor/webpages/working-in-editor/editor_preview.png')
-
-    const selectorsAndPaths = [
-        ['a.cke_button__paste', '/redactor/webpages/working-in-editor/paste.png'],
-        ['a.cke_button__cut', '/redactor/webpages/working-in-editor/cut.png'],
-        ['a.cke_button__copy', '/redactor/webpages/working-in-editor/copy.png'],
-        ['a.cke_button__pastetext', '/redactor/webpages/working-in-editor/paste_text.png'],
-        ['a.cke_button__pastefromword', '/redactor/webpages/working-in-editor/paste_from_word.png'],
-        ['a.cke_button__removeformat', '/redactor/webpages/working-in-editor/remove_format.png'],
-        ['a.cke_button__bold', '/redactor/webpages/working-in-editor/bold.png'],
-        ['a.cke_button__italic', '/redactor/webpages/working-in-editor/italic.png'],
-        ['a.cke_button__underline', '/redactor/webpages/working-in-editor/underline.png'],
-        ['a.cke_button__strike', '/redactor/webpages/working-in-editor/strike.png'],
-        ['a.cke_button__subscript', '/redactor/webpages/working-in-editor/subscript.png'],
-        ['a.cke_button__superscript', '/redactor/webpages/working-in-editor/superscript.png'],
-        ['a.cke_button__textcolor', '/redactor/webpages/working-in-editor/text_color.png'],
-        ['a.cke_button__bgcolor', '/redactor/webpages/working-in-editor/bcg_color.png'],
-        ['a.cke_button__bulletedlist', '/redactor/webpages/working-in-editor/bulleted_list.png'],
-        ['a.cke_button__numberedlist', '/redactor/webpages/working-in-editor/numbered_list.png'],
-        ['a.cke_button__outdent', '/redactor/webpages/working-in-editor/outdent.png'],
-        ['a.cke_button__indent', '/redactor/webpages/working-in-editor/indent.png'],
-        ['a.cke_button__table', '/redactor/webpages/working-in-editor/table.png'],
-        ['a.cke_button__image', '/redactor/webpages/working-in-editor/image.png'],
-        ['a.cke_button__unlink', '/redactor/webpages/working-in-editor/unlink.png'],
-        ['a.cke_button__specialchar', '/redactor/webpages/working-in-editor/specialchar.png'],
-        ['a.cke_button__tooltip', '/redactor/webpages/working-in-editor/tooltip.png'],
-        ['a.cke_button__link', '/redactor/webpages/working-in-editor/link.png'],
-        ['a.cke_button__wjforms', '/redactor/webpages/working-in-editor/wjform.png'],
-        ['a.cke_button__components', '/redactor/webpages/working-in-editor/components.png'],
-        ['a.cke_button__htmlbox', '/redactor/apps/htmlbox/htmlbox_icon.png']
-    ];
-
-    I.say("DO screens of buttons in TOOLBAR");
-    selectorsAndPaths.forEach(item => {
-        const [selector, path] = item;
-        Document.screenshotElement(`${toolbar} ${selector}`, path);
-    });
-
     I.say("Add link screens");
         I.clickCss(`${toolbar} a.cke_button__link`);
         I.waitForVisible( locate(".cke_dialog.cke_browser_webkit.cke_ltr").find("iframe#wjLinkIframe"), 15);
         I.switchTo( locate(".cke_dialog.cke_browser_webkit.cke_ltr").find("iframe#wjLinkIframe") );
         I.waitForVisible("table.urlFormTable");
-        Document.screenshotElement("div.elfinder-button.div-create", '/redactor/webpages/working-in-editor/elfinder_addFolder.png');
         I.switchTo();
         Document.screenshotElement( locate('.cke_dialog.cke_browser_webkit.cke_ltr').last(), '/redactor/webpages/working-in-editor/link_dialog.png');
 
@@ -263,77 +244,55 @@ Scenario('working-in-editor', ({ I, Document, DTE, i18n }) => {
         I.clickCss(".cke_dialog_ui_button_cancel");
         I.waitForInvisible(locate(".cke_dialog.cke_browser_webkit.cke_ltr.cke_single_page"), 5);
 
-    I.clickCss(`${toolbar} a.cke_button__specialchar`);
-    I.waitForVisible(locate('.cke_dialog.cke_browser_webkit.cke_ltr.cke_single_page').last(), 5);
-    Document.screenshotElement( locate('.cke_dialog.cke_browser_webkit.cke_ltr.cke_single_page').last(),'/redactor/webpages/working-in-editor/specialchar_dialog.png');
-    I.clickCss(".cke_dialog_ui_button_cancel");
-
     //I.clickCss(`${toolbar} a.cke_button__htmlbox`);
     //Document.screenshot('/redactor/apps/htmlbox/htmlbox_dialog.png');
     //I.clickCss(".cke_dialog_ui_button_cancel");
 });
 
-Scenario('editor - magicline', async ({ I, DTE, Document, Apps, Browser }) => {
+Scenario('Special character dialog', ({ I, DTE, Document }) => {
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=100605");
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.clickCss("#cke_data .cke_button__specialchar");
+    I.waitForVisible(".cke_dialog_container .cke_specialchar");
+    Document.screenshotElement(".cke_dialog_container .cke_dialog:visible", "/redactor/webpages/working-in-editor/specialchar_dialog.png");
+}).tag('@editor-docs');
 
+Scenario('editor - magicline', ({ I, DTE, Document }) => {
     Document.setEditorMode("standard");
-
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=150095");
     DTE.waitForEditor();
     DTE.waitForCkeditor();
-
-    I.clickCss('#trEditor');
-    if (Browser.isFirefox()) I.wait(2);
-    I.clickCss('#trEditor');
-    I.pressKey('ArrowDown');
-
     I.switchTo(".cke_wysiwyg_frame.cke_reset");
+    I.focus("#WebJETEditorBody");
+    I.moveCursorTo(".osk-content p > span svg");
+    I.waitForVisible("[id^='wj-inline-exit-ind-']");
+    Document.screenshot("/redactor/webpages/working-in-editor/wjmagicline-append.png");
 
-        I.executeScript(function() {
-            document.body.dispatchEvent(new MouseEvent('mousemove', {
-                bubbles: true,
-                cancelable: true,
-                view: window,
-                clientX: 589,
-                clientY: 248
-            }));
-
-            setTimeout(function() {
-                document.getElementById("wjmagiclinePlus").dispatchEvent(new MouseEvent('mouseup', {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window
-                }));
-            }, 500);
-        });
-
-        I.wait(2);
-        Document.screenshot('/redactor/webpages/working-in-editor/wjmagicline.png');
-
-        I.pressKey("ArrowUp");
-
-        I.executeScript(function() {
-            document.elementFromPoint(507, 117).parentElement.dispatchEvent(new MouseEvent('mousemove', {
-                bubbles: true,
-                cancelable: true,
-                view: window,
-                clientX: 507,
-                clientY: 117
-            }));
-        });
-
-        I.wait(2);
-        Document.screenshot('/redactor/webpages/working-in-editor/wjmagicline-append.png');
+    // The insertion handle appears in the gap between the fixture's two sections.
+    I.executeScript(() => {
+        const [first, second] = document.querySelectorAll("#WebJETEditorBody > section");
+        const upper = first.getBoundingClientRect();
+        const lower = second.getBoundingClientRect();
+        document.body.dispatchEvent(new MouseEvent("mousemove", {
+            bubbles: true, clientX: upper.left + upper.width / 2, clientY: (upper.bottom + lower.top) / 2
+        }));
+    });
+    I.waitForVisible("#wjmagiclinePlus", 10);
+    I.executeScript(() => document.getElementById("wjmagiclinePlus").dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+    I.waitForVisible(".wj-magicline-menu button[data-wjcommand='webjetcomponentsDialog']");
+    Document.screenshot("/redactor/webpages/working-in-editor/wjmagicline.png");
 
     I.switchTo();
-
     Document.resetPageBuilderMode();
-});
+}).tag('@editor-docs');
 
 Scenario('remove Pixabay image', ({ I, Document, i18n }) => {
+    const imageFile = '.elfinder-cwd-filename[title="car.jpg"]';
     I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy90ZXN0LXN0YXZvdi9tYW51YWx0ZXN0cGFnZQ_E_E");
 
-    I.waitForElement(`.elfinder-cwd-filename`);
-    I.rightClick(`.elfinder-cwd-filename`);
+    I.waitForVisible(imageFile);
+    I.rightClick(imageFile);
     I.waitForVisible('.elfinder-contextmenu', 10);
 
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjeditswitch');
@@ -344,13 +303,13 @@ Scenario('remove Pixabay image', ({ I, Document, i18n }) => {
     Document.screenshotElement("#galleryTable_modal", '/redactor/webpages/working-in-editor/image_dialog-pixabay-edit.png');
     I.closeCurrentTab();
 
-    I.waitForElement(`.elfinder-cwd-filename`);
-    I.rightClick(`.elfinder-cwd-filename`);
+    I.waitForVisible(imageFile);
+    I.rightClick(imageFile);
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss("span.elfinder-button-icon.elfinder-button-icon-rm");
     I.waitForElement(".elfinder-dialog-confirm");
     I.click( locate("button.ui-button > span.ui-button-text").withText(i18n.get("Delete")) );
-    I.waitForInvisible(`.elfinder-cwd-filename`);
+    I.waitForInvisible(imageFile);
 });
 
 // Keep cleanup after the metadata screenshot; @current also includes it when running only the editor scenario.
@@ -358,54 +317,88 @@ Scenario('working-in-editor cleanup', () => {
     fs.rmSync(pixabayImagePath, { force: true });
 });
 
-Scenario('appstore', ({ I, DTE, Document, i18n }) => {
+Scenario('appstore', ({ I, DTE, Document, Apps }) => {
+    const directory = "/redactor/webpages/working-in-editor/";
+    function captureDialog(path) {
+        I.switchTo();
+        Document.screenshotElement(".cke_dialog_container .cke_dialog:visible", path);
+    }
 
+    I.resizeWindow(1440, 940);
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=17321");
     DTE.waitForEditor();
-    I.wait(6);
+    DTE.waitForCkeditor();
+    I.clickCss("#pills-dt-datatableInit-content-tab");
+    Apps.openAppPicker();
+    I.waitForVisible('.nav-choice[data-view="discover"][aria-current="true"]');
+    I.waitForVisible(".promoApp .app-choice");
+    captureDialog(directory + "appstore.png");
 
-    I.switchTo('.cke_wysiwyg_frame.cke_reset');
-    I.forceClick("#WebJETEditorBody p");
-    I.switchTo();
+    Apps.switchToAppDialog();
+    I.clickCss('.nav-choice[data-view="media"]');
+    I.waitForVisible("#promo-components-gallery-title");
+    I.waitForVisible("#promo-components-video-title");
+    captureDialog("/custom-apps/appstore/category-featured.png");
 
-    I.clickCss("a.cke_button__components");
-    I.waitForElement("div.cke_editor_data_dialog");
-    I.wait(6);
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore.png");
+    Apps.switchToAppDialog();
+    I.fillField("#search", "map");
+    I.waitForVisible(".result-count");
+    I.waitForVisible("#components-map-title");
+    captureDialog(directory + "appstore-search.png");
 
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent")
-
-    I.waitForVisible("input#search");
-    I.fillField("input#search", i18n.get("map"));
-    I.waitForVisible("#components-map-title", 10);
-    I.wait(2);
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-search.png");
-
-    //klikni na demo komponentu
+    Apps.switchToAppDialog();
     I.clickCss("#components-map-title");
-    I.wait(3);
+    I.waitForVisible(".app-components-map-title .button-back");
+    captureDialog(directory + "appstore-insert.png");
 
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-insert.png");
-
-    I.click("div.app-buy > a.buy");
-
-    Document.screenshot("/redactor/webpages/working-in-editor/appstore-editorcomponent.png");
-
-    I.switchTo();
-    I.clickCss(".cke_dialog_ui_button_cancel");
+    Apps.switchToAppDialog();
+    Apps.addAppToPage();
+    DTE.waitForEditor("component-datatable");
+    I.waitForVisible("#DTE_Field_object");
+    captureDialog(directory + "appstore-editorcomponent.png");
+    Apps.cancel();
     DTE.cancel();
+}).tag('@editor-docs');
+
+Scenario('App catalog in a narrow window', async ({ I, Document }) => {
+    I.resizeWindow(425, 700);
+    I.amOnPage("/admin/appstore/appstore.jsp");
+    I.waitForVisible(".mobile-view");
+    const allApps = await I.grabTextFrom('.mobile-view option[value="all"]');
+    I.selectOption(".mobile-view", allApps);
+    I.waitForVisible("#components-map-title");
+    I.dontSeeElement(".rail");
+    Document.screenshot("/redactor/webpages/working-in-editor/appstore-narrow.png");
+}).tag('@editor-docs');
+
+let clearFontAwesomePath = false;
+After(({ Document }) => {
+    if (clearFontAwesomePath) {
+        Document.setConfigValue("editorFontAwesomeCssPath", "", true);
+        clearFontAwesomePath = false;
+    }
 });
 
-Scenario('fontawesome', ({ I, DTE, Document }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=21");
+Scenario('fontawesome', async ({ I, DTE, Document }) => {
+    const url = "/admin/v9/webpages/web-pages-list/?docid=21";
+    const button = "a.cke_button__fontawesome";
+    I.amOnPage(url);
     DTE.waitForEditor();
-    I.wait(4);
-    Document.screenshotElement("a[title='Insert Font Awesome']", "/frontend/webpages/fontawesome/editor-toolbar-icon.png");
-    I.clickCss("a[title='Insert Font Awesome']");
-    I.wait(3);
-    Document.screenshot("/frontend/webpages/fontawesome/editor.png");
-});
+    DTE.waitForCkeditor();
+    const previousPath = await I.executeScript(() => CKEDITOR.instances.data.config.editorFontAwesomeCssPath);
+    if (!previousPath) {
+        const css = "/templates/aceintegration/jet/assets/fontawesome/css/";
+        clearFontAwesomePath = true;
+        Document.setConfigValue("editorFontAwesomeCssPath", css + "fontawesome.css\n" + css + "solid.css", true);
+        I.amOnPage(url);
+        DTE.waitForEditor();
+        DTE.waitForCkeditor();
+    }
+    I.waitForVisible(button);
+    I.clickCss(button);
+    I.waitForVisible(".cke_dialog:visible .fontawesomeIconsSelector button:not([hidden])");
+    Document.screenshotElement(".cke_dialog:visible", "/frontend/webpages/fontawesome/editor.png");
+}).tag('@editor-docs');
 
 Scenario('editor-btn-dialog', ({ I, DTE, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=25");
@@ -419,15 +412,19 @@ Scenario('editor-btn-dialog', ({ I, DTE, Document }) => {
 
     I.switchTo();
 
-    I.click(locate("div.cke_dialog_container a.cke_dialog_tab").withText("Rozšírené"));
+    I.click(locate("div.cke_dialog_container a.cke_dialog_tab").withText(
+        { sk: "Rozšírené", cs: "Rozšířené", en: "Advanced" }[I.getConfLng()]
+    ));
     Document.screenshot('/redactor/webpages/working-in-editor/link_dialog_button_advanced.png');
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=153671");
     DTE.waitForEditor();
     I.switchTo(".cke_wysiwyg_frame.cke_reset");
-    I.click(locate("button.btn").withText("normal button"));
+    I.dispatchMouseEvent("button.btn-primary", "normal button");
+    I.switchTo();
+    I.waitForVisible(".cke_dialog_container .cke_dialog");
     Document.screenshot('/redactor/webpages/working-in-editor/wjformbutton.png');
-});
+}).tag('@editor-docs');
 
 Scenario('webjet-toolbar', ({ I, Document }) => {
     I.amOnPage("/investicie/?language=" + I.getConfLng() + "&NO_WJTOOLBAR=false");

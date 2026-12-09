@@ -1,11 +1,7 @@
 Feature('apps.seo');
 
-let confLng = "sk";
-
-Before(({ I, login }) => {
+Before(({ login }) => {
     login('admin');
-
-    confLng = I.getConfLng();
 });
 
 Scenario("seo - screenshots", ({ I, Document, DT, i18n }) => {
@@ -53,39 +49,17 @@ Scenario("seo - screenshots", ({ I, Document, DT, i18n }) => {
     Document.screenshot("/redactor/apps/seo/seo-number-keywords-page.png", 1500, 800);
 });
 
-Scenario("seo - screenshots webpage", ({ I, Document, DTE }) => {
+Scenario("seo - screenshots webpage", ({ I, Document, DTE, Apps }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=57");
     DTE.waitForEditor();
     I.wait(8);
 
     I.switchTo("#DTE_Field_data-pageBuilderIframe");
 
-    I.clickCss("a.cke_button__components");
-    I.wait(6);
-
-    I.switchTo();
-    I.switchTo("#DTE_Field_data-pageBuilderIframe");
-
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent")
-
-    I.forceClickCss("#components-seo-title");
-    I.wait(3);
-    switch (confLng) {
-        case 'sk':
-            I.click("Vložiť do stránky");
-            break;
-        case 'en':
-            I.click("Add to page");
-            break;
-        case 'cs':
-            I.click("Vložit do stránky");
-            break;
-        default:
-            throw new Error(`Unsupported language code: ${confLng}`);
-    }
-
-    I.wait(10);
+    Apps.openAppPicker();
+    Apps.openAppDetail("#components-seo-title", "SEO");
+    Apps.addAppToPage();
+    I.waitForVisible("#fieldInputS", 10);
 
     Document.screenshot("/redactor/apps/seo/seo-app.png");
 });

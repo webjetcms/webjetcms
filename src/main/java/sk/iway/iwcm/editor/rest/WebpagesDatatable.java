@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.json.JSONObject;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,6 +82,19 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     @PreAuthorize(value = "@WebjetSecurityService.checkAccessAllowedOnController(this)")
     @PostMapping("/http-headers")
     public Map<String, String> httpHeaders(@RequestBody DocDetails doc, HttpServletRequest request, HttpServletResponse response) {
+        return PathFilter.previewPageHeaders(resolvePreviewPath(doc), doc, request, response);
+    }
+
+    /**
+     * Resolves the unsaved page URL using the selected folder and the same URL generation as saving.
+     *
+     * @param doc submitted editor values; the selected folder replaces the stored group ID
+     * @return resolved virtual path, or the document servlet URL when no virtual path is available
+     */
+    private String resolvePreviewPath(DocDetails doc) {
+        if (doc.getEditorFields() != null && doc.getEditorFields().getGroupDetails() != null) {
+            doc.setGroupId(doc.getEditorFields().getGroupDetails().getGroupId());
+        }
         cleanSubmittedVirtualPaths(doc);
         EditorForm form = new EditorForm(doc);
         if (Boolean.TRUE.equals(doc.getGenerateUrlFromTitle())) form.setVirtualPath("");
@@ -88,7 +102,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         EditorDB.setVirtualPath(form);
         String path = form.getVirtualPath();
         if (path == null || path.isEmpty()) path = "/showdoc.do?docid=" + doc.getDocId();
-        return PathFilter.previewPageHeaders(path, doc, request, response);
+        return path;
     }
 
     @Override
@@ -287,9 +301,16 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     public String preview(@RequestBody DocDetails entity, HttpServletRequest request) {
 
         entity.getEditorFields().toDocDetails(entity);
+        String path = resolvePreviewPath(entity);
+        entity.setVirtualPath(path);
 
         setPreviewObject(entity, request);
-        return "{\"ok\": true}";
+        String domain = GroupsDB.getInstance().getDomain(entity.getGroupId());
+        return new JSONObject()
+            .put("ok", true)
+            .put("virtualPath", path)
+            .put("domainName", domain == null ? "" : domain)
+            .toString();
     }
 
     @Override

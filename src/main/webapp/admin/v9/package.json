@@ -39,6 +39,7 @@
         "@zxcvbn-ts/core": "^3.0.4",
         "@zxcvbn-ts/language-common": "^3.0.4",
         "@zxcvbn-ts/language-en": "^3.0.2",
+        "axe-core": "4.11.1",
         "bootstrap": "^5.3.3",
         "bootstrap-select": "1.14.0-beta3",
         "cropperjs": "^2.1.1",
