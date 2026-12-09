@@ -2,11 +2,7 @@
 
 ## Vnútorné monitorovanie
 
-Analýza výkonu a záťaže servera, jednotlivých aplikácií, databázových dotazov a samotných stránok je možné sledovať priamo v aplikácii Monitorovanie servera (v administrácii WebJETu v sekcii Prehľad).
-
-Modul poskytuje nasledovné možnosti:
-
-- **Aktuálne hodnoty** - aktuálne informácie o serveri a použitom softvéri, hodnoty zaťaženia servera, pamäte, počet databázových spojení a kódovanie znakov.
+V administrácii otvorte **Prehľad → Monitorovanie servera → Aktuálne hodnoty**. Využitie procesora, pamäte a databázových spojení môžete sledovať aj pri vypnutom zaznamenávaní histórie a meraní výkonu.
 
 ![](actual.png)
 
@@ -46,23 +42,39 @@ Pre korektné spracovanie diakritiky v obsahu a názvoch súborov sa odporúčaj
 
 Veľkosť písmen v označení kódovania nie je podstatná, hodnoty `utf-8` a `UTF-8` sú rovnocenné. Prázdne hodnoty `LC_ALL` a `LC_CTYPE` sú korektné, ak `LANG` obsahuje UTF-8 locale. Ak je niektorá z týchto premenných nastavená, nesmie prepisovať `LANG` locale hodnotou bez podpory UTF-8. Pri diagnostike názvov súborov je dôležitá najmä hodnota `sun.jnu.encoding`.
 
-- **Zaznamenané hodnoty** - výpis historických zaznamenaných hodnôt využitia pamäte, ```sessions```, cache a spojení s databázou. Pre ukladanie historických hodnôt je potrebné nastaviť konf. premennú ```serverMonitoringEnable``` na hodnotu ```true```.
+### Zaznamenané hodnoty
+
+Ak chcete porovnať záťaž uzlov v čase, nastavte `serverMonitoringEnable=true` (predvolene `false`). Naplánovaná úloha štandardne každých 30 sekúnd zapíše do tabuľky `monitoring` názov uzla, čas merania, využitie CPU, stav pamäte JVM, počet aktívnych a voľných databázových spojení, počet relácií a položiek cache. Záznamy zostávajú v databáze aj po reštarte uzla. Pre jednorazový prehľad môžete údaje z tabuľky [exportovať do Excelu](../../redactor/datatables/export-import.md#export-dát).
 
 ![](historical.png)
 
-Po nastavení konfiguračnej premennej ```serverMonitoringEnablePerformance``` na ```true``` sú dostupné aj:
+### Časy stránok, aplikácií a SQL dotazov
 
-- **Aplikácie** - štatistika vykonaní jednotlivých aplikácií. Zobrazuje počet vykonaní, priemerný čas vykonania, počet vykonaní z cache pamäte a najpomalšie vykonanie.
-- **WEB stránky** - štatistika zobrazení jednotlivých web stránok. Zobrazuje počet zobrazení, priemerný čas zobrazenia, najpomalšie a najrýchlejšie zobrazenie.
+Meranie časov je predvolene vypnuté. V **Nastavenia → Konfigurácia** nastavte `serverMonitoringEnablePerformance=true`. V administrácii potom môžete porovnať tieto údaje za vybraný uzol.
 
-Po nastavení konfiguračnej premennej ```serverMonitoringEnableJPA``` na ```true``` je dostupné aj:
+| Karta | Čo môžete sledovať |
+| --- | --- |
+| **WEB stránky** | Počet zobrazení a čas spracovania na serveri podľa URL. Vidíte priemerný, najkratší, najdlhší aj celkový čas. |
+| **Aplikácie** | Počet a časy vykonaní vložených aplikácií a počet použití výsledku z cache. |
+| **SQL dotazy** | Pri sledovaných JDBC dotazoch vidíte text SQL, počet vykonaní, priemerný, najkratší, najdlhší a celkový čas. Ak chcete zahrnúť aj dotazy cez JPA, zapnite navyše `serverMonitoringEnableJPA=true` (predvolene `false`) a reštartujte aplikačný server. |
 
-- **SQL dotazy** - štatistika rýchlosti vykonávania SQL dotazov. Zobrazuje počet vykonaní, priemerný čas vykonania, najpomalšie a najrýchlejšie vykonanie a samotný SQL dotaz.
+Podrobné meranie zvyšuje záťaž servera, najmä spotrebu pamäte pri profilovaní JPA. Štatistiky týchto troch kariet sa zhromažďujú v pamäti každého uzla. Po reštarte alebo vynulovaní sa počítajú odznova. V klastri si môžete v administrácii vyžiadať aj údaje z iného uzla. [Výber uzla a obnovenie údajov](nodes-logic.md)
 
-!>**Upozornenie:** aktivácia monitorovania má vplyv na výkon servera a jeho pamäťové zaťaženie. Okrem možnosti zaznamenané hodnoty má zapnutie monitoringu dopad na výkon servera. Všetky údaje okrem časti zaznamenané hodnoty sú
-držané len v pamäti servera, takže po jeho reštarte sa začnú evidovať nanovo.
+## Prevádzkové metriky pre centrálny dohľad
 
-!>**Upozornenie:** modulové možnosti **Aplikácie**, **WEB stránky** a **SQL dotazy** využívajú jedinečnú spoločnú logiku, ktorá je bližšie opísaná v [Monitorovanie servera podľa vybraného uzla](nodes-logic.md)
+Externý nástroj môže pravidelne čítať metriky vo formáte JSON cez administračné REST API. Pre technické metriky použite účet s oprávnením **Ovládací panel - Monitorovanie servera** (`cmp_server_monitoring`). Zberný nástroj sa môže prihlasovať API kľúčom tohto účtu. [Nastavenie API kľúča](../../custom-apps/spring/api-auth.md)
+
+| Údaje | Požiadavka | Rozsah |
+| --- | --- | --- |
+| Aktuálne využitie prostriedkov | `GET /admin/rest/monitoring/actual` | Okamžitý stav osloveného uzla vrátane CPU, pamäte JVM, disku a databázových spojení. |
+| História využitia prostriedkov | `GET /admin/rest/monitoring/all` | Uložené vzorky jednotlivých uzlov. Nové vzorky pribúdajú pri zapnutom `serverMonitoringEnable`. |
+| Časy stránok, aplikácií a SQL | `GET /admin/rest/monitoring-node/all?showType=documents` | Parameter `showType` určuje skupinu meraní. Použite `documents` pre stránky, `components` pre aplikácie alebo `sql` pre dotazy. Bez parametra `selectedNode` získate údaje osloveného uzla. |
+
+Obchodné ukazovatele poskytujú príslušné aplikácie. Napríklad v elektronickom obchode môže účet s právom `cmp_basket` cez `GET /admin/rest/eshop/stats` čítať počet objednávok a tržby za zvolené obdobie a doménu. [Štatistiky elektronického obchodu](../../redactor/apps/eshop/stats/README.md)
+
+Pre centrálny dohľad vyberte ukazovatele podľa toho, čo je pre službu kritické, napríklad využitie pamäte, čas vykonania objednávkovej stránky a počet prijatých objednávok. Interval zberu, uloženie časových radov a prahy upozornení nastavte v dohľadovom nástroji. Pre Prometheus alebo inú platformu, ktorá vyžaduje vlastný formát metrík, treba nakonfigurovať prevod z JSON alebo doplniť exportér. Samotné zapnutie merania údaje do externej platformy neodosiela.
+
+Na kontrolu pripravenosti slúži `/components/server_monitoring/monitor.jsp`. Vracia stav uzla a pri chybe jej dôvod. Z povolenej IP adresy možno na `/admin/mem.jsp` zobraziť aj diagnostický HTML výpis pamäte, relácií a databázových spojení.
 
 ## Vzdialené monitorovanie behu servera
 
@@ -92,7 +104,7 @@ Pri výnimke počas kontroly odpoveď obsahuje `EXCEPTION:` a správu výnimky.
 ## Konfiguračné premenné
 
 - ```serverMonitoringEnable``` - ak je nastavené na ```true```, spúšťa monitorovanie servera každých 30 sekúnd a zapisuje tieto hodnoty do tabuľky `monitoring`
-- ```appendQueryStringWhenMonitoringDocuments``` - zachytávať pri monitorovaní aj SQL parametre `?`
+- `appendQueryStringWhenMonitoringDocuments` - pri meraní stránok rozlišovať URL aj podľa parametrov požiadavky za znakom `?`.
 - ```monitorTestDocId``` - ID stránky, ktorej databázové spojenie (získanie názvu) sa testuje v komponente `/components/server_monitoring/monitor.jsp` ktorú môže testovať dohľadový SW (predvolená hodnota: 1)
 - ```serverMonitoringEnablePerformance``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti SQL dotazov, web stránok a aplikácií (predvolená hodnota: false)
 - ```serverMonitoringEnableJPA``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti vykonávania SQL dotazov pre JPA, má ale za následok zvýšenie záťaže na pamäť servera (predvolená hodnota: false)

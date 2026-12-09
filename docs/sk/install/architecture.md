@@ -151,6 +151,8 @@ Pri návrhu kapacity vychádzajte zo [základných požiadaviek na server](setup
 
 ![Zaznamenané hodnoty v monitorovaní servera. Grafy porovnávajú voľnú a celkovú pamäť jednotlivých uzlov v čase.](../sysadmin/monitoring/historical.png ":size=960")
 
+Externý nástroj môže pravidelne čítať technické metriky cez chránené REST API. Obchodné ukazovatele poskytujú používané aplikácie, napríklad elektronický obchod sprístupňuje počet objednávok a tržby. [Prevádzkové metriky pre centrálny dohľad](../sysadmin/monitoring/README.md#prevádzkové-metriky-pre-centrálny-dohľad)
+
 ### Asynchrónne a dávkové spracovanie
 
 WebJET CMS spúšťa naplánované úlohy mimo HTTP požiadavky používateľa. Plánovač (`crontab`) spúšťa vstavané úlohy, napríklad dávkový zápis štatistík návštevnosti, aj vlastné Java triedy nasadené v zákazníckom projekte. O tom, či konkrétna operácia prebehne na pozadí, rozhoduje jej implementácia. Napríklad nočný import vývojár pripraví ako úlohu a správca nastaví čas a uzol spustenia. [Nastavenie automatizovaných úloh](../admin/settings/cronjob/README.md)
