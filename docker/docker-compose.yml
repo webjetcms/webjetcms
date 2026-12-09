@@ -5,7 +5,7 @@ name: ${PROJECT_NAME}
 services:
   # Application is using MariaDB as a database
   mariadb:
-    image: mariadb:latest
+    image: mariadb:11.8.9
     hostname: mariadb
     environment:
       # same timezone for all services
@@ -24,15 +24,23 @@ services:
     ports:
       - "${EXPOSED_MYSQL_PORT}:3306"
     healthcheck:
-      # check if the database is ready (all tables are created)
-      test: [ "CMD-SHELL", "mariadb -u${MYSQL_USER} -p${MYSQL_PASSWORD} -D ${MYSQL_DATABASE} -e 'SELECT COUNT(*) >= 140 as b FROM information_schema.tables WHERE table_schema=\"${MYSQL_DATABASE}\"' | grep 1" ]
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
       interval: 10s
       timeout: 5s
       retries: 12
 
   # Using the admin version of the image
   webjet:
-    image: webjetcms/basecms-admin:2024.40
+    image: webjetcms/${ARTIFACT_NAME:-webjetcms}-admin:${IMAGE_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: runtime-admin
+      args:
+        ARTIFACT_NAME: ${ARTIFACT_NAME:-webjetcms}
+      secrets:
+        - GPR_USER
+        - GPR_API_KEY
     hostname: webjet
     environment:
       # server settings - you should allways set JAVA_OPTS and TZ for proper functioning
@@ -53,13 +61,19 @@ services:
       - "${EXPOSED_APP_HTTP_PORT}:8080"
       - "${EXPOSED_APP_HTTPS_PORT}:8443"
     healthcheck:
-      test: [ "CMD-SHELL", "curl -f http://0.0.0.0:8080/components/server_monitoring/monitor.jsp | grep OK" ]
+      test: [ "CMD-SHELL", "curl -fsS 'http://127.0.0.1:8080/components/server_monitoring/monitor.jsp?nagios=1' | grep -qx OK" ]
       interval: 20s
       timeout: 15s
       retries: 6
     depends_on:
       mariadb:
         condition: service_healthy
+
+secrets:
+  GPR_USER:
+    environment: GPR_USER
+  GPR_API_KEY:
+    environment: GPR_API_KEY
 
 volumes:
   static-files:

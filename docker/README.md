@@ -1,13 +1,13 @@
 # Docker Image
 
-Example docker version to run WebJET CMS.
+Docker Compose example for building and running WebJET CMS with a fresh MariaDB database.
 
 ## Basic information
 
-- Base image `tomcat:9.0.95-jre17-temurin`
-- TOMCAT_VERSION `9.0.95`
+- Base image `tomcat:11-jre17-temurin-noble`
+- Java 17 and Node.js 22 for building WebJET
+- MariaDB 11.8 for the example database
 - CATALINA_HOME `/usr/local/tomcat`
-- JAVA_VERSION `jdk-17.0.12+7`
 - JAVA_HOME `/opt/java/openjdk`
 - WebJET doc base `/home/tomcat/app`
 - WebJET static files `/home/tomcat/static_files`
@@ -15,14 +15,16 @@ Example docker version to run WebJET CMS.
 
 ## Build
 
+Set `GPR_USER` and `GPR_API_KEY` for GitHub Packages in your environment. The Compose build also reads them from its environment file. A core build requires the licensed `Editor-2.5.2.zip` at `src/main/webapp/admin/v9/src/js/plugins/`. Docker runs Gradle and npm during the build. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry)
+
 ```bash
 /bin/bash ./build.sh
 ```
 
-It will build two images:
+In WebJET CMS core, the script builds the standard WAR and tags the image `webjetcms/webjetcms-admin:local`. With a basecms project that uses the Jakarta edition, it runs `buildAllArtifacts` to build both images for that project.
 
-- `webjetcms/basecms-public:2024.40` - for public node deployment
-- `webjetcms/basecms-admin:2024.40` - for admin node or single node deployment
+- `webjetcms/basecms-public:local` for public node deployment
+- `webjetcms/basecms-admin:local` for an admin node or single-node deployment
 
 ### Set specific image name and version
 
@@ -31,7 +33,7 @@ Image name is composed of following parts:
 - `webjetcms` - image name prefix, script variable `IMAGE_NAME_PREFIX`
 - `basecms` - project name, script variable `PROJECT_NAME`
 - `admin` or `public` - this is the type of image
-- `2024.40` - version of the image, script variable `IMAGE_VERSION`
+- `local` - default tag of the image, script variable `IMAGE_VERSION`
 
 In your forked project you should edit the `build.sh` script and change variable `IMAGE_NAME_PREFIX`.
 Variable `PROJECT_NAME` is parsed from `settings.gradle` file from `rootProject.name` property.
@@ -75,16 +77,26 @@ It will build images:
 
 ## Simple deployment example
 
-For deployment in development environment with one node and database (MariaDB) you can run the following script from [docker](./) directory:
+From the repository root, build and start the web application and database.
 
 ```bash
-docker compose --env-file .env.example up -d
+./docker/start-webjet.sh
 ```
 
-- it will start two containers and expose ports `80` for WebJET and `3306` for MariaDB
-- database is filled from scripts in [db](./db) directory (this happens only on first start if you have mount persistent volume)
-- you can access WebJET on [http://localhost:80](http://localhost:80)
-- default credentials for admin access ([http://localhost/admin](http://localhost/admin)) are `admin`/`WjDemo123`
-- you can access MariaDB on [localhost:3306](localhost:3306)
-- for MariaDB default credentials see [.env.example](./.env.example)
-- for more details, see [docker-compose.yml](./docker-compose.yml)
+The script uses [.env.example](./.env.example) for defaults. Set local overrides such as ports or GitHub Packages credentials in `docker/.env`.
+
+- MariaDB imports [create_db.sql](./db/create_db.sql) when it initializes the database volume. WebJET runs its schema updates at startup.
+- WebJET is available at [http://localhost](http://localhost) and [https://localhost](https://localhost). The image generates a self-signed certificate for local HTTPS.
+- Sign in to the [administration](http://localhost/admin/) with `admin` and `heslo`. WebJET prompts you to change the password.
+- MariaDB is available on port `3307`. The ports and database credentials are set in [.env.example](./.env.example).
+- When copying the example to basecms, set `ARTIFACT_NAME` to its Gradle `rootProject.name`. The build prefers the `-plain.war` produced by migrated basecms projects.
+
+### Redis sessions
+
+Use `--redis` to run the same example with Redis-backed Tomcat sessions.
+
+```bash
+./docker/start-webjet.sh --redis
+```
+
+To connect to an existing Redis instance, set `REDIS_HOST` and optionally `REDIS_PORT` (defaults to `6379`) in the WebJET container. Use the JVM property `redis.key.prefix` to set the key prefix.
