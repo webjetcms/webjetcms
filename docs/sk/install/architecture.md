@@ -183,9 +183,12 @@ V časti **Audit → Zoznam notifikácií** môže správca vybrať typ udalosti
 
 ### Odosielanie auditu do externej platformy
 
-Auditné záznamy možno odosielať aj do centrálnej platformy, napríklad do Logmanu. Ak platforma zbiera súbory, premennou `auditFileLocation` možno nastaviť cestu k súboru, do ktorého WebJET CMS zapisuje auditné udalosti. Na priamy prenos vývojár implementuje rozhranie `sk.iway.iwcm.AdminlogCustomLogger` a do premennej `adminlogCustomLogger` zadá úplný názov triedy vrátane balíka. Pri zápise auditu WebJET CMS zavolá jej metódu `addLog` a odovzdá jej typ udalosti, kontext požiadavky (`RequestBean`), pôvodný opis udalosti a čas.
+WebJET CMS štandardne ukladá audit do svojej databázy. Napojenie napríklad externú auditovaciu službu je projektová integrácia. Spôsob prenosu závisí od vstupu, ktorý centrálna platforma prijíma.
 
-Pre priame napojenie na Logman treba poznať protokol a formát, ktorý prijíma konkrétna inštalácia. Integrácia podľa nich pripraví a odošle záznam. Ak sa vyžaduje doručenie aj po výpadku spojenia, uchovanie neodoslaných záznamov a opakovanie prenosu musí zabezpečiť integrácia.
+- **Zber zo súboru.** Ak platforma podporuje zber auditných súborov, nastavte v `auditFileLocation` cestu k súboru a nakonfigurujte zberný nástroj na jeho čítanie a odosielanie. Pri spracovaní zohľadnite oddeľovač polí (`auditLogSeparator`, predvolene `|`) a kódovanie (`auditLogEncoding`, predvolene `windows-1250`).
+- **Priame odosielanie.** Vývojár implementuje rozhranie `sk.iway.iwcm.AdminlogCustomLogger` a do premennej `adminlogCustomLogger` zadá úplný názov triedy vrátane balíka. Pri zápise auditu WebJET CMS zavolá metódu `addLog` s typom udalosti, kontextom požiadavky (`RequestBean`), pôvodným opisom a časom. Implementácia pripraví a odošle záznam vo formáte a protokole dohodnutom so správcom platformy. Môže ho odovzdať aj samostatnému `logger` s príslušným `appender` v Logback.
+
+Samotné nastavenie `Logback` pre prevádzkové správy nezabezpečuje prenos úplných auditných záznamov. Príjem v externej službe overte napríklad vyhľadaním auditovanej zmeny skupiny práv v oboch systémoch a porovnaním času, typu udalosti a používateľa. Ak sa vyžaduje doručenie aj po výpadku spojenia, zberný nástroj alebo vlastná integrácia musí uchovať neodoslané záznamy a zopakovať prenos.
 
 ## Logovanie
 
