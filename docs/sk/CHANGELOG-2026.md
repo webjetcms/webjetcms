@@ -6,6 +6,8 @@
 
 ## Oprava chýb
 
+- Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).
+- Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
@@ -16,6 +18,7 @@
 - Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
 - Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.
+- Zlepšili sme zápis štatistík v klastri. Pri `deadlock` v MariaDB WebJET odloží dotknutý záznam na ďalší beh a pokračuje v zápise ostatných. Aj pri oneskorenom zápise započíta návštevu SEO robota, zobrazenie bannera či kliknutie na banner a zachová čas poslednej aktivity.
 
 ## Bezpečnosť
 
@@ -58,9 +61,8 @@
 - **Otázky a odpovede** – pri aktualizácii na `2026.0-SNAPSHOT` upravte vlastné formuláre modulu (#443).
   - **Zadanie otázky.** Vo vlastnej kópii `qa-ask.jsp` nahraďte skryté polia `groupName` a `toEmail` poľom `qaForm`. Jeho hodnotu získate volaním `QADB.registerQuestionForm(request, groupName, toEmail)` pri vykreslení formulára. Skupinu a adresu príjemcu WebJET pri odoslaní načíta z relácie návštevníka. Po vypršaní relácie treba stránku s formulárom znova načítať. Ak chcete dostávať oznámenia o nových otázkach, vyplňte **Email pre zasielanie otázok** aj vo formulároch, ktoré doteraz používali predvolenú adresu `webform@` na vašej doméne. Pri prázdnej hodnote sa otázka uloží bez odoslania oznámenia.
   - **Odpoveď alebo zmazanie cez e-mailový odkaz.** Vlastný formulár musí odoslať požiadavku metódou `POST` s identifikátorom otázky v poli `qaId` a kódom z odkazu v poli `hash`.
-
+- Audit - opravená chyba rovnakej hodnoty auditného záznamu pre mazanie a uzatvorenie príspevku v diskusii `FORUM_DELETE` s hodnotou `862` (#449).
 - Vo vlastných rozšíreniach nahraďte volania `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čítaním. Konfiguračný export načítate cez `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čítačka a nastavenie `XMLDecoderAllowedClasses` už nemá účinok (#432).
-
 - Opravili sme zobrazenie formulára na rezerváciu času a zoznamu objednávok. Po aktualizácii na **Thymeleaf** `3.1.7.RELEASE` sa tieto komponenty prestali zobrazovať, pretože ich šablóny vkladali textovú hodnotu z modelu priamo do atribútu `onclick`.
 
   Ak sa vo vlastnej aplikácii pri vykreslení šablóny objaví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, skontrolujte výrazy v `th:onclick` aj v `th:attr="onclick=…"`. Textovú hodnotu uložte do atribútu `data-*` a v obsluhe kliknutia ju prečítajte cez `this.dataset`. Ak je hodnota už v atribúte `id`, stačí použiť `this.id`.
@@ -915,6 +917,8 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 - Opravené zacyklenie pri HTTP presmerovaniach počas sťahovania súborov, načítaní nastavení používateľa, inicializácii generátora primárnych kľúčov a obnove cache súborov uložených v databáze. Doplnené ukončovacie podmienky opakovaných pokusov. Ak generátor primárnych kľúčov zostane nedostupný aj po jednom pokuse o vytvorenie záznamu a obnove cache, metódy `PkeyGenerator.getNextValue(String)` a `getNextValueAsLong(String)` vyhodia `IllegalStateException`. Volajúci musí prerušiť operáciu vyžadujúcu identifikátor a odovzdať chybu svojmu spracovaniu výnimiek (#412).
 - Menu - opravené generovanie atribútu `class` na položke `<li>` pri použití nastavenia Menu Info (`menuInfoDirName`). Trieda `menu-info-li` sa pridáva k ostatným CSS triedam položky.
 - Manažér dokumentov - pri úprave metadát aj pri nahratí nového súboru sa zachová názov priečinka vrátane predložiek, napríklad `-pre-`.
+- Číselníky - po pridaní, úprave, importe alebo zmazaní položky či typu číselníka v administrácii sa vymaže cache položiek (#447).
+- Databáza - metódy `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čítajú údaje bez otvorenia vlastnej transakcie, predíde sa tým chybe `Transaction is currently active` (#447).
 - Konfigurácia - opravené automatické vykonanie naplánovaných zmien opravením nastavenia úlohy `ConfPreparedPublisher` (#446).
 
 ## 2026.0.40

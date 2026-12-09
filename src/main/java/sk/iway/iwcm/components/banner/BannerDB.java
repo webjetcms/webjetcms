@@ -73,6 +73,7 @@ import sk.iway.iwcm.users.SettingsAdminDB;
  */
 public class BannerDB
 {
+	private static final String LATEST_STAT_DATE = "CASE WHEN stat_date IS NULL OR stat_date < ? THEN ? ELSE stat_date END";
 	private static Random random = new Random();
 
 	private BannerDB() {
@@ -876,10 +877,11 @@ public class BannerDB
 	 */
 	public static boolean statAddClick(int bannerId, HttpServletRequest request)
 	{
+		Timestamp clickTime = new Timestamp(Tools.getNow());
 		StatWriteBuffer.add(
-			"UPDATE banner_banners SET stat_clicks = stat_clicks + 1, stat_date = ? WHERE banner_id=?",
+			"UPDATE banner_banners SET stat_clicks = stat_clicks + 1, stat_date = " + LATEST_STAT_DATE + " WHERE banner_id=?",
 			"banner_banners",
-			new Timestamp(Tools.getNow()),
+			clickTime, clickTime,
 			bannerId
 		);
 
@@ -887,7 +889,7 @@ public class BannerDB
 			"INSERT INTO banner_stat_clicks (banner_id, insert_date, ip, host, domain_id) VALUES (?, ?, ?, ?, ?)",
 			"banner_stat_clicks",
 			bannerId,
-			new Timestamp(Tools.getNow()),
+			clickTime,
 			DB.prepareString(Tools.getRemoteIP(request), 16),
 			DB.prepareString(Tools.getRemoteHost(request), 128),
 			CloudToolsForCore.getDomainId()
@@ -903,10 +905,11 @@ public class BannerDB
 	 */
 	public static boolean statAddView(int bannerId)
 	{
+		Timestamp viewTime = new Timestamp(Tools.getNow());
 		StatWriteBuffer.add(
-			"UPDATE banner_banners SET stat_views = stat_views + 1, stat_date = ? WHERE banner_id=?",
+			"UPDATE banner_banners SET stat_views = stat_views + 1, stat_date = " + LATEST_STAT_DATE + " WHERE banner_id=?",
 			"banner_banners",
-			new Timestamp(Tools.getNow()),
+			viewTime, viewTime,
 			bannerId
 		);
 
@@ -915,7 +918,7 @@ public class BannerDB
 		"INSERT INTO banner_stat_views_day (banner_id, insert_date, views, domain_id) VALUES (?, ?, 1, ?)",
 		"banner_stat_views_day",
 			bannerId,
-			new java.sql.Date(Tools.getNow()),
+			new java.sql.Date(viewTime.getTime()),
 			CloudToolsForCore.getDomainId()
 		);
 

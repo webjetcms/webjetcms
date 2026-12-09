@@ -33,6 +33,7 @@ import sk.iway.iwcm.admin.jstree.JsTreeItemState;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
+import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataRepository;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean;
@@ -235,6 +236,8 @@ public class EnumerationTypeRestController extends DatatableRestControllerV2<Enu
 
     @Override
     public void afterSave(EnumerationTypeBean entity, EnumerationTypeBean saved) {
+        // Cached enumeration items include their type.
+        EnumerationDataDB.clearCache();
         if (saved == null || saved.getId() == null) return;
 
         Cache.getInstance().removeObjectStartsWithName("enumeration.");
@@ -305,6 +308,12 @@ public class EnumerationTypeRestController extends DatatableRestControllerV2<Enu
         }
 
         if (duplicatedFields.isEmpty() == false) customFieldsRepository.saveAll(duplicatedFields);
+    }
+
+    @Override
+    public void afterDelete(EnumerationTypeBean entity, long id) {
+        // Deleting a type hides all its items.
+        EnumerationDataDB.clearCache();
     }
 
     @Override
