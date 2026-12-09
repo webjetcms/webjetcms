@@ -32,7 +32,13 @@ V administrácii redaktor skladá stránku v editore alebo v nástroji Page Buil
 
 ## Nasadenie na jednom serveri a v klastri
 
-V základnom nasadení jeden uzol WebJET CMS typu `full` obsluhuje návštevníkov aj administráciu a pripája sa k databáze. V klastri môžete tieto dve úlohy oddeliť.
+### Nasadenie s jedným aplikačným uzlom (Single Node)
+
+V najjednoduchšom nasadení beží WebJET CMS na jednom aplikačnom serveri v režime `full`. Ten zobrazuje publikované stránky návštevníkom a poskytuje administráciu redaktorom. Pri jeho odstávke sú verejný web aj administrácia dočasne nedostupné.
+
+![Jeden aplikačný server WebJET CMS v DMZ medzi dvoma firewallmi. Vo vnútornej sieti sú databáza, SMTP server, pracovisko správcu a integračné rozhrania.](single-node-deployment.png ":size=515")
+
+V zobrazenom príklade prichádzajú požiadavky z internetu na aplikačný server v DMZ. Ten ukladá obsah do databázy vo vnútornej sieti a odosiela e-maily cez [SMTP server](config/README.md#odosielanie-emailov). Správca pristupuje k administrácii z vnútornej siete. Integračné rozhrania môže WebJET využiť na komunikáciu s ďalšími internými systémami.
 
 ### Oddelenie verejného webu a administrácie
 
