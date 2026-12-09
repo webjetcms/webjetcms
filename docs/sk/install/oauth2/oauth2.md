@@ -47,7 +47,7 @@ WebJET páruje účty podľa e-mailu a pri prihlásení vyžaduje `email_verifie
 
 ### Preddefinovaní poskytovatelia
 
-Pre populárnych poskytovateľov stačí nastaviť `clientId` a `clientSecret`. Pomocou hodnoty `oauth2_{provider}DefaultGroups` môžete definovat skupiny používateľov, ktoré sa pridelia novovytvorenému používateľovi pri prvom prihlásení cez daného poskytovateľa. Hodnota je zoznam ID skupín oddelený čiarkou (napr. `1,3`). Tieto skupiny sa neaplikujú pre už existujúcich používateľov, čiže po prvom prihlásení môžete používateľom nastaviť práva ako potrebujete priamo v administrácii WebJET CMS a tieto práva zostanú zachované pre ďalšie prihlásenia. Ak používate viacerých poskytovateľov, môžete definovat rôzne skupiny pre každého poskytovateľa aby ste vedeli rozlíšiť používateľov pre poskytovateľov.
+Pre preddefinovaných poskytovateľov stačí nastaviť `clientId` a `clientSecret`. V premennej `oauth2_{provider}DefaultGroups` môžete pre každého poskytovateľa zadať ID skupín používateľov oddelené čiarkou (napr. `1,3`). WebJET CMS ich priradí iba pri vytvorení používateľa. Ak má poskytovateľ zapnutú synchronizáciu členstva, už pri tom istom prihlásení môže tieto priradenia nahradiť podľa údajov od poskytovateľa. [Synchronizácia skupín](#synchronizácia-skupín)
 
 #### Google
 
@@ -224,35 +224,26 @@ Aktualizácia prebieha v `AbstractOAuth2SuccessHandler.updateExistingUserFromOAu
 
 ## Synchronizácia skupín
 
-OAuth2 Success Handlers obsahujú špecializovanú logiku pre synchronizáciu skupín z nakonfigurovaných OAuth2 poskytovateľov.
+WebJET CMS podporuje riadenie prístupu podľa rolí (RBAC). V centrálnom IAM, napríklad v Keycloaku, správca rozhoduje, kto má ktorú rolu alebo členstvo v skupine. Pri prihlásení cez poskytovateľa uvedeného v `oauth2_clientsWithPermissions` WebJET CMS podľa prijatých názvov aktualizuje členstvo používateľa vo svojich skupinách.
+
+**Obsah skupiny práv spravuje správca vo WebJET CMS.** Určuje napríklad, ktoré aplikácie smie redaktor používať a ktoré stránky alebo priečinky môže upravovať. Integrácia OAuth2 z IAM neimportuje definície skupín ani zoznam ich oprávnení. Pri vyhodnocovaní prístupu WebJET CMS zohľadňuje aj individuálne práva nastavené priamo používateľovi. [Nastavenie skupín práv](../../admin/users/perm-groups.md)
 
 ### Rozdiely medzi Admin a User zónou
 
-**Admin zóna** (`OAuth2AdminSuccessHandler`):
-
-- Synchronizuje **user groups** (skupiny používateľov)
-- Synchronizuje **permission groups** (skupiny práv)
-- Nastavuje **admin flag** na základe `NTLMAdminGroupName`
-- Vyžaduje admin práva pre úspešné prihlásenie
-
-**User zóna** (`OAuth2UserSuccessHandler`):
-
-- Synchronizuje iba **user groups** (skupiny používateľov)
-- **Nesynchronizuje** permission groups
-- **Nenastavuje** admin flag
-- Nevyžaduje admin práva
+| Kde sa používateľ prihlasuje | Členstvo, ktoré WebJET CMS synchronizuje | Oprávnenie na vstup do administrácie |
+| --- | --- | --- |
+| Administrácia | Skupiny používateľov aj skupiny práv | Pri synchronizácii porovná prijaté názvy s nastaveným `NTLMAdminGroupName`. Na vstup používateľ potrebuje administrátorské oprávnenie. |
+| Zákaznícka zóna | Iba skupiny používateľov, napríklad pre prístup do neverejnej časti webu | Pri tomto prihlásení WebJET CMS príznak administrátora ani členstvo v skupinách práv nemení. |
 
 ### Konfigurácia synchronizácie práv
 
-Aby sa synchronizovali skupiny a práva z OAuth2 providera, je potrebné nastaviť konfiguračnú premennú:
+Do `oauth2_clientsWithPermissions` zadajte ID registrácií poskytovateľov, ktorí majú určovať členstvo používateľov v skupinách. Predvolená hodnota je `keycloak`. Viaceré ID oddeľte čiarkou.
 
 ```properties
 oauth2_clientsWithPermissions=keycloak,okta
 ```
 
-Táto premenná definuje zoznam poskytovateľov (oddelený čiarkami), pre ktorých sa má vykonávať synchronizácia skupín a práv. Pre ostatných poskytovateľov (napr. Google, Facebook) sa synchronizácia nevykonáva.
-
-Kontrola prebieha v `AbstractOAuth2SuccessHandler.shouldSyncPermissions()`.
+Pri prihlásení cez poskytovateľa mimo zoznamu WebJET CMS synchronizáciu členstva preskočí.
 
 ### Detekcia poskytovateľa
 
@@ -313,11 +304,9 @@ Pomocné metódy pre extrakciu:
 
 ### Mapovanie skupín
 
-Mapovanie prebieha v metóde `applyOAuth2Permissions()` (admin) alebo `applyOAuth2UserGroups()` (user):
+WebJET CMS porovná každý prijatý názov skupiny alebo roly s názvami existujúcich skupín. Musí sa zhodovať celý názov vrátane veľkosti písmen. Ak v administrácii nájde skupinu používateľov aj skupinu práv s rovnakým názvom, priradí používateľa do oboch. Neznámy názov novú skupinu nevytvorí.
 
-1. **User Groups** - Hľadajú sa skupiny používateľov s názvom zhodným s OAuth2 skupinou
-2. **Permission Groups** - Hľadajú sa skupiny práv s názvom zhodným s OAuth2 skupinou (iba admin zóna)
-3. **Úplná synchronizácia** - Odstránia sa všetky staré skupiny a pridajú sa nové
+Zmeny členstva v IAM sa prejavia pri ďalšom prihlásení cez OAuth2 do príslušnej zóny. WebJET CMS nahradí doterajšie členstvá synchronizovaných typov podľa aktuálnych zhôd vrátane členstiev predtým pridaných ručne. Ak z atribútov a oprávnení Spring Security nezíska žiadny názov, synchronizáciu preskočí. Ak získa názvy, ale žiadny sa nezhoduje s lokálnou skupinou, doterajšie členstvá synchronizovaných typov odstráni.
 
 **Admin zóna** (`OAuth2AdminSuccessHandler.synchronizeUserGroups()`):
 
@@ -361,21 +350,7 @@ Pre nakonfigurovaných OAuth2 poskytovateľov (definovaných v `oauth2_clientsWi
 NTLMAdminGroupName=admin
 ```
 
-Ak OAuth2 skupiny obsahujú skupinu s názvom z `NTLMAdminGroupName`, používateľ sa označí ako admin.
-
-Nastavenie prebieha v `OAuth2AdminSuccessHandler.applyOAuth2Permissions()`:
-
-```java
-String adminGroupName = Constants.getString("NTLMAdminGroupName");
-boolean isAdmin = false;
-if (adminGroupName != null && !adminGroupName.isEmpty() && oauth2Groups.contains(adminGroupName)) {
-    isAdmin = true;
-}
-if (userDetails.isAdmin() != isAdmin) {
-    userDetails.setAdmin(isAdmin);
-    UsersDB.saveUser(userDetails);
-}
-```
+Keď WebJET CMS pri synchronizácii nájde medzi prijatými názvami hodnotu `NTLMAdminGroupName`, povolí používateľovi vstup do administrácie. Ak má zoznam názvov, ale táto hodnota v ňom chýba, oprávnenie na vstup odoberie. Pri prázdnom nastavení `NTLMAdminGroupName` alebo prázdnom zozname názvov ponechá doterajší príznak administrátora. Na samotné porovnanie s `NTLMAdminGroupName` netreba vytvoriť rovnomennú lokálnu skupinu.
 
 **Dôležité**: Admin práva sa kontrolujú po synchronizácii skupín. Ak používateľ nemá admin práva, prihlásenie do admin zóny je zamietnuté s chybou `accessDenied`.
 

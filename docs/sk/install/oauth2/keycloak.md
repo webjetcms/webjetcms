@@ -93,7 +93,7 @@ zvyšné premenné sú nastavené na hodnoty, ktoré zodpovedajú konfigurácii 
 
 ### 2.3 Vytvorenie skupín (Groups)
 
-Skupiny v Keycloak sa mapujú na skupiny používateľov (user groups) a skupiny práv (permission groups) vo WebJET CMS. Názvy skupín **musia byť zhodné** s názvami skupín vo WebJET.
+Ak má skupina v Keycloaku určovať členstvo v lokálnej skupine, použite na oboch stranách rovnaký názov vrátane veľkosti písmen. Podľa účelu ju vo WebJET CMS vytvorte ako skupinu používateľov alebo skupinu práv.
 
 1. V ľavom menu kliknite **Groups** - **Create group**
 2. Vytvorte skupiny podľa potreby, napríklad:
@@ -108,7 +108,7 @@ Keycloak pozná dva typy rolí:
 - **Client roles** - role viazané na konkrétneho klienta (napr. `webjetcms-client`). Objavujú sa v tokene v sekcii `resource_access.<clientId>.roles`. Vhodné ak máte viacero klientov a potrebujete odlíšiť práva pre každý z nich.
 - **Realm roles** - globálne role pre celý realm, zdieľané naprieč všetkými klientmi. Objavujú sa v tokene v sekcii `realm_access.roles`. Vhodné pre univerzálne role platné naprieč aplikáciami.
 
-WebJET CMS automaticky extrahuje a mapuje **oba typy rolí** na skupiny používateľov a skupiny práv.
+Pri zapnutej synchronizácii WebJET CMS mapuje oba typy rolí rovnako ako skupiny. V administrácii podľa ich názvov priraďuje členstvo v skupinách používateľov aj v skupinách práv. V zákazníckej zóne priraďuje iba skupiny používateľov.
 
 #### Vytvorenie Client roles
 
@@ -280,7 +280,7 @@ oauth2_keycloakClientName=Keycloak Login
 # Provideri pre synchronizáciu skupín a práv
 oauth2_clientsWithPermissions=keycloak
 
-# Názov skupiny pre admin práva (musí existovať aj v Keycloak aj vo WebJET)
+# Názov skupiny alebo roly z Keycloaku, ktorá povoľuje vstup do administrácie
 NTLMAdminGroupName=webjet-admin
 ```
 
@@ -309,21 +309,13 @@ Ak konfiguračná premenná nie je nastavená, použije sa predvolená hodnota `
 
 ### 3.4 Vytvorenie skupín vo WebJET CMS
 
-Aby synchronizácia skupín fungovala, musia skupiny vo WebJET existovať a ich názvy musia zodpovedať názvom skupín/rolí v Keycloak tokene.
+Ak majú redaktori upravovať stránky v priečinku **Aktuality**, môžete členstvo v redakcii spravovať centrálne a rozsah práce nastaviť vo WebJET CMS.
 
-1. Prejdite do **Admin** - **Používatelia** - **Skupiny používateľov**
-2. Vytvorte skupiny s **rovnakými názvami** ako v Keycloak:
-   - `webjet-admin`
-   - `editors`
-   - `customerAdmin`
-3. Pre admin práva: Vytvorte aj **skupiny práv** (Admin - Používatelia - Skupiny práv) s rovnakými názvami
+1. Vo WebJET CMS v **Používatelia → Skupiny práv** vytvorte skupinu `editors`. Povoľte jej prácu s webovými stránkami a v karte **Adresáre a stránky** vyberte priečinok **Aktuality**.
+2. V Keycloaku priraďte redaktorovi rolu `editors` a skupinu `webjet-admin`. Nastavte mapovanie tak, aby WebJET CMS pri prihlásení dostal oba názvy.
+3. Pri nastavení `oauth2_clientsWithPermissions=keycloak` a `NTLMAdminGroupName=webjet-admin` umožní skupina `webjet-admin` redaktorovi vstup do administrácie. Rola `editors` ho pri tom istom prihlásení zaradí do skupiny práv `editors`.
 
-WebJET CMS automaticky:
-
-- Načíta skupiny z tokenu (z `groups`, `roles`, `resource_access.*.roles`, `realm_access.roles`)
-- Porovná ich s existujúcimi skupinami vo WebJET podľa názvu
-- Odstráni staré priradenia a nastaví nové (úplná synchronizácia)
-- V admin zóne nastaví admin flag ak oauth2 skupiny obsahujú skupinu z `NTLMAdminGroupName`
+Ak má redaktor dostať inú rolu, zmeňte jej priradenie v Keycloaku. Ak majú všetci členovia `editors` upravovať ďalší priečinok, pridajte ho do skupiny práv vo WebJET CMS. Rovnaké mapovanie názvov môžete použiť aj pre [skupiny používateľov](../../admin/users/user-groups.md), napríklad na prístup do neverejnej časti webu. [Pravidlá synchronizácie členstva](oauth2.md#mapovanie-skupín)
 
 ### 3.5 Bezpečnostné odporúčania
 
