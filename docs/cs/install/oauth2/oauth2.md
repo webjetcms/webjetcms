@@ -2,11 +2,23 @@
 
 WebJET CMS podporuje OAuth2 autentifikaci pro přihlašování uživatelů prostřednictvím externích poskytovatelů jako jsou Google, Facebook, GitHub, Keycloak a dalších. Konfigurace se čte při inicializaci WebJET CMS, po změně hodnot nebo prvotním nastavení je třeba restartovat aplikační server.
 
-Párování uživatelů se provádí na základě emailu, který musí být jedinečný. Při prvním přihlášení přes OAuth2 se vytvoří nový uživatel v databázi WebJET s nastaveným přihlašovacím jméno, jménem, ​​příjmením a autorizací. Skupiny uživatelů a skupiny práv se synchronizují na základě shody jména. Administrátoři se nastavují automaticky na základě členství ve skupině definované v konfigurační proměnné `NTLMAdminGroupName`.
+Při přihlášení přes OAuth2 ověří identitu uživatele externí poskytovatel. WebJET CMS podle jedinečného e-mailu vyhledá lokální uživatelský profil, ve kterém eviduje skupiny a oprávnění. Při zapnuté synchronizaci přiřazuje skupiny podle shody názvů. Při vstupu do administrace určuje administrátorská práva podle členství ve skupině nastavené v `NTLMAdminGroupName`.
 
 <div class="video-container">
     <iframe width="560" height="315" src="https://www.youtube.com/embed/q8xs3qDq-G4" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Firemní SSO a přihlášení lokálním heslem
+
+**Zapnutí OAuth2 ponechá přihlášení jménem a heslem ve WebJET CMS aktivní.** Nastavení `oauth2_clientsIncludeAdmin=keycloak` určuje, kterého poskytovatele administrace akceptuje při přihlášení přes OAuth2. Nastavení `oauth2_adminLogonAutoRedirect` přesměruje uživatele z přihlašovací stránky administrace na poskytovatele. Ani jedno nastavení nezakáže ověření lokálního hesla na serveru.
+
+Lokální profil je potřebný iu firemního SSO. Pokud WebJET CMS najde profil se stejným e-mailem, použije jej a ponechá mu dosavadní heslo. Vytváří-li nový profil, vygeneruje mu náhodné 32znakové heslo. Firemní heslo se z Keycloaku do WebJET CMS nepřenáší. Standardní obnova hesla ve WebJET CMS umožňuje uživateli nastavit si lokální heslo i po zapnutí OAuth2.
+
+Pokud firemní politika povoluje **pouze přihlášení přes SSO**, ve standardní konfiguraci OAuth2 k tomu není přepínač. Zákaz lokálního přihlášení je třeba vynutit v konkrétním nasazení, například vlastním serverovým filtrem, který odmítne přihlášení heslem v administraci i v zákaznické zóně. Obnovu hesla v takovém nasazení povolte pouze u poskytovatele identity.
+
+Pro služby REST vypněte HTTP Basic odstraněním hodnoty `basic` ze seznamu `springSecurityAllowedAuths`. Pokud politika také vylučuje přístup přes API klíč, odstraňte také hodnotu `api-token`. Přihlášení lokálním přístupovým klíčem vypnete nastavením `password_passKeyEnabled=false`. Po změně nastavení restartujte aplikační server.
+
+Pokud firma používá Active Directory s protokolem Kerberos, ověření přes Kerberos/SPNEGO může zajistit Keycloak. WebJET CMS v této integraci komunikuje s Keycloakem přes OpenID Connect (OIDC). [Nastavení Kerberos v Keycloaku](https://www.keycloak.org/docs/latest/server_admin/#_kerberos)
 
 ## Konfigurace
 
@@ -35,7 +47,7 @@ WebJET páruje účty podle e-mailu a při přihlášení vyžaduje `email_verif
 
 ### Předdefinovaní poskytovatelé
 
-Pro populární poskytovatele stačí nastavit `clientId` a `clientSecret`. Pomocí hodnoty `oauth2_{provider}DefaultGroups` můžete definovat skupiny uživatelů, které se přidělí nově vytvořenému uživateli při prvním přihlášení přes daného poskytovatele. Hodnota je seznam ID skupin oddělen čárkou (např. `1,3`). Tyto skupiny se neaplikují pro již existující uživatele, čili po prvním přihlášení můžete uživatelům nastavit práva jak potřebujete přímo v administraci WebJET CMS a tato práva zůstanou zachována pro další přihlášení. Pokud používáte více poskytovatelů, můžete definovat různé skupiny pro každého poskytovatele abyste uměli rozlišit uživatele pro poskytovatele.
+Pro předdefinované poskytovatele stačí nastavit `clientId` a `clientSecret`. V proměnné `oauth2_{provider}DefaultGroups` můžete pro každého poskytovatele zadat ID skupin uživatelů oddělené čárkou (např. `1,3`). WebJET CMS je přiřadí pouze při vytvoření uživatele. Pokud má poskytovatel zapnutou synchronizaci členství, již při stejném přihlášení může tato přiřazení nahradit podle údajů od poskytovatele. [Synchronizace skupin](#synchronizace-skupin)
 
 #### Google
 
@@ -163,7 +175,7 @@ Příklad: `https://your-domain.com/login/oauth2/code/google`
 
 ### Vytvoření nového uživatele
 
-Když se uživatel přihlásí poprvé přes OAuth2:
+Pokud pro e-mail od poskytovatele ještě neexistuje profil a WebJET CMS může vytvořit nového uživatele, provede tyto kroky.
 
 1. **Extrakce údajů** - Z OAuth2 atributů se extrahuje email, jméno, příjmení a přihlašovací jméno (username)
 2. **Vytvoření uživatele** - Vytvoří se nový uživatel v WebJET databázi
@@ -191,6 +203,7 @@ if (username != null && !username.trim().isEmpty()) {
 }
 userDetails.setLogin(login);
 userDetails.setAuthorized(true);
+userDetails.setPassword(Password.generateStringHash(32));
 boolean isUserSaved = UsersDB.saveUser(userDetails);
 ```
 
@@ -211,35 +224,26 @@ Aktualizace probíhá v `AbstractOAuth2SuccessHandler.updateExistingUserFromOAut
 
 ## Synchronizace skupin
 
-OAuth2 Success Handlers obsahují specializovanou logiku pro synchronizaci skupin z nakonfigurovaných OAuth2 poskytovatelů.
+WebJET CMS podporuje řízení přístupu podle rolí (RBAC). V centrálním IAM, například v Keycloaku, správce rozhoduje, kdo má kterou roli nebo členství ve skupině. Při přihlášení přes poskytovatele uvedeného v `oauth2_clientsWithPermissions` WebJET CMS podle přijatých názvů aktualizuje členství uživatele ve svých skupinách.
+
+**Obsah skupiny práv spravuje správce ve WebJET CMS.** Určuje například, které aplikace smí redaktor používat a které stránky nebo složky může upravovat. Integrace OAuth2 z IAM neimportuje definice skupin ani seznam jejich oprávnění. Při vyhodnocování přístupu WebJET CMS zohledňuje i individuální práva nastavená přímo uživateli. [Nastavení skupin práv](../../admin/users/perm-groups.md)
 
 ### Rozdíly mezi Admin a User zónou
 
-**Admin zóna** (`OAuth2AdminSuccessHandler`):
-
-- Synchronizuje **user groups** (skupiny uživatelů)
-- Synchronizuje **permission groups** (skupiny práv)
-- Nastavuje **admin flag** na základě `NTLMAdminGroupName`
-- Vyžaduje admin práva pro úspěšné přihlášení
-
-**User zóna** (`OAuth2UserSuccessHandler`):
-
-- Synchronizuje pouze **user groups** (skupiny uživatelů)
-- **Nesynchronizuje** permission groups
-- **Nenastavuje** admin flag
-- Nevyžaduje admin práva
+| Kde se uživatel přihlašuje | Členství, které WebJET CMS synchronizuje | Oprávnění ke vstupu do administrace |
+| --- | --- | --- |
+| Administrace | Skupiny uživatelů i skupiny práv | Při synchronizaci porovná přijaté názvy s nastaveným `NTLMAdminGroupName`. Ke vstupu uživatel potřebuje administrátorské oprávnění. |
+| Zákaznická zóna | Pouze skupiny uživatelů, například pro přístup do neveřejné části webu | Při tomto přihlášení WebJET CMS příznak administrátora ani členství ve skupinách práv nemění. |
 
 ### Konfigurace synchronizace práv
 
-Aby se synchronizovaly skupiny a práva z OAuth2 providera, je třeba nastavit konfigurační proměnnou:
+Do `oauth2_clientsWithPermissions` zadejte ID registrací poskytovatelů, kteří mají určovat členství uživatelů ve skupinách. Výchozí hodnota je `keycloak`. Více ID oddělte čárkou.
 
 ```properties
 oauth2_clientsWithPermissions=keycloak,okta
 ```
 
-Tato proměnná definuje seznam poskytovatelů (oddělený čárkami), pro které se má provádět synchronizace skupin a práv. Pro ostatní poskytovatele (např. Google, Facebook) se synchronizace neprovádí.
-
-Kontrola probíhá v `AbstractOAuth2SuccessHandler.shouldSyncPermissions()`.
+Při přihlášení přes poskytovatele mimo seznam WebJET CMS synchronizaci členství přeskočí.
 
 ### Detekce poskytovatele
 
@@ -300,11 +304,9 @@ Pomocné metody pro extrakci:
 
 ### Mapování skupin
 
-Mapování probíhá v metodě `applyOAuth2Permissions()` (admin) nebo `applyOAuth2UserGroups()` (user):
+WebJET CMS porovná každý přijatý název skupiny nebo role s názvy existujících skupin. Musí se shodovat celý název včetně velikosti písmen. Pokud v administraci najde skupinu uživatelů i skupinu práv se stejným názvem, přiřadí uživatele do obou. Neznámý název novou skupinu nevytvoří.
 
-1. **User Groups** - Hledají se skupiny uživatelů s názvem shodným s OAuth2 skupinou
-2. **Permission Groups** - Hledají se skupiny práv s názvem shodným s OAuth2 skupinou (pouze admin zóna)
-3. **Úplná synchronizace** - Odstraní se všechny staré skupiny a přidají se nové
+Změny členství v IAM se projeví při dalším přihlášení přes OAuth2 do příslušné zóny. WebJET CMS nahradí dosavadní členství synchronizovaných typů podle aktuálních shod včetně členství dříve přidaných ručně. Pokud z atributů a oprávnění Spring Security nezíská žádný název, synchronizaci přeskočí. Pokud získá názvy, ale žádný se neshoduje s lokální skupinou, dosavadní členství synchronizovaných typů odstraní.
 
 **Admin zóna** (`OAuth2AdminSuccessHandler.synchronizeUserGroups()`):
 
@@ -348,21 +350,7 @@ Pro nakonfigurované OAuth2 poskytovatele (definované v `oauth2_clientsWithPerm
 NTLMAdminGroupName=admin
 ```
 
-Pokud OAuth2 skupiny obsahují skupinu s názvem z `NTLMAdminGroupName`, uživatel se označí jako admin.
-
-Nastavení probíhá v `OAuth2AdminSuccessHandler.applyOAuth2Permissions()`:
-
-```java
-String adminGroupName = Constants.getString("NTLMAdminGroupName");
-boolean isAdmin = false;
-if (adminGroupName != null && !adminGroupName.isEmpty() && oauth2Groups.contains(adminGroupName)) {
-    isAdmin = true;
-}
-if (userDetails.isAdmin() != isAdmin) {
-    userDetails.setAdmin(isAdmin);
-    UsersDB.saveUser(userDetails);
-}
-```
+Když WebJET CMS při synchronizaci najde mezi přijatými názvy hodnotu `NTLMAdminGroupName`, povolí uživateli vstup do administrace. Pokud má seznam názvů, ale tato hodnota v něm chybí, oprávnění ke vstupu odebere. Při prázdném nastavení `NTLMAdminGroupName` nebo prázdném seznamu názvů ponechá dosavadní příznak administrátora. Pro samotné srovnání s `NTLMAdminGroupName` není třeba vytvořit stejnojmennou lokální skupinu.
 
 **Důležité**: Admin práva se kontrolují po synchronizaci skupin. Pokud uživatel nemá admin práva, přihlášení do admin zóny je zamítnuto s chybou `accessDenied`.
 
@@ -377,7 +365,7 @@ if (userDetails.isAdmin() != isAdmin) {
 3. **Jedinečnost e-mailu** - Pokud databáze najde pro e-mail více účtů, WebJET odmítne přihlášení ještě před vytvořením nebo aktualizací uživatele. Doporučení pro správce naleznete v části [Bezpečnostní testy](../../sysadmin/pentests/README.md#jedinečnost-e-mailu-při-přihlášení-přes-oauth2).
 4. **Ověřený e-mail** - Poskytovatel musí potvrdit vlastnictví e-mailové adresy. Atribut `email_verified` může chybět pouze při registracích uvedených v `oauth2_clientsAllowMissingEmailVerified`.
 5. **Přesná shoda emailu** - Vyhledání v databázi nerozlišuje diakritiku (např. PostgreSQL nebo MariaDB s kolací `utf8mb4_general_ci`). Přihlášení se proto odmítne, pokud se email nalezeného uživatele liší od emailu z OAuth2 jinak než velikostí písmen
-6. **Poskytovatelé pro administraci** - Do administrace se lze přihlásit pouze přes poskytovatele z `oauth2_clientsIncludeAdmin`
+6. **Poskytovatelé pro administraci** - Při přihlášení do administrace přes OAuth2 WebJET CMS akceptuje pouze poskytovatele povolené v `oauth2_clientsIncludeAdmin`.
 7. **Dvoustupňové ověřování administrátora** – Po přihlášení přes OAuth2 si WebJET vyžádá kód i při vstupu přes zákaznickou zónu, pokud má administrátor na účtu zapnuto dvoustupňové ověřování. Při `isGoogleAuthRequiredForAdmin=true` WebJET vyžaduje kód od každého administrátora. Pokud účet ještě nemá spárovaný autentifikátor, WebJET zobrazí QR kód pro jeho nastavení. Tato kontrola platí i tehdy, když druhý faktor vyžaduje samotný Keycloak. [Nastavení dvoustupňového ověřování na účtu](../../redactor/admin/logon.md#nastavení-dvoustupňového-ověřování)
 
 ### Zpracování chyb
@@ -544,7 +532,7 @@ public void onAuthenticationSuccess(HttpServletRequest request, HttpServletRespo
     // Použije helper na zistenie typu prihlásenia a vyčistí session atribút
     boolean isAdminLogin = OAuth2LoginHelper.isAdminLoginAndClear(request);
 
-    Logger.info(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
+    Logger.debug(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
 
     if (isAdminLogin) {
         adminHandler.onAuthenticationSuccess(request, response, authentication);
@@ -585,7 +573,7 @@ OAuth2 tlačítka se zobrazují automaticky pokud je nastavena konfigurační pr
 </c:if>
 ```
 
-Pokud je nastavena konfigurační proměnná `oauth2_adminLogonAutoRedirect` na název poskytovatele (např. `Keycloak` nebo `Google`), přihlašovací stránka do administrace automaticky přesměruje na daného OAuth2 poskytovatele. Nezobrazí se tedy ani standardní přihlašovací formulář WebJET CMS.
+Pro automatické přesměrování z přihlašovací stránky administrace nastavte `oauth2_adminLogonAutoRedirect` na zobrazovaný název klienta. Například pro `oauth2_keycloakClientName=Keycloak Login` zadejte `oauth2_adminLogonAutoRedirect=Keycloak Login`. Rozsah tohoto nastavení vysvětluje část [Firemní SSO a přihlášení lokálním heslem](#firemní-sso-a-přihlášení-lokálním-heslem).
 
 ### Generování OAuth2 URL
 
@@ -613,30 +601,11 @@ if (Tools.isNotEmpty(Constants.getString("oauth2_clients")) && clientRegistratio
 
 ### Logování
 
-OAuth2 Success Handlers obsahují podrobné logování pro diagnostiku:
+Při úspěšném přihlášení přes OAuth2 do administrace i do zákaznické zóny naleznete lokální přihlašovací jméno v auditu `USER_LOGON`. Tento záznam vzniká i při běžné úrovni provozního logování `INFO`.
 
-**OAuth2DynamicSuccessHandler**:
+Při řešení problémů se spárováním účtu nebo se synchronizací skupin zapněte úroveň `DEBUG` pro sadu `sk.iway.iwcm.system.spring.oauth2`. V logu uvidíte poskytovatele, názvy přijatých atributů, přihlašovací jméno po spárování účtu a výsledek mapování skupin. WebJET do těchto zpráv nepřidává samostatné pole s e-mailem. Pokud je přihlašovacím jménem e-mailová adresa, objeví se v diagnostice iv auditu. [Nastavení úrovní logování](../../sysadmin/audit/audit-log-levels.md)
 
-```java
-Logger.info(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
-```
-
-**AbstractOAuth2SuccessHandler**:
-
-```java
-Logger.debug(AbstractOAuth2SuccessHandler.class, "Detected OAuth2 provider ID: " + providerId);
-Logger.debug(AbstractOAuth2SuccessHandler.class, "Provider '" + providerId + "' shouldSyncPermissions: " + shouldSync);
-Logger.info(AbstractOAuth2SuccessHandler.class, "Final extracted groups: " + groups);
-```
-
-**OAuth2AdminSuccessHandler / OAuth2UserSuccessHandler**:
-
-```java
-Logger.info(class, "Created new user for email: " + email);
-Logger.info(class, "Applying OAuth2 permissions for provider: " + providerId);
-Logger.info(class, "Found OAuth2 groups for user " + email + ": " + groups);
-Logger.info(class, "Synchronized user " + email + " to " + newUserGroups.size() + " user groups");
-```
+Při odmítnutí přihlášení WebJET zapíše důvod na úrovni `WARN` nebo `ERROR`, například že poskytovatel neověřil e-mail. Při chybě autentifikace od poskytovatele se do provozního logu i auditu `USER_LOGON` zapíše interní kód chyby, například `oauth2_access_denied`. Text výjimky od poskytovatele se do těchto záznamů nepřenáší.
 
 ### Časté problémy
 
@@ -721,7 +690,7 @@ oauth2_clientsIncludeUser=keycloakpublic
 oauth2_clientsWithPermissions=keycloak
 ```
 
-WebJET nabídne zákazníkům na přihlašovací stránce `keycloakpublic`. Účet s administrátorskými právy se i při vstupu přes zákaznickou zónu může přihlásit pouze přes `keycloak`. Pouze z této registrace se synchronizují skupiny a práva.
+WebJET nabídne zákazníkům na přihlašovací stránce `keycloakpublic`. Při přihlášení účtu s administrátorskými právy přes OAuth2 akceptuje pouze registraci `keycloak`, a to i při vstupu přes zákaznickou zónu. Pouze z této registrace se synchronizují skupiny a práva.
 
 V Keycloaku nastavte každému klientovi v poli **Valid Redirect URIs** pouze přesnou návratovou adresu jeho hosta. Názvy domén nahraďte vlastními.
 

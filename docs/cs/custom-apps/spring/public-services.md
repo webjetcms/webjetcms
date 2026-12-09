@@ -21,6 +21,12 @@ Starší částečné zápisy se nadále srovnávají jako textové prefixy. Nap
 
 Ve vlastní REST službě, která rozšiřuje třídu [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java), zavolejte `isIpAddressAllowed(request)`. Název třídy určuje konfigurační klíč `restAllowedIpAddresses-<Controller>`.
 
+## Přístup k REST službám administrace
+
+Externí systém může pomocí [API klíče](api-auth.md) volat kteroukoli existující REST službu administrace pod cestou `/admin/rest/`, ke které má příslušný účet přístup. Pro volání platí stejná oprávnění jako při práci v administraci. Seznam `restAllowedIpAddresses` pro veřejné služby proto není nutné rozšiřovat.
+
+Pokud má například účet právo na aplikaci **Formuláře** a přístup ke konkrétnímu formuláři, může externí systém [načíst seznam odeslaných odpovědí](api-auth.md#čtení-odeslaných-formulářů).
+
 ## Text web stránky
 
 Při čtení veřejné stránky přes službu `/rest/documents` dostane volající z povolené IP adresy i bez přihlášení celý objekt `DocDetails` ve formátu JSON. Odpověď obsahuje také e-mail autora stránky (`authorEmail`) a hodnoty uživatelských polí `fieldA` až `fieldT`. U stránek chráněných skupinami uživatelů služba kontroluje i práva návštěvníka.

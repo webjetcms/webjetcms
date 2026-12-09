@@ -30,17 +30,9 @@ window.location.href = "/sk/?_disableCache=true";
 
 ### Monitorovanie servera
 
-Pre komplexný pohľad môžete zapnúť funkciu [monitorovanie servera](../monitoring/README.md) nastavením nasledovných konfiguračných premenných:
+Ak hľadáte príčinu pomalej odozvy, nastavte `serverMonitoringEnablePerformance=true`. V časti **Monitorovanie servera** potom porovnajte počet vykonaní a časy na kartách **Aplikácie**, **WEB stránky** a **SQL dotazy**. Ak chcete merať aj SQL dotazy cez JPA, nastavte navyše `serverMonitoringEnableJPA=true` a reštartujte aplikačný server. Podrobné meranie zaťažuje server, najmä pri profilovaní JPA. [Časy stránok, aplikácií a SQL dotazov](../monitoring/README.md#časy-stránok-aplikácií-a-sql-dotazov)
 
-- `serverMonitoringEnable` - zapne funkciu monitorovania servera a zaznamenávania hodnôt
-- `serverMonitoringEnablePerformance` - zapne funkciu monitorovania výkonu aplikácií a web stránok
-- `serverMonitoringEnableJPA` - zapne funkciu monitorovania SQL požiadaviek
-
-!>**Upozornenie:** monitorovanie výkonu aplikácií a SQL požiadaviek zaťažuje server, neodporúčame mať túto funkciu permanentne zapnutú.
-
-Po nastavení konfiguračných premenných je potrebné vykonať **reštart aplikačného servera**, aby sa pri inicializácii aktivovalo sledovanie výkonu.
-
-Následne v sekcii Monitorovanie servera - Aplikácie/WEB stránky/SQL dotazy viete identifikovať časti, ktoré sa dlho vykonávajú. Zamerajte sa na najčastejšie vykonávané aplikácie/SQL dotazy a ich optimalizáciu.
+Na sledovanie vývoja záťaže v čase zapnite samostatne `serverMonitoringEnable=true`. Pamäť, využitie CPU a databázové spojenia potom môžete porovnať v karte **Zaznamenané hodnoty**. [Prevádzkové metriky pre centrálny dohľad](../monitoring/README.md#prevádzkové-metriky-pre-centrálny-dohľad)
 
 ### Celkový čas generovania web stránky
 

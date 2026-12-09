@@ -12,7 +12,7 @@ To run the Tomcat application server within a gradle project, the [gretty](https
 
 ```gradle
 gretty {
-    servletContainer = 'tomcat9'
+    servletContainer = 'tomcat11'
     contextPath = ''
     httpPort = 80
     //hard mod spusti WJ rovno z src/main/webapp co zrychli start (netreba kopirovat JSP subory niekde inde)

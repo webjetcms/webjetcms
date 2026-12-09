@@ -12,7 +12,7 @@ Pre spustenie aplikačného servera Tomcat vrámci gradle projektu sa používa 
 
 ```gradle
 gretty {
-    servletContainer = 'tomcat9'
+    servletContainer = 'tomcat11'
     contextPath = ''
     httpPort = 80
     //hard mod spusti WJ rovno z src/main/webapp co zrychli start (netreba kopirovat JSP subory niekde inde)
