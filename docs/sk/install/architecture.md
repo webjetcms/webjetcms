@@ -30,7 +30,7 @@ V administrácii redaktor skladá stránku v editore alebo v nástroji Page Buil
 
 ## Nasadenie na jednom serveri a v klastri
 
-### Nasadenie s jedným aplikačným uzlom (Single Node)
+### Single Node – nasadenie s jedným aplikačným uzlom
 
 V najjednoduchšom nasadení beží WebJET CMS na jednom aplikačnom serveri v režime `full`. Ten zobrazuje publikované stránky návštevníkom a poskytuje administráciu redaktorom. Pri jeho odstávke sú verejný web aj administrácia dočasne nedostupné.
 
@@ -38,7 +38,7 @@ V najjednoduchšom nasadení beží WebJET CMS na jednom aplikačnom serveri v r
 
 V zobrazenom príklade prichádzajú požiadavky z internetu na aplikačný server v DMZ. Ten ukladá obsah do databázy vo vnútornej sieti a odosiela e-maily cez [SMTP server](config/README.md#odosielanie-emailov). Správca pristupuje k administrácii z vnútornej siete. Integračné rozhrania môže WebJET využiť na komunikáciu s ďalšími internými systémami.
 
-### Oddelenie verejného webu a administrácie
+### Cluster – oddelenie verejného webu a administrácie
 
 V tomto nasadení je z internetu dostupná iba prezentačná časť v oddelenej sieťovej zóne (DMZ). Redaktori otvárajú administráciu z vnútornej siete. Verejný prístup k nej blokujú pravidlá smerovania a firewallu.
 
@@ -55,11 +55,23 @@ Keď redaktor publikuje stránku, interný uzol zapíše zmenu do spoločnej dat
 
 Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README.md#cluster) a [Nastavenie load balancera](../sysadmin/pentests/README.md#nastavenie-load-balancera). Databázové oprávnenia verejného uzla možno [obmedziť podľa toho, ktoré tabuľky používa](config/ro-user.md).
 
+### GEO Cluster – nasadenie v dvoch dátových centrách
+
+V tomto príklade nasadenia odolného voči výpadkom (*fault-tolerant deployment*) sú v primárnom dátovom centre (DC1) zdvojené vstupné aj dátové služby. Druhé dátové centrum (DC2) uchováva kópie údajov na obnovu pri výpadku celej lokality.
+
+![DC1 s dvojicami load balancerov, cache serverov, databázových a súborových serverov a s viacerými aplikačnými uzlami. V DC2 sú databázová a súborová replika.](fault-tolerant-deployment.png)
+
+**Vysoká dostupnosť v DC1.** Požiadavky návštevníkov prechádzajú cez firewall k dvojici load balancerov (LB1 a LB2). Za nimi sú dva cache servery. Tie môžu napríklad odoslať obrázok z vyrovnávacej pamäte. Požiadavky, ktoré vyžadujú spracovanie vo WebJET CMS, smerujú na aplikačné uzly označené `app`. Ich počet sa volí podľa záťaže. Pri výpadku jedného uzla možno požiadavky smerovať na ostatné.
+
+Na dátovej vrstve tvoria dvojice databázové servery DB1 a DB2 a súborové servery FS01 a FS02. Databáza uchováva napríklad publikované stránky, súborové servery sprístupňujú aplikačným uzlom nahraté obrázky a prílohy. Replikáciu údajov a prepnutie pri výpadku zabezpečuje zvolená databázová a úložisková infraštruktúra.
+
+**Obnova pri výpadku DC1 (disaster recovery).** Do externého dátového centra sa replikujú databázové údaje na DB3 a súbory na FS32. Schéma v DC2 zobrazuje dátovú vrstvu. Na obnovenie webu po výpadku DC1 treba mať pripravené aj aplikačné prostredie s prístupom k obom replikám a spôsob, ako doň presmerovať návštevníkov. Čas obnovy závisí od postupu prepnutia a aktuálnosť obnovených údajov od spôsobu replikácie.
+
 ### Zdieľanie statických súborov medzi uzlami
 
 Uzly klastra môžu zdieľať nahraté obrázky a súbory cez sieťový súborový systém (napríklad NFS), cez spoločnú databázu (IWFS) alebo cez objektové úložisko kompatibilné s rozhraním S3.
 
-#### Sieťový súborový systém (NFS)
+#### NFS – sieťový súborový systém
 
 WebJET CMS štandardne ukladá nahraté súbory na disk. V klastri pripojte ku všetkým uzlom, ktoré súbory používajú, ten istý sieťový súborový systém. V konfiguračnej premennej `cloudStaticFilesDir` nastavte cestu k pripojenému úložisku s lomkou na konci, napríklad `/mnt/cluster/static-files/`. Keď redaktor nahrá obrázok cez administračný uzol, každý verejný uzol ho môže načítať z toho istého miesta.
 
@@ -82,7 +94,7 @@ Na oboch doménach teda môže byť pod URL `/images/logo.png` iné logo. URL `/
 
 Inštalácia s názvom `cloud` člení cestu aj podľa prvých troch znakov domény (napríklad `e/x/a/example.org/`). Pri vypnutej správe viacerých domén sa používa priečinok `defaulthost`. Súvisiace nastavenia vrátane `enableStaticFilesExternalDir` opisuje [Správa viacerých domén](../frontend/setup/README.md#správa-viacerých-domén).
 
-#### Databázové úložisko (IWFS)
+#### IWFS – databázové úložisko
 
 Ak chcete súbory z vybraných priečinkov ukladať do databázy, nastavte `iwfs_useDB=true`. V premennej `iwfs_dirsInDB` uveďte virtuálne priečinky, napríklad `/files/;/images/;`. Súbor nahratý na jednom uzle môžu ostatné uzly čítať zo spoločnej databázy pod rovnakou URL.
 
@@ -101,29 +113,17 @@ V novom projekte môžu všetky uzly ukladať súbory do spoločného bucketu ce
 
 ### Zdieľanie používateľských relácií medzi uzlami
 
-#### Smerovanie relácie na jeden uzol (sticky sessions)
+#### Sticky sessions – smerovanie na jeden uzol
 
 V základnom nasadení uchováva Tomcat HTTP reláciu vrátane prihlásenia iba na uzle, ktorý ju vytvoril. Na load balanceri nastavte smerovanie požiadaviek tej istej relácie vždy na tento uzol.
 
 **Pri výpadku uzla** začne používateľ na náhradnom uzle novú reláciu. Pri prístupe do administrácie alebo k chránenému obsahu môže byť potrebné opätovné prihlásenie.
 
-#### Zdieľanie relácií cez Redis
+#### Redis – zdieľanie relácií medzi uzlami
 
 Tomcat môže pomocou správcu relácií Redisson ukladať relácie do spoločného Redisu. Uzly tej istej aplikácie musia používať rovnaký Redis a rovnakú predponu kľúčov (`redis.key.prefix`). Postup pre dodaný kontajner opisuje kapitola [Relácie v Redise](containers.md#relácie-v-redise).
 
 **Pri výpadku uzla** môže náhradný uzol podľa identifikátora relácie načítať jej posledný uložený stav. Ak je Redis dostupný a uložená relácia je stále platná, používateľ pokračuje bez opätovného prihlásenia.
-
-### Nasadenie odolné voči výpadkom v dvoch dátových centrách
-
-V tomto príklade nasadenia odolného voči výpadkom (*fault-tolerant deployment*) sú v primárnom dátovom centre (DC1) zdvojené vstupné aj dátové služby. Druhé dátové centrum (DC2) uchováva kópie údajov na obnovu pri výpadku celej lokality.
-
-![DC1 s dvojicami load balancerov, cache serverov, databázových a súborových serverov a s viacerými aplikačnými uzlami. V DC2 sú databázová a súborová replika.](fault-tolerant-deployment.png)
-
-**Vysoká dostupnosť v DC1.** Požiadavky návštevníkov prechádzajú cez firewall k dvojici load balancerov (LB1 a LB2). Za nimi sú dva cache servery. Tie môžu napríklad odoslať obrázok z vyrovnávacej pamäte. Požiadavky, ktoré vyžadujú spracovanie vo WebJET CMS, smerujú na aplikačné uzly označené `app`. Ich počet sa volí podľa záťaže. Pri výpadku jedného uzla možno požiadavky smerovať na ostatné.
-
-Na dátovej vrstve tvoria dvojice databázové servery DB1 a DB2 a súborové servery FS01 a FS02. Databáza uchováva napríklad publikované stránky, súborové servery sprístupňujú aplikačným uzlom nahraté obrázky a prílohy. Replikáciu údajov a prepnutie pri výpadku zabezpečuje zvolená databázová a úložisková infraštruktúra.
-
-**Obnova pri výpadku DC1 (disaster recovery).** Do externého dátového centra sa replikujú databázové údaje na DB3 a súbory na FS32. Schéma v DC2 zobrazuje dátovú vrstvu. Na obnovenie webu po výpadku DC1 treba mať pripravené aj aplikačné prostredie s prístupom k obom replikám a spôsob, ako doň presmerovať návštevníkov. Čas obnovy závisí od postupu prepnutia a aktuálnosť obnovených údajov od spôsobu replikácie.
 
 ## Výkonnosť a škálovateľnosť
 
