@@ -461,9 +461,7 @@ $('#pills-linkcheck a[data-wj-toggle="tab"]').on('click', function (e) {
 
 ## Rights check
 
-When a web page is displayed, an object ```window.nopermsJavascript``` is generated with a list of rights that the user does not have. Never use this field directly, use the API call to check rights:
-
-- ```WJ.hasPermission(permission)``` - ​​returns ```true``` if the currently logged in user has the ```permission``` right enabled. Otherwise, returns false.
+`WJ.hasPermission(permission)` returns `true` if the logged in user has the specified right. Use the same right name as on the server, for example `WJ.hasPermission('users.edit_admins')`. When searching in the list of denied rights `window.nopermsJavascript`, the function automatically replaces the dots with underscores. The call with the notation `users_edit_admins` also works, but we recommend using the exact form as in the Java code.
 
 ## Markdown parser
 

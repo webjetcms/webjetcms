@@ -19,6 +19,12 @@ The installation section contains a list of [most commonly used configuration va
 
 The background and labeling of the environment in the administration is described in [Homescreen Configuration](dashboard.md).
 
+## Import configuration from XML
+
+WebJET saves each uploaded XML file in its own folder `import-config-<UUID>/` in the `syncExportStorageDir` repository. This means that two imports opened in different tabs can use files with the same name.
+
+Both the preview and the import confirmation are available to the administrator who uploaded the file and has the right to configure it. After confirmation, WebJET deletes the folder. Unfinished imports older than 24 hours will be deleted by the daily task `AiTempFileRemover` at the next start. If you want to continue importing after deletion, upload the XML file again. [Shared storage settings](../../../redactor/webpages/import-export.md#export-and-restore-storage)
+
 ## Adding configuration variables
 
 When adding, the most important parameter is **Configuration Name**, which behaves like a text field with auto-complete. When entering a configuration name, it will offer names of already existing variables, including those that are not yet edited (not in the table).
