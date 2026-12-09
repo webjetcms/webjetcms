@@ -61,6 +61,8 @@ Při vytváření nebo úpravě položek ve formuláři si můžete v rozbalovac
 
 ![](editor-dialog-items_edit_1.png)
 
+Název a tooltip podporují jednořádkový formátovaný text. Přes tlačítko **Upravit HTML kód** můžete na elementech `a`, `span`, `strong`, `em`, `u`, `s`, `sub` a `sup` použít atributy `data-*` a `aria-*`, například Atributy včetně prázdných hodnot se zachovají i po uložení a opětovném otevření položky. Odkazy si zachovají i zadanou CSS třídu. Otevírání a ovládání modálního okna musí zajistit skript web stránky. Nadpisy, seznamy a zalomení řádků editor převede na jeden řádek.
+
 **Poznámka:** pokud je v poli **Hodnota** prázdný text a je zadán text v poli **Zástupní text**, tak se při zobrazení formuláře na web stránce nezobrazí název pole samostatně ale jen jako zástupný text. Umožňuje to vytvořit menší formulář z pohledu jeho prostoru na webové stránce.
 
 Pro **skupiny polí (např. Skupina výběrových nebo zaškrtávacích polí)** se v poli Hodnota definuje seznam možností. Jako rozdělovač možností se hledá znak ```|```, pokud se nenajde hledá se znak ```,```, pokud se nenajde použije se mezera. Můžete tedy zadat např. ```Slobodný,Ženatý,Rozvedený```, nebo pokud v možnosti potřebujete zadat čárku tak použijte oddělovač ```|``` jako ```Predjedlo|Polievku|Hlavné jedlo|Koláč, kávu``` (možnost ```Koláč, káva``` bude jedna položka).

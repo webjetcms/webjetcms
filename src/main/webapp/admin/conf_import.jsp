@@ -1,16 +1,17 @@
 <%@page import="java.util.List"%><%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
-<%@page import="sk.iway.iwcm.Adminlog"%>
+<%@page import="sk.iway.iwcm.Adminlog,sk.iway.iwcm.users.UsersDB"%>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Logger,sk.iway.iwcm.PathFilter,sk.iway.iwcm.Tools,
-sk.iway.iwcm.io.IwcmFile,sk.iway.iwcm.sync.ExportXmlReader,sk.iway.iwcm.system.ConfDB,
-sk.iway.iwcm.system.ConfDetails,java.io.File"%>
+sk.iway.iwcm.sync.export.SyncImportStorage,sk.iway.iwcm.sync.ExportXmlReader,sk.iway.iwcm.system.ConfDB,
+sk.iway.iwcm.system.ConfDetails"%>
 
-<%@page import="java.io.FileInputStream, java.io.InputStream, java.util.*"%>
+<%@page import="java.io.InputStream,java.nio.file.Files,java.nio.file.LinkOption,java.nio.file.Path,java.util.*,org.springframework.util.FileSystemUtils"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%@ taglib uri="/WEB-INF/displaytag.tld" prefix="display" %>
 <%@ taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%>
+<iwcm:checkLogon admin="true" perms="menuConfig"/>
 
 
 	<%Prop prop = Prop.getInstance();
@@ -140,7 +141,7 @@ public class SortByName implements Comparator<ConfDetails> {
 			var file = $('#xmlFile').val();
 			if(file.length > 0)
 			{
-				if(file.indexOf(".xml") > 0)
+				if(file.toLowerCase().endsWith(".xml"))
 					$('#saveFileForm').click();
 				else
 					alert('Súbor nie je v správnom formáte');
@@ -161,14 +162,13 @@ public class SortByName implements Comparator<ConfDetails> {
 
 
 <%
-if(Tools.getRequestParameter(request, "konf_saved") != null && Tools.getRequestParameter(request, "konf_saved").equals("yes"))
-{
-	request.setAttribute("successful","yes_was");
-}
-
 if (Tools.getRequestParameter(request, "saveFile") != null)
 {
 	pageContext.include("/sk/iway/iwcm/system/ConfImport.action");
+}
+else if ("yes".equals(Tools.getRequestParameter(request, "konf_saved")))
+{
+	request.setAttribute("successful","yes_was");
 }
 
 if( request.getAttribute("successful") == null )
@@ -190,25 +190,25 @@ if( request.getAttribute("successful") == null )
 }
 else
 {
-	List<ConfDetails> allInOne = new ArrayList<ConfDetails>();
-	String fileName = ResponseUtils.filter(Tools.getParamAttribute("file_name",request));
-
-	if( fileName == null || fileName.length() < 3)
+	String importId = (String) request.getAttribute("file_name");
+	if (importId == null) importId = request.getParameter("file_name");
+	Identity user = UsersDB.getCurrentUser(request);
+	Path upload = SyncImportStorage.findConfiguration(user, importId);
+	if (upload == null)
 	{
 		out.print("Nebol vybrany subor");
 		return;
 	}
 
-	File f = new File(Tools.getRealPath("/WEB-INF/tmp/"+fileName));
 	List<ConfDetails> updates;
-	try (InputStream is = new FileInputStream(f))
+	try (InputStream is = Files.newInputStream(upload, LinkOption.NOFOLLOW_LINKS))
 	{
-		updates = ExportXmlReader.readList(is, ConfDetails.class);
+		updates = ConfDB.filterConfDetailsByPerms(user, ExportXmlReader.readList(is, ConfDetails.class));
 	}
 	catch (ExportXmlReader.SizeLimitExceededException ex)
 	{
 		Logger.error(ex);
-		out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", fileName, Integer.toString(ex.getLimitMiB())));
+		out.print(prop.getText("components.sync.xmlImportSizeLimitExceeded", importId, Integer.toString(ex.getLimitMiB())));
 		return;
 	}
 	catch (java.io.IOException ex)
@@ -219,31 +219,9 @@ else
 	}
 	if(updates != null)
 	{
-		for (int i=0; i<updates.size(); i++)
-		{
-			allInOne.add( updates.get(i));
-		}
-
-		// z aktualneho WJ
-		if (ConfDB.getConfig() != null)
-			request.setAttribute("conf", ConfDB.getConfig());
-		List conf = (ArrayList)request.getAttribute("conf");
-		List<ConfDetails> confSearch = new ArrayList<ConfDetails>();
-
-		Iterator iter;
-		iter = conf.iterator();
-		ConfDetails con;
-
-		while (iter.hasNext())
-		{
-			con = (ConfDetails)iter.next();
-			confSearch.add(con);
-		}
-
-		for(int i = 0; i< confSearch.size(); i++)
-		{
-			allInOne.add(confSearch.get(i));
-		}
+		List<ConfDetails> confSearch = ConfDB.filterConfDetailsByPerms(user, ConfDB.getConfig());
+		List<ConfDetails> allInOne = new ArrayList<>(updates);
+		allInOne.addAll(confSearch);
 
 		// vymazeme duplicity
 		for(int i=0; i < ( allInOne.size() ); i++) {
@@ -258,11 +236,6 @@ else
 
 		if(request.getAttribute("successful").equals("true"))
 		{
-			// Apply the read policy only to preview; legacy write authorization is a separate contract.
-			sk.iway.iwcm.Identity previewUser = sk.iway.iwcm.users.UsersDB.getCurrentUser(request);
-			allInOne = ConfDB.filterConfDetailsByPerms(previewUser, allInOne);
-			confSearch = ConfDB.filterConfDetailsByPerms(previewUser, confSearch);
-			updates = ConfDB.filterConfDetailsByPerms(previewUser, updates);
 			%>
 			<div class="padding10" style="padding:0px;">
 			<div style="height: 463px; overflow: auto;">
@@ -323,7 +296,7 @@ else
 					"<td style=\"text-align:center;\"><input id=\""+normalized+"\" name=\"ch_"+normalized+"\" class=\"chk_cls\" "+checkedChboxAct+" type=\"checkbox\">&nbsp; </td></tr>");
 			}%>
 			</table>
-			<input type="hidden" name="file_name" value="<%=request.getAttribute("file_name")%>">
+			<input type="hidden" name="file_name" value="<%=ResponseUtils.filter(importId)%>">
 			<input type="hidden" name="konf_saved" value="yes">
 			<input type="submit" id="submitKonfForm" style="display: none;">
 			</form>
@@ -337,6 +310,7 @@ else
 			<div class="padding10">
 				<%
 				int parny=0;
+				String[] enabledKeys = Tools.getTokens(Constants.getStringExecuteMacro("configEnabledKeys"), ",");
 				for(ConfDetails cf : allInOne)
 				{
 					String normalized = normalizeName(cf.getName());
@@ -344,6 +318,7 @@ else
 					String newValue = Tools.getRequestParameterUnsafe(request, "new_"+normalized);
 					if( "on".equals(Tools.getRequestParameter(request, "ch_"+normalized)) && actValue != null)
 					{
+						if (!ConfDB.isKeyVisibleToUser(user, enabledKeys, cf.getName())) continue;
 						parny++;
 						if(parny == 1)
 						{%>
@@ -359,24 +334,16 @@ else
 				out.print("<p>"+parny+" ");%>
 				<iwcm:text key="admin.conf_import.zmenene_premenne"/></p><%
 
-				//vymazanie nacitaneho konfiguracneho suboru
-				String file = "/WEB-INF/tmp/"+fileName;
-				if (Tools.isNotEmpty(file))
+				String file = upload.getParent().getFileName() + "/" + upload.getFileName();
+				try
 				{
-					try
-					{
-						IwcmFile fi = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(file));
-						if (fi.exists())
-						{
-							Logger.debug(null,"conf_import.jsp: DELETING FILE: "+file);
-							Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file "+file, -1, -1);
-							fi.delete();
-						}
-					}
-					catch (Exception ex)
-					{
-						%><b><iwcm:text key="admin.conf_import.subor_nebol_vymazany" param1="<%=file%>"/></b><%
-					}
+					if (FileSystemUtils.deleteRecursively(upload.getParent()))
+						Adminlog.add(Adminlog.TYPE_FILE_DELETE, "Delete file " + file, -1, -1);
+				}
+				catch (java.io.IOException ex)
+				{
+					Logger.error(ex);
+					%><b><iwcm:text key="admin.conf_import.subor_nebol_vymazany" param1="<%=file%>"/></b><%
 				}
 				%>
 				<script type="text/javascript">

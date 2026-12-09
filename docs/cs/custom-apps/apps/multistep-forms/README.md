@@ -44,11 +44,15 @@ Každý takto vytvořený zpracovatel formuláře je získán v [FormSettingsSer
 
 ## Rozhraní `FormProcessorInterface`
 
-Rozhraní [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje povinné metody, které musí implementovat každý zpracovatel formuláře. Skládá se z následujících metod:
+Rozhraní [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje tři metody.
 
-- `validateStep` - ​​metoda se vyvolá při validaci kroku (před uložením). V této metodě lze provést jakoukoli validaci, která je potřebná pro daný krok.
-- `runStepInterceptor` - ​​metoda se vyvolá po validaci kroku, ale před uložením. V této metodě lze spustit jakýkoli interceptor, který je potřebný pro daný krok. Například se může jednat odeslání emailu/SMS s kódem, který je třeba zadat v dalším kroku.
-- `handleFormSave` - ​​metoda se vyvolá celkovém ukládání formuláře. V této metodě je možné vlastní uložení formuláře, například odesláním do `CRM` systému. Metoda vrací `boolean` hodnotu, která určuje, zda se má vyvolat i klasické `WebJET` uložení formuláře.
+- V `validateStep` ověřte údaje aktuálního kroku. Pokud potřebujete sjednotit formát hodnoty, upravte ji v `stepData` v kroku, do kterého pole patří. WebJET při potvrzení kroku uloží upravenou hodnotu.
+- V `runStepInterceptor` proveďte operace potřebné pro pokračování ve formuláři. WebJET volá tuto metodu po úspěšné validaci aktuálního kroku, ještě před jeho potvrzením.
+- V `handleFormSave` proveďte operace, které mají proběhnout až po potvrzení všech kroků, včetně zápisu výsledku do externího systému. Návratovou hodnotou `true` povolíte následné standardní uložení ve WebJET CMS, hodnotou `false` jej vynecháte.
+
+Při zpracování dalšího kroku zachovejte potvrzené odpovědi v HTTP session. Před finálním uložením je WebJET znovu porovná s hodnotami potvrzenými v jednotlivých krocích. I změna formátu dřívější odpovědi může způsobit, že WebJET odmítne odeslání s HTTP 400. Pokud již zpracovatel během validace zapsal výsledek do externího systému, tento zápis tam zůstane i po odmítnutí formuláře.
+
+Pomocné údaje zpracovatele ukládejte pod vlastními klíči. Pokud je potřebujete pouze mezi validací posledního kroku a `handleFormSave`, stačí atributy aktuálního HTTP požadavku. Hodnoty určené pro výstup můžete naformátovat v `handleFormSave`.
 
 Všechny tři metody obdrží za `formName` parametr `FormSettingsEntity formSettings`. Jedná se o nastavení již načtená pro zpracovávaný formulář a aktuální doménu; ve validátoru je nemusíte znovu vyhledávat podle jména.
 

@@ -1,13 +1,16 @@
 package sk.iway.iwcm.security;
 
 import net.sourceforge.stripes.mock.MockHttpSession;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.test.SerializingMockHttpSession;
 import sk.iway.iwcm.test.TestRequest;
@@ -15,11 +18,13 @@ import sk.iway.iwcm.system.stripes.CSRF;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
- * JUnit tests for CSRF security fix.
+ * Covers CSRF token validation, retention and session updates for replication.
  * Verifies that CSRF token validation cannot be bypassed by disabling spam protection.
  *
  * The security fix removes the bypass: previously verifyTokenAndDeleteIt() would
@@ -164,6 +169,85 @@ class CSRFSecurityTest extends BaseWebjetTest {
 
         assertFalse(CSRF.verifyTokenAjax(request),
             "AJAX token validation should reject invalid token");
+    }
+
+    @Nested
+    class TokenRetention {
+        private static final String LIMIT = "csrfMaxTokensInSession";
+        private int previousLimit;
+
+        @BeforeEach
+        void setTokenLimit() {
+            previousLimit = Constants.getInt(LIMIT);
+            Constants.setInt(LIMIT, 2);
+        }
+
+        @AfterEach
+        void restoreTokenLimit() {
+            Constants.setInt(LIMIT, previousLimit);
+        }
+
+        private String openAdminTab() {
+            String token = CSRF.getCsrfToken(session, true);
+            assertTrue(CSRF.verifyTokenAjax(session, token), "The first refresher request should succeed");
+            return token;
+        }
+
+        @Test
+        void previewFormsCannotEvictActiveAdminTabs() {
+            String firstTab = openAdminTab();
+            String secondTab = openAdminTab();
+
+            String oldestForm = CSRF.getCsrfToken(session, true);
+            String secondForm = CSRF.getCsrfToken(session, true);
+            String newestForm = CSRF.getCsrfToken(session, true);
+
+            assertFalse(CSRF.verifyTokenAndDeleteIt(session, oldestForm), "The third form should evict the oldest form");
+            assertTrue(CSRF.verifyTokenAjax(session, firstTab));
+            assertTrue(CSRF.verifyTokenAjax(session, secondTab));
+            assertTrue(CSRF.verifyTokenAndDeleteIt(session, secondForm));
+            assertTrue(CSRF.verifyTokenAndDeleteIt(session, newestForm));
+        }
+
+        @Test
+        void thirdAjaxTokenEvictsTheLeastRecentlyUsedTab() {
+            String firstTab = openAdminTab();
+            String secondTab = openAdminTab();
+            assertTrue(CSRF.verifyTokenAjax(session, firstTab));
+            String thirdTab = openAdminTab();
+
+            assertFalse(CSRF.verifyTokenAjax(session, secondTab), "The tab without a refresh should be evicted");
+            assertTrue(CSRF.verifyTokenAjax(session, firstTab));
+            assertTrue(CSRF.verifyTokenAjax(session, thirdTab));
+        }
+    }
+
+    @Test
+    void ajaxVerificationWritesChangedSessionAttributesForReplication() {
+        String issuedKey = "webjet-csrf-tokens-list";
+        String ajaxKey = "webjet-csrf-ajax-tokens-list";
+        MockHttpSession trackedSession = spy(session);
+        String first = CSRF.getCsrfToken(trackedSession, true);
+        String second = CSRF.getCsrfToken(trackedSession, true);
+        clearInvocations(trackedSession);
+
+        assertTrue(CSRF.verifyTokenAjax(trackedSession, first));
+        verify(trackedSession).setAttribute(issuedKey, List.of(second));
+        verify(trackedSession).setAttribute(ajaxKey, List.of(first));
+
+        assertTrue(CSRF.verifyTokenAjax(trackedSession, second));
+        clearInvocations(trackedSession);
+        assertTrue(CSRF.verifyTokenAjax(trackedSession, first));
+        verify(trackedSession).setAttribute(ajaxKey, List.of(second, first));
+
+        clearInvocations(trackedSession);
+        assertTrue(CSRF.verifyTokenAjax(trackedSession, first));
+        verify(trackedSession, never()).setAttribute(anyString(), any());
+
+        assertTrue(CSRF.verifyTokenAndDeleteIt(trackedSession, first));
+        verify(trackedSession).setAttribute(ajaxKey, List.of(second));
+        assertFalse(CSRF.verifyTokenAjax(trackedSession, first), "A consumed AJAX token must be rejected");
+        assertFalse(CSRF.verifyTokenAndDeleteIt(trackedSession, first));
     }
 
     @Test

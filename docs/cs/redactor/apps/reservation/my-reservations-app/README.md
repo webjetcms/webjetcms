@@ -66,6 +66,8 @@ Rezervace může mít tyto stavy:
 
 ## Smazání rezervace
 
+Původní JSP formulář ukládá rezervace bez přiřazení k uživatelskému účtu. Takové rezervace se v aplikaci **Moje rezervace** nezobrazují. Smazat je může správce v administraci.
+
 Tlačítko pro smazání se zobrazí pouze při rezervacích, které lze smazat. Rezervaci lze smazat jen tehdy, když:
 
 - rezervace je schválena,

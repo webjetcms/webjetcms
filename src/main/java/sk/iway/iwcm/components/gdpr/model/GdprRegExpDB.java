@@ -3,10 +3,6 @@ package sk.iway.iwcm.components.gdpr.model;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.persistence.Query;
-
-import org.eclipse.persistence.jpa.JpaEntityManager;
-
 import sk.iway.iwcm.database.JpaDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
 
@@ -40,39 +36,39 @@ public class GdprRegExpDB extends JpaDB<GdprRegExpBean>
 		super(GdprRegExpBean.class);
 	}
 
-		
+
 	public List<GdprRegExpBean> findByRegexpName(String regexpName)
 	{
 		return JpaTools.findByMatchingProperty(GdprRegExpBean.class, "regexpName", regexpName);
 	}
-	
+
 	public GdprRegExpBean findFirstByRegexpName(String regexpName)
 	{
 		return JpaTools.findFirstByMatchingProperty(GdprRegExpBean.class, "regexpName", regexpName);
-	}	
+	}
 	public List<GdprRegExpBean> findByRegexpValue(String regexpValue)
 	{
 		return JpaTools.findByMatchingProperty(GdprRegExpBean.class, "regexpValue", regexpValue);
 	}
-	
+
 	public GdprRegExpBean findFirstByRegexpValue(String regexpValue)
 	{
 		return JpaTools.findFirstByMatchingProperty(GdprRegExpBean.class, "regexpValue", regexpValue);
-	}	
+	}
 	public List<GdprRegExpBean> findByUserId(int userId)
 	{
 		return JpaTools.findByMatchingProperty(GdprRegExpBean.class, "userId", userId);
 	}
-	
+
 	public GdprRegExpBean findFirstByUserId(int userId)
 	{
 		return JpaTools.findFirstByMatchingProperty(GdprRegExpBean.class, "userId", userId);
-	}	
+	}
 	public List<GdprRegExpBean> findByDateInsert(Date dateInsert)
 	{
 		return JpaTools.findByMatchingProperty(GdprRegExpBean.class, "dateInsert", dateInsert);
 	}
-	
+
 	public GdprRegExpBean findFirstByDateInsert(Date dateInsert)
 	{
 		return JpaTools.findFirstByMatchingProperty(GdprRegExpBean.class, "dateInsert", dateInsert);
@@ -80,12 +76,8 @@ public class GdprRegExpDB extends JpaDB<GdprRegExpBean>
 
     public static List<String> getAllRegexpString()
     {
-        JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-        em.getTransaction().begin();
-        Query query = null;
-
-        query = em.createQuery("SELECT g.regexpValue FROM GdprRegExpBean g ", Long.class);
-
-        return JpaDB.getResultList(query);
+        return JpaTools.getEclipseLinkEntityManager()
+            .createQuery("SELECT g.regexpValue FROM GdprRegExpBean g", String.class)
+            .getResultList();
     }
 }

@@ -13,6 +13,7 @@ const fileNameSanitized = 'lsctu-zyaieo.png';
 const filePath = 'tests/admin/'+fileName;
 const fileSize = 51918;
 let randomNumber;
+let nextFormSubmitAt = 0;
 
 Before(({ I, login }) => {
     login('admin');
@@ -36,16 +37,7 @@ function verifyForm(formName, text, I, DT, DTE) {
     DTE.waitForModalClose("formDetailDataTable_modal");
 }
 
-function submitForm(I, DT, DTE) {
-    //spam protection
-    I.wait(5);
-
-    I.click("Odoslať", "#formMailForm-multiupload .btn-primary");
-
-    I.waitForText("Formulár bol úspešne odoslaný", 30, "#ajaxFormResultContainer");
-}
-
-Scenario('form upload', ({ I, DT, DTE }) => {
+Scenario('form upload', async ({ I, DT, DTE }) => {
     let text = "Single file test "+randomNumber;
     I.amOnPage("/apps/formular/formular-upload.html");
     I.attachFile('input[accept=".gif,.png,.jpg,.jpeg,.svg"]', filePath);
@@ -55,13 +47,10 @@ Scenario('form upload', ({ I, DT, DTE }) => {
     I.fillField("textarea[name=otazka]", "Otázka ľščťžýáíéôň");
 
     I.wait(5);
-    I.click("Odoslať", "form[name=formMailForm] .btn-primary");
+    await I.click("Odoslať", "form[name=formMailForm] .btn-primary");
+    nextFormSubmitAt = Date.now() + 30000;
 
     verifyForm("Formular-upload", text, I, DT, DTE);
-});
-
-Scenario('spamprotection-wait', ({ Document }) => {
-    Document.deleteAllCacheObjects();
 });
 
 Scenario('form multiupload', ({ I, DT, DTE }) => {
@@ -74,7 +63,10 @@ Scenario('form multiupload', ({ I, DT, DTE }) => {
 
     I.fillField("#meno-a-priezvisko", text);
 
-    submitForm(I, DT, DTE);
+    // Both forms share the demo's 30-second posting interval. Also allow the form's client-side checks to initialize.
+    I.wait(Math.max(5, (nextFormSubmitAt - Date.now()) / 1000));
+    I.click("Odoslať", "#formMailForm-multiupload .btn-primary");
+    I.waitForText("Formulár bol úspešne odoslaný", 30, "#ajaxFormResultContainer");
     verifyForm("multiupload", text, I, DT, DTE);
 });
 
@@ -135,13 +127,74 @@ Scenario("stripes app in webpage", ({ I }) => {
     I.seeInField("#usrSignature", text);
 });
 
-Scenario('stripes JSP admin form', ({ I }) => {
-    I.amOnPage("/admin/conf_import.jsp");
-    I.attachFile('#xmlFile', "tests/admin/conf.xml");
-    I.clickCss("#btnOk");
+const configurationFile = "autotest-configuration.XML";
 
-    I.waitForText("24payEshopId", 10, "table[name=vypis_konfiguracie] tbody tr td");
-    I.seeInField("input[name=new_24payEshopId]", "HAHA");
+function openConfigurationPreview(I) {
+    I.amOnPage("/admin/conf_import.jsp");
+    I.attachFile("#xmlFile", "tests/admin/" + configurationFile);
+    I.clickCss("#btnOk");
+    I.waitForVisible("form[name=konf_var]", 10);
+}
+
+Scenario('configuration import keeps same-name uploads independent across tabs', async ({ I }) => {
+    async function openPreview() {
+        openConfigurationPreview(I);
+        I.seeInField("input[name=new_autotestConfigImport]", "autotest preview value");
+        const upload = await I.grabValueFrom("form[name=konf_var] input[name=file_name]");
+        I.assertNotEqual(upload, configurationFile);
+        return upload;
+    }
+
+    async function confirmWithoutChanges() {
+        I.uncheckOption("input[name=ch_autotestConfigImport]");
+        I.dontSeeElementInDOM("form[name=konf_var] input:checked");
+        I.clickCss("#btnOk");
+        const summary = "#dialogCentralRow .padding10 > p";
+        I.waitForVisible(summary, 10);
+        I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    }
+
+    const firstUpload = await openPreview();
+    I.openNewTab();
+    const secondUpload = await openPreview();
+    I.assertNotEqual(firstUpload, secondUpload);
+    await confirmWithoutChanges();
+    I.closeCurrentTab();
+    await confirmWithoutChanges();
+});
+
+Scenario('configuration import checks key permissions at preview and confirmation', async ({ I }) => {
+    openConfigurationPreview(I);
+    I.checkOption("input[name=ch_autotestConfigImport]");
+    I.dontSeeElementInDOM("form[name=konf_var] input:checked:not([name=ch_autotestConfigImport])");
+
+    I.openNewTab();
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=conf.show_all_variables");
+    openConfigurationPreview(I);
+    I.dontSeeElementInDOM("input[name=new_autotestConfigImport]");
+    I.dontSeeElementInDOM("input[name=act_structureMirroringConfig]");
+    I.closeCurrentTab();
+
+    I.clickCss("#btnOk");
+    const summary = "#dialogCentralRow .padding10 > p";
+    I.waitForVisible(summary, 10);
+    I.assertStartsWith(await I.grabTextFrom(summary), "0 ");
+    I.logout();
+});
+
+Scenario('configuration and archive import require their respective permissions', ({ I }) => {
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuFileArchivImportFiles");
+    I.amOnPage("/components/file_archiv/import_archiv.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitForVisible("#xmlFile", 10);
+
+    // Restore the archive permission before testing the configuration permission.
+    I.relogin("admin");
+    I.amOnPage("/admin/v9/settings/configuration/?removePerm=menuConfig");
+    I.amOnPage("/admin/conf_import.jsp");
+    I.waitUrlEquals("/admin/403.jsp", 10);
+    I.logout();
 });
 
 Scenario('ckeditor image paste @manual', ({ I, DT, DTE }) => {

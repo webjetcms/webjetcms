@@ -23,7 +23,7 @@ const pageItems = (source, offset = 0) => Array.from({ length: 10 }, (_, index) 
 const source = request => request.url.searchParams.has('directory') ? 'documentation'
     : request.url.searchParams.get('searchType') || (request.url.pathname.includes('/users/') ? 'users' : 'translationKeys');
 const documentationSearchUrl = 'https://manual.example.com/custom/search?collection=manual';
-const deniedRestPermissions = ['menuWebpages', 'users_edit_admins', 'users_edit_public_users', 'edit_text'];
+const deniedRestPermissions = ['menuWebpages', 'users.edit_admins', 'users.edit_public_users', 'edit_text'];
 const documentationResult = {
     title: 'Banner guide', url: '/latest/#/en/editor/banner/', sourcePath: '/latest/en/editor/banner/README.md',
     snippet: 'Use **banners** to display announcements.', score: 0.95
@@ -491,9 +491,9 @@ test('Denied sources are skipped while the remaining permitted REST sources cont
     const cases = [
         { denied: ['edit_text'], expected: ['docs', 'files', 'users'] },
         { denied: ['menuWebpages'], expected: ['users', 'translationKeys'] },
-        { denied: ['users_edit_admins', 'users_edit_public_users'], expected: ['docs', 'files', 'translationKeys'] },
-        { denied: ['users_edit_admins'], expected: ['docs', 'files', 'users', 'translationKeys'] },
-        { denied: ['menuWebpages', 'users_edit_admins', 'users_edit_public_users', 'edit_text'], expected: [] }
+        { denied: ['users.edit_admins', 'users.edit_public_users'], expected: ['docs', 'files', 'translationKeys'] },
+        { denied: ['users.edit_admins'], expected: ['docs', 'files', 'users', 'translationKeys'] },
+        { denied: ['menuWebpages', 'users.edit_admins', 'users.edit_public_users', 'edit_text'], expected: [] }
     ];
     for (const { denied, expected } of cases) {
         await t.test(`Denied permissions: ${denied.join(', ')}`, async t => {

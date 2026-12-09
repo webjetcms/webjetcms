@@ -44,11 +44,15 @@ Each form handler created in this way is obtained in [FormSettingsService](../..
 
 ## Interface `FormProcessorInterface`
 
-The interface [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) defines the mandatory methods that every form processor must implement. It consists of the following methods:
+The interface [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) defines three methods.
 
-- `validateStep` - ​​method is called when validating a step (before saving). In this method, any validation that is necessary for a given step can be performed.
-- `runStepInterceptor` - ​​the method is called after the step is validated, but before saving. In this method, any interceptor that is needed for the given step can be run. For example, it can be sending an email/SMS with a code that needs to be entered in the next step.
-- `handleFormSave` - ​​the method is called by the overall saving of the form. This method allows for the actual saving of the form, for example by sending it to the `CRM` system. The method returns a `boolean` value that determines whether the classic `WebJET` saving of the form should also be called.
+- In `validateStep`, verify the data of the current step. If you need to unify the format of the value, edit it in `stepData` in the step to which the field belongs. WebJET saves the edited value when confirming the step.
+- In `runStepInterceptor`, perform the operations necessary to continue with the form. WebJET calls this method after the current step has been successfully validated, before it is confirmed.
+- In `handleFormSave`, perform operations that should only take place after all steps have been confirmed, including writing the result to the external system. The return value `true` enables subsequent standard saving in WebJET CMS, the value `false` skips it.
+
+When processing the next step, keep the confirmed responses in the HTTP session. Before finally saving them, WebJET will compare them again with the values ​​confirmed in each step. Also, changing the format of an earlier response can cause WebJET to reject the submission with HTTP 400. If the processor has already written the result to an external system during validation, this entry will remain there even after the form is rejected.
+
+Store handler auxiliary data under its own keys. If you only need it between the last step validation and `handleFormSave`, the attributes of the current HTTP request are sufficient. You can format the values ​​to be output in `handleFormSave`.
 
 All three methods receive a parameter `formName` followed by `FormSettingsEntity formSettings`. These are settings already loaded for the form being processed and the current domain; you don't need to search for them by name again in the validator.
 

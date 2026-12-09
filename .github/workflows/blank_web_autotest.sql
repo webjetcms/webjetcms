@@ -1366,7 +1366,7 @@ VALUES
 	(6,'Zmazanie záznamov heatmapy','0','30','5','*','*','*','*','sk.iway.iwcm.stat.heat_map.HeatMapCleaner',NULL,'true',NULL,'0',0,1),
 	(7,'Zápis štatistiky návštevnosti','0','*','*','*','*','*','*','sk.iway.iwcm.stat.StatWriteBuffer',NULL,'true',NULL,'0',0,1),
 	(9,'Aktualizácia persistent cache','30','*/5','*','*','*','*','*','sk.iway.iwcm.system.cache.PersistentCacheDB',NULL,'true','node3','false',0,1),
-	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','2013','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
+	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','*','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
 	(11,'Publikovanie zmien súborov v Archíve súborov','0','*/5','*','*','*','*','*','sk.iway.iwcm.components.file_archiv.FileArchivatorInsertLater',NULL,'true','all','false',0,0);
 
 /*!40000 ALTER TABLE `crontab` ENABLE KEYS */;
