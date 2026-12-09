@@ -6,6 +6,7 @@
 
 ## Oprava chýb
 
+- Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).
 - Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
@@ -17,6 +18,7 @@
 - Editor stránok - po prepnutí z Page Buildera do HTML editora sa čísla riadkov zobrazujú v samostatnom sivom stĺpci a neprekrývajú HTML kód.
 - Sémantické vyhľadávanie - plánovaná indexácia Markdown bez parametrov spracuje všetky priečinky z `ragMarkdownFolders` aj v režime MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhľadávanie - hľadané výrazy z Markdown dokumentácie sa zobrazujú v štatistike Vyhľadávače pod názvom WebJET.
+- Zlepšili sme zápis štatistík v klastri. Pri `deadlock` v MariaDB WebJET odloží dotknutý záznam na ďalší beh a pokračuje v zápise ostatných. Aj pri oneskorenom zápise započíta návštevu SEO robota, zobrazenie bannera či kliknutie na banner a zachová čas poslednej aktivity.
 
 ## Bezpečnosť
 

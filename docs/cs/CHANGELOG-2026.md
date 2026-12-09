@@ -6,6 +6,9 @@
 
 ## Oprava chyb
 
+- Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
+- Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
+- Import konfigurace ukládá každý XML soubor do vlastní složky v `syncExportStorageDir`. Správce, který soubor nahrál, může import potvrdit i po opětovném přihlášení. Nedokončené importy starší 24 hodin odstraňuje stejný denní úkol jako při importu webových stránek.
 - Import web stránek ze ZIP archivu vyhledává a vytváří podsložky v doméně zvolené složky. Při stejné cestě na dvou doménách aktualizuje stránky pouze v cílové doméně (#435).
 - Při importu ze ZIP archivu si první stránka v prázdné složce zachová svůj název. Pokud za ní následuje stránka s názvem složky, import uloží obě stránky (#435).
 - Import web stránek ze ZIP archivu vytvoří vybrané bannery v cílové doméně. Pokud se banner nepodaří uložit, dialog zobrazí jeho skupinu a název (#435).
@@ -15,6 +18,7 @@
 - Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
 - Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
+- Zlepšili jsme zápis statistik v clusteru. Při `deadlock` v MariaDB WebJET odloží dotčený záznam na další běh a pokračuje v zápisu ostatních. I při opožděném zápisu započte návštěvu SEO robota, zobrazení banneru či kliknutí na banner a zachová čas poslední aktivity.
 
 ## Bezpečnost
 
@@ -57,9 +61,8 @@
 - **Otázky a odpovědi** – při aktualizaci na `2026.0-SNAPSHOT` upravte vlastní formuláře modulu (#443).
   - **Zadání otázky.** Ve vlastní kopii `qa-ask.jsp` nahraďte skrytá pole `groupName` a `toEmail` polem `qaForm`. Jeho hodnotu získáte voláním `QADB.registerQuestionForm(request, groupName, toEmail)` při vykreslení formuláře. Skupinu a adresu příjemce WebJET při odeslání načte z relace návštěvníka. Po vypršení relace je třeba stránku s formulářem znovu načíst. Pokud chcete dostávat oznámení o nových otázkách, vyplňte **Email pro zasílání otázek** i ve formulářích, které dosud používaly výchozí adresu `webform@` na vaší doméně. Při prázdné hodnotě se otázka uloží bez odeslání oznámení.
   - **Odpověď nebo smazání přes e-mailový odkaz.** Vlastní formulář musí odeslat požadavek metodou `POST` s identifikátorem otázky v poli `qaId` a kódem z odkazu v poli `hash`.
-
+- Audit - opravena chyba stejné hodnoty auditního záznamu pro mazání a uzavření příspěvku v diskusi `FORUM_DELETE` s hodnotou `862` (#449).
 - Ve vlastních rozšířeních nahraďte volání `SyncDirAction.checkXmlForAttack()` a `XMLDecoder` typovaným čtením. Konfigurační export načtete přes `ExportXmlReader.readList(input, ConfDetails.class)`. Povolené typy určuje čtečka a nastavení `XMLDecoderAllowedClasses` již nemá účinek (#432).
-
 - Opravili jsme zobrazení formuláře pro rezervaci času a seznamu objednávek. Po aktualizaci na **Thymeleaf** `3.1.7.RELEASE` se tyto komponenty přestaly zobrazovat, protože jejich šablony vkládaly textovou hodnotu z modelu přímo do atributu `onclick`.
 
   Pokud se ve vlastní aplikaci při vykreslení šablony objeví chyba `Only variable expressions returning numbers or booleans are allowed in this context`, zkontrolujte výrazy v `th:onclick` i v `th:attr="onclick=…"`. Textovou hodnotu uložte do atributu `data-*` av obsluze kliknutí ji přečtěte přes `this.dataset`. Pokud je hodnota již v atributu `id`, stačí použít `this.id`.
@@ -878,6 +881,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 
 > Opravná verze původní verze 2026.0.
 
+- Administrace - při opakovaném zobrazování náhledů stránek s formuláři se v otevřené kartě mohla zobrazit chyba neplatného CSRF tokenu. Po prvním úspěšném ověření u AJAX požadavku se token uchovává odděleně od nových formulářových tokenů. Limit `csrfMaxTokensInSession` platí pro každý seznam samostatně (#450).
 - Vyhledávání - opravený cíl formuláře a stránkování Lucene při chybějícím ID v relaci. Bez výrazu nebo jazyka vrátí doplňování prázdný seznam návrhů (#427).
 - Vyhledávání - naplánované úlohy se po startu spouštějí až po dokončení inicializace WebJETu. Pokud je zapnuto provádění aplikací při indexování (`fulltextExecuteApps`) a Stripes není dostupný, existující Lucene index stránek se při pokusu o přeindexování zachová.
 - `/thumb` - ​​opraveno generování náhledů u `ip=1/2`, když se v URL zadává pouze šířka nebo výška. Limit `imageMaxThumbsWidth` nebo `imageMaxThumbsHeight` se pro druhý rozměr ověří až po jeho výpočtu z poměru stran, před generováním obrázku. Formát klíčů cache a záznamů povolených rozměrů se nemění (#408).
@@ -892,6 +896,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Cluster - optimalizované zapisování změny v clusteru při startu nového uzlu (#337).
 - Redis - zlepšený přenos informace o nahrávaném souboru v session (#342).
 - Aplikace - opraveno respektování nastavení `domainName` v souboru `modinfo.properties` při zobrazení levého menu a ověřování přístupu k modulu včetně REST API. V nastavení práv se moduly filtrují podle domény pouze při oddělení uživatelů podle domén (MultiWeb nebo `usersSplitByDomain=true`), u společných uživatelů se zobrazují práva modulů ze všech domén.
+- Bezpečnost - import konfigurace a archivu souborů ověřuje oprávnění příslušného modulu a ukládá dočasné soubory pod názvy přidělenými serverem. Náhled i potvrzení importu konfigurace používají pouze soubor nahraný v aktuální relaci. Čištění souborů odmítá cesty mimo adresáře WebJETu. Volba Statistika se přesunula na `/admin/update/cleanup.jsp` s oprávněním `modUpdate`.
 - Bezpečnost - aktualizovaná knihovna `FreeMarker` z verze `2.3.34` na `2.3.35`.
 - Bezpečnost - aktualizovaná knihovna `Hibernate Validator` z verze `6.2.5.Final` na `6.2.6.Final` s opravou `CVE-2026-93879`. Zachována kompatibilita s `javax.validation`.
 - Bezpečnost - aktualizované závislosti sestavení administrace `PostCSS` z verze `8.5.12` na `8.5.23` a `source-map-js` z verze `1.2.1` na `1.2.2` s opravami `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` a `CVE-2026-93749`.
@@ -912,6 +917,9 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Opraveno zacyklení při HTTP přesměrování během stahování souborů, načtení nastavení uživatele, inicializaci generátoru primárních klíčů a obnově cache souborů uložených v databázi. Doplněny ukončovací podmínky opakovaných pokusů. Pokud generátor primárních klíčů zůstane nedostupný i po jednom pokusu o vytvoření záznamu a obnovení paměti cache, metody `PkeyGenerator.getNextValue(String)` a `getNextValueAsLong(String)` vyhodí `IllegalStateException`. Volající musí přerušit operaci vyžadující identifikátor a předat chybu svému zpracování výjimek (#412).
 - Menu - opraveno generování atributu `class` na položce `<li>` při použití nastavení Menu Info (`menuInfoDirName`). Třída `menu-info-li` se přidává k ostatním CSS třídám položky.
 - Manažer dokumentů - při úpravě metadat i při nahrání nového souboru se zachová název složky včetně předložek, například `-pre-`.
+- Číselníky - po přidání, úpravě, importu nebo smazání položky či typu číselníku v administraci se vymaže cache položek (#447).
+- Databáze - metody `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čtou údaje bez otevření vlastní transakce, předejde se tím chybě `Transaction is currently active` (#447).
+- Konfigurace - opraveno automatické provedení naplánovaných změn opravením nastavení úlohy `ConfPreparedPublisher` (#446).
 
 ## 2026.0.40
 

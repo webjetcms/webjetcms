@@ -6,6 +6,9 @@
 
 ## Bug fixes
 
+- Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
+- Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
+- Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.
 - Importing web pages from a ZIP archive searches and creates subfolders in the domain of the selected folder. If the same path exists on two domains, it updates pages only in the target domain (#435).
 - When importing from a ZIP archive, the first page in an empty folder will retain its name. If it is followed by a page with a folder name, the import will save both pages (#435).
 - Importing web pages from a ZIP archive will create selected banners on the target domain. If the banner fails to save, a dialog will display its group and name (#435).
@@ -15,6 +18,7 @@
 - Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
 - Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
 - Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+- We have improved the recording of statistics in the cluster. When `deadlock` in MariaDB WebJET postpones the affected record for the next run and continues recording the others. Even with delayed recording, it counts the visit of the SEO robot, the display of the banner or the click on the banner and preserves the time of the last activity.
 
 ## Safety
 
@@ -57,9 +61,8 @@
 - **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
   - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
   - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.
-
+- Audit - fixed bug of same audit record value for deleting and closing post in discussion `FORUM_DELETE` with value `862` (#449).
 - In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
-
 - We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
 
   If your application gets an error `Only variable expressions returning numbers or booleans are allowed in this context` when rendering the template, check the expressions in both `th:onclick` and `th:attr="onclick=…"`. Store the text value in the `data-*` attribute and read it in the click handler via `this.dataset`. If the value is already in the `id` attribute, just use `this.id`.
@@ -878,6 +881,7 @@ Redesigned application properties settings in the editor from the old code in `J
 
 > A patch version of the original version 2026.0.
 
+- Administration - when repeatedly displaying previews of pages with forms, an invalid CSRF token error could appear in the open tab. After the first successful authentication during an AJAX request, the token is stored separately from new form tokens. The limit `csrfMaxTokensInSession` applies to each list separately (#450).
 - Search - fixed form target and Lucene pagination when session ID is missing. Without a term or language, completion returns an empty list of suggestions (#427).
 - Search - scheduled tasks are only run after WebJET initialization is complete. If executing applications during indexing is enabled (`fulltextExecuteApps`) and Stripes is not available, the existing Lucene index of pages will be preserved when reindexing is attempted.
 - `/thumb` - ​​fixed generation of previews at `ip=1/2` when only width or height is specified in the URL. The limit `imageMaxThumbsWidth` or `imageMaxThumbsHeight` for the second dimension is checked only after it is calculated from the aspect ratio, before generating the image. The format of cache keys and allowed dimensions records is unchanged (#408).
@@ -892,6 +896,7 @@ Redesigned application properties settings in the editor from the old code in `J
 - Cluster - optimized writing of changes in the cluster when starting a new node (#337).
 - Redis - improved transfer of information about the uploaded file in the session (#342).
 - Applications - fixed respecting the `domainName` setting in the `modinfo.properties` file when displaying the left menu and verifying access to the module, including the REST API. In the rights settings, modules are filtered by domain only when separating users by domain (MultiWeb or `usersSplitByDomain=true`), for shared users, module rights from all domains are displayed.
+- Security - import of configuration and archive files verifies the authority of the respective module and saves temporary files under names assigned by the server. Preview and confirmation of configuration import use only the file uploaded in the current session. File cleaning rejects paths outside the WebJET directory. The Statistics option has been moved to `/admin/update/cleanup.jsp` with authority `modUpdate`.
 - Security - updated library `FreeMarker` from version `2.3.34` to `2.3.35`.
 - Security - updated library `Hibernate Validator` from version `6.2.5.Final` to `6.2.6.Final` with fix `CVE-2026-93879`. Maintained compatibility with `javax.validation`.
 - Security - updated administration build dependencies `PostCSS` from version `8.5.12` to `8.5.23` and `source-map-js` from version `1.2.1` to `1.2.2` with fixes `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` and `CVE-2026-93749`.
@@ -912,6 +917,9 @@ Redesigned application properties settings in the editor from the old code in `J
 - Fixed looping in HTTP redirects during file downloads, user settings loading, primary key generator initialization, and database file cache refresh. Added retry exit conditions. If the primary key generator remains unavailable after one attempt to create a record and refresh the cache, the `PkeyGenerator.getNextValue(String)` and `getNextValueAsLong(String)` methods throw `IllegalStateException`. The caller must abort the operation requiring the identifier and pass the error to its exception handler (#412).
 - Menu - fixed generation of `class` attribute on `<li>` item when using Menu Info setting (`menuInfoDirName`). Class `menu-info-li` is added to other CSS classes of the item.
 - Document Manager - when editing metadata and when uploading a new file, the folder name, including prefixes, is preserved, for example `-pre-`.
+- Codebooks - after adding, editing, importing, or deleting an item or codebook type in the administration, the item cache is cleared (#447).
+- Database - methods `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` and `GdprRegExpDB.getAllRegexpString` read data without opening their own transaction, this avoids error `Transaction is currently active` (#447).
+- Configuration - fixed automatic execution of scheduled changes by fixing task settings `ConfPreparedPublisher` (#446).
 
 ## 2026.0.40
 
