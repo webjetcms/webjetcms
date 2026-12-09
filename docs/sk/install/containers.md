@@ -39,9 +39,9 @@ Skript načíta predvolené hodnoty zo súboru `docker/.env.example`. Vlastné h
 | `ARTIFACT_NAME` | Názov projektu použitý v názve obrazu a predvolenej ceste k WAR | `webjetcms` |
 | `IMAGE_VERSION` | Značka obrazu | `local` |
 | `PROJECT_NAME` | Názov projektu Compose, ktorý sa používa aj v názvoch zväzkov | `webjet-deployment-example` |
-| `EXPOSED_APP_HTTP_PORT` | Port HTTP na hostiteľskom počítači | `80` |
-| `EXPOSED_APP_HTTPS_PORT` | Port HTTPS na hostiteľskom počítači | `443` |
-| `EXPOSED_MYSQL_PORT` | Port MariaDB na hostiteľskom počítači | `3307` |
+| `EXPOSED_APP_HTTP_PORT` | Adresa a port HTTP na hostiteľskom počítači | `127.0.0.1:80` |
+| `EXPOSED_APP_HTTPS_PORT` | Adresa a port HTTPS na hostiteľskom počítači | `127.0.0.1:443` |
+| `EXPOSED_MYSQL_PORT` | Adresa a port MariaDB na hostiteľskom počítači | `127.0.0.1:3307` |
 | `LOCAL_TIME_ZONE` | Časové pásmo kontajnerov WebJET a MariaDB | `Europe/Bratislava` |
 | `MYSQL_DATABASE`, `MYSQL_USER` | Názov databázy a používateľa pre WebJET | `wj_demo_web` |
 | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Heslá databázového používateľa a správcu | Hodnoty z `docker/.env.example` |
@@ -49,6 +49,19 @@ Skript načíta predvolené hodnoty zo súboru `docker/.env.example`. Vlastné h
 WebJET sa v sieti Compose pripája na `mariadb:3306`. MariaDB vytvorí databázu a používateľa pri inicializácii nového zväzku.
 
 Premenné s predponou `webjet_` nastavujú konfiguráciu WebJETu. Štartovací skript Tomcatu dekóduje hodnoty premenných `BASE64_<názov>` a exportuje ich pod názvom `<názov>`. Podrobnosti nájdete v [externej konfigurácii](external-configuration.md).
+
+## Prístup z lokálnej siete
+
+V predvolenom nastavení sú web aj databáza dostupné iba z počítača, na ktorom beží Docker. Ak už máte v `docker/.env` v niektorej z premenných `EXPOSED_*` iba číslo portu, Docker ho sprístupní na všetkých sieťových rozhraniach. Odstránením takého nastavenia použijete predvolenú hodnotu. Ak chcete zachovať vlastné číslo portu iba pre lokálny prístup, uveďte pred ním `127.0.0.1:`.
+
+Ak chcete sprístupniť WebJET v lokálnej sieti, najprv zmeňte ukážkové heslo správcu na `http://localhost/admin/`. Potom v súbore `docker/.env` nastavte oba webové porty. Namiesto `192.168.1.50` použite IP adresu, ktorú má váš počítač s Dockerom v lokálnej sieti. MariaDB ponechajte na `127.0.0.1`.
+
+```dotenv
+EXPOSED_APP_HTTP_PORT=192.168.1.50:80
+EXPOSED_APP_HTTPS_PORT=192.168.1.50:443
+```
+
+Znova spustite `./docker/start-webjet.sh`. Ak používate Redis, pridajte `--redis`. Pri nastavení z príkladu otvoríte administráciu z ďalšieho počítača v sieti na adrese `http://192.168.1.50/admin/`.
 
 ## Zostavenie obrazu samostatne
 
