@@ -231,7 +231,7 @@ public class ConstantsV9 {
 		Constants.setString("ai_openAi_generateFileNameModel", "gpt-5-mini", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
 		Constants.setString("ai_gemini_generateFileNameModel", "gemini-pro-latest", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
 		Constants.setString("ai_openRouter_generateFileNameModel", "openai/gpt-5-mini", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
-		Constants.setInt("ai_auditMaxLength", 1000, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Maximum length of AI audit content. 0 = full content, -1 = omit content from successful calls. Provider error diagnostics use a minimum of 1000 characters per value unless set to 0.");
+		Constants.setInt("ai_auditMaxLength", 1000, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Maximum length of AI audit content. Zero or negative values omit content from successful calls. Use 2147483647 for full content. Provider error diagnostics use a minimum limit of 1000 characters per value.");
 		Constants.setBoolean("ai_auditFinalPrompt", false, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Include the final prompt in the audit entry for the assistant call.");
 		Constants.setBoolean("ai_blockPromptInjection", false, Constants.MOD_AI_ASSISTANTS, "Block requests to OpenAI, Gemini and OpenRouter when prompt injection is detected.");
 		Constants.setInt("ai_providerConnectTimeoutSeconds", 0, Constants.MOD_AI_ASSISTANTS, "AI provider connection timeout in seconds, 0 disables the timeout");

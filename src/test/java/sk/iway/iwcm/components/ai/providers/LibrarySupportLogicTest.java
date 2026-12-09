@@ -475,6 +475,7 @@ class LibrarySupportLogicTest {
         AiClient client = mock(AiClient.class);
         WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
         when(configuration.auditFinalPrompt()).thenReturn(true);
+        when(configuration.auditMaxLength()).thenReturn(1000);
         TestLibrarySupportLogic logic = chatLogic(client, configuration);
         AssistantDefinitionEntity assistant = assistant();
         assistant.setInstructions("Summarize: {inputText}");
@@ -499,7 +500,7 @@ class LibrarySupportLogicTest {
 
     /** Image request errors use the configured prompt limit even when other diagnostics allow longer values. */
     @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 40})
+    @ValueSource(ints = {-1, 0, 40, Integer.MAX_VALUE})
     void auditsPreparedImagePromptOnFailure(int limit) throws Exception {
         AiClient client = mock(AiClient.class);
         WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
@@ -517,17 +518,17 @@ class LibrarySupportLogicTest {
             assertTrue(instructions.contains("Make it shorter"));
             var message = ArgumentCaptor.forClass(String.class);
             audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(-1), eq(-1)));
-            if (limit < 0) assertFalse(message.getValue().contains("Final prompt:"));
+            if (limit <= 0) assertFalse(message.getValue().contains("Final prompt:"));
             else {
-                String expected = limit == 0 ? instructions : instructions.substring(0, limit - 1);
+                String expected = limit >= instructions.length() ? instructions : instructions.substring(0, limit - 1);
                 assertTrue(message.getValue().contains("Final prompt:\n" + expected + "\nInput value:"));
             }
         }
     }
 
-    /** A zero diagnostic limit includes the full provider response, while a positive limit keeps the diagnostic minimum. */
+    /** Provider diagnostics retain a minimum limit of 1000 characters per value. */
     @ParameterizedTest
-    @ValueSource(ints = {0, 40})
+    @ValueSource(ints = {-1, 0, 40, Integer.MAX_VALUE})
     void respectsProviderErrorAuditLimit(int maxLength) throws Exception {
         AiClient client = mock(AiClient.class);
         WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
@@ -541,7 +542,7 @@ class LibrarySupportLogicTest {
             logic.getSupportedModels(null, null);
             ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
             audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(-1), eq(-1)));
-            String expected = maxLength == 0 ? rawResponse : "x".repeat(999);
+            String expected = maxLength == Integer.MAX_VALUE ? rawResponse : "x".repeat(999);
             assertTrue(message.getValue().endsWith("Full response:\n" + expected));
         }
     }
@@ -709,7 +710,10 @@ class LibrarySupportLogicTest {
 
     /** The same call records the instructions handed to the AI client, including CMS macro expansion and editor rules. */
     @ParameterizedTest
-    @CsvSource({"false,false,0", "true,false,0", "true,true,0", "true,true,50", "true,false,-1"})
+    @CsvSource({
+        "false,false,2147483647", "true,false,2147483647", "true,true,2147483647",
+        "true,false,0", "true,true,0", "true,true,50", "true,false,-1"
+    })
     void auditsPreparedInstructions(boolean enabled, boolean streaming, int limit) throws Exception {
         AiClient client = mock(AiClient.class);
         WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
@@ -744,8 +748,8 @@ class LibrarySupportLogicTest {
             assertTrue(instructions.contains("Make it shorter"));
             assertTrue(instructions.contains("[HTML_SELECTION_EDIT]"));
             assertFalse(recorded.contains("stale prompt"));
-            if (!enabled || limit < 0) assertFalse(recorded.contains("Final prompt:"));
-            else if (limit == 0) assertTrue(recorded.contains("\nFinal prompt:\n" + instructions + "\nInput value:"));
+            if (!enabled || limit <= 0) assertFalse(recorded.contains("Final prompt:"));
+            else if (limit == Integer.MAX_VALUE) assertTrue(recorded.contains("\nFinal prompt:\n" + instructions + "\nInput value:"));
             else {
                 int start = recorded.indexOf("\nFinal prompt:\n");
                 assertTrue(start >= 0);

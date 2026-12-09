@@ -316,7 +316,7 @@ class AiChatServiceTest {
 
     /** The content limit can omit, preserve or truncate a saved turn independently of its metadata. */
     @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 40})
+    @ValueSource(ints = {-1, 0, 40, Integer.MAX_VALUE})
     void respectsAuditContentLimit(int maxLength) {
         when(configuration.auditMaxLength()).thenReturn(maxLength);
         String question = "question ".repeat(150) + "end";
@@ -329,11 +329,11 @@ class AiChatServiceTest {
         assertTrue(value.contains("Assistant ID: 12"));
         assertTrue(value.contains("Thread ID: " + prepared.turn().thread().getId()));
         assertTrue(value.contains("total_tokens: 3"));
-        if (maxLength < 0) {
+        if (maxLength <= 0) {
             assertFalse(value.contains("Input value:"));
             assertFalse(value.contains("User prompt:"));
             assertFalse(value.contains("AI response:"));
-        } else if (maxLength == 0) {
+        } else if (maxLength == Integer.MAX_VALUE) {
             assertTrue(value.contains(question));
             assertTrue(value.endsWith("AI response:\nAnswer"));
         } else {
