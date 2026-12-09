@@ -780,13 +780,13 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 
 ### Prístupnosť
 
-- Pridané [automatizované testovanie prístupnosti](developer/testing/a11y.md) (a11y / WCAG) pomocou `axe-core` integrovaných do CodeceptJS. Testy pokrývajú úrovne WCAG 2.0/2.1/2.2 AA (#58389).
+- Pridané [automatizované testovanie prístupnosti](developer/testing/a11y.md) pomocou knižnice `axe-core` v CodeceptJS. Scenáre pre vybrané časti administrácie kontrolujú pravidlá WCAG 2.0, 2.1 a 2.2 podľa nastavených tagov (#58389).
 - Zlepšená prístupnosť / opravené WCAG chyby na stránkach:
   - Prihlásenie do administrácie (#58389-2).
   - Úvod / menu položky / hlavička (#58389-3).
   - Zlepšené kontrasty farieb v chybových správach a hláseniach (#58389-4).
   - Dátové tabuľky, editor (#58389-4).
-- Rozšírené a11y testy o nové scenáre pre správcu súborov, monitorovanie, štatistiky, nahrávanie súborov, správu používateľov a webové stránky. Metóda `a11y.check()` podporuje parameter `context` pre obmedzenie kontroly na konkrétnu časť stránky vrátane vnorených `iframe` elementov (#58389-5).
+- Rozšírené a11y testy o nové scenáre pre správcu súborov, monitorovanie, štatistiky, nahrávanie súborov, správu používateľov a správu webových stránok v administrácii. Metóda `a11y.check()` podporuje parameter `context` pre obmedzenie kontroly na konkrétnu časť stránky vrátane vnorených `iframe` elementov (#58389-5).
 
 ### Iné menšie zmeny
 
