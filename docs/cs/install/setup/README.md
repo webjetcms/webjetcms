@@ -13,7 +13,7 @@ Návod na zřízení nové instalace/čisté databáze pro nový projekt ve WebJ
 
 - Server s minimálně 8 GB paměti (pro aplikace s větší zátěží minimálně 12GB), procesor alespoň `Dual Core 2 GHz` (pro servery s větší zátěží Quad core), místo na disku alespoň 40GB.
 - Databáze `MariaDB 10.11+` nebo `MySQL 8.4+` (s kódováním UTF-8), nebo databáze `Microsoft SQL 2012+` nebo databáze `Oracle 11g+` nebo `PostgreSQL 16+`.
-- [Open JDK](https://adoptium.net/temurin/releases/) verze 17 a aplikační server [Tomcat](https://tomcat.apache.org/download-90.cgi) 9.
+- Aktuální verze WebJET CMS vyžaduje [OpenJDK 17](https://adoptium.net/temurin/releases/) a aplikační server [Apache Tomcat 11](https://tomcat.apache.org/download-11.cgi). Požadavky starších vydání naleznete v [přehledu verzí](../versions.md).
 - Připojení na SMTP server pro posílání emailů.
 - Funkční DNS server.
 - Pro urychlení generování náhledových obrázků doporučujeme nainstalovanou knihovnu [ImageMagick](https://imagemagick.org/script/download.php).

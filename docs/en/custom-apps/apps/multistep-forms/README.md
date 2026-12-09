@@ -16,13 +16,13 @@ When returning to a step, the processed values ​​take precedence over older 
 
 ## Custom form processing
 
-In some cases, it is necessary to perform more complex operations or form validations. For this purpose, in multi-step forms, it is possible to set a Java class in the Form Processor field. This is a special class that is used to process form steps and allows:
+The multi-step form processor implements the [`FormProcessorInterface`](#formprocessorinterface) interface. WebJET CMS calls its methods when processing individual steps and when completing the form.
 
-- step validation
-- trigger interceptor step
-- custom form saving
+- When submitting a step, you can validate the entered values ​​in the `validateStep` method and assign an error message to a specific field.
+- After successful validation and before saving the step, you can, for example, send a verification code in the `runStepInterceptor` method that the visitor will enter in the next step.
+- When completing the form, you can use the `handleFormSave` method to ensure your own saving or send the data to CRM and specify whether WebJET CMS should also save it.
 
-The basis is the implementation of the interface [`FormProcessor`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java), which defines the necessary methods for processing the form.
+In the settings for a specific form, select the Java class implementing this interface in the **Form Handler** field.
 
 ## Adding a new form handler
 

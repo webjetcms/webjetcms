@@ -111,7 +111,7 @@ Formuláři lze nastavit další nepovinné parametry, které ovlivní jeho zpra
 
 ## reCAPTCHA
 
-V editoru stránky otevřete nastavení položky **CAPTCHA**. Do pole **ReCaptcha Site Key** vložte veřejný klíč pro svůj web a do pole **ReCaptcha Secret** příslušný tajný klíč. Potvrzením dialogu uložíte hodnoty do konfigurace WebJET CMS jako `reCaptchaSiteKey` a `reCaptchaSecret`. Změna ovlivní také ostatní formuláře, které používají stejnou konfiguraci.
+V editoru stránky otevřete nastavení položky **CAPTCHA**. Do pole **ReCaptcha Site Key** vložte veřejný klíč pro svůj web a do pole **ReCaptcha Secret** příslušný tajný klíč. Potvrzením dialogu uložíte hodnoty do konfigurace WebJET CMS jako `reCaptchaSiteKey` a `reCaptchaSecret`. Změna ovlivní i ostatní formuláře, které používají stejnou konfiguraci.
 
 ## CSS styly pro email a PDF
 

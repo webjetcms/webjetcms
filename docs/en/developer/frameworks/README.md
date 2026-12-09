@@ -1,5 +1,7 @@
 # Basic description of the frameworks used
 
+The cooperation of administration, kernel and database is described in [WebJET CMS Architecture](../../install/architecture.md).
+
 Technologies used:
 
 - [Spring REST + Spring DATA] (spring.md)

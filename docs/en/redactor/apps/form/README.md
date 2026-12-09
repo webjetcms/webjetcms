@@ -111,7 +111,7 @@ It is possible to set additional optional parameters for the form that will affe
 
 ## reCAPTCHA
 
-In the page editor, open the settings for the **CAPTCHA** field. Enter the public key for your site in **ReCaptcha Site Key** and the corresponding secret key in **ReCaptcha Secret**. Confirm the dialog to save the values as `reCaptchaSiteKey` and `reCaptchaSecret` in the WebJET CMS configuration. This also updates the keys for other forms that use the same configuration.
+In the page editor, open the **CAPTCHA** settings. Enter the public key for your website in the **ReCaptcha Site Key** field and the corresponding secret key in the **ReCaptcha Secret** field. Confirming the dialog will save the values ​​to the WebJET CMS configuration as `reCaptchaSiteKey` and `reCaptchaSecret`. The change will also affect other forms that use the same configuration.
 
 ## CSS styles for email and PDF
 

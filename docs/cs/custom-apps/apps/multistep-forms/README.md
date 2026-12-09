@@ -16,13 +16,13 @@ Při návratu do kroku mají rozpracované hodnoty přednost před staršími po
 
 ## Vlastní zpracování formuláře
 
-V některých případech je třeba provést složitější operace nebo validace formulářů. Pro tento účel je ve vícekrokových formulářích možné nastavit Java třídu v poli Zpracovatel formulářů. Jedná se o speciální třídu, která slouží ke zpracování kroků formuláře a umožňuje:
+Zpracovatel vícekrokového formuláře implementuje rozhraní [`FormProcessorInterface`](#rozhraní-formprocessorinterface). Jeho metody WebJET CMS volá při zpracování jednotlivých kroků i při dokončení formuláře.
 
-- validaci kroku
-- spuštění interceptor-a kroku
-- vlastní uložení formuláře
+- Při odeslání kroku můžete v metodě `validateStep` ověřit zadané hodnoty a přiřadit chybové hlášení ke konkrétnímu poli.
+- Po úspěšné validaci a před uložením kroku můžete v metodě `runStepInterceptor` například odeslat ověřovací kód, který návštěvník zadá v dalším kroku.
+- Při dokončení formuláře můžete v metodě `handleFormSave` zajistit vlastní uložení nebo odeslat údaje do CRM a určit, zda je má uložit i WebJET CMS.
 
-Základem je implementace rozhraní [`FormProcessor`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java), který definuje potřebné metody pro zpracování formuláře.
+V nastavení konkrétního formuláře vyberte Java třídu implementující toto rozhraní v poli **Zpracovatel formulářů**.
 
 ## Přidání nového zpracovatele formuláře
 

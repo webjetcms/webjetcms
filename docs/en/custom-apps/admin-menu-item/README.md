@@ -277,6 +277,22 @@ window.domReady.add(function () {
 
 In the case of an old JSP component, call the function using ```setTimeout``` so that it is executed only after the page is displayed.
 
+### Contextual help for the screen
+
+To have **Help → Help for this page** open the manual for your screen, set the variable `window.helpLink` in its HTML template (`/apps/{app}/admin/index.html` or `/apps/{app}/admin/{subpage}.html`). Provide the path to the chapter from the root of the language version of the documentation. For example, the Help application refers to [editor's manual](../../redactor/apps/tooltip/README.md).
+
+```html
+<script>
+    window.domReady.add(function () {
+        window.helpLink = "/redactor/apps/tooltip/README";
+    });
+</script>
+```
+
+For your own application, replace the value with the path to your published manual. WebJET CMS will add `/latest/` and the documentation language according to the administration language. In the Slovak interface, the example will therefore open the path `/latest/sk/redactor/apps/tooltip/README` on the documentation server. The protocol, domain and server port are taken from [settings `adminDocumentationSearchUrl`](../../redactor/admin/search/README.md#settings-search-in-documentation).
+
+To verify the link, open the screen and select **Help → Help for this page**. The guide opens in a new tab. The menu reads the value `window.helpLink` each time it is opened. If the screen does not have it set or contains an empty string, the item will remain hidden.
+
 ### Attaching a JavaScript file
 
 If you need to connect a JavaScript module to your application, WebJET automatically looks for the file ```/apps/{app}/admin/{app}.js``` and, if it exists, inserts it into the HTML code header as a module, importing it as the object ```appModule```:

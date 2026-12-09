@@ -3,8 +3,10 @@
 - [:point_left: Back to Home](/?back)
 
 - Installation
+  - [WebJET CMS Architecture](/install/architecture.md)
   - [Prerequisites and versions](/install/versions.md)
   - [Setting up a new installation](/install/setup/README.md)
+  - [Run in containers](/install/containers.md)
   - [Setting the license number](/install/license/README.md)
 - Configuration
   - [Basic configuration](/install/config/README.md)

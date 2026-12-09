@@ -599,7 +599,7 @@ Pokud potřebujete skrýt během nahrávání určitý blok můžete mu nastavit
 
 ## Ostatní funkce
 
-- ```WJ.showHelpWindow(link)``` - ​​Volání způsobí zobrazení okna s pomocníkem. Hodnota otevřeného odkazu se získá z parametru `link` nebo z `window.helpLink`.
+- `WJ.showHelpWindow(link)` otevře zadanou kapitolu dokumentace v nové kartě. Volání `WJ.showHelpWindow()` použije cestu z `window.helpLink`, případně úvodní stránku dokumentace. Stejnou proměnnou používá položka **Nápověda → Nápověda k této stránce**. [Nastavení kontextové nápovědy pro vlastní obrazovku](../../custom-apps/admin-menu-item/README.md#kontextová-nápověda-k-obrazovce).
 - ```WJ.changeDomain(select)``` - ​​Vyvolá akci změny zvolené domény. Používá se v hlavičce okna při multidomain instalaci s externími soubory. V takovém režimu jsou ke zvolené doméně vázány soubory ale i data aplikací (např. bannery, skripty).
 - ```WJ.translate(key, ...params)``` - ​​Funkce na [překlad klíče na text](jstranslate.md).
 - ```WJ.openPopupDialog(url, width, height)``` - ​​Otevře vyskakovací okno se zadaným URL a zadanou velikostí okna, doporučujeme ale využít `WJ.openIframeModal` pokud je to možné

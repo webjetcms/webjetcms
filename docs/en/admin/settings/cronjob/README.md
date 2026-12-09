@@ -1,14 +1,13 @@
 # Automated tasks
 
-Automated tasks allow you to define tasks that are performed automatically on the server.
-You can find the item in the **Settings** section under **Automated tasks**.
+In **Settings → Automated Tasks** you can schedule both the built-in WebJET CMS task and your own batch operation for a customer project. The scheduler will run the task on the server at the specified time without the user having to have the page open.
 
 ![](dataTable.png)
 
 In the record editor window, you can set:
 
 - **Task Name** - Enter a task name that describes what the task does (your own name).
-- **Task** - a reference to a Java class implementing the method `main`, which will be executed. For example, a task for downloading data [sk.iway.iwcm.system.cron.DownloadURL](../../../../../src/main/java/sk/iway/iwcm/system/cron/DownloadURL.java) is prepared.
+- **Task** - enter the full name of the Java class, including the package. The scheduler will call its method `public static void main(String[] args)`. Deploy your custom class as part of the application on the nodes where it is to run. An example of a built-in task is [sk.iway.iwcm.system.cron.DownloadURL](../../../../../src/main/java/sk/iway/iwcm/system/cron/DownloadURL.java).
 - **Task parameters** - parameters passed for the specified task separated by the `|` character. In the case of task `DownloadURL`, the parameters are:
   - `URL-adresa|[fromEmail]|[toEmail]|[subject]`
   - The mandatory parameter **URL-address** must be the complete address including `http://`.

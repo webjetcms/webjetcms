@@ -1,6 +1,6 @@
 # Předpoklady a verze
 
-Aktuální verze WebJET CMS vyžaduje `Java 17` a `Tomcat 11`.
+Aktuální verze WebJET CMS vyžaduje `Java 17` a `Tomcat 11`. Poslední řada WebJET CMS pro Tomcat 9 je `2026.0` s balíky `javax`.
 
 Základní projekt ve formátu gradle naleznete na [githubu webjetcms/basecms](https://github.com/webjetcms/basecms).
 
@@ -8,7 +8,7 @@ V gradle projektech stačí zadat verzi v build.gradle:
 
 ```gradle
 ext {
-    webjetVersion = "2026.0";
+    webjetVersion = "2026.18.28-jakarta";
 }
 ```
 
@@ -294,7 +294,7 @@ Tyto soubory stáhněte podle toho, jak projekt vyvíjíte a nasazujete:
 - **VS Code:** slučte `.vscode/tasks.json` a `.vscode/launch.json` z referenčního projektu. Spouštěcí úlohy používají `bootRun` místo `appStartDebug`, zastavení na macOS/Linux používá `app-stop.sh`. Zkontrolujte hodnoty `projectName` podle Java projektu ve VS Code a zachovejte vlastní ladící konfigurace.
 - **Lokální Tomcat v Dockeru:** zkopírujte celou složku `.devcontainer/tomcat/`. V `start-tomcat.sh` upravte `container_name`, `image_name` a `war_file`, který standardně ukazuje na `build/libs/basecms-plain.war`. Zkontrolujte také `poolman_file` a zákaznické hodnoty v `tomcat_jvm_args`, zejména SMTP server. Stejný název kontejneru nastavte v roli `Docker Tomcat 11 Stop` v `.vscode/tasks.json`. Skript sestaví archivy a image, vloží databázovou konfiguraci a vývojový certifikát a spustí Tomcat na portech `80` a `443`. Pokud databáze běží na hostitelském počítači, v `poolman-local.xml` použijte místo `localhost` adresu `host.docker.internal`.
 - **Databáze pro vývoj:** podle používané databáze stáhněte příslušné soubory z `.devcontainer/db/` a nastavte `WEBJET_DB_PASS`. Postup je v tamním [README](https://github.com/webjetcms/basecms/blob/release/webjet-2026-boot/.devcontainer/db/README.md). Samostatný `docker-compose-rag-pgsql.yml` potřebujete pouze při použití oddělené PostgreSQL databáze pro RAG. Tyto kontejnery nejsou podmínkou migrace stávajícího databázového serveru.
-- **Docker image aplikace:** do projektu převezměte celou složku `docker/`. V `docker/.env` nastavte `ARTIFACT_NAME` podle názvu Gradle projektu a `WAR_FILE=build/libs/basecms-plain.war` podle cesty k hotovému archivu. Skript `./docker/start-webjet.sh` nasadí archiv do Tomcatu 11 a spustí databázi s nastavením z `docker/.env.example`. Skript `./docker/build.sh` umí zabalit také samostatný hotový `-public.war`.
+- **Docker obraz aplikace:** postup nasazení hotového WAR přes Docker Compose naleznete v návodu [Spuštění WebJET CMS v kontejnerech](containers.md).
 
 Pro stávající databázi používejte běžný start. Při instalaci do nové prázdné databáze je ve VS Code připraveno `Run SETUP`, případně `Docker Tomcat 11 SETUP Start`. Nastavují režim instalace a vyžádají token o délce alespoň 16 znaků. Při ručním spuštění použijte proměnné `WEBJET_SETUP_ENABLED=true` a `WEBJET_SETUP_TOKEN`. Na `/wjerrorpages/setup/setup` se přihlaste jménem `setup` a tokenem jako heslem. Po dokončení aplikaci zastavte, vypněte režim SETUP a spusťte ji běžným způsobem.
 
