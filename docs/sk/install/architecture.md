@@ -146,3 +146,25 @@ Pri návrhu kapacity vychádzajte zo [základných požiadaviek na server](setup
 **Ochrana pred preťažením.** Vo formulároch a ďalších vybraných aplikáciách možno [obmedziť počet a frekvenciu požiadaviek](config/spam-protection.md) z jednej IP adresy. V klastri tieto limity vyhodnocuje každý uzol samostatne. Ak má obmedzenie platiť pre celý web, nastavuje sa na vstupnej proxy pred aplikačnými uzlami.
 
 **Ochrana údajov a audit.** Prenos medzi prehliadačom a serverom chráni HTTPS. Pre konkrétny formulár môže správca zapnúť aj [šifrovanie hodnôt ukladaných do databázy](../redactor/apps/form/encryption.md). Na ich prečítanie je potom potrebný príslušný privátny kľúč. V [audite](../sysadmin/audit/README.md) môže správca podľa času, typu udalosti alebo používateľa dohľadať napríklad neúspešné prihlásenie, zmenu oprávnení alebo zmenu konfigurácie.
+
+## Oddelenie údajov domén
+
+Jedna inštalácia WebJET CMS môže v spoločnej databáze spravovať viacero domén. Oddelenie údajov aplikácií podľa domény je voliteľné a platí pre aplikácie, ktoré výber domény zohľadňujú pri ukladaní aj čítaní záznamov.
+
+### Údaje jednotlivých domén
+
+- **Webové stránky a priečinky.** Pri zapnutej správe viacerých domén (`multiDomainEnabled=true`) má každá doména vlastný strom stránok. Stránka patrí do priečinka cez `documents.group_id` a jeho príslušnosť k doméne určuje `groups.domain_name`. Takto môžu mať dve domény napríklad vlastnú stránku s adresou `/kontakt/`.
+- **Údaje aplikácií.** V štandardnej viacdoménovej inštalácii používajú aplikácie predvolene spoločné údaje (`enableStaticFilesExternalDir=false`). Pri nastavení `enableStaticFilesExternalDir=true` má každá doména napríklad vlastné bannery, vložené skripty a záznamy galérie. Tieto aplikácie ukladajú identifikátor domény do stĺpca `domain_id` (v Jave `domainId`) a podľa neho vyberajú záznamy aktuálnej domény. Pri vlastných aplikáciách treba túto väzbu zohľadniť aj v databázových dotazoch. [Oddelenie údajov v aplikáciách](../developer/datatables/domainid.md)
+
+### Spoločné údaje medzi doménami
+
+| Údaje | Rozsah zdieľania |
+| --- | --- |
+| Konfigurácia a prekladové kľúče | Základné hodnoty platia pre celú inštaláciu. Pri `constantsAliasSearch=true` možno podporovanú premennú alebo prekladový kľúč prepísať pre konkrétnu doménu. Napríklad `demo.example.org-smtpServer` má na tejto doméne prednosť pred `smtpServer`. Ak má doména nastavený alias, použije sa ako prefix alias. [Prepojenie na doménu](../frontend/webpages/customfields/README.md#prepojenie-na-doménu) |
+| Skupiny šablón a skupiny médií | Skupiny šablón sú spoločné. Ich viditeľnosť závisí od šablón dostupných používateľovi a v režime MultiWeb aj od aliasu domény. Skupiny médií môžu byť globálne alebo obmedzené na vybrané priečinky. [Obmedzenia v MultiWebe](multiweb/README.md#obmedzenia) |
+| Používatelia a oprávnenia | V štandardnej viacdoménovej inštalácii sú používateľské účty spoločné. V režime MultiWeb má každá doména vlastný zoznam používateľov. Definície skupín používateľov a skupín práv sú spoločné. Výber skupín používateľov možno obmedziť podľa aliasu domény, prístup ku konkrétnym stránkam a súborom podľa pridelených práv. |
+| Číselníky | Domény používajú rovnaké typy číselníkov aj ich položky. [Číselníky](../redactor/apps/enumeration/README.md) |
+| Hromadný e-mail | Doménové limity odosielania sú spoločné pre inštaláciu. Doména v tomto pravidle je doména e-mailovej adresy príjemcu, napríklad `gmail.com`. [Doménové limity](../redactor/apps/dmail/domain-limits/README.md) |
+| Prevádzkové údaje | Audit zhromažďuje udalosti celej inštalácie. Monitorovanie zbiera hodnoty podľa aplikačných uzlov. Spoločný je aj plán automatizovaných úloh, pri ktorých možno určiť uzol vykonania. |
+
+V režime **MultiWeb** sa z riadiacej domény štandardne spravujú aj niektoré pravidlá uložené podľa domény. Napríklad pravidlá HTTP hlavičiek aj regulárne výrazy GDPR majú v databáze stĺpec `domain_id`. Riadiaca doména zároveň sprístupňuje operácie pre celú inštaláciu, napríklad aktualizáciu a reštart. Ďalšie obmedzenia administrácie opisuje [MultiWeb – aplikácie dostupné len v riadiacej doméne](multiweb/README.md#aplikácie-dostupné-len-v-riadiacej-doméne).
