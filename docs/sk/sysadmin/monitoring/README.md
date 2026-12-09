@@ -66,23 +66,28 @@ držané len v pamäti servera, takže po jeho reštarte sa začnú evidovať na
 
 ## Vzdialené monitorovanie behu servera
 
-Na adrese `/components/server_monitoring/monitor.jsp` WebJET CMS pri každej požiadavke skontroluje aplikačný uzol, ktorý ju prijal. Pri úspechu vráti HTTP `200` a text `OK`, pri neúspešnej kontrole HTTP `500` a dôvod chyby. Stav môže pravidelne čítať aj externý dohľad, napríklad [Nagios](http://www.nagios.org) alebo [Zabbix](https://www.zabbix.com).
+Kontroly nastavte pre každý aplikačný uzol samostatne. Spôsob kontroly vyberte podľa toho, čo má sonda overiť.
 
-Na load balanceri nastavte kontrolu každého uzla samostatne. Použite URL bez parametra `nagios`, aby kontrola zohľadnila aj nastavený čas po štarte (`monitoringPreheatTime`). Parameter `nagios` túto časovú kontrolu preskočí. O vyradení uzla zo smerovania a jeho opätovnom zaradení rozhoduje load balancer podľa výsledkov kontrol. [Smerovanie pri výpadku](../../install/architecture.md#pripravenosť-uzla-a-smerovanie-pri-výpadku)
+| Účel kontroly | Odporúčaná sonda | Čo znamená úspech |
+| --- | --- | --- |
+| Základná dostupnosť aplikačného servera (*liveness*) | TCP spojenie priamo na port Tomcatu | Port Tomcatu prijíma spojenia. Sonda nevyžaduje prístup k databáze. |
+| Pripravenosť WebJET CMS na príjem požiadaviek (*readiness*) | `GET /components/server_monitoring/monitor.jsp` bez parametrov | Uplynul nastavený čas po štarte a uzol prešiel aplikačnými kontrolami uvedenými nižšie. Túto URL použite na load balanceri. |
+| Externý aplikačný dohľad, napríklad [Nagios](http://www.nagios.org) alebo [Zabbix](https://www.zabbix.com) | `GET /components/server_monitoring/monitor.jsp?nagios=1` | Uzol prešiel rovnakými aplikačnými kontrolami. Prítomnosť parametra `nagios` preskočí iba čakanie po štarte. |
+
+Pri úspechu vracia kontrolný bod v oboch režimoch HTTP `200` s textom `OK`. Pri zlyhaní vráti HTTP `500` a dôvod prvej neúspešnej kontroly. Napríklad počas údržby môže Tomcat prijímať spojenia a oba HTTP režimy pritom vrátia `500`. Výsledok kontroly pripravenosti použite na [vyradenie uzla zo smerovania](../../install/architecture.md#pripravenosť-uzla-a-smerovanie-pri-výpadku). Automatický reštart viažte na samostatnú kontrolu behu procesu alebo dostupnosti portu.
 
 **Povolené IP adresy** v `serverMonitoringEnableIPs` platia pre `monitor.jsp` a `/admin/mem.jsp`. Povoľte zdrojovú IP adresu sondy, ako ju vidí WebJET. Pri zamietnutí prístupu vráti `monitor.jsp` HTTP `403`. Ladiace URL parametre majú samostatný zoznam `serverDebugEnableIPs`. Stránka `/admin/meminfo.jsp` vyžaduje prihlásenie administrátora s oprávnením **Monitorovanie servera**. Rozsah povolených adries overte podľa [pokynov pre bezpečnostné testy](../pentests/README.md#prístup-k-monitorovaniu-servera).
 
-Komponenta monitoruje nasledovné časti:
+Kontrolný bod vyhodnocuje tieto podmienky v uvedenom poradí.
 
-- **Inicializácia WebJETu**, vrátane jeho ```preheating``` (čakanie na inicializáciu cache objektov, alebo úloh na pozadí). Čas preheating sa nastavuje v konf. premennej monitoringPreheatTime (predvolene 0). WebJET odpovedá textom ```NOT INITIALISED``` ak nie je korektne inicializovaný (napr. nie je vôbec konektivita do databázy pri jeho štarte, alebo má neplatnú licenciu). Textom ```TOO SHORT AFTER START``` odpovedá počas preheating času (zaradenie do clustra by malo čakať na dokončenie načítania cache objektov/úloh na pozadí).
+- **Inicializácia WebJET CMS.** Kým WebJET CMS nedokončí inicializáciu, v oboch režimoch vracia `NOT INITIALISED`.
+- **Čas po štarte.** Napríklad pri `monitoringPreheatTime=60` dostane load balancer počas prvej minúty po štarte HTTP `500` s textom `TOO SHORT AFTER START`, ak už WebJET CMS dokončil inicializáciu. Dohľad s `?nagios=1` môže v rovnakom čase dostať HTTP `200`, ak ostatné kontroly prejdú. Pri predvolenej hodnote `0` sa po štarte dodatočne nečaká.
 - **Dostupnosť databázy** – kontrola načíta názov stránky s ID `monitorTestDocId` z tabuľky `documents`. Pri hodnote `-1` použije ID `1`, pri hodnote `0` kontrolu databázy preskočí. Ak stránku nenájde alebo má prázdny názov, vráti text `DEFAULT DOC NOT FOUND`.
-- **Dostupnosť šablón** - ak je zoznam inicializovaných šablón menší ako 3 odpovedá textom ```NOT ENOUGHT TEMPLATES```.
-- **Zápis údajov štatistiky** - overuje, že v zásobníku zápisu štatistík nie je podozrivo veľa záznamov (ich počet sa nastavuje v konfiguračnej premennej ```statBufferSuspicionThreshold```, predvolene 1000). Ak zásobník zápisu štatistík obsahuje väčšie množstvo údajov na zápis indikuje to buď problém s výkonom SQL servera, alebo problém s úlohami na pozadí. V prípade prekročenia počtu záznamov odpovedá textom ```STAT BUFFER SUSPICION```.
-- Ak nastane **iná chyba** odpovedá textom ```EXCEPTION: xxxx```.
+- **Dostupnosť šablón.** Uzol musí mať aspoň tri načítané šablóny. Inak vráti `NOT ENOUGHT TEMPLATES`.
+- **Zápis štatistík.** Ak počet záznamov čakajúcich na zápis prekročí `statBufferSuspicionThreshold` (predvolene `1000`), uzol vráti `STAT BUFFER SUSPICION`. Príčinou môže byť pomalý zápis do databázy alebo problém s úlohou na pozadí.
+- **Servisný režim.** Ak nastavíte `monitorMaintenanceMode=true`, kontrolný bod vráti `UNAVAILABLE`.
 
-WebJET je možné aj manuálne **prepnúť do servisného režimu** nastavením konfiguračnej premennej ```monitorMaintenanceMode``` na true. Vtedy monitor.jsp odpovedá textom ```UNAVAILABLE```.
-
-Pre monitorovanie postačuje sledovať HTTP stav odpovede. Text odpovede pomáha určiť príčinu chyby.
+Pri výnimke počas kontroly odpoveď obsahuje `EXCEPTION:` a správu výnimky.
 
 ## Konfiguračné premenné
 
@@ -92,5 +97,5 @@ Pre monitorovanie postačuje sledovať HTTP stav odpovede. Text odpovede pomáha
 - ```serverMonitoringEnablePerformance``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti SQL dotazov, web stránok a aplikácií (predvolená hodnota: false)
 - ```serverMonitoringEnableJPA``` - ak je nastavené na `true`, spúšťa monitorovanie rýchlosti vykonávania SQL dotazov pre JPA, má ale za následok zvýšenie záťaže na pamäť servera (predvolená hodnota: false)
 - `serverMonitoringEnableIPs` - Čiarkou oddelené zdrojové IP adresy a prefixy pre monitorovacie stránky. Úplná IPv4 alebo IPv6 adresa sa porovnáva presne v tvare, v akom ju vidí WebJET. Napríklad `192.168.1.5` povoľuje jeden server a `192.168.` celý tento rozsah. Predvolený zoznam zahŕňa lokálne a verejné IP adresy aj privátne rozsahy. Prázdny zoznam zamietne všetky adresy. Pri každej požiadavke sa používa aktuálna hodnota nastavenia.
-- ```monitoringPreheatTime``` - Počet sekúnd potrebných pre zahriatie web sídla (načítanie cache) po reštarte, počas ktorého bude `monitor.jsp` komponenta vracať nedostupnosť uzla clustra (predvolená hodnota: 0)
+- `monitoringPreheatTime` – počet sekúnd od štartu WebJET CMS, počas ktorých má load balancer počkať so zaradením uzla do prevádzky. Ak projekt po štarte načítava údaje do vyrovnávacej pamäte (cache) alebo spúšťa úlohy na pozadí, nastavte interval podľa času, ktorý na to potrebuje. Pri tejto kontrole `monitor.jsp` sleduje iba uplynutie intervalu. Prednačítanie cache a prípadné overenie jeho dokončenia zabezpečuje aplikácia alebo nasadzovací postup. Predvolená hodnota je `0` sekúnd. Parameter `?nagios=1` preskočí iba túto časovú kontrolu.
 - ```monitoringEnableCountUsersOnAllNodes``` - Ak verejné uzle clustra nemajú možnosť zapisovať do tabuľky `_conf_/webjet_conf` nastavte na hodnotu `false`. Celkový počet `sessions` bude potom dostupný len súčtom z jednotlivých záznamov v monitorovaní servera.

@@ -57,7 +57,7 @@ Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README
 
 #### Pripravenosť uzla a smerovanie pri výpadku
 
-WebJET CMS na každom aplikačnom uzle poskytuje kontrolný bod `/components/server_monitoring/monitor.jsp`. Pri požiadavke z povolenej IP adresy overí stav osloveného uzla. Ak kontroly prejdú, vráti HTTP `200` s textom `OK`. Ak niektorá kontrola zlyhá alebo je uzol v servisnom režime, vráti HTTP `500`. [Kontroly uzla a nastavenie prístupu](../sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera)
+Pre **základnú dostupnosť** (*liveness*) nastavte v infraštruktúre TCP sondu na port Tomcatu na každom uzle. Úspešné spojenie potvrdzuje, že aplikačný server prijíma spojenia na danom porte. **Pripravenosť WebJET CMS** na príjem požiadaviek (*readiness*) overuje HTTP health check `GET /components/server_monitoring/monitor.jsp` bez parametrov. Po uplynutí nastaveného času od štartu a úspešných aplikačných kontrolách vráti HTTP `200` s textom `OK`. Pri zlyhaní kontroly alebo v servisnom režime vráti HTTP `500`. Variant `?nagios=1` pre externý dohľad preskočí iba čakanie po štarte. [Kontroly uzla a povolené IP adresy sond](../sysadmin/monitoring/README.md#vzdialené-monitorovanie-behu-servera)
 
 V klastri nastavte externý load balancer tak, aby pravidelne volal kontrolný bod priamo na každom uzle. Ak uzol opakovane vráti chybu alebo neodpovie včas, **load balancer ho vyradí zo smerovania** a nové požiadavky posiela na ostatné pripravené uzly. Po úspešných kontrolách ho môže opäť zaradiť. Interval, časový limit a počet kontrol na vyradenie a opätovné zaradenie určuje konfigurácia load balancera.
 
