@@ -12,11 +12,9 @@ Schéma znázorňuje vrstvy WebJET CMS zdola nahor. Na platforme Java beží apl
 
 WebJET CMS možno prevádzkovať v systéme Linux aj Windows Server. Aplikácia sa nasadzuje ako archív WAR na Apache Tomcat 11 s prostredím OpenJDK 17. Tomcat poskytuje rozhrania Jakarta Servlet 6.1 na spracovanie webových požiadaviek a Jakarta Pages (JSP) 4.0 na vykresľovanie šablón. Na odosielanie e-mailov používa WebJET CMS rozhranie Jakarta Mail (v schéme Java Mail) s implementáciou Eclipse Angus. Prevádzkové záznamy zapisuje cez SLF4J a Logback.
 
-### Databáza a súbory
+### Databáza
 
 Obsah a história stránok, používateľské účty a konfigurácia sú uložené v relačnej databáze. WebJET CMS podporuje MariaDB, MySQL, Microsoft SQL Server, Oracle a PostgreSQL. Podporované verzie uvádzajú [požiadavky na server](setup/README.md#základné-požiadavky-na-server). Repozitáre Spring Data JPA využívajú EclipseLink na mapovanie Java objektov na databázové záznamy. Časti jadra vykonávajú aj priame SQL dotazy cez JDBC.
-
-Nahraté obrázky a súbory WebJET CMS štandardne ukladá do súborového systému. Databázové úložisko IWFS sa zapína nastavením `iwfs_useDB`. Priečinky, ktorých obsah sa má ukladať do databázy, určuje `iwfs_dirsInDB`.
 
 ### Frameworky a služby jadra
 
@@ -55,9 +53,44 @@ Pri [zostavení distribúcie](versions.md#spustenie-a-vytvorenie-distribúcie) m
 
 Keď redaktor publikuje stránku, interný uzol zapíše zmenu do spoločnej databázy. Verejné uzly čítajú publikovaný obsah cez databázové spojenie povolené na vnútornom firewalle. Uzly si cez tabuľku `cluster_refresher` odovzdávajú oznámenia o obnove vyrovnávacej pamäte.
 
-Ak sa nahraté súbory ukladajú na disk, príslušné priečinky musia byť dostupné na všetkých uzloch, ktoré tieto súbory používajú, napríklad cez zdieľaný súborový systém. Pri databázovom úložisku uzly k súborom vo vybraných priečinkoch pristupujú cez spoločnú databázu.
-
 Nastavenia uzlov a vstupnej proxy opisujú [Konfigurácia klastra](config/README.md#cluster) a [Nastavenie load balancera](../sysadmin/pentests/README.md#nastavenie-load-balancera). Databázové oprávnenia verejného uzla možno [obmedziť podľa toho, ktoré tabuľky používa](config/ro-user.md).
+
+### Zdieľanie statických súborov medzi uzlami
+
+Uzly klastra môžu zdieľať nahraté obrázky a súbory cez sieťový súborový systém (napríklad NFS) alebo ich ukladať do spoločnej databázy pomocou IWFS.
+
+#### Sieťový súborový systém (NFS)
+
+WebJET CMS štandardne ukladá nahraté súbory na disk. V klastri pripojte ku všetkým uzlom, ktoré súbory používajú, ten istý sieťový súborový systém. V konfiguračnej premennej `cloudStaticFilesDir` nastavte cestu k pripojenému úložisku s lomkou na konci, napríklad `/mnt/cluster/static-files/`. Keď redaktor nahrá obrázok cez administračný uzol, každý verejný uzol ho môže načítať z toho istého miesta.
+
+Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vlastné priečinky `/files` a `/images`. Priečinok `/shared` používajú domény spoločne. Pre domény `www.example.org` a `www.example.net` vyzerá štandardné usporiadanie na disku takto.
+
+```text
+/mnt/cluster/static-files/
+├── example.org/
+│   ├── files/
+│   └── images/
+├── example.net/
+│   ├── files/
+│   └── images/
+└── shared/
+    └── shared/
+        └── cennik.pdf
+```
+
+Na oboch doménach teda môže byť pod URL `/images/logo.png` iné logo. URL `/shared/cennik.pdf` na oboch doménach sprístupňuje ten istý súbor. Prvé `shared` v ceste na disku označuje spoločný priestor domén, druhé zodpovedá priečinku `/shared` v URL.
+
+Inštalácia s názvom `cloud` člení cestu aj podľa prvých troch znakov domény (napríklad `e/x/a/example.org/`). Pri vypnutej správe viacerých domén sa používa priečinok `defaulthost`. Súvisiace nastavenia vrátane `enableStaticFilesExternalDir` opisuje [Správa viacerých domén](../frontend/setup/README.md#správa-viacerých-domén).
+
+#### Databázové úložisko (IWFS)
+
+Ak chcete súbory z vybraných priečinkov ukladať do databázy, nastavte `iwfs_useDB=true`. V premennej `iwfs_dirsInDB` uveďte priečinky, napríklad `/files/;/images/;`. Obsah súborov z týchto priečinkov potom uzly zapisujú a čítajú cez spoločnú databázu. Ostatné priečinky naďalej používajú súborový systém.
+
+### Zdieľanie používateľských relácií medzi uzlami
+
+V základnom nasadení uchováva HTTP reláciu vrátane prihlásenia Tomcat na uzle, ktorý ju vytvoril. Pri viacerých uzloch s lokálnymi reláciami nastavte na load balanceri smerovanie požiadaviek tej istej relácie na pôvodný uzol (*sticky sessions*). Ak tento uzol vypadne, používateľ sa pri prechode na ďalší uzol môže musieť znova prihlásiť.
+
+Ak má používateľ pokračovať v tej istej relácii aj po zmene uzla, Tomcat môže ukladať relácie do spoločného Redisu pomocou správcu relácií Redisson. Uzly tej istej aplikácie musia používať rovnaký Redis a rovnakú predponu kľúčov (`redis.key.prefix`). Ďalší uzol potom môže podľa identifikátora relácie načítať jej uložený stav. Postup pre dodaný kontajner opisuje kapitola [Relácie v Redise](containers.md#relácie-v-redise).
 
 ### Nasadenie odolné voči výpadkom v dvoch dátových centrách
 
