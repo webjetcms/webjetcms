@@ -4,6 +4,7 @@
 <%@page import="sk.iway.iwcm.system.translation.TranslationService"%>
 <%@page import="sk.iway.iwcm.system.translation.TranslationEngineInfo"%>
 <%@page import="sk.iway.iwcm.Tools"%>
+<%@page import="sk.iway.iwcm.components.structuremirroring.MirroringService,sk.iway.iwcm.users.UsersDB"%>
 
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
@@ -167,12 +168,14 @@
 					</div>
 				</td>
 			</tr>
+			<% if (MirroringService.canKeepMirroring(UsersDB.getCurrentUser(request))) { %>
 			<tr>
 				<td><label><iwcm:text key="admin.clone.keepMirroring"/></label></td>
 				<td>
 					<input type="checkbox" name="keepMirroring" value="true">
 				</td>
 			</tr>
+			<% } %>
 			<tr>
 				<td><label><iwcm:text key="admin.clone.keepVirtualPath"/></label></td>
 				<td>

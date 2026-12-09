@@ -84,7 +84,7 @@ include ../pug/mixins
     .col-sm-1.form-group-tooltip
       button.btn.btn-link(type='button' data-toggle='tooltip' data-th-title='\#{webpages.jstree.showfolders-dt.tooltip}')
         i.ti.ti-info-circle
-  .form-group.row.DTE_Field_Type_checkbox.noperms-cmp_mirroring
+  .form-group.row.DTE_Field_Type_checkbox.noperms-cmp_mirroring(data-th-if="${layout.hasPermission('cmp_mirroring')}")
     label.col-sm-4.col-form-label
     .col-sm-7
       .DTE_Field_InputControl

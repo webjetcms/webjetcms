@@ -7,6 +7,7 @@ import java.util.Set;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -16,6 +17,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.NotifyBean.NotifyType;
@@ -60,9 +62,27 @@ public class MirroringService {
       return RequestBean.getAttribute("structureMirroringConfig") != null;
    }
 
+   private static boolean isModuleAvailable() {
+      return Modules.getInstance().isAvailable("cmp_mirroring");
+   }
+
+   public static boolean canKeepMirroring(Identity user) {
+      return user != null && isModuleAvailable() && user.isEnabledItem("cmp_mirroring");
+   }
+
+   /** Returns the persistent mapping used by mirroring and as a starting point for cloning. */
+   public static String getConfiguredMapping() {
+      String mapping = Constants.getString("structureMirroringConfig");
+      return Tools.isNotEmpty(mapping) && isModuleAvailable() ? mapping : "";
+   }
+
    private static String getMirroringConfig() {
       String config = (String) RequestBean.getAttribute("structureMirroringConfig");
-      return config == null ? Constants.getString("structureMirroringConfig") : config;
+      return config == null ? getConfiguredMapping() : config;
+   }
+
+   static boolean hasMapping() {
+      return Tools.isNotEmpty(getMirroringConfig());
    }
 
    /**
@@ -257,6 +277,7 @@ public class MirroringService {
       //preiteruj riadky konfiguracie a over/nastav zadanym adresarom syncid
       //format zapisu: id,id,id:POZNAMKA\n
       // This updates persistent root sync IDs, so ignore the temporary clone mapping.
+      if (!isModuleAvailable()) return;
       String mirroringConfig = Constants.getString("structureMirroringConfig");
       String[] lines = Tools.getTokens(mirroringConfig, "\n");
       GroupsDB groupsDB = GroupsDB.getInstance();

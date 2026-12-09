@@ -301,6 +301,8 @@ public class GroupMirroringServiceV9 {
    */
    public static List<GroupDetails> getGroupsBySyncId(int syncId, int skipGroupId, boolean onlyDeleted)
 	{
+      if (!MirroringService.hasMapping()) return new ArrayList<>();
+
       StringBuilder sql = new StringBuilder();
       List<Object> params = new ArrayList<>();
       params.add(syncId);

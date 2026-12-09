@@ -76,6 +76,8 @@ Funkcia `bindDeleteMirrors` v `admin/v9/src/js/pages/web-pages-list/delete-mirro
 
 ## Klonovanie a zrušenie zrkadlenia
 
+Pri `keepMirroring=true` musí byť modul Zrkadlenie dostupný a používateľ musí mať právo `cmp_mirroring`. Inak server vráti `403` pred začatím klonovania a existujúce prepojenia zostanú zachované.
+
 `CloneStructureService` počas klonovania uloží dočasné mapovanie do atribútu `RequestBean` s názvom `structureMirroringConfig`. Metódy `MirroringService.isEnabled` a `getRootIds` použijú toto mapovanie iba v danej požiadavke. `MirroringService.isCloneAction()` rozpozná klonovanie podľa prítomnosti atribútu. Overené ID zdrojového a cieľového priečinka sa čítajú z parametrov `srcGroupId` a `destGroupId` v `RequestBean`.
 
 Klonovanie nemení globálne hodnoty `structureMirroringDisabledOnCreate` ani `syncGroupAndWebpageTitle`. Zrkadliace služby pri klonovaní zachovajú zobrazovanie zdrojových stránok a spôsob zobrazenia priečinkov v menu; `GroupsService.canSyncTitle` počas tejto požiadavky vypne synchronizáciu názvu priečinka s hlavnou stránkou. Súbežné požiadavky používajú bežné nastavenia.

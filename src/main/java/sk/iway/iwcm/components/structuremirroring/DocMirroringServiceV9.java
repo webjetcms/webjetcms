@@ -364,7 +364,7 @@ public class DocMirroringServiceV9 {
    public static List<DocDetails> getDocBySyncId(int syncId, int skipDocId, boolean onlyDeleted)
 	{
       List<DocDetails> filtered = new ArrayList<>();
-      if (syncId<1) return filtered;
+      if (syncId<1 || !MirroringService.hasMapping()) return filtered;
 
       StringBuilder sql = new StringBuilder();
       List<Object> params = new ArrayList<>();
@@ -440,7 +440,7 @@ public class DocMirroringServiceV9 {
     */
    public static List<LabelValueDetails> getOtherLanguages(DocDetails currentDoc) {
       List<LabelValueDetails> languages = new ArrayList<>();
-      if (currentDoc == null) return languages;
+      if (currentDoc == null || !MirroringService.hasMapping()) return languages;
 
       List<DocDetails> syncedDocs = getDocBySyncId(currentDoc.getSyncId(), 0);
       GroupsDB groupsDB = GroupsDB.getInstance();
@@ -461,6 +461,7 @@ public class DocMirroringServiceV9 {
       //ak existuje v syncedDocs stranka pre dany adresar, tak sprav odkaz na nu
       //ak neexistuje (je vypnuta) tak sprav odkaz na hlavnu stranku z daneho root adresara
       int[] rootIds = MirroringService.getRootIds(mirroringRootGroup.getGroupId());
+      if (rootIds == null) return languages;
       for (int rootId : rootIds) {
          GroupDetails group = groupsDB.getGroup(rootId);
 
@@ -494,7 +495,7 @@ public class DocMirroringServiceV9 {
 
    public static List<LabelValueDetails> getHrefLang(DocDetails currentDoc, HttpServletRequest request) {
       List<LabelValueDetails> languages = new ArrayList<>();
-      if (currentDoc == null) return languages;
+      if (currentDoc == null || !MirroringService.hasMapping()) return languages;
 
       List<DocDetails> syncedDocs = getDocBySyncId(currentDoc.getSyncId(), 0);
       GroupsDB groupsDB = GroupsDB.getInstance();
@@ -529,7 +530,7 @@ public class DocMirroringServiceV9 {
     * @param request - HttpServletRequest object
     */
    public static void handleMultigroupMapping(DocDetails editedDoc, List<Integer> toDelete, boolean redirect, HttpServletRequest request) {
-      if (editedDoc.getSyncId()<1) return;
+      if (editedDoc.getSyncId()<1 || !MirroringService.hasMapping()) return;
 
       List<DocDetails> syncedMasterDocs = getDocBySyncId(editedDoc.getSyncId(), editedDoc.getDocId());
       List<Integer> slaveDocIds = MultigroupMappingDB.getSlaveDocIds(editedDoc.getDocId());

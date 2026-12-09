@@ -46,7 +46,7 @@ public class CloneStructureService {
      * @return current configuration with the requested mapping included
      */
 	private static String getMirroringConfig(int srcGroupId, int destGroupId, String domainName) {
-		String mirroringConfig = Constants.getString(CONFIG_KEY);
+		String mirroringConfig = MirroringService.getConfiguredMapping();
 
 		if(mirroringConfig.isEmpty()==false) {
 			String[] lines = Tools.getTokens(mirroringConfig, "\n");
@@ -182,6 +182,10 @@ public class CloneStructureService {
         Identity user = UsersDB.getCurrentUser(request);
         if(GroupsDB.isGroupEditable(user,srcGroupId) == false || GroupsDB.isGroupEditable(user,destGroupId) == false) {
             handleError(response, session, prop, "admin.editor_dir.dontHavePermsForThisDir", "user have not right for group's");
+            return null;
+        }
+        if (keepMirroring && !MirroringService.canKeepMirroring(user)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
 

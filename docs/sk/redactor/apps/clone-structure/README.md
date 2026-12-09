@@ -22,7 +22,7 @@ Nastavte ID priečinka do ktorého sa bude klonovať. V tomto priečinku sa vytv
 
 ### Ponechať aktívne zrkadlenie
 
-Ak zvolíte možnosť **Po naklonovaní ponechať aktívne zrkadlenie štruktúry** zachová sa nastavené [zrkadlenie](../docmirroring/README.md) medzi zdrojovým a cieľovým priečinkom. Následne keď vznikne nový priečinok, alebo web stránka bude sa prenášať medzi zrkadlenými priečinkami.
+Možnosť **Po naklonovaní ponechať aktívne zrkadlenie štruktúry** vyžaduje licencovaný modul [Zrkadlenie](../docmirroring/README.md) a právo na jeho používanie. Ak ju zvolíte, nové stránky a priečinky sa budú prenášať medzi zdrojom a cieľom aj po dokončení klonovania. Na jednorazové naklonovanie stačí právo na klonovanie a úpravu oboch priečinkov.
 
 Nastavenie môžete rozpojiť aj neskôr úpravou konf. premennej `structureMirroringConfig` z ktorej vymažete riadok s nastavenými ID priečinkov.
 
