@@ -7,6 +7,7 @@
 
 import { htmlEditButton } from "./quill.htmlEditButton";
 import { SoftLineBreakBlot, shiftEnterHandler, lineBreakMatcher } from "./quill.br";
+import { getNativeFormat, hasHtmlAttributes, registerHtmlAttributeFormats } from "./quill.attributes";
 import { createPopper } from "@popperjs/core";
 import Delta from 'quill-delta';
 
@@ -42,7 +43,7 @@ export function typeQuill() {
         ]
     ];
 
-    const formatsOneline = ['bold', 'italic', 'underline', 'strike', 'script', 'color', 'background', 'link'];
+    const formatsOneline = ['inline', 'bold', 'italic', 'underline', 'strike', 'script', 'color', 'background', 'link'];
 
     /** Flattens imported content to one line while preserving supported inline formatting. */
     function toOneLine(delta) {
@@ -73,8 +74,8 @@ export function typeQuill() {
         if (htmlCode.indexOf("<p")==-1 && htmlCode.indexOf("<h")==-1 && htmlCode.indexOf("<div")==-1) htmlCode = "<p>"+htmlCode+"</p>";
 
         //nahrad inline styl za tagy em a strong
-        htmlCode = htmlCode.replace(/<span[^<>]+style="font-style:italic">([^<>]+)<\/span>/gi, '<em>$1</em>');
-        htmlCode = htmlCode.replace(/<span[^<>]+style="font-weight:bold">([^<>]+)<\/span>/gi, '<strong>$1</strong>');
+        htmlCode = htmlCode.replace(/<span([^<>]*) style="font-style:italic"([^<>]*)>([^<>]+)<\/span>/gi, '<em$1$2>$3</em>');
+        htmlCode = htmlCode.replace(/<span([^<>]*) style="font-weight:bold"([^<>]*)>([^<>]+)<\/span>/gi, '<strong$1$2>$3</strong>');
 
         //FIX: ak do style elementu pridame aj color, tak quill zachova cely span element (inak ho zmaze)
         //pridame to ako prve, ak by tam bolo dalsie color:nieco
@@ -279,6 +280,7 @@ export function typeQuill() {
                 "modules/htmlEditButton": htmlEditButton
             });
             Quill.register(SoftLineBreakBlot);
+            registerHtmlAttributeFormats();
 
             // Define the matcher function
             function removeStylesAndClasses(node, delta) {
@@ -289,7 +291,7 @@ export function typeQuill() {
                     delta.ops.forEach(op => {
                         if (op.attributes) {
                             Object.keys(op.attributes).forEach(attr => {
-                                if (attr !== 'bold' && attr !== 'italic' && attr !== 'list' && attr !== 'link' && attr !== 'header' && attr !== 'div') {
+                                if (attr !== 'bold' && attr !== 'italic' && attr !== 'list' && attr !== 'link' && attr !== 'header' && attr !== 'div' && !hasHtmlAttributes(op.attributes[attr])) {
                                     //console.log("Delete attr", attr);
                                     delete op.attributes[attr];
                                 }
@@ -345,6 +347,12 @@ export function typeQuill() {
                     }
                 }
             }, conf.opts));
+
+            // Metadata stays in the Delta; toolbar controls still receive native format values.
+            const getFormat = conf._quill.getFormat.bind(conf._quill);
+            conf._quill.getFormat = (...args) => Object.fromEntries(
+                Object.entries(getFormat(...args)).map(([name, value]) => [name, getNativeFormat(value)])
+            );
 
             const editorLabel = $("<div>").html(conf.label || "").text().trim();
             conf._quill.root.setAttribute('role', 'textbox');
