@@ -434,6 +434,7 @@ class AiChatServiceTest {
             InputDataDTO input = call.getArgument(1);
             assertTrue(input.getInputValue().contains(text));
             assertTrue(input.getInputValue().contains("Image description"));
+            input.setAuditFinalPrompt("Summarize the attached documents.");
             call.<AiLifecycleListener>getArgument(5).onResponseId("response-one");
             call.<Consumer<String>>getArgument(2).accept(text);
             return new AiResponse(text, List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", "response-one");
@@ -450,6 +451,7 @@ class AiChatServiceTest {
         assertEquals(7, records.getValue().getUsedTokens());
         audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value ->
             value.startsWith("SUCCESS: Assistant (openai) getPersistentChatStreamResponse")
+                && value.contains("Final prompt:\nSummarize the attached documents.")
                 && value.contains("input_tokens: 3") && value.contains("output_tokens: 4")
                 && value.contains("total_tokens: 7")), eq(7), eq(-1)));
     }

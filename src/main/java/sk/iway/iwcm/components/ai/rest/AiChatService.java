@@ -223,7 +223,7 @@ public class AiChatService implements DisposableBean {
             try {
                 // Account for completed calls even if a later attachment or the main generation failed.
                 if ("complete".equals(status) || tokens > 0) recordUsage(prepared, tokens, request);
-                auditResponse(prepared, inputPair, streaming, result, text.toString(), usage);
+                auditResponse(prepared, inputPair, input.getAuditFinalPrompt(), streaming, result, text.toString(), usage);
                 try {
                     // Remote cleanup facts and successful continuation are separate: finish advances only the latter.
                     store.lifecycle(prepared.scope(), threadId, messageId, lifecycle);
@@ -291,7 +291,7 @@ public class AiChatService implements DisposableBean {
     }
 
     /** Uses the assistant audit format while retaining saved-conversation identifiers and failure details. */
-    private void auditResponse(Prepared prepared, Pair<String, String> input, boolean streaming,
+    private void auditResponse(Prepared prepared, Pair<String, String> input, String finalPrompt, boolean streaming,
         AssistantResponseDTO result, String text, TokenUsage usage) {
         try {
             String status = result.getError() == null ? "SUCCESS" : "ERROR";
@@ -305,7 +305,7 @@ public class AiChatService implements DisposableBean {
             if (result.getError() != null) audit.append("\nError message:\n").append(result.getError());
             if (result.getErrorCategory() != null) audit.append("\nError category: ").append(result.getErrorCategory());
             if (result.getProviderStatusCode() != null) audit.append("\nProvider status: ").append(result.getProviderStatusCode());
-            AiAuditLog.appendResponse(audit, input, text, configuration.auditMaxLength());
+            AiAuditLog.appendResponse(audit, input, text, finalPrompt, configuration.auditMaxLength());
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
         } catch (RuntimeException exception) {
             Logger.error(AiChatService.class, "Chat " + prepared.turn().thread().getId() + ": audit failed", exception);

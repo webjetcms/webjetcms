@@ -41,8 +41,15 @@ public final class AiAuditLog {
 
     /** A zero limit includes the full content. A negative limit omits it. */
     public static void appendResponse(StringBuilder audit, Pair<String, String> input, String textResponse, int maxLength) {
+        appendResponse(audit, input, textResponse, null, maxLength);
+    }
+
+    /** Applies one content limit to the prepared instructions, input and response. */
+    public static void appendResponse(StringBuilder audit, Pair<String, String> input, String textResponse, String finalPrompt, int maxLength) {
         if (maxLength < 0) return;
-        StringBuilder details = new StringBuilder("\nInput value:\n");
+        StringBuilder details = new StringBuilder();
+        appendFinalPrompt(details, finalPrompt, maxLength);
+        details.append("\nInput value:\n");
         details.append(Tools.isEmpty(input.getFirst()) ? " - " : input.getFirst());
         if (Tools.isNotEmpty(input.getSecond())) {
             details.append("\nUser prompt:\n").append(input.getSecond());
@@ -50,5 +57,10 @@ public final class AiAuditLog {
         details.append("\nAI response:\n").append(textResponse);
         if (maxLength == 0) audit.append(details);
         else audit.append(DB.prepareString(details.toString(), maxLength));
+    }
+
+    static void appendFinalPrompt(StringBuilder audit, String finalPrompt, int maxLength) {
+        if (maxLength < 0 || Tools.isEmpty(finalPrompt)) return;
+        audit.append("\nFinal prompt:\n").append(maxLength == 0 ? finalPrompt : DB.prepareString(finalPrompt, maxLength));
     }
 }

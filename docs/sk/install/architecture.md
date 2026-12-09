@@ -137,6 +137,8 @@ Vyrovnávacia pamäť znižuje záťaž na troch úrovniach.
 
 Pri návrhu kapacity vychádzajte zo [základných požiadaviek na server](setup/README.md#základné-požiadavky-na-server) a očakávanú špičku overte záťažovým testom na typických stránkach. [Monitorovanie servera](../sysadmin/monitoring/README.md) ukáže využitie procesora, pamäte a databázových spojení. Po zapnutí merania výkonu možno porovnať časy generovania stránok, vykonávania aplikácií a SQL dotazov. Pred pridaním uzlov tak môžete zistiť, či odozvu obmedzuje aplikačný server, [databáza alebo zdieľaný súborový systém](../sysadmin/performance/README.md#meranie-výkonu-databázového-servera-a-súborového-systému).
 
+![Zaznamenané hodnoty v monitorovaní servera. Grafy porovnávajú voľnú a celkovú pamäť jednotlivých uzlov v čase.](../sysadmin/monitoring/historical.png ":size=960")
+
 ## Bezpečnosť
 
 **Prístup k administrácii a obsahu.** Administráciu možno prevádzkovať vo vnútornej sieti, obmedziť jej dostupnosť podľa IP adresy a pri prihlásení vyžadovať dvojfaktorové overenie. Pri lokálnych účtoch WebJET predvolene používa na hašovanie hesiel BCrypt. Opakované neúspešné prihlásenia môže dočasne zablokovať. Podrobnosti uvádza [nastavenie prihlasovania](../sysadmin/pentests/README.md#prihlasovanie-do-administrácie). [Skupiny práv](../admin/users/perm-groups.md) určujú, ktoré stránky, priečinky a aplikácie môže redaktor spravovať. Na verejnom webe možno prístup k [zaheslovaným stránkam](../redactor/zaheslovana-zona/README.md) povoliť vybraným skupinám návštevníkov.
@@ -171,7 +173,9 @@ V režime **MultiWeb** sa z riadiacej domény štandardne spravujú aj niektoré
 
 ## Auditovanie
 
-V administrácii v časti **Audit → Vyhľadávanie** správca dohľadá, kto a kedy vykonal auditovanú zmenu. WebJET CMS ukladá do databázy čas, typ a opis udalosti, pri operácii prihláseného používateľa aj jeho ID. Záznam môže obsahovať aj IP adresu, doménu a adresu požiadavky. Prehľad udalostí a ukážku vyhľadávania obsahuje [dokumentácia k auditu](../sysadmin/audit/README.md).
+V administrácii v časti **Audit → Vyhľadávanie** správca dohľadá, kto a kedy vykonal auditovanú zmenu. WebJET CMS ukladá do databázy čas, typ a opis udalosti, pri operácii prihláseného používateľa aj jeho ID. Záznam môže obsahovať aj IP adresu, doménu a adresu požiadavky. Jednotlivé typy udalostí opisuje [dokumentácia k auditu](../sysadmin/audit/README.md).
+
+![Vyhľadávanie v audite s filtrami podľa dátumu a času, typu udalosti, používateľa a opisu.](../sysadmin/audit/audit-search.png ":size=960")
 
 Rozsah auditu závisí od operácie. Napríklad pri úprave objednávky v elektronickom obchode záznam obsahuje pôvodné a nové hodnoty zmenených polí. Pri prihlásení sa zaznamenáva samotná udalosť. Vo vlastnej aplikácii môže vývojár zapnúť [auditovanie zmien JPA entít](../developer/backend/auditing.md) alebo zapísať konkrétnu udalosť cez `Adminlog.add(...)`.
 
@@ -191,5 +195,7 @@ Prevádzkové správy a chyby zapisuje WebJET CMS cez rozhranie **SLF4J** a kni�
 - `InMemoryLoggerAppender` je súčasťou predvolenej konfigurácie WebJET CMS. Po zapnutí `loggingInMemoryEnabled=true` sprístupní v časti **Audit → Posledné logy** posledné správy z vybraného uzla klastra. Počet správ určuje `loggingInMemoryQueueSize` (predvolene 200). [Posledné logy](../sysadmin/audit/memory-logging.md)
 - `FileAppender` zapisuje do súboru. `RollingFileAppender` umožňuje súbory striedať podľa času alebo veľkosti, napríklad pri zbere logov zo súborov.
 - `SyslogAppender` odosiela správy na syslog server. `SSLSocketAppender` posiela cez TLS udalosti vo formáte Logbacku príjemcovi, ktorý ich dokáže spracovať. [Sieťové appendery Logbacku](https://logback.qos.ch/manual/appenders-network.html)
+
+![Posledné logy z vybraného uzla klastra s názvom triedy, úrovňou logovania, časom a textom správy.](../sysadmin/audit/memory-logging.png ":size=960")
 
 Pre centrálny zber prevádzkových logov vyberte existujúci appender podľa vstupu logovacej platformy. Ak platforma vyžaduje vlastný formát alebo spôsob prenosu, možno doplniť vlastný appender odvodený od `AppenderBase`. [Konfigurácia logovania vo WebJET CMS](config/README.md#logovanie) a [implementácia vlastného appendera](https://logback.qos.ch/manual/appenders-extending.html).

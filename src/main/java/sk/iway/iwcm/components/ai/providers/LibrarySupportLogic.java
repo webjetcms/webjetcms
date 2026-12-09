@@ -186,6 +186,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
     private AssistantResponseDTO textResponse(AssistantDefinitionEntity assistant, InputDataDTO inputData,
         Prop prop, AiStatRepository statRepo, BufferedWriter writer, HttpServletRequest request) throws ProviderCallException {
         AssistantResponseDTO responseDto = new AssistantResponseDTO();
+        inputData.setAuditFinalPrompt(null);
         Pair<String, String> inputPair = new Pair<>(inputData.getInputValue(), inputData.getUserPrompt());
         String method = writer == null ? METHOD_TEXT_RESPONSE : METHOD_TEXT_STREAM_RESPONSE;
         AtomicReference<IOException> outputFailure = new AtomicReference<>();
@@ -224,6 +225,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 assistant,
                 method,
                 responseDto.getResponse(),
+                inputData.getAuditFinalPrompt(),
                 response.usage().plus(attachmentUsage),
                 statRepo,
                 request
@@ -239,10 +241,10 @@ public abstract class LibrarySupportLogic implements AiInterface {
             return unreadableAttachment(assistant, prop);
         } catch (Exception exception) {
             if (outputFailure.get() != null) {
-                errorAdminLog(assistant, inputPair, method, outputFailure.get(), prop);
+                errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), method, outputFailure.get(), prop);
             }
             checkCancellation(inputData);
-            errorAdminLog(assistant, inputPair, method, exception, prop);
+            errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), method, exception, prop);
         }
         return responseDto;
     }
@@ -297,10 +299,12 @@ public abstract class LibrarySupportLogic implements AiInterface {
     public AiResponse getPersistentChatResponse(AssistantDefinitionEntity assistant, InputDataDTO inputData,
         java.util.function.Consumer<String> onText, boolean streaming, AiProviderConfig providerConfig,
         AiLifecycleListener lifecycleListener) throws AiProviderException, IOException {
+        inputData.setAuditFinalPrompt(null);
         if (textOperation(assistant) != AiOperation.CHAT) throw new IllegalStateException("Assistant does not support saved chat");
         // Keep attachment commands literal so provider-side history can reuse them without a CMS token map.
+        boolean stream = streaming && isStreamingEnabled(assistant);
         AiRequest providerRequest = prepareProviderRequest(AiOperation.CHAT, assistant, inputData, null);
-        if (streaming && isStreamingEnabled(assistant)) {
+        if (stream) {
             return aiClient.stream(getProviderId(), providerRequest, providerConfig,
                 onText::accept, inputData.getCancellationToken(), lifecycleListener);
         }
@@ -413,16 +417,18 @@ public abstract class LibrarySupportLogic implements AiInterface {
         HttpServletRequest request
     ) throws ProviderCallException {
         AssistantResponseDTO responseDto = new AssistantResponseDTO();
+        inputData.setAuditFinalPrompt(null);
         Pair<String, String> inputPair = new Pair<>(inputData.getInputValue(), inputData.getUserPrompt());
 
         try {
             checkCancellation(inputData);
             Path tempFileFolder = AiTempFileStorage.getFileFolder();
             AiOperation operation = imageOperation(inputData);
+            AiProviderConfig config = configurationService.resolve(this, request);
             AiResponse response = aiClient.execute(
                 getProviderId(),
                 prepareProviderRequest(operation, assistant, inputData, null),
-                configurationService.resolve(this, request),
+                config,
                 inputData.getCancellationToken()
             );
 
@@ -457,6 +463,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 assistant,
                 METHOD_IMAGE_RESPONSE,
                 IMAGE_AUDIT_RESPONSE,
+                inputData.getAuditFinalPrompt(),
                 safeUsage(response.usage()).plus(generatedFileName.usage()),
                 statRepo,
                 request
@@ -465,7 +472,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
             throw exception;
         } catch (Exception exception) {
             checkCancellation(inputData);
-            errorAdminLog(assistant, inputPair, METHOD_IMAGE_RESPONSE, exception, prop);
+            errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), METHOD_IMAGE_RESPONSE, exception, prop);
         }
         return responseDto;
     }
@@ -559,7 +566,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         if (literalTranslationOptionsResolver != null) {
             return prepareLiteralTranslationRequest(operation, assistant, inputData, includesHandler, expansion);
         }
-        return prepareRequest(
+        AiRequest request = prepareRequest(
             operation,
             assistant,
             inputData,
@@ -567,6 +574,8 @@ public abstract class LibrarySupportLogic implements AiInterface {
             supportedImageOptions(operation, assistant, inputData),
             expansion
         );
+        if (configurationService.auditFinalPrompt()) inputData.setAuditFinalPrompt(request.instructions());
+        return request;
     }
 
     /**
@@ -1069,6 +1078,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         AssistantDefinitionEntity assistant,
         String methodName,
         String textResponse,
+        String finalPrompt,
         TokenUsage usage,
         AiStatRepository statRepo,
         HttpServletRequest request
@@ -1076,7 +1086,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         StringBuilder audit = AiAuditLog.create("SUCCESS", assistant, methodName);
         AiAuditLog.appendUsage(audit, usage);
         int totalTokens = Tools.safeLongToInt(safeUsage(usage).totalTokens());
-        AiAuditLog.appendResponse(audit, inputPair, textResponse, configurationService.auditMaxLength());
+        AiAuditLog.appendResponse(audit, inputPair, textResponse, finalPrompt, configurationService.auditMaxLength());
 
         try {
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
@@ -1090,6 +1100,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
     private void errorAdminLog(
         AssistantDefinitionEntity assistant,
         Pair<String, String> inputPair,
+        String finalPrompt,
         String methodName,
         Exception exception,
         Prop prop
@@ -1103,6 +1114,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         }
         StringBuilder audit = AiAuditLog.create("ERROR", assistant, methodName);
         audit.append("\nError message:\n").append(message);
+        AiAuditLog.appendFinalPrompt(audit, finalPrompt, configurationService.auditMaxLength());
         audit.append("\nInput value:\n").append(auditValue(inputPair.getFirst()));
         if (Tools.isNotEmpty(inputPair.getSecond())) {
             audit.append("\nUser prompt:\n").append(auditValue(inputPair.getSecond()));

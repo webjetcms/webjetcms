@@ -72,6 +72,7 @@
   ```
 
 - Audit - nastavením `auditMaxChangeLength=0` možno zaznamenať celé zmenené hodnoty a nastavením `ai_auditMaxLength=0` celý vstup a text odpovede AI. Ak ste nulou vynechávali obsah úspešných AI volaní, pred aktualizáciou nastavte `ai_auditMaxLength=-1`. Limit opisu pri zápise do databázy určuje nová premenná `adminlogDescriptionMaxLength` (predvolene `60000`). [Nastavenie auditu inštrukcií a odpovedí](redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí)
+- AI asistenti - po zapnutí `ai_auditFinalPrompt` nájdete v audite konkrétneho serverového volania aj inštrukcie po dosadení makier. [Ako dohľadať prompt pre konkrétnu odpoveď](redactor/ai/settings/README.md#ako-dohľadať-prompt-pre-konkrétnu-odpoveď)
 
 ## 2026.40
 

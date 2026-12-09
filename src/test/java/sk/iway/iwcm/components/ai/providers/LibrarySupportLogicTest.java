@@ -63,6 +63,7 @@ import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.SupportedActions;
 import sk.iway.iwcm.components.ai.rest.AiChatAttachments;
+import sk.iway.iwcm.components.ai.rest.AiTempFileStorage;
 import sk.iway.iwcm.components.ai.providers.local.text.LocalTextProvider;
 import sk.iway.iwcm.components.ai.providers.local.text.LocalTextService;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
@@ -362,19 +363,55 @@ class LibrarySupportLogicTest {
     @ValueSource(booleans = {false, true})
     void preservesStructuredProviderFailure(boolean streaming) throws Exception {
         AiClient client = mock(AiClient.class);
-        TestLibrarySupportLogic logic = chatLogic(client);
+        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
+        when(configuration.auditFinalPrompt()).thenReturn(true);
+        TestLibrarySupportLogic logic = chatLogic(client, configuration);
+        AssistantDefinitionEntity assistant = assistant();
+        assistant.setInstructions("Summarize: {inputText}");
         AiProviderException failure = new AiProviderException("test-provider", 400, "Invalid continuation",
             "private raw response", false, null, AiErrorCategory.INVALID_CONTINUATION);
         when(client.execute(any(String.class), any(), any(), any())).thenThrow(failure);
         when(client.stream(any(String.class), any(), any(), any(), any())).thenThrow(failure);
         try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
             ProviderCallException exception = assertThrows(ProviderCallException.class, () -> {
-                if (streaming) logic.getAiStreamResponse(assistant(), textInput(), null, null, new BufferedWriter(new StringWriter()), null);
-                else logic.getAiResponse(assistant(), textInput(), null, null, null);
+                if (streaming) logic.getAiStreamResponse(assistant, textInput(), null, null, new BufferedWriter(new StringWriter()), null);
+                else logic.getAiResponse(assistant, textInput(), null, null, null);
             });
             assertEquals(AiErrorCategory.INVALID_CONTINUATION, exception.getErrorCategory());
             assertEquals(400, exception.getProviderStatusCode());
             assertFalse(exception.getRetryable());
+            var message = ArgumentCaptor.forClass(String.class);
+            audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(-1), eq(-1)));
+            assertTrue(message.getValue().contains("Final prompt:\nSummarize: "));
+            assertFalse(message.getValue().contains("{inputText}"));
+        }
+    }
+
+    /** Image request errors use the configured prompt limit even when other diagnostics allow longer values. */
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 40})
+    void auditsPreparedImagePromptOnFailure(int limit) throws Exception {
+        AiClient client = mock(AiClient.class);
+        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
+        when(configuration.auditFinalPrompt()).thenReturn(true);
+        when(configuration.auditMaxLength()).thenReturn(limit);
+        TestLibrarySupportLogic logic = chatLogic(client, configuration);
+        AssistantDefinitionEntity assistant = assistant();
+        assistant.setInstructions("Draw {userPrompt}");
+        var sent = ArgumentCaptor.forClass(AiRequest.class);
+        when(client.execute(any(), sent.capture(), any(), any())).thenThrow(new AiProviderException("test-provider", "image generation failed"));
+        try (var storage = mockStatic(AiTempFileStorage.class); var audit = mockStatic(Adminlog.class)) {
+            storage.when(AiTempFileStorage::getFileFolder).thenReturn(tempDirectory);
+            assertThrows(ProviderCallException.class, () -> logic.getAiImageResponse(assistant, textInput(), null, null, null));
+            String instructions = sent.getValue().instructions();
+            assertTrue(instructions.contains("Make it shorter"));
+            var message = ArgumentCaptor.forClass(String.class);
+            audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(-1), eq(-1)));
+            if (limit < 0) assertFalse(message.getValue().contains("Final prompt:"));
+            else {
+                String expected = limit == 0 ? instructions : instructions.substring(0, limit - 1);
+                assertTrue(message.getValue().contains("Final prompt:\n" + expected + "\nInput value:"));
+            }
         }
     }
 
@@ -479,7 +516,9 @@ class LibrarySupportLogicTest {
     @ValueSource(booleans = {false, true})
     void persistentChatPreservesLiteralIncludesAndContinuation(boolean streaming) throws Exception {
         AiClient client = mock(AiClient.class);
-        TestLibrarySupportLogic logic = chatLogic(client);
+        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
+        when(configuration.auditFinalPrompt()).thenReturn(true);
+        TestLibrarySupportLogic logic = chatLogic(client, configuration);
         String attachment = "Attachment: example.txt\n!INCLUDE(/components/example.jsp)!";
         InputDataDTO input = textInput();
         input.setInputValue(attachment);
@@ -500,6 +539,7 @@ class LibrarySupportLogicTest {
             });
         AiResponse response = logic.getPersistentChatResponse(chatAssistant(), input, output::append, streaming,
             AiProviderConfig.empty(), lifecycle);
+        assertEquals(requests.getValue().instructions(), input.getAuditFinalPrompt());
         assertEquals(attachment, response.text());
         if (streaming) assertEquals(attachment, output.toString());
         input.setInputValue("");
@@ -548,10 +588,61 @@ class LibrarySupportLogicTest {
     }
 
     private TestLibrarySupportLogic chatLogic(AiClient client) {
+        return chatLogic(client, mock(WebjetAiConfigurationService.class));
+    }
+
+    private TestLibrarySupportLogic chatLogic(AiClient client, WebjetAiConfigurationService configuration) {
         when(client.capabilities("test-provider", "test-model")).thenReturn(chatCapabilities(Support.SUPPORTED));
-        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
         when(configuration.resolve(any(), any())).thenReturn(AiProviderConfig.empty());
         return new TestLibrarySupportLogic(client, configuration);
+    }
+
+    /** The same call records the instructions handed to the AI client, including CMS macro expansion and editor rules. */
+    @ParameterizedTest
+    @CsvSource({"false,false,0", "true,false,0", "true,true,0", "true,true,50", "true,false,-1"})
+    void auditsPreparedInstructions(boolean enabled, boolean streaming, int limit) throws Exception {
+        AiClient client = mock(AiClient.class);
+        WebjetAiConfigurationService configuration = mock(WebjetAiConfigurationService.class);
+        when(configuration.auditFinalPrompt()).thenReturn(enabled);
+        when(configuration.auditMaxLength()).thenReturn(limit);
+        when(configuration.resolve(any(), any())).thenReturn(AiProviderConfig.empty());
+        when(client.capabilities(any(), any())).thenReturn(AiCapabilities.unknown());
+        TestLibrarySupportLogic logic = new TestLibrarySupportLogic(client, configuration);
+        AssistantDefinitionEntity assistant = chatAssistant();
+        assistant.setUseTemporal(true);
+        assistant.setInstructions("Edit {inputText} using {userPrompt}");
+        InputDataDTO input = textInput();
+        input.setInputIsSelectedTextInEditor(true);
+        input.setAuditFinalPrompt("stale prompt from a previous call");
+        var sent = ArgumentCaptor.forClass(AiRequest.class);
+        if (streaming) {
+            when(client.stream(any(), sent.capture(), any(), any(), any())).thenAnswer(call -> {
+                call.<AiStreamListener>getArgument(3).onTextDelta("Answer");
+                return AiResponse.text("Answer");
+            });
+        } else {
+            when(client.execute(any(), sent.capture(), any(), any())).thenReturn(AiResponse.text("Answer"));
+        }
+        try (var audit = mockStatic(Adminlog.class); var statistics = mockStatic(AiStatService.class)) {
+            if (streaming) logic.getAiStreamResponse(assistant, input, null, null, new BufferedWriter(new StringWriter()), null);
+            else logic.getAiResponse(assistant, input, null, null, null);
+            var message = ArgumentCaptor.forClass(String.class);
+            audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(0), eq(-1)));
+            String recorded = message.getValue();
+            String instructions = sent.getValue().instructions();
+            assertTrue(instructions.contains("Text to process"));
+            assertTrue(instructions.contains("Make it shorter"));
+            assertTrue(instructions.contains("[HTML_SELECTION_EDIT]"));
+            assertFalse(recorded.contains("stale prompt"));
+            if (!enabled || limit < 0) assertFalse(recorded.contains("Final prompt:"));
+            else if (limit == 0) assertTrue(recorded.contains("\nFinal prompt:\n" + instructions + "\nInput value:"));
+            else {
+                int start = recorded.indexOf("\nFinal prompt:\n");
+                assertTrue(start >= 0);
+                assertTrue(recorded.length() - start <= limit);
+                assertFalse(recorded.contains("AI response:"));
+            }
+        }
     }
 
     /** Preserves editor input with optional source fields, attachments and usage across transports and continuation modes. */
