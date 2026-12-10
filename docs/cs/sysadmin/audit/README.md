@@ -5,16 +5,33 @@ Filtrování je možné podle typu auditních záznamů, času, uživatele atp.
 
 ![](audit-search.png)
 
+## Délka popisu události
+
+V části **Nastavení → Konfigurace** určuje proměnná `adminlogDescriptionMaxLength` délku popisu události při zápisu do databáze. Výchozí hodnota je `60000` znaků. Po doplnění údajů požadavku (například URI a domény) může mít celý zápis nejvýše o 5 000 znaků více. Při hodnotě `0` WebJET uloží popis i údaje požadavku bez tohoto zkrácení.
+
+Před zvýšením nebo vypnutím limitu ověřte kapacitu sloupce `description` v auditní tabulce. V dodaném schématu pro MariaDB má sloupec `_adminlog_.description` typ `TEXT` s kapacitou 65 535 **bajtů**. U textu s diakritikou nebo emoji může být počet znaků podstatně menší. Pokud potřebujete delší záznamy, správce databáze může například zvětšit sloupec příkazem `ALTER TABLE _adminlog_ MODIFY description LONGTEXT` a poté zvýšit limit ve WebJET CMS. [Typ TEXT v MariaDB](https://mariadb.com/docs/server/reference/data-types/string-data-types/text)
+
+## Citlivé údaje v auditu
+
+Pokud při uložení konfigurační proměnné zvolíte **Šifrovat**, má nová hodnota předponu `encrypted:`. V popisu události `CONF_UPDATE` WebJET CMS zaznamená pouze název proměnné a novou hodnotu v zašifrovaném tvaru. Původní hodnotu vynechá i při prvním zapnutí šifrování.
+
+Pokud při změně vypnete šifrování, WebJET CMS zkontroluje původní hodnotu uloženou v databázi. Pokud má předponu `encrypted:`, vynechá ji iv tomto případě. Například při nahrazení šifrované hodnoty textem `AAA` bude v popisu pouze název proměnné a `AAA`.
+
+Při změně mezi dvěma nešifrovanými hodnotami audit uvede i původní neprázdnou hodnotu z databáze. Při prvním uložení proměnné nebo pokud se původní hodnotu nepodaří načíst, uvede pouze novou hodnotu a název proměnné.
+
+WebJET CMS maskuje parametr `hash` v údajích požadavku přidávaných do databázového auditu. Nastavení `auditHideProperties` se vztahuje na pole při auditování změn JPA entit. Pokud používáte `adminlogCustomLogger`, vlastní implementace obdrží popis události `CONF_UPDATE` sestavený podle stejných pravidel. [Odesílání auditu do externí platformy](../../install/architecture.md#odesílání-auditu-do-externí-platformy)
+
 # Typy auditních záznamů
 
 Každý auditní záznam automaticky zaznamená datum a čas, ID přihlášeného uživatele, IP adresu a pokud je povolen reverzní DNS server i jméno počítače. Do textu auditního záznamu se automaticky vkládá jméno uzlu clusteru, URI adresa, doména a hodnota http hlavičky User-Agent.
 
 - ```ADMINLOG_NOTIFY``` - ​​změna v seznamu notifikací v aplikaci Audit.
+- `AI` - ​​změny nastavení AI asistentů včetně instrukcí a záznamy o voláních asistentů. [Rozsah auditu instrukcí a odpovědí](../../redactor/ai/settings/README.md#audit-instrukcí-a-odpovědí)
 - ```BANNER``` - ​​operace v aplikaci Bannerový systém
 - ```BASKET``` - ​​operace v aplikaci Elektronický obchod
 - ```CALENDAR``` - ​​operace v aplikaci Kalendář událostí
 - ```CONF_DELETE``` - ​​smazání konfigurační proměnné, zaznamená její jméno
-- ```CONF_UPDATE``` - ​​změna nebo přidání konfigurační proměnné (v sekci Nastavení), zaznamená jméno, aktuální hodnotu a novou hodnotu proměnné
+- `CONF_UPDATE` - ​​přidání nebo změna konfigurační proměnné v sekci Nastavení. [Obsah záznamu při zapnutém a vypnutém šifrování](#citlivé-údaje-v-audite)
 - ```COOKIE_ACCEPTED``` - ​​akceptování cookie na web stránce
 - ```COOKIE_REJECTED``` - ​​zamítnutí použití cookies na web stránce
 - ```CRON``` - ​​zaznamená běh úloh na pozadí, pokud je zaškrtnuta možnost Auditovat. Ukládá i chyby při provádění úkolů (pokud nastanou), v takovém případě zaznamená ```Stack Trace```.

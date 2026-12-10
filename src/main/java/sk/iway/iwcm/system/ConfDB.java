@@ -3,6 +3,7 @@ package sk.iway.iwcm.system;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
@@ -32,6 +33,8 @@ import sk.iway.iwcm.users.UserDetails;
 
 public class ConfDB
 {
+	private static final String ENCRYPTED_VALUE_PREFIX = "encrypted:";
+
 	public static String CONF_TABLE_NAME = "_conf_"; //NOSONAR
 	public static String CONF_PREPARED_TABLE_NAME = "_conf_prepared_"; //NOSONAR
 	public static String MODULES_TABLE_NAME = "_modules_"; //NOSONAR
@@ -233,11 +236,11 @@ public class ConfDB
 	 */
 	public static String tryDecrypt(String value)
 	{
-		if (value!=null && value.length()>32 && value.startsWith("encrypted:"))
+		if (value!=null && value.length()>32 && value.startsWith(ENCRYPTED_VALUE_PREFIX))
 		{
 			try {
 				Password pass = new Password();
-				String decoded = pass.decrypt(value.substring("encrypted:".length()));
+				String decoded = pass.decrypt(value.substring(ENCRYPTED_VALUE_PREFIX.length()));
 				value = decoded;
 			}
 			catch (Exception ex)
@@ -288,8 +291,10 @@ public class ConfDB
 						SetCharacterEncodingFilter.getCurrentRequestBean().getUserId() > 0)
 					{
 						StringBuilder message = new StringBuilder("Nastavena konfiguracna premenna: ").append(name).append('\n');
-						if (Tools.isNotEmpty(Constants.getString(name)))
-							message.append(Constants.getString(name)).append(" -> ");
+						if (!value.startsWith(ENCRYPTED_VALUE_PREFIX)) {
+							String previousValue = getPreviousValueForAudit(db_conn, name);
+							if (previousValue != null) message.append(previousValue).append(" -> ");
+						}
 						message.append(value);
 						Adminlog.add(Adminlog.TYPE_CONF_UPDATE, message.toString(), -1, -1);
 					}
@@ -340,6 +345,23 @@ public class ConfDB
 			}
 		}
 		return ret;
+	}
+
+	/** Reads the stored value because the runtime configuration has already been decrypted. */
+	private static String getPreviousValueForAudit(Connection connection, String name)
+	{
+		try (PreparedStatement statement = connection.prepareStatement("SELECT value FROM " + CONF_TABLE_NAME + " WHERE name=?")) {
+			statement.setString(1, name);
+			try (ResultSet result = statement.executeQuery()) {
+				if (result.next()) {
+					String value = result.getString("value");
+					if (Tools.isNotEmpty(value) && !value.startsWith(ENCRYPTED_VALUE_PREFIX)) return value;
+				}
+			}
+		} catch (SQLException ex) {
+			Logger.warn(ConfDB.class, "Previous value omitted from configuration audit for {}", name);
+		}
+		return null;
 	}
 
 	/**

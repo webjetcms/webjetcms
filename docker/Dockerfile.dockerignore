@@ -1,0 +1,9 @@
+**
+!build/libs/*.war
+!docker/make-certs.sh
+!docker/tomcat/conf/server.xml
+!docker/tomcat/conf/logging.properties
+!docker/tomcat/conf/redisson.yaml
+!docker/tomcat/conf/setenv.sh
+!docker/tomcat/conf-examples/*.xml
+!docker/webjet/poolman.xml

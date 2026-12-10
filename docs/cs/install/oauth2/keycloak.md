@@ -4,6 +4,8 @@
 
 Tento návod popisuje kompletní postup instalace lokálního Keycloak serveru přes Docker a jeho konfiguraci pro přihlašování do WebJET CMS včetně synchronizace skupin a práv.
 
+Připojením Keycloaku přidáte firemní SSO. Uživatelé s platným lokálním heslem se nadále mohou přihlašovat i přímo do WebJET CMS. Podmínky pro výhradní SSO popisuje část [Firemní SSO a přihlášení lokálním heslem](oauth2.md#firemní-sso-a-přihlášení-lokálním-heslem).
+
 ## 1. Instalace Keycloak
 
 ### Spuštění přes Docker Compose
@@ -92,7 +94,7 @@ zbývající proměnné jsou nastaveny na hodnoty, které odpovídají konfigura
 
 ### 2.3 Vytvoření skupin (Groups)
 
-Skupiny v Keycloak se mapují na skupiny uživatelů (user groups) a skupiny práv (permission groups) ve WebJET CMS. Názvy skupin **musí být shodné** s názvy skupin ve WebJET.
+Pokud má skupina v Keycloaku určovat členství v lokální skupině, použijte na obou stranách stejný název včetně velikosti písmen. Podle účelu ji ve WebJET CMS vytvořte jako skupinu uživatelů nebo skupinu práv.
 
 1. V levém menu klikněte **Groups** - **Create group**
 2. Vytvořte skupiny podle potřeby, například:
@@ -107,7 +109,7 @@ Keycloak zná dva typy rolí:
 - **Client roles** - role vázané na konkrétního klienta (např. `webjetcms-client`). Objevují se v tokenu v sekci `resource_access.<clientId>.roles`. Vhodné pokud máte více klientů a potřebujete odlišit práva pro každý z nich.
 - **Realm roles** - globální role pro celý realm, sdílené napříč všemi klienty. Objevují se v tokenu v sekci `realm_access.roles`. Vhodné pro univerzální role platné napříč aplikacemi.
 
-WebJET CMS automaticky extrahuje a mapuje **oba typy rolí** na skupiny uživatelů a skupiny práv.
+Při zapnuté synchronizaci WebJET CMS mapuje oba typy rolí stejně jako skupiny. V administraci podle jejich názvů přiřazuje členství ve skupinách uživatelů i ve skupinách práv. V zákaznické zóně přiřazuje pouze skupiny uživatelů.
 
 #### Vytvoření Client roles
 
@@ -279,7 +281,7 @@ oauth2_keycloakClientName=Keycloak Login
 # Provideri pre synchronizáciu skupín a práv
 oauth2_clientsWithPermissions=keycloak
 
-# Názov skupiny pre admin práva (musí existovať aj v Keycloak aj vo WebJET)
+# Názov skupiny alebo roly z Keycloaku, ktorá povoľuje vstup do administrácie
 NTLMAdminGroupName=webjet-admin
 ```
 
@@ -308,21 +310,13 @@ Pokud není konfigurační proměnná nastavena, použije se výchozí hodnota `
 
 ### 3.4 Vytvoření skupin ve WebJET CMS
 
-Aby synchronizace skupin fungovala, musí skupiny ve WebJET existovat a jejich názvy musí odpovídat názvem skupin/rolí v Keycloak tokenu.
+Pokud mají redaktoři upravovat stránky ve složce **Aktuality**, můžete členství v redakci spravovat centrálně a rozsah práce nastavit ve WebJET CMS.
 
-1. Přejděte do **Admin** - **Uživatelé** - **Skupiny uživatelů**
-2. Vytvořte skupiny s **stejnými názvy** jako v Keycloak:
-   - `webjet-admin`
-   - `editors`
-   - `customerAdmin`
-3. Pro admin práva: Vytvořte i **skupiny práv** (Admin - Uživatelé - Skupiny práv) se stejnými názvy
+1. Ve WebJET CMS v **Uživatelé → Skupiny práv** vytvořte skupinu `editors`. Povolte její práci s webovými stránkami a v kartě **Adresáře a stránky** vyberte složku **Aktuality**.
+2. V Keycloaku přiřaďte redaktorovi roli `editors` a skupinu `webjet-admin`. Nastavte mapování tak, aby WebJET CMS při přihlášení obdržel oba názvy.
+3. Při nastavení `oauth2_clientsWithPermissions=keycloak` a `NTLMAdminGroupName=webjet-admin` umožní skupina `webjet-admin` redaktorovi vstup do administrace. Role `editors` jej při stejném přihlášení zařadí do skupiny práv `editors`.
 
-WebJET CMS automaticky:
-
-- Načte skupiny z tokenu (z `groups`, `roles`, `resource_access.*.roles`, `realm_access.roles`)
-- Porovná je s existujícími skupinami ve WebJET podle názvu
-- Odstraní stará přiřazení a nastaví nová (úplná synchronizace)
-- V admin zóně nastaví admin flag pokud oauth2 skupiny obsahují skupinu z `NTLMAdminGroupName`
+Pokud má redaktor dostat jinou roli, změňte její přiřazení v Keycloaku. Pokud mají všichni členové `editors` upravovat další složku, přidejte ji do skupiny práv ve WebJET CMS. Stejné mapování názvů můžete použít i pro [skupiny uživatelů](../../admin/users/user-groups.md), například pro přístup do neveřejné části webu. [Pravidla synchronizace členství](oauth2.md#mapování-skupin)
 
 ### 3.5 Bezpečnostní doporučení
 

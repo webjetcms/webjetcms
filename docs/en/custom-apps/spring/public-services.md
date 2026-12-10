@@ -21,6 +21,12 @@ Older partial entries are still matched as text prefixes. For example, `192.168.
 
 In your own REST service that extends the [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) class, call `isIpAddressAllowed(request)`. The class name is determined by the configuration key `restAllowedIpAddresses-<Controller>`.
 
+## Access to REST administration services
+
+An external system can use the [API key](api-auth.md) to call any existing REST administration service under the path `/admin/rest/` to which the relevant account has access. The same permissions apply to the call as when working in the administration. Therefore, the list `restAllowedIpAddresses` for public services does not need to be expanded.
+
+For example, if an account has permission to the **Forms** application and access to a specific form, the external system can [read the list of submitted responses](api-auth.md#read-submitted-forms).
+
 ## Website text
 
 When reading a public page via the `/rest/documents` service, the caller receives the entire `DocDetails` object in JSON format from an allowed IP address, even without logging in. The response also contains the page author's email (`authorEmail`) and the values ​​of the user fields `fieldA` to `fieldT`. For pages protected by user groups, the service also checks the visitor's rights.

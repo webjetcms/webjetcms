@@ -2,22 +2,34 @@
 
 ## Checking for vulnerabilities in libraries
 
-The project has an integrated tool [OWASP Dependency-Check](https://jeremylong.github.io/DependencyCheck/index.html), which can check for vulnerabilities in both Java and JavaScript libraries. You can run the vulnerability check with the command:
+When preparing a new release of WebJET CMS, the development team manually runs the OWASP Dependency-Check. The tool searches for known vulnerabilities in the used Java and JavaScript libraries (dependency analysis, SCA). Normal automatic builds during development create `SNAPSHOT` versions and do not run this check. [OWASP Dependency-Check](https://owasp.org/projects/Dependency-Check)
+
+The `ant/deploy.sh` release script runs the check after the WAR is built. You can also run it separately from the root of the repository.
 
 ```sh
-gradlew --info dependencyCheckAnalyze
+./gradlew --rerun-tasks --info dependencyCheckAnalyze
 ```
 
-which creates a report in HTML format to the file ```build/reports/dependency-check-report.html```. You can simply open this report in a web browser. We recommend performing the check before each ```release``` new version.
+The results can be found in the file `build/reports/dependency-check-report.html`. The team will assess whether the finding affects the way the library is used in WebJET CMS. Confirmed issues are fixed, for example, by updating the affected library. Examples of updates and justified exceptions are in the **Security** section of the 2026.40 release. [Changelog](../../CHANGELOG-2026.md)
 
 ![](dependency-check.png)
 
-The analysis may contain false positives. There are the following files where exceptions are set:
+When logging an exception, provide a reason, such as incorrect assignment of a vulnerability to a library, unused affected function, or formal acceptance of residual risk.
 
 - ```/dependency-check-suppressions.xml``` - ​​the file contains exceptions for the standard WebJET CMS, never modify the file.
 - ```dependency-check-suppressions-project.xml``` - ​​you can add exceptions for your project to the file. There is a button ```suppress``` directly in the report, which when clicked will display the XML code of the exception. Simply copy it into the file inside the ```suppressions``` tag.
 
-The check can also be performed directly on the generated ```war``` archive using [cli version](../../sysadmin/dependency-check/README.md).
+A customer project may contain additional libraries or use different versions. When deploying, you can include [check the resulting WAR archive](../../sysadmin/dependency-check/README.md) in the customer CI/CD.
+
+### Automatic checks in the repository
+
+Workflow `.github/workflows/gradle.yml` runs tests and in a separate task sends the dependency graph to GitHub for Dependabot alerts. The OWASP Dependency-Check report is generated when task `dependencyCheckAnalyze` is run separately.
+
+## Static Source Code Security Analysis (SAST)
+
+Standard CI/CD configured in the WebJET CMS repository does not run automatic static source code security analysis (SAST). Therefore, it does not provide a SAST result for evaluation before deployment. For local analysis in VS Code, the project recommends the `SonarSource.sonarlint-vscode` extension, which is also specified in the development container configuration.
+
+If the customer requires SAST before deployment, the CI/CD of the customer project should include automated source code analysis, including customer extensions. The project team will evaluate the results for a specific revision before deployment.
 
 ## Dangerous HTML code
 

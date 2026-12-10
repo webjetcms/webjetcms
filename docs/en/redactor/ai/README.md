@@ -12,6 +12,8 @@ In [AI Chat](chat/README.md) you can gradually refine your input and work with a
 
 You can use [AI in the browser](settings/README.md#browser) to try it out or get free API keys for [Gemini](settings/README.md#gemini) or [OpenRouter](settings/README.md#openrouter).
 
+How server assistants process suspicious input and where the administrator can find a record of the detection is described in [AI Abuse Protection](settings/README.md#ai-abuse-protection).
+
 ## Disclaimer
 
 The AI ​​tools in WebJET CMS are designed to be useful assistants that speed up content creation and editing. However, always remember: AI outputs may contain errors, inaccuracies, or inappropriate content. Therefore, it is essential that each user always review and verify the results before publishing them.
