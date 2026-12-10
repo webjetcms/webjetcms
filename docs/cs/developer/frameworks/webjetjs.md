@@ -461,9 +461,7 @@ $('#pills-linkcheck a[data-wj-toggle="tab"]').on('click', function (e) {
 
 ## Kontrola práv
 
-Při zobrazení webové stránky je vygenerován objekt ```window.nopermsJavascript``` se seznamem práv, která uživatel nemá povoleno. Toto pole nikdy nepoužívejte přímo, pro kontrolu práv použijte API volání:
-
-- ```WJ.hasPermission(permission)``` - ​​vrátí ```true```, pokud aktuálně přihlášený uživatel má povoleno právo ```permission```. Jinak vrátí false.
+`WJ.hasPermission(permission)` vrátí `true`, pokud má přihlášený uživatel zadané právo. Použijte stejný název práva jako na serveru, například `WJ.hasPermission('users.edit_admins')`. Funkce při vyhledání v seznamu zakázaných práv `window.nopermsJavascript` sama nahradí tečky podtržítky. Funguje i volání se zápisem `users_edit_admins` ale doporučujeme používat přesně formu jako je v Java kódu.
 
 ## Markdown parser
 
@@ -601,7 +599,7 @@ Pokud potřebujete skrýt během nahrávání určitý blok můžete mu nastavit
 
 ## Ostatní funkce
 
-- ```WJ.showHelpWindow(link)``` - ​​Volání způsobí zobrazení okna s pomocníkem. Hodnota otevřeného odkazu se získá z parametru `link` nebo z `window.helpLink`.
+- `WJ.showHelpWindow(link)` otevře zadanou kapitolu dokumentace v nové kartě. Volání `WJ.showHelpWindow()` použije cestu z `window.helpLink`, případně úvodní stránku dokumentace. Stejnou proměnnou používá položka **Nápověda → Nápověda k této stránce**. [Nastavení kontextové nápovědy pro vlastní obrazovku](../../custom-apps/admin-menu-item/README.md#kontextová-nápověda-k-obrazovce).
 - ```WJ.changeDomain(select)``` - ​​Vyvolá akci změny zvolené domény. Používá se v hlavičce okna při multidomain instalaci s externími soubory. V takovém režimu jsou ke zvolené doméně vázány soubory ale i data aplikací (např. bannery, skripty).
 - ```WJ.translate(key, ...params)``` - ​​Funkce na [překlad klíče na text](jstranslate.md).
 - ```WJ.openPopupDialog(url, width, height)``` - ​​Otevře vyskakovací okno se zadaným URL a zadanou velikostí okna, doporučujeme ale využít `WJ.openIframeModal` pokud je to možné

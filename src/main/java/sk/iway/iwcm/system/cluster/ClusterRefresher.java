@@ -301,10 +301,12 @@ public class ClusterRefresher extends TimerTask
 			}
 			else if (className.startsWith("sk.iway.iwcm.tags.CombineTag-"))
 			{
-				//aktualizacia timestampu
-				long timestamp = Tools.getLongValue(className.substring(className.indexOf('-')+1), Tools.getNow());
-				//zmen version tag
-				CombineTag.setVersion(timestamp);
+				long version = Tools.getLongValue(className.substring(className.indexOf('-')+1), -1);
+				if (version == -1) {
+					CombineTag.resetVersion();
+				} else {
+					CombineTag.setVersion(version);
+				}
 			} else if (className.startsWith("SessionHolder.keepOnlySession-") || className.startsWith("SessionHolder.invalidateSession-")) {
 				//je to ciastkovy update objektu SessionHolder na udrzanie len jednej session pre daneho usera
 				String params = className.substring(className.indexOf('-')+1);

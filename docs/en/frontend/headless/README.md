@@ -1,6 +1,6 @@
 # Headless mode
 
-WebJET CMS supports **headless** operation mode, in which it serves as a pure `backend` CMS. Content, navigation, search and forms are accessible via REST API. A frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) retrieves the data and displays it according to its own templates.
+In **headless mode**, WebJET CMS provides page content, navigation, news, and search results via REST API. The frontend (e.g. Astro, Next.js, Vue, or React) displays them according to its own templates.
 
 ![](home.png)
 
@@ -15,10 +15,12 @@ flowchart TD
     C --> D[Database / file system]
 ```
 
-- All REST services are available on the `/rest/headless/v1/` path.
+- [Headless REST services](services.md) are available under the path `/rest/headless/v1/`.
 - Authentication is handled via session cookies – the frontend must push cookies from the CMS back to the browser (`Set-Cookie` headers).
 
 There are also applications implemented on the server side that can also be integrated. Typically, however, they require `jQuery/Bootstrap`, of course you can [program your own application](../../custom-apps/README.md) with the technology you use on the frontend.
+
+If the editor inserts a form into the page, the frontend receives its HTML in the body of the page. The submission is processed by the form application. For example, a multi-step form sends each step to `POST /rest/multistep-form/save-form`. The stored responses can be read by an external system via [protected REST administration interface](../../custom-apps/spring/api-auth.md#reading-submitted-forms).
 
 ![](gallery.png)
 

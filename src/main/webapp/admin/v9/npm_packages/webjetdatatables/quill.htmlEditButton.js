@@ -142,7 +142,7 @@ function launchPopupEditor(quill, options) {
     if (options.oneLine) {
       quill.setContents(quill.clipboard.convert({ html: window.quillFromHtmlFormat(htmlCode) }));
     } else {
-      quill.container.querySelector(".ql-editor").innerHTML = window.quillFromHtmlFormat(htmlCode);
+      quill.container.querySelector(".ql-editor").innerHTML = window.quillFromHtmlFormat(htmlCode, quill);
     }
     document.body.removeChild(overlayContainer);
   };

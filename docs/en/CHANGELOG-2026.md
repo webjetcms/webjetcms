@@ -4,8 +4,15 @@
 
 > Development version updated from the main repository.
 
+### Semantic search
+
+- If you are using **Microsoft SQL Server 2025 (17.x)** or later, you can store semantic and hybrid search vectors and RAG responses directly in the main WebJET CMS database. [Database requirements](custom-apps/apps/rag/semantic-search/README.md#supported-databases-and-versions)
+
 ## Bug fixes
 
+- Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
+- Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
+- Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.
 - Importing web pages from a ZIP archive searches and creates subfolders in the domain of the selected folder. If the same path exists on two domains, it updates pages only in the target domain (#435).
 - When importing from a ZIP archive, the first page in an empty folder will retain its name. If it is followed by a page with a folder name, the import will save both pages (#435).
 - Importing web pages from a ZIP archive will create selected banners on the target domain. If the banner fails to save, a dialog will display its group and name (#435).
@@ -15,9 +22,23 @@
 - Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
 - Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
 - Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+- Fixed loading of device dates on Microsoft SQL Server which caused an error `Device history is temporarily unavailable` when logging in. Device verification times and passkey creation and usage times are stored in UTC with millisecond accuracy. This ensures that verification links and codes expire at the correct time even when changing from daylight saving time to standard time (#431).
+- We have improved the recording of statistics in the cluster. When `deadlock` in MariaDB WebJET postpones the affected record for the next run and continues recording the others. Even with delayed recording, it counts the visit of the SEO robot, the display of the banner or the click on the banner and preserves the time of the last activity.
 
 ## Safety
 
+- When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
+- Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)
+- Parameters `_logLevel`, `_writePerfStat` and `_disableCache` require an allowed IP address and a trusted header `Referer` when checking `xsrfReferers` is enabled. [Using debug parameters](sysadmin/pentests/README.md#debug-url-parameters) (#445).
+- Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
+- The `v` parameter in CSS and JavaScript file addresses uses a nine-digit numeric version. Restarting the server or clearing the cache will restore the version without disclosing the start time (#444).
+- Debug URL parameters are disabled by default. To use them, enable the source IP address of the workstation in the new variable `serverDebugEnableIPs`. Access to monitoring pages is still controlled by `serverMonitoringEnableIPs`. [Parameter overview](sysadmin/pentests/README.md#debug-url-parameters) (#444).
+- The password recovery form in the administration sends the request via POST. It displays the same confirmation for both known and unknown accounts even when set to `formLoginProtect=false` (#442).
+- To create, edit, and delete a reservation object via the original form, the administrator needs the right to the **Reservations** application (`cmp_reservation`) (#442).
+- Approval links from the original booking form open a specific booking in the administration. The logged-in approver decides whether to approve or reject the booking. This also applies to links that have already been sent. [Approval of reservations](redactor/apps/reservation/reservations/README.md#approval-required) (#442).
+- Both the discussion forum and the discussion board display the name of the post author without a link to their email address. The change also applies to already published posts (#442).
+- We have removed the option to delete a reservation from the old public reservation list. The administrator can delete reservations in the administration. A logged-in user can cancel their own reservation in the [My Reservations] app (redactor/apps/reservation/my-reservations-app/README.md#delete-reservations) (#442).
+- The booking manager can only edit a booking in the domain to which it belongs. WebJET generates output for each visitor by default when logging in, resetting the password and viewing personal bookings, even when `cacheMinutes` is set. For custom JSPs, it also checks for cache exceptions based on the file selected for installation, template and language (#442).
 - Questions and answers when answered or deleted via email link verify the code of the specific question. The answer is sent to the address stored with the question (#443).
 - WebJET uses the normalized path from the URL when checking access and setting HTTP headers. When downloading files with diacritics in the name, it verifies the access rights of the folder and the indexed document before sending the file (#441).
 - The `multiDomainAdminHost` setting is also checked when submitting the administration login form and when preparing a login via OAuth2. The `doShowdocAction` parameter only allows internal forwarding of the request to the public login handler (#441).
@@ -43,12 +64,13 @@
 
 ## For the programmer
 
+- [An example of reading submitted forms via API key] has been added to the REST services documentation (custom-apps/spring/api-auth.md#reading-submitted-forms).
+- If your custom extension used the `ReservationManager.acceptReservation`, `getHashValue` or `sendApprovalStatusChangedEmail` methods, replace this call with a reference to `ReservationService.getAdminReservationPath(id)`. It returns the path to the reservation in the administration, where the approver makes a decision and WebJET sends the result to the requester (#442).
 - **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
   - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
   - **Reply or delete via email link.** The custom form must submit a request using the `POST` method with the question identifier in the `qaId` field and the code from the link in the `hash` field.
-
+- Audit - fixed bug of same audit record value for deleting and closing post in discussion `FORUM_DELETE` with value `862` (#449).
 - In your own extensions, replace the `SyncDirAction.checkXmlForAttack()` and `XMLDecoder` calls with typed reads. Load the configuration export via `ExportXmlReader.readList(input, ConfDetails.class)`. The allowed types are determined by the reader and the `XMLDecoderAllowedClasses` setting no longer has any effect (#432).
-
 - We fixed the display of the time reservation form and order list. After updating to **Thymeleaf** `3.1.7.RELEASE`, these components stopped displaying because their templates were inserting the text value from the model directly into the `onclick` attribute.
 
   If your application gets an error `Only variable expressions returning numbers or booleans are allowed in this context` when rendering the template, check the expressions in both `th:onclick` and `th:attr="onclick=…"`. Store the text value in the `data-*` attribute and read it in the click handler via `this.dataset`. If the value is already in the `id` attribute, just use `this.id`.
@@ -59,6 +81,10 @@
   </button>
   ```
 
+- Audit - by setting `auditMaxChangeLength=0`, the entire changed field values ​​can be recorded. For the entire AI input and response, use `ai_auditMaxLength=2147483647`. With `ai_auditMaxLength=0`, only data on successful calls and token consumption is still recorded. The description limit when writing to the database is determined by the new variable `adminlogDescriptionMaxLength` (by default `60000`). [Setting the audit of instructions and responses](redactor/ai/settings/README.md#audit-instrukcií-a-odpovdí) (#452).
+- AI assistants - after enabling `ai_auditFinalPrompt`, you can also find instructions after inserting macros in the audit of a specific server call. [How to find a prompt for a specific answer](redactor/ai/settings/README.md#how-to-find-a-prompt-for-a-specific-answer)
+- AI assistants - by setting `ai_blockPromptInjection=true` you can stop a request with a detected prompt injection attempt before it is sent to OpenAI, Gemini or OpenRouter. By default, WebJET will record the detection and send the request. [AI Abuse Protection](redactor/ai/settings/README.md#ai-abuse-protection)
+
 ## 2026.40
 
 > WebJET CMS 2026.40 brings [**new version of PageBuilder**](#websites) with a Structure panel, a clearer block library, and copying blocks between pages. [**Scheduled publishing of pages and files**](#websites) allows you to prepare future content with images and documents that will remain protected until the publication date. The feature is enabled by the administrator.
@@ -67,7 +93,7 @@
 >
 > You can customize the [**New home screen**](#home-screen) by selecting widgets, their size and order. This way you have the necessary data in one place. [**Quick search**](#home-screen) available throughout the administration via Ctrl+K / ⌘K will help you find pages, files and settings.
 >
-> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes content, navigation, search, and forms accessible via REST APIs for web applications with their own frontend.
+> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes site content, navigation, news and search results available via a REST API for web applications with their own frontend.
 
 !>**Before updating:** Review [breaking changes](#breaking-changes) and requirements for modifying the environment, configuration, or custom extensions.
 
@@ -205,7 +231,7 @@ Device tracking can be disabled by setting the configuration variable `adminNewD
 
 ### Headless mode
 
-Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Content, navigation, search and forms are accessible via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) will download the data and display it according to its own templates (#258).
+Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Page content, navigation, news and search results are available via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) downloads the data and displays it according to its own templates (#258).
 
 ![](frontend/headless/home.png)
 
@@ -761,13 +787,13 @@ Redesigned application properties settings in the editor from the old code in `J
 
 ### Accessibility
 
-- Added [automated accessibility testing](developer/testing/a11y.md) (a11y / WCAG) using `axe-core` integrated into CodeceptJS. Tests cover WCAG 2.0/2.1/2.2 AA levels (#58389).
+- Added [automated accessibility testing](developer/testing/a11y.md) using the `axe-core` library in CodeceptJS. Scripts for selected parts of the administration check WCAG 2.0, 2.1 and 2.2 rules according to the set tags (#58389).
 - Improved accessibility / fixed WCAG errors on the pages:
   - Login to administration (#58389-2).
   - Introduction / item menu / header (#58389-3).
   - Improved color contrast in error messages and notifications (#58389-4).
   - Data tables, editor (#58389-4).
-- Extended a11y tests with new scenarios for file manager, monitoring, statistics, file upload, user management and website. The `a11y.check()` method supports the `context` parameter to limit the inspection to a specific part of the page, including nested `iframe` elements (#58389-5).
+- Extended a11y tests with new scenarios for file manager, monitoring, statistics, file uploads, user management and website management in the administration. The `a11y.check()` method supports the `context` parameter to limit the control to a specific part of the page, including nested `iframe` elements (#58389-5).
 
 ### Other minor changes
 
@@ -867,6 +893,7 @@ Redesigned application properties settings in the editor from the old code in `J
 
 > A patch version of the original version 2026.0.
 
+- Administration - when repeatedly displaying previews of pages with forms, an invalid CSRF token error could appear in the open tab. After the first successful authentication during an AJAX request, the token is stored separately from new form tokens. The limit `csrfMaxTokensInSession` applies to each list separately (#450).
 - Search - fixed form target and Lucene pagination when session ID is missing. Without a term or language, completion returns an empty list of suggestions (#427).
 - Search - scheduled tasks are only run after WebJET initialization is complete. If executing applications during indexing is enabled (`fulltextExecuteApps`) and Stripes is not available, the existing Lucene index of pages will be preserved when reindexing is attempted.
 - `/thumb` - ​​fixed generation of previews at `ip=1/2` when only width or height is specified in the URL. The limit `imageMaxThumbsWidth` or `imageMaxThumbsHeight` for the second dimension is checked only after it is calculated from the aspect ratio, before generating the image. The format of cache keys and allowed dimensions records is unchanged (#408).
@@ -881,6 +908,7 @@ Redesigned application properties settings in the editor from the old code in `J
 - Cluster - optimized writing of changes in the cluster when starting a new node (#337).
 - Redis - improved transfer of information about the uploaded file in the session (#342).
 - Applications - fixed respecting the `domainName` setting in the `modinfo.properties` file when displaying the left menu and verifying access to the module, including the REST API. In the rights settings, modules are filtered by domain only when separating users by domain (MultiWeb or `usersSplitByDomain=true`), for shared users, module rights from all domains are displayed.
+- Security - import of configuration and archive files verifies the authority of the respective module and saves temporary files under names assigned by the server. Preview and confirmation of configuration import use only the file uploaded in the current session. File cleaning rejects paths outside the WebJET directory. The Statistics option has been moved to `/admin/update/cleanup.jsp` with authority `modUpdate`.
 - Security - updated library `FreeMarker` from version `2.3.34` to `2.3.35`.
 - Security - updated library `Hibernate Validator` from version `6.2.5.Final` to `6.2.6.Final` with fix `CVE-2026-93879`. Maintained compatibility with `javax.validation`.
 - Security - updated administration build dependencies `PostCSS` from version `8.5.12` to `8.5.23` and `source-map-js` from version `1.2.1` to `1.2.2` with fixes `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` and `CVE-2026-93749`.
@@ -901,6 +929,9 @@ Redesigned application properties settings in the editor from the old code in `J
 - Fixed looping in HTTP redirects during file downloads, user settings loading, primary key generator initialization, and database file cache refresh. Added retry exit conditions. If the primary key generator remains unavailable after one attempt to create a record and refresh the cache, the `PkeyGenerator.getNextValue(String)` and `getNextValueAsLong(String)` methods throw `IllegalStateException`. The caller must abort the operation requiring the identifier and pass the error to its exception handler (#412).
 - Menu - fixed generation of `class` attribute on `<li>` item when using Menu Info setting (`menuInfoDirName`). Class `menu-info-li` is added to other CSS classes of the item.
 - Document Manager - when editing metadata and when uploading a new file, the folder name, including prefixes, is preserved, for example `-pre-`.
+- Codebooks - after adding, editing, importing, or deleting an item or codebook type in the administration, the item cache is cleared (#447).
+- Database - methods `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` and `GdprRegExpDB.getAllRegexpString` read data without opening their own transaction, this avoids error `Transaction is currently active` (#447).
+- Configuration - fixed automatic execution of scheduled changes by fixing task settings `ConfPreparedPublisher` (#446).
 
 ## 2026.0.40
 
@@ -1029,7 +1060,7 @@ Jakarta version:
 >
 > The new **form creation** tool allows you to easily create **multi-step forms** with the option of programmatic validation of individual steps and the option of **confirming the validity of the email address** using the sent code. This way you avoid filling out forms with various bots.
 
-!> Warning: version **2026.0** is the last version for the Tomcat 9 application server using `javax namespace`. All newer versions from `2026.18` will be intended **only for** the **Tomcat 10/11** application server using `Jakarta namespace`. The change from `javax` to `jakarta namespace` is a consequence of the transfer of `Java EE` specifications from Oracle to `Open Source/Eclipse Foundation`, where the project continues under the name `Jakarta EE`. This change requires an update of the application server, since Tomcat 10 and later versions already use exclusively `jakarta namespace` for all `Java EE` APIs. The current list of available versions can be found in the [installation section](install/versions.md).
+!> Warning: version **2026.0** is the last version for the Tomcat 9 application server using `javax namespace`. From version `2026.18`, WebJET CMS requires **Tomcat 11** and uses the `jakarta` packages. The change from `javax` to `jakarta namespace` is a consequence of the transfer of `Java EE` specifications from Oracle to `Open Source/Eclipse Foundation`, where the project continues under the name `Jakarta EE`. This change requires an update of the application server, as Tomcat versions 10 and later already use exclusively `jakarta namespace` for all `Java EE` APIs. The current list of available versions can be found in the [installation section](install/versions.md).
 
 ### Groundbreaking changes
 

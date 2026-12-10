@@ -39,6 +39,7 @@ src/main/webapp/WEB-INF/update/
 /src/main/webapp/json/social-media/
 /src/main/webapp/WEB-INF/social-media/
 src/main/resources/certificates/https-keystore.p12
+*.pem
 docs/examples/headless-astro/.cert/
 docs/examples/headless-astro/.astro/dev.json
 docs/examples/headless-astro/.astro/settings.json

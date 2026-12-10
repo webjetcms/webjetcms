@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.rag.RagIndexAction;
@@ -219,7 +220,9 @@ public class MarkdownQueueService {
 
         List<IndexQueueEntity> queued = new ArrayList<>();
         // The target index is shared, so a new action must also replace work submitted by another domain.
-        for (IndexQueueEntity item : queueRepository.findByEntityTypeAndSourcePathStartingWith(RagEntityType.MARKDOWN, root + "/")) {
+        // Spring Data escapes % and _ in StartsWith queries. SQL Server also treats [ as a wildcard.
+        String queuePrefix = (Constants.DB_TYPE == Constants.DB_MSSQL ? root.replace("[", "[[]") : root) + "/";
+        for (IndexQueueEntity item : queueRepository.findByEntityTypeAndSourcePathStartingWith(RagEntityType.MARKDOWN, queuePrefix)) {
             String path = relativePathForEntity(root, item.getSourcePath(), item.getEntityId());
             if (path == null || isSelected.test(path) == false) continue;
             paths.add(path);

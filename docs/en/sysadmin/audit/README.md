@@ -5,16 +5,33 @@ Filtering is possible by audit trail type, time, user, etc.
 
 ![](audit-search.png)
 
+## Event description length
+
+In the **Settings → Configuration** section, the `adminlogDescriptionMaxLength` variable determines the length of the event description when writing to the database. The default value is `60000` characters. After supplementing the request data (for example, URI and domain), the entire entry can have a maximum of 5,000 characters more. With a value of `0`, WebJET saves the description and the request data without this truncation.
+
+Before increasing or disabling the limit, verify the capacity of the `description` column in the audit table. In the supplied schema for MariaDB, the `_adminlog_.description` column has a type of `TEXT` with a capacity of 65,535 **bytes**. For text with accents or emoji, the number of characters can be significantly reduced. For example, if you need longer records, the database administrator can increase the column with the `ALTER TABLE _adminlog_ MODIFY description LONGTEXT` command and then increase the limit in WebJET CMS. [TEXT type in MariaDB](https://mariadb.com/docs/server/reference/data-types/string-data-types/text)
+
+## Sensitive data in audit
+
+If you select **Encrypt** when saving a configuration variable, the new value has the prefix `encrypted:`. In the event description `CONF_UPDATE` WebJET CMS records only the variable name and the new value in encrypted form. It also omits the original value the first time encryption is enabled.
+
+If you disable encryption when making a change, WebJET CMS will check the original value stored in the database. If it has a prefix of `encrypted:`, it will also be omitted in this case. For example, if you replace an encrypted value with the text `AAA`, the description will only contain the variable name and `AAA`.
+
+When changing between two unencrypted values, the audit will also list the original non-empty value from the database. When the variable is first saved or if the original value cannot be retrieved, it will only list the new value and the variable name.
+
+WebJET CMS masks the `hash` parameter in the request data added to the database audit. The `auditHideProperties` setting applies to fields when auditing changes to JPA entities. If you use `adminlogCustomLogger`, your custom implementation will receive an event description `CONF_UPDATE` constructed according to the same rules. [Sending an audit to an external platform](../../install/architecture.md#sending-audit-to-an-external-platform)
+
 # Types of audit trails
 
 Each audit log automatically records the date and time, the logged-in user ID, the IP address, and if reverse DNS is enabled, the computer name. The cluster node name, URI, domain, and the value of the User-Agent http header are automatically inserted into the audit log text.
 
 - ```ADMINLOG_NOTIFY``` - ​​change in the list of notifications in the Audit application.
+- `AI` - ​​changes to AI assistant settings, including instructions and records of assistant calls. [Instructions and responses audit scope](../../redactor/ai/settings/README.md#audit-instrukcií-a-odpovdí)
 - ```BANNER``` - ​​operations in the Banner System application
 - ```BASKET``` - ​​operations in the E-commerce application
 - ```CALENDAR``` - ​​operations in the Event Calendar application
 - ```CONF_DELETE``` - ​​delete configuration variable, record its name
-- ```CONF_UPDATE``` - ​​change or add a configuration variable (in the Settings section), records the name, current value, and new value of the variable
+- `CONF_UPDATE` - ​​add or change a configuration variable in the Settings section. [Record content with encryption enabled and disabled](#sensitive-data-in-audit)
 - ```COOKIE_ACCEPTED``` - ​​accepting cookies on the website
 - ```COOKIE_REJECTED``` - ​​refusal to use cookies on the website
 - ```CRON``` - ​​records background tasks running if Audit is checked. It also records errors during task execution (if any occur), in which case it records ```Stack Trace```.

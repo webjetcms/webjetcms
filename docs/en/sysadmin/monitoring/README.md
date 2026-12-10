@@ -2,11 +2,7 @@
 
 ## Internal monitoring
 
-Analysis of the performance and load of the server, individual applications, database queries, and the pages themselves can be monitored directly in the Server Monitoring application (in the WebJET administration in the Overview section).
-
-The module provides the following options:
-
-- **Current values** - current information about the server and the software used, server load values, memory, number of database connections and character encoding.
+In the administration, open **Overview → Server Monitoring → Current Values**. You can monitor CPU, memory, and database connection usage even when history logging and performance measurements are disabled.
 
 ![](actual.png)
 
@@ -46,51 +42,72 @@ The following values ​​are recommended for correct processing of diacritics 
 
 The case of the encoding designation is not important, the values ​​`utf-8` and `UTF-8` are equivalent. The empty values ​​`LC_ALL` and `LC_CTYPE` are correct if `LANG` contains a UTF-8 locale. If any of these variables are set, they must not override `LANG` with a locale value that does not support UTF-8. The value `sun.jnu.encoding` is especially important when diagnosing filenames.
 
-- **Recorded values** - a list of historical recorded values ​​of memory usage, ```sessions```, cache and database connections. To save historical values, you need to set the config variable ```serverMonitoringEnable``` to the value ```true```.
+### Recorded values
+
+To compare the load of nodes over time, set `serverMonitoringEnable=true` (default `false`). By default, the scheduled task writes the node name, measurement time, CPU usage, JVM memory status, number of active and free database connections, number of sessions and cache entries to the table `monitoring` every 30 seconds. The records remain in the database even after the node is restarted. For a one-time overview, you can [export the data from the table to Excel](../../redactor/datatables/export-import.md#export-data).
 
 ![](historical.png)
 
-After setting the configuration variable ```serverMonitoringEnablePerformance``` to ```true```, the following are also available:
+### Page, application, and SQL query times
 
-- **Applications** - statistics on executions of individual applications. It shows the number of executions, average execution time, number of executions from cache memory and the slowest execution.
-- **WEB pages** - statistics of views of individual web pages. Shows the number of views, average view time, slowest and fastest views.
+Timekeeping is disabled by default. In **Settings → Configuration** set `serverMonitoringEnablePerformance=true`. You can then compare this data for the selected node in the administration.
 
-After setting the configuration variable ```serverMonitoringEnableJPA``` to ```true```, the following is also available:
+| Card | What you can watch |
+| --- | --- |
+| **WEBSITE** | Number of views and server processing time by URL. You can see the average, shortest, longest and total time. |
+| **Applications** | Number and execution times of embedded applications and number of uses of cached results. |
+| **SQL queries** | For monitored JDBC queries, you can see the SQL text, number of executions, average, shortest, longest and total time. If you want to include queries via JPA, additionally enable `serverMonitoringEnableJPA=true` (default `false`) and restart the application server. |
 
-- **SQL queries** - statistics on the speed of SQL query execution. It shows the number of executions, average execution time, slowest and fastest execution, and the SQL query itself.
+Detailed measurement increases the server load, especially the memory consumption when profiling JPA. The statistics of these three tabs are collected in the memory of each node. They are recalculated after a restart or reset. In a cluster, you can also request data from another node in the administration. [Node selection and data refresh](nodes-logic.md)
 
-!>**Warning:** Enabling monitoring has an impact on server performance and memory usage. In addition to the recorded values ​​option, enabling monitoring has an impact on server performance. All data except the recorded values ​​section is
-kept only in the server's memory, so they will start being recorded again after it is restarted.
+## Operational metrics for central supervision
 
-!>**Warning:** **Applications**, **WEB pages** and **SQL queries** module options use a unique common logic, which is described in more detail in [Server monitoring by selected node](nodes-logic.md)
+An external tool can read metrics in JSON format regularly via the administrative REST API. For technical metrics, use an account with **Control Panel - Server Monitoring** permission (`cmp_server_monitoring`). The collection tool can log in with the API key of this account. [API Key Setup](../../custom-apps/spring/api-auth.md)
+
+| Data | Requirement | Range |
+| --- | --- | --- |
+| Current use of funds | `GET /admin/rest/monitoring/actual` | The current status of the addressed node, including CPU, JVM memory, disk, and database connections. |
+| Funding history | `GET /admin/rest/monitoring/all` | Saved samples of individual nodes. New samples are added when `serverMonitoringEnable` is enabled. |
+| Site, application, and SQL times | `GET /admin/rest/monitoring-node/all?showType=documents` | The `showType` parameter specifies the measurement group. Use `documents` for pages, `components` for applications, or `sql` for queries. Without the `selectedNode` parameter, you get data from the node being accessed. |
+
+Business metrics are provided by the respective applications. For example, in e-commerce, an account with rights `cmp_basket` through `GET /admin/rest/eshop/stats` can read the number of orders and sales for a selected period and domain. [E-commerce statistics](../../redactor/apps/eshop/stats/README.md)
+
+For central monitoring, select metrics based on what is critical to your service, such as memory usage, order page execution time, and number of orders received. Set the collection interval, time series storage, and alert thresholds in the monitoring tool. For Prometheus or another platform that requires its own metric format, you need to configure JSON conversion or add an exporter. Enabling measurement itself does not send data to an external platform.
+
+`/components/server_monitoring/monitor.jsp` is used to check readiness. It returns the node status and, in case of an error, the reason. From an allowed IP address, a diagnostic HTML dump of memory, sessions, and database connections can also be displayed at `/admin/mem.jsp`.
 
 ## Remote server monitoring
 
-If you need to monitor the status of WebJET via [Nagios](http://www.nagios.org) /[Zabbix](https://www.zabbix.com) or another service, WebJET provides its status at the URL ```/components/server_monitoring/monitor.jsp```. It responds with an HTTP **status 200 if everything is OK**, or **status 500** (Internal Server Error) if **all checks are not met**.
+Set up checks for each application node separately. Choose the check method based on what the probe should verify.
 
-The specified URL can also be called at second intervals, we recommend using it within a cluster to monitor the availability of individual nodes.
+| Purpose of control | Recommended probe | What does success mean? |
+| --- | --- | --- |
+| Basic application server availability (*liveness*) | TCP connection directly to Tomcat port | The Tomcat port accepts connections. The probe does not require database access. |
+| WebJET CMS readiness to receive requests (*readiness*) | `GET /components/server_monitoring/monitor.jsp` without parameters | The configured time has passed since the start and the node has passed the application checks listed below. Use this URL on the load balancer. |
+| External application monitoring, such as [Nagios](http://www.nagios.org) or [Zabbix](https://www.zabbix.com) | `GET /components/server_monitoring/monitor.jsp?nagios=1` | The node passed the same application checks. The presence of the `nagios` parameter only skips the wait after startup. |
 
-**Allowed IP addresses** for `monitor.jsp` are set in the configuration variable `serverMonitoringEnableIPs`. The same list is also accessible by `/admin/mem.jsp` diagnostics. Verify the range of allowed addresses according to [security testing guidelines](../pentests/README.md#access-to-server-monitoring).
+On success, the checkpoint in both HTTP modes returns `200` with the text `OK`. On failure, it returns HTTP `500` and the reason for the first failed check. For example, during maintenance, Tomcat may be accepting connections and both HTTP modes return `500`. Use the result of the readiness check to [remove a node from routing](../../install/architecture.md#node-readiness-and-routing-upon-failure). Bind the automatic restart to a separate process-running or port-availability check.
 
-The component monitors the following parts:
+**Allowed IP addresses** in `serverMonitoringEnableIPs` apply to `monitor.jsp` and `/admin/mem.jsp`. Allow the source IP address of the probe as seen by WebJET. If access is denied, `monitor.jsp` returns HTTP `403`. Debug URL parameters have a separate list `serverDebugEnableIPs`. The `/admin/meminfo.jsp` page requires an administrator login with **Server Monitoring** permission. Verify the range of allowed addresses according to [security testing guidelines](../pentests/README.md#access-to-server-monitoring).
 
-- **WebJET initialization**, including its ```preheating``` (waiting for initialization of cache objects or background tasks). The preheating time is set in the conf. variable monitoringPreheatTime (default 0). WebJET responds with the text ```NOT INITIALISED``` if it is not correctly initialized (e.g. there is no connectivity to the database at its startup, or it has an invalid license). It responds with the text ```TOO SHORT AFTER START``` during the preheating time (cluster inclusion should wait for the completion of loading cache objects/background tasks).
-- Monitoring **database connection availability** - SQL select is performed from table `documents` (specifically ```SELECT title FROM documents WHERE doc_id=?```), while the configuration variable ```monitorTestDocId``` contains the docid of the tested page. If the SQL query fails, it responds with the text ```DEFAULT DOC NOT FOUND```.
-- **Template availability** - if the list of initialized templates is less than 3, it responds with the text ```NOT ENOUGHT TEMPLATES```.
-- **Statistics data write** - verifies that there are not a suspiciously large number of records in the statistics write stack (their number is set in the configuration variable ```statBufferSuspicionThreshold```, default 1000). If the statistics write stack contains a large amount of data to write, this indicates either a problem with the SQL server performance or a problem with background tasks. In case of exceeding the number of records, it responds with the text ```STAT BUFFER SUSPICION```.
-- If **another error** occurs, it responds with the text ```EXCEPTION: xxxx```.
+The checkpoint evaluates these conditions in the order listed.
 
-WebJET can also be manually **switched to service mode** by setting the configuration variable ```monitorMaintenanceMode``` to true. Then monitor.jsp responds with the text ```UNAVAILABLE```.
+- **WebJET CMS initialization.** Until WebJET CMS completes initialization, it returns `NOT INITIALISED` in both modes.
+- **Time after startup.** For example, with `monitoringPreheatTime=60`, the load balancer will receive an HTTP `500` with the text `TOO SHORT AFTER START` within the first minute after startup, if WebJET CMS has already completed initialization. A supervisor with `?nagios=1` may receive an HTTP `200` at the same time, if the other checks pass. With the default value `0`, there is no additional wait after startup.
+- **Database Availability** – the check reads the page name with ID `monitorTestDocId` from the table `documents`. If the value is `-1`, it uses ID `1`, if the value is `0`, it skips the database check. If the page is not found or has an empty name, it returns the text `DEFAULT DOC NOT FOUND`.
+- **Template availability.** The node must have at least three templates loaded. Otherwise it returns `NOT ENOUGHT TEMPLATES`.
+- **Write statistics.** If the number of records waiting to be written exceeds `statBufferSuspicionThreshold` (default `1000`), the node returns `STAT BUFFER SUSPICION`. This may be due to a slow database write or a problem with a background task.
+- **Service mode.** If you set `monitorMaintenanceMode=true`, the checkpoint returns `UNAVAILABLE`.
 
-If everything is fine, it responds with the text ```OK```. For monitoring **it is enough to monitor the HTTP status** of the response, the text is only informative for more precise determination of the problem.
+If an exception occurs during the check, the response contains `EXCEPTION:` and the exception message.
 
 ## Configuration variables
 
 - ```serverMonitoringEnable``` - ​​if set to ```true```, it starts monitoring the server every 30 seconds and writes these values ​​to the `monitoring` table
-- ```appendQueryStringWhenMonitoringDocuments``` - ​​capture SQL parameters during monitoring `?`
+- `appendQueryStringWhenMonitoringDocuments` - ​​when measuring pages, distinguish URLs also by request parameters after the `?` character.
 - ```monitorTestDocId``` - ​​ID of the page whose database connection (getting the name) is being tested in the `/components/server_monitoring/monitor.jsp` component that can be tested by the supervisory SW (default value: 1)
 - ```serverMonitoringEnablePerformance``` - ​​if set to `true`, it starts monitoring the speed of SQL queries, websites and applications (default value: false)
 - ```serverMonitoringEnableJPA``` - ​​if set to `true`, it starts monitoring the execution speed of SQL queries for JPA, but it results in an increase in the load on the server memory (default value: false)
-- `serverMonitoringEnableIPs` - ​​Comma-separated source IP addresses and prefixes for `monitor.jsp` and `/admin/mem.jsp`. The full IPv4 or IPv6 address is matched exactly as it is seen by WebJET. For example, `192.168.1.5` allows one server and `192.168.` allows the entire range. The default list includes both local and public addresses and ranges. An empty list will deny all addresses. Both sites use the current value on each request.
-- ```monitoringPreheatTime``` - ​​Number of seconds needed to warm up the website (load cache) after a restart, during which the `monitor.jsp` component will return cluster node unavailability (default value: 0)
+- `serverMonitoringEnableIPs` - ​​Comma-separated source IP addresses and prefixes for monitoring sites. The full IPv4 or IPv6 address is matched exactly as it is seen by WebJET. For example, `192.168.1.5` allows one server and `192.168.` allows the entire range. The default list includes local and public IP addresses as well as private ranges. An empty list will deny all addresses. The current setting value is used on each request.
+- `monitoringPreheatTime` – the number of seconds after WebJET CMS startup that the load balancer should wait to put the node into operation. If the project loads data into the cache or runs background tasks after startup, set the interval according to the time it takes to do so. With this check, `monitor.jsp` only monitors the interval. The application or deployment procedure provides cache preloading and eventual verification of its completion. The default value is `0` seconds. The `?nagios=1` parameter skips only this time check.
 - ```monitoringEnableCountUsersOnAllNodes``` - ​​If public cluster nodes do not have the ability to write to the `_conf_/webjet_conf` table, set it to the value `false`. The total number `sessions` will then only be available as a sum of individual records in the server monitoring.

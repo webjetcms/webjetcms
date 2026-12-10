@@ -32,11 +32,13 @@ export WEBJET_DB_PASS="your_password_here"
 - **Version**: 11.8.9
 - **Port**: 13306/3306
 - **VS Code Tasks**: "Docker DB MariaDB Start", "Docker DB MariaDB Stop"
-- **RAG storage**: native MariaDB `VECTOR`; like the PostgreSQL profile, the development pool defines a separate `rag_jpa` datasource pointing to the same database as `iwcm`. Keep this second connection so its driver, URL, and credentials can be changed independently to use another MariaDB or PostgreSQL vector database.
+- **RAG storage**: native MariaDB `VECTOR`; like the PostgreSQL profile, the development pool defines a separate `rag_jpa` datasource pointing to the same database as `iwcm`. Keep this second connection so its driver, URL, and credentials can be changed independently to use another supported vector database.
 
 ### Microsoft SQL Server
 
 - **Files**: `docker-compose-mssql.yml`, `Dockerfile-mssql`
+- **Version**: SQL Server 2025 Developer with Full-Text Search
+- **RAG storage**: Both `iwcm` and `rag_jpa` point to SQL Server. After switching from the PostgreSQL sidecar, run a full semantic reindex to populate the SQL Server database.
 - **Port**: 11433/1433
 - **VS Code Tasks**: "Docker DB MSSQL Start", "Docker DB MSSQL Stop"
 
@@ -79,6 +81,16 @@ docker compose -f docker-compose-oracle.yml up -d
 docker compose -f docker-compose-mssql.yml up -d
 ```
 
+### Testing SQL Server embeddings
+
+With the MSSQL container running and `WEBJET_DB_PASS` exported, run the JUnit tests from the repository root on the Docker host:
+
+```bash
+WEBJET_MSSQL_TEST_PORT=11433 ./gradlew test --rerun --tests 'sk.iway.iwcm.rag.vectorstore.*'
+```
+
+The port enables the live MSSQL tests. They create a temporary database for the test run and drop it afterwards. To test a stock SQL Server 2025 instance without Full-Text Search, also set `WEBJET_MSSQL_TEST_FTS=0`.
+
 ### Stopping Databases
 
 Use the corresponding VS Code stop tasks or:
@@ -105,6 +117,8 @@ docker compose -f docker-compose-[database].yml down
 - **Password**: ${WEBJET_DB_PASS}
 
 #### Microsoft SQL Initialization Notes
+
+When upgrading an existing 2022 development container, back up its database, then run `docker compose -f docker-compose-mssql.yml up -d --build` from this directory to rebuild the image.
 
 When you setup WebJET you need to check `Use different user for "CREATE DATABASE" command` and set username `sa` and password `${WEBJET_DB_PASS}`, setup will create new database using `sa` credentials. You can directly set `${WEBJET_DB_PASS}`, it will be replaced with real ENV variable value.
 

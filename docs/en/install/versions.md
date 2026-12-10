@@ -1,6 +1,6 @@
 # Prerequisites and versions
 
-The current version of WebJET CMS requires `Java 17` and `Tomcat 11`.
+The current version of WebJET CMS requires `Java 17` and `Tomcat 11`. The latest version of WebJET CMS for Tomcat 9 is `2026.0` with `javax` packages.
 
 The base project in gradle format can be found on [github webjetcms/basecms](https://github.com/webjetcms/basecms).
 
@@ -8,7 +8,7 @@ In gradle projects, just specify the version in build.gradle:
 
 ```gradle
 ext {
-    webjetVersion = "2026.0";
+    webjetVersion = "2026.18.28-jakarta";
 }
 ```
 
@@ -294,7 +294,7 @@ Download these files based on how you are developing and deploying your project:
 - **VS Code:** merge `.vscode/tasks.json` and `.vscode/launch.json` from the reference project. Start tasks use `bootRun` instead of `appStartDebug`, stop on macOS/Linux uses `app-stop.sh`. Check the values ​​of `projectName` according to the Java project in VS Code and keep your own debug configurations.
 - **Local Tomcat in Docker:** copy the entire folder `.devcontainer/tomcat/`. In `start-tomcat.sh`, edit `container_name`, `image_name` and `war_file`, which by default points to `build/libs/basecms-plain.war`. Also check `poolman_file` and the customer values ​​in `tomcat_jvm_args`, especially the SMTP server. Set the same container name in the `Docker Tomcat 11 Stop` task in `.vscode/tasks.json`. The script will build the archives and images, insert the database configuration and development certificate, and start Tomcat on ports `80` and `443`. If the database is running on the host machine, use the address `host.docker.internal` in `poolman-local.xml` instead of `localhost`.
 - **Development databases:** depending on the database you are using, download the appropriate files from `.devcontainer/db/` and set `WEBJET_DB_PASS`. The procedure is in the [README](https://github.com/webjetcms/basecms/blob/release/webjet-2026-boot/.devcontainer/db/README.md) there. You only need a separate `docker-compose-rag-pgsql.yml` if you are using a separate PostgreSQL database for RAG. These containers are not a prerequisite for migrating an existing database server.
-- **Docker image application:** if you are using an existing solution from the `docker/` folder, download the changes in `docker/Dockerfile` and `docker/docker-compose.yml`. The Dockerfile uses Tomcat 11, the corresponding Redisson adapter, and unpacks `-plain.war` and `-public.war`. Set `ARTIFACT_NAME` to the Gradle project name in both parts of the Dockerfile or via `build.args.ARTIFACT_NAME` in Compose. Edit the image name and the values ​​from `docker/.env.example`, especially `PROJECT_NAME`, database data, ports, and timezone. When downloading this solution for the first time, copy the entire `docker/` folder, as the Dockerfile also uses its Tomcat and database connection configuration.
+- **Docker application image:** the procedure for deploying a finished WAR via Docker Compose can be found in the [Running WebJET CMS in containers] (containers.md) tutorial.
 
 For an existing database, use a normal start. When installing to a new empty database, `Run SETUP` or `Docker Tomcat 11 SETUP Start` is ready in VS Code. They set the installation mode and require a token with a length of at least 16 characters. When starting manually, use the variables `WEBJET_SETUP_ENABLED=true` and `WEBJET_SETUP_TOKEN`. On `/wjerrorpages/setup/setup`, log in with the name `setup` and the token as the password. When finished, stop the application, turn off SETUP mode, and start it normally.
 

@@ -4360,6 +4360,7 @@ public class InitServlet extends HttpServlet
 		files.add("/WEB-INF/classes/sk/iway/iwcm/editor/rest/WebApproveRestController.java");
 		files.add("/WEB-INF/classes/sk/iway/iwcm/editor/service/ApproveService.java");
 		files.add("/components/htmlbox/editor_toolbar.jsp");
+		files.add("/admin/cleanup.jsp");
 
 		//AspectJ is now woven at compile time; remove the obsolete load-time weaving descriptor
 		files.add("/WEB-INF/classes/META-INF/aop-ajc.xml");

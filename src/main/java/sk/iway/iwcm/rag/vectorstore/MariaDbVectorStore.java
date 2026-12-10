@@ -208,7 +208,7 @@ public class MariaDbVectorStore implements VectorStore {
                         }
 
                         vectorStatement.setLong(1, id);
-                        vectorStatement.setString(2, vectorToString(embedding));
+                        vectorStatement.setString(2, VectorStoreSql.vectorToString(embedding));
                         vectorStatement.addBatch();
 
                         statusStatement.setLong(1, id);
@@ -232,7 +232,7 @@ public class MariaDbVectorStore implements VectorStore {
     private void upsertEmbedding(Connection connection, Long id, float[] embedding) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(UPSERT_EMBEDDING_SQL)) {
             statement.setLong(1, id);
-            statement.setString(2, vectorToString(embedding));
+            statement.setString(2, VectorStoreSql.vectorToString(embedding));
             statement.executeUpdate();
         }
     }
@@ -307,8 +307,7 @@ public class MariaDbVectorStore implements VectorStore {
         conditions.append(" AND c.embedding_provider = ? AND c.embedding_model = ?");
         filterParams.add(embeddingProvider);
         filterParams.add(embeddingModel);
-        addScopeFilters(conditions, filterParams, "c.", entityType, domainId, language);
-        addEntityTypeSpecificConditions(conditions, filterParams, "c.", entityType, bonusParams);
+        VectorStoreSql.appendFilters(conditions, filterParams, entityType, domainId, language, bonusParams, VectorStoreType.MARIADB);
 
         int efSearch = Constants.getInt("ragSearchEfSearch");
         boolean applyEfSearch = efSearch >= MIN_EF_SEARCH && efSearch <= MAX_EF_SEARCH;
@@ -319,7 +318,7 @@ public class MariaDbVectorStore implements VectorStore {
         }
 
         String sql = buildVectorSearchSql(metric, conditions.toString(), applyEfSearch ? efSearch : null);
-        String vector = vectorToString(queryEmbedding);
+        String vector = VectorStoreSql.vectorToString(queryEmbedding);
         List<Object> params = new ArrayList<>();
         params.add(vector);
         params.addAll(filterParams);
@@ -458,8 +457,7 @@ public class MariaDbVectorStore implements VectorStore {
         params.add(embeddingProvider);
         params.add(embeddingModel);
         params.add(query);
-        addScopeFilters(sql, params, "c.", entityType, domainId, language);
-        addEntityTypeSpecificConditions(sql, params, "c.", entityType, bonusParams);
+        VectorStoreSql.appendFilters(sql, params, entityType, domainId, language, bonusParams, VectorStoreType.MARIADB);
         sql.append(" ORDER BY similarity DESC, c.id ASC LIMIT ?");
         params.add(limit);
         return executeSearchQuery(dataSourceName, sql.toString(), params);
@@ -504,147 +502,10 @@ public class MariaDbVectorStore implements VectorStore {
         params.add(embeddingProvider);
         params.add(embeddingModel);
         params.add("%" + query + "%");
-        addScopeFilters(sql, params, "c.", entityType, domainId, language);
-        addEntityTypeSpecificConditions(sql, params, "c.", entityType, bonusParams);
+        VectorStoreSql.appendFilters(sql, params, entityType, domainId, language, bonusParams, VectorStoreType.MARIADB);
         sql.append(" ORDER BY similarity DESC, c.id ASC LIMIT ?");
         params.add(limit);
         return executeSearchQuery(dataSourceName, sql.toString(), params);
-    }
-
-    /**
-     * Appends optional entity, domain, and language conditions and their bound values.
-     *
-     * @param sql query builder to extend
-     * @param params ordered parameters to extend
-     * @param columnPrefix trusted column qualifier, including its trailing dot
-     * @param entityType source type, or {@code null} for all types
-     * @param domainId exact storage domain, including zero, or {@code null} for all domains
-     * @param language language code, or null or empty to omit the filter
-     */
-    private void addScopeFilters(
-        StringBuilder sql,
-        List<Object> params,
-        String columnPrefix,
-        RagEntityType entityType,
-        Integer domainId,
-        String language
-    ) {
-        if (entityType != null) {
-            sql.append(" AND ").append(columnPrefix).append("entity_type = ?");
-            params.add(entityType.name());
-        }
-        if (domainId != null) {
-            sql.append(" AND ").append(columnPrefix).append("domain_id = ?");
-            params.add(domainId);
-        }
-        if (Tools.isNotEmpty(language)) {
-            sql.append(" AND ").append(columnPrefix).append("language = ?");
-            params.add(language);
-        }
-    }
-
-    /**
-     * Appends a Markdown root-prefix filter or document-group constraints before result limiting.
-     * Markdown root wildcards are escaped; document group conditions are combined with OR.
-     *
-     * @param sql query builder to extend
-     * @param params ordered parameters to extend
-     * @param columnPrefix trusted column qualifier, including its trailing dot
-     * @param entityType source type that selects the applicable filters
-     * @param bonusParams optional {@code sourceRoot}, {@code sourceRoots}, or document root-group collections
-     */
-    private void addEntityTypeSpecificConditions(
-        StringBuilder sql,
-        List<Object> params,
-        String columnPrefix,
-        RagEntityType entityType,
-        Map<String, Object> bonusParams
-    ) {
-        if (bonusParams != null && RagEntityType.MARKDOWN == entityType) {
-            List<?> roots = bonusParams.get("sourceRoot") instanceof String sourceRoot ? List.of(sourceRoot) :
-                bonusParams.get("sourceRoots") instanceof List<?> sourceRoots ? sourceRoots : null;
-            if (roots != null) {
-                sql.append(" AND (1=0");
-                for (Object value : roots) {
-                    if (value instanceof String root) {
-                        sql.append(" OR ").append(columnPrefix).append("source_path LIKE BINARY ? ESCAPE '!'");
-                        params.add(root.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "/%");
-                    }
-                }
-                sql.append(")");
-            }
-        }
-        if (bonusParams == null || RagEntityType.DOCUMENT != entityType) return;
-
-        List<Integer> rootGroupsL1 = asIntegerList(bonusParams.get("rootGroupL1"));
-        List<Integer> rootGroupsL2 = asIntegerList(bonusParams.get("rootGroupL2"));
-        List<Integer> rootGroupsL3 = asIntegerList(bonusParams.get("rootGroupL3"));
-        List<Integer> rootGroups = asIntegerList(bonusParams.get("rootGroups"));
-
-        if (hasValues(rootGroupsL1) == false && hasValues(rootGroupsL2) == false &&
-            hasValues(rootGroupsL3) == false && hasValues(rootGroups) == false) {
-            return;
-        }
-
-        sql.append(" AND (");
-        boolean hasPrevious = false;
-        hasPrevious = appendInCondition(sql, params, columnPrefix + "root_group_l1", rootGroupsL1, hasPrevious);
-        hasPrevious = appendInCondition(sql, params, columnPrefix + "root_group_l2", rootGroupsL2, hasPrevious);
-        hasPrevious = appendInCondition(sql, params, columnPrefix + "root_group_l3", rootGroupsL3, hasPrevious);
-        appendInCondition(sql, params, columnPrefix + "group_id", rootGroups, hasPrevious);
-        sql.append(")");
-    }
-
-    /**
-     * Appends a parameterized IN clause to a group of OR conditions when values are present.
-     *
-     * @param sql query builder to extend
-     * @param params ordered parameters to extend
-     * @param column trusted qualified SQL column name
-     * @param values group IDs to include
-     * @param hasPrevious whether the condition group already contains a clause
-     * @return whether the group contains a clause after this call
-     */
-    private boolean appendInCondition(
-        StringBuilder sql,
-        List<Object> params,
-        String column,
-        List<Integer> values,
-        boolean hasPrevious
-    ) {
-        if (hasValues(values) == false) return hasPrevious;
-        if (hasPrevious) sql.append(" OR ");
-        sql.append(column).append(" IN (");
-        for (int i = 0; i < values.size(); i++) {
-            if (i > 0) sql.append(", ");
-            sql.append("?");
-            params.add(values.get(i));
-        }
-        sql.append(")");
-        return true;
-    }
-
-    private boolean hasValues(List<Integer> values) {
-        return values != null && values.isEmpty() == false;
-    }
-
-    /**
-     * Extracts integer values from a collection while ignoring elements of other types.
-     *
-     * @param value candidate collection
-     * @return integer values, or {@code null} when no integers are available
-     */
-    private List<Integer> asIntegerList(Object value) {
-        if ((value instanceof Collection<?>) == false) return null;
-
-        Collection<?> collection = (Collection<?>) value;
-        if (collection.isEmpty()) return null;
-
-        List<Integer> result = new ArrayList<>(collection.size());
-        for (Object item : collection) {
-            if (item instanceof Integer integerValue) result.add(integerValue);
-        }
-        return result.isEmpty() ? null : result;
     }
 
     /**
@@ -701,7 +562,8 @@ public class MariaDbVectorStore implements VectorStore {
         if (isAvailable() == false) return false;
 
         int dimensions = Constants.getInt("ragEmbeddingDimensions");
-        if (validateConfiguration(dimensions) == false) return false;
+        String metric = configuredMetric();
+        if (validateConfiguration(dimensions, metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) return false;
@@ -723,7 +585,7 @@ public class MariaDbVectorStore implements VectorStore {
             if (hasExpectedVectorColumnDefinition(connection, dimensions) == false) return false;
             if (hasExpectedChunkIndexDefinitions(connection) == false) return false;
             if (hasExpectedVectorForeignKeyDefinition(connection) == false) return false;
-            return hasExpectedVectorIndexDefinition(connection, configuredMetric());
+            return hasExpectedVectorIndexDefinition(connection, metric);
         } catch (Exception e) {
             return false;
         }
@@ -859,15 +721,17 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean initializeSchema() {
-        int dimensions = Constants.getInt("ragEmbeddingDimensions");
-        if (validateConfiguration(dimensions) == false) return false;
-
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
             Logger.println(MariaDbVectorStore.class,
                 "MariaDB RAG datasource not available, skipping schema initialization");
             return false;
         }
+
+        // A dimension repair deletes vectors across all domains, so only installation defaults may trigger it.
+        int dimensions = Constants.getIntNoDomainAlias("ragEmbeddingDimensions");
+        String metric = normalizeMetric(Constants.getStringNoDomainAlias("ragSearchDistanceMetric"));
+        if (validateConfiguration(dimensions, metric) == false) return false;
 
         try (Connection connection = getConnection(dataSourceName)) {
             acquireSchemaLock(connection);
@@ -879,9 +743,9 @@ public class MariaDbVectorStore implements VectorStore {
                 ensureVectorForeignKey(connection);
 
                 if (hasExpectedVectorColumnDefinition(connection, dimensions)) {
-                    ensureVectorIndex(connection, configuredMetric());
+                    ensureVectorIndex(connection, metric);
                 } else {
-                    resetVectorDimensions(connection, dimensions, configuredMetric());
+                    resetVectorDimensions(connection, dimensions, metric);
                 }
             } finally {
                 releaseSchemaLock(connection);
@@ -905,7 +769,7 @@ public class MariaDbVectorStore implements VectorStore {
         executeStatement(connection,
             "ALTER TABLE rag_embedding_chunks ADD COLUMN IF NOT EXISTS embedding_provider VARCHAR(100)");
 
-        String defaultProvider = Constants.getString("ragEmbeddingProvider");
+        String defaultProvider = Constants.getStringNoDomainAlias("ragEmbeddingProvider");
         if (Tools.isEmpty(defaultProvider)) defaultProvider = "openai";
         executeUpdate(
             connection,
@@ -1030,7 +894,8 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean recreateIndex() {
-        if (validateMetric() == false) return false;
+        String metric = configuredMetric();
+        if (validateMetric(metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
@@ -1039,7 +904,6 @@ public class MariaDbVectorStore implements VectorStore {
             return false;
         }
 
-        String metric = configuredMetric();
         try (Connection connection = getConnection(dataSourceName)) {
             acquireSchemaLock(connection);
             try {
@@ -1097,7 +961,8 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean resetDimensions(int dimensions) {
-        if (validateConfiguration(dimensions) == false) return false;
+        String metric = configuredMetric();
+        if (validateConfiguration(dimensions, metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
@@ -1110,7 +975,7 @@ public class MariaDbVectorStore implements VectorStore {
             acquireSchemaLock(connection);
             try {
                 ensureVectorForeignKey(connection);
-                resetVectorDimensions(connection, dimensions, configuredMetric());
+                resetVectorDimensions(connection, dimensions, metric);
             } finally {
                 releaseSchemaLock(connection);
             }
@@ -1197,7 +1062,7 @@ public class MariaDbVectorStore implements VectorStore {
                 while (resultSet.next()) {
                     result.put(
                         resultSet.getString("content_hash"),
-                        parseVector(resultSet.getString("embedding_text"))
+                        VectorStoreSql.parseVector(resultSet.getString("embedding_text"))
                     );
                 }
                 return result;
@@ -1220,9 +1085,10 @@ public class MariaDbVectorStore implements VectorStore {
      * Validates the MariaDB vector dimension range and configured distance metric, logging invalid settings.
      *
      * @param dimensions requested vector dimension count
+     * @param metric normalized distance metric
      * @return {@code true} for 1 through 16383 dimensions and a supported metric
      */
-    private boolean validateConfiguration(int dimensions) {
+    private boolean validateConfiguration(int dimensions, String metric) {
         if (dimensions < 1 || dimensions > MAX_VECTOR_DIMENSIONS) {
             Logger.error(MariaDbVectorStore.class,
                 "Invalid MariaDB RAG embedding dimensions: " + dimensions +
@@ -1230,11 +1096,10 @@ public class MariaDbVectorStore implements VectorStore {
             return false;
         }
 
-        return validateMetric();
+        return validateMetric(metric);
     }
 
-    private boolean validateMetric() {
-        String metric = configuredMetric();
+    private boolean validateMetric(String metric) {
         if (isSupportedMetric(metric)) return true;
 
         logUnsupportedMetric(metric);
@@ -1250,7 +1115,10 @@ public class MariaDbVectorStore implements VectorStore {
     }
 
     private String configuredMetric() {
-        String metric = Constants.getString("ragSearchDistanceMetric");
+        return normalizeMetric(Constants.getString("ragSearchDistanceMetric"));
+    }
+
+    private static String normalizeMetric(String metric) {
         return metric == null ? "" : metric.trim().toLowerCase(Locale.ROOT);
     }
 
@@ -1268,41 +1136,6 @@ public class MariaDbVectorStore implements VectorStore {
             Logger.error(MariaDbVectorStore.class,
                 "Unsupported MariaDB vector distance metric '" + metric + "'; use cosine or l2");
         }
-    }
-
-    /**
-     * Serializes vector components in the bracketed format accepted by VEC_FromText.
-     *
-     * @param embedding vector components in dimension order
-     * @return comma-separated vector enclosed in brackets
-     */
-    static String vectorToString(float[] embedding) {
-        StringBuilder result = new StringBuilder("[");
-        for (int i = 0; i < embedding.length; i++) {
-            if (i > 0) result.append(",");
-            result.append(embedding[i]);
-        }
-        return result.append("]").toString();
-    }
-
-    /**
-     * Parses the bracketed representation returned by VEC_ToText.
-     *
-     * @param vector vector text, possibly null or empty
-     * @return parsed components, or an empty array for missing or empty bracket contents
-     */
-    static float[] parseVector(String vector) {
-        if (vector == null || vector.length() < 2) return new float[0];
-
-        String inner = vector.substring(1, vector.length() - 1).trim();
-        if (inner.isEmpty()) return new float[0];
-
-        String[] parts = inner.split(",");
-        float[] result = new float[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            result[i] = Float.parseFloat(parts[i].trim());
-        }
-        return result;
     }
 
     private String showCreateTable(Connection connection, String tableName) throws SQLException {

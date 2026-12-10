@@ -28,7 +28,7 @@ public class OAuth2DynamicSuccessHandler implements AuthenticationSuccessHandler
         // Use helper to determine login type and clear session attribute
         boolean isAdminLogin = OAuth2LoginHelper.isAdminLoginAndClear(request);
 
-        Logger.info(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
+        Logger.debug(OAuth2DynamicSuccessHandler.class, "OAuth2 login detected - isAdminLogin: " + isAdminLogin);
 
         if (isAdminLogin) {
             adminHandler.onAuthenticationSuccess(request, response, authentication);

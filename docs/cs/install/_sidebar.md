@@ -3,8 +3,10 @@
 - [:point_left: Zpět na Úvod](/?back)
 
 - Instalace
+  - [Architektura WebJET CMS](/install/architecture.md)
   - [Předpoklady a verze](/install/versions.md)
   - [Zřízení nové instalace](/install/setup/README.md)
+  - [Spuštění v kontejnerech](/install/containers.md)
   - [Nastavení licenčního čísla](/install/license/README.md)
 - Konfigurace
   - [Základní konfigurace](/install/config/README.md)

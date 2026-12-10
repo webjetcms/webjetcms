@@ -18,7 +18,6 @@ import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkStatus;
 import sk.iway.iwcm.rag.service.RagEntityType;
-import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  * Stores and searches embeddings in PostgreSQL using pgvector and native full-text queries.
@@ -564,18 +563,14 @@ public class PgVectorStore implements VectorStore {
             return false;
         }
 
-        // Shared schema settings must not depend on the domain that triggers initialization.
-        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
+        try {
             SimpleQuery sq = new SimpleQuery(dsName);
             sq.execute(CREATE_EXTENSION_SQL);
             // Important note: the table creation must be done with the correct dimension count, otherwise the embedding insertions will fail with "vector has wrong number of dimensions" error
             sq.execute( Tools.replace(CREATE_TABLE_SQL, DIMENSION_PLACEHOLDER, Constants.getInt("ragEmbeddingDimensions") + "") );
 
             migrateEmbeddingProviderColumn(sq);
-
-            if (recreateHnswIndex() == false) {
-                return false;
-            }
+            if (recreateHnswIndex() == false) return false;
 
             sq.execute(CREATE_ENTITY_INDEX_SQL);
             sq.execute(CREATE_DOMAIN_LANG_INDEX_SQL);
@@ -605,7 +600,7 @@ public class PgVectorStore implements VectorStore {
      * @param sq query executor connected to the RAG datasource
      */
     private void migrateEmbeddingProviderColumn(SimpleQuery sq) {
-        String defaultProvider = Constants.getString("ragEmbeddingProvider");
+        String defaultProvider = Constants.getStringNoDomainAlias("ragEmbeddingProvider");
         if (Tools.isEmpty(defaultProvider)) defaultProvider = "openai";
 
         sq.execute("ALTER TABLE rag_embedding_chunks ADD COLUMN IF NOT EXISTS embedding_provider VARCHAR(100)");
@@ -634,7 +629,7 @@ public class PgVectorStore implements VectorStore {
         }
 
         try {
-            String metric = Constants.getString("ragSearchDistanceMetric");
+            String metric = Constants.getStringNoDomainAlias("ragSearchDistanceMetric");
             String indexOps = switch (metric) {
                 case "inner_product" -> "vector_ip_ops";
                 case "l2" -> "vector_l2_ops";
