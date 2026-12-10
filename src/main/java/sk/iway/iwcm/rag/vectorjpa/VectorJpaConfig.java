@@ -100,6 +100,7 @@ public class VectorJpaConfig {
     }
 
     private static String getTargetDatabase(Resolution resolution) {
+        if (resolution.backend() == VectorStoreType.MSSQL) return TargetDatabase.SQLServer;
         if (resolution.backend() == VectorStoreType.POSTGRESQL) return TargetDatabase.PostgreSQL;
         if (resolution.backend() == VectorStoreType.MARIADB) return TargetDatabase.MySQL;
 

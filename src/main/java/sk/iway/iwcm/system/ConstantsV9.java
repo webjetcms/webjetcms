@@ -318,19 +318,19 @@ public class ConstantsV9 {
 
 		/* ***** ***** ***** RAG SECTION ***** ***** ***** */
 
-		Constants.setBoolean("ragSemanticSearchEnabled", false, Constants.MOD_RAG, "Povolí sémantické vyhľadávanie nad vektorovým úložiskom PostgreSQL/pgvector alebo MariaDB Vector.");
+		Constants.setBoolean("ragSemanticSearchEnabled", false, Constants.MOD_RAG, "Povolí sémantické vyhľadávanie. Podporované sú PostgreSQL 16+ s kompatibilnou verziou pgvector od 0.5.0 (HNSW), MariaDB 11.8+ a Microsoft SQL Server 2025+.");
 		Constants.setString("ragMarkdownFolders", "", Constants.MOD_RAG, "Global comma-separated Markdown roots shared by all domains: application-relative paths (/admin/docs/webjetcms) or absolute filesystem paths (file:/srv/manuals). The file:/docs alias requires a global symlinkTranslate mapping, for example /docs/|/srv/documentation/webjetcms/. Indexing includes subfolders. The nearest language folder in the root and source path determines the language; files without one are skipped. Languages come from the global languages setting, with sk, en and cs always supported. Search access is controlled by ragMarkdownSearchRequireLogin.");
 		Constants.setString("restAllowedIpAddresses-MarkdownSearchRestController", "", Constants.MOD_RAG, "Comma-separated IP addresses or prefixes allowed to call /rest/rag/markdown/search. Empty uses restAllowedIpAddresses, which allows no addresses by default. Set to * to allow all IP addresses. The ragMarkdownSearchRequireLogin setting still applies.");
 		Constants.setBoolean("ragMarkdownSearchRequireLogin", true, Constants.MOD_RAG, "Require a logged-in user for /rest/rag/markdown/search. Any authenticated user is accepted without administrator access. Set to false to allow anonymous searches of configured Markdown roots, including file: and /admin/ roots. Explicit file permissions and blocked paths still apply. This setting does not change access to the documentation viewer or index administration.");
 
 		/* RAG - VECTOR STORE */
-		Constants.setInt("ragSearchEfSearch", 40, Constants.MOD_RAG, "HNSW parameter ef_search — čím vyššia hodnota, tým lepší recall ale pomalšie vyhľadávanie. Default je 40, pre väčšie datasety zvážte zvýšenie na 100 alebo viac.");
-		Constants.setString("ragSearchDistanceMetric", "cosine", Constants.MOD_RAG, "Metrika vzdialenosti pre vektorové vyhľadávanie. Možné hodnoty: 'cosine' (cosínusová vzdialenosť), 'inner_product' (vnútorný súčin, podporuje iba PostgreSQL/pgvector), 'l2' (euklidovská vzdialenosť). Zmena vyžaduje opätovné vytvorenie vektorového indexu.");
+		Constants.setInt("ragSearchEfSearch", 40, Constants.MOD_RAG, "Veľkosť zoznamu kandidátov pri vyhľadávaní cez index HNSW. Vyššia hodnota môže nájsť viac relevantných výsledkov, ale predĺžiť vyhľadávanie. MariaDB použije hodnotu od 1 do 10 000 pre mhnsw_ef_search, pri hodnote mimo rozsahu použije nastavenie databázy. Pri vyhľadávaní v PostgreSQL sa hodnota z konfigurácie WebJETu nepoužije. Parameter hnsw.ef_search (1 až 1 000, predvolene 40) nastavte priamo pre databázu s vektorovým indexom pomocou ALTER DATABASE. SQL Server používa presné vyhľadávanie bez HNSW.");
+		Constants.setString("ragSearchDistanceMetric", "cosine", Constants.MOD_RAG, "Všetky tri databázy podporujú cosine (kosínusová vzdialenosť) a l2 (euklidovská vzdialenosť). PostgreSQL s pgvector a SQL Server podporujú aj inner_product (vnútorný súčin). Pri zmene metriky PostgreSQL a MariaDB vytvoria nový vektorový index. SQL Server použije metriku pri ďalšom vyhľadávaní.");
 
 		/* RAG - EMBEDDING */
 		Constants.setString("ragEmbeddingProvider", "openai", Constants.MOD_RAG, "Predvolený poskytovateľ použitý pri vytvorení chýbajúceho RAG embedding asistenta. Vstavané hodnoty sú openai, gemini a openrouter; použiť možno aj identifikátor zaregistrovaného vlastného poskytovateľa.");
 		Constants.setString("ragEmbeddingModel", "text-embedding-3-small", Constants.MOD_RAG, "Predvolený model použitý pri vytvorení chýbajúceho RAG embedding asistenta.");
-		Constants.setInt("ragEmbeddingDimensions", 1536, Constants.MOD_RAG, "Počet dimenzií embedding vektora generovaného pre RAG. Hodnota musí zodpovedať použitému modelu a definícii stĺpca vo vektorovej databáze.");
+		Constants.setInt("ragEmbeddingDimensions", 1536, Constants.MOD_RAG, "Počet dimenzií vektora musí byť rovnaký pre všetky domény a musí zodpovedať výstupu embedding modelu. PostgreSQL s indexom HNSW nad typom vector podporuje 1 až 2 000 dimenzií, MariaDB Vector 1 až 16 383 a SQL Server s vektormi float32 1 až 1 998. Zmena hodnoty vymaže uložené embeddingy pre všetky domény. Potom spustite úplné indexovanie.");
 		Constants.setInt("ragEmbeddingChunkSize", 1000, Constants.MOD_RAG, "Približná cieľová veľkosť textového chunku v znakoch pri RAG indexovaní. Maximum je o 50 % vyššie (predvolene 1500 znakov). Hranice viet a odsekov sa podľa možnosti zachovajú; príliš dlhé časti sa rozdelia medzi slovami alebo uprostred príliš dlhého slova. Hodnota menšia alebo rovná nule vypne rozdeľovanie.");
 		Constants.setInt("ragEmbeddingChunkOverlap", 200, Constants.MOD_RAG, "Približné prekrytie v znakoch medzi susednými chunkmi pri RAG indexovaní. Prispôsobuje sa celým vetám alebo odsekom tak, aby každý ďalší chunk pridal nový obsah.");
 
@@ -340,7 +340,7 @@ public class ConstantsV9 {
 		Constants.setString("ragRerankLexicalWeight", "0.15", Constants.MOD_RAG, "Váha textovej zhody pri lokálnom preusporiadaní výsledkov. Váha pôvodného skóre vyhľadávania je 1 mínus táto hodnota: 0.15 nastaví pomer 85/15. Hodnoty sa obmedzia na interval 0-1; pri neplatných hodnotách, NaN alebo nekonečne sa použije 0.15. Nula zachová iba pôvodné skóre vyhľadávania. Nastavenie ovplyvňuje výsledky vyhľadávania aj RAG kontext bez potreby opätovného indexovania.");
 
 		/* RAG - HYBRID */
-		Constants.setBoolean("ragHybridSearchEnabled", true, Constants.MOD_RAG, "Zapne hybridné vyhľadávanie nad rag_embedding_chunks kombinujúce vektorové a fulltext výsledky.");
+		Constants.setBoolean("ragHybridSearchEnabled", true, Constants.MOD_RAG, "Skombinuje vektorové výsledky s fulltextovým vyhľadávaním v texte chunkov. PostgreSQL používa index GIN, MariaDB index FULLTEXT a SQL Server voliteľný komponent Full-Text Search.");
 		Constants.setString("ragHybridSearchMode", "short_query_only", Constants.MOD_RAG, "Režim hybridného vyhľadávania: off, always, short_query_only, fallback_on_low_vector.");
 		Constants.setInt("ragHybridShortQueryMaxChars", 12, Constants.MOD_RAG, "Maximálna dĺžka dotazu v znakoch pre režim short_query_only.");
 		Constants.setInt("ragHybridShortQueryMaxTerms", 2, Constants.MOD_RAG, "Maximálny počet slov dotazu pre režim short_query_only.");
@@ -349,7 +349,7 @@ public class ConstantsV9 {
 		Constants.setString("ragHybridFtsWeight", "0.3", Constants.MOD_RAG, "Váha fulltext poradia pri RRF merge hybridného vyhľadávania.");
 		Constants.setInt("ragHybridRrfK", 60, Constants.MOD_RAG, "Hodnota k parametra pre RRF merge hybridného vyhľadávania.");
 		Constants.setInt("ragHybridChunkFetchMultiplier", 3, Constants.MOD_RAG, "Násobič počtu chunkov načítaných pre hybridné vyhľadávanie voči požadovanému počtu výsledkov.");
-		Constants.setBoolean("ragHybridFtsUseIlikeFallback", true, Constants.MOD_RAG, "Pri prázdnych FTS výsledkoch vykoná databázovo špecifický fallback cez ILIKE alebo LIKE nad chunk_text.");
+		Constants.setBoolean("ragHybridFtsUseIlikeFallback", true, Constants.MOD_RAG, "Ak fulltext nič nenájde, vyhľadá zadaný text v chunk_text bez rozlišovania veľkosti písmen. PostgreSQL používa ILIKE a MariaDB LIKE, takže % a _ fungujú ako zástupné znaky. SQL Server hľadá doslovný podreťazec cez CHARINDEX, aj keď Full-Text Search nie je nainštalovaný.");
 
 		/* RAG - ANSWER */
 		Constants.setBoolean("ragAnswerAllowed", false, Constants.MOD_RAG, "Povolí RAG odpoved.");

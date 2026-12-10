@@ -4,6 +4,10 @@
 
 > Vývojová verze aktualizovaná z main repozitáře.
 
+### Sémantické vyhledávání
+
+- Pokud používáte **Microsoft SQL Server 2025 (17.x)** nebo novější, vektory pro sémantické a hybridní vyhledávání i odpovědi RAG můžete ukládat přímo do hlavní databáze WebJET CMS. [Databázové požadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze)
+
 ## Oprava chyb
 
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
@@ -18,6 +22,7 @@
 - Editor stránek - po přepnutí z Page Buildera do HTML editoru se čísla řádků zobrazují v samostatném šedém sloupci a nepřekrývají HTML kód.
 - Sémantické vyhledávání - plánovaná indexace Markdown bez parametrů zpracuje všechny složky z `ragMarkdownFolders` i v režimu MultiWeb/cloud s jedinou doménou.
 - Sémantické vyhledávání - hledané výrazy z Markdown dokumentace se zobrazují ve statistice Vyhledávače pod názvem WebJET.
+- Opraveno načtení dat zařízení na Microsoft SQL Serveru, které při přihlášení způsobovalo chybu `Device history is temporarily unavailable`. Časy ověření zařízení i vytvoření a použití přístupových klíčů (passkeys) se ukládají v UTC s přesností na milisekundy. Ověřovací odkazy a kódy tak vyprší ve správném okamžiku i při změně z letního času na zimní (#431).
 - Zlepšili jsme zápis statistik v clusteru. Při `deadlock` v MariaDB WebJET odloží dotčený záznam na další běh a pokračuje v zápisu ostatních. I při opožděném zápisu započte návštěvu SEO robota, zobrazení banneru či kliknutí na banner a zachová čas poslední aktivity.
 
 ## Bezpečnost

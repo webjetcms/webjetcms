@@ -2126,7 +2126,15 @@ public class Constants {
 	 * @return The int value
 	 */
 	public static int getInt(String constName) {
-		constName = getConstantNameDomainAlias(constName);
+		return getIntNoDomainAlias(getConstantNameDomainAlias(constName));
+	}
+
+	/**
+	 * Reads an integer under the exact configuration key without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the integer value, or -1 if the key is missing or the value cannot be converted
+	 */
+	public static int getIntNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {
@@ -2244,6 +2252,15 @@ public class Constants {
 		if ("wjVersion".equals(constName) == false) {
 			constName = getConstantNameDomainAlias(constName);
 		}
+		return getStringNoDomainAlias(constName);
+	}
+
+	/**
+	 * Reads the value stored under the exact configuration key, without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the configured value as a string, or an empty string if undefined
+	 */
+	public static String getStringNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {
