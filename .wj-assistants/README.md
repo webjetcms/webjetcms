@@ -6,7 +6,7 @@ The source is configured by `GITHUB_AI_CATALOG_URL` in `src/main/webapp/admin/v9
 
 ## Skills
 
-Put each skill in `skills/<database name>.md`. The filename without `.md` is its name in WebJET, and the complete UTF-8 file is its instructions. Existing Markdown/YAML frontmatter remains part of those instructions. Names are matched without case sensitivity in the current domain.
+Put each skill in `skills/<database name>.md`. The filename without `.md` is its name in WebJET, and the complete UTF-8 file is its instructions. Existing Markdown/YAML frontmatter remains part of those instructions. To help assistants choose a skill, add a single plain-text `description` line of up to 512 characters in the opening frontmatter. Import fills an empty description and preserves an existing local description. Names are matched without case sensitivity in the current domain.
 
 ## Assistants
 

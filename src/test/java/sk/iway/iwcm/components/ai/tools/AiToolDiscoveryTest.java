@@ -516,6 +516,39 @@ class AiToolDiscoveryTest {
         assertFalse(tools.hasInstructionContext(assistant, adminRequest()));
     }
 
+    /** Only new chat assistants outside catalog imports get default discovery links. */
+    @Test
+    void catalogDefaultsApplyOnlyOnSupportedCreates() {
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        var controller = context.getBean(AssistantDefinitionRestController.class);
+        var request = adminRequest();
+        controller.setRequest(request);
+        assistant.setProvider("gemini");
+        assistant.setInstructions("Help the editor.");
+        controller.processToEntity(assistant, ProcessItemAction.CREATE);
+        assertTrue(assistant.getInstructions().startsWith("Help the editor."));
+        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        assertEquals(Set.of("ai_tools_preview", "ai_tools_details", "ai_skill_preview", "ai_skill_get_by_name"),
+                runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
+
+        assistant.setInstructions("No links.");
+        controller.processToEntity(assistant, ProcessItemAction.EDIT);
+        assertEquals("No links.", assistant.getInstructions());
+        assistant.setProvider("browser");
+        controller.processToEntity(assistant, ProcessItemAction.CREATE);
+        assertEquals("No links.", assistant.getInstructions());
+        assistant.setProvider("gemini");
+        for (String action : List.of("generate_text", "generate_image")) {
+            assistant.setAction(action);
+            controller.processToEntity(assistant, ProcessItemAction.CREATE);
+            assertEquals("No links.", assistant.getInstructions());
+        }
+        assistant.setAction("live_chat");
+        request.setParameter("catalogImport", "true");
+        controller.processToEntity(assistant, ProcessItemAction.CREATE);
+        assertEquals("No links.", assistant.getInstructions());
+    }
+
     /** Assistant saves accept mixed-case references but reject missing or ambiguous skill identities. */
     @Test
     void assistantValidationUsesTheSameSkillIdentityAsRuntime() {
@@ -531,6 +564,37 @@ class AiToolDiscoveryTest {
             var failure = assertThrows(RuntimeException.class, () -> controller.processToEntity(assistant, ProcessItemAction.EDIT));
             assertEquals(controller.getProp().getText("components.ai_assistants.skills.unavailable"), failure.getMessage());
         }
+    }
+
+    /** Only the compact catalog and single-name lookup are available to authorized assistants. */
+    @Test
+    void skillToolsExposeOnlyPreviewsAndOneUnambiguousSkill() throws Exception {
+        var names = registry.assignedEntries(Set.of(), Set.of("ai")).stream()
+                .filter(entry -> entry.controllerType() == AiSkillRestController.class)
+                .map(entry -> entry.definition().name()).toList();
+        assertEquals(List.of("ai_skill_get_by_name", "ai_skill_preview"), names);
+        assistant.setInstructions("@tool(ai_skill_preview) @tool(ai_skill_get_by_name)");
+        perform(toolRequest("ai_skill_preview", "{}"), 404);
+        verifyNoInteractions(skills);
+
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        int domain = CloudToolsForCore.getDomainId();
+        when(skills.findPreviews(domain)).thenReturn(List.of(
+                new AiSkillRepository.SkillPreview("Quiz", "Create quizzes"), new AiSkillRepository.SkillPreview("Legacy", null)));
+        var preview = perform(toolRequest("ai_skill_preview", "{}"), 200);
+        assertEquals(json.readTree("{\"Quiz\":\"Create quizzes\",\"Legacy\":\"\"}"), json.readTree(preview.getContentAsByteArray()));
+
+        var skill = new AiSkillEntity();
+        skill.setName("Quiz");
+        skill.setInstructions("Full instructions");
+        String arguments = "{\"name\":\"QUIZ\"}";
+        when(skills.findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2)))
+                .thenReturn(List.of(skill)).thenReturn(List.of()).thenReturn(List.of(skill, skill));
+        var details = perform(toolRequest("ai_skill_get_by_name", arguments), 200);
+        assertEquals(json.readTree("{\"name\":\"Quiz\",\"instructions\":\"Full instructions\"}"),
+                json.readTree(details.getContentAsByteArray()));
+        perform(toolRequest("ai_skill_get_by_name", arguments), 404);
+        perform(toolRequest("ai_skill_get_by_name", arguments), 409);
     }
 
     /** Catalog lookups require AI administration permission and use the server's domain and fixed result limit. */
@@ -584,6 +648,11 @@ class AiToolDiscoveryTest {
         String prompt = AiToolProtocol.prepare(runtime, List.of()).instructions();
         assertTrue(prompt.contains("Quiz guidance."));
         assertFalse(prompt.contains(introduction));
+        skill.setDescription("Use for quiz setup");
+        var described = tools.resolve(assistant, domain, adminRequest());
+        String describedPrompt = AiToolProtocol.prepare(described, List.of()).instructions();
+        assertTrue(describedPrompt.contains("Use for quiz setup"));
+        assertFalse(describedPrompt.contains("Quiz guidance."));
         var summaries = json.readTree(prompt.split("Assigned tool summaries:\n", 2)[1].split("\nLoader input schemas:", 2)[0]);
         var loaders = json.readTree(prompt.split("Loader input schemas:\n", 2)[1].split("\nLinked skills", 2)[0]);
         for (var summary : summaries) {

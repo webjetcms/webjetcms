@@ -1,11 +1,17 @@
 package sk.iway.iwcm.components.ai.rest;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +24,8 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.jpa.AiSkillEntity;
 import sk.iway.iwcm.components.ai.jpa.AiSkillRepository;
+import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
@@ -30,6 +38,7 @@ import sk.iway.iwcm.system.datatable.ProcessItemAction;
 @RequestMapping("/admin/rest/settings/ai-skills")
 @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_ai_tools')")
 @Datatable
+@AiTool(description = "components.ai.tools.ai_skill.context", readOnly = true, include = {"preview", "getByName"})
 public class AiSkillRestController extends DatatableRestControllerV2<AiSkillEntity, Long> {
 
     private static final String DUPLICATE_NAME = "components.ai_assistants.skills.duplicate_name";
@@ -45,6 +54,30 @@ public class AiSkillRestController extends DatatableRestControllerV2<AiSkillEnti
     @Override
     public void getOptions(DatatablePageImpl<AiSkillEntity> page) {
         page.addOptions("toolNames", tools.assignmentTools(getRequest(), getProp()), "description", "name", true);
+    }
+
+    @GetMapping(value = "/preview", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AiToolDescription("components.ai.tools.ai_skill.preview")
+    public Map<String, String> preview(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        Map<String, String> descriptions = new LinkedHashMap<>();
+        for (var skill : skills.findPreviews(getDomainId())) {
+            descriptions.put(skill.name(), skill.description());
+        }
+        return descriptions;
+    }
+
+    public record SkillDetails(String name, String instructions) {}
+
+    @GetMapping(value = "/by-name", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AiToolDescription("components.ai.tools.ai_skill.get_by_name")
+    public ResponseEntity<SkillDetails> getByName(@RequestParam("name") String name, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        var matches = catalogMatch(name);
+        if (matches.isEmpty()) return ResponseEntity.notFound().build();
+        if (matches.size() > 1) return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        var skill = matches.get(0);
+        return ResponseEntity.ok(new SkillDetails(skill.getName(), skill.getInstructions()));
     }
 
     /** Returns at most two matches so the importer can reject ambiguous names in the current domain. */

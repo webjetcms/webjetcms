@@ -10,9 +10,13 @@ import sk.iway.iwcm.system.datatable.spring.DomainIdRepository;
 
 public interface AiSkillRepository extends DomainIdRepository<AiSkillEntity, Long> {
 
-    record SkillPreview(String name, String excerpt) {}
+    record SkillPreview(String name, String description) {
+        public SkillPreview {
+            if (description == null) description = "";
+        }
+    }
 
-    @Query("select new sk.iway.iwcm.components.ai.jpa.AiSkillRepository$SkillPreview(s.name, substring(s.instructions, 1, 160)) " +
+    @Query("select new sk.iway.iwcm.components.ai.jpa.AiSkillRepository$SkillPreview(s.name, s.description) " +
             "from AiSkillEntity s where s.domainId = ?1 order by s.name")
     List<SkillPreview> findPreviews(int domainId);
 

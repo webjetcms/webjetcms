@@ -9,7 +9,7 @@ Hotové zručnosti môžete [importovať alebo aktualizovať z GitHubu](../githu
 ## Vytvorenie a priradenie zručnosti
 
 1. V zozname **Zručnosti** kliknite na **Pridať**.
-2. Na karte **Základné** zadajte jedinečný názov, napríklad `Tvorba pracovnej verzie`.
+2. Na karte **Základné** zadajte jedinečný názov, napríklad `Tvorba pracovnej verzie`. Do poľa **Opis** napíšte, kedy má asistent zručnosť použiť. Máte k dispozícii 512 znakov. Príklad opisu je „Použite, keď chce redaktor pripraviť zmeny stránky bez ich zverejnenia.“
 3. Na karte **Inštrukcie** opíšte, kedy má asistent postup použiť, čo si má vypýtať od používateľa a čo má vykonať. Nástroje vložte z panela **Odkazy na nástroje**.
 4. Zručnosť uložte. V zozname **Asistenti** otvorte požadovaného asistenta a prejdite na kartu [Inštrukcie](../settings/README.md#karta---inštrukcie).
 5. V paneli **Odkazy** vyberte kartu **Zručnosti**, vyhľadajte názov a kliknite na riadok. Do textu sa vloží napríklad `@skill(Tvorba pracovnej verzie)`.
@@ -25,8 +25,10 @@ Kliknutím na riadok vložíte na miesto kurzora odkaz na nástroj, napríklad `
 
 Pri kontrole jedinečnosti názvu v doméne, importe aj načítaní zručnosti WebJET nerozlišuje veľké a malé písmená. Odkazy `@skill(PageBuilder_1.0)` a `@skill(pagebuilder_1.0)` preto načítajú tú istú zručnosť. Ak zmeníte názov aj inak než veľkosťou písmen, upravte ho aj v odkazoch v inštrukciách asistentov.
 
-Asistent dostane stručný zoznam priradených zručností s názvom, ukážkou textu a verziou. Úplné inštrukcie si vyžiada až vtedy, keď ich potrebuje na splnenie požiadavky. Nástroj `ai_tools_load_skill` sa sprístupní automaticky; do inštrukcií stačí vložiť odkaz `@skill(...)`.
+Asistent dostane stručný zoznam priradených zručností s názvom, opisom a verziou. Ak opis chýba, v tomto zozname sa zobrazí prvých 160 znakov inštrukcií. Úplné inštrukcie si vyžiada až vtedy, keď ich potrebuje na splnenie požiadavky. Nástroj `ai_tools_load_skill` sa sprístupní automaticky; do inštrukcií stačí vložiť odkaz `@skill(...)`.
 
-V pokračujúcom čete môže asistent použiť už načítanú zručnosť z kontextu rozhovoru. Po úprave zručnosti sa zmení jej verzia v zozname a asistent má pred ďalším použitím načítať aktuálny text. Samostatná požiadavka bez histórie potrebuje zručnosť načítať znova. Nástroje, na ktoré zručnosť odkazuje, zostávajú dostupné podľa oprávnení používateľa.
+V pokračujúcom čete môže asistent použiť už načítanú zručnosť z kontextu rozhovoru. Po úprave inštrukcií sa zmení jej verzia v zozname a asistent má pred ďalším použitím načítať aktuálny text. Samostatná požiadavka bez histórie potrebuje zručnosť načítať znova. Nástroje, na ktoré zručnosť odkazuje, zostávajú dostupné podľa oprávnení používateľa.
 
 Načítavanie podľa potreby šetrí tokeny pri požiadavkách, ktoré zručnosť nepoužijú. Aj už načítaný text v kontexte rozhovoru však môže vstupovať do spotreby tokenov poskytovateľa.
+
+Ak má asistent vyhľadávať aj nepriradené zručnosti v aktuálnej doméne, pridajte mu nástroje `@tool(ai_skill_preview)` a `@tool(ai_skill_get_by_name)`. Používateľ musí mať oprávnenie na správu AI nástrojov. Prvý nástroj vráti názvy a opisy. Chýbajúci opis zostane prázdny. Druhý načíta uložené inštrukcie podľa názvu. Samotné načítanie zručnosti asistentovi nepridelí nástroje uvedené v jej texte.

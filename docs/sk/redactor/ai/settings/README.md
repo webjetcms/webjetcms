@@ -105,6 +105,13 @@ WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybr
 
 Panel s odkazmi je dostupný pri akciách **Vygenerovať text** a **Čet**, ak ich podporuje vybraný poskytovateľ. Pri poskytovateľovi **Prehliadač**, lokálnom preklade a lokálnych embeddingoch sa odkazy nespracúvajú. Umiestnite kurzor do inštrukcií na miesto, kam chcete vložiť odkaz. Panel **Odkazy** sa otvorí na karte **Nástroje**. V poli **Vyhľadať skupinu** môžete vybrať skupinu podľa názvu a jej nástroje filtrovať podľa HTTP metódy.
 
+WebJET automaticky doplní chýbajúce odkazy na katalógy iba pri vytvorení asistenta s akciou **Čet**, ak poskytovateľ podporuje odkazy. Pri importe z GitHubu zachová inštrukcie zo súboru.
+
+- Ak ste nepriradili nástroj ani skupinu nástrojov, doplní `@tool(ai_tools_preview)`. Asistent tak môže vypísať svoje nástroje dostupné prihlásenému používateľovi.
+- Ak ste nepriradili zručnosť, doplní `@tool(ai_skill_preview)` a `@tool(ai_skill_get_by_name)`. Používateľ s oprávnením `cmp_ai_tools` tak môže cez asistenta vyhľadať zručnosť v aktuálnej doméne a načítať ju podľa názvu. Ak už máte v inštrukciách `@group(ai)`, oba nástroje sú v tejto skupine.
+
+Pri úprave existujúceho asistenta môžete tieto odkazy odstrániť. WebJET ich pri ďalšom uložení znova nepridá.
+
 V texte inštrukcií majú odkazy na nástroje modré pozadie, odkazy na skupiny zelené a odkazy na zručnosti fialové. Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
 
 - Kliknutím na názov nástroja vložíte napríklad `@tool(configuration_get_autocomplete_detail)`.
@@ -112,7 +119,7 @@ V texte inštrukcií majú odkazy na nástroje modré pozadie, odkazy na skupiny
 
 ![Priradenie nástrojov cez panel Odkazy v inštrukciách asistenta](assistant-tools.png)
 
-Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo ukážky jej inštrukcií. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda. Postup vytvorenia nájdete v časti [Zručnosti](../skills/README.md).
+Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo opisu. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda. Postup vytvorenia nájdete v časti [Zručnosti](../skills/README.md).
 
 ![Vyhľadanie a priradenie zručnosti asistentovi](assistant-skills.png)
 

@@ -34,6 +34,27 @@ test('skills retain their full Markdown and derive their database name from the 
     assert.equal(row.instructions, text);
 });
 
+test('every shipped skill has an importable catalog description within the field limit', () => {
+    const directory = path.resolve(__dirname, '../../../../.wj-assistants/skills');
+    const { parseCatalogMarkdown } = load();
+    for (const filename of fs.readdirSync(directory).filter(name => /\.md$/i.test(name))) {
+        const markdown = fs.readFileSync(path.join(directory, filename), 'utf8');
+        const skill = parseCatalogMarkdown('skills', filename, markdown);
+        assert.ok(skill.description?.trim(), filename + ' needs a description');
+        assert.ok(skill.description.length <= 512, filename + ' description exceeds 512 characters');
+    }
+});
+
+test('skill imports read a header description and preserve local descriptions on update', () => {
+    const { parseCatalogMarkdown, catalogPayload } = load();
+    const text = '---\r\ndescription: Create quizzes\r\n---\r\n\r\nInstructions';
+    const row = parseCatalogMarkdown('skills', 'Quiz.md', text);
+    assert.equal(row.instructions, text);
+    assert.equal(catalogPayload('skills', row, {}).description, 'Create quizzes');
+    assert.equal(catalogPayload('skills', row, { id: 1, description: 'Local' }).description, 'Local');
+    assert.equal(parseCatalogMarkdown('skills', 'Quiz.md', '# Quiz\ndescription: Body').description, undefined);
+});
+
 test('malformed metadata, empty instructions, invalid types, and installation properties are rejected', () => {
     const { parseCatalogMarkdown } = load();
     for (const text of ['{}', '---\nnot JSON\n---\n\ntext', markdown('', metadata), markdown('text', []),
@@ -197,6 +218,7 @@ test('save reloads current data and posts one Editor edit with local CSRF protec
     assert.equal(calls.length, 3);
     for (const call of calls) assert.equal(call.options.headers['X-CSRF-Token'], 'local-csrf');
     const request = calls[2];
+    assert.ok(request.url.endsWith('/editor?catalogImport=true'));
     assert.equal(request.options.headers['X-CSRF-Token'], 'local-csrf');
     const body = JSON.parse(request.options.body);
     assert.equal(body.action, 'edit');

@@ -43,6 +43,9 @@ class AiCatalogRepositoryTest extends BaseWebjetTest {
             tables.jdbc().execute("ALTER TABLE " + table + " MODIFY id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
                     + "MODIFY name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL");
         }
+        if (tables.jdbc().queryForList("SHOW COLUMNS FROM ai_skills LIKE 'description'").isEmpty()) {
+            tables.jdbc().execute("ALTER TABLE ai_skills ADD COLUMN description VARCHAR(512)");
+        }
         tables.jdbc().execute("ALTER TABLE ai_assistants MODIFY provider VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
     }
 
@@ -71,6 +74,19 @@ class AiCatalogRepositoryTest extends BaseWebjetTest {
         } finally {
             if (audit != null) audit.close();
         }
+    }
+
+    /** Previews use only the description, even when a legacy skill has no description. */
+    @Test
+    void previewsReturnDescriptionsInTheCurrentDomain() {
+        var skill = saveSkill("Quiz", 1);
+        skill.setDescription("Create quizzes");
+        saveSkill("Legacy", 1);
+        saveSkill("Foreign", 2);
+        manager.clear();
+
+        assertEquals(List.of(new AiSkillRepository.SkillPreview("Legacy", ""),
+                new AiSkillRepository.SkillPreview("Quiz", "Create quizzes")), skills.findPreviews(1));
     }
 
     /** Catalog and runtime lookups find the same stored skill without crossing domains or changing its name. */

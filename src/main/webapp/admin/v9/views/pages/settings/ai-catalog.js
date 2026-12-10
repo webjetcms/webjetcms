@@ -16,7 +16,14 @@ function catalogText(key, ...values) {
 /** Reads catalog metadata without interpreting the instruction body as configuration. */
 function parseCatalogMarkdown(kind, filename, markdown) {
     if (!endpoints[kind] || !/\.md$/i.test(filename) || !markdown.trim()) throw new Error(catalogText('invalidFile'));
-    if (kind === 'skills') return { name: filename.slice(0, -3), instructions: markdown };
+    if (kind === 'skills') {
+        const record = { name: filename.slice(0, -3), instructions: markdown };
+        // Skill files keep their full Markdown. Only read a single-line description from the opening header.
+        const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);
+        const description = /^description:[ \t]*(.+)$/m.exec(header?.[1] ?? '')?.[1].trim();
+        if (description && !/^[>|]/.test(description)) record.description = description;
+        return record;
+    }
     const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n\r?\n/.exec(markdown);
     if (!header) throw new Error(catalogText('invalidHeader'));
     let metadata;
@@ -37,7 +44,7 @@ function parseCatalogMarkdown(kind, filename, markdown) {
 
 /** Keeps local limits and notifications while replacing only catalog-owned properties. */
 function catalogPayload(kind, record, current) {
-    const fields = kind === 'assistants' ? assistantFields : ['name'];
+    const fields = kind === 'assistants' ? assistantFields : ['name', 'description'];
     const result = {};
     for (const key of [...fields, 'id', 'domainId', 'tokenLimit', 'notifEmail', 'useTokenLimits']) {
         if (current[key] !== undefined) result[key] = current[key];
@@ -48,6 +55,7 @@ function catalogPayload(kind, record, current) {
     }
     for (const key of fields) {
         if (key === 'name' && current.id > 0) continue;
+        if (kind === 'skills' && key === 'description' && current.description?.trim()) continue;
         if (Object.hasOwn(record, key)) result[key] = record[key];
     }
     result.instructions = record.instructions;
@@ -148,7 +156,8 @@ class AiCatalog {
         const action = match ? 'edit' : 'create';
         let response;
         try {
-            response = await cmsRequest(this.endpoint + '/editor', {
+            const editor = this.kind === 'assistants' ? '/editor?catalogImport=true' : '/editor';
+            response = await cmsRequest(this.endpoint + editor, {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
                 body: JSON.stringify({ action, data: { [match?.id || -1]: payload } })
             });

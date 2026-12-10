@@ -1,3 +1,7 @@
+---
+description: Find, create, edit, move, delete or restore WebJET pages and folders. Use for navigation, URLs, access permissions, draft versions, approval and scheduled publishing.
+---
+
 WebJET CMS webpage and folder management
 
 Purpose: reusable operational knowledge for assistants managing webpages. Applies to page/folder lookup, CRUD, navigation, lifecycle, deletion and recovery. Use only tools actually attached to the assistant and allowed for the signed-in user. This skill grants no permissions and performs no operation by itself. The assistant must attach the WebpagesRestController and GroupsRestController tool groups; PageBuilder content generation is handled by the separate PageBuilder_1.0 skill.

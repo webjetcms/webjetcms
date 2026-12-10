@@ -1,6 +1,6 @@
 ---
 name: wj-pagebuilder-bootstrap5
-description: Generate or revise Bootstrap 5 HTML fragments for WebJET CMS PageBuilder from a written brief or existing HTML. Use for page content, hero sections, services, pricing, galleries, and contact sections that must remain editable in PageBuilder. Does not cover PageBuilder plugin development or AppStore backend implementation.
+description: Create or revise editable WebJET PageBuilder sections from a written brief or existing HTML. Use for Bootstrap 5 layouts, hero sections, service listings, pricing tables, galleries and contact sections.
 ---
 
 # WebJET PageBuilder — Bootstrap 5 HTML Generator

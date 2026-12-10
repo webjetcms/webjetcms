@@ -4560,6 +4560,7 @@
                     CREATE TABLE ai_skills (
                         id INT AUTO_INCREMENT PRIMARY KEY,
                         name VARCHAR(255) NOT NULL,
+                        description VARCHAR(512),
                         instructions MEDIUMTEXT NOT NULL,
                         domain_id INT DEFAULT 1 NOT NULL
                     ) ENGINE=InnoDB;
@@ -4569,6 +4570,7 @@
                     CREATE TABLE ai_skills (
                         id INT IDENTITY(1,1) PRIMARY KEY,
                         name NVARCHAR(255) NOT NULL,
+                        description NVARCHAR(512),
                         instructions NVARCHAR(MAX) NOT NULL,
                         domain_id INT DEFAULT 1 NOT NULL
                     );
@@ -4578,6 +4580,7 @@
                     CREATE TABLE ai_skills (
                         id INTEGER NOT NULL PRIMARY KEY,
                         name NVARCHAR2(255) NOT NULL,
+                        description NVARCHAR2(512),
                         instructions CLOB NOT NULL,
                         domain_id INTEGER DEFAULT 1 NOT NULL
                     );
@@ -4597,6 +4600,7 @@
                     CREATE TABLE ai_skills (
                         id INT DEFAULT NEXTVAL('S_ai_skills') PRIMARY KEY,
                         name VARCHAR(255) NOT NULL,
+                        description VARCHAR(512),
                         instructions TEXT NOT NULL,
                         domain_id INT DEFAULT 1 NOT NULL
                     );

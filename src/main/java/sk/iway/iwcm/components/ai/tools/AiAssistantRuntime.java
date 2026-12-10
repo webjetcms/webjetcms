@@ -20,6 +20,8 @@ import org.springframework.beans.BeanUtils;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import sk.iway.iwcm.components.ai.jpa.AiSkillEntity;
@@ -50,7 +52,7 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
             return directTools.stream().map(AiToolDefinition::callSchema).toList();
         }
     }
-    private record SkillPreview(String name, String excerpt, String version) {}
+    private record SkillPreview(String name, String description, String version) {}
 
     public AiAssistantRuntime {
         tools = List.copyOf(tools);
@@ -72,6 +74,46 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
     /** Checks for skill, tool or group links using the same syntax as runtime resolution. */
     public static boolean hasReferences(String instructions) {
         return AiInstructionTemplate.parse(instructions).hasReferences();
+    }
+
+    /** Adds discovery links for categories left unassigned when creating an assistant. */
+    public static String withDefaultCatalogs(String instructions) {
+        if (instructions == null || instructions.isBlank()) return instructions;
+        var links = AiInstructionTemplate.parse(instructions);
+        var guidance = new ArrayList<String>();
+        if (links.toolNames().isEmpty() && links.groupNames().isEmpty()) {
+            guidance.add("List assigned tools with @tool(ai_tools_preview).");
+        }
+        if (links.skillNames().isEmpty() && !links.groupNames().contains("ai")) {
+            if (!links.toolNames().contains("ai_skill_preview")) {
+                guidance.add("Find relevant skills with @tool(ai_skill_preview).");
+            }
+            if (!links.toolNames().contains("ai_skill_get_by_name")) {
+                guidance.add("Read a selected skill by name with @tool(ai_skill_get_by_name).");
+            }
+        }
+        if (guidance.isEmpty()) return instructions;
+        return appendGuidance(instructions, String.join(" ", guidance));
+    }
+
+    /** Keep structured prompts valid without reformatting their existing fields or request macros. */
+    private static String appendGuidance(String instructions, String guidance) {
+        String text = instructions.strip();
+        if ((text.startsWith("{") && text.endsWith("}")) || (text.startsWith("[") && text.endsWith("]"))) {
+            try {
+                var root = JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(text);
+                String key = "catalogs";
+                for (int i = 2; root.has(key); i++) key = "catalogs_" + i;
+                String field = root.isObject() ? "\"" + key + "\": " : "";
+                int close = instructions.lastIndexOf(text.charAt(text.length() - 1));
+                String prefix = instructions.substring(0, close).stripTrailing();
+                return prefix + (root.isEmpty() ? "" : ",") + "\n  " + field
+                        + JSON.writeValueAsString(guidance) + "\n" + instructions.substring(close);
+            } catch (JsonProcessingException ignored) {
+                // Plain-text prompts can also contain braces or request macros.
+            }
+        }
+        return instructions + "\n\n" + guidance;
     }
 
     static AiAssistantRuntime compose(AiSkillRepository repository, AssistantDefinitionEntity assistant,
@@ -140,7 +182,7 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         String skillInstructions = "";
         if (!linkedSkills.isEmpty()) {
             if (lazySkills) {
-                skillInstructions = skillCatalog(linkedSkills);
+                skillInstructions = skillCatalog(skills, linkedSkills);
             } else {
                 var guidance = new StringBuilder("Use the skills that apply to the user's request.");
                 for (var skill : linkedSkills.values()) {
@@ -154,9 +196,15 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         return new AiAssistantRuntime(effective, skillInstructions, List.copyOf(visible.values()), hasWrite, linkedSkills);
     }
 
-    private static String skillCatalog(Map<String, Skill> linkedSkills) {
-        var previews = linkedSkills.values().stream().map(skill -> new SkillPreview(skill.name(),
-                skill.instructions().substring(0, Math.min(skill.instructions().length(), 160)), skill.version())).toList();
+    private static String skillCatalog(List<AiSkillEntity> skills, Map<String, Skill> linkedSkills) {
+        var previews = skills.stream().map(entity -> {
+            Skill skill = linkedSkills.get(entity.getName());
+            String description = entity.getDescription();
+            if (description == null || description.isBlank()) {
+                description = skill.instructions().substring(0, Math.min(skill.instructions().length(), 160));
+            }
+            return new SkillPreview(skill.name(), description, skill.version());
+        }).toList();
         return """
             Linked skills (catalog only; full instructions are not loaded):
             Load a skill with ai_tools_load_skill(name) only when its guidance is needed for the current task, before applying it.

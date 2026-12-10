@@ -49,6 +49,11 @@ public class AiSkillEntity {
     @DataTableColumn(inputType = DataTableColumnType.OPEN_EDITOR, title = "components.ai_assistants.skills.name", tab = "basic")
     private String name;
 
+    @Size(max = 512)
+    @Column(length = 512)
+    @DataTableColumn(inputType = DataTableColumnType.TEXTAREA, title = "components.ai_assistants.skills.description", tab = "basic")
+    private String description;
+
     @NotBlank
     @Lob
     @Column(nullable = false)

@@ -76,7 +76,7 @@ Nové súbory ukladajte priamo do príslušného priečinka katalógu v repozit�
     └── Webpages_Management_1.0.md
 ```
 
-- **Zručnosť:** vytvorte `.wj-assistants/skills/<názov zručnosti>.md`. Názov súboru bez `.md` sa použije ako názov zručnosti vo WebJET CMS a celý obsah súboru ako jej inštrukcie.
+- **Zručnosť:** vytvorte `.wj-assistants/skills/<názov zručnosti>.md`. Názov súboru bez `.md` sa použije ako názov zručnosti vo WebJET CMS a celý obsah súboru ako jej inštrukcie. Ak do úvodnej hlavičky medzi riadkami `---` pridáte jednoriadkový údaj `description`, import ním vyplní prázdne pole **Opis**. Existujúci opis zostane zachovaný.
 - **Asistent:** vytvorte `.wj-assistants/assistants/<názov súboru>.md`. Súbor začína konfiguráciou vo formáte JSON medzi riadkami `---`, po ktorej nasleduje prázdny riadok a inštrukcie. Názov a poskytovateľa asistenta určujú položky `name` a `provider` v tejto hlavičke. Povinné polia a vzor sú v [opise formátu katalógu](../../../../../.wj-assistants/README.md).
 
 Import načítava iba súbory `.md` priamo v priečinkoch `skills` a `assistants`; vnorené priečinky neprehľadáva.

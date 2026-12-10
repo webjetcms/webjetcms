@@ -137,7 +137,7 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
         page.addOptions("groupName", aiService.getGroupsOptions(getProp()), "label", "value", false);
         page.addOptions("toolNames", toolService.assignmentTools(getRequest(), getProp()), "description", "name", true);
         for (var skill : skillRepository.findPreviews(getDomainId())) {
-            page.addOption("skillNames", skill.name(), AiSkillLink.token(skill.name()), skill.excerpt());
+            page.addOption("skillNames", skill.name(), AiSkillLink.token(skill.name()), skill.description());
         }
         page.addOptions("editorFields.statusIcons", aiAssistantsService.getStatusIconOptions(getProp()), "label", "value", false);
 
@@ -153,6 +153,11 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
 
     @Override
     public AssistantDefinitionEntity processToEntity(AssistantDefinitionEntity entity, ProcessItemAction action) {
+        if (action == ProcessItemAction.CREATE && SupportedActions.LIVE_CHAT.getAction().equals(entity.getAction())
+                && AiAssistantRuntime.supportsReferences(entity.getProvider(), entity.getAction())
+                && !"true".equals(getRequest().getParameter("catalogImport"))) {
+            entity.setInstructions(AiAssistantRuntime.withDefaultCatalogs(entity.getInstructions()));
+        }
         if ("browser".equals(entity.getProvider()) && AiAssistantRuntime.hasReferences(entity.getInstructions())) {
             throwError("components.ai_assistants.references.browser_unsupported");
         }
