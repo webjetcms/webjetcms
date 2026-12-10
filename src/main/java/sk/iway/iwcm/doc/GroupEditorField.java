@@ -22,7 +22,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @Setter
 public class GroupEditorField extends BaseEditorFields {
 
-    @DataTableColumn(inputType = DataTableColumnType.JSON, title = "group.superior_directory", tab = "basic", visible = false, sortAfter = "editorFields.forceDomainNameChange", className = "dt-tree-group-root", editor = {
+    @DataTableColumn(inputType = DataTableColumnType.JSON, title = "group.superior_directory", tab = "basic", visible = false, sortAfter = "editorFields.renameAllDomainGroups", className = "dt-tree-group-root", editor = {
             @DataTableColumnEditor(attr = { @DataTableColumnEditorAttr(key = "data-dt-field-hr", value = "before") }) })
     private GroupDetails parentGroupDetails;
 
@@ -126,6 +126,12 @@ public class GroupEditorField extends BaseEditorFields {
                     @DataTableColumnEditorAttr(key = "groupedit.changeDomainRedirects", value = "true") }) })
     private boolean forceDomainNameChange;
 
+    @DataTableColumn(renderFormat = "dt-format-checkbox", title = "[[#{}]]", visible = false, sortAfter = "editorFields.forceDomainNameChange",
+        perms = "multiDomain", className = "noperms-install-cloud", editor = {
+            @DataTableColumnEditor(type = "checkbox", tab = "basic", options = {
+                    @DataTableColumnEditorAttr(key = "groupedit.renameAllDomainGroups", value = "true") }) })
+    private boolean renameAllDomainGroups;
+
     @DataTableColumn(renderFormat = "dt-format-checkbox", title = "[[#{}]]", visible = false, sortAfter = "sortPriority", editor = {
             @DataTableColumnEditor(type = "checkbox", tab = "menu", options = {
                     @DataTableColumnEditorAttr(key = "groupedit.priority.regenerate_page_order", value = "true") }) })
@@ -206,7 +212,7 @@ public class GroupEditorField extends BaseEditorFields {
             || forceTemplateToSubgroupsAndPages || forceNewPageDocIdTemplateSubFolders
             || forceMenuTypeSubfolders || forceNavbarSubfolders || forceSitemapSubfolders
             || forceLoggedMenuTypeSubfolders || forceLoggedNavbarSubfolders || forceLoggedSitemapSubfolders
-            || forceUrlDirNameChange || forceDomainNameChange || forcePriorityRecalculation;
+            || forceUrlDirNameChange || forceDomainNameChange || renameAllDomainGroups || forcePriorityRecalculation;
     }
 
     //zoznam volnych poli
