@@ -118,7 +118,7 @@ public class SemanticIndexService {
                 // Refresh TTL so the flag doesn't expire during a slow batch (e.g. slow AI provider)
                 cache.setObject(PROCESSING_QUEUE_KEY, Boolean.TRUE, 60);
 
-                Logger.println(SemanticIndexService.class, "Processing " + items.size() + " RAG queue items");
+                Logger.debug(SemanticIndexService.class, "Processing " + items.size() + " RAG queue items");
 
                 for (IndexQueueEntity item : items) {
                     try {

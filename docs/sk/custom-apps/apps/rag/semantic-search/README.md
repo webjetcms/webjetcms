@@ -187,9 +187,12 @@ Vstavaný lokálny poskytovateľ používa model `intfloat/multilingual-e5-base`
 
 1. Z koreňového priečinka projektu spustite skript [`prepare-local-embedding-model.sh`](../../../../../../src/main/webapp/WEB-INF/webjet-ai/local/prepare-local-embedding-model.sh). Vytvorí schválený ZIP balík a uloží ho ako `src/main/webapp/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`. Do `ai_localEmbeddingModelBundlePath` nastavte cestu `/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`.
 2. Nastavte globálnu premennú `ragEmbeddingDimensions` na `768`. Táto zmena odstráni existujúce vektory.
-3. Reštartujte aplikačný server.
-4. V asistentoch `RAG-EMB-INDEX` a `RAG-EMB-SEARCH` vyberte poskytovateľa **Lokálny embeddingový model** a model `intfloat/multilingual-e5-base`.
-5. Spustite úplné indexovanie obsahu.
+3. Nastavte konfiguračnú premennú `ragSemanticSearchEnabled` na `true`.
+4. Reštartujte aplikačný server.
+5. Pridajte automatizovanú úlohu `sk.iway.iwcm.rag.service.RagIndexCronTask` spúšťanú podľa potreby (napr. raz za hodinu, každých 5 minút a podobne).
+6. Pridajte priečinok web stránok v sekcii Nastavenia / Sémantický index / Webové stránky.
+7. Spustite indexovanie obsahu v sekcii Automatizované úlohy manuálnym spustením úlohy `RagIndexCronTask`.
+8. V Nastavenia / AI nástroje / Asistenti vyhľadajte `RAG-EMB-INDEX` a `RAG-EMB-SEARCH` a vyberte poskytovateľa **Lokálny embeddingový model** a model `intfloat/multilingual-e5-base`. Takýto asistenti vzniknú automaticky pri prvom použití, preto najskôr odporúčame spustiť indexovanie alebo vyhľadávanie. Po nastavení modelu znova spustite úlohu na pozadí aby sa už teraz použil správny model.
 
 Modelový balík definuje odlišné prefixy pre dopyt a dokument. [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) preto pri indexovaní odovzdá typ `DOCUMENT` a pri vyhľadávaní typ `QUERY`; lokálny poskytovateľ automaticky doplní správny prefix. Cesta k balíku aj dimenzia sú globálne a nesmú sa meniť podľa domény.
 

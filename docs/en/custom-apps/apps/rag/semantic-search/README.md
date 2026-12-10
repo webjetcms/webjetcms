@@ -187,9 +187,12 @@ The built-in local provider uses the `intfloat/multilingual-e5-base` model with 
 
 1. From the root of the project, run the script [`prepare-local-embedding-model.sh`](../../../../../src/main/webapp/WEB-INF/webjet-ai/local/prepare-local-embedding-model.sh). It will create an approved ZIP package and save it as `src/main/webapp/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`. In `ai_localEmbeddingModelBundlePath`, set the path to `/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`.
 2. Set the global variable `ragEmbeddingDimensions` to `768`. This change will remove the existing vectors.
-3. Restart the application server.
-4. In the `RAG-EMB-INDEX` and `RAG-EMB-SEARCH` assistants, select the **Local Embedding Model** provider and the `intfloat/multilingual-e5-base` model.
-5. Run a full content index.
+3. Set the configuration variable `ragSemanticSearchEnabled` to `true`.
+4. Restart the application server.
+5. Add an automated task `sk.iway.iwcm.rag.service.RagIndexCronTask` to run as needed (e.g. once an hour, every 5 minutes, etc.).
+6. Add a website folder in the Settings / Semantic Index / Websites section.
+7. Start indexing content in the Automated Tasks section by manually running the `RagIndexCronTask` task.
+8. In Settings / AI Tools / Assistants, search for `RAG-EMB-INDEX` and `RAG-EMB-SEARCH` and select the provider **Local Embedding Model** and the model `intfloat/multilingual-e5-base`. Such assistants are created automatically on first use, so we recommend running indexing or searching first. After setting up the model, run the background task again so that the correct model is used from now on.
 
 The model package defines different prefixes for query and document. [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) therefore passes the type `DOCUMENT` when indexing and the type `QUERY` when searching; the local provider automatically completes the correct prefix. The package path and dimension are global and must not change by domain.
 

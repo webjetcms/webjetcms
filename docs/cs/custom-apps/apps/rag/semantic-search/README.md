@@ -187,9 +187,12 @@ Vestavěný lokální poskytovatel používá model `intfloat/multilingual-e5-ba
 
 1. Z kořenové složky projektu spusťte skript [`prepare-local-embedding-model.sh`](../../../../../../src/main/webapp/WEB-INF/webjet-ai/local/prepare-local-embedding-model.sh). Vytvoří schválený ZIP balíček a uloží jej jako `src/main/webapp/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`. Do `ai_localEmbeddingModelBundlePath` nastavte cestu `/WEB-INF/local-ai-models/multilingual-e5-base-fp32.zip`.
 2. Nastavte globální proměnnou `ragEmbeddingDimensions` na `768`. Tato změna odstraní stávající vektory.
-3. Restartujte aplikační server.
-4. V asistentech `RAG-EMB-INDEX` a `RAG-EMB-SEARCH` vyberte poskytovatele **Lokální embeddingový model** a model `intfloat/multilingual-e5-base`.
-5. Spusťte úplné indexování obsahu.
+3. Nastavte konfigurační proměnnou `ragSemanticSearchEnabled` na `true`.
+4. Restartujte aplikační server.
+5. Přidejte automatizovanou úlohu `sk.iway.iwcm.rag.service.RagIndexCronTask` spouštěnou podle potřeby (např. jednou za hodinu, každých 5 minut a podobně).
+6. Přidejte složku web stránek v sekci Nastavení / Sémantický index / Webové stránky.
+7. Spusťte indexování obsahu v sekci Automatizované úlohy ručním spuštěním úlohy `RagIndexCronTask`.
+8. V Nastavení / AI nástroje / Asistenti vyhledejte `RAG-EMB-INDEX` a `RAG-EMB-SEARCH` a vyberte poskytovatele **Lokální embeddingový model** a model `intfloat/multilingual-e5-base`. Takoví asistenti vzniknou automaticky při prvním použití, proto nejprve doporučujeme spustit indexování nebo vyhledávání. Po nastavení modelu znovu spusťte úlohu na pozadí, aby byl již nyní použit správný model.
 
 Modelový balíček definuje odlišné prefixy pro poptávku a dokument. [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) proto při indexování předá typ `DOCUMENT` a při vyhledávání typ `QUERY` ; lokální poskytovatel automaticky doplní správný prefix. Cesta k balíčku i dimenze jsou globální a nesmí se měnit podle domény.
 
