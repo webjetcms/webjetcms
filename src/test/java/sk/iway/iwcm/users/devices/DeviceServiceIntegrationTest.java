@@ -1,6 +1,7 @@
 package sk.iway.iwcm.users.devices;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -10,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -19,6 +21,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -35,6 +39,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import jakarta.persistence.EntityManagerFactory;
 
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.JsonTools;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.system.spring.BaseJpaDBConfig;
@@ -92,6 +98,28 @@ class DeviceServiceIntegrationTest extends BaseWebjetTest {
             assertEquals(loaded.getReportedAt(), reloaded.getReportedAt());
             assertEquals(loaded.getConfirmationExpires(), reloaded.getConfirmationExpires());
             assertEquals(loaded.getCodeExpires(), reloaded.getCodeExpires());
+        }
+    }
+
+    /** Both occurrences of the repeated local hour keep their original email-link deadline on SQL Server. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-10-25T00:15:00.317Z", "2026-10-25T01:15:00.317Z"})
+    @ResourceLock(Resources.TIME_ZONE)
+    void sqlServerPreservesExpirationDuringAutumnClockChange(String instant) {
+        DBPool.getInstance();
+        assumeTrue(Constants.DB_TYPE == Constants.DB_MSSQL);
+        Instant expiry = Instant.parse(instant);
+        long issuedAt = expiry.toEpochMilli() - DeviceService.LINK_AGE;
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Bratislava"));
+        try (TestDatabase database = new TestDatabase()) {
+            long id = record(database.service, USER_ID, database.hash, issuedAt).getId();
+            assertTrue(database.service.issueConfirmation(USER_ID, id, database.hash, issuedAt, false));
+            DeviceEntity reloaded = database.devices.findById(id).orElseThrow();
+            assertEquals(expiry, reloaded.getConfirmationExpires());
+            assertNull(database.service.confirm(USER_ID, id, database.hash, expiry.toEpochMilli(), false));
+        } finally {
+            TimeZone.setDefault(original);
         }
     }
 
