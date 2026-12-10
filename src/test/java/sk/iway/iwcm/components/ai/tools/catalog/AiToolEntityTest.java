@@ -41,6 +41,12 @@ class AiToolEntityTest {
 
         assertEquals(Set.of("body", "body.first", "body.first.name", "body.second", "body.second.name",
                 "body.rows", "body.rows[].name", "body.next"), Set.copyOf(Arrays.asList(detail.getRequired().split(", "))));
+        JsonNode example = Json.mapper().readTree(detail.getExample()).path("body");
+        assertEquals("string", example.at("/first/name").asText());
+        assertEquals(example.path("first"), example.path("second"));
+        assertEquals(example.path("first"), example.at("/rows/0"));
+        assertFalse(example.has("optional"));
+        assertFalse(example.has("next"));
         assertNull(detail(inputs("optional", NestedBody.class)).getRequired());
         assertEquals("body, body.action, body.data, body.data.*.title, body.data.*.navbar",
                 detail(inputs("editor", DatatableRequest.class)).getRequired());

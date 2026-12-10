@@ -163,7 +163,7 @@ public class AiService {
         if(doesSupportAction(stored, SupportedActions.GENERATE_TEXT, SupportedActions.LIVE_CHAT) == false) {
             throw new IllegalStateException( getNotSupportedAction(prop) );
         }
-        var runtime = inputData.isInteractiveAssistant()
+        var runtime = inputData.getExecution().isInteractiveAssistant()
             ? tools.resolve(stored, CloudToolsForCore.getDomainId(), request)
             : tools.resolveForBackend(stored, CloudToolsForCore.getDomainId(), request);
         AssistantDefinitionEntity assistant = runtime.assistant();
@@ -175,9 +175,9 @@ public class AiService {
         }
 
         AiInterface provider = requireConfiguredProvider(assistant, prop);
-        if (inputData.isInteractiveAssistant()) {
-            inputData.setToolProtocol(AiToolProtocol.prepare(runtime, inputData.getToolResults(), stored.getInstructions()));
-            if (inputData.getToolProtocol() != null && !(provider instanceof LibrarySupportLogic)) {
+        if (inputData.getExecution().isInteractiveAssistant()) {
+            inputData.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, inputData.getToolResults(), stored.getInstructions()));
+            if (inputData.getExecution().getToolProtocol() != null && !(provider instanceof LibrarySupportLogic)) {
                 throw new IllegalArgumentException("This provider adapter cannot run assistant tools.");
             }
         }
@@ -203,11 +203,16 @@ public class AiService {
         return Tools.isFalse(assistant.getKeepHtml()) && inputData.isStructuredInput() == false;
     }
 
+    /** CMS providers enabled for uploads and history. Saved chat also requires model continuation support. */
+    static boolean supportsChatFilesAndHistory(AssistantDefinitionEntity assistant) {
+        return "openai".equals(assistant.getProvider()) || "gemini".equals(assistant.getProvider());
+    }
+
     /** Restricts multipart input to supported text chat assistants before starting provider work. */
     static void validateChatAttachments(AssistantDefinitionEntity assistant, InputDataDTO inputData, Prop prop) {
         if (inputData.getChatAttachments() == null || inputData.getChatAttachments().isEmpty()) return;
         if (!SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())
-            || !List.of("openai", "gemini").contains(assistant.getProvider())
+            || !supportsChatFilesAndHistory(assistant)
             || !InputDataDTO.InputValueType.TEXT.equals(inputData.getInputValueType())) {
             throw new IllegalStateException(prop.getText("components.ai_assistants.chat.attachmentsUnavailable.js"));
         }
@@ -218,7 +223,7 @@ public class AiService {
     }
 
     private boolean isPersistentChatEnabled(AssistantDefinitionEntity assistant) {
-        return List.of("openai", "gemini").contains(assistant.getProvider()) && providers(assistant.getProvider())
+        return supportsChatFilesAndHistory(assistant) && providers(assistant.getProvider())
             .anyMatch(provider -> provider instanceof LibrarySupportLogic library && library.supportsPersistentChat(assistant));
     }
 

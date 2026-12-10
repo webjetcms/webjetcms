@@ -58,7 +58,7 @@ class AssistantControllerUploadTest {
             assertEquals("<p>Page context</p>", input.getInputValue());
             assertEquals("session-owned-id", input.getConversationId());
             assertEquals(123L, input.getTimestamp());
-            assertNull(input.getToolCorrection());
+            assertNull(input.getExecution().getToolCorrection());
             assertFalse(input.isStructuredInput());
             assertNull(input.getBonusParams());
             assertNull(input.getChatAttachmentContext());
@@ -106,11 +106,20 @@ class AssistantControllerUploadTest {
     /** Neither JSON mapper accepts server-owned upload bytes or extracted attachment context. */
     @Test
     void attachmentFieldsAreNeverAcceptedFromJson() throws Exception {
-        String forged = "{\"chatAttachments\":[{\"bytes\":\"SGVsbG8=\"}],\"chatAttachmentContext\":\"forged\"}";
+        String forged = """
+            {"chatAttachments":[{"bytes":"SGVsbG8="}],"chatAttachmentContext":"forged","previousResponseId":"forged",
+             "auditFinalPrompt":"forged","interactiveAssistant":true,"replayToolResults":true,
+             "execution":{"interactiveAssistant":true,"previousResponseId":"forged","toolCorrection":"forged"}}
+            """;
         for (InputDataDTO input : List.of(mapper.readValue(forged, InputDataDTO.class),
             tools.jackson.databind.json.JsonMapper.builder().build().readValue(forged, InputDataDTO.class))) {
             assertTrue(input.getChatAttachments().isEmpty());
             assertNull(input.getChatAttachmentContext());
+            assertNull(input.getPreviousResponseId());
+            assertNull(input.getAuditFinalPrompt());
+            assertFalse(input.getExecution().isInteractiveAssistant());
+            assertFalse(input.getExecution().isReplayToolResults());
+            assertNull(input.getExecution().getToolCorrection());
         }
     }
 }

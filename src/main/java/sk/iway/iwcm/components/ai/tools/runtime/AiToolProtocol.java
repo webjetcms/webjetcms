@@ -58,6 +58,16 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final TypeReference<Map<String, Object>> ARGUMENTS = new TypeReference<>() {};
 
+    /** A rejected decision may be corrected while another provider attempt remains. */
+    public static boolean canCorrect(String correction, int attempt) {
+        return correction != null && attempt < MAX_DECISION_ATTEMPTS;
+    }
+
+    /** Assistants with a quota must record the last call before spending more tokens. */
+    public static boolean budgetTracked(boolean recorded, Long limit) {
+        return recorded || limit == null || limit <= 0;
+    }
+
     public record Call(String name, Map<String, Object> arguments, boolean write,
             @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean rowReorder) {
         public Call(String name, Map<String, Object> arguments, boolean write) {
@@ -208,7 +218,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     /** Decodes text envelopes only for the legacy protocol. A native final answer can contain arbitrary JSON. */
     public static void applyStep(AiToolStep step, InputDataDTO input, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
         AiToolCall call = step.toolCall();
-        var protocol = input.getToolProtocol();
+        var protocol = input.getExecution().getToolProtocol();
         if (step.rejectedCall() != null) {
             invalidDecision(target, prop, step.rejectedCall().reason());
         } else if (call != null) {
@@ -222,7 +232,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             }
         } else {
             String text = step.response().text();
-            if (protocol == null || input.getNativeTools() != null) target.setResponse(text);
+            if (protocol == null || input.getExecution().getNativeTools() != null) target.setResponse(text);
             else protocol.apply(text, target, prop, includes);
             return;
         }

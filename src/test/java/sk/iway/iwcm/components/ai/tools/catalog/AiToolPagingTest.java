@@ -53,7 +53,7 @@ class AiToolPagingTest {
             assertFalse(properties.containsKey("page"));
             assertFalse(properties.containsKey("size"));
             assertTrue(properties.containsKey("sort"));
-            assertEquals(Map.of(), Json.mapper().readValue(AiToolExample.forInput(inputs.schema()), Map.class));
+            assertEquals(Map.of(), Json.mapper().readValue(AiToolExample.forInput(inputs.schema()).render(), Map.class));
             assertQuery(inputs, Map.of(), Map.of());
             assertTrue(entry.definition().description().endsWith("Do not send page or size."));
             for (String name : List.of("page", "size")) assertRejected(inputs, Map.of(name, 1));

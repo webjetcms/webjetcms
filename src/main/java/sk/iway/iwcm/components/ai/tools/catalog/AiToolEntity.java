@@ -1,10 +1,5 @@
 package sk.iway.iwcm.components.ai.tools.catalog;
 
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.Set;
-
-import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.core.util.Json;
 import lombok.Getter;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
@@ -83,41 +78,16 @@ public class AiToolEntity {
         AiToolEntity entity = new AiToolEntity(tool);
         entity.call = "POST /admin/rest/ai/tools/" + tool.name() + "/call";
         if (!tool.conditions().isEmpty()) entity.conditions = Json.pretty(tool.conditions());
-        JsonNode inputSchema = Json.mapper().valueToTree(tool.inputSchema());
-        Set<String> required = new LinkedHashSet<>();
-        collectRequired(inputSchema, inputSchema, "", required, new HashSet<>());
-        if (!required.isEmpty()) entity.required = String.join(", ", required);
-        entity.example = AiToolExample.forInput(tool.inputSchema());
+        var input = AiToolExample.forInput(tool.inputSchema());
+        entity.required = input.requiredPaths();
+        entity.example = input.render();
         entity.inputSchema = Json.pretty(tool.inputSchema());
         if (tool.outputSchema() == null) {
             entity.response = prop.getText("components.ai_assistants.tools.response_" + tool.responseType());
         } else {
             entity.response = Json.pretty(tool.outputSchema());
-            entity.responseExample = AiToolExample.forResponse(tool.outputSchema());
+            entity.responseExample = AiToolExample.forResponse(tool.outputSchema()).render();
         }
         return entity;
-    }
-
-    /** Lists required paths, including constraints on each item of required arrays and maps. */
-    private static void collectRequired(JsonNode schema, JsonNode root, String path, Set<String> required, Set<String> references) {
-        if (schema.path("$ref").isTextual()) {
-            String reference = schema.get("$ref").asText();
-            if (reference.startsWith("#/") && references.add(reference)) {
-                collectRequired(root.at(reference.substring(1)), root, path, required, references);
-                references.remove(reference);
-            }
-        }
-        // Children of an optional property are required only when that property is supplied.
-        for (JsonNode name : schema.path("required")) {
-            String childPath = path.isEmpty() ? name.asText() : path + "." + name.asText();
-            required.add(childPath);
-            collectRequired(schema.path("properties").path(name.asText()), root, childPath, required, references);
-        }
-        if (schema.path("items").isObject()) {
-            collectRequired(schema.get("items"), root, path + "[]", required, references);
-        }
-        if (schema.path("additionalProperties").isObject()) {
-            collectRequired(schema.get("additionalProperties"), root, path + ".*", required, references);
-        }
     }
 }

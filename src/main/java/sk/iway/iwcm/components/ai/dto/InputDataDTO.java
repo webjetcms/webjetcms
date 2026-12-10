@@ -15,11 +15,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonEnumDefaultValue;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.webjetcms.ai.AiCancellationToken;
-import com.webjetcms.ai.AiTool;
-import com.webjetcms.ai.AiToolResult;
-import com.webjetcms.ai.AiToolStep;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -38,6 +36,7 @@ import org.apache.http.entity.ContentType;
  */
 @Getter
 @Setter
+@JsonIgnoreProperties({"toolProtocol", "nativeTools", "nativeToolResult", "toolCorrection", "replayToolResults", "interactiveAssistant"})
 public class InputDataDTO {
 
     public enum InputValueType {
@@ -69,44 +68,28 @@ public class InputDataDTO {
     @JsonIgnore
     List<AiChatAttachments.Upload> chatAttachments = List.of();
 
-    /** Extracted attachment content, kept separate from page context and trusted prompt macros. */
-    @JsonIgnore
-    String chatAttachmentContext;
-
-    /** Server-side snapshot of the instructions prepared for this call when prompt auditing is enabled. */
-    @JsonIgnore
-    String auditFinalPrompt;
-
-    /** Provider continuation resolved on the server, never accepted from JSON. */
-    @JsonIgnore
-    String previousResponseId;
-
     private List<AiToolProtocol.Result> toolResults = List.of();
 
-    /** Set by authenticated admin entry points before dispatching to the provider worker. */
+    /** Never bind execution state from either JSON transport. */
     @JsonIgnore
-    private AiToolProtocol toolProtocol;
+    private final AiExecutionContext execution = new AiExecutionContext();
 
-    /** Functions offered for this provider step. A null list selects the text protocol. */
+    // Preserve the provider API used by existing CMS integrations.
     @JsonIgnore
-    private List<AiTool> nativeTools;
-    @JsonIgnore
-    private AiToolResult nativeToolResult;
-
-    /** Validation feedback for a text-protocol retry, sent as untrusted input. */
-    @JsonIgnore
-    private String toolCorrection;
-
-    /** Replays all current-turn observations when resuming a transcript written before tool continuation tracking. */
-    @JsonIgnore
-    private boolean replayToolResults;
+    public AiCancellationToken getCancellationToken() { return execution.getCancellationToken(); }
+    public void setCancellationToken(AiCancellationToken token) { execution.setCancellationToken(token); }
 
     @JsonIgnore
-    private boolean interactiveAssistant;
+    public String getPreviousResponseId() { return execution.getPreviousResponseId(); }
+    public void setPreviousResponseId(String id) { execution.setPreviousResponseId(id); }
 
-    /** Server-owned cancellation signal shared by provider calls belonging to this task. */
     @JsonIgnore
-    private AiCancellationToken cancellationToken = new AiCancellationToken();
+    public String getChatAttachmentContext() { return execution.getChatAttachmentContext(); }
+    public void setChatAttachmentContext(String context) { execution.setChatAttachmentContext(context); }
+
+    @JsonIgnore
+    public String getAuditFinalPrompt() { return execution.getAuditFinalPrompt(); }
+    public void setAuditFinalPrompt(String prompt) { execution.setAuditFinalPrompt(prompt); }
 
     String inputValue = null;
     /** Indicates that the input is a selected rich-text fragment rather than a complete page. */
@@ -139,25 +122,6 @@ public class InputDataDTO {
      */
     @JsonIgnore
     boolean structuredInput = false;
-
-    /** Retries from the last accepted continuation with the original task, attachments and endpoint evidence. */
-    public void prepareToolCorrection(String feedback) {
-        toolCorrection = feedback;
-    }
-
-    /** Returns rejected native calls to the provider as unexecuted results on the same branch. */
-    public void prepareToolCorrection(String feedback, AiToolStep step) {
-        if (step == null || (step.toolCall() == null && step.rejectedCall() == null)) {
-            prepareToolCorrection(feedback);
-            return;
-        }
-        String callId = step.toolCall() == null ? step.rejectedCall().callId() : step.toolCall().callId();
-        // With no call ID the provider cannot accept feedback. Retry the exact previous input.
-        if (callId != null) {
-            previousResponseId = step.response().responseId();
-            nativeToolResult = new AiToolResult(callId, feedback);
-        }
-    }
 
     public void removeHtml() {
         if(Tools.isEmpty(inputValue)) return;

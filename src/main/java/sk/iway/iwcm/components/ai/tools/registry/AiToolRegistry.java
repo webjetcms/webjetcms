@@ -61,7 +61,28 @@ public class AiToolRegistry {
 
     private record Operation(String baseName, HandlerMethod handler, RequestMappingInfo mapping,
             String path, RequestMethod verb) {
-        String identity() {
+        String name(boolean duplicate) {
+            if (!duplicate && baseName.length() <= 64) return baseName;
+            String suffix = "_" + verb.name().toLowerCase(Locale.ROOT) + "_"
+                    + DigestUtils.sha256Hex(identity()).substring(0, 12);
+            return baseName.substring(0, Math.min(baseName.length(), 64 - suffix.length())) + suffix;
+        }
+
+        Entry entry(String name) {
+            var inputs = new AiToolInputs(handler, mapping, path);
+            AiToolOutput output;
+            try {
+                output = AiToolOutput.from(handler, mapping, verb);
+            } catch (IllegalArgumentException | IllegalStateException unsupportedModel) {
+                Logger.warn(AiToolRegistry.class, "Cannot describe the response for AI tool {}", name, unsupportedModel);
+                output = new AiToolOutput("dynamic", null);
+            }
+            var definition = new AiToolDefinition(name, operationDescription(handler, null, inputs), inputs.schema(), path,
+                    verb.name(), conditions(mapping, true), output.responseType(), output.schema());
+            return new Entry(handler, mapping, verb, path, definition, inputs);
+        }
+
+        private String identity() {
             return handler.getBeanType().getName() + "|" + handler.getMethod().toGenericString() + "|" + path + "|" + verb
                     + "|" + conditions(mapping, false);
         }
@@ -125,29 +146,12 @@ public class AiToolRegistry {
         Map<String, Entry> result = new TreeMap<>();
         Map<String, Entry> replacements = new HashMap<>();
         for (Operation op : operations) {
-            String name = op.baseName();
-            if (counts.get(name) > 1 || name.length() > 64) {
-                String suffix = "_" + op.verb().name().toLowerCase(Locale.ROOT) + "_"
-                        + DigestUtils.sha256Hex(op.identity()).substring(0, 12);
-                name = name.substring(0, Math.min(name.length(), 64 - suffix.length())) + suffix;
-            }
-            AiToolInputs inputs = new AiToolInputs(op.handler(), op.mapping(), op.path());
-            AiToolOutput output;
-            try {
-                output = AiToolOutput.from(op.handler(), op.mapping(), op.verb());
-            } catch (IllegalArgumentException | IllegalStateException unsupportedModel) {
-                Logger.warn(AiToolRegistry.class, "Cannot describe the response for AI tool {}", name, unsupportedModel);
-                output = new AiToolOutput("dynamic", null);
-            }
             var description = op.handler().getMethodAnnotation(AiToolDescription.class);
             boolean replaces = description != null && !description.replaces().isEmpty();
-            if (replaces) {
-                name = resource(ClassUtils.getUserClass(op.handler().getBeanType())) + "_" + identifier(description.replaces());
-            }
-            AiToolDefinition definition = new AiToolDefinition(name, operationDescription(op.handler(), null, inputs), inputs.schema(), op.path(),
-                    op.verb().name(), conditions(op.mapping(), true), output.responseType(), output.schema());
-            var entry = new Entry(op.handler(), op.mapping(), op.verb(), op.path(), definition, inputs);
-            if ((replaces ? replacements : result).put(name, entry) != null) {
+            String name = replaces
+                    ? resource(ClassUtils.getUserClass(op.handler().getBeanType())) + "_" + identifier(description.replaces())
+                    : op.name(counts.get(op.baseName()) > 1);
+            if ((replaces ? replacements : result).put(name, op.entry(name)) != null) {
                 throw new IllegalStateException("Duplicate AI tool name: " + name);
             }
         }

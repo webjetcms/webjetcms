@@ -156,7 +156,7 @@ public class AssistantController extends AiChatRequestSupport {
     private AssistantResponseDTO runAssistant(InputDataDTO input, boolean interactive, String auditMessage, Callable<AssistantResponseDTO> call) {
         try {
             input.setBonusParams(null); // Only server-side callers can supply extra prompt parameters.
-            input.setInteractiveAssistant(interactive);
+            input.getExecution().setInteractiveAssistant(interactive);
             AssistantResponseDTO result = call.call();
             return result == null ? AssistantResponseDTO.fromError(null) : result;
         } catch (Exception exception) {

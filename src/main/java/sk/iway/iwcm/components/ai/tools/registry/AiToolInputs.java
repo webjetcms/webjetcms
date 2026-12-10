@@ -61,7 +61,7 @@ public final class AiToolInputs {
     private final Set<NameValueExpression<String>> conditions;
     private final Map<String, Object> schema;
     private final boolean clientSidePaging;
-    private final List<String> requiredBody;
+    private final boolean requiresBodyValidation;
     private final Set<String> declaredQueries = new java.util.HashSet<>();
 
     public static boolean isReservedParameter(String name) {
@@ -98,7 +98,8 @@ public final class AiToolInputs {
                 && Arrays.stream(handler.getMethodParameters()).anyMatch(param -> Pageable.class.isAssignableFrom(param.getParameterType()));
         var endpoints = Arrays.stream(controller.getDeclaredAnnotationsByType(AiToolEndpoint.class))
                 .filter(endpoint -> endpoint.method().equals(handler.getMethod().getName())).toList();
-        requiredBody = endpoints.stream().flatMap(endpoint -> Arrays.stream(endpoint.requiredBody())).distinct().toList();
+        var requiredBody = endpoints.stream().flatMap(endpoint -> Arrays.stream(endpoint.requiredBody())).distinct().toList();
+        requiresBodyValidation = !requiredBody.isEmpty();
         AiToolSchema types = new AiToolSchema();
         Map<String, Object> filterFields = new LinkedHashMap<>();
         boolean queryMap = false;
@@ -127,12 +128,7 @@ public final class AiToolInputs {
                 add(Location.QUERY, name, query.required() && ValueConstants.DEFAULT_NONE.equals(query.defaultValue()) && !param.isOptional(),
                         types.describe(type), AiToolRegistry.words(name));
             } else if (Pageable.class.isAssignableFrom(raw)) {
-                add(Location.QUERY, "page", false, Map.of("type", "integer", "minimum", 0), "Zero-based page number.");
-                Map<String, Object> size = new LinkedHashMap<>(Map.of("type", "integer", "minimum", 1));
-                // The DataTable /all handler selects unpaged mode when the size parameter is absent.
-                if (datatableList && !clientSidePaging) size.put("default", DEFAULT_LIST_SIZE);
-                add(Location.QUERY, "size", false, size, "Number of records per page.");
-                add(Location.QUERY, "sort", false, Map.of("type", "array", "items", Map.of("type", "string")), "Sort criteria in property,direction format.");
+                addPaging(datatableList);
             } else if (param.hasParameterAnnotation(ModelAttribute.class) || (param.getParameterAnnotations().length == 0 && !contextType(raw))) {
                 if (BeanUtils.isSimpleProperty(raw)) add(Location.QUERY, javaName, false, types.describe(type), AiToolRegistry.words(javaName));
                 else filterFields.putAll(AiToolSchema.filters(type, datatableSearch));
@@ -141,26 +137,43 @@ public final class AiToolInputs {
         if (datatableSearch || datatableList) {
             add(Location.QUERY, "export", false, Map.of("type", "boolean"), "Apply DataTable export processing.");
         }
-        if (queryMap || !filterFields.isEmpty()) {
-            Map<String, Object> filters = new LinkedHashMap<>();
-            filters.put("type", "object");
-            filters.put("properties", filterFields);
-            Map<String, Object> patterns = new LinkedHashMap<>();
-            if (datatableSearch) patterns.put(SEARCH_KEY, STRING);
-            if (clientSidePaging) {
-                filterFields.keySet().removeIf(AiToolInputs::pagingParameter);
-                patterns.put("^(page|size)$", false);
-            }
-            if (!patterns.isEmpty()) filters.put("patternProperties", patterns);
-            filters.put("additionalProperties", queryMap && !datatableSearch ? QUERY_VALUE : false);
-            add(Location.FILTERS, "filters", false, filters, queryMap && !datatableSearch
-                    ? "Additional query parameters, with repeated values supplied as an array of strings." : "Query fields used to filter the records.");
-        }
+        if (queryMap || !filterFields.isEmpty()) addFilters(filterFields, queryMap, datatableSearch);
         Matcher variables = PATH_VARIABLE.matcher(path);
         while (variables.find()) {
             String name = variables.group(1);
-            add(Location.PATH, name, true, Map.of("type", "string"), AiToolRegistry.words(name));
+            add(Location.PATH, name, true, STRING, AiToolRegistry.words(name));
         }
+        addDeclaredQueries(handler, endpoints, types);
+        applyMappingConditions(mapping);
+        schema = buildSchema(types);
+    }
+
+    private void addPaging(boolean datatableList) {
+        add(Location.QUERY, "page", false, Map.of("type", "integer", "minimum", 0), "Zero-based page number.");
+        Map<String, Object> size = new LinkedHashMap<>(Map.of("type", "integer", "minimum", 1));
+        // The DataTable /all handler selects unpaged mode when the size parameter is absent.
+        if (datatableList && !clientSidePaging) size.put("default", DEFAULT_LIST_SIZE);
+        add(Location.QUERY, "size", false, size, "Number of records per page.");
+        add(Location.QUERY, "sort", false, Map.of("type", "array", "items", STRING), "Sort criteria in property,direction format.");
+    }
+
+    private void addFilters(Map<String, Object> filterFields, boolean queryMap, boolean datatableSearch) {
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("type", "object");
+        filters.put("properties", filterFields);
+        Map<String, Object> patterns = new LinkedHashMap<>();
+        if (datatableSearch) patterns.put(SEARCH_KEY, STRING);
+        if (clientSidePaging) {
+            filterFields.keySet().removeIf(AiToolInputs::pagingParameter);
+            patterns.put("^(page|size)$", false);
+        }
+        if (!patterns.isEmpty()) filters.put("patternProperties", patterns);
+        filters.put("additionalProperties", queryMap && !datatableSearch ? QUERY_VALUE : false);
+        add(Location.FILTERS, "filters", false, filters, queryMap && !datatableSearch
+                ? "Additional query parameters, with repeated values supplied as an array of strings." : "Query fields used to filter the records.");
+    }
+
+    private void addDeclaredQueries(HandlerMethod handler, List<AiToolEndpoint> endpoints, AiToolSchema types) {
         for (AiToolEndpoint endpoint : endpoints) {
             for (AiToolEndpoint.Query query : endpoint.query()) {
                 String name = query.name();
@@ -173,6 +186,9 @@ public final class AiToolInputs {
                 add(Location.QUERY, name, query.required(), types.describe(query.type()), query.description());
             }
         }
+    }
+
+    private void applyMappingConditions(RequestMappingInfo mapping) {
         for (NameValueExpression<String> condition : conditions) {
             String name = condition.getName();
             String key = keyFor(Location.QUERY, name);
@@ -180,7 +196,7 @@ public final class AiToolInputs {
                 inputs.remove(key);
             } else if (!condition.isNegated()) {
                 Input input = inputs.get(key);
-                if (input == null) add(Location.QUERY, name, true, Map.of("type", "string"), AiToolRegistry.words(name));
+                if (input == null) add(Location.QUERY, name, true, STRING, AiToolRegistry.words(name));
                 else inputs.put(key, new Input(input.location(), name, true, input.schema()));
             }
         }
@@ -190,6 +206,9 @@ public final class AiToolInputs {
                 fixedHeaders.put(header.getName(), header.getValue() == null ? "true" : header.getValue());
             }
         }
+    }
+
+    private Map<String, Object> buildSchema(AiToolSchema types) {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
         inputs.forEach((key, input) -> {
@@ -202,7 +221,7 @@ public final class AiToolInputs {
         if (!required.isEmpty()) object.put("required", required);
         object.put("additionalProperties", false);
         if (!types.definitions().isEmpty()) object.put("$defs", types.definitions());
-        schema = Collections.unmodifiableMap(object);
+        return Collections.unmodifiableMap(object);
     }
 
     private static boolean contextType(Class<?> raw) {
@@ -239,7 +258,7 @@ public final class AiToolInputs {
     }
 
     public boolean requiresBodyValidation() {
-        return !requiredBody.isEmpty();
+        return requiresBodyValidation;
     }
 
     boolean clientSidePaging() {

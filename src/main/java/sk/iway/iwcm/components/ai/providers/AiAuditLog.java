@@ -109,16 +109,14 @@ public final class AiAuditLog {
         audit.append("\nFinal prompt:\n").append(DB.prepareString(finalPrompt, maxLength));
     }
 
-    boolean recordResponse(
+    void logResponse(
         AssistantResponseDTO responseDto,
         Pair<String, String> inputPair,
         AssistantDefinitionEntity assistant,
         String methodName,
         String textResponse,
         String finalPrompt,
-        TokenUsage usage,
-        AiStatRepository statRepo,
-        HttpServletRequest request
+        TokenUsage usage
     ) {
         String status = responseDto.getError() == null ? "ANSWER_COMPLETED" : "ERROR";
         if (responseDto.getToolCall() != null) status = "TOOL_REQUESTED";
@@ -128,19 +126,32 @@ public final class AiAuditLog {
         appendUsage(audit, usage);
         int totalTokens = (int)Math.min(Integer.MAX_VALUE, usage == null ? 0 : usage.totalTokens());
         appendResponse(audit, inputPair, textResponse, finalPrompt, configurationService.auditMaxLength());
+        write(audit, totalTokens);
+    }
 
+    static void write(StringBuilder audit, int totalTokens) {
+        boolean interrupted = Thread.interrupted();
         try {
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
         } catch (Exception exception) {
             Logger.error(AiAuditLog.class, "Error processing adminlog " + exception.getMessage());
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
-        responseDto.setTotalTokens(totalTokens);
+    }
+
+    /** Returns whether the quota was updated, so callers can stop retries when accounting fails. */
+    static boolean recordUsage(Long assistantId, int totalTokens, AiStatRepository statRepo, HttpServletRequest request) {
+        // The task registry interrupts cancelled workers. Complete accounting before restoring the flag.
+        boolean interrupted = Thread.interrupted();
         try {
-            AiStatService.addRecord(assistant.getId(), totalTokens, statRepo, request);
+            AiStatService.addRecord(assistantId, totalTokens, statRepo, request);
             return true;
         } catch (Exception exception) {
             Logger.error(AiAuditLog.class, "Error recording token usage", exception);
             return false;
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 

@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,6 +67,7 @@ public class AiChatStore {
         }
     }
     public record Transcript(AiChatThread thread, List<AiChatEntry> messages) { }
+    record DeletionClaim(String id, Transcript transcript) { }
     public record History(List<AiChatThread> items, boolean hasMore) { }
 
     public History list(Scope scope, int page) {
@@ -328,12 +330,36 @@ public class AiChatStore {
             AiChatDocument document = read(threadPath(directory, id), scope, true);
             AiChatAttachment attachment = document.getMessages().stream().flatMap(message -> message.getAttachments().stream())
                 .filter(item -> attachmentId.equals(item.id())).findFirst().orElseThrow(AiChatStore::missing);
-            try (var input = Files.newInputStream(AiChatAttachments.path(directory, id, attachmentId), LinkOption.NOFOLLOW_LINKS)) {
-                byte[] bytes = input.readNBytes(AiChatAttachments.MAX_BYTES + 1);
-                if (bytes.length != attachment.size() || bytes.length > AiChatAttachments.MAX_BYTES) throw new IOException("Invalid attachment size");
-                return new AttachmentContent(attachment, bytes);
-            }
+            return new AttachmentContent(attachment, readAttachment(directory, id, attachment, AiChatAttachments.MAX_BYTES));
         });
+    }
+
+    /** Loads one question's files in order, validating the entire batch before any provider call. */
+    List<Upload> attachments(String threadId, String questionId, Scope scope) {
+        requireUuid(threadId);
+        return locked(scope, directory -> {
+            AiChatEntry question = entry(read(threadPath(directory, threadId), scope, true), questionId);
+            if (!"user".equals(question.getRole())) throw missing();
+            if (question.getAttachments().size() > AiChatAttachments.MAX_FILES) throw new IOException("Too many attachments");
+            List<Upload> uploads = new ArrayList<>();
+            int remaining = AiChatAttachments.MAX_BYTES;
+            for (AiChatAttachment attachment : question.getAttachments()) {
+                byte[] bytes = readAttachment(directory, threadId, attachment, remaining);
+                uploads.add(new Upload(attachment, bytes));
+                remaining -= bytes.length;
+            }
+            return List.copyOf(uploads);
+        });
+    }
+
+    private static byte[] readAttachment(Path directory, String threadId, AiChatAttachment attachment, int remaining) throws IOException {
+        if (attachment.size() < 0 || attachment.size() > remaining) throw new IOException("Invalid attachment size");
+        Path path = AiChatAttachments.path(directory, threadId, attachment.id());
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes((int) attachment.size() + 1);
+            if (bytes.length != attachment.size()) throw new IOException("Invalid attachment size");
+            return bytes;
+        }
     }
 
     private static boolean sameAttachments(List<AiChatAttachment> saved, List<Upload> uploads) {
@@ -427,15 +453,17 @@ public class AiChatStore {
 
     public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
         String category, Integer providerStatus, Boolean retryable, boolean noToolAction, boolean folderRequested, TokenBreakdown breakdown) {
-        update(threadId, scope, false, document -> {
-            if (document == null) return null;
-            AiChatThread thread = document.getThread();
-            AiChatEntry message = entry(document, messageId);
-            if (!messageId.equals(thread.getActiveMessageId())) return null;
-            boolean stopped = thread.isStopRequested();
+        finish(scope, threadId, messageId, new Completion(text, status, tokens, category, providerStatus, retryable,
+            noToolAction, folderRequested, breakdown));
+    }
+
+    /** Outcome of one provider attempt before applying a concurrent stop request. */
+    record Completion(String text, String status, int tokens, String category, Integer providerStatus, Boolean retryable,
+            boolean noToolAction, boolean folderRequested, TokenBreakdown breakdown) {
+        void applyTo(AiChatEntry message, boolean stopped) {
+            boolean complete = !stopped && "complete".equals(status);
             message.setText(text);
             message.setStatus(stopped ? "stopped" : status);
-            boolean complete = "complete".equals(message.getStatus());
             // A queued cancellation can finish a pending round with its previously recorded total.
             if (breakdown != null || tokens != message.getTotalTokens()) message.setTokenBreakdown(breakdown);
             message.setTotalTokens(tokens);
@@ -446,13 +474,22 @@ public class AiChatStore {
             message.setFolderRequested(complete && folderRequested);
             message.setPendingToolCall(null);
             message.setUpdated(new Date());
+        }
+    }
+
+    void finish(Scope scope, String threadId, String messageId, Completion completion) {
+        updateIfChanged(threadId, scope, document -> {
+            AiChatThread thread = document.getThread();
+            AiChatEntry message = entry(document, messageId);
+            if (!messageId.equals(thread.getActiveMessageId())) return false;
+            completion.applyTo(message, thread.isStopRequested());
             // Failed/stopped attempts remain in history and cleanup tracking, but never become continuation points.
-            if (complete) thread.setLastResponseId(message.getProviderResponseId());
-            if (!stopped && "INVALID_CONTINUATION".equals(category)) thread.setStatus("EXPIRED");
+            if ("complete".equals(message.getStatus())) thread.setLastResponseId(message.getProviderResponseId());
+            if ("INVALID_CONTINUATION".equals(message.getErrorCategory())) thread.setStatus("EXPIRED");
             thread.setActiveMessageId(null);
             thread.setLeaseUntil(null);
             thread.setUpdated(new Date());
-            return null;
+            return true;
         });
     }
 
@@ -461,9 +498,10 @@ public class AiChatStore {
             recover(document);
             AiChatThread thread = document.getThread();
             thread.setStopRequested(true);
-            if (thread.getActiveMessageId() != null && entry(document, thread.getActiveMessageId()).getPendingToolCall() != null) {
-                thread.setLeaseUntil(null);
-                recover(document);
+            if (thread.getActiveMessageId() != null) {
+                // No provider worker is running while the browser handles a tool call.
+                AiChatEntry active = entry(document, thread.getActiveMessageId());
+                if (active.getPendingToolCall() != null) stopActiveTurn(thread, active);
             }
             if (delete) {
                 thread.setStatus("DELETE_PENDING");
@@ -487,9 +525,8 @@ public class AiChatStore {
 
     /** Rechecks activity under the owner lock before reserving an inactive conversation for deletion. */
     public boolean stopOlderThan(String id, Scope scope, Date cutoff) {
-        requireUuid(id);
-        return update(id, scope, false, document -> {
-            if (document == null || !retentionCandidate(document.getThread(), cutoff)) return false;
+        return updateIfChanged(id, scope, document -> {
+            if (!retentionCandidate(document.getThread(), cutoff)) return false;
             recover(document);
             AiChatThread thread = document.getThread();
             if (thread.getActiveMessageId() != null) return false;
@@ -507,6 +544,12 @@ public class AiChatStore {
     }
 
     public String claimDeletion(String id, Scope scope) {
+        DeletionClaim claim = claimDeletionWithTranscript(id, scope);
+        return claim == null ? null : claim.id();
+    }
+
+    /** Returns the transcript read under the same owner lock that reserved it for remote deletion. */
+    DeletionClaim claimDeletionWithTranscript(String id, Scope scope) {
         requireUuid(id);
         return locked(scope, directory -> {
             Path path = threadPath(directory, id);
@@ -514,15 +557,16 @@ public class AiChatStore {
             boolean recovered = recover(document);
             AiChatThread thread = document.getThread();
             boolean claimed = thread.getDeletionLeaseId() != null && thread.getLeaseUntil() != null && thread.getLeaseUntil().after(new Date());
-            String claim = null;
-            if ("DELETE_PENDING".equals(thread.getStatus()) && thread.getActiveMessageId() == null && !claimed) {
-                claim = UUID.randomUUID().toString();
-                thread.setDeletionLeaseId(claim);
-                thread.setLeaseUntil(lease());
-                thread.setDeletionError(null);
+            if (!"DELETE_PENDING".equals(thread.getStatus()) || thread.getActiveMessageId() != null || claimed) {
+                if (recovered) AiChatFiles.write(path, document);
+                return null;
             }
-            if (recovered || claim != null) AiChatFiles.write(path, document);
-            return claim;
+            String claim = UUID.randomUUID().toString();
+            thread.setDeletionLeaseId(claim);
+            thread.setLeaseUntil(lease());
+            thread.setDeletionError(null);
+            AiChatFiles.write(path, document);
+            return new DeletionClaim(claim, new Transcript(thread, ordered(document)));
         });
     }
 
@@ -542,14 +586,13 @@ public class AiChatStore {
     }
 
     public void deletionFailed(Scope scope, String id, String claim, String error) {
-        update(id, scope, false, document -> {
-            if (document == null) return null;
+        updateIfChanged(id, scope, document -> {
             AiChatThread thread = document.getThread();
-            if (!Objects.equals(claim, thread.getDeletionLeaseId()) || thread.getActiveMessageId() != null) return null;
+            if (!Objects.equals(claim, thread.getDeletionLeaseId()) || thread.getActiveMessageId() != null) return false;
             thread.setDeletionError(error);
             thread.setDeletionLeaseId(null);
             thread.setLeaseUntil(null);
-            return null;
+            return true;
         });
     }
 
@@ -599,11 +642,20 @@ public class AiChatStore {
             Path path = threadPath(directory, id);
             AiChatDocument document = read(path, scope, required);
             T result = action.apply(document);
-            if (document != null) {
-                document.getMessages().sort(Comparator.comparingLong(AiChatEntry::getSortOrder));
-                AiChatFiles.write(path, document);
-            }
+            if (document != null) AiChatFiles.write(path, document);
             return result;
+        });
+    }
+
+    /** Late worker callbacks and retention checks can race with deletion or a newer turn. */
+    private boolean updateIfChanged(String id, Scope scope, Predicate<AiChatDocument> change) {
+        requireUuid(id);
+        return locked(scope, directory -> {
+            Path path = threadPath(directory, id);
+            AiChatDocument document = read(path, scope, false);
+            if (document == null || !change.test(document)) return false;
+            AiChatFiles.write(path, document);
+            return true;
         });
     }
 
@@ -660,12 +712,15 @@ public class AiChatStore {
     private static boolean recover(AiChatDocument document) {
         AiChatThread thread = document.getThread();
         if (thread.getActiveMessageId() == null || (thread.getLeaseUntil() != null && thread.getLeaseUntil().after(new Date()))) return false;
-        // A worker no longer renews this attempt. Keep its partial text and remote-resource facts for later cleanup.
-        entry(document, thread.getActiveMessageId()).stop();
+        stopActiveTurn(thread, entry(document, thread.getActiveMessageId()));
+        return true;
+    }
+
+    private static void stopActiveTurn(AiChatThread thread, AiChatEntry active) {
+        active.stop();
         thread.setActiveMessageId(null);
         thread.setLeaseUntil(null);
         thread.setStopRequested(true);
-        return true;
     }
 
     public static boolean sameAssistant(AiChatThread thread, AssistantDefinitionEntity assistant) {

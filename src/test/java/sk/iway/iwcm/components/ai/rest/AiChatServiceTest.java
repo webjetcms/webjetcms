@@ -115,6 +115,7 @@ class AiChatServiceTest {
         when(provider.isInit()).thenReturn(true);
         when(provider.supportsPersistentChat(assistant)).thenReturn(true);
         doCallRealMethod().when(provider).getPersistentChatStep(any(), any(), any(), anyBoolean(), any(), any());
+        doCallRealMethod().when(provider).extractAttachments(any(), any(), any(), any(), any());
         doCallRealMethod().when(provider).prepareChatAttachment(any(), any(), any(), any());
         when(configuration.resolveForDomain(provider, scope.domainName())).thenReturn(config);
         when(configuration.chatScope(config)).thenReturn("scope");
@@ -348,7 +349,7 @@ class AiChatServiceTest {
         }
 
         var loaded = new AiToolProtocol.Result(first.getToolCall().name(), first.getToolCall().arguments(), 200,
-            Map.of("tools", inputs.get(0).getToolProtocol().definitions()), false);
+            Map.of("tools", inputs.get(0).getExecution().getToolProtocol().definitions()), false);
         var write = continueTools(first, requestId, List.of(loaded));
         assertEquals("add_record", write.getToolCall().name());
         assertTrue(write.getToolCall().write());
@@ -359,7 +360,7 @@ class AiChatServiceTest {
         assertEquals("", pending.text());
         assertEquals(9, pending.totalTokens());
         assertEquals(new TokenBreakdown(3, 6), pending.tokenBreakdown());
-        assertEquals(legacyReplay, inputs.get(1).isReplayToolResults());
+        assertEquals(legacyReplay, inputs.get(1).getExecution().isReplayToolResults());
         assertEquals(legacyReplay ? source : null, inputs.get(1).getChatAttachmentContext());
 
         var saved = new AiToolProtocol.Result(write.getToolCall().name(), write.getToolCall().arguments(), 200, Map.of("id", 1596), false);

@@ -1,6 +1,7 @@
 package sk.iway.iwcm.components.ai.tools.catalog;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -8,7 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.swagger.v3.core.util.Json;
 
-/** Builds example values from the JSON Schema emitted by the tool registry. */
+/** Builds example values and lists required fields from the JSON Schema emitted by the tool registry. */
 final class AiToolExample {
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -21,15 +22,44 @@ final class AiToolExample {
         this.response = response;
     }
 
-    static String forInput(Map<String, Object> schema) {
-        return new AiToolExample(schema, false).render();
+    static AiToolExample forInput(Map<String, Object> schema) {
+        return new AiToolExample(schema, false);
     }
 
-    static String forResponse(Map<String, Object> schema) {
-        return new AiToolExample(schema, true).render();
+    static AiToolExample forResponse(Map<String, Object> schema) {
+        return new AiToolExample(schema, true);
     }
 
-    private String render() {
+    String requiredPaths() {
+        Set<String> required = new LinkedHashSet<>();
+        collectRequired(root, "", required);
+        return required.isEmpty() ? null : String.join(", ", required);
+    }
+
+    /** Lists required paths, including constraints on each item of required arrays and maps. */
+    private void collectRequired(JsonNode schema, String path, Set<String> required) {
+        if (schema.path("$ref").isTextual()) {
+            String reference = schema.get("$ref").asText();
+            if (reference.startsWith("#/") && references.add(reference)) {
+                collectRequired(root.at(reference.substring(1)), path, required);
+                references.remove(reference);
+            }
+        }
+        // Children of an optional property are required only when that property is supplied.
+        for (JsonNode name : schema.path("required")) {
+            String childPath = path.isEmpty() ? name.asText() : path + "." + name.asText();
+            required.add(childPath);
+            collectRequired(schema.path("properties").path(name.asText()), childPath, required);
+        }
+        if (schema.path("items").isObject()) {
+            collectRequired(schema.get("items"), path + "[]", required);
+        }
+        if (schema.path("additionalProperties").isObject()) {
+            collectRequired(schema.get("additionalProperties"), path + ".*", required);
+        }
+    }
+
+    String render() {
         JsonNode example = sample(root);
         return example == null ? null : Json.pretty(example);
     }

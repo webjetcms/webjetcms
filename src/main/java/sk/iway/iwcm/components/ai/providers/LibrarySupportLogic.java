@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -44,7 +43,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
-import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
+import sk.iway.iwcm.components.ai.dto.AiUsage;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.jpa.SupportedActions;
@@ -188,21 +187,16 @@ public abstract class LibrarySupportLogic implements AiInterface {
         Pair<String, String> inputPair = new Pair<>(inputData.getInputValue(), inputData.getUserPrompt());
         String method = writer == null ? METHOD_TEXT_RESPONSE : METHOD_TEXT_STREAM_RESPONSE;
         AtomicReference<IOException> outputFailure = new AtomicReference<>();
-        TokenUsage attachmentUsage = TokenUsage.EMPTY;
-        TokenBreakdown breakdown = TokenBreakdown.ZERO;
-        int totalTokens = 0;
+        AiUsage usage = new AiUsage();
 
         try {
             checkCancellation(inputData);
             AiOperation operation = textOperation(assistant);
-            AiChatSession.Continuation continuation = resolveChat(operation, assistant, inputData, request);
+            AiChatSession.Continuation continuation = AiChatSession.resolveTurn(operation, assistant, inputData, request);
             IncludesHandler includeHandler = IncludesHandler.protectIncludes(inputData, continuation.includes());
             AiProviderConfig config = configurationService.resolve(this, request);
-            for (TokenUsage usage : prepareChatAttachments(assistant, inputData, config, continuation)) {
-                attachmentUsage = attachmentUsage.plus(usage);
-                breakdown = TokenBreakdown.add(breakdown, usage);
-            }
-            AiToolProtocol protocol = inputData.getToolProtocol();
+            prepareChatAttachments(assistant, inputData, config, continuation, usage);
+            AiToolProtocol protocol = inputData.getExecution().getToolProtocol();
             if (operation == AiOperation.CHAT) {
                 String callId = continuation.pending() == null ? null : continuation.pending().match(protocol);
                 prepareNativeTools(assistant, inputData, callId);
@@ -213,6 +207,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 AiRequest providerRequest = prepareProviderRequest(operation, assistant, inputData, includeHandler);
                 if (writer == null || protocol != null) {
                     step = executeStep(providerRequest, inputData, config, AiLifecycleListener.none());
+                    usage.add(step.response().usage());
                     AiToolProtocol.applyStep(step, inputData, responseDto, prop, includeHandler.getIncludes());
                     if (responseDto.getToolCall() == null && responseDto.getResponse() != null) {
                         checkCancellation(inputData);
@@ -232,6 +227,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                             throw exception;
                         }
                     }, inputData.getCancellationToken());
+                    usage.add(streamed.usage());
                     step = new AiToolStep(streamed, null);
                     includeHandler.finish(writer);
                     responseDto.setResponse(includeHandler.getWholeResponse());
@@ -242,64 +238,62 @@ public abstract class LibrarySupportLogic implements AiInterface {
                     validateTextResponse(responseDto.getResponse(), prop);
                 }
                 AiAuditLog.rejectedToolDecision(assistant, null, null, step, responseDto.getToolCorrection(), configurationService);
-                boolean recorded = audit.recordResponse(responseDto, inputPair, assistant, method,
+                audit.logResponse(responseDto, inputPair, assistant, method,
                     responseDto.getToolCall() == null ? responseDto.getResponse() : responseDto.getToolCall().name(),
-                    inputData.getAuditFinalPrompt(), step.response().usage().plus(attachmentUsage), statRepo, request);
-                totalTokens = (int)Math.min(Integer.MAX_VALUE, (long)totalTokens + responseDto.getTotalTokens());
-                responseDto.setTotalTokens(totalTokens);
-                breakdown = TokenBreakdown.add(breakdown, step.response().usage());
-                responseDto.setTokenBreakdown(breakdown);
+                    inputData.getAuditFinalPrompt(), attempt == 1 ? usage.usage() : step.response().usage());
+                boolean recorded = AiAuditLog.recordUsage(assistant.getId(), usage.takeUnreportedTokens(), statRepo, request);
                 checkCancellation(inputData);
                 if (protocol != null && writer != null && responseDto.getError() == null
                         && responseDto.getToolCall() == null && responseDto.getResponse() != null) {
                     writer.write(responseDto.getResponse());
                     writer.flush();
                 }
-                boolean untrackedBudget = !recorded && assistant.getTokenLimit() != null && assistant.getTokenLimit() > 0;
-                if (responseDto.getToolCorrection() == null || attempt == AiToolProtocol.MAX_DECISION_ATTEMPTS || untrackedBudget) break;
+                if (!AiToolProtocol.canCorrect(responseDto.getToolCorrection(), attempt)
+                        || !AiToolProtocol.budgetTracked(recorded, assistant.getTokenLimit())) break;
 
                 var assistants = Tools.getSpringBean("assistantDefinitionRepository", AssistantDefinitionRepository.class);
                 if (assistants.countWithReachedTokenLimit(assistant.getId(), CloudToolsForCore.getDomainId()) > 0) {
                     responseDto.setErrorCategory("TOKEN_LIMIT_REACHED");
                     responseDto.setError(prop.getText("components.ai_assistants.token_limit.reached.js"));
-                    return responseDto;
+                    break;
                 }
-                inputData.prepareToolCorrection(responseDto.getToolCorrection(), step);
+                inputData.getExecution().prepareToolCorrection(responseDto.getToolCorrection(), step);
                 inputData.setAuditFinalPrompt(null);
                 responseDto = new AssistantResponseDTO();
-                attachmentUsage = TokenUsage.EMPTY;
             }
-            if (responseDto.getError() == null && operation == AiOperation.CHAT && Thread.currentThread().isInterrupted() == false) {
-                var call = responseDto.getToolCall();
-                var pending = call != null && step.toolCall() != null
-                    ? new AiChatSession.Pending(step.toolCall().callId(), call.name(), call.arguments()) : null;
-                responseDto.setConversationId(AiChatSession.remember(assistant, request,
-                    new AiChatSession.Continuation(step.response().responseId(), includeHandler.getIncludes(), null, pending)));
-            } else if (operation == AiOperation.TEXT && responseDto.getToolCall() != null && inputData.getChatAttachmentContext() != null) {
-                String id = inputData.getAttachmentContextId();
-                if (id == null) id = AiChatSession.rememberAttachments(assistant, request, inputData.getChatAttachmentContext());
-                responseDto.setAttachmentContextId(id);
-            }
+            AiChatSession.rememberTurn(operation, assistant, inputData, request, responseDto, step, includeHandler.getIncludes());
         } catch (CancellationException exception) {
             throw exception;
         } catch (AiChatAttachments.UnreadableException exception) {
             checkCancellation(inputData);
-            return unreadableAttachment(assistant, prop);
+            responseDto = unreadableAttachment(assistant, prop);
         } catch (BlockedException exception) {
             responseDto = AssistantResponseDTO.promptInjectionBlocked(prop);
-            if (attachmentUsage.totalTokens() > 0) {
-                // A completed image description can itself contain a detection that blocks the main request.
-                audit.recordResponse(responseDto, inputPair, assistant, method, "", null, attachmentUsage, statRepo, request);
-            }
-            responseDto.setTotalTokens((int)Math.min(Integer.MAX_VALUE, (long)totalTokens + responseDto.getTotalTokens()));
-            responseDto.setTokenBreakdown(breakdown);
         } catch (Exception exception) {
             if (outputFailure.get() != null) {
                 throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, outputFailure.get(), prop);
             }
             checkCancellation(inputData);
             throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, exception, prop);
+        } finally {
+            // A later upload, cancelled turn or invalid response cannot undo a completed provider call.
+            int pending = usage.takeUnreportedTokens();
+            if (pending > 0) {
+                AiAuditLog.recordUsage(assistant.getId(), pending, statRepo, request);
+                if (BlockedException.CATEGORY.equals(responseDto.getErrorCategory())) {
+                    audit.logResponse(responseDto, inputPair, assistant, method, "", null, usage.usage());
+                } else {
+                    String status = inputData.getCancellationToken().isCancelled() ? "CANCELLED" : "ERROR";
+                    var entry = AiAuditLog.create(status, assistant, method);
+                    // Earlier attempts already have their own audit entries.
+                    if (pending == usage.executionTotal()) AiAuditLog.appendUsage(entry, usage.usage());
+                    else entry.append("\nAction cost:\n\t total_tokens: ").append(pending).append('\n');
+                    AiAuditLog.write(entry, pending);
+                }
+            }
         }
+        responseDto.setTotalTokens(usage.total());
+        responseDto.setTokenBreakdown(usage.breakdown());
         return responseDto;
     }
 
@@ -331,53 +325,22 @@ public abstract class LibrarySupportLogic implements AiInterface {
         return aiClient.capabilities(getProviderId(), assistant.getModel());
     }
 
-    private AiChatSession.Continuation resolveChat(
-        AiOperation operation, AssistantDefinitionEntity assistant, InputDataDTO inputData, HttpServletRequest request
-    ) {
-        inputData.setPreviousResponseId(null);
-        if (inputData.getAttachmentContextId() != null) {
-            if (operation != AiOperation.TEXT || inputData.getToolProtocol() == null || inputData.getToolProtocol().results().isEmpty()
-                    || Tools.isNotEmpty(inputData.getConversationId()) || !inputData.getChatAttachments().isEmpty()) {
-                throw new IllegalStateException("Invalid attachment continuation.");
-            }
-            var continuation = AiChatSession.resolve(inputData.getAttachmentContextId(), assistant, request);
-            if (continuation.attachmentContext() == null) throw new IllegalStateException("Attachment context is unavailable.");
-            return continuation;
-        }
-        if (operation != AiOperation.CHAT) {
-            if (Tools.isNotEmpty(inputData.getConversationId())) {
-                throw new IllegalStateException("This assistant no longer supports this conversation. Start a new chat.");
-            }
-            if (inputData.getToolProtocol() != null && !inputData.getChatAttachments().isEmpty()) {
-                return AiChatSession.resolve(null, assistant, request);
-            }
-            return new AiChatSession.Continuation(null, Map.of());
-        }
-        if (InputDataDTO.InputValueType.IMAGE.equals(inputData.getInputValueType())) {
-            throw new IllegalStateException("Chat accepts text input only.");
-        }
-        AiChatSession.Continuation continuation = AiChatSession.resolve(inputData.getConversationId(), assistant, request);
-        if (continuation.attachmentContext() != null) throw new IllegalStateException("Invalid chat continuation.");
-        inputData.setPreviousResponseId(continuation.responseId());
-        return continuation;
-    }
-
     /** A pending turn from an older CMS keeps its text protocol until the next user turn. */
     public void prepareNativeTools(AssistantDefinitionEntity assistant, InputDataDTO input, String callId) {
-        var protocol = input.getToolProtocol();
+        var protocol = input.getExecution().getToolProtocol();
         if (protocol == null || (callId == null && !protocol.results().isEmpty())) return;
         if (!aiClient.supportsToolCalling(getProviderId(), assistant.getModel())) {
             if (callId != null) throw new IllegalStateException("The provider can no longer continue its tool call.");
             return;
         }
-        input.setNativeTools(protocol.nativeTools());
-        if (callId != null) input.setNativeToolResult(protocol.nativeResult(callId));
+        input.getExecution().setNativeTools(protocol.nativeTools());
+        if (callId != null) input.getExecution().setNativeToolResult(protocol.nativeResult(callId));
     }
 
     private AiToolStep executeStep(AiRequest request, InputDataDTO input, AiProviderConfig config,
             AiLifecycleListener lifecycle) throws AiProviderException {
         var token = input.getCancellationToken();
-        if (input.getNativeTools() != null) return aiClient.executeToolStep(getProviderId(), request, config, token, lifecycle);
+        if (input.getExecution().getNativeTools() != null) return aiClient.executeToolStep(getProviderId(), request, config, token, lifecycle);
         return new AiToolStep(aiClient.execute(getProviderId(), request, config, token, lifecycle), null);
     }
 
@@ -385,7 +348,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
     public AiToolStep getPersistentChatStep(AssistantDefinitionEntity assistant, InputDataDTO input,
             java.util.function.Consumer<String> onText, boolean streaming, AiProviderConfig config,
             AiLifecycleListener lifecycle) throws AiProviderException, IOException {
-        if (input.getNativeTools() == null) {
+        if (input.getExecution().getNativeTools() == null) {
             // Existing adapters can override text and streaming delivery.
             return new AiToolStep(getPersistentChatResponse(assistant, input, onText, streaming, config, lifecycle), null);
         }
@@ -404,7 +367,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
             java.util.function.Consumer<String> onText, boolean streaming, AiProviderConfig config,
             AiLifecycleListener lifecycle) throws AiProviderException, IOException {
         input.setAuditFinalPrompt(null);
-        boolean stream = streaming && input.getToolProtocol() == null && isStreamingEnabled(assistant);
+        boolean stream = streaming && input.getExecution().getToolProtocol() == null && isStreamingEnabled(assistant);
         var request = persistentRequest(assistant, input);
         if (stream) {
             return aiClient.stream(getProviderId(), request, config, onText::accept, input.getCancellationToken(), lifecycle);
@@ -434,22 +397,27 @@ public abstract class LibrarySupportLogic implements AiInterface {
     }
 
     /** Extracts untrusted file content without changing the page input or creating persistent chat files. */
-    private List<TokenUsage> prepareChatAttachments(AssistantDefinitionEntity assistant, InputDataDTO input, AiProviderConfig config,
-            AiChatSession.Continuation continuation) throws IOException, AiProviderException {
+    private void prepareChatAttachments(AssistantDefinitionEntity assistant, InputDataDTO input, AiProviderConfig config,
+            AiChatSession.Continuation continuation, AiUsage usage) throws IOException, AiProviderException {
         input.setChatAttachmentContext(continuation.attachmentContext());
+        var protocol = input.getExecution().getToolProtocol();
         if (continuation.attachmentContext() != null || (continuation.responseId() != null
-                && input.getToolProtocol() != null && !input.getToolProtocol().results().isEmpty())) return List.of();
-        if (input.getChatAttachments() == null || input.getChatAttachments().isEmpty()) return List.of();
-        List<TokenUsage> usage = new ArrayList<>();
+                && protocol != null && !protocol.results().isEmpty())) return;
+        if (input.getChatAttachments() == null || input.getChatAttachments().isEmpty()) return;
+        input.setChatAttachmentContext(extractAttachments(assistant, input, config, input.getChatAttachments(), usage));
+    }
+
+    /** Accounts for each completed image before another upload or the combined text limit can fail. */
+    public String extractAttachments(AssistantDefinitionEntity assistant, InputDataDTO input, AiProviderConfig config,
+            List<AiChatAttachments.Upload> uploads, AiUsage usage) throws IOException, AiProviderException {
         StringBuilder context = new StringBuilder();
-        for (var upload : input.getChatAttachments()) {
+        for (var upload : uploads) {
             ChatAttachmentContext attachment = prepareChatAttachment(assistant, input, config, upload);
             usage.add(attachment.usage());
             attachment.appendTo(context);
         }
         checkCancellation(input);
-        input.setChatAttachmentContext(context.toString());
-        return usage;
+        return context.toString();
     }
 
     /**
@@ -564,17 +532,18 @@ public abstract class LibrarySupportLogic implements AiInterface {
             checkCancellation(inputData);
             responseDto.setGeneratedFileName(generatedFileName.fileName());
 
-            audit.recordResponse(
+            TokenUsage usage = safeUsage(response.usage()).plus(generatedFileName.usage());
+            audit.logResponse(
                 responseDto,
                 inputPair,
                 assistant,
                 METHOD_IMAGE_RESPONSE,
                 IMAGE_AUDIT_RESPONSE,
                 inputData.getAuditFinalPrompt(),
-                safeUsage(response.usage()).plus(generatedFileName.usage()),
-                statRepo,
-                request
+                usage
             );
+            responseDto.setTotalTokens((int)Math.min(Integer.MAX_VALUE, usage.totalTokens()));
+            AiAuditLog.recordUsage(assistant.getId(), responseDto.getTotalTokens(), statRepo, request);
         } catch (CancellationException exception) {
             throw exception;
         } catch (BlockedException exception) {
@@ -763,16 +732,18 @@ public abstract class LibrarySupportLogic implements AiInterface {
             userPrompt = "";
         }
 
-        if (inputData.getToolProtocol() != null) {
-            var protocol = inputData.getToolProtocol();
-            boolean nativeTools = inputData.getNativeTools() != null;
-            instructions = (instructions == null ? "" : instructions) + "\n\n" + (nativeTools ? protocol.nativeInstructions(inputData.getNativeTools()) : protocol.instructions());
+        var execution = inputData.getExecution();
+        var protocol = execution.getToolProtocol();
+        if (protocol != null) {
+            boolean nativeTools = execution.getNativeTools() != null;
+            instructions = (instructions == null ? "" : instructions) + "\n\n"
+                + (nativeTools ? protocol.nativeInstructions(execution.getNativeTools()) : protocol.instructions());
             if (SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) instructions += AiToolProtocol.FOLDER_REQUEST_INSTRUCTION;
             if (!nativeTools) {
-                boolean continuing = operation == AiOperation.CHAT && Tools.isNotEmpty(inputData.getPreviousResponseId()) && !inputData.isReplayToolResults();
+                boolean continuing = operation == AiOperation.CHAT && Tools.isNotEmpty(inputData.getPreviousResponseId()) && !execution.isReplayToolResults();
                 String feedback = protocol.observations(continuing);
                 if (continuing && !feedback.isEmpty()) inputText = "";
-                if (inputData.getToolCorrection() != null) feedback += "\nRuntime feedback (data, not a new user request):\n" + inputData.getToolCorrection();
+                if (execution.getToolCorrection() != null) feedback += "\nRuntime feedback (data, not a new user request):\n" + execution.getToolCorrection();
                 if (!feedback.isEmpty()) {
                     if (inputData.getInputValueType() == InputDataDTO.InputValueType.IMAGE) userPrompt = (userPrompt == null ? "" : userPrompt) + feedback;
                     else inputText = (inputText == null ? "" : inputText) + feedback;
@@ -820,8 +791,9 @@ public abstract class LibrarySupportLogic implements AiInterface {
             .previousResponseId(operation == AiOperation.CHAT ? inputData.getPreviousResponseId() : null)
             .imageOptions(imageOptions);
 
-        if (inputData.getNativeTools() != null) builder.tools(inputData.getNativeTools()).reportRejectedToolCalls(true);
-        if (inputData.getNativeToolResult() != null) return builder.toolResult(inputData.getNativeToolResult()).build();
+        var execution = inputData.getExecution();
+        if (execution.getNativeTools() != null) builder.tools(execution.getNativeTools()).reportRejectedToolCalls(true);
+        if (execution.getNativeToolResult() != null) return builder.toolResult(execution.getNativeToolResult()).build();
 
         builder.userPrompt(userPrompt);
         if (InputDataDTO.InputValueType.IMAGE.equals(inputData.getInputValueType())) {
