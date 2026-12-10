@@ -3609,7 +3609,7 @@
                 </string></void>
                 <void property="mssql"><string>
                     CREATE TABLE rag_index_queue (
-                        [id] [INT] IDENTITY(1,1) PRIMARY KEY NOT NULL,
+                        [id] [INT] PRIMARY KEY NOT NULL,
                         [entity_type] [NVARCHAR](100) NOT NULL,
                         [entity_id] [INT] NOT NULL,
                         [action] [NVARCHAR](20) NOT NULL,

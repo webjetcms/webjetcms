@@ -6,7 +6,7 @@
 
 ### Sémantické vyhľadávanie
 
-- Pridaná podpora databázy **Microsoft SQL Server** ako alternatívy k `PostgreSQL/pgvector` a MariaDB Vector pre sémantické a hybridné vyhľadávanie aj RAG odpovede. Od verzie **SQL Server 2025 (17.x)** môžete vektory ukladať priamo do hlavnej databázy WebJET CMS. Vývojový Docker profil zahŕňa aj komponent Full-Text Search na radenie výsledkov podľa kľúčových slov. Podporované verzie a možnosti jednotlivých databáz nájdete v [prehľade databázových požiadaviek](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie).
+- Ak používate **Microsoft SQL Server 2025 (17.x)** alebo novší, vektory pre sémantické a hybridné vyhľadávanie aj odpovede RAG môžete ukladať priamo do hlavnej databázy WebJET CMS. [Databázové požiadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie)
 
 ## Oprava chýb
 
