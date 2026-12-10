@@ -156,8 +156,7 @@ class AiCatalog {
         const action = match ? 'edit' : 'create';
         let response;
         try {
-            const editor = this.kind === 'assistants' ? '/editor?catalogImport=true' : '/editor';
-            response = await cmsRequest(this.endpoint + editor, {
+            response = await cmsRequest(this.endpoint + '/editor', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
                 body: JSON.stringify({ action, data: { [match?.id || -1]: payload } })
             });

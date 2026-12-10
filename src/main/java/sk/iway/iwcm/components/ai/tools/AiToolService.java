@@ -60,9 +60,9 @@ public class AiToolService {
         return authorization.resolveForBackend(assistant, domainId, request);
     }
 
-    /** Loads only a skill linked to the active assistant in the current user's domain. */
+    /** Loads a skill available to the active assistant in the current user's domain. */
     public AiAssistantRuntime.Skill loadSkill(String name, HttpServletRequest request) {
-        var skill = authorization.assignedAssistant(request).map(runtime -> runtime.skills().get(name))
+        var skill = authorization.assignedSkill(name, request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (skill.directTools().isEmpty() || JSON.writeValueAsBytes(skill).length <= MAX_CATALOG_BYTES) return skill;
         // Large schemas remain available individually through ai_tools_details.

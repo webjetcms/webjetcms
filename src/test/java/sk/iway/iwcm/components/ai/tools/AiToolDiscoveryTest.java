@@ -511,42 +511,110 @@ class AiToolDiscoveryTest {
 
         var runtime = tools.resolve(assistant, domain, adminRequest());
         assertTrue(runtime.skills().isEmpty());
-        assertTrue(runtime.tools().isEmpty());
+        assertEquals(Set.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS),
+                runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
         assertEquals("[skill unavailable]", runtime.assistant().getInstructions());
-        assertFalse(tools.hasInstructionContext(assistant, adminRequest()));
+        assertTrue(tools.hasInstructionContext(assistant, adminRequest()));
     }
 
-    /** Only new chat assistants outside catalog imports get default discovery links. */
+    /** Discovery is authorized per chat request and leaves saved instructions unchanged. */
     @Test
-    void catalogDefaultsApplyOnlyOnSupportedCreates() {
+    void chatCatalogsAreAvailableOnlyAtRuntime() throws Exception {
         when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
         var controller = context.getBean(AssistantDefinitionRestController.class);
-        var request = adminRequest();
-        controller.setRequest(request);
+        String instructions = "{\"prompt\":\"{inputText}\"}";
         assistant.setProvider("gemini");
-        assistant.setInstructions("Help the editor.");
+        assistant.setInstructions(instructions);
         controller.processToEntity(assistant, ProcessItemAction.CREATE);
-        assertTrue(assistant.getInstructions().startsWith("Help the editor."));
-        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
-        assertEquals(Set.of("ai_tools_preview", "ai_tools_details", "ai_skill_preview", "ai_skill_get_by_name"),
-                runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
+        assertEquals(instructions, assistant.getInstructions());
 
-        assistant.setInstructions("No links.");
-        controller.processToEntity(assistant, ProcessItemAction.EDIT);
-        assertEquals("No links.", assistant.getInstructions());
+        int domain = CloudToolsForCore.getDomainId();
+        var runtime = tools.resolve(assistant, domain, adminRequest());
+        var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
+        assertEquals(Set.of("ai_tools_preview", "ai_tools_details", "ai_skill_preview", "ai_skill_get_by_name", "ai_tools_load_skill"),
+                protocol.nativeTools().stream().map(tool -> tool.name()).collect(Collectors.toSet()));
+        assertTrue(protocol.instructions().contains("ai_skill_get_by_name"));
+        assertEquals(instructions, runtime.assistant().getInstructions());
+        assertEquals(instructions, assistant.getInstructions());
+        assertTrue(tools.hasInstructionContext(assistant, adminRequest()));
+        assertTrue(tools.resolveForBackend(assistant, domain, adminRequest()).tools().isEmpty());
+
+        when(skills.findPreviews(domain)).thenReturn(List.of());
+        perform(toolRequest("ai_skill_preview", "{}"), 200);
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(false);
+        perform(toolRequest("ai_skill_preview", "{}"), 404);
+
         assistant.setProvider("browser");
-        controller.processToEntity(assistant, ProcessItemAction.CREATE);
-        assertEquals("No links.", assistant.getInstructions());
+        assertTrue(tools.resolve(assistant, domain, adminRequest()).tools().isEmpty());
         assistant.setProvider("gemini");
-        for (String action : List.of("generate_text", "generate_image")) {
-            assistant.setAction(action);
-            controller.processToEntity(assistant, ProcessItemAction.CREATE);
-            assertEquals("No links.", assistant.getInstructions());
+        assistant.setAction("generate_text");
+        assertTrue(tools.resolve(assistant, domain, adminRequest()).tools().isEmpty());
+    }
+
+    /** A general chat can discover a page write, load its schema and reach the normal folder permission check. */
+    @Test
+    void discoversWebpageCreationWithoutExplicitAssignments() throws Exception {
+        assistant.setInstructions("Help with CMS tasks.");
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        var initial = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
+        assertTrue(runtime.hasWriteTool());
+        assertEquals(Set.of("ai_tools_preview", "ai_tools_details"),
+                initial.nativeTools().stream().map(tool -> tool.name()).collect(Collectors.toSet()));
+        assertFalse(initial.instructions().contains("webpages_add"));
+        assertFalse(initial.nativeInstructions(initial.nativeTools()).contains("webpages_add"));
+        assertTrue(call("ai_tools_preview", "{}", 200).valueStream().anyMatch(t -> "webpages_add".equals(t.path("name").asText())));
+
+        var details = perform(toolRequest("ai_tools_details", "{\"names\":[\"webpages_add\"]}"), 200);
+        var result = new AiToolProtocol.Result("ai_tools_details", Map.of("names", List.of("webpages_add")), 200,
+                json.readValue(details.getContentAsByteArray(), Object.class), false);
+        var next = AiToolProtocol.prepare(runtime, List.of(result), assistant.getInstructions());
+        assertTrue(next.nativeTools().stream().anyMatch(tool -> "webpages_add".equals(tool.name())));
+
+        String arguments = "{\"groupId\":25,\"body\":{\"title\":\"About\"}}";
+        var user = (Identity) session.getAttribute(Constants.USER_KEY);
+        try (var pages = mockStatic(WebpagesService.class)) {
+            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+            perform(toolRequest("webpages_add", arguments), 403);
+            pages.verify(() -> WebpagesService.requireCreateFolder(user, 25));
         }
-        assistant.setAction("live_chat");
-        request.setParameter("catalogImport", "true");
-        controller.processToEntity(assistant, ProcessItemAction.CREATE);
-        assertEquals("No links.", assistant.getInstructions());
+        when(security.hasPermission("menuWebpages")).thenReturn(false);
+        assertTrue(call("ai_tools_details", "{\"names\":[\"webpages_add\"]}", 200).isEmpty());
+        perform(toolRequest("webpages_add", arguments), 404);
+        perform(toolRequest("ai_tools_load_skill", "{\"name\":\"Pages\"}"), 404);
+        verifyNoInteractions(skills);
+    }
+
+    /** Older assistants with only catalog links can load a domain skill and its permitted tools on demand. */
+    @Test
+    void discoversDomainSkillWithPermittedWebpageSchema() throws Exception {
+        assistant.setInstructions("@tool(ai_tools_preview) @tool(ai_skill_preview) @tool(ai_skill_get_by_name)");
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        int domain = CloudToolsForCore.getDomainId();
+        var runtime = tools.resolve(assistant, domain, adminRequest());
+        verifyNoInteractions(skills);
+        var skill = new AiSkillEntity();
+        skill.setName("Pages");
+        skill.setInstructions("Use @tool(webpages_add) or @tool(audit_probe_batch).");
+        when(skills.findCatalogMatches(domain, "Pages", PageRequest.of(0, 2)))
+                .thenReturn(List.of(skill)).thenReturn(List.of(skill, skill));
+        String arguments = "{\"name\":\"Pages\"}";
+        var response = perform(toolRequest("ai_tools_load_skill", arguments), 200);
+        var loaded = json.readTree(response.getContentAsByteArray());
+        assertEquals("Use webpages_add or [tool unavailable].", loaded.required("instructions").asText());
+        assertEquals(List.of("webpages_add"), loaded.required("tools").valueStream().map(t -> t.required("name").asText()).toList());
+        var result = new AiToolProtocol.Result("ai_tools_load_skill", Map.of("name", "Pages"), 200,
+                json.readValue(response.getContentAsByteArray(), Object.class), false);
+        var next = AiToolProtocol.prepare(runtime, List.of(result), assistant.getInstructions());
+        assertTrue(next.nativeTools().stream().anyMatch(tool -> "webpages_add".equals(tool.name())));
+
+        perform(toolRequest("ai_tools_load_skill", arguments), 404);
+        assistant.setInstructions("@tool(audit_probe_batch) @tool(ai_tools_preview) @tool(ai_tools_load_skill)");
+        perform(toolRequest("ai_tools_load_skill", arguments), 404);
+        assertTrue(call("ai_tools_details", "{\"names\":[\"webpages_add\"]}", 200).isEmpty());
+        verify(skills, times(2)).findCatalogMatches(domain, "Pages", PageRequest.of(0, 2));
     }
 
     /** Assistant saves accept mixed-case references but reject missing or ambiguous skill identities. */
@@ -640,7 +708,7 @@ class AiToolDiscoveryTest {
         var runtime = tools.resolve(assistant, domain, adminRequest());
         var groupTools = registry.assignedEntries(Set.of(), Set.of("configuration")).stream().map(entry -> entry.definition().name()).toList();
         var assigned = new HashSet<>(groupTools);
-        assigned.addAll(List.of(AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL));
+        assigned.addAll(List.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL));
         assertEquals(assigned, runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
         assertTrue(runtime.hasWriteTool());
         assertEquals("skill Quiz skill Quiz", runtime.assistant().getInstructions());

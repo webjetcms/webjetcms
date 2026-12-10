@@ -105,12 +105,11 @@ WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybr
 
 Panel s odkazmi je dostupný pri akciách **Vygenerovať text** a **Čet**, ak ich podporuje vybraný poskytovateľ. Pri poskytovateľovi **Prehliadač**, lokálnom preklade a lokálnych embeddingoch sa odkazy nespracúvajú. Umiestnite kurzor do inštrukcií na miesto, kam chcete vložiť odkaz. Panel **Odkazy** sa otvorí na karte **Nástroje**. V poli **Vyhľadať skupinu** môžete vybrať skupinu podľa názvu a jej nástroje filtrovať podľa HTTP metódy.
 
-WebJET automaticky doplní chýbajúce odkazy na katalógy iba pri vytvorení asistenta s akciou **Čet**, ak poskytovateľ podporuje odkazy. Pri importe z GitHubu zachová inštrukcie zo súboru.
+Ak v **čete** nepriradíte asistentovi konkrétne nástroje, skupiny ani zručnosti, môže použiť všetky nástroje dostupné prihlásenému používateľovi vrátane nástrojov na zápis. Platí to aj pre staršie inštrukcie s odkazom na `ai_tools_preview`, ak ostatné odkazy slúžia iba na prezeranie katalógov a načítanie definícií alebo zručností.
 
-- Ak ste nepriradili nástroj ani skupinu nástrojov, doplní `@tool(ai_tools_preview)`. Asistent tak môže vypísať svoje nástroje dostupné prihlásenému používateľovi.
-- Ak ste nepriradili zručnosť, doplní `@tool(ai_skill_preview)` a `@tool(ai_skill_get_by_name)`. Používateľ s oprávnením `cmp_ai_tools` tak môže cez asistenta vyhľadať zručnosť v aktuálnej doméne a načítať ju podľa názvu. Ak už máte v inštrukciách `@group(ai)`, oba nástroje sú v tejto skupine.
+Pri požiadavke na vytvorenie stránky si napríklad cez `ai_tools_preview` vyhľadá nástroj `webpages_add` a cez `ai_tools_details` načíta jeho parametre. Ak má používateľ oprávnenie `cmp_ai_tools`, asistent môže cez `ai_skill_preview` vyhľadať aj postup v aktuálnej doméne a načítať ho cez `ai_tools_load_skill`.
 
-Pri úprave existujúceho asistenta môžete tieto odkazy odstrániť. WebJET ich pri ďalšom uložení znova nepridá.
+Ak chcete asistenta obmedziť na vybrané operácie, priraďte mu konkrétny nástroj, skupinu alebo zručnosť. WebJET potom povolí len priradené operácie, na ktoré má používateľ oprávnenie. Odkazy vyhodnocuje pri každej požiadavke aj pri existujúcich asistentoch a asistentoch importovaných z GitHubu.
 
 V texte inštrukcií majú odkazy na nástroje modré pozadie, odkazy na skupiny zelené a odkazy na zručnosti fialové. Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
 
@@ -125,17 +124,17 @@ Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo opisu
 
 Pri zmene poskytovateľa na **Prehliadač** odstráňte z inštrukcií všetky odkazy `@skill(...)`, `@tool(...)` a `@group(...)`, aby sa asistent dal uložiť. V starších asistentoch s týmto poskytovateľom sa odkazy pri spustení ignorujú.
 
-Ak chcete nástroj alebo zručnosť odobrať, vymažte odkazy, ktoré ich priraďujú, a kliknite na **Uložiť**. Tlačidlom **Zrušiť** ponecháte pôvodné priradenia.
+Ak chcete nástroj alebo zručnosť odobrať, vymažte odkazy, ktoré ich priraďujú, a kliknite na **Uložiť**. Po odstránení posledného priradenia môže asistent v čete opäť použiť všetky nástroje dostupné používateľovi. Tlačidlom **Zrušiť** ponecháte pôvodné priradenia.
 
 Ak na tú istú zručnosť odkážete viackrát, v zozname priradených zručností sa objaví iba raz. Aj nástroj, na ktorý odkážete priamo, cez skupinu alebo cez viacero zručností, sa v zozname dostupných nástrojov objaví iba raz.
 
-Asistent dostane na začiatku stručný zoznam pridelených nástrojov s názvom a krátkym opisom. Pri načítaní zručnosti dostane aj vstupné schémy povolených nástrojov, ktoré zručnosť uvádza cez `@tool(...)`. Chýbajúce vstupné schémy, napríklad pre nástroje priradené iba cez `@group(...)`, si vyžiada nástrojom `ai_tools_details`. Výstupnú schému dostane iba s parametrom `includeOutputSchema=true`. Tento nástroj sa sprístupní automaticky; do inštrukcií ho nemusíte pridávať. Viacero súvisiacich definícií môže načítať jedným volaním.
+Pri ručnom priradení dostane asistent na začiatku stručný zoznam pridelených nástrojov s názvom a krátkym opisom. Pri načítaní zručnosti dostane aj vstupné schémy povolených nástrojov, ktoré zručnosť uvádza cez `@tool(...)`. Chýbajúce vstupné schémy, napríklad pre nástroje priradené iba cez `@group(...)`, si vyžiada nástrojom `ai_tools_details`. Výstupnú schému dostane iba s parametrom `includeOutputSchema=true`. Tento nástroj sa sprístupní automaticky; do inštrukcií ho nemusíte pridávať. Viacero súvisiacich definícií môže načítať jedným volaním.
 
 Ak chcete zdieľať postup vytvárania stránok, vytvorte napríklad zručnosť **Webpages Management**, vložte do nej `@tool(webpages_add)` a priraďte ju asistentovi. Po výbere cieľového priečinka môže asistent rovno zavolať nástroj, napríklad s argumentmi `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET načíta šablónu a predvolené nastavenia priečinka. Povinný je názov stránky `title`. Vynechané `data` zachová predvolený obsah a pre názov v menu `navbar` sa použije názov stránky. Stránka sa uloží ako pracovná verzia. Ak používateľ požiada o zverejnenie, asistent nastaví `publish` na `true` a WebJET použije bežný postup publikovania alebo schvaľovania. ID stránky a prípadné ID verzie nájdete v odpovedi po uložení.
 
 V čete s uchovávaním konverzácie používa WebJET natívne volania funkcií, ak ich adaptér OpenAI alebo Gemini podporuje pre zvolený model. Ak v inštrukciách asistenta uvediete `@tool(...)`, asistent dostane vstupnú schému nástroja už v prvom kroku, pokiaľ má používateľ oprávnenie nástroj použiť. WebJET po načítaní zručnosti alebo definície ponúkne modelu aktuálnu schému nástroja vo všetkých ďalších krokoch tej istej otázky. Pri novej otázke sa výber začína znova. Pri textovom protokole môže asistent opätovne použiť definíciu, ktorú už má v kontexte a ktorej verzia sa nezmenila. Samostatné požiadavky bez histórie opätovne posielajú výsledky predchádzajúcich krokov.
 
-Ak chcete pridať aj nástroj `ai_tools_preview`, vložte `@group(ai)` alebo `@tool(ai_tools_preview)`. Pri volaní asistentom katalóg aj detaily obsahujú iba jeho priradené nástroje povolené prihlásenému používateľovi. Na stránke **AI nástroje → Nástroje** naďalej vidíte všetky operácie dostupné podľa svojich oprávnení. Načítanie definície nepridáva oprávnenia na vykonanie operácie.
+Ak chcete sprístupniť `ai_tools_preview` aj pri ručnom priradení iných nástrojov, vložte `@group(ai)` alebo `@tool(ai_tools_preview)`. V takom prípade katalóg aj detaily obsahujú iba priradené nástroje povolené prihlásenému používateľovi. Na stránke **AI nástroje → Nástroje** naďalej vidíte všetky operácie dostupné podľa svojich oprávnení. Načítanie definície nepridáva oprávnenia na vykonanie operácie.
 
 ![](datatable-instructions-tab.png)
 

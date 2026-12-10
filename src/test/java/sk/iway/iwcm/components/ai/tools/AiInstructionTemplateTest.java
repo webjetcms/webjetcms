@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.ai.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
@@ -11,33 +12,32 @@ import org.junit.jupiter.api.Test;
 /** Checks the reference grammar and the rendering of the same instructions for different callers. */
 class AiInstructionTemplateTest {
 
-    /** Tool and skill defaults depend independently on the original links and never duplicate existing links. */
+    /** Only general chats and their legacy tool-preview defaults open the permitted catalog. */
     @Test
-    void fillsOnlyMissingCatalogs() {
-        var skillOnly = AiAssistantRuntime.withDefaultCatalogs("@skill(Quiz)");
-        assertEquals(Set.of("ai_tools_preview"), AiInstructionTemplate.parse(skillOnly).toolNames());
-        for (String input : List.of("@group(configuration)", "@tool(ai_skill_preview)", "@tool(ai_skill_get_by_name)")) {
-            String result = AiAssistantRuntime.withDefaultCatalogs(input);
-            assertEquals(Set.of("ai_skill_preview", "ai_skill_get_by_name"), AiInstructionTemplate.parse(result).toolNames());
-            assertEquals(result.indexOf(input), result.lastIndexOf(input));
-            assertEquals(result, AiAssistantRuntime.withDefaultCatalogs(result));
+    void keepsExplicitAssignmentsScoped() {
+        assertTrue(AiInstructionTemplate.parse(null).discoversCatalog("live_chat"));
+        assertTrue(AiInstructionTemplate.parse("@tool(ai_tools_preview) @tool(ai_skill_preview)").discoversCatalog("live_chat"));
+        for (String links : List.of("@skill(Pages)", "@group(ai)", "@tool(webpages_add)", "@tool(unknown)")) {
+            assertFalse(AiInstructionTemplate.parse("@tool(ai_tools_preview) " + links).discoversCatalog("live_chat"));
         }
-        for (String input : List.of("@group(ai)", "@tool(read) @skill(Quiz)", "@group(config) @skill(Quiz)")) {
-            assertEquals(input, AiAssistantRuntime.withDefaultCatalogs(input));
-        }
+        assertFalse(AiInstructionTemplate.parse("@tool(ai_skill_preview)").discoversCatalog("live_chat"));
+        assertFalse(AiInstructionTemplate.parse("").discoversCatalog("generate_text"));
     }
 
-    /** Structured prompts remain valid JSON and keep their original values, including existing catalog fields. */
+    /** Chat defaults depend independently on the original links and leave cached templates unchanged. */
     @Test
-    void preservesStructuredInstructions() throws Exception {
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
-        var object = json.readTree(AiAssistantRuntime.withDefaultCatalogs("{\"catalogs\":\"{inputText}\"}"));
-        assertEquals("{inputText}", object.required("catalogs").asText());
-        assertEquals(Set.of("ai_tools_preview", "ai_skill_preview", "ai_skill_get_by_name"),
-                AiInstructionTemplate.parse(object.required("catalogs_2").asText()).toolNames());
-        assertEquals(1, json.readTree(AiAssistantRuntime.withDefaultCatalogs("[]")).size());
-        assertEquals(Set.of("ai_tools_preview", "ai_skill_preview", "ai_skill_get_by_name"),
-                AiInstructionTemplate.parse(AiAssistantRuntime.withDefaultCatalogs("{inputText}")).toolNames());
+    void fillsOnlyMissingCatalogs() {
+        var skill = AiInstructionTemplate.parse("@skill(Quiz)");
+        assertEquals(Set.of("ai_tools_preview"), skill.interactiveToolNames("live_chat"));
+        assertEquals(Set.of(), skill.interactiveToolNames("generate_text"));
+        for (String input : List.of("@group(configuration)", "@tool(ai_skill_preview)", "@tool(ai_skill_get_by_name)")) {
+            assertEquals(Set.of("ai_skill_preview", "ai_skill_get_by_name"),
+                    AiInstructionTemplate.parse(input).interactiveToolNames("live_chat"));
+        }
+        for (String input : List.of("@group(ai)", "@tool(read) @skill(Quiz)", "@group(config) @skill(Quiz)")) {
+            var template = AiInstructionTemplate.parse(input);
+            assertEquals(template.toolNames(), template.interactiveToolNames("live_chat"));
+        }
     }
 
     @Test

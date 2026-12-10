@@ -57,6 +57,28 @@ final class AiInstructionTemplate {
     Set<String> groupNames() { return names.getOrDefault(Kind.GROUP, Set.of()); }
     boolean hasReferences() { return !links.isEmpty(); }
 
+    static final Set<String> DISCOVERY_TOOLS = Set.of("ai_tools_preview", "ai_skill_preview", "ai_skill_get_by_name",
+            AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL);
+
+    /** Older general chats have explicit catalog links inserted by the assistant editor. */
+    boolean discoversCatalog(String action) {
+        return "live_chat".equals(action) && skillNames().isEmpty() && groupNames().isEmpty()
+                && (toolNames().isEmpty() || toolNames().contains("ai_tools_preview"))
+                && DISCOVERY_TOOLS.containsAll(toolNames());
+    }
+
+    /** Adds discovery tools to chat requests without changing the stored template or its cached links. */
+    Set<String> interactiveToolNames(String action) {
+        if (!"live_chat".equals(action)) return toolNames();
+        var tools = new LinkedHashSet<>(toolNames());
+        if (tools.isEmpty() && groupNames().isEmpty()) tools.add("ai_tools_preview");
+        if (skillNames().isEmpty() && !groupNames().contains("ai")) {
+            tools.add("ai_skill_preview");
+            tools.add("ai_skill_get_by_name");
+        }
+        return tools;
+    }
+
     /** Expands each reference at its original position. A missing resolver or replacement leaves the original link intact. */
     String render(Function<String, String> tool, Function<String, String> group, Function<String, String> skill) {
         if (links.isEmpty()) return source;

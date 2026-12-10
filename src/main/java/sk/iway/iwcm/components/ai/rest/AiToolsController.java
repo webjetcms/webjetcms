@@ -46,7 +46,7 @@ public class AiToolsController {
         return definitions(tools.details(names, request), includeOutputSchema);
     }
 
-    /** Returns the full guidance for one linked skill after the model chooses to use it. */
+    /** Returns the full guidance for one available skill after the model chooses to use it. */
     @GetMapping(value = "/load-skill", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_ai_button')")
     @AiToolDescription("components.ai.tools.ai_tools.load_skill")

@@ -20,8 +20,6 @@ import org.springframework.beans.BeanUtils;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import sk.iway.iwcm.components.ai.jpa.AiSkillEntity;
@@ -32,7 +30,7 @@ import sk.iway.iwcm.components.ai.providers.local.translate.LocalTranslateProvid
 
 /** The effective definition for one invocation, kept separate from the stored assistant and editor data. */
 public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
-        List<AiToolDefinition> tools, boolean hasWriteTool, @JsonIgnore Map<String, Skill> skills) {
+        List<AiToolDefinition> tools, boolean hasWriteTool, @JsonIgnore Map<String, Skill> skills, boolean discoversCatalog) {
 
     public static final String LOAD_SKILL = "ai_tools_load_skill";
     public static final String LOAD_TOOLS = "ai_tools_details";
@@ -63,7 +61,12 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
 
     public AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
             List<AiToolDefinition> tools, boolean hasWriteTool) {
-        this(assistant, skillInstructions, tools, hasWriteTool, Map.of());
+        this(assistant, skillInstructions, tools, hasWriteTool, Map.of(), false);
+    }
+
+    public AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
+            List<AiToolDefinition> tools, boolean hasWriteTool, Map<String, Skill> skills) {
+        this(assistant, skillInstructions, tools, hasWriteTool, skills, false);
     }
 
     /** Extracts distinct skill names for save validation and runtime lookup. */
@@ -76,51 +79,13 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         return AiInstructionTemplate.parse(instructions).hasReferences();
     }
 
-    /** Adds discovery links for categories left unassigned when creating an assistant. */
-    public static String withDefaultCatalogs(String instructions) {
-        if (instructions == null || instructions.isBlank()) return instructions;
-        var links = AiInstructionTemplate.parse(instructions);
-        var guidance = new ArrayList<String>();
-        if (links.toolNames().isEmpty() && links.groupNames().isEmpty()) {
-            guidance.add("List assigned tools with @tool(ai_tools_preview).");
-        }
-        if (links.skillNames().isEmpty() && !links.groupNames().contains("ai")) {
-            if (!links.toolNames().contains("ai_skill_preview")) {
-                guidance.add("Find relevant skills with @tool(ai_skill_preview).");
-            }
-            if (!links.toolNames().contains("ai_skill_get_by_name")) {
-                guidance.add("Read a selected skill by name with @tool(ai_skill_get_by_name).");
-            }
-        }
-        if (guidance.isEmpty()) return instructions;
-        return appendGuidance(instructions, String.join(" ", guidance));
-    }
-
-    /** Keep structured prompts valid without reformatting their existing fields or request macros. */
-    private static String appendGuidance(String instructions, String guidance) {
-        String text = instructions.strip();
-        if ((text.startsWith("{") && text.endsWith("}")) || (text.startsWith("[") && text.endsWith("]"))) {
-            try {
-                var root = JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(text);
-                String key = "catalogs";
-                for (int i = 2; root.has(key); i++) key = "catalogs_" + i;
-                String field = root.isObject() ? "\"" + key + "\": " : "";
-                int close = instructions.lastIndexOf(text.charAt(text.length() - 1));
-                String prefix = instructions.substring(0, close).stripTrailing();
-                return prefix + (root.isEmpty() ? "" : ",") + "\n  " + field
-                        + JSON.writeValueAsString(guidance) + "\n" + instructions.substring(close);
-            } catch (JsonProcessingException ignored) {
-                // Plain-text prompts can also contain braces or request macros.
-            }
-        }
-        return instructions + "\n\n" + guidance;
-    }
-
     static AiAssistantRuntime compose(AiSkillRepository repository, AssistantDefinitionEntity assistant,
             int domainId, AiToolRegistry registry, Predicate<AiToolRegistry.Entry> mayUse, boolean lazySkills) {
         if (!canHaveReferences(assistant)) return new AiAssistantRuntime(assistant, "", List.of(), false);
         var own = AiInstructionTemplate.parse(assistant.getInstructions());
-        if (!own.hasReferences()) return new AiAssistantRuntime(assistant, "", List.of(), false);
+        boolean discover = lazySkills && own.discoversCatalog(assistant.getAction());
+        var directNames = lazySkills ? own.interactiveToolNames(assistant.getAction()) : own.toolNames();
+        if (!own.hasReferences() && directNames.isEmpty()) return new AiAssistantRuntime(assistant, "", List.of(), false);
 
         var skillNames = AiSkillLink.nameKeys(own.skillNames());
         List<AiSkillEntity> matches = skillNames.isEmpty() ? List.of() : repository.findByDomainIdAndNameInIgnoreCase(domainId, skillNames);
@@ -130,7 +95,7 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
             return skillNames.contains(key) && unambiguous.contains(key);
         }).toList();
         var skillTemplates = new LinkedHashMap<String, AiInstructionTemplate>();
-        var names = new LinkedHashSet<>(own.toolNames());
+        var names = new LinkedHashSet<>(directNames);
         var groups = new LinkedHashSet<>(own.groupNames());
         for (var skill : skills) {
             var template = AiInstructionTemplate.parse(skill.getInstructions());
@@ -143,12 +108,13 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         var visible = new LinkedHashMap<String, AiToolDefinition>();
         var groupMembers = new HashMap<String, List<String>>();
         boolean hasWrite = false;
-        for (var entry : registry.assignedEntries(names, groups)) {
+        for (var entry : discover ? registry.entries() : registry.assignedEntries(names, groups)) {
             var tool = entry.definition();
-            if (LOAD_SKILL.equals(tool.name()) && skillTemplates.isEmpty()) continue;
-            // Keep write-preset safeguards even when the caller cannot use this tool.
-            hasWrite |= tool.writes();
-            if (!mayUse.test(entry)) continue;
+            if (LOAD_SKILL.equals(tool.name()) && skillTemplates.isEmpty() && !discover) continue;
+            // Explicit write presets keep their safeguards even when the caller lacks permission.
+            boolean permitted = mayUse.test(entry);
+            hasWrite |= tool.writes() && (!discover || permitted);
+            if (!permitted) continue;
             visible.put(tool.name(), tool);
             if (!groups.isEmpty()) {
                 String group = entry.assignmentGroup();
@@ -156,22 +122,18 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
             }
         }
 
+        if (discover && !visible.containsKey("ai_skill_get_by_name")) visible.remove(LOAD_SKILL);
+
         if (lazySkills && !visible.isEmpty() && !visible.containsKey(LOAD_TOOLS)) {
             var loader = registry.lookup(LOAD_TOOLS);
             if (loader != null && mayUse.test(loader)) visible.put(LOAD_TOOLS, loader.definition());
         }
 
-        var groupLabels = new HashMap<String, String>();
-        groupMembers.forEach((group, members) -> groupLabels.put(group, "(choose an appropriate tool from: " + String.join(", ", members) + ")"));
         Function<String, String> toolLabel = name -> visible.containsKey(name) ? name : "[tool unavailable]";
-        Function<String, String> groupLabel = group -> groupLabels.getOrDefault(group, "[no available tools in this group]");
+        Function<String, String> groupLabel = group -> groupLabel(groupMembers.get(group));
         var linkedSkills = new TreeMap<String, Skill>(Comparator.comparing(AiSkillLink::nameKey));
         if (!lazySkills || visible.containsKey(LOAD_SKILL)) {
-            skillTemplates.forEach((name, template) -> {
-                String content = template.render(toolLabel, groupLabel, null);
-                var directTools = template.toolNames().stream().map(visible::get).filter(Objects::nonNull).toList();
-                linkedSkills.put(name, new Skill(name, DigestUtils.sha256Hex(content), content, directTools));
-            });
+            skillTemplates.forEach((name, template) -> linkedSkills.put(name, renderSkill(name, template, visible, groupLabel)));
         }
         String instructions = own.render(toolLabel, groupLabel, name -> {
             Skill skill = linkedSkills.get(name);
@@ -193,7 +155,29 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
             }
         }
         effective.setInstructions(instructions);
-        return new AiAssistantRuntime(effective, skillInstructions, List.copyOf(visible.values()), hasWrite, linkedSkills);
+        return new AiAssistantRuntime(effective, skillInstructions, List.copyOf(visible.values()), hasWrite, linkedSkills, discover);
+    }
+
+    /** Resolves a selected domain skill against this request's already authorized tools. */
+    Skill catalogSkill(AiSkillEntity entity, AiToolRegistry registry) {
+        var template = AiInstructionTemplate.parse(entity.getInstructions());
+        var visible = new HashMap<String, AiToolDefinition>();
+        tools.forEach(tool -> visible.put(tool.name(), tool));
+        return renderSkill(entity.getName(), template, visible, group -> groupLabel(
+                registry.assignedEntries(Set.of(), Set.of(group)).stream().map(entry -> entry.definition().name())
+                        .filter(visible::containsKey).toList()));
+    }
+
+    private static String groupLabel(List<String> members) {
+        return members == null || members.isEmpty() ? "[no available tools in this group]"
+                : "(choose an appropriate tool from: " + String.join(", ", members) + ")";
+    }
+
+    private static Skill renderSkill(String name, AiInstructionTemplate template, Map<String, AiToolDefinition> visible,
+            Function<String, String> groupLabel) {
+        String content = template.render(tool -> visible.containsKey(tool) ? tool : "[tool unavailable]", groupLabel, null);
+        var directTools = template.toolNames().stream().map(visible::get).filter(Objects::nonNull).toList();
+        return new Skill(name, DigestUtils.sha256Hex(content), content, directTools);
     }
 
     private static String skillCatalog(List<AiSkillEntity> skills, Map<String, Skill> linkedSkills) {
@@ -217,7 +201,8 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
 
     static boolean canHaveReferences(AssistantDefinitionEntity assistant) {
         String instructions = assistant.getInstructions();
-        return instructions != null && instructions.indexOf('@') >= 0 && supportsReferences(assistant.getProvider(), assistant.getAction());
+        return supportsReferences(assistant.getProvider(), assistant.getAction())
+                && ("live_chat".equals(assistant.getAction()) || (instructions != null && instructions.indexOf('@') >= 0));
     }
 
     /** Whether the selected provider and action can use instruction references. */

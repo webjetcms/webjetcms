@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 
 import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.expression.spel.SpelNode;
@@ -94,6 +95,15 @@ public class AiToolAuthorization {
                 ? assistant(NumberUtils.toLong(request.getHeader(ASSISTANT_HEADER), -1L), request) : Optional.empty();
     }
 
+    Optional<AiAssistantRuntime.Skill> assignedSkill(String name, HttpServletRequest request) {
+        return assignedAssistant(request).flatMap(runtime -> {
+            if (!runtime.discoversCatalog()) return Optional.ofNullable(runtime.skills().get(name));
+            if (runtime.tools().stream().noneMatch(tool -> AiAssistantRuntime.LOAD_SKILL.equals(tool.name()))) return Optional.empty();
+            var matches = skills.findCatalogMatches(CloudToolsForCore.getDomainId(), name, PageRequest.of(0, 2));
+            return matches.size() == 1 ? Optional.of(runtime.catalogSkill(matches.get(0), registry)) : Optional.empty();
+        });
+    }
+
     AiAssistantRuntime resolve(AssistantDefinitionEntity assistant, int domainId, HttpServletRequest request) {
         String key = runtimeKey(assistant.getId(), domainId);
         if (request.getAttribute(key) instanceof AiAssistantRuntime cached) return cached;
@@ -130,7 +140,7 @@ public class AiToolAuthorization {
         var names = AiSkillLink.nameKeys(template.skillNames());
         if (!names.isEmpty() && AiSkillLink.unambiguousNameKeys(skills.findLinkedNamesIgnoreCase(domainId, names))
                 .stream().anyMatch(names::contains)) return true;
-        return registry.assignedEntries(template.toolNames(), template.groupNames()).stream()
+        return registry.assignedEntries(template.interactiveToolNames(assistant.getAction()), template.groupNames()).stream()
                 .anyMatch(entry -> mayList(entry, request, Access.CATALOG));
     }
 

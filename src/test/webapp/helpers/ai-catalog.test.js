@@ -218,7 +218,6 @@ test('save reloads current data and posts one Editor edit with local CSRF protec
     assert.equal(calls.length, 3);
     for (const call of calls) assert.equal(call.options.headers['X-CSRF-Token'], 'local-csrf');
     const request = calls[2];
-    assert.ok(request.url.endsWith('/editor?catalogImport=true'));
     assert.equal(request.options.headers['X-CSRF-Token'], 'local-csrf');
     const body = JSON.parse(request.options.body);
     assert.equal(body.action, 'edit');
