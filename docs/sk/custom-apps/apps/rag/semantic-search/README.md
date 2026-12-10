@@ -197,10 +197,24 @@ Modelový balík definuje odlišné prefixy pre dopyt a dokument. [EmbeddingServ
 
 | Premenná | Predvolená hodnota | Popis |
 | --- | --- | --- |
-| `ragSearchEfSearch` | `40` | Parameter `HNSW ef_search`. Vyššia hodnota zlepšuje recall, ale môže spomaliť vyhľadávanie. MariaDB povoľuje hodnoty od `1` do `10000`; pri neplatnej hodnote zostane jej databázová predvolená hodnota nezmenená. |
+| `ragSearchEfSearch` | `40` | Veľkosť zoznamu kandidátov pri vyhľadávaní cez index HNSW. Vyššia hodnota môže nájsť viac relevantných výsledkov, ale predĺžiť vyhľadávanie. MariaDB použije hodnotu od `1` do `10000`. Pri hodnote mimo rozsahu použije nastavenie databázy. Pri vyhľadávaní v PostgreSQL sa hodnota z konfigurácie WebJETu nepoužije. SQL Server používa presné vyhľadávanie bez HNSW. |
 | `ragSearchDistanceMetric` | `cosine` | PostgreSQL a SQL Server podporujú `cosine`, `l2` a `inner_product`. MariaDB podporuje `cosine` a `l2`. V SQL Serveri sa zmena prejaví pri ďalšom vyhľadávaní. |
 | `ragSemanticSearchMinSimilarity` | `0.2` | Minimálna hodnota similarity pre výsledky. Používa sa spolu s adaptívnym prahom podľa najlepšieho výsledku. |
 | `ragSemanticSearchMinResults` | `3` | Minimálny počet výsledkov, ktoré sa vrátia aj pri prísnejšom prahu similarity. |
+
+#### Nastavenie HNSW v PostgreSQL
+
+Rozšírenie pgvector používa parameter `hnsw.ef_search` s predvolenou hodnotou `40` a rozsahom od `1` do `1000`. Ak chcete nastaviť napríklad `100`, ako vlastník databázy spustite nasledujúci príkaz. Názov `webjet_rag` nahraďte názvom databázy, v ktorej WebJET ukladá vektorový index.
+
+```sql
+ALTER DATABASE webjet_rag SET hnsw.ef_search = 100;
+```
+
+Hodnota platí pre nové spojenia. Ak ju má WebJET používať ihneď, obnovte spojenia v jeho databázovom poole. V novom spojení do tej istej databázy pod používateľom WebJETu overte, že nasledujúci príkaz vráti `100`.
+
+```sql
+SHOW hnsw.ef_search;
+```
 
 ### Hybridné vyhľadávanie
 

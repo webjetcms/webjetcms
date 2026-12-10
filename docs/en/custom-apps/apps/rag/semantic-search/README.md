@@ -197,10 +197,24 @@ The model package defines different prefixes for query and document. [EmbeddingS
 
 | Variable | Default value | Description |
 | --- | --- | --- |
-| `ragSearchEfSearch` | `40` | `HNSW ef_search` parameter. A higher value improves recall, but may slow down searches. MariaDB allows values ​​from `1` to `10000` ; if invalid, its database default value remains unchanged. |
+| `ragSearchEfSearch` | `40` | Size of the candidate list for HNSW index searches. A higher value can find more relevant results but may slow down searches. MariaDB accepts values from `1` to `10000` and uses its database setting for values outside this range. PostgreSQL searches ignore this WebJET setting. SQL Server uses exact search without HNSW. |
 | `ragSearchDistanceMetric` | `cosine` | PostgreSQL and SQL Server support `cosine`, `l2`, and `inner_product`. MariaDB supports `cosine` and `l2`. SQL Server applies changes on the next query. |
 | `ragSemanticSearchMinSimilarity` | `0.2` | Minimum similarity value for results. Used in conjunction with the adaptive threshold based on the best result. |
 | `ragSemanticSearchMinResults` | `3` | The minimum number of results that will be returned even with a stricter similarity threshold. |
+
+#### Configuring HNSW in PostgreSQL
+
+The pgvector parameter `hnsw.ef_search` defaults to `40` and accepts values from `1` to `1000`. To set it to `100`, for example, run the following command as the database owner. Replace `webjet_rag` with the name of the database where WebJET stores the vector index.
+
+```sql
+ALTER DATABASE webjet_rag SET hnsw.ef_search = 100;
+```
+
+The setting takes effect on new connections. To apply it to WebJET searches immediately, renew the connections in the WebJET database connection pool. Open a new connection to the same database as the WebJET database user and verify that the following command returns `100`.
+
+```sql
+SHOW hnsw.ef_search;
+```
 
 ### Hybrid search
 
