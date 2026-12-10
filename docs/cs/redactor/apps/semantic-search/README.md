@@ -31,7 +31,7 @@ Pro ukládání a vyhledávání vektorů stačí jedna z následujících datab
 
 **MariaDB 12.3 LTS** je volitelná volba pro vyšší výkon. Obsahuje optimalizaci z verze 12.1, která automaticky zrychluje vyhledávání u vhodných embeddingů, například Matryoshka. Nevyžaduje změnu dotazů ani schémata; základní funkčnost zůstává dostupná i na 11.8. Konkrétní přínos závisí na datech a modelu. Podrobnosti a zdroje jsou v [technickém srovnání verzí](../../../custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze).
 
-Pokud primární databáze WebJET CMS tyto požadavky nesplňuje, například používáte starší MariaDB, MySQL, SQL Server starší než 2025 nebo Oracle, správce může připojit samostatnou podporovanou PostgreSQL, MariaDB nebo SQL Server 2025+ databázi přes datasource `rag_jpa`. Primární databázi CMS proto není třeba měnit.
+Pokud primární databáze WebJET CMS tyto požadavky nesplňuje, například používáte starší MariaDB, MySQL, SQL Server starší 2025 nebo Oracle, správce může připojit samostatnou podporovanou PostgreSQL, MariaDB nebo SQL Server 2025+ databázi přes datasource `rag_jpa`. Primární databázi CMS proto není třeba měnit.
 
 ## Nastavení sémantického vyhledávání
 

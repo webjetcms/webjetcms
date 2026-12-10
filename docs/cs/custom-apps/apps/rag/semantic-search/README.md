@@ -2,7 +2,7 @@
 
 Pro vyhledávání v samostatných souborech dokumentace viz [Vyhledávání v Markdown dokumentaci](../markdown-search.md).
 
-Sémantické vyhledávání umožňuje návštěvníkům nalézt relevantní stránky podle **významu otázky**, nejen podle shody klíčových slov. WebJET ukládá embeddingy do PostgreSQL s rozšířením [pgvector](https://github.com/pgvector/pgvector), [MariaDB Vector](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-overview) nebo Microsoft SQL Serveru od verze 2025. Vektory generují poskytovatelé podporovaní knihovnou `webjet-ai`.
+Sémantické vyhledávání umožňuje návštěvníkům nalézt relevantní stránky podle **významu otázky**, nejen podle shody klíčových slov. WebJET ukládá embeddingy do PostgreSQL s rozšířením [pgvector](https://github.com/pgvector/pgvector), [MariaDB Vector](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-overview) nebo Microsoft SQL Serveru od verze 202 `webjet-ai`.
 
 Nad stejným indexem lze použít také:
 
@@ -111,17 +111,17 @@ Datasource `rag_jpa` musí být nastaven jako v případě [poolman-docker-pgsql
 
 ### MariaDB jako primární databáze
 
-MariaDB 11.8 nebo novější používá vestavěný typ `VECTOR` bez rozšíření. Stejně jako profil PostgreSQL, i [poolman-docker-mariadb.xml](../../../../../../src/main/resources/poolman-docker-mariadb.xml) definuje samostatný datasource `rag_jpa`, který směřuje do stejné databáze jako `iwcm`. Toto druhé spojení ponechte v obou profilech, aby bylo možné nezávisle změnit jeho ovladač, URL a přihlašovací údaje na jinou vektorovou databázi MariaDB nebo PostgreSQL.
+MariaDB 11.8 nebo novější používá vestavěný typ `VECTOR` bez rozšíření. Stejně jako profil PostgreSQL, i [poolman-docker-mariadb.xml](../../../../../../src/main/resources/poolman-docker-mariadb.xml) definuje samostatný datasource `rag_jpa`, který směřuje do stejné databáze jako @@CODE_ Toto druhé spojení ponechte v obou profilech, aby bylo možné nezávisle změnit jeho ovladač, URL a přihlašovací údaje na jinou vektorovou databázi MariaDB nebo PostgreSQL.
 
 MariaDB podporuje metriky vzdálenosti `cosine` a `l2`. Metriku `inner_product` podporují PostgreSQL i SQL Server; její nastavení na MariaDB vypne vektorové úložiště bez změny stávajícího indexu nebo dat.
 
 ### SQL Server jako primární databáze
 
-V Docker profilu MSSQL ([poolman-docker-mssql.xml](../../../../../../src/main/resources/poolman-docker-mssql.xml)) směřují `iwcm` i `rag_jpa` do SQL Serveru. WebJET ukládá vektory typu float32 do sloupce `rag_embedding_chunks.embedding`. Nastavte `ragEmbeddingDimensions` podle výstupu modelu (1 až 1 998, výchozí hodnota 1 536). Při přechodu ze samostatného kontejneru PostgreSQL spusťte úplnou indexaci, aby se embeddingy vytvořily v SQL Serveru.
+V Docker profilu MSSQL ([poolman-docker-mssql.xml](../../../../../../src/main/resources/poolman-docker-mssql.xml)) směřují `iwcm` i `rag_jpa` do SQL Serveru. WebJET ukládá vektory typu float32 do sloupce `rag_embedding_chunks.embedding`. Nastavte `ragEmbeddingDimensions` podle výstupu modelu (1 až 1 998, ve výchozím nastavení 1 536). Při přechodu ze samostatného kontejneru PostgreSQL spusťte úplnou indexaci, aby se embeddingy vytvořily v SQL Serveru.
 
-WebJET vyhledává přesnou metodou `VECTOR_DISTANCE` v chuncích odpovídajících zvoleným filtrům. Změna metriky se projeví při dalším vyhledávání. Pro řazení podle klíčových slov v hybridním režimu nainstalujte SQL Server Full-Text Search. Samotné vektorové vyhledávání funguje i bez této komponenty.
+WebJET vyhledává přesnou metodou `VECTOR_DISTANCE` v chuncích odpovídajících zvoleným filtrům. Změna metriky se projeví při dalším vyhledávání. Pro seřazení podle klíčových slov v hybridním režimu nainstalujte SQL Server Full-Text Search. Samotné vektorové vyhledávání funguje i bez této komponenty.
 
-Pokud WebJET nemůže vytvořit fulltextový katalog nebo index, zapíše upozornění do logu. Indexování i vyhledávání podle vektorů pokračuje. Správce databáze může fulltextový index nad sloupcem `rag_embedding_chunks.chunk_text` vytvořit dodatečně. Do té doby hybridní vyhledávání hledá podřetězec, pokud je zapnuté nastavení `ragHybridFtsUseIlikeFallback`.
+Pokud WebJET nemůže vytvořit fulltextový katalog nebo index, zapíše upozornění do logu. Indexování i vyhledávání podle vektorů pokračuje. Správce databáze může fulltextový index nad sloupcem `rag_embedding_chunks.chunk_text` vytvořit dodatečně. Do té doby hybridní vyhledávání hledá podřetězec, pokud je zapnuto nastavení `ragHybridFtsUseIlikeFallback`.
 
 ### Samostatná vektorová databáze
 
@@ -179,7 +179,7 @@ Fronta `rag_index_queue` neukládá poskytovatele ani model. Poskytovatel a mode
 
 !>**Upozornění:** Při změně `ragEmbeddingDimensions` se vymažou všechna data z `rag_embedding_chunks` pro všechny poskytovatele a modely, upraví se vektorový typ pro zvolenou databázi a znovu se vytvoří `HNSW` index. Následně spusťte úplné indexování obsahu. Samotná změna modelu ostatní kombinace nevymaže, ale novou kombinaci musíte zaindexovat. Změna datasource nebo typu vektorové databáze stávající vektory nemigruje; po změně spusťte úplné indexování.
 
-!> Nastavte `ragEmbeddingDimensions` v **Konfiguraci** pro celou instalaci. Pro jednotlivé domény nesmíte nastavit jinou hodnotu. Řádky domén se rozlišují podle `domain_id`, ale vektorový sloupec má pro všechny stejný rozměr. Pokud nastavení neodpovídá rozměru existujícího sloupce, SQL Server odmítne inicializaci a zachová data. MariaDB může při opravě sloupce vymazat vektory všech domén. Po změně globální hodnoty spusťte úplnou indexaci v každé doméně.
+!> Nastavte `ragEmbeddingDimensions` v **Konfiguraci** pro celou instalaci. Pro jednotlivé domény nesmíte nastavit jinou hodnotu. Řádky domén se rozlišují podle `domain_id`, ale vektorový sloupec má pro všechny stejný rozměr. Pokud nastavení neodpovídá rozměru stávajícího sloupce, SQL Server odmítne inicializaci a zachová data. MariaDB může při opravě sloupce vymazat vektory všech domén. Po změně globální hodnoty spusťte úplné indexování v každé doméně.
 
 ### Lokální embeddingový model
 
@@ -197,14 +197,14 @@ Modelový balíček definuje odlišné prefixy pro poptávku a dokument. [Embedd
 
 | Proměnná | Výchozí hodnota | Popis |
 | --- | --- | --- |
-| `ragSearchEfSearch` | `40` | Velikost seznamu kandidátů při vyhledávání přes index HNSW. Vyšší hodnota může najít více relevantních výsledků, ale prodloužit vyhledávání. MariaDB použije hodnotu od `1` do `10000`. Při hodnotě mimo rozsah použije nastavení databáze. Při vyhledávání v PostgreSQL se hodnota z konfigurace WebJETu nepoužije. SQL Server používá přesné vyhledávání bez HNSW. |
+| `ragSearchEfSearch` | `40` | Velikost seznamu kandidátů při vyhledávání přes index HNSW. Vyšší hodnota může nalézt více relevantních výsledků, ale prodloužit vyhledávání. MariaDB použije hodnotu od `1` do `10000`. Při hodnotě mimo rozsah použije nastavení databáze. Při vyhledávání v PostgreSQL se hodnota z konfigurace WebJETu nepoužije. SQL Server používá přesné vyhledávání bez HNSW. |
 | `ragSearchDistanceMetric` | `cosine` | PostgreSQL a SQL Server podporují `cosine`, `l2` a `inner_product`. MariaDB podporuje `cosine` a `l2`. V SQL Serveru se změna projeví při dalším vyhledávání. |
 | `ragSemanticSearchMinSimilarity` | `0.2` | Minimální hodnota similarity pro výsledky. Používá se spolu s adaptivním prahem podle nejlepšího výsledku. |
 | `ragSemanticSearchMinResults` | `3` | Minimální počet výsledků, které se vrátí i při přísnějším prahu similarity. |
 
 #### Nastavení HNSW v PostgreSQL
 
-Rozšíření pgvector používá parametr `hnsw.ef_search` s výchozí hodnotou `40` a rozsahem od `1` do `1000`. Pokud chcete nastavit například `100`, jako vlastník databáze spusťte následující příkaz. Název `webjet_rag` nahraďte názvem databáze, ve které WebJET ukládá vektorový index.
+Rozšíření pgvector používá parametr `hnsw.ef_search` s výchozí hodnotou `40` a rozsahem od `1` do `1000`. Chcete-li například nastavit `100`, spusťte jako vlastník databáze následující příkaz. Název `webjet_rag` nahraďte názvem databáze, ve které WebJET ukládá vektorový index.
 
 ```sql
 ALTER DATABASE webjet_rag SET hnsw.ef_search = 100;
@@ -394,7 +394,7 @@ Důležité sloupce:
 - `entity_type`, `entity_id`, `chunk_index` - identifikace zdrojové entity a pořadí chunku.
 - `chunk_text` - ​​text použitý pro embedding a fulltext.
 - `content_hash` - ​​hash textu chunku pro opětovné použití embeddingu.
-- `embedding` - Nativní vektor v PostgreSQL a SQL Serveru.
+- `embedding` - ​​Nativní vektor v PostgreSQL a SQL Serveru.
 - `embedding_provider`, `embedding_model`, `dimensions` - poskytovatel, model a dimenze embeddingu.
 - `language`, `domain_id` - jazyk a doména.
 - `group_id`, `root_group_l1`, `root_group_l2`, `root_group_l3` - optimalizované filtrování dokumentů podle složek.
