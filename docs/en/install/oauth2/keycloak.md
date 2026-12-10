@@ -4,6 +4,8 @@
 
 This tutorial describes the complete procedure for installing a local Keycloak server via Docker and configuring it for logging into WebJET CMS, including group and rights synchronization.
 
+By connecting Keycloak, you add corporate SSO. Users with a valid local password can still log in directly to WebJET CMS. The conditions for exclusive SSO are described in the section [Corporate SSO and local password login](oauth2.md#firmmé-sso-a-prihlaňenie-lokalným-poslom).
+
 ## 1. Installing Keycloak
 
 ### Running via Docker Compose
@@ -92,7 +94,7 @@ the remaining variables are set to values ​​that match the configuration in 
 
 ### 2.3 Creating Groups
 
-Groups in Keycloak map to user groups and permission groups in WebJET CMS. Group names **must match** the group names in WebJET.
+If a group in Keycloak is to determine membership in a local group, use the same name, including case, on both sides. Depending on the purpose, create it as a user group or a rights group in WebJET CMS.
 
 1. In the left menu, click **Groups** - **Create group**
 2. Create groups as needed, for example:
@@ -107,7 +109,7 @@ Keycloak recognizes two types of roles:
 - **Client roles** - roles tied to a specific client (e.g. `webjetcms-client`). They appear in the token in the `resource_access.<clientId>.roles` section. Suitable if you have multiple clients and need to differentiate the rights for each of them.
 - **Realm roles** - global roles for the entire realm, shared across all clients. They appear in the token in the `realm_access.roles` section. Suitable for universal roles valid across applications.
 
-WebJET CMS automatically extracts and maps **both types of roles** to user groups and rights groups.
+With synchronization enabled, WebJET CMS maps both types of roles as well as groups. In the administration, it assigns membership in both user groups and rights groups by their names. In the customer zone, it assigns only user groups.
 
 #### Creating Client roles
 
@@ -279,7 +281,7 @@ oauth2_keycloakClientName=Keycloak Login
 # Provideri pre synchronizáciu skupín a práv
 oauth2_clientsWithPermissions=keycloak
 
-# Názov skupiny pre admin práva (musí existovať aj v Keycloak aj vo WebJET)
+# Názov skupiny alebo roly z Keycloaku, ktorá povoľuje vstup do administrácie
 NTLMAdminGroupName=webjet-admin
 ```
 
@@ -308,21 +310,13 @@ If the configuration variable is not set, the default value `preferred_username`
 
 ### 3.4 Creating groups in WebJET CMS
 
-For group synchronization to work, groups must exist in WebJET and their names must match the names of groups/roles in the Keycloak token.
+If editors are to edit pages in the **News** folder, you can manage editorial membership centrally and set the scope of work in WebJET CMS.
 
-1. Go to **Admin** - **Users** - **User Groups**
-2. Create groups with **the same names** as in Keycloak:
-   - `webjet-admin`
-   - `editors`
-   - `customerAdmin`
-3. For admin rights: Also create **rights groups** (Admin - Users - Rights Groups) with the same names
+1. In WebJET CMS, in **Users → Rights Groups**, create the group `editors`. Allow it to work with websites and in the **Directories and Pages** tab, select the **News** folder.
+2. In Keycloak, assign the editor the role `editors` and the group `webjet-admin`. Set up the mapping so that WebJET CMS receives both names when logging in.
+3. When setting `oauth2_clientsWithPermissions=keycloak` and `NTLMAdminGroupName=webjet-admin`, the `webjet-admin` group will allow the editor to access the administration. The `editors` role will place him in the `editors` rights group during the same login.
 
-WebJET CMS automatically:
-
-- Retrieves groups from token (from `groups`, `roles`, `resource_access.*.roles`, `realm_access.roles`)
-- Compare them with existing groups in WebJET by name
-- Removes old assignments and sets new ones (full synchronization)
-- In the admin zone, set the admin flag if oauth2 groups contain a group from `NTLMAdminGroupName`
+If the editor should be given a different role, change its assignment in Keycloak. If all members of `editors` should be able to edit another folder, add it to the rights group in WebJET CMS. You can also use the same name mapping for [user groups](../../admin/users/user-groups.md), for example to access the private part of the website. [Membership synchronization rules](oauth2.md#group-mapping)
 
 ### 3.5 Safety recommendations
 

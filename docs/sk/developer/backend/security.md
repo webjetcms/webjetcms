@@ -2,22 +2,34 @@
 
 ## Kontrola zraniteľností v knižniciach
 
-V projekte je integrovaný nástroj [OWASP Dependency-Check](https://jeremylong.github.io/DependencyCheck/index.html), ktorý dokáže kontrolovať zraniteľnosti v Java aj JavaScript knižniciach. Kontrolu zraniteľností spustíte príkazom:
+Pri príprave nového vydania WebJET CMS vývojový tím manuálne spúšťa OWASP Dependency-Check. Nástroj vyhľadáva známe zraniteľnosti v použitých knižniciach Java a JavaScript (analýza závislostí, SCA). Bežné automatické zostavenia počas vývoja vytvárajú verzie `SNAPSHOT` a túto kontrolu nespúšťajú. [OWASP Dependency-Check](https://owasp.org/projects/Dependency-Check)
+
+Skript na vydanie verzie `ant/deploy.sh` spustí kontrolu po zostavení WAR. Z koreňa repozitára ju môžete spustiť aj samostatne.
 
 ```sh
-gradlew --info dependencyCheckAnalyze
+./gradlew --rerun-tasks --info dependencyCheckAnalyze
 ```
 
-ktorý vytvorí report vo formáte HTML do súboru ```build/reports/dependency-check-report.html```. Tento report môžete jednoducho otvoriť vo web prehliadači. Kontrolu odporúčame vykonávať pred každým ```release``` novej verzie.
+Výsledky nájdete v súbore `build/reports/dependency-check-report.html`. Tím posúdi, či sa nález týka spôsobu použitia knižnice vo WebJET CMS. Potvrdené problémy opravuje napríklad aktualizáciou dotknutej knižnice. Príklady aktualizácií aj zdôvodnených výnimiek sú v časti **Bezpečnosť** pri vydaní 2026.40. [Zoznam zmien](../../CHANGELOG-2026.md)
 
 ![](dependency-check.png)
 
-Analýza môže obsahovať falošné nálezy. Existujú nasledovné súbory, v ktorých sa nastavujú výnimky:
+Pri evidovaní výnimky uveďte dôvod, napríklad chybné priradenie zraniteľnosti ku knižnici, nepoužívanú dotknutú funkciu alebo formálne prijatie zvyškového rizika.
 
 - ```/dependency-check-suppressions.xml``` - súbor obsahuje výnimky pre štandardný WebJET CMS, nikdy súbor nemodifikujte.
 - ```dependency-check-suppressions-project.xml``` - do súboru môžete pridávať výnimky pre váš projekt. Priamo v reporte je tlačidlo ```suppress``` na ktoré keď kliknete zobrazí sa vám XML kód výnimky. Ten jednoducho skopírujte do súboru do vnútra značky ```suppressions```.
 
-Kontrolu je možné vykonávať aj priamo nad vygenerovaným ```war``` archívom pomocou [cli verzie](../../sysadmin/dependency-check/README.md).
+Zákaznícky projekt môže obsahovať ďalšie knižnice alebo používať iné verzie. Pri nasadení môžete do zákazníckej CI/CD zaradiť [kontrolu výsledného WAR archívu](../../sysadmin/dependency-check/README.md).
+
+### Automatické kontroly v repozitári
+
+Workflow `.github/workflows/gradle.yml` spúšťa testy a v samostatnej úlohe odosiela graf závislostí do GitHubu pre upozornenia Dependabot. Report OWASP Dependency-Check vzniká pri samostatnom spustení úlohy `dependencyCheckAnalyze`.
+
+## Statická bezpečnostná analýza zdrojového kódu (SAST)
+
+Štandardná CI/CD nakonfigurovaná v repozitári WebJET CMS nespúšťa automatickú statickú bezpečnostnú analýzu zdrojového kódu (SAST). Neposkytuje preto výsledok SAST na vyhodnotenie pred nasadením. Na lokálnu analýzu vo VS Code projekt odporúča rozšírenie `SonarSource.sonarlint-vscode`, ktoré je uvedené aj v konfigurácii vývojového kontajnera.
+
+Ak zákazník vyžaduje SAST pred nasadením, do CI/CD zákazníckeho projektu treba zaradiť automatickú analýzu zdrojového kódu vrátane zákazníckych rozšírení. Projektový tím vyhodnotí výsledky pre konkrétnu revíziu ešte pred jej nasadením.
 
 ## Nebezpečný HTML kód
 

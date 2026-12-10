@@ -57,6 +57,7 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.providers.LibrarySupportLogic;
 import sk.iway.iwcm.components.ai.providers.WebjetAiConfigurationService;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatEntity;
 import sk.iway.iwcm.i18n.Prop;
@@ -313,12 +314,13 @@ class AiChatServiceTest {
         verifyNoInteractions(statistics);
     }
 
-    /** Disabling or truncating audit content preserves assistant metadata, thread IDs and consumption. */
+    /** The content limit can omit, preserve or truncate a saved turn independently of its metadata. */
     @ParameterizedTest
-    @ValueSource(ints = {0, 40})
+    @ValueSource(ints = {-1, 0, 40, Integer.MAX_VALUE})
     void respectsAuditContentLimit(int maxLength) {
         when(configuration.auditMaxLength()).thenReturn(maxLength);
-        var prepared = prepare(null, null);
+        String question = "question ".repeat(150) + "end";
+        var prepared = service.prepare(new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, question, null), scope);
         execute(prepared);
 
         var description = org.mockito.ArgumentCaptor.forClass(String.class);
@@ -327,10 +329,13 @@ class AiChatServiceTest {
         assertTrue(value.contains("Assistant ID: 12"));
         assertTrue(value.contains("Thread ID: " + prepared.turn().thread().getId()));
         assertTrue(value.contains("total_tokens: 3"));
-        if (maxLength == 0) {
+        if (maxLength <= 0) {
             assertFalse(value.contains("Input value:"));
             assertFalse(value.contains("User prompt:"));
             assertFalse(value.contains("AI response:"));
+        } else if (maxLength == Integer.MAX_VALUE) {
+            assertTrue(value.contains(question));
+            assertTrue(value.endsWith("AI response:\nAnswer"));
         } else {
             int contentStart = value.indexOf("\nInput value:\n");
             assertTrue(contentStart > 0);
@@ -365,6 +370,26 @@ class AiChatServiceTest {
         assertEquals(3, records.getValue().getUsedTokens());
         audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), startsWith("CANCELLED: Assistant (openai)"), eq(3), eq(-1)));
         assertEquals(3, store.get(prepared.turn().thread().getId(), scope).messages().get(1).getTotalTokens());
+    }
+
+    /** A locally blocked turn has no remote storage to clean up and retains its reason on replay. */
+    @Test
+    void retainsPromptInjectionBlockInHistory() throws Exception {
+        doThrow(new BlockedException()).when(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
+        var prepared = prepare(null, null);
+        var response = execute(prepared);
+        assertEquals(BlockedException.CATEGORY, response.getErrorCategory());
+        assertEquals("components.ai_assistants.chat.history.promptInjectionBlocked.js", response.getError());
+        assertFalse(response.getRetryable());
+        String id = prepared.turn().thread().getId();
+        var saved = new AiChatStore().get(id, scope).messages().get(1);
+        assertFalse(saved.isStorageUnknown());
+        assertEquals(0, saved.getTotalTokens());
+        assertFalse(saved.getRetryable());
+        var replay = service.prepare(new AiChatRequest(id, 12L, saved.getRequestId(), 0L, "Question", null), scope);
+        assertEquals(response.getError(), execute(replay).getError());
+        verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
+        verifyNoInteractions(statistics);
     }
 
     /** Provider retry recommendations survive both transports, a store reload and an idempotent result replay. */
@@ -430,6 +455,7 @@ class AiChatServiceTest {
             InputDataDTO input = call.getArgument(1);
             assertTrue(input.getInputValue().contains(text));
             assertTrue(input.getInputValue().contains("Image description"));
+            input.setAuditFinalPrompt("Summarize the attached documents.");
             call.<AiLifecycleListener>getArgument(5).onResponseId("response-one");
             call.<Consumer<String>>getArgument(2).accept(text);
             return new AiResponse(text, List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", "response-one");
@@ -446,6 +472,7 @@ class AiChatServiceTest {
         assertEquals(7, records.getValue().getUsedTokens());
         audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value ->
             value.startsWith("SUCCESS: Assistant (openai) getPersistentChatStreamResponse")
+                && value.contains("Final prompt:\nSummarize the attached documents.")
                 && value.contains("input_tokens: 3") && value.contains("output_tokens: 4")
                 && value.contains("total_tokens: 7")), eq(7), eq(-1)));
     }

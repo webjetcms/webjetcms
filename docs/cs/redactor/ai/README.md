@@ -12,6 +12,8 @@ V [AI Čete](chat/README.md) můžete zadání postupně upřesňovat a pracovat
 
 K vyzkoušení můžete použít [AI v prohlížeči](settings/README.md#prohlížeč) nebo získat zdarma API klíče pro [Gemini](settings/README.md#gemini) nebo [OpenRouter](settings/README.md#openrouter).
 
+Jako serveroví asistenti zpracují podezřelý vstup a kde správce najde záznam o detekci, popisuje [Ochrana proti zneužití AI](settings/README.md#ochrana-proti-zneužití-ai).
+
 ## Vyloučení odpovědnosti
 
 AI nástroje v WebJET CMS jsou navrženy jako užiteční pomocníci, kteří urychlují tvorbu a úpravu obsahu. Nicméně, vždy pamatujte: výstupy umělé inteligence mohou obsahovat chyby, nepřesnosti nebo nevhodný obsah. Proto je nezbytné, aby každý uživatel vždy zkontroloval a ověřil výsledky před jejich publikací.

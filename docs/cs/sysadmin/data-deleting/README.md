@@ -30,6 +30,8 @@ Při každém smazání se provádí i optimalizace dané databázové tabulky, 
 
 ## Persistent cache objekty
 
-Správa a mazání objektů uložených v trvalé cache paměti, která uchovává data i po restartu serveru (údaje jsou uloženy v databázi). Pro práci se používá objekt [PersistentCacheDB](../../../../src/main/java/sk/iway/iwcm/system/cache/PersistentCacheDB.java). Do této cache lze ukládat pouze textová data, typicky se využívá metoda `downloadUrl(String url, int cacheInMinutes)` která na pozadí stahuje data ze zadané URL adresy a aktualizuje je v nastaveném čase. Aplikace používá tuto metodu a ihned získává data z cache.
+V této části můžete prohlížet a mazat textová data uložená v Persistent Cache. Data zůstávají v databázi i po restartu serveru. Aplikace je může načítat z externí URL metodou `downloadUrl(String url, int cacheInMinutes)`. [PersistentCacheDB](../../../../src/main/java/sk/iway/iwcm/system/cache/PersistentCacheDB.java)
+
+Při prvním volání pro URL bez záznamu v cache metoda stáhne obsah ve stejném vláknu. Volající aplikace tak čeká na odpověď externí služby. Při dalších voláních může použít uložený text i po uplynutí intervalu `cacheInMinutes`. O obnovu na pozadí se stará naplánovaná úloha `sk.iway.iwcm.system.cache.PersistentCacheDB`, která při svém běhu aktualizuje záznamy s uplynulým termínem obnovy. Její rozvrh a uzel spuštění naleznete v [automatizovaných úlohách](../../admin/settings/cronjob/README.md).
 
 ![](persistent-cache-objects.png)

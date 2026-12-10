@@ -99,18 +99,15 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         String login = null;
         if (username != null && !username.trim().isEmpty()) {
             login = username.trim();
-            Logger.debug(this.getClass(), "Using username from OAuth2 provider (attribute '" + usernameAttr + "'): " + login);
         } else if (Tools.isNotEmpty(email)) {
             if (email.contains("@")) {
                 String emailLocalPart = email.substring(0, email.indexOf("@"));
                 if (Tools.isNotEmpty(emailLocalPart.trim())) {
                     login = emailLocalPart.trim();
-                    Logger.debug(this.getClass(), "Username not provided by OAuth2 provider (attribute '" + usernameAttr + "'), using email prefix: " + login);
                 }
             } else {
                 // Email does not contain '@', use whole email as fallback if not empty
                 login = email.trim();
-                Logger.debug(this.getClass(), "Username not provided by OAuth2 provider (attribute '" + usernameAttr + "'), using full email as username: " + login);
             }
         }
 
@@ -118,13 +115,13 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         UserDetails existingUser = UsersDB.getUser(login);
         if (existingUser != null) {
             login = email; // fallback to using email as login if username is already taken
-            Logger.warn(this.getClass(), "Username '" + login + "' already exists, using email as login for new user: " + login);
+            Logger.debug(this.getClass(), "Requested login already exists, trying the email as login");
         }
         //check again, if email is also taken, use random login
         existingUser = UsersDB.getUser(login);
         if (existingUser != null) {
             login = "oauth2." + providerId + "." + Password.generateStringHash(32);
-            Logger.warn(this.getClass(), "Email '" + email + "' also exists as login, appending random suffix to create unique login: " + login);
+            Logger.debug(this.getClass(), "Email is also in use as a login, generating a unique login");
         }
 
         // Validate that login is not empty before setting it
@@ -184,7 +181,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
 
         // Update login if changed in OAuth2 provider
         if (username != null && !username.trim().isEmpty() && !username.equals(userDetails.getLogin())) {
-            Logger.info(this.getClass(), "Updating login from '" + userDetails.getLogin() + "' to '" + username + "' for user: " + userDetails.getEmail());
             userDetails.setLogin(username);
             needsUpdate = true;
         }
@@ -192,9 +188,9 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         if (needsUpdate) {
             boolean isUserUpdated = UsersDB.saveUser(userDetails);
             if (isUserUpdated) {
-                Logger.info(this.getClass(), "Updated user data for email: " + userDetails.getEmail());
+                Logger.debug(this.getClass(), "Updated OAuth2 user profile");
             } else {
-                Logger.error(this.getClass(), "Failed to update user for email: " + userDetails.getEmail());
+                Logger.error(this.getClass(), "Failed to update OAuth2 user profile");
             }
         }
 
@@ -308,12 +304,10 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
                 }
                 if (!groups.contains(authName)) {
                     groups.add(authName);
-                    Logger.debug(this.getClass(), "Added authority: " + authName);
                 }
             }
         }
 
-        Logger.info(this.getClass(), "Final extracted groups: " + groups);
         return groups;
     }
 
@@ -323,13 +317,11 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromAttribute(OAuth2User oauth2User, String attributeName) {
         List<String> result = new ArrayList<>();
         Object attr = oauth2User.getAttribute(attributeName);
-        Logger.debug(this.getClass(), attributeName + " attribute: " + attr);
 
         if (attr instanceof Collection) {
             for (Object item : (Collection<?>) attr) {
                 if (item instanceof String) {
                     result.add((String) item);
-                    Logger.debug(this.getClass(), "Added from '" + attributeName + "': " + item);
                 }
             }
         } else if (attr instanceof String) {
@@ -338,7 +330,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
             for (String part : parts) {
                 if (!part.trim().isEmpty()) {
                     result.add(part.trim());
-                    Logger.debug(this.getClass(), "Added from '" + attributeName + "': " + part.trim());
                 }
             }
         }
@@ -353,7 +344,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromResourceAccess(OAuth2User oauth2User) {
         List<String> result = new ArrayList<>();
         Object resourceAccess = oauth2User.getAttribute(RESOURCE_ACCESS_ATTRIBUTE);
-        Logger.debug(this.getClass(), "Resource access attribute: " + resourceAccess);
 
         if (resourceAccess instanceof Map) {
             Map<String, Object> resourceMap = (Map<String, Object>) resourceAccess;
@@ -374,8 +364,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         String clientName = clientEntry.getKey();
         Object clientData = clientEntry.getValue();
 
-        Logger.debug(this.getClass(), "Resource access client '" + clientName + "': " + clientData);
-
         if (clientData instanceof Map) {
             Map<String, Object> clientMap = (Map<String, Object>) clientData;
             Object clientRoles = clientMap.get(ROLES_ATTRIBUTE);
@@ -392,7 +380,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromRealmAccess(OAuth2User oauth2User) {
         List<String> result = new ArrayList<>();
         Object realmAccess = oauth2User.getAttribute(REALM_ACCESS_ATTRIBUTE);
-        Logger.debug(this.getClass(), "Realm access attribute: " + realmAccess);
 
         if (realmAccess instanceof Map) {
             Map<String, Object> realmMap = (Map<String, Object>) realmAccess;
@@ -407,43 +394,26 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      */
     protected List<String> extractRolesFromRolesObject(Object rolesObject, String source) {
         List<String> result = new ArrayList<>();
-        Logger.debug(this.getClass(), source + " roles: " + rolesObject);
 
         if (rolesObject instanceof Collection) {
             for (Object role : (Collection<?>) rolesObject) {
                 if (role instanceof String) {
                     result.add((String) role);
-                    Logger.debug(this.getClass(), "Added role from " + source + ": " + role);
                 }
             }
         }
 
+        Logger.debug(this.getClass(), "Extracted {} roles from {}", result.size(), source);
         return result;
     }
 
-    /**
-     * Logs all attributes from OAuth2 token as JSON for diagnostics
-     */
+    /** Logs claim names so mappings can be diagnosed without exposing claim values. */
     protected void logOAuth2Attributes(OAuth2User oauth2User) {
         if (oauth2User == null) return;
         try {
-            Map<String, Object> attributes = oauth2User.getAttributes();
-            StringBuilder sb = new StringBuilder();
-            sb.append("OAuth2 token attributes: {\n");
-            for (Map.Entry<String, Object> entry : attributes.entrySet()) {
-                sb.append("  \"").append(entry.getKey()).append("\": ");
-                Object value = entry.getValue();
-                if (value instanceof String) {
-                    sb.append("\"").append(value).append("\"");
-                } else {
-                    sb.append(value);
-                }
-                sb.append(",\n");
-            }
-            sb.append("}");
-            Logger.debug(this.getClass(), sb.toString());
+            Logger.debug(this.getClass(), "OAuth2 attribute names: {}", oauth2User.getAttributes().keySet());
         } catch (Exception ex) {
-            Logger.error(this.getClass(), "Error logging OAuth2 attributes", ex);
+            Logger.error(this.getClass(), "Error reading OAuth2 attribute names: " + ex.getClass().getSimpleName());
         }
     }
 

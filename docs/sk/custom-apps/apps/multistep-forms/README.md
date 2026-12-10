@@ -16,13 +16,13 @@ Pri návrate do kroku majú rozpracované hodnoty prednosť pred staršími potv
 
 ## Vlastné spracovanie formulára
 
-V niektorých prípadoch je potrebné vykonať zložitejšie operácie, alebo validácie formulárov. Pre tento účel je vo viackrokových formulároch možné nastaviť Java triedu v poli Spracovateľ formulárov. Ide o špeciálnu triedu, ktorá slúži na spracovanie krokov formuláru a umožňuje:
+Spracovateľ viackrokového formulára implementuje rozhranie [`FormProcessorInterface`](#rozhranie-formprocessorinterface). Jeho metódy WebJET CMS volá pri spracovaní jednotlivých krokov aj pri dokončení formulára.
 
-- validáciu kroku
-- spustenie interceptor-a kroku
-- vlastné uloženie formuláru
+- Pri odoslaní kroku môžete v metóde `validateStep` overiť zadané hodnoty a priradiť chybové hlásenie ku konkrétnemu poľu.
+- Po úspešnej validácii a pred uložením kroku môžete v metóde `runStepInterceptor` napríklad odoslať overovací kód, ktorý návštevník zadá v ďalšom kroku.
+- Pri dokončení formulára môžete v metóde `handleFormSave` zabezpečiť vlastné uloženie alebo odoslať údaje do CRM a určiť, či ich má uložiť aj WebJET CMS.
 
-Základom je implementácia rozhrania [`FormProcessor`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java), ktorý definuje potrebné metódy pre spracovanie formuláru.
+V nastaveniach konkrétneho formulára vyberte Java triedu implementujúcu toto rozhranie v poli **Spracovateľ formulárov**.
 
 ## Pridanie nového spracovateľa formuláru
 
@@ -44,11 +44,15 @@ Každý takto vytvorený spracovateľ formuláru je získaný v [FormSettingsSer
 
 ## Rozhranie `FormProcessorInterface`
 
-Rozhranie [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje povinné metódy, ktoré musí implementovať každý spracovateľ formuláru. Skladá sa z nasledujúcich metód:
+Rozhranie [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje tri metódy.
 
-- `validateStep` - metóda sa vyvolá pri validácií kroku (pred uložením). V tejto metóde je možné vykonať akúkoľvek validáciu, ktorá je potrebná pre daný krok.
-- `runStepInterceptor` - metóda sa vyvolá po validácií kroku, ale pred uložením. V tejto metóde je možné spustiť akýkoľvek interceptor, ktorý je potrebný pre daný krok. Napríklad sa môže jednať odoslanie emailu/SMS s kódom, ktorý je potrebné zadať v ďalšom kroku.
-- `handleFormSave` - metóda sa vyvolá celkovom ukladaní formuláru. V tejto metóde je možné vlastné uloženie formuláru, napríklad odoslaním do `CRM` systému. Metóda vracia `boolean` hodnotu, ktorá určuje, či sa má vyvolať aj klasické `WebJET` uloženie formuláru.
+- V `validateStep` overte údaje aktuálneho kroku. Ak potrebujete zjednotiť formát hodnoty, upravte ju v `stepData` v kroku, do ktorého pole patrí. WebJET pri potvrdení kroku uloží upravenú hodnotu.
+- V `runStepInterceptor` vykonajte operácie potrebné na pokračovanie vo formulári. WebJET volá túto metódu po úspešnej validácii aktuálneho kroku, ešte pred jeho potvrdením.
+- V `handleFormSave` vykonajte operácie, ktoré majú prebehnúť až po potvrdení všetkých krokov, vrátane zápisu výsledku do externého systému. Návratovou hodnotou `true` povolíte následné štandardné uloženie vo WebJET CMS, hodnotou `false` ho vynecháte.
+
+Pri spracovaní ďalšieho kroku zachovajte potvrdené odpovede v HTTP session. Pred finálnym uložením ich WebJET znova porovná s hodnotami potvrdenými v jednotlivých krokoch. Aj zmena formátu skoršej odpovede môže spôsobiť, že WebJET odmietne odoslanie s HTTP 400. Ak už spracovateľ počas validácie zapísal výsledok do externého systému, tento zápis tam zostane aj po odmietnutí formulára.
+
+Pomocné údaje spracovateľa ukladajte pod vlastnými kľúčmi. Ak ich potrebujete iba medzi validáciou posledného kroku a `handleFormSave`, stačia atribúty aktuálnej HTTP požiadavky. Hodnoty určené pre výstup môžete naformátovať v `handleFormSave`.
 
 Všetky tri metódy dostanú za `formName` parameter `FormSettingsEntity formSettings`. Ide o nastavenia už načítané pre spracovávaný formulár a aktuálnu doménu; vo validátore ich nemusíte znova vyhľadávať podľa mena.
 
