@@ -6,6 +6,7 @@
 
 ### Nástroje AI asistentov
 
+- Pri zložitejších zadaniach môže [AI Čet](redactor/ai/chat/README.md#volania-nástrojov) zobraziť plán úlohy s priebehom jednotlivých krokov. V uloženom rozhovore si môžete plán znova rozbaliť (#401).
 - [AI Čet](redactor/ai/chat/README.md#volania-nástrojov) podporuje vyhľadávanie a zmeny záznamov s oprávneniami používateľa. Zobrazuje volané nástroje aj výsledky zápisu (#401).
 - V [AI Čete](redactor/ai/chat/README.md#výber-zručnosti-skupiny-alebo-nástroja) napíšte `$` a vyberte zručnosť, skupinu nástrojov alebo konkrétny nástroj. Na kartách vidíte počet výsledkov vyhľadávania. Pri nástrojoch sa zobrazuje farebný štítok s HTTP metódou (#401).
 - [Asistentom](redactor/ai/settings/README.md#karta---inštrukcie) môžete priradiť nástroje, skupiny a spoločné [zručnosti](redactor/ai/skills/README.md). [Nástroje](redactor/ai/tools/README.md) zobrazujú operácie, vstupy a odpovede (#401).

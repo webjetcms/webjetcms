@@ -60,6 +60,7 @@ async function readToolResult(response, name, responseType) {
 /** Calls the registered mapping once with the same session and CSRF token as the admin UI. */
 async function callEndpoint(assistantId, call, signal) {
     const observation = { name: call.name, arguments: call.arguments, status: 0, result: null, uncertain: false };
+    if (typeof call.progress === 'string') observation.progress = call.progress;
     const delivery = new AbortController();
     const abort = () => delivery.abort();
     if (signal?.aborted) throw signal.reason;
@@ -125,16 +126,19 @@ function writeOutcome(observation, call) {
 }
 
 /** Alternates one model request with one HTTP request until the model returns its final answer. */
-export async function runToolSteps(assistantId, next, signal, onWrite = () => {}, onToolActivity) {
+export async function runToolSteps(assistantId, next, signal, onWrite = () => {}, onToolActivity, onPlan) {
     const results = [];
     const writes = new Map();
     const writeStatus = () => Array.from(writes.values(), formatWriteOutcome).join('\n');
     const mayHaveSaved = () => [...writes.values()].some(outcome => outcome.uncertain || !outcome.rejected || outcome.ids.length > 0);
     let previous;
+    let legacyPlanAcknowledged = false;
+    let endpointCalls = 0;
     try {
         for (;;) {
             signal?.throwIfAborted();
             const answer = await next(results);
+            if (answer.plan && !signal?.aborted) onPlan?.(answer.plan);
             if (!answer.toolCall || answer.error) {
                 if (writes.size) {
                     const outcomes = [...writes.values()];
@@ -149,8 +153,18 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
             if (!validCall(call)) {
                 throw new Error(WJ.translate('components.ai.tools.invalidStep.js'));
             }
+            if (call.name === 'ai_plan_update') {
+                // A saved turn started on an older server may still have one pending plan acknowledgement.
+                if (!call.chat || legacyPlanAcknowledged || call.write !== false || !Array.isArray(call.arguments.steps)) {
+                    throw new Error(WJ.translate('components.ai.tools.invalidStep.js'));
+                }
+                if (!answer.plan) onPlan?.(call.arguments);
+                results.push({ name: call.name, arguments: call.arguments, status: 200, result: { accepted: true }, uncertain: false });
+                legacyPlanAcknowledged = true;
+                continue;
+            }
             const key = call.name + JSON.stringify(canonicalArguments(call.arguments));
-            if (results.length >= maxCalls || key === previous || writes.has(key)) throw new Error(WJ.translate('components.ai.tools.limit.js'));
+            if (endpointCalls >= maxCalls || key === previous || writes.has(key)) throw new Error(WJ.translate('components.ai.tools.limit.js'));
             const write = call.write !== false;
             if (write) {
                 const blocked = [...writes.values()].find(outcome => outcome.uncertain || (outcome.rejected && outcome.ids.length > 0));
@@ -164,7 +178,9 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
                 onToolActivity?.(null, false);
                 throw new Error(WJ.translate('components.ai.tools.uncertain.js'));
             }
-            onToolActivity?.(null);
+            const succeeded = Boolean(call.progress) && !observation.uncertain && !rejected(observation, call);
+            onToolActivity?.(null, true, succeeded);
+            endpointCalls++;
             previous = key;
             results.push(observation);
             if (write) {

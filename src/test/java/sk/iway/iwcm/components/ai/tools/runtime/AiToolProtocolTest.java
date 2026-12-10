@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +17,13 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.webjetcms.ai.AiResponse;
+import com.webjetcms.ai.AiToolCall;
+import com.webjetcms.ai.AiToolStep;
 
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
+import sk.iway.iwcm.components.ai.dto.InputDataDTO;
+import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Checks deferred contracts, content versions and server validation independently of provider behavior. */
@@ -54,6 +62,115 @@ class AiToolProtocolTest {
         AiToolProtocol.resolveFolderRequest(response, prop);
         assertTrue(response.isFolderRequested());
         assertEquals("Select a folder", response.getResponse());
+    }
+
+    /** Native chat adds one optional field to the offered schema without changing the registered contract. */
+    @Test
+    void carriesProgressOnTheExistingNativeCall() throws Exception {
+        var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(save), true);
+        var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+        assertEquals(1, chat.nativeTools().size());
+        var offered = JSON.readTree(chat.nativeTools().get(0).inputSchema());
+        var expected = JSON.valueToTree(schema);
+        expected.withObject("/properties").putObject("_progress").put("type", "string");
+        assertEquals(expected, offered);
+        var ordinary = AiToolProtocol.prepare(runtime, List.of());
+        assertFalse(ordinary.nativeTools().get(0).inputSchema().contains("_progress"));
+        assertFalse(ordinary.instructions().contains("_progress"));
+        assertFalse(chat.instructions().contains(AiTaskPlan.LEGACY_TOOL));
+
+        var input = new InputDataDTO();
+        input.getExecution().setToolProtocol(chat);
+        var response = new AssistantResponseDTO();
+        var call = new AiToolCall("id", "save", """
+                {"body":{"title":"Page"},"_progress":"1|Save draft|Publish"}
+                """);
+        AiToolProtocol.applyStep(new AiToolStep(AiResponse.text(""), call), input, response, null, Map.of());
+        assertEquals("1|Save draft|Publish", response.getToolCall().progress());
+        assertEquals(Map.of("body", Map.of("title", "Page")), response.getToolCall().arguments());
+        assertTrue(response.getToolCall().write());
+    }
+
+    /** Ignore malformed display hints and compare only endpoint arguments, including across old progress acknowledgements. */
+    @Test
+    void stripsTextProgressBeforeValidationAndDuplicateChecks() {
+        var read = new AiToolDefinition("read", "Read", Map.of("type", "object", "additionalProperties", false), "/records", "GET", Map.of());
+        var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(read), false);
+        var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+        String call = """
+                {"type":"call","name":"read","arguments":{"_progress":%s}}
+                """;
+        var response = new AssistantResponseDTO();
+        chat.apply(call.formatted("{}"), response, null);
+        assertEquals(new AiToolProtocol.Call("read", Map.of(), false), response.getToolCall());
+        response = new AssistantResponseDTO();
+        chat.apply(call.formatted("\"1|Read|Check\""), response, null);
+        var first = response.getToolCall();
+        assertEquals("1|Read|Check", first.progress());
+        assertEquals(Map.of(), first.arguments());
+
+        var lookup = new AiToolProtocol.Result(first.name(), first.arguments(), 200, Map.of(), false, first.progress());
+        var legacy = new AiToolProtocol.Result(AiTaskPlan.LEGACY_TOOL, Map.of("steps", List.of()), 200, Map.of("accepted", true), false);
+        var resumed = AiToolProtocol.prepareForChat(runtime, List.of(lookup, legacy), "", Map.of());
+        assertTrue(resumed.observations(false).contains("1|Read|Check"));
+        assertTrue(resumed.nativeResult("id").output().contains("accepted"));
+        response = new AssistantResponseDTO();
+        resumed.apply(call.formatted("\"2\""), response, null);
+        assertNull(response.getToolCall());
+        assertTrue(response.getToolCorrection().contains("same read"));
+        var results = new ArrayList<>(Collections.nCopies(AiToolProtocol.MAX_CALLS, lookup));
+        results.add(legacy);
+        AiToolProtocol.validateResults(results);
+        results.add(lookup);
+        assertThrows(IllegalArgumentException.class, () -> AiToolProtocol.validateResults(results));
+    }
+
+    /** Counts and write outcomes come from the existing round, including validation failures returned with HTTP 200. */
+    @Test
+    void keepsPartialAndRejectedStepsVisible() {
+        var first = new AiToolProtocol.Result("save", Map.of(), 200, Map.of(), false, "1:4/8|Update records|Check values|Save changes");
+        var rejected = new AiToolProtocol.Result("save", Map.of(), 200, Map.of("fieldErrors", List.of("invalid")), false, "3");
+        var plan = AiTaskPlan.replay(new AiToolProtocol(List.of(save), List.of(first, rejected)), null);
+        assertEquals(new AiTaskPlan.Step("Update records", "unfinished", 4, 8), plan.steps().get(0));
+        assertEquals("completed", plan.steps().get(1).status());
+        assertEquals("failed", plan.steps().get(2).status());
+        var uncertain = new AiToolProtocol.Result("save", Map.of(), 503, null, true, "2");
+        plan = AiTaskPlan.replay(new AiToolProtocol(List.of(save), List.of(first, uncertain)), null);
+        assertEquals("unfinished", plan.steps().get(1).status());
+        assertNull(AiTaskPlan.sanitize("2:9/8"));
+        assertNull(AiTaskPlan.sanitize("1|"));
+    }
+
+    /** Reopened numbered plans can have gaps between successful operations. Preserve explicit outcomes. */
+    @Test
+    void fillsOnlyPendingIntermediateSteps() {
+        var saved = new AiTaskPlan(List.of(
+            new AiTaskPlan.Step("Find section", "completed", null, null),
+            new AiTaskPlan.Step("Draft content", "pending", null, null),
+            new AiTaskPlan.Step("Upload", "failed", null, null),
+            new AiTaskPlan.Step("Review", "unfinished", 1, 2),
+            new AiTaskPlan.Step("Save page", "completed", null, null),
+            new AiTaskPlan.Step("Publish", "pending", null, null)));
+        assertEquals(List.of("completed", "completed", "failed", "unfinished", "completed", "pending"),
+            saved.withIntermediateSteps().steps().stream().map(AiTaskPlan.Step::status).toList());
+    }
+
+    /** A real endpoint field or composed root schema retains its own meaning. */
+    @Test
+    void preservesIncompatibleAndCollidingSchemas() throws Exception {
+        var fields = Map.<String, Object>of("properties", Map.of("_progress", Map.of("type", "integer")));
+        for (var contract : List.of(fields, Map.<String, Object>of("oneOf", List.of(fields)))) {
+            var tool = new AiToolDefinition("read", "Read", contract, "/records", "GET", Map.of());
+            var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(tool), false);
+            var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+            assertEquals(JSON.valueToTree(contract), JSON.readTree(chat.nativeTools().get(0).inputSchema()));
+            var response = new AssistantResponseDTO();
+            chat.apply("""
+                    {"type":"call","name":"read","arguments":{"_progress":5}}
+                    """, response, null);
+            assertNull(response.getToolCall().progress());
+            assertEquals(5, ((Number) response.getToolCall().arguments().get("_progress")).intValue());
+        }
     }
 
     /** The version identifies the complete contract, including changes omitted from the short preview. */

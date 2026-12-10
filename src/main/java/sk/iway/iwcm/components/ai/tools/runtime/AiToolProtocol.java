@@ -28,7 +28,13 @@ import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.i18n.Prop;
 
 /** One assistant decision using the current user's assigned tools and the browser's endpoint observations. */
-public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> directToolNames, List<Result> results, String skillInstructions, boolean discoversCatalog) {
+public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> directToolNames, List<Result> results, String skillInstructions,
+        boolean discoversCatalog, boolean chatProgress) {
+    public AiToolProtocol(List<AiToolDefinition> definitions, Set<String> directToolNames, List<Result> results,
+            String skillInstructions, boolean discoversCatalog) {
+        this(definitions, directToolNames, results, skillInstructions, discoversCatalog, false);
+    }
+
     public AiToolProtocol(List<AiToolDefinition> definitions, List<Result> results, String skillInstructions) {
         this(definitions, Set.of(), results, skillInstructions, false);
     }
@@ -47,6 +53,10 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         this(definitions, results, "");
     }
 
+    private static final String PROGRESS = "_progress";
+    private static final String PROGRESS_RULES = """
+            For multi-step work add _progress to tool arguments: "1|Find pages|Save draft" (short actions in the user's language), then the step number "2". Advancing confirms prior pending steps. Repeat titles only to revise. Optional "2:4/8" reports observed counts. Never call just for progress or re-read confirmed writes without need.
+            """;
     public static final int MAX_CALLS = 12;
     public static final int MAX_DECISION_ATTEMPTS = 3;
     public static final String TOOL_LIMIT_REACHED = "TOOL_LIMIT_REACHED";
@@ -69,12 +79,26 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     }
 
     public record Call(String name, Map<String, Object> arguments, boolean write,
-            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean rowReorder) {
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean rowReorder,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String progress) {
+        public Call(String name, Map<String, Object> arguments, boolean write, boolean rowReorder) {
+            this(name, arguments, write, rowReorder, null);
+        }
+
         public Call(String name, Map<String, Object> arguments, boolean write) {
             this(name, arguments, write, false);
         }
     }
-    public record Result(String name, Map<String, Object> arguments, int status, Object result, boolean uncertain) {}
+    public record Result(String name, Map<String, Object> arguments, int status, Object result, boolean uncertain,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String progress) {
+        public Result(String name, Map<String, Object> arguments, int status, Object result, boolean uncertain) {
+            this(name, arguments, status, result, uncertain, null);
+        }
+
+        public Result {
+            progress = AiTaskPlan.sanitize(progress);
+        }
+    }
 
     /** Prepares the tool protocol before the provider task moves to its worker thread. */
     public static AiToolProtocol prepare(AiAssistantRuntime runtime, List<Result> observations) {
@@ -89,6 +113,17 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     /** Group references describe the relevant subset without changing the assigned functions. */
     public static AiToolProtocol prepare(AiAssistantRuntime runtime, List<Result> observations, String storedInstructions,
             Map<String, List<String>> groups) {
+        return prepare(runtime, observations, storedInstructions, groups, false);
+    }
+
+    /** Chat can display optional progress carried on an existing tool call. */
+    public static AiToolProtocol prepareForChat(AiAssistantRuntime runtime, List<Result> observations, String storedInstructions,
+            Map<String, List<String>> groups) {
+        return prepare(runtime, observations, storedInstructions, groups, true);
+    }
+
+    private static AiToolProtocol prepare(AiAssistantRuntime runtime, List<Result> observations, String storedInstructions,
+            Map<String, List<String>> groups, boolean chatProgress) {
         List<Result> values = observations == null ? List.of() : observations;
         validateResults(values);
         List<AiToolDefinition> definitions = runtime.tools();
@@ -103,21 +138,32 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             guidance += "\nIn the user's own request, @group(name) suggests choosing relevant tools from the named group. "
                     + "Do not run every tool or infer write confirmation. Available members: " + json(groups);
         }
-        var protocol = new AiToolProtocol(definitions, names, values, guidance, runtime.discoversCatalog());
+        if (chatProgress) guidance += "\n" + PROGRESS_RULES;
+        var protocol = new AiToolProtocol(definitions, names, values, guidance, runtime.discoversCatalog(), chatProgress);
         // Past arguments are observations, including requests rejected for invalid arguments; only a new call is schema-validated.
-        for (Result result : values) protocol.definition(result.name());
+        for (Result result : values) {
+            if (chatProgress && AiTaskPlan.LEGACY_TOOL.equals(result.name())) continue;
+            protocol.definition(result.name());
+        }
         return protocol;
     }
 
     public static void validateResults(List<Result> values) {
         if (values == null || values.isEmpty()) return;
-        if (values.size() > MAX_CALLS) throw new IllegalArgumentException("Too many tool results.");
+        // Saved turns may contain up to twelve separate progress acknowledgements from older clients.
+        int legacyUpdates = 0;
         for (Result result : values) {
             if (result == null || result.name() == null || !result.name().matches("[A-Za-z0-9_-]{1,64}")
                     || result.arguments() == null || (result.status() != 0 && (result.status() < 100 || result.status() > 599))) {
                 throw new IllegalArgumentException("Invalid tool result.");
             }
+            if (AiTaskPlan.LEGACY_TOOL.equals(result.name())) {
+                if (++legacyUpdates > 12 || result.status() != 200 || result.uncertain() || !Map.of("accepted", true).equals(result.result())) {
+                    throw new IllegalArgumentException("Invalid legacy plan acknowledgement.");
+                }
+            }
         }
+        if (values.size() - legacyUpdates > MAX_CALLS) throw new IllegalArgumentException("Too many tool results.");
         try {
             if (JSON.writeValueAsBytes(values).length > 2 * MAX_ARGUMENT_BYTES) throw new IllegalArgumentException("Tool results are too large.");
         } catch (JsonProcessingException e) {
@@ -191,7 +237,26 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         }
         return definitions.stream()
             .filter(tool -> !lazy || isLoader(tool.name()) || available.contains(tool.name()))
-            .map(tool -> new AiTool(tool.name(), tool.description(), json(tool.inputSchema()))).toList();
+            .map(tool -> new AiTool(tool.name(), tool.description(), nativeSchema(tool))).toList();
+    }
+
+    /** Preserve endpoint fields and schemas whose root constraints cannot safely be extended. */
+    private boolean supportsProgress(AiToolDefinition tool) {
+        if (!chatProgress) return false;
+        var schema = tool.inputSchema();
+        return "object".equals(schema.getOrDefault("type", "object"))
+                && !schema.containsKey("$ref") && !schema.containsKey("allOf") && !schema.containsKey("oneOf") && !schema.containsKey("anyOf")
+                && !schema.containsKey("patternProperties") && !schema.containsKey("enum")
+                && !(schema.get("additionalProperties") instanceof Map)
+                && !(schema.get("properties") instanceof Map<?, ?> fields && fields.containsKey(PROGRESS))
+                && !(schema.get("required") instanceof List<?> required && required.contains(PROGRESS));
+    }
+
+    private String nativeSchema(AiToolDefinition tool) {
+        if (!supportsProgress(tool)) return json(tool.inputSchema());
+        ObjectNode schema = JSON.valueToTree(tool.inputSchema());
+        schema.withObject("/properties").putObject(PROGRESS).put("type", "string");
+        return json(schema);
     }
 
     private static boolean isLoader(String name) {
@@ -255,10 +320,16 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
 
     /** Describes what the backend actually returned without asking another model to interpret success. */
     private Map<String, Object> observation(Result result, boolean includeArguments) {
+        if (AiTaskPlan.LEGACY_TOOL.equals(result.name())) {
+            return Map.of("name", result.name(), "result", result.result());
+        }
         AiToolDefinition tool = definition(result.name());
         var observation = new LinkedHashMap<String, Object>();
         observation.put("name", result.name());
-        if (includeArguments) observation.put("arguments", result.arguments());
+        if (includeArguments) {
+            observation.put("arguments", result.arguments());
+            if (chatProgress && result.progress() != null) observation.put(PROGRESS, result.progress());
+        }
         observation.put("status", result.status());
         observation.put("write", tool.writes());
         observation.put("outcome", outcome(result, tool));
@@ -316,17 +387,20 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     }
 
     private void applyCall(String name, Map<String, Object> args, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
-        if (results.size() >= MAX_CALLS) {
+        if (results.stream().filter(result -> !AiTaskPlan.LEGACY_TOOL.equals(result.name())).count() >= MAX_CALLS) {
             reportToolLimit(target, prop);
             return;
         }
         AiToolDefinition tool;
+        String progress;
         try {
+            tool = definition(name);
+            progress = supportsProgress(tool) ? AiTaskPlan.sanitize(args.remove(PROGRESS)) : null;
             if (!includes.isEmpty()) {
                 args.replaceAll((key, value) -> restoreArgument(value, includes));
             }
             checkArgumentSize(json(args));
-            tool = validateCall(name, args);
+            validateCall(tool, args);
         } catch (IllegalArgumentException invalid) {
             invalidDecision(target, prop, invalid.getMessage());
             return;
@@ -337,20 +411,25 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             return;
         }
         target.setResponse("");
-        target.setToolCall(new Call(name, args, tool.writes(), tool.rowReorder()));
+        target.setToolCall(new Call(name, args, tool.writes(), tool.rowReorder(), progress));
     }
 
     /** Reads may be repeated after another operation. Writes must be checked against the entire turn. */
     private String repeatedCallError(AiToolDefinition tool, Map<String, Object> args) {
         if (results.isEmpty()) return null;
         if (!tool.writes()) {
-            Result last = results.get(results.size() - 1);
-            return last.name().equals(tool.name()) && sameJson(last.arguments(), args)
-                    ? "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched."
-                    : null;
+            for (int i = results.size() - 1; i >= 0; i--) {
+                Result last = results.get(i);
+                if (AiTaskPlan.LEGACY_TOOL.equals(last.name())) continue;
+                return last.name().equals(tool.name()) && sameJson(last.arguments(), args)
+                        ? "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched."
+                        : null;
+            }
+            return null;
         }
         String duplicateOutcome = null;
         for (Result previous : results) {
+            if (AiTaskPlan.LEGACY_TOOL.equals(previous.name())) continue;
             String state = outcome(previous);
             if ("unknown".equals(state) || "partial".equals(state)) {
                 return "A previous write has an unknown or partial outcome. This write was not dispatched. Use a targeted read to establish what changed, then report the confirmed and uncertain parts.";
@@ -393,14 +472,12 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
                 .orElseThrow(() -> new IllegalArgumentException("Choose a tool by its exact name from the assigned tools."));
     }
 
-    private AiToolDefinition validateCall(String name, Map<String, Object> args) {
-        AiToolDefinition tool = definition(name);
+    private static void validateCall(AiToolDefinition tool, Map<String, Object> args) {
         try {
             AiToolArgumentValidator.validate(tool.inputSchema(), args);
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException(tool.name() + ": " + invalid.getMessage(), invalid);
         }
-        return tool;
     }
 
     /** Compare JSON values including numerically equivalent numbers from a JavaScript round trip. */

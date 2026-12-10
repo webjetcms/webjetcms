@@ -26,14 +26,16 @@ export async function refreshAssistantRuntime(assistant, signal) {
  * @param {boolean} [options.allowWrites=true] Whether this action was prepared for write operations.
  * @param {AbortSignal} [options.signal] Cancels the browser's HTTP request.
  * @param {function(string): void} [options.onDelta] Receives raw text fragments as they arrive.
- * @param {function(string|null, boolean=): void} [options.onToolActivity] Receives the tool name on submission, then null. A false second argument marks a rejection before dispatch.
+ * @param {function(string|null, boolean=, boolean=): void} [options.onToolActivity] Receives the tool name on submission, then null. A false second argument marks a rejection before dispatch. The third flags a successful numbered step.
+ * @param {function(object): void} [options.onPlan] Receives the latest ordered task plan for the chat turn.
  * @param {string} [options.endpoint] Overrides the assistant endpoint for saved chat requests.
  * @param {function(object): void} [options.onMetadata] Receives saved thread/message IDs and the thread revision.
  * @returns {Promise<object>} CMS response containing text, usage, continuation and error metadata.
  */
-export async function requestAiText(inputData, { toolsEnabled, allowWrites = true, onWrite, onToolActivity, ...options } = {}) {
+export async function requestAiText(inputData, { toolsEnabled, allowWrites = true, onWrite, onToolActivity, onPlan, ...options } = {}) {
     if (!toolsEnabled) {
         const result = await generate(inputData, options);
+        if (result.plan && !options.signal?.aborted) onPlan?.(result.plan);
         if (result.toolCall) throw new Error(WJ.translate('components.ai_assistants.settings_changed.js'));
         return result;
     }
@@ -75,7 +77,7 @@ export async function requestAiText(inputData, { toolsEnabled, allowWrites = tru
         }
         delete message.files;
         return result;
-    }, options.signal, onWrite, onToolActivity).catch(error => {
+    }, options.signal, onWrite, onToolActivity, onPlan).catch(error => {
         // Keep completed model calls if a later tool or network request fails.
         if (usage.totalTokens > 0) Object.assign(error, usage);
         throw error;

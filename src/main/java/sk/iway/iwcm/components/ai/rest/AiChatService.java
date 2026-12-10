@@ -44,6 +44,7 @@ import sk.iway.iwcm.components.ai.rest.AiChatStore.Turn;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
+import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.i18n.Prop;
@@ -72,7 +73,7 @@ public class AiChatService implements DisposableBean {
         String unavailableReason, String deletionError, AiChatContext context) { }
     public record MessageView(String id, String turnId, String requestId, String role, String text, String status,
         Date created, int totalTokens, TokenBreakdown tokenBreakdown, String errorCategory, Integer providerStatusCode, Boolean retryable,
-        List<AttachmentView> attachments, List<WriteOutcome> writeOutcomes, List<String> toolCalls, String activeTool,
+        List<AttachmentView> attachments, List<WriteOutcome> writeOutcomes, List<String> toolCalls, String activeTool, AiTaskPlan plan,
         boolean noToolAction, boolean folderRequested) { }
     public record AttachmentView(String id, String name, String mediaType, long size, String url) { }
     public record HistoryPage(List<ThreadView> items, boolean hasMore) { }
@@ -126,7 +127,7 @@ public class AiChatService implements DisposableBean {
             try {
                 var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);
                 var invocation = new Prepared(turn, runtime.assistant(), prepared.scope());
-                input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, turn.message().getToolResults(), prepared.assistant().getInstructions(),
+                input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, turn.message().getToolResults(), prepared.assistant().getInstructions(),
                         tools.referencedGroups(runtime, input.getUserPrompt())));
                 result = tasks.runChatTask(turn.thread().getId(), prepared.scope(), () -> {
                     started.set(true);
@@ -151,6 +152,7 @@ public class AiChatService implements DisposableBean {
             result.setTotalTokens(turn.message().getTotalTokens());
             result.setTokenBreakdown(turn.message().getTokenBreakdown());
         }
+        result.setPlan(AiTaskPlan.start(turn.message().getPlan(), result.getToolCall()));
         result.setThreadId(turn.thread().getId());
         result.setMessageId(turn.message().getId());
         result.setRevision(turn.thread().getRevision());
@@ -522,13 +524,21 @@ public class AiChatService implements DisposableBean {
     }
 
     private MessageView view(String threadId, AiChatEntry message) {
+        var pending = message.getPendingToolCall();
+        String activeTool = pending == null || AiTaskPlan.LEGACY_TOOL.equals(pending.name()) ? null : pending.name();
+        AiTaskPlan plan = message.getPlan();
+        // Repair gaps in older numbered plans when reopening history. Legacy snapshots have explicit statuses.
+        if (plan != null && message.getToolResults().stream().anyMatch(result -> result.progress() != null)) {
+            plan = plan.withIntermediateSteps();
+        }
         return new MessageView(message.getId(), message.getTurnId(), message.getRequestId(), message.getRole(), message.getText(),
             message.getStatus(), message.getCreated(), message.getTotalTokens(), message.getTokenBreakdown(), message.getErrorCategory(), message.getProviderStatus(),
             message.getRetryable(),
             message.getAttachments().stream().map(attachment -> new AttachmentView(attachment.id(), attachment.name(), attachment.mediaType(),
                 attachment.size(), "/admin/rest/ai/chat/threads/" + threadId + "/attachments/" + attachment.id())).toList(),
-            writeOutcomes(message), message.getToolResults().stream().map(AiToolProtocol.Result::name).toList(),
-            message.getPendingToolCall() == null ? null : message.getPendingToolCall().name(), message.isNoToolAction(), message.isFolderRequested());
+            writeOutcomes(message), message.getToolResults().stream().map(AiToolProtocol.Result::name)
+                .filter(name -> !AiTaskPlan.LEGACY_TOOL.equals(name)).toList(),
+            activeTool, plan, message.isNoToolAction(), message.isFolderRequested());
     }
 
     private List<WriteOutcome> writeOutcomes(AiChatEntry message) {
@@ -593,7 +603,10 @@ public class AiChatService implements DisposableBean {
                 return failure("TOOL_OUTCOME_UNKNOWN", null, false, request);
             }
             var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);
-            if (runtime.tools().stream().noneMatch(tool -> tool.name().equals(pending.name()) && tool.writes() == pending.write())) {
+            boolean permitted = AiTaskPlan.LEGACY_TOOL.equals(pending.name())
+                ? !pending.write() && !runtime.tools().isEmpty() && message.getPlan() != null
+                : runtime.tools().stream().anyMatch(tool -> tool.name().equals(pending.name()) && tool.writes() == pending.write());
+            if (!permitted) {
                 return failure(AiToolProtocol.INVALID_TOOL_STEP, null, false, request);
             }
         } else if (!"complete".equals(message.getStatus())) {

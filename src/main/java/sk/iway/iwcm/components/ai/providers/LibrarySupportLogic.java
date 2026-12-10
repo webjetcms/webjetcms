@@ -53,6 +53,7 @@ import sk.iway.iwcm.components.ai.rest.AiTempFileStorage;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
+import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
@@ -260,6 +261,9 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 inputData.getExecution().prepareToolCorrection(responseDto.getToolCorrection(), step);
                 inputData.setAuditFinalPrompt(null);
                 responseDto = new AssistantResponseDTO();
+            }
+            if (protocol != null && protocol.chatProgress()) {
+                responseDto.setPlan(AiTaskPlan.replay(protocol, responseDto.getToolCall()));
             }
             AiChatSession.rememberTurn(operation, assistant, inputData, request, responseDto, step, includeHandler.getIncludes());
         } catch (CancellationException exception) {

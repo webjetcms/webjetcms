@@ -819,6 +819,23 @@ class LibrarySupportLogicTest {
             assertEquals(Map.of("name", "Fixed", "rows", List.of(Map.of("html", command))), result.getToolCall().arguments());
         }
 
+        /** Temporary chat returns the plan with the text tool call and its final answer. */
+        @Test
+        void temporaryChatTracksToolProgress() throws Exception {
+            var runtime = new AiAssistantRuntime(assistant, "", input.getExecution().getToolProtocol().definitions(), false);
+            input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of()));
+            when(client.execute(any(), any(), any(), any(), any())).thenReturn(reply("""
+                {"type":"call","name":"find","arguments":{"_progress":"1|Find record"}}
+                """, "lookup"), reply("Found", "answer"));
+
+            var pending = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            assertEquals("in_progress", pending.getPlan().steps().get(0).status());
+            var result = new AiToolProtocol.Result("find", Map.of(), 200, "Found", false, pending.getToolCall().progress());
+            input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, List.of(result), "", Map.of()));
+            var answer = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            assertEquals("completed", answer.getPlan().steps().get(0).status());
+        }
+
         @Test
         void sessionChatBindsNativeResultToTheIssuedCall() throws Exception {
             assistant.setUseTemporal(false);

@@ -13,6 +13,7 @@ import lombok.Setter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.providers.ProviderCallException;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
+import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 
@@ -25,6 +26,8 @@ public class AssistantResponseDTO {
     private String response;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private AiToolProtocol.Call toolCall;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private AiTaskPlan plan;
     /** Feedback for the next provider attempt after WebJET rejects a tool decision. */
     @JsonIgnore
     private String toolCorrection;

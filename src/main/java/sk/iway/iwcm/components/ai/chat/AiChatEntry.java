@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
+import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Result;
@@ -38,6 +39,9 @@ public class AiChatEntry {
     /** Outstanding endpoint call and results acknowledged for this saved answer. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Call pendingToolCall;
+    /** Latest plan survives cancellation even if the browser has yet to acknowledge the update. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private AiTaskPlan plan;
     /** Absent in older transcripts, where a pending write may already have run. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean pendingWriteClaimed;
@@ -80,6 +84,7 @@ public class AiChatEntry {
 
     /** Records the provider continuation and reserves a summary for a possible write. */
     public void awaitToolResult(Call call, String callId, int tokens, TokenBreakdown breakdown) {
+        plan = AiTaskPlan.start(plan, call);
         pendingToolCall = call;
         toolResponseId = providerResponseId;
         toolCallId = callId;
@@ -106,10 +111,13 @@ public class AiChatEntry {
 
     /** Completes the pending call after the store has validated the result and transcript revision. */
     public void acceptToolResult(List<Result> results) {
-        if (pendingToolCall.write()) {
+        if (pendingToolCall.write() || pendingToolCall.progress() != null) {
             var outcome = WriteOutcome.from(results.get(results.size() - 1), pendingToolCall.rowReorder());
-            if (writeOutcomes.isEmpty()) writeOutcomes.add(outcome); // Older transcripts have no reserved summary.
-            else writeOutcomes.set(writeOutcomes.size() - 1, outcome);
+            plan = AiTaskPlan.finish(plan, pendingToolCall.progress(), outcome);
+            if (pendingToolCall.write()) {
+                if (writeOutcomes.isEmpty()) writeOutcomes.add(outcome); // Older transcripts have no reserved summary.
+                else writeOutcomes.set(writeOutcomes.size() - 1, outcome);
+            }
         }
         toolResults = results;
         pendingToolCall = null;

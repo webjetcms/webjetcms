@@ -68,6 +68,74 @@ for (const saved of [false, true]) {
     });
 }
 
+for (const persistentChat of [true, false]) {
+    test(`chat plans travel with normal decisions and leave CMS requests identical (saved=${persistentChat})`, async () => {
+        const markers = ['1|Find page|Save', '2'];
+        const plans = [
+            { steps: [{ title: 'Find page', status: 'in_progress' }, { title: 'Save', status: 'pending' }] },
+            { steps: [{ title: 'Find page', status: 'completed' }, { title: 'Save', status: 'in_progress' }] },
+            { steps: [{ title: 'Find page', status: 'completed' }, { title: 'Save', status: 'completed' }] }
+        ];
+        async function run(withPlan) {
+            const requests = [], snapshots = [], activity = [];
+            const { AiChatTransport } = loadTransport((url, options) => {
+                const body = JSON.parse(options.body);
+                if (url.includes('/tools/')) {
+                    const expected = url.endsWith('/find/call') ? plans[0] : plans[1];
+                    assert.deepEqual(snapshots.at(-1), withPlan ? expected : undefined, 'Show the plan before dispatch.');
+                    requests.push([url, body]);
+                    return Response.json({ id: 42 });
+                }
+                requests.push([url]);
+                const round = body.toolResults.length;
+                body.toolResults.forEach((result, index) => {
+                    assert.equal(result.progress, withPlan ? markers[index] : undefined);
+                });
+                const answer = round < 2 ? toolCall(round ? 'save' : 'find', { id: 42 }) : done;
+                if (withPlan && answer.toolCall) answer.toolCall.progress = markers[round];
+                const context = persistentChat ? { threadId: 'thread', messageId: 'answer', revision: round + 1 } : { conversationId: 'turn' };
+                return Response.json({ ...context, ...answer, totalTokens: 10, plan: withPlan ? plans[round] : undefined });
+            });
+            const response = await new AiChatTransport().execute({ assistantId: 7, toolsEnabled: true },
+                { persistentChat, requestId: 'request', userPrompt: 'Update the page' }, {
+                    onPlan: snapshot => snapshots.push(snapshot),
+                    onToolActivity: name => activity.push(name)
+                });
+            assert.equal(response.success, true, response.errorText);
+            assert.deepEqual(snapshots, withPlan ? plans : []);
+            assert.deepEqual(activity, ['find', null, 'save', null]);
+            assert.equal(requests.length, 5, 'Two endpoint calls and three model decisions.');
+            return requests;
+        }
+        assert.deepEqual(await run(true), await run(false));
+    });
+}
+
+test('a pending legacy plan in saved chat is acknowledged locally', async () => {
+    const plan = { steps: [{ title: 'Verify pages', status: 'in_progress' }] };
+    const snapshots = [];
+    const { requestAiText } = loadTransport((url, options) => {
+        assert.equal(url, '/admin/rest/ai/chat/messages');
+        const { toolResults } = JSON.parse(options.body);
+        if (!toolResults.length) return Response.json({ threadId: 'thread', messageId: 'answer', ...toolCall('ai_plan_update', plan) });
+        assert.deepEqual(toolResults, [{ name: 'ai_plan_update', arguments: plan, status: 200, result: { accepted: true }, uncertain: false }]);
+        return Response.json({ ...done, totalTokens: 10 });
+    });
+    await requestAiText({ assistantId: 7 }, {
+        endpoint: '/admin/rest/ai/chat/messages', toolsEnabled: true, onPlan: snapshot => snapshots.push(snapshot)
+    });
+    assert.deepEqual(snapshots, [plan]);
+});
+
+test('changing progress cannot bypass duplicate write checks', async t => {
+    const fetch = t.mock.fn(() => Response.json({ id: 42 }));
+    const { runToolSteps } = loadTransport(fetch);
+    await assert.rejects(runToolSteps(7, results => ({
+        toolCall: { name: 'save', arguments: { id: 42 }, write: true, progress: 'step-' + results.length }
+    })), /limit/);
+    assert.equal(fetch.mock.callCount(), 1);
+});
+
 test('a second write stops on a duplicate call, invalid arguments or a partially applied first write', async t => {
     for (const [status, body, args, message, retryable] of [
         [200, { id: 42 }, {}, /limit/, false],

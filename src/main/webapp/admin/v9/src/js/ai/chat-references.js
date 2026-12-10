@@ -1,5 +1,4 @@
 import { checkAiResponse } from './chat-history-api';
-import { setChatTooltip, disposeChatTooltips } from './chat-tooltips';
 
 let nextPickerId = 0;
 const icons = { skill: 'ti-book', group: 'ti-stack-2', tool: 'ti-tool' };
@@ -57,7 +56,6 @@ export function initChatReferences(input, highlights, panel, assistantId, transl
         }
         catalog = active = null;
         resize.disconnect();
-        disposeChatTooltips(menu);
         menu.hidden = true;
         filter = 'all';
         results.replaceChildren();
@@ -101,7 +99,6 @@ export function initChatReferences(input, highlights, panel, assistantId, transl
 
     function render() {
         const query = normalize(input.value.slice(start + 1, end)).trimEnd();
-        disposeChatTooltips(results);
         results.replaceChildren();
         active = null;
         input.removeAttribute('aria-activedescendant');
@@ -142,9 +139,6 @@ export function initChatReferences(input, highlights, panel, assistantId, transl
                 row.setAttribute('role', 'option');
                 row.setAttribute('aria-selected', 'false');
                 row.dataset.token = '@' + kind + '(' + name + ')';
-                // Initialize only hovered rows, before Bootstrap handles the same mouseover.
-                row.addEventListener('mouseover', () => setChatTooltip(row, [name, description].filter(Boolean).join('\n')),
-                    { capture: true, once: true });
                 row.innerHTML = '<i aria-hidden="true"></i><strong class="text-truncate"></strong><small class="text-truncate"></small>';
                 row.firstChild.className = 'ti ' + icons[kind];
                 const labeledGroup = kind === 'group' && description;

@@ -252,6 +252,8 @@ public class AiChatStore {
         if (added == 0) return false;
 
         var result = input.toolResults().get(input.toolResults().size() - 1);
+        // Older open tabs can omit the display marker. The saved call owns the plan in either case.
+        if (result.progress() != null && !result.progress().equals(pending.progress())) throw conflict("requestChanged");
         if (!pending.name().equals(result.name()) || !AiToolProtocol.sameJson(pending.arguments(), result.arguments())) throw conflict("requestChanged");
         answer.acceptToolResult(input.toolResults());
         thread.setLeaseUntil(lease());

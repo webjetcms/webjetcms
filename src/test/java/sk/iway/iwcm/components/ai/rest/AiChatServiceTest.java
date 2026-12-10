@@ -73,6 +73,7 @@ import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedExcepti
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatEntity;
 import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
@@ -152,6 +153,61 @@ class AiChatServiceTest {
     private AssistantResponseDTO continueTools(AssistantResponseDTO step, String requestId, List<AiToolProtocol.Result> results) {
         var next = new AiChatRequest(step.getThreadId(), 12L, requestId, step.getRevision(), "Question", null, null, null, false, results);
         return execute(service.prepare(next, scope));
+    }
+
+    /** Two operations plus the final answer cost exactly three provider decisions, including after redelivery. */
+    @Test
+    void savesProgressWithoutExtraProviderRounds() throws Exception {
+        var inputs = stubToolDecisions("""
+            {"type":"call","name":"ai_tools_details","arguments":{"names":["add_record"],"_progress":"1|Check fields|Prepare content|Save page"}}
+            """, """
+            {"type":"call","name":"add_record","arguments":{"title":"Page","_progress":"3"}}
+            """, "Saved page.");
+        String id = UUID.randomUUID().toString();
+        var input = new AiChatRequest(null, 12L, id, null, "Question", null);
+        var first = execute(service.prepare(input, scope));
+        var lookup = first.getToolCall();
+        assertEquals(Map.of("names", List.of("add_record")), lookup.arguments());
+        assertEquals("in_progress", first.getPlan().steps().get(0).status());
+        assertEquals(first.getPlan(), execute(service.prepare(input, scope)).getPlan());
+        assertEquals(1, inputs.size());
+
+        var loaded = new AiToolProtocol.Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, lookup.progress());
+        var forged = new AiToolProtocol.Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, "2");
+        assertThrows(ResponseStatusException.class, () -> continueTools(first, id, List.of(forged)));
+        var second = continueTools(first, id, List.of(loaded));
+        var write = second.getToolCall();
+        assertEquals(Map.of("title", "Page"), write.arguments());
+        assertEquals("completed", second.getPlan().steps().get(0).status());
+        assertEquals("completed", second.getPlan().steps().get(1).status());
+        assertEquals("in_progress", second.getPlan().steps().get(2).status());
+        assertEquals(second.getPlan(), service.detail(id, scope).messages().get(1).plan());
+        assertTrue(store.claimPendingWrite(scope, id, second.getMessageId(), 12L, write));
+
+        var saved = new AiToolProtocol.Result(write.name(), write.arguments(), 201, Map.of("id", 42), false, write.progress());
+        var last = continueTools(second, id, List.of(loaded, saved));
+        assertEquals("Saved page.", last.getResponse());
+        assertEquals(3, inputs.size());
+        var answer = service.detail(id, scope).messages().get(1);
+        assertEquals(last.getPlan(), answer.plan());
+        assertTrue(answer.plan().steps().stream().allMatch(step -> "completed".equals(step.status())));
+        assertEquals(List.of(lookup.name(), write.name()), answer.toolCalls());
+        assertEquals(List.of(42L), answer.writeOutcomes().get(0).ids());
+        assertEquals(last.getPlan(), AiTaskPlan.replay(inputs.get(2).getExecution().getToolProtocol(), null));
+    }
+
+    /** Stopping while a marked tool is pending retains the last visible snapshot. */
+    @Test
+    void preservesPendingPlanOnStop() throws Exception {
+        stubToolDecisions("""
+            {"type":"call","name":"ai_tools_details","arguments":{"_progress":"1|Check fields|Save page"}}
+            """);
+        var first = execute(prepare(null, null));
+        store.stop(first.getThreadId(), scope, false);
+        var answer = service.detail(first.getThreadId(), scope).messages().get(1);
+        assertEquals("stopped", answer.status());
+        assertEquals("Check fields", answer.plan().steps().get(0).title());
+        assertNull(answer.activeTool());
     }
 
     /** A lost write decision can be replayed while the tool is permitted and the write is unclaimed. */
@@ -245,9 +301,12 @@ class AiChatServiceTest {
             assertNull(step.getError(), step.getErrorCategory());
             assertEquals("lookup", step.getToolCall().name());
             assertEquals(Map.of("id", 42), step.getToolCall().arguments());
-            observations.add(new AiToolProtocol.Result("lookup", Map.of("id", 42), 200, Map.of("title", "Welcome"), false));
+            assertEquals("Read record", step.getPlan().steps().get(0).title());
+            observations.add(new AiToolProtocol.Result("lookup", Map.of("id", 42), 200, Map.of("title", "Welcome"), false,
+                step.getToolCall().progress()));
             var last = continueTools(step, id, observations);
             assertEquals("Welcome", last.getResponse());
+            assertEquals("completed", last.getPlan().steps().get(0).status());
             assertEquals(direct ? 10 : 20, last.getTotalTokens());
             assertEquals(direct ? new TokenBreakdown(8, 2) : null, last.getTokenBreakdown());
             assertEquals("turn-4", store.get(id, scope).thread().getLastResponseId());
@@ -262,7 +321,11 @@ class AiChatServiceTest {
             assertEquals(direct ? List.of(details.name(), "lookup", "count") : List.of(skill.name(), details.name()),
                 requests.get(0).required("tools").findValuesAsText("name"));
             assertEquals(!direct, requests.get(0).toString().contains("lookup: Find record"));
-            if (direct) assertEquals(json.valueToTree(count.inputSchema()), requests.get(0).at("/tools/2/parameters"));
+            if (direct) {
+                var schema = requests.get(0).at("/tools/2/parameters");
+                assertEquals("string", schema.at("/properties/_progress/type").asText());
+                assertEquals(count.inputSchema().get("description"), schema.required("description").asText());
+            }
             assertTrue(requests.get(1).required("tools").findValuesAsText("name").contains("lookup"));
             for (int i = 1; i < requests.size(); i++) {
                 int n = i + skippedReplies;
@@ -295,7 +358,7 @@ class AiChatServiceTest {
         if (n >= 3) usage.put(gemini ? "total_input_tokens" : "input_tokens", 4).put(gemini ? "total_output_tokens" : "output_tokens", 1);
         var step = reply.putArray(gemini ? "steps" : "output").addObject();
         if (n < 4) {
-            var args = n == 1 ? Map.of("name", "records") : n == 2 ? Map.of() : Map.of("id", 42);
+            var args = n == 1 ? Map.of("name", "records") : n == 2 ? Map.of() : Map.of("id", 42, "_progress", "1|Read record");
             step.put("type", "function_call").put("name", n == 1 ? AiAssistantRuntime.LOAD_SKILL : "lookup")
                 .put(gemini ? "id" : "call_id", "call-" + n);
             if (gemini) step.set("arguments", json.valueToTree(args));

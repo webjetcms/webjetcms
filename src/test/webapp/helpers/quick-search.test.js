@@ -1214,9 +1214,10 @@ test('Chat $ picker filters authorized references and inserts without sending', 
     assert.equal(tool.hasAttribute('title'), false);
     tool.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
     f.advance(1000);
-    assert.equal(win.document.querySelector('.tooltip-ai .tooltip-inner').textContent, 'webpages_add\n<b>Add page</b>');
-    typeChat(input, 'Use $webpages');
     assert.equal(win.document.querySelector('.tooltip-ai'), null);
+    assert.equal(tool.querySelector('small').textContent, '<b>Add page</b>');
+    typeChat(input, 'Use $webpages');
+    assert.equal(menu.querySelectorAll('[role=option]').length, 1);
     typeChat(input, 'Use $');
     key('ArrowDown');
     key('Enter');
@@ -1627,6 +1628,77 @@ test('AI Chat requires permission and ordinary searches never load or send a cha
     allowed.advance(5000);
     assert.equal(allowed.requests.length, 0);
     assert.equal(allowed.chatRequests.length, 0);
+});
+
+test('Chat updates one numbered plan, keeps titles literal and collapses a completed plan', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    const input = await openChat(f);
+    input.ownerDocument.defaultView.webjetTranslationService.translate = key =>
+        /plan\.(title|complete)\.js$/.test(key) ? key + ' {1}/{2}' : key;
+    typeChat(input, 'Review pages');
+    sendChat(input);
+    const chat = f.controller.chat.chat;
+    const request = f.chatRequests[0];
+    const plan = () => chat.element.querySelector('.ai-chat-plan');
+    assert.equal(plan(), null);
+    const first = { title: '<b>Find pages</b>', status: 'in_progress', current: 0, total: 4 };
+    const second = { title: 'Review titles', status: 'pending' };
+    request.callbacks.onPlan({ steps: [first, second] });
+    const card = plan();
+    assert.equal(card.open, true);
+    assert.equal(card.querySelectorAll('ol > li').length, 2);
+    assert.equal(card.querySelector('b'), null);
+    assert.match(card.querySelector('[aria-current=step]').textContent, /<b>Find pages<\/b> \(0\/4\)/);
+    assert.match(chat.$planProgress.text(), /Find pages/);
+    assert.equal(card.querySelectorAll('.spinner-border').length, 1);
+    assert.ok(card.querySelector('[aria-current=step] .spinner-border'));
+    request.callbacks.onToolActivity('find');
+    request.callbacks.onToolActivity(null, true, true);
+    assert.match(chat.$planProgress.text(), /Find pages/, 'A partial count keeps the current step active.');
+    request.callbacks.onPlan({ steps: [{ ...first, current: 4 }, second] });
+    request.callbacks.onToolActivity('find');
+    request.callbacks.onToolActivity(null, true, true);
+    assert.ok(card.querySelector('li:first-child .ti-circle-check'));
+    assert.ok(card.querySelector('li:nth-child(2) .spinner-border'), 'The loader moves during work between tool calls.');
+    card.open = false;
+    const done = { ...first, status: 'completed', current: 4 };
+    request.callbacks.onPlan({ steps: [done, { ...second, status: 'in_progress' }] });
+    assert.equal(plan(), card);
+    assert.equal(card.open, false, 'A progress update preserves a manual collapse.');
+    assert.match(card.querySelector('summary').textContent, /1\/2$/);
+    assert.match(chat.$planProgress.text(), /Review titles/);
+    card.open = true;
+    request.callbacks.onPlan({ steps: [done, { ...second, status: 'completed' }] });
+    request.resolve({ success: true, response: 'Reviewed' });
+    await tick();
+    assert.equal(card.open, false);
+    assert.match(card.querySelector('summary').textContent, /plan.complete.js 2\/2$/);
+    assert.equal(chat.$planProgress.text(), '');
+    assert.equal(card.querySelector('.spinner-border'), null);
+    card.open = true;
+    chat.refresh();
+    assert.equal(card.open, true);
+});
+
+test('Saved plans retain unfinished steps and retries discard stale progress', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    await openChat(f, [{ ...chatAssistants[0], persistentChat: true }]);
+    const plan = { steps: [
+        { title: 'Inspect pages', status: 'in_progress' },
+        { title: 'Review', status: 'waiting' },
+        { title: 'Update', status: 'skipped' }
+    ] };
+    await openSavedChat(f, 'plan-thread', [{ id: 'answer', text: '', status: 'stopped', retryable: true, plan }]);
+    const chat = f.controller.chat.chat;
+    const card = chat.element.querySelector('.ai-chat-plan');
+    assert.equal(card.open, true);
+    assert.equal(card.querySelector('[aria-current=step]'), null);
+    assert.match(card.querySelector('li').textContent, /plan.unfinished.js/);
+    assert.deepEqual([...card.querySelectorAll('li')].map(row => row.dataset.status), ['unfinished', 'waiting', 'skipped']);
+    const retry = chat.send('Saved question', chat.state.messages.at(-1));
+    assert.equal(chat.element.querySelector('.ai-chat-plan'), null);
+    f.chatRequests[0].resolve({ success: true, response: 'Done' });
+    await retry;
 });
 
 test('AI Chat sends no webpage context and completed responses expose only Copy', async t => {

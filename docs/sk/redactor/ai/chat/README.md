@@ -55,6 +55,10 @@ Pri ručnom zadávaní sa odkaz zvýrazní po napísaní uzatváracej zátvorky.
 
 Asistent s [priradenými nástrojmi](../settings/README.md#karta---inštrukcie) môže pracovať so záznamami, ku ktorým máte prístup. Napríklad ho môžete požiadať, aby z priloženého dokumentu vytvoril pracovnú verziu stránky vo vybranom priečinku. Takýto zápis prebehne už počas rozhovoru.
 
+Pri zložitejšom zadaní môže asistent po načítaní potrebných zručností a nástrojov zobraziť **Plán úlohy**. WebJET zvýrazní aktuálny krok a podľa výsledku volania nástroja označí jeho stav. Ak pozná počet záznamov, môže uviesť aj priebeh, napríklad 24 z 56 skontrolovaných stránok. Asistent môže plán upraviť pri ďalšom volaní nástroja. Samotné zobrazenie priebehu nevyžaduje ďalšiu požiadavku na model.
+
+Kliknutím na nadpis plán zbalíte alebo rozbalíte. Po úspešnej odpovedi sa plán so všetkými dokončenými krokmi zbalí automaticky. V uloženom čete nájdete posledný stav plánu aj po prerušení úlohy.
+
 Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hlásení o neistom výsledku skontrolujte cieľový záznam pred zopakovaním požiadavky.
 
 Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruší aj z inej karty prehliadača. Už spustený zápis sa môže dokončiť.

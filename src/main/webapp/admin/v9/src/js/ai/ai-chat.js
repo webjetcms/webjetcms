@@ -112,7 +112,9 @@ export class AiChat {
             $composerPanel.append('<div class="ai-chat-drop-overlay" aria-hidden="true"><i class="ti ti-upload"></i></div>');
         }
         $composer.append(this.$notice, this.$confirmation, $composerPanel);
-        this.$root.append(this.$toolbar, this.$history, $composer);
+        // The transcript is aria-busy during generation. Announce the current step outside it.
+        this.$planProgress = $('<span class="visually-hidden" role="status"></span>');
+        this.$root.append(this.$toolbar, this.$history, this.$planProgress, $composer);
     }
 
     isPending() {
@@ -275,6 +277,7 @@ export class AiChat {
             if (message.role === "assistant") this._updateAssistant(message, view, message === lastMessage);
         }
         this.$history.attr("aria-busy", state.pending != null ? "true" : "false");
+        if (!state.pending) this.$planProgress.empty();
         const notice = state.notice || state.readOnlyReason || this.options.notice;
         this.$notice.text(notice || "").toggle(Boolean(notice));
         this.$input.prop('disabled', Boolean(state.readOnlyReason));
@@ -347,7 +350,7 @@ export class AiChat {
         Object.assign(message, {
             text: "", status: "pending", created: Date.now(), totalTokens: null, error: null,
             errorCategory: null, providerStatusCode: null, retryable: null, toolWriteStatus: null, toolMayHaveSaved: false,
-            toolCalls: [], activeTool: null,
+            toolCalls: [], activeTool: null, plan: null,
             inputData: { ...inputData }
         });
         if (retryMessage == null && !keepDraft) {
@@ -385,9 +388,15 @@ export class AiChat {
                     message.toolMayHaveSaved = mayHaveSaved;
                     if (this.options.persistent) this.refresh();
                 },
-                onToolActivity: (name, dispatched = true) => {
+                onPlan: plan => {
+                    if (!current()) return;
+                    message.plan = plan;
+                    this.refresh();
+                },
+                onToolActivity: (name, dispatched = true, stepSucceeded = false) => {
                     if (!current()) return;
                     if (name === null && dispatched) message.toolCalls = [...message.toolCalls, message.activeTool];
+                    if (stepSucceeded) this._advancePlan(message);
                     message.activeTool = name;
                     this.refresh();
                 },
@@ -535,7 +544,7 @@ export class AiChat {
     }
 
     _text(key, ...params) {
-        return WJ.translate("components.ai_assistants.chat." + key + ".js", params);
+        return WJ.translate("components.ai_assistants.chat." + key + ".js", ...params);
     }
 
     _formatTokens(tokens) {
@@ -915,7 +924,64 @@ export class AiChat {
             .attr("datetime", valid ? created.toISOString() : null).toggle(valid);
     }
 
+    /** Show work between calls, such as drafting content. The next server snapshot replaces this local preview. */
+    _advancePlan(message) {
+        const steps = message.plan?.steps;
+        const index = steps?.findIndex(step => step.status === "in_progress") ?? -1;
+        if (index < 0 || steps[index].current < steps[index].total) return;
+        const next = steps.slice();
+        next[index] = { ...steps[index], status: "completed" };
+        if (next[index + 1]?.status === "pending") next[index + 1] = { ...next[index + 1], status: "in_progress" };
+        message.plan = { steps: next };
+    }
+
+    /** Keep the disclosure and keyboard focus stable while each new snapshot replaces the steps. */
+    _updatePlan(message, view) {
+        const steps = message.plan?.steps;
+        if (!steps?.length) {
+            view.$plan?.remove();
+            view.$plan = null;
+            return;
+        }
+        if (view.$plan && view.plan === message.plan && view.planStatus === message.status) return;
+
+        const completed = steps.filter(step => step.status === "completed").length;
+        const finished = message.status === "complete" && completed === steps.length;
+        if (!view.$plan) {
+            view.$plan = $('<details class="ai-chat-plan"><summary></summary><ol></ol></details>')
+                .prop("open", !finished).insertBefore(view.$toolActivity);
+        } else if (finished) {
+            view.$plan.prop("open", false);
+        }
+        view.plan = message.plan;
+        view.planStatus = message.status;
+        const summary = this._text(finished ? "plan.complete" : "plan.title", completed, steps.length);
+        view.$plan.children("summary").text(summary);
+        const icons = {
+            pending: "circle-dashed", completed: "circle-check",
+            waiting: "clock", failed: "alert-circle", skipped: "player-skip-forward", unfinished: "player-pause"
+        };
+        const $list = view.$plan.children("ol").empty();
+        for (const step of steps) {
+            const status = step.status === "in_progress" && message.status !== "pending" ? "unfinished" : step.status;
+            const $row = $("<li></li>").attr("data-status", status).appendTo($list);
+            const icon = status === "in_progress" ? "spinner-border spinner-border-sm" : "ti ti-" + icons[status];
+            $('<i aria-hidden="true"></i>').addClass(icon).appendTo($row);
+            $row.append(document.createTextNode(step.title));
+            if (Number.isInteger(step.current) && Number.isInteger(step.total)) {
+                $("<span></span>").text(" (" + step.current + "/" + step.total + ")").appendTo($row);
+            }
+            const $status = $("<span></span>").text(" · " + this._text("plan." + status)).appendTo($row);
+            if (["pending", "completed", "in_progress"].includes(status)) $status.addClass("visually-hidden");
+            if (status === "in_progress") $row.attr("aria-current", "step");
+        }
+        if (this.state.pending?.message === message) {
+            this.$planProgress.text(summary + " " + $list.children('[aria-current="step"]').text());
+        }
+    }
+
     _updateAssistant(message, view, isLast) {
+        this._updatePlan(message, view);
         const totalTokens = message.status === "complete" ? message.totalTokens : null;
         if (view.totalTokens !== totalTokens) {
             view.totalTokens = totalTokens;
@@ -933,7 +999,7 @@ export class AiChat {
             view.activeTool = activeTool;
         }
         let status = "";
-        if (message.status === "pending" && !activeTool) status = this._text("working");
+        if (message.status === "pending" && !activeTool && !message.plan?.steps?.some(step => step.status === "in_progress")) status = this._text("working");
         else if (message.status === "stopped") status = this._text("stopped");
         else if (message.status === "error") {
             const hint = message.errorCategory === "INVALID_CONTINUATION" ? "invalidContinuation"
