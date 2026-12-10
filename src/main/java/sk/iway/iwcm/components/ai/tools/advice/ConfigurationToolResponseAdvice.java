@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.advice;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.MethodParameter;
@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
 import sk.iway.iwcm.helpers.DataSanitizer;
@@ -39,7 +40,7 @@ public class ConfigurationToolResponseAdvice implements ResponseBodyAdvice<Objec
     public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType contentType,
             Class<? extends HttpMessageConverter<?>> converterType, ServerHttpRequest request, ServerHttpResponse response) {
         if (!(request instanceof ServletServerHttpRequest servlet)
-                || servlet.getServletRequest().getAttribute(AiToolService.TARGET) == null) return body;
+                || !AiToolService.isToolRequest(servlet.getServletRequest())) return body;
         if (!(body instanceof ConfDetailsDto || body instanceof Page<?> || body instanceof DatatableResponse<?>)) return body;
         if (!JacksonJsonHttpMessageConverter.class.isAssignableFrom(converterType)) {
             throw new ResponseStatusException(HttpStatus.NOT_ACCEPTABLE);

@@ -1,7 +1,7 @@
 package sk.iway.iwcm.components.ai.dto;
 
 import java.util.List;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol.Result;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Result;
 
 /** Only user-controlled chat input; provider IDs, ownership and history are resolved on the server. */
 public record AiChatRequest(String threadId, Long assistantId, String requestId, Long revision,

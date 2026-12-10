@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.registry;
 
 import java.io.OutputStream;
 import java.io.Writer;

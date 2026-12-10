@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,6 +64,38 @@ class AiToolProtocolTest {
         assertEquals(first.preview().description(), second.preview().description());
         assertTrue(first.preview().description().length() <= 161);
         assertNotEquals(first.version(), second.version());
+    }
+
+    /** A later operation permits a fresh read but cannot make a repeated write safe. */
+    @Test
+    void checksReadsAgainstTheLastCallAndWritesAgainstTheWholeTurn() {
+        var read = new AiToolDefinition("read", "Read a record", schema, "/records", "GET", Map.of());
+        var tools = List.of(read, save);
+        var arguments = Map.<String, Object>of("body", Map.of("title", "Page"));
+        var lookup = new AiToolProtocol.Result("read", arguments, 200, Map.of(), false);
+        var saved = new AiToolProtocol.Result("save", arguments, 200, Map.of(), false);
+        var uncertain = new AiToolProtocol.Result("save", arguments, 0, Map.of(), true);
+        String call = "{\"type\":\"call\",\"name\":\"%s\",\"arguments\":{\"body\":{\"title\":\"Page\"}}}";
+
+        var response = new AssistantResponseDTO();
+        new AiToolProtocol(tools, List.of(lookup, saved)).apply(call.formatted("read"), response, null);
+        assertEquals("read", response.getToolCall().name());
+
+        response = new AssistantResponseDTO();
+        var afterRead = new AiToolProtocol(tools, List.of(saved, lookup));
+        afterRead.apply(call.formatted("read"), response, null);
+        assertNull(response.getToolCall());
+        assertTrue(response.getToolCorrection().contains("same read"));
+
+        response = new AssistantResponseDTO();
+        afterRead.apply(call.formatted("save"), response, null);
+        assertNull(response.getToolCall());
+        assertTrue(response.getToolCorrection().contains("identical write"));
+
+        response = new AssistantResponseDTO();
+        new AiToolProtocol(tools, List.of(saved, uncertain)).apply(call.formatted("save"), response, null);
+        assertNull(response.getToolCall());
+        assertTrue(response.getToolCorrection().contains("unknown or partial"));
     }
 
     /** Hiding a schema from the prompt does not hide it from argument validation or allow unassigned calls. */

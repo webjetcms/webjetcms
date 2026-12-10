@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.rest;
+package sk.iway.iwcm.components.ai.skills;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,8 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.components.ai.jpa.AiSkillEntity;
-import sk.iway.iwcm.components.ai.jpa.AiSkillRepository;
 import sk.iway.iwcm.components.ai.tools.AiTool;
 import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolService;

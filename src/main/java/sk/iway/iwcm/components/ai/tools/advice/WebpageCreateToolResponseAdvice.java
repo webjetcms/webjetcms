@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.advice;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 import lombok.RequiredArgsConstructor;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;

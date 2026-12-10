@@ -44,7 +44,7 @@ import sk.iway.iwcm.components.ai.rest.AiChatStore.Turn;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.utils.Pair;
@@ -591,7 +591,7 @@ public class AiChatService implements DisposableBean {
         var pending = message.getPendingToolCall();
         if (pending != null) {
             // The dispatch endpoint atomically claims the write. A missing claim flag is ambiguous in older transcripts.
-            if (pending.write() && !Boolean.FALSE.equals(message.getPendingWriteClaimed())) {
+            if (message.pendingWriteMayHaveRun()) {
                 return failure("TOOL_OUTCOME_UNKNOWN", null, false, request);
             }
             var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);

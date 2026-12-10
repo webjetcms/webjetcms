@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,6 +26,10 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import io.swagger.v3.core.util.Json;
 import com.webjetcms.ai.AiToolArgumentValidator;
+import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;

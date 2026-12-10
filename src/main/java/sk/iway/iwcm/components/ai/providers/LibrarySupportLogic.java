@@ -31,7 +31,6 @@ import com.webjetcms.ai.AiResponse;
 import com.webjetcms.ai.AiToolStep;
 import com.webjetcms.ai.BinaryContent;
 import com.webjetcms.ai.GeneratedMedia;
-import com.webjetcms.ai.image.ImageOptionDefinition;
 import com.webjetcms.ai.image.ImageOptions;
 import com.webjetcms.ai.ModelInfo;
 import com.webjetcms.ai.TokenUsage;
@@ -39,7 +38,6 @@ import com.webjetcms.ai.TranslationOptions;
 import com.webjetcms.ai.security.PromptInjectionDefense.UntrustedSource;
 
 import sk.iway.iwcm.Adminlog;
-import sk.iway.iwcm.DB;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
@@ -56,8 +54,7 @@ import sk.iway.iwcm.components.ai.rest.AiTempFileStorage;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense;
 import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
-import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.utils.Pair;
@@ -74,13 +71,10 @@ public abstract class LibrarySupportLogic implements AiInterface {
     private static final String METHOD_IMAGE_RESPONSE = "getAiImageResponse";
     private static final String IMAGE_AUDIT_RESPONSE =
         "Provider response for image contains binary data, so image payloads are not audited.";
-    private static final String IMAGE_RESOLUTION_OPTION = "resolution";
-    private static final String IMAGE_RATIO_OPTION = "aspectRatio";
-    private static final String IMAGE_RATIO_SNAKE_OPTION = "aspect_ratio";
-
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AiClient aiClient;
+    private final AiAuditLog audit;
     private final WebjetAiConfigurationService configurationService;
     private final LiteralTranslationOptionsResolver literalTranslationOptionsResolver;
 
@@ -105,6 +99,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         LiteralTranslationOptionsResolver literalTranslationOptionsResolver
     ) {
         this.aiClient = aiClient;
+        this.audit = new AiAuditLog(configurationService);
         this.configurationService = configurationService;
         this.literalTranslationOptionsResolver = literalTranslationOptionsResolver;
     }
@@ -132,10 +127,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 values.add(new LabelValue(model.displayLabel(), model.id()));
             }
         } catch (AiProviderException exception) {
-            StringBuilder audit = new StringBuilder(getProviderId()).append(" getSupportedModels -> FAILED");
-            audit.append("\n\nError message:\n").append(providerErrorMessage(exception, prop));
-            audit.append("\n\nFull response:\n").append(auditValue(exception.rawResponse()));
-            Adminlog.add(Adminlog.TYPE_AI, audit.toString(), -1, -1);
+            audit.modelFailure(getProviderId(), exception, prop);
         } catch (Exception exception) {
             Logger.error(LibrarySupportLogic.class, "Error processing models " + exception.getMessage());
         }
@@ -250,7 +242,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                     validateTextResponse(responseDto.getResponse(), prop);
                 }
                 AiAuditLog.rejectedToolDecision(assistant, null, null, step, responseDto.getToolCorrection(), configurationService);
-                boolean recorded = recordProviderResponse(responseDto, inputPair, assistant, method,
+                boolean recorded = audit.recordResponse(responseDto, inputPair, assistant, method,
                     responseDto.getToolCall() == null ? responseDto.getResponse() : responseDto.getToolCall().name(),
                     inputData.getAuditFinalPrompt(), step.response().usage().plus(attachmentUsage), statRepo, request);
                 totalTokens = (int)Math.min(Integer.MAX_VALUE, (long)totalTokens + responseDto.getTotalTokens());
@@ -297,16 +289,16 @@ public abstract class LibrarySupportLogic implements AiInterface {
             responseDto = AssistantResponseDTO.promptInjectionBlocked(prop);
             if (attachmentUsage.totalTokens() > 0) {
                 // A completed image description can itself contain a detection that blocks the main request.
-                recordProviderResponse(responseDto, inputPair, assistant, method, "", null, attachmentUsage, statRepo, request);
+                audit.recordResponse(responseDto, inputPair, assistant, method, "", null, attachmentUsage, statRepo, request);
             }
             responseDto.setTotalTokens((int)Math.min(Integer.MAX_VALUE, (long)totalTokens + responseDto.getTotalTokens()));
             responseDto.setTokenBreakdown(breakdown);
         } catch (Exception exception) {
             if (outputFailure.get() != null) {
-                errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), method, outputFailure.get(), prop);
+                throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, outputFailure.get(), prop);
             }
             checkCancellation(inputData);
-            errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), method, exception, prop);
+            throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, exception, prop);
         }
         return responseDto;
     }
@@ -572,7 +564,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
             checkCancellation(inputData);
             responseDto.setGeneratedFileName(generatedFileName.fileName());
 
-            recordProviderResponse(
+            audit.recordResponse(
                 responseDto,
                 inputPair,
                 assistant,
@@ -589,7 +581,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
             return AssistantResponseDTO.promptInjectionBlocked(prop);
         } catch (Exception exception) {
             checkCancellation(inputData);
-            errorAdminLog(assistant, inputPair, inputData.getAuditFinalPrompt(), METHOD_IMAGE_RESPONSE, exception, prop);
+            throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), METHOD_IMAGE_RESPONSE, exception, prop);
         }
         return responseDto;
     }
@@ -610,53 +602,11 @@ public abstract class LibrarySupportLogic implements AiInterface {
         AiOperation operation = assistantImageOperation(assistant);
         if (operation == null || Tools.isEmpty(assistant.getModel())) return "";
 
-        Map<String, ImageOptionDefinition> definitions = aiClient.imageOptions(
-            getProviderId(),
-            assistant.getModel(),
-            operation
-        );
-        List<String> controls = new ArrayList<>();
+        return imageOptions(assistant, operation).controls(prop);
+    }
 
-        ImageOptionDefinition count = definitions.get(ImageOptions.COUNT);
-        if (count != null) controls.add(imageCountControl(count, prop));
-
-        String sizeKey = sizeOptionKey(definitions);
-        if (sizeKey != null) addChoiceControl(
-            controls,
-            "imageSize",
-            "components.ai_assistants.imageSize",
-            definitions.get(sizeKey),
-            prop
-        );
-        addChoiceControl(
-            controls,
-            "imageQuality",
-            "components.ai_assistants.imageQuality",
-            definitions.get(ImageOptions.QUALITY),
-            prop
-        );
-
-        String ratioKey = ratioOptionKey(definitions);
-        if (ratioKey != null) addChoiceControl(
-            controls,
-            "imageRatio",
-            "components.ai_assistants.imageRatio",
-            definitions.get(ratioKey),
-            prop
-        );
-        if (controls.isEmpty()) return "";
-
-        String columnClass = switch (controls.size()) {
-            case 1 -> "col-sm-12";
-            case 2 -> "col-sm-6";
-            case 3 -> "col-sm-4";
-            default -> "col-sm-3";
-        };
-        StringBuilder html = new StringBuilder("<div class='bonus-content row mt-3'>");
-        for (String control : controls) {
-            html.append("<div class='").append(columnClass).append("'>").append(control).append("</div>");
-        }
-        return html.append("</div>").toString();
+    private ProviderImageOptions imageOptions(AssistantDefinitionEntity assistant, AiOperation operation) {
+        return new ProviderImageOptions(aiClient.imageOptions(getProviderId(), assistant.getModel(), operation));
     }
 
     /**
@@ -747,39 +697,6 @@ public abstract class LibrarySupportLogic implements AiInterface {
         // Providers may enforce additional output requirements.
     }
 
-    private ImageOptions supportedImageOptions(
-        AiOperation operation,
-        AssistantDefinitionEntity assistant,
-        InputDataDTO inputData
-    ) {
-        if (isImageOperation(operation) == false) return null;
-
-        Map<String, ImageOptionDefinition> definitions = aiClient.imageOptions(
-            getProviderId(),
-            assistant.getModel(),
-            operation
-        );
-        ImageOptions.Builder options = ImageOptions.builder();
-        if (definitions.containsKey(ImageOptions.COUNT) && inputData.getImageCount() != null) {
-            options.count(inputData.getImageCount());
-        }
-        if (definitions.containsKey(ImageOptions.QUALITY) && Tools.isNotEmpty(inputData.getImageQuality())) {
-            options.quality(inputData.getImageQuality());
-        }
-
-        String sizeKey = sizeOptionKey(definitions);
-        if (sizeKey != null && Tools.isNotEmpty(inputData.getImageSize())) {
-            if (ImageOptions.SIZE.equals(sizeKey)) options.size(inputData.getImageSize());
-            else options.providerOption(sizeKey, inputData.getImageSize());
-        }
-
-        String ratioKey = ratioOptionKey(definitions);
-        if (ratioKey != null && Tools.isNotEmpty(inputData.getImageRatio())) {
-            options.providerOption(ratioKey, inputData.getImageRatio());
-        }
-        return options.build();
-    }
-
     private static AiOperation assistantImageOperation(AssistantDefinitionEntity assistant) {
         if (SupportedActions.GENERATE_IMAGE.getAction().equals(assistant.getAction())) {
             return AiOperation.GENERATE_IMAGE;
@@ -788,57 +705,6 @@ public abstract class LibrarySupportLogic implements AiInterface {
             return AiOperation.EDIT_IMAGE;
         }
         return null;
-    }
-
-    private static String sizeOptionKey(Map<String, ImageOptionDefinition> definitions) {
-        if (definitions.containsKey(ImageOptions.SIZE)) return ImageOptions.SIZE;
-        if (definitions.containsKey(IMAGE_RESOLUTION_OPTION)) return IMAGE_RESOLUTION_OPTION;
-        return null;
-    }
-
-    private static String ratioOptionKey(Map<String, ImageOptionDefinition> definitions) {
-        if (definitions.containsKey(IMAGE_RATIO_OPTION)) return IMAGE_RATIO_OPTION;
-        if (definitions.containsKey(IMAGE_RATIO_SNAKE_OPTION)) return IMAGE_RATIO_SNAKE_OPTION;
-        return null;
-    }
-
-    private static String imageCountControl(ImageOptionDefinition definition, Prop prop) {
-        long minimum = definition.minimum() == null ? 1 : definition.minimum();
-        String maximum = definition.maximum() == null ? "" : " max='" + definition.maximum() + "'";
-        return """
-            <label for='bonusContent-imageCount'>%s</label>
-            <input id='bonusContent-imageCount' type='number' class='form-control' min='%d'%s value='%d'>
-            """.formatted(
-                Tools.escapeHtml(prop.getText("components.ai_assistants.imageCount")),
-                minimum,
-                maximum,
-                minimum
-            );
-    }
-
-    private static void addChoiceControl(
-        List<String> controls,
-        String fieldName,
-        String labelKey,
-        ImageOptionDefinition definition,
-        Prop prop
-    ) {
-        if (definition == null || definition.allowedValues().isEmpty()) return;
-        StringBuilder options = new StringBuilder();
-        for (String value : definition.allowedValues()) {
-            String escapedValue = Tools.escapeHtml(value);
-            options.append("<option value='").append(escapedValue).append("'>")
-                .append(escapedValue).append("</option>");
-        }
-        controls.add("""
-            <label for='bonusContent-%s'>%s</label>
-            <select id='bonusContent-%s' class='form-control'>%s</select>
-            """.formatted(
-                fieldName,
-                Tools.escapeHtml(prop.getText(labelKey)),
-                fieldName,
-                options
-            ));
     }
 
     /**
@@ -865,7 +731,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
         if (literalTranslationOptionsResolver != null) {
             return prepareLiteralTranslationRequest(operation, assistant, inputData, includesHandler, expansion);
         }
-        ImageOptions imageOptions = supportedImageOptions(operation, assistant, inputData);
+        ImageOptions imageOptions = isImageOperation(operation) ? imageOptions(assistant, operation).fromInput(inputData) : null;
         String instructions = expansion.instructions();
         if (inputData.isInputIsSelectedTextInEditor() && SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) {
             instructions += """
@@ -1003,20 +869,24 @@ public abstract class LibrarySupportLogic implements AiInterface {
         HttpServletRequest request
     ) {
         checkCancellation(inputData);
-        String defaultFileName = "ai_generated_image_" + System.currentTimeMillis();
-        if (SupportedActions.GENERATE_IMAGE.getAction().equals(assistant.getAction()) == false) {
-            return new GeneratedImageName(defaultFileName, TokenUsage.EMPTY);
-        }
+        GeneratedImageName fallback = new GeneratedImageName("ai_generated_image_" + System.currentTimeMillis(), TokenUsage.EMPTY);
+        if (!SupportedActions.GENERATE_IMAGE.getAction().equals(assistant.getAction())) return fallback;
+        String instructions = configurationService.imageNamePrompt();
+        if (Tools.isEmpty(instructions)) return fallback;
 
-        Pair<String, String> instructionValuePair = getImageNameInstructions(assistant, inputData);
-        if (instructionValuePair == null) return new GeneratedImageName(defaultFileName, TokenUsage.EMPTY);
+        String value;
+        try {
+            value = Tools.isNotEmpty(inputData.getUserPrompt()) ? inputData.getUserPrompt() : extractImageNameValue(assistant, inputData);
+        } catch (Exception exception) {
+            return fallback;
+        }
 
         try {
             AiRequest rawRequest = AiRequest.builder()
                 .operation(AiOperation.TEXT)
                 .model(getImageNameModel())
-                .instructions(instructionValuePair.getFirst())
-                .inputText(instructionValuePair.getSecond())
+                .instructions(instructions)
+                .inputText(value)
                 .store(false)
                 .build();
             PromptInjectionDefense.checkDetections(rawRequest.suspiciousSources(), assistant.getId(),
@@ -1028,165 +898,49 @@ public abstract class LibrarySupportLogic implements AiInterface {
                 inputData.getCancellationToken()
             );
             checkCancellation(inputData);
-            if (Tools.isEmpty(response.text())) return new GeneratedImageName(defaultFileName, TokenUsage.EMPTY);
+            if (Tools.isEmpty(response.text())) return fallback;
             return new GeneratedImageName(response.text(), safeUsage(response.usage()));
         } catch (CancellationException exception) {
             throw exception;
         } catch (BlockedException exception) {
-            return new GeneratedImageName(defaultFileName, TokenUsage.EMPTY);
+            return fallback;
         } catch (Exception exception) {
             checkCancellation(inputData);
             Logger.error(LibrarySupportLogic.class, "Error processing image name " + exception.getMessage());
-            return new GeneratedImageName(defaultFileName, TokenUsage.EMPTY);
+            return fallback;
         }
     }
 
-    private Pair<String, String> getImageNameInstructions(
-        AssistantDefinitionEntity assistant,
-        InputDataDTO inputData
-    ) {
-        String instructions = configurationService.imageNamePrompt();
-        if (Tools.isEmpty(instructions)) return null;
-
-        String value;
-        try {
-            if (Tools.isNotEmpty(inputData.getUserPrompt())) {
-                value = inputData.getUserPrompt();
-            } else {
-                value = extractImageNameValue(assistant, inputData);
-            }
-        } catch (Exception exception) {
-            return null;
-        }
-        return new Pair<>(instructions, value);
-    }
-
-    private String extractImageNameValue(
-        AssistantDefinitionEntity assistant,
-        InputDataDTO inputData
-    ) throws JsonProcessingException {
+    private static String extractImageNameValue(AssistantDefinitionEntity assistant, InputDataDTO inputData) {
         try {
             JsonNode instructions = MAPPER.readTree(assistant.getInstructions());
-            String value = instructions.has("inputText") ? inputData.getInputValue() : "";
-            if (Tools.isEmpty(value)) {
-                value = joinAllValues(
-                    AiAssistantsService.expandPromptMacros(assistant.getInstructions(), inputData).instructions(),
-                    "."
-                );
-            }
-            return value;
+            if (instructions.has("inputText") && Tools.isNotEmpty(inputData.getInputValue())) return inputData.getInputValue();
         } catch (JsonProcessingException exception) {
             return assistant.getInstructions();
         }
-    }
 
-    private String joinAllValues(String json, String delimiter) {
-        if (Tools.isEmpty(json)) return "";
+        String expanded = AiAssistantsService.expandPromptMacros(assistant.getInstructions(), inputData).instructions();
+        if (Tools.isEmpty(expanded)) return "";
         List<String> values = new ArrayList<>();
         try {
-            collectValues(MAPPER.readTree(json), values);
+            collectValues(MAPPER.readTree(expanded), values);
         } catch (JsonProcessingException exception) {
-            return json;
+            return expanded;
         }
-        return String.join(delimiter, values);
+        return String.join(".", values);
     }
 
-    private void collectValues(JsonNode node, List<String> values) {
+    private static void collectValues(JsonNode node, List<String> values) {
         if (node == null || node.isNull()) return;
         if (node.isContainerNode()) {
             node.elements().forEachRemaining(child -> collectValues(child, values));
-        } else if (node.isTextual()) {
-            values.add(node.asText());
-        } else if (node.isNumber() || node.isBoolean()) {
+        } else if (node.isTextual() || node.isNumber() || node.isBoolean()) {
             values.add(node.asText());
         }
-    }
-
-    private boolean recordProviderResponse(
-        AssistantResponseDTO responseDto,
-        Pair<String, String> inputPair,
-        AssistantDefinitionEntity assistant,
-        String methodName,
-        String textResponse,
-        String finalPrompt,
-        TokenUsage usage,
-        AiStatRepository statRepo,
-        HttpServletRequest request
-    ) {
-        String status = responseDto.getError() == null ? "ANSWER_COMPLETED" : "ERROR";
-        if (responseDto.getToolCall() != null) status = "TOOL_REQUESTED";
-        if (BlockedException.CATEGORY.equals(responseDto.getErrorCategory())) status = BlockedException.CATEGORY;
-        StringBuilder audit = AiAuditLog.create(status, assistant, methodName);
-        if (responseDto.getError() != null) audit.append("\nError message:\n").append(responseDto.getError()).append('\n');
-        AiAuditLog.appendUsage(audit, usage);
-        int totalTokens = (int)Math.min(Integer.MAX_VALUE, safeUsage(usage).totalTokens());
-        AiAuditLog.appendResponse(audit, inputPair, textResponse, finalPrompt, configurationService.auditMaxLength());
-
-        try {
-            Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
-        } catch (Exception exception) {
-            Logger.error(LibrarySupportLogic.class, "Error processing adminlog " + exception.getMessage());
-        }
-        responseDto.setTotalTokens(totalTokens);
-        try {
-            AiStatService.addRecord(assistant.getId(), totalTokens, statRepo, request);
-            return true;
-        } catch (Exception exception) {
-            Logger.error(LibrarySupportLogic.class, "Error recording token usage", exception);
-            return false;
-        }
-    }
-
-    private void errorAdminLog(
-        AssistantDefinitionEntity assistant,
-        Pair<String, String> inputPair,
-        String finalPrompt,
-        String methodName,
-        Exception exception,
-        Prop prop
-    ) throws ProviderCallException {
-        String message = safeMessage(exception);
-        String rawResponse = null;
-        AiProviderException cause = exception instanceof AiProviderException providerException ? providerException : null;
-        if (cause != null) {
-            message = providerErrorMessage(cause, prop);
-            rawResponse = cause.rawResponse();
-        }
-        StringBuilder audit = AiAuditLog.create("ERROR", assistant, methodName);
-        audit.append("\nError message:\n").append(message);
-        AiAuditLog.appendFinalPrompt(audit, finalPrompt, configurationService.auditMaxLength());
-        audit.append("\nInput value:\n").append(auditValue(inputPair.getFirst()));
-        if (Tools.isNotEmpty(inputPair.getSecond())) {
-            audit.append("\nUser prompt:\n").append(auditValue(inputPair.getSecond()));
-        }
-        audit.append("\nFull response:\n").append(auditValue(rawResponse));
-        Adminlog.add(Adminlog.TYPE_AI, audit.toString(), -1, -1);
-        throw new ProviderCallException(message, cause);
-    }
-
-    private String providerErrorMessage(AiProviderException exception, Prop prop) {
-        String message = exception.getMessage();
-        if (Tools.isEmpty(message)) message = prop.getText("html_area.insert_image.error_occured");
-        String statusMarker = "(" + exception.statusCode() + ")";
-        return exception.statusCode() > 0 && message.contains(statusMarker) == false
-            ? statusMarker + " " + message
-            : message;
-    }
-
-    private String auditValue(String value) {
-        if (Tools.isEmpty(value)) return " - ";
-        int maxLength = Math.max(configurationService.auditMaxLength(), 1000);
-        return DB.prepareString(value, maxLength);
     }
 
     private static TokenUsage safeUsage(TokenUsage usage) {
         return usage == null ? TokenUsage.EMPTY : usage;
-    }
-
-    private String safeMessage(Exception exception) {
-        return Tools.isEmpty(exception.getLocalizedMessage())
-            ? exception.getClass().getSimpleName()
-            : exception.getLocalizedMessage();
     }
 
     /**

@@ -63,6 +63,8 @@ import com.webjetcms.ai.AiToolCall;
 import com.webjetcms.ai.AiToolStep;
 import com.webjetcms.ai.AiStreamListener;
 import com.webjetcms.ai.TokenUsage;
+import com.webjetcms.ai.image.ImageOptionDefinition;
+import com.webjetcms.ai.image.ImageOptions;
 import com.webjetcms.ai.security.PromptInjectionDefense.UntrustedSource;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -85,9 +87,9 @@ import sk.iway.iwcm.components.ai.providers.gemini.GeminiService;
 import sk.iway.iwcm.components.ai.providers.openai.OpenAiService;
 import sk.iway.iwcm.components.ai.providers.openrouter.OpenRouterService;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
-import sk.iway.iwcm.components.ai.tools.AiAssistantRuntime;
-import sk.iway.iwcm.components.ai.tools.AiToolDefinition;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 
 class LibrarySupportLogicTest {
@@ -321,6 +323,44 @@ class LibrarySupportLogicTest {
             assertTrue(sent.getValue().inputMedia() != null);
             stats.verify(() -> AiStatService.addRecord(42L, 5, null, null));
         }
+    }
+
+    /** The editor and the outgoing request must use the same provider keys and omit unsupported fields. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mapsImageControlsToProviderOptions(boolean standardSize) throws Exception {
+        AiClient client = mock(AiClient.class);
+        var logic = new TestLibrarySupportLogic(client, mock(WebjetAiConfigurationService.class));
+        var assistant = assistant();
+        assistant.setAction(SupportedActions.GENERATE_IMAGE.getAction());
+        var definitions = new java.util.HashMap<String, ImageOptionDefinition>();
+        definitions.put("resolution", ImageOptionDefinition.choices("2K"));
+        definitions.put("aspect_ratio", ImageOptionDefinition.choices("4:3"));
+        if (standardSize) {
+            definitions.put(ImageOptions.SIZE, ImageOptionDefinition.choices("1024x1024"));
+            definitions.put("aspectRatio", ImageOptionDefinition.choices("1:1"));
+        }
+        when(client.imageOptions("test-provider", "test-model", AiOperation.GENERATE_IMAGE)).thenReturn(definitions);
+
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.ai_assistants.imageSize")).thenReturn("Size <px>");
+        String html = logic.getBonusHtml(assistant, prop);
+        assertTrue(html.contains("Size &lt;px&gt;"));
+        assertTrue(html.contains("bonusContent-imageRatio"));
+        assertTrue(html.contains("col-sm-6"));
+        assertFalse(html.contains("bonusContent-imageQuality"));
+        assertEquals(standardSize, html.contains("1024x1024"));
+        assertEquals(!standardSize, html.contains("2K"));
+
+        InputDataDTO input = textInput();
+        input.setImageSize(standardSize ? "1024x1024" : "2K");
+        input.setImageRatio(standardSize ? "1:1" : "4:3");
+        input.setImageQuality("high");
+        var options = logic.prepareProviderRequest(AiOperation.GENERATE_IMAGE, assistant, input, null).imageOptions();
+        assertNull(options.quality());
+        assertEquals(standardSize ? "1024x1024" : null, options.size());
+        assertEquals(standardSize ? Map.of("aspectRatio", "1:1") : Map.of("resolution", "2K", "aspect_ratio", "4:3"),
+            options.providerOptions());
     }
 
     @Test
@@ -1077,11 +1117,6 @@ class LibrarySupportLogicTest {
 
         private TestLibrarySupportLogic(AiClient aiClient, WebjetAiConfigurationService configurationService) {
             super(aiClient, configurationService);
-        }
-
-        @Override
-        public String getBonusHtml(AssistantDefinitionEntity assistant, Prop prop) {
-            return "";
         }
 
         @Override

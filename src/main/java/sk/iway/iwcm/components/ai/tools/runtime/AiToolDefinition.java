@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.runtime;
 
 import java.util.Arrays;
 import java.util.List;

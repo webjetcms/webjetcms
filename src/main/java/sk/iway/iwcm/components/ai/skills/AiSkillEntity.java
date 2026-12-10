@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.jpa;
+package sk.iway.iwcm.components.ai.skills;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;

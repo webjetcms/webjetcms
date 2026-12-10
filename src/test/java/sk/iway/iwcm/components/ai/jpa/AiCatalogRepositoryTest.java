@@ -20,7 +20,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import sk.iway.iwcm.Adminlog;
-import sk.iway.iwcm.components.ai.tools.AiSkillLink;
+import sk.iway.iwcm.components.ai.skills.AiSkillEntity;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
 import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
 import sk.iway.iwcm.system.jpa.XssAttributeConverter;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -119,7 +120,7 @@ class AiCatalogRepositoryTest extends BaseWebjetTest {
         assertEquals(2, skills.findCatalogMatches(1, "qUiZ", PageRequest.of(0, 2)).size());
         var names = skills.findLinkedNamesIgnoreCase(1, Set.of("quiz"));
         assertEquals(3, names.size());
-        assertTrue(AiSkillLink.unambiguousNameKeys(names).isEmpty());
+        assertTrue(AiSkillRepository.unambiguousNameKeys(names).isEmpty());
     }
 
     /** Assistant identity includes provider and domain while lookup and uniqueness checks ignore capitalization. */

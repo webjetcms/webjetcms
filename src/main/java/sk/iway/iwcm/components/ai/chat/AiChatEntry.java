@@ -9,8 +9,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol.Call;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol.Result;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Result;
 
 /** Full message text and provider resource ownership for one generation attempt. */
 @Getter
@@ -66,6 +67,65 @@ public class AiChatEntry {
     /** Extracted source retained locally so later tool turns do not depend on provider memory or repeat image analysis. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String preparedAttachmentContext;
+
+    /** Retains earlier provider responses for deletion even when a later round fails. */
+    public void recordProviderResponse(String responseId) {
+        if (responseId != null && !responseId.equals(providerResponseId)) {
+            if (providerResponseId != null && !providerDeleted) earlierProviderResponseIds.add(providerResponseId);
+            providerResponseId = responseId;
+            providerDeleted = false;
+        }
+        storageUnknown = false;
+    }
+
+    /** Records the provider continuation and reserves a summary for a possible write. */
+    public void awaitToolResult(Call call, String callId, int tokens, TokenBreakdown breakdown) {
+        pendingToolCall = call;
+        toolResponseId = providerResponseId;
+        toolCallId = callId;
+        pendingWriteClaimed = call.write() ? Boolean.FALSE : null;
+        if (call.write()) writeOutcomes.add(WriteOutcome.pending(call.name()));
+        totalTokens = tokens;
+        tokenBreakdown = breakdown;
+        updated = new Date();
+    }
+
+    /** A missing claim flag in a legacy transcript gives no assurance that replay is safe. */
+    public boolean pendingWriteMayHaveRun() {
+        return pendingToolCall != null && pendingToolCall.write() && !Boolean.FALSE.equals(pendingWriteClaimed);
+    }
+
+    /** Claims the matching write once while the caller holds the owner lock. */
+    public boolean claimPendingWrite(Call call) {
+        if (!Boolean.FALSE.equals(pendingWriteClaimed) || pendingToolCall == null || !pendingToolCall.write()
+                || !pendingToolCall.name().equals(call.name()) || !AiToolProtocol.sameJson(pendingToolCall.arguments(), call.arguments())) return false;
+        pendingWriteClaimed = true;
+        toolWriteIssued = true;
+        return true;
+    }
+
+    /** Completes the pending call after the store has validated the result and transcript revision. */
+    public void acceptToolResult(List<Result> results) {
+        if (pendingToolCall.write()) {
+            var outcome = WriteOutcome.from(results.get(results.size() - 1), pendingToolCall.rowReorder());
+            if (writeOutcomes.isEmpty()) writeOutcomes.add(outcome); // Older transcripts have no reserved summary.
+            else writeOutcomes.set(writeOutcomes.size() - 1, outcome);
+        }
+        toolResults = results;
+        pendingToolCall = null;
+    }
+
+    /** Keeps uncertain writes visible when a worker stops or its lease expires. */
+    public void stop() {
+        status = "stopped";
+        if (pendingToolCall != null && pendingToolCall.write() && !pendingWriteMayHaveRun()) {
+            writeOutcomes.remove(writeOutcomes.size() - 1);
+        }
+        errorCategory = pendingWriteMayHaveRun() ? "TOOL_OUTCOME_UNKNOWN" : "CANCELLED";
+        if (toolWriteIssued) retryable = false;
+        pendingToolCall = null;
+        updated = new Date();
+    }
 
     public record WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids) {
         public static WriteOutcome pending(String name) {

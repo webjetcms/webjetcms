@@ -7,6 +7,7 @@ import org.springframework.web.util.UriUtils;
 import jakarta.servlet.FilterRegistration;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
 
 /** Checks the servlet and URL filters the container selected before WebJET received the named request. */

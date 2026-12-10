@@ -30,10 +30,16 @@ import org.springframework.stereotype.Component;
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.components.ai.jpa.AiSkillRepository;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.rest.AiChatStore;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiInstructionTemplate;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
 import sk.iway.iwcm.users.UsersDB;
@@ -51,8 +57,6 @@ public class AiToolAuthorization {
         INVOKE
     }
 
-    static final String ASSISTANT_HEADER = "X-WebJET-AI-Assistant";
-    static final String CHAT_HEADER = "X-WebJET-AI-Chat";
     static final String WRITE_CLAIM_REJECTED = AiToolAuthorization.class.getName() + ".writeClaimRejected";
     private final AiChatStore chats;
     private final AssistantDefinitionRepository assistants;
@@ -92,7 +96,7 @@ public class AiToolAuthorization {
 
     Optional<AiAssistantRuntime> assignedAssistant(HttpServletRequest request) {
         return hasAdminIdentity(request)
-                ? assistant(NumberUtils.toLong(request.getHeader(ASSISTANT_HEADER), -1L), request) : Optional.empty();
+                ? assistant(NumberUtils.toLong(request.getHeader(AiToolInputs.ASSISTANT_HEADER), -1L), request) : Optional.empty();
     }
 
     Optional<AiAssistantRuntime.Skill> assignedSkill(String name, HttpServletRequest request) {
@@ -137,8 +141,8 @@ public class AiToolAuthorization {
     private boolean findInstructionContext(AssistantDefinitionEntity assistant, int domainId, HttpServletRequest request) {
         if (!AiAssistantRuntime.canHaveReferences(assistant)) return false;
         var template = AiInstructionTemplate.parse(assistant.getInstructions());
-        var names = AiSkillLink.nameKeys(template.skillNames());
-        if (!names.isEmpty() && AiSkillLink.unambiguousNameKeys(skills.findLinkedNamesIgnoreCase(domainId, names))
+        var names = AiSkillRepository.nameKeys(template.skillNames());
+        if (!names.isEmpty() && AiSkillRepository.unambiguousNameKeys(skills.findLinkedNamesIgnoreCase(domainId, names))
                 .stream().anyMatch(names::contains)) return true;
         return registry.assignedEntries(template.interactiveToolNames(assistant.getAction()), template.groupNames()).stream()
                 .anyMatch(entry -> mayList(entry, request, Access.CATALOG));
@@ -151,7 +155,7 @@ public class AiToolAuthorization {
     /** Lists catalog entries by name, limiting assistant requests to their resolved assignment. */
     Stream<AiToolRegistry.Entry> visibleEntries(HttpServletRequest request) {
         Stream<AiToolRegistry.Entry> candidates;
-        if (request.getHeader(ASSISTANT_HEADER) == null) {
+        if (request.getHeader(AiToolInputs.ASSISTANT_HEADER) == null) {
             candidates = registry.entries().stream();
         } else {
             try {
@@ -181,7 +185,7 @@ public class AiToolAuthorization {
         Object previous = request.getAttribute(AiToolRequest.CHECKING_PERMISSION);
         request.setAttribute(AiToolRequest.CHECKING_PERMISSION, Boolean.TRUE);
         try {
-            String assistantId = request.getHeader(ASSISTANT_HEADER);
+            String assistantId = request.getHeader(AiToolInputs.ASSISTANT_HEADER);
             AssistantDefinitionEntity assigned = null;
             if (access != Access.CATALOG && assistantId != null) {
                 assigned = assistant(Long.parseLong(assistantId), request)
@@ -205,7 +209,7 @@ public class AiToolAuthorization {
     }
 
     private boolean allowWrite(HttpServletRequest request, AssistantDefinitionEntity assistant) {
-        String chat = request.getHeader(CHAT_HEADER);
+        String chat = request.getHeader(AiToolInputs.CHAT_HEADER);
         if (assistant == null) return chat == null; // Manual tool call.
         if ("unsaved".equals(chat) || (chat != null && chat.matches("unsaved:[0-9a-f-]{36}"))) return true;
         // Older tabs carry no chat context and cannot safely dispatch a delayed assistant write.

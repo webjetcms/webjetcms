@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.rest;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import java.io.IOException;
 import java.util.List;
@@ -16,11 +16,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import sk.iway.iwcm.components.ai.tools.AiTool;
-import sk.iway.iwcm.components.ai.tools.AiAssistantRuntime;
 import sk.iway.iwcm.components.ai.tools.AiToolCallFilter;
-import sk.iway.iwcm.components.ai.tools.AiToolDefinition;
 import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 
 /** Administration REST interface to the current user's AI tool catalog. */
 @RestController

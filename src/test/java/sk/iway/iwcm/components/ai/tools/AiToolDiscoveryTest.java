@@ -83,14 +83,22 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
-import sk.iway.iwcm.components.ai.jpa.AiSkillEntity;
-import sk.iway.iwcm.components.ai.jpa.AiSkillRepository;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.rest.AiChatStore;
-import sk.iway.iwcm.components.ai.rest.AiToolsController;
-import sk.iway.iwcm.components.ai.rest.AiSkillRestController;
 import sk.iway.iwcm.components.ai.rest.AssistantDefinitionRestController;
+import sk.iway.iwcm.components.ai.skills.AiSkillEntity;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
+import sk.iway.iwcm.components.ai.skills.AiSkillRestController;
+import sk.iway.iwcm.components.ai.tools.advice.ConfigurationToolResponseAdvice;
+import sk.iway.iwcm.components.ai.tools.advice.WebpageCreateToolResponseAdvice;
+import sk.iway.iwcm.components.ai.tools.catalog.AiToolEntity;
+import sk.iway.iwcm.components.ai.tools.catalog.AiToolsController;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.components.configuration.ConfigurationService;
 import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
@@ -101,8 +109,8 @@ import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
-import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
+import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.events.DatatableEventType;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
 import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
@@ -406,7 +414,7 @@ class AiToolDiscoveryTest {
         pageBuilder.setName("PageBuilder_1.0");
         pageBuilder.setInstructions("Generate a Bootstrap 5 HTML fragment for the page content field.");
         when(skills.findByDomainIdAndNameInIgnoreCase(CloudToolsForCore.getDomainId(),
-                AiSkillLink.nameKeys(Set.of(management.getName(), pageBuilder.getName())))).thenReturn(List.of(management, pageBuilder));
+                AiSkillRepository.nameKeys(Set.of(management.getName(), pageBuilder.getName())))).thenReturn(List.of(management, pageBuilder));
         when(security.hasPermission("menuWebpages")).thenReturn(true);
     }
 
@@ -759,7 +767,7 @@ class AiToolDiscoveryTest {
         assertFalse(large.has("tools"));
         assertEquals(skill.getInstructions().replace("@tool(audit_probe_batch)", "audit_probe_batch"), large.required("instructions").asText());
         assertFalse(version.equals(large.required("version").asText()));
-        perform(get(BASE + "/load-skill").param("name", "Unrelated").header(AiToolAuthorization.ASSISTANT_HEADER, "7"), 404);
+        perform(get(BASE + "/load-skill").param("name", "Unrelated").header(AiToolInputs.ASSISTANT_HEADER, "7"), 404);
         perform(get(BASE + "/load-skill").param("name", "Quiz"), 404);
     }
 
@@ -772,7 +780,7 @@ class AiToolDiscoveryTest {
         verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(7L, CloudToolsForCore.getDomainId());
         var preview = call("ai_tools_preview", "{}", 200);
         var scopedRequest = adminRequest();
-        scopedRequest.addHeader(AiToolAuthorization.ASSISTANT_HEADER, "7");
+        scopedRequest.addHeader(AiToolInputs.ASSISTANT_HEADER, "7");
         var expectedNames = List.of("ai_tools_details", "ai_tools_preview", "audit_probe_batch");
         assertEquals(expectedNames, preview.valueStream().map(tool -> tool.required("name").asText()).toList());
         assertEquals(expectedNames, tools.preview(scopedRequest).stream().map(AiToolDefinition.Preview::name).toList());
@@ -801,7 +809,7 @@ class AiToolDiscoveryTest {
     void unavailableAssistantReturnsAnEmptyCatalogWithAtMostOneLookup() {
         for (String id : List.of("8", "invalid")) {
             var unknown = adminRequest();
-            unknown.addHeader(AiToolAuthorization.ASSISTANT_HEADER, id);
+            unknown.addHeader(AiToolInputs.ASSISTANT_HEADER, id);
             assertTrue(tools.preview(unknown).isEmpty(), id);
         }
         verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(8L, CloudToolsForCore.getDomainId());
@@ -829,8 +837,8 @@ class AiToolDiscoveryTest {
 
     private MockHttpServletRequestBuilder toolRequest(String tool, String arguments) {
         return post(BASE + "/" + tool + "/call")
-                .header(AiToolAuthorization.CHAT_HEADER, "unsaved")
-                .header(AiToolAuthorization.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content(arguments);
+                .header(AiToolInputs.CHAT_HEADER, "unsaved")
+                .header(AiToolInputs.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content(arguments);
     }
 
     private JsonNode call(String tool, String arguments, int expectedStatus) throws Exception {
@@ -861,9 +869,9 @@ class AiToolDiscoveryTest {
                 assertTrue(chats.awaitToolResult(scope, id, message, write, 0));
                 if (stopFirst) chats.stop(id, scope, false);
                 var post = post(BASE + "/audit_probe_batch/call")
-                        .header(AiToolAuthorization.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content("{}");
+                        .header(AiToolInputs.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content("{}");
                 assertNull(perform(post, 404).getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER)); // Older tab without a chat ID.
-                post.header(AiToolAuthorization.CHAT_HEADER, id + "/" + message);
+                post.header(AiToolInputs.CHAT_HEADER, id + "/" + message);
                 perform(post, stopFirst ? 404 : 207);
                 assertEquals("write-claim-rejected", perform(post, 404).getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
                 if (!stopFirst) chats.stop(id, scope, false);
@@ -901,7 +909,7 @@ class AiToolDiscoveryTest {
             assertEquals("value=private-query", request.getQueryString());
             call("ai_tools_preview", "{}", 200);
             perform(post(BASE + "/ai_tools_preview/call").contentType(MediaType.APPLICATION_JSON).content("{}"), 200);
-            perform(post("/admin/rest/probe/batch").header(AiToolAuthorization.ASSISTANT_HEADER, "7"), 207);
+            perform(post("/admin/rest/probe/batch").header(AiToolInputs.ASSISTANT_HEADER, "7"), 207);
 
             var descriptions = ArgumentCaptor.forClass(String.class);
             verify(statement, times(7)).setString(eq(6), descriptions.capture());

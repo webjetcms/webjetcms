@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,6 +24,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import com.webjetcms.ai.AiToolArgumentValidator;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;

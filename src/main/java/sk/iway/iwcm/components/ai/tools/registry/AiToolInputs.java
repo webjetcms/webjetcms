@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.registry;
 
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -32,12 +32,18 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpSession;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.system.datatable.Datatable;
+import sk.iway.iwcm.system.stripes.CSRF;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.exc.StreamConstraintsException;
 
 /** Uses the same binding metadata to describe tool arguments and to construct the target request. */
 public final class AiToolInputs {
+    public static final String ASSISTANT_HEADER = "X-WebJET-AI-Assistant";
+    public static final String CHAT_HEADER = "X-WebJET-AI-Chat";
+
     public record Bound(Map<String, String> pathVariables, Map<String, List<String>> query, Map<String, String> headers, Object body) {
     }
 
@@ -58,7 +64,33 @@ public final class AiToolInputs {
     private final List<String> requiredBody;
     private final Set<String> declaredQueries = new java.util.HashSet<>();
 
-    AiToolInputs(HandlerMethod handler, RequestMappingInfo mapping, String path) {
+    public static boolean isReservedParameter(String name) {
+        // These names are read by the global filters before a mapped controller can authorize the operation.
+        return Set.of("_logLevel", "_packagerMode", "doFilterLogon", "doShowdocAction", "jspFileName", "showPathFilterTime",
+                "docid", "historyid", "fHistoryId", "extURL", "_method", "_printAsPdf").contains(name)
+                || name.equalsIgnoreCase(CSRF.getParameterName()) || name.equals(Constants.getString("dmailStatParam"));
+    }
+
+    public static boolean safeMappingHeader(String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        // Preserve credentials, principal, domain and proxy information supplied by the original HTTP transport.
+        if (ASSISTANT_HEADER.equalsIgnoreCase(key)
+                || CHAT_HEADER.equalsIgnoreCase(key)
+                || key.equalsIgnoreCase(Constants.getString("logonTokenHeaderName"))
+                || key.equalsIgnoreCase(Constants.getString("requestIsSecureHeaderName"))
+                || key.equalsIgnoreCase(Constants.getString("xForwardedForHeader", "").replace("::last", ""))) return false;
+        if (Set.of("host", "origin", "referer", "forwarded", "connection", "content-length", "transfer-encoding",
+                "userinservletcontext", "remote-user", "true-client-ip", "x-real-ip", "x-http-method-override",
+                "x-method-override", "x-http-method", "user-agent", "x-remote-user", "x-role", "x-user").contains(key)) return false;
+        return !(key.startsWith("sec-") || key.startsWith("proxy-") || key.startsWith("x-forwarded-") || key.startsWith("x-original-")
+                || key.contains("auth") || key.contains("cookie") || key.contains("token") || key.contains("csrf")
+                || key.contains("api-key") || key.contains("apikey") || key.contains("domain") || key.contains("principal")
+                || key.contains("identity") || key.contains("cert") || key.contains("user") || key.contains("role")
+                || key.contains("group") || key.contains("session") || key.contains("impersonat") || key.contains("secret")
+                || key.contains("tenant") || key.contains("signature"));
+    }
+
+    public AiToolInputs(HandlerMethod handler, RequestMappingInfo mapping, String path) {
         conditions = mapping.getParamsCondition().getExpressions();
         Class<?> controller = ClassUtils.getUserClass(handler.getBeanType());
         Datatable datatable = controller.getAnnotation(Datatable.class);
@@ -133,7 +165,7 @@ public final class AiToolInputs {
             for (AiToolEndpoint.Query query : endpoint.query()) {
                 String name = query.name();
                 if (!name.matches("[a-zA-Z][a-zA-Z0-9_]*") || inputs.containsKey(name)
-                        || (clientSidePaging && pagingParameter(name)) || AiToolRequest.isReservedParameter(name)
+                        || (clientSidePaging && pagingParameter(name)) || isReservedParameter(name)
                         || conditions.stream().anyMatch(c -> c.getName().equals(name)))
                     throw new IllegalStateException("Conflicting AI query parameter " + name + " on " + handler);
                 if (!BeanUtils.isSimpleProperty(query.type())) throw new IllegalStateException("Expected a scalar query parameter or array for " + name);
@@ -154,7 +186,7 @@ public final class AiToolInputs {
         }
         // Header selectors are literals supplied by the developer. Caller arguments can never supply headers.
         for (NameValueExpression<String> header : mapping.getHeadersCondition().getExpressions()) {
-            if (!header.isNegated() && AiToolRequest.safeMappingHeader(header.getName())) {
+            if (!header.isNegated() && safeMappingHeader(header.getName())) {
                 fixedHeaders.put(header.getName(), header.getValue() == null ? "true" : header.getValue());
             }
         }
@@ -206,7 +238,7 @@ public final class AiToolInputs {
         return schema;
     }
 
-    boolean requiresBodyValidation() {
+    public boolean requiresBodyValidation() {
         return !requiredBody.isEmpty();
     }
 

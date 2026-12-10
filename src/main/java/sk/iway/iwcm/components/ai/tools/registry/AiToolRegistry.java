@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.registry;
 
 import java.lang.reflect.Modifier;
 import java.text.Normalizer;
@@ -30,6 +30,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import com.webjetcms.ai.AiToolArgumentValidator;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 
@@ -38,18 +41,18 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 public class AiToolRegistry {
     public record Entry(HandlerMethod handler, RequestMappingInfo mapping, RequestMethod method, String path,
             AiToolDefinition definition, AiToolInputs inputs) {
-        Class<?> controllerType() {
+        public Class<?> controllerType() {
             return ClassUtils.getUserClass(handler.getBeanType());
         }
 
-        String assignmentGroup() {
+        public String assignmentGroup() {
             Class<?> type = controllerType();
             String component = StringUtils.substringBefore(
                     StringUtils.substringAfter(type.getPackageName(), ".components."), '.');
             return component.isEmpty() ? type.getName() : component;
         }
 
-        AiToolDefinition definition(Prop language) {
+        public AiToolDefinition definition(Prop language) {
             if (language == null) return definition;
             return new AiToolDefinition(definition.name(), operationDescription(handler, language, inputs), definition.inputSchema(),
                     path, method.name(), definition.conditions(), definition.responseType(), definition.outputSchema());
@@ -82,7 +85,7 @@ public class AiToolRegistry {
     }
 
     /** A pending call issued before a schema change can still dispatch to its original secured handler. */
-    Entry validateCall(Entry current, Map<String, Object> arguments) {
+    public Entry validateCall(Entry current, Map<String, Object> arguments) {
         try {
             AiToolArgumentValidator.validate(current.definition().inputSchema(), arguments);
             return current;
@@ -94,7 +97,7 @@ public class AiToolRegistry {
     }
 
     /** Named links follow instruction order. Including a group orders the combined tools by catalog name. */
-    List<Entry> assignedEntries(Set<String> names, Set<String> groups) {
+    public List<Entry> assignedEntries(Set<String> names, Set<String> groups) {
         if (names.isEmpty() && groups.isEmpty()) return List.of();
         var catalog = index();
         var named = names.stream().map(catalog.byName()::get).filter(Objects::nonNull).toList();
@@ -190,7 +193,7 @@ public class AiToolRegistry {
         add(result, "params", mapping.getParamsCondition().getExpressions());
         if (!mapping.getHeadersCondition().isEmpty()) {
             result.put("headers", mapping.getHeadersCondition().getExpressions().stream()
-                    .map(header -> publicDescriptor && !AiToolRequest.safeMappingHeader(header.getName())
+                    .map(header -> publicDescriptor && !AiToolInputs.safeMappingHeader(header.getName())
                             ? header.getName() + " (from authenticated request)" : header.toString()).sorted().toList());
         }
         add(result, "consumes", mapping.getConsumesCondition().getExpressions());
@@ -204,11 +207,11 @@ public class AiToolRegistry {
         if (!values.isEmpty()) result.put(key, values.stream().map(Object::toString).sorted().toList());
     }
 
-    static String resource(Class<?> type) {
+    public static String resource(Class<?> type) {
         return identifier(type.getSimpleName().replaceFirst("(?:RestController|Controller)$", ""));
     }
 
-    static String controllerDescription(Class<?> controllerType, Prop language) {
+    public static String controllerDescription(Class<?> controllerType, Prop language) {
         String description = controllerType.getDeclaredAnnotation(AiTool.class).description().strip();
         return description.isEmpty() ? "" : translated(language, description, description);
     }
@@ -242,7 +245,7 @@ public class AiToolRegistry {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1) + ".";
     }
 
-    static String translated(Prop language, String key, String fallback) {
+    public static String translated(Prop language, String key, String fallback) {
         if (language != null) {
             String text = language.getTextProp(key);
             if (text != null) return text;

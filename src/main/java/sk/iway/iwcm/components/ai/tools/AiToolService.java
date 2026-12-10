@@ -1,7 +1,6 @@
 package sk.iway.iwcm.components.ai.tools;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -16,6 +15,10 @@ import lombok.RequiredArgsConstructor;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.tools.AiToolAuthorization.Access;
+import sk.iway.iwcm.components.ai.tools.catalog.AiToolGroup;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.i18n.Prop;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,6 +34,11 @@ public class AiToolService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final AiToolRegistry registry;
     private final AiToolAuthorization authorization;
+
+    /** Returns whether the request is being dispatched as a named tool call. */
+    public static boolean isToolRequest(HttpServletRequest request) {
+        return request != null && request.getAttribute(TARGET) != null;
+    }
 
     /** True while the named tool dispatcher is invoking a handler of this controller. */
     public static boolean isToolRequest(HttpServletRequest request, Class<?> controller) {

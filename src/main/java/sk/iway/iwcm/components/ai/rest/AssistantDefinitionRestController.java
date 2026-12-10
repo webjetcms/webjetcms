@@ -23,15 +23,15 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.components.ai.jpa.AiSkillRepository;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEditorFields;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.jpa.SupportedActions;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
-import sk.iway.iwcm.components.ai.tools.AiAssistantRuntime;
-import sk.iway.iwcm.components.ai.tools.AiSkillLink;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiInstructionTemplate;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
@@ -137,7 +137,7 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
         page.addOptions("groupName", aiService.getGroupsOptions(getProp()), "label", "value", false);
         page.addOptions("toolNames", toolService.assignmentTools(getRequest(), getProp()), "description", "name", true);
         for (var skill : skillRepository.findPreviews(getDomainId())) {
-            page.addOption("skillNames", skill.name(), AiSkillLink.token(skill.name()), skill.description());
+            page.addOption("skillNames", skill.name(), AiInstructionTemplate.skillToken(skill.name()), skill.description());
         }
         page.addOptions("editorFields.statusIcons", aiAssistantsService.getStatusIconOptions(getProp()), "label", "value", false);
 
@@ -153,11 +153,12 @@ public class AssistantDefinitionRestController extends DatatableRestControllerV2
 
     @Override
     public AssistantDefinitionEntity processToEntity(AssistantDefinitionEntity entity, ProcessItemAction action) {
-        if ("browser".equals(entity.getProvider()) && AiAssistantRuntime.hasReferences(entity.getInstructions())) {
+        var template = AiInstructionTemplate.parse(entity.getInstructions());
+        if ("browser".equals(entity.getProvider()) && template.hasReferences()) {
             throwError("components.ai_assistants.references.browser_unsupported");
         }
-        var names = AiSkillLink.nameKeys(AiAssistantRuntime.referencedSkillNames(entity.getInstructions()));
-        if (!names.isEmpty() && !AiSkillLink.unambiguousNameKeys(
+        var names = AiSkillRepository.nameKeys(template.skillNames());
+        if (!names.isEmpty() && !AiSkillRepository.unambiguousNameKeys(
                 skillRepository.findLinkedNamesIgnoreCase(getDomainId(), names)).containsAll(names)) {
             throwError("components.ai_assistants.skills.unavailable");
         }

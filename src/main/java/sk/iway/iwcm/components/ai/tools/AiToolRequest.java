@@ -28,9 +28,9 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
-import sk.iway.iwcm.Constants;
-import sk.iway.iwcm.system.stripes.CSRF;
 import tools.jackson.databind.json.JsonMapper;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 
 /** Presents the catalog's concrete REST request to the same servlet chain, session and domain. */
 final class AiToolRequest extends HttpServletRequestWrapper {
@@ -58,7 +58,7 @@ final class AiToolRequest extends HttpServletRequestWrapper {
         List<String> pairs = new ArrayList<>();
         for (var param : inputs.query().entrySet()) {
             String name = param.getKey();
-            if (isReservedParameter(name)) {
+            if (AiToolInputs.isReservedParameter(name)) {
                 throw new IllegalArgumentException("Reserved query parameter");
             }
             parameters.put(name, param.getValue().toArray(String[]::new));
@@ -69,7 +69,7 @@ final class AiToolRequest extends HttpServletRequestWrapper {
         queryString = pairs.isEmpty() ? null : String.join("&", pairs);
         body = encodeBody(inputs.body(), entry);
         inputs.headers().forEach((name, value) -> {
-            if (safeMappingHeader(name)) headers.put(name, value);
+            if (AiToolInputs.safeMappingHeader(name)) headers.put(name, value);
         });
         // The target sees only its own entity headers, never the JSON call envelope.
         headers.put("Content-Type", body.length == 0 ? null : contentType(entry).toString());
@@ -93,32 +93,6 @@ final class AiToolRequest extends HttpServletRequestWrapper {
         }
         if (value instanceof String s) return s.getBytes(StandardCharsets.UTF_8);
         throw new IllegalArgumentException("Unsupported request body");
-    }
-
-    static boolean isReservedParameter(String name) {
-        // These names are read by the global filters before a mapped controller can authorize the operation.
-        return Set.of("_logLevel", "_packagerMode", "doFilterLogon", "doShowdocAction", "jspFileName", "showPathFilterTime",
-                "docid", "historyid", "fHistoryId", "extURL", "_method", "_printAsPdf").contains(name)
-                || name.equalsIgnoreCase(CSRF.getParameterName()) || name.equals(Constants.getString("dmailStatParam"));
-    }
-
-    static boolean safeMappingHeader(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        // Preserve credentials, principal, domain and proxy information supplied by the original HTTP transport.
-        if (AiToolAuthorization.ASSISTANT_HEADER.equalsIgnoreCase(key)
-                || AiToolAuthorization.CHAT_HEADER.equalsIgnoreCase(key)
-                || key.equalsIgnoreCase(Constants.getString("logonTokenHeaderName"))
-                || key.equalsIgnoreCase(Constants.getString("requestIsSecureHeaderName"))
-                || key.equalsIgnoreCase(Constants.getString("xForwardedForHeader", "").replace("::last", ""))) return false;
-        if (Set.of("host", "origin", "referer", "forwarded", "connection", "content-length", "transfer-encoding",
-                "userinservletcontext", "remote-user", "true-client-ip", "x-real-ip", "x-http-method-override",
-                "x-method-override", "x-http-method", "user-agent", "x-remote-user", "x-role", "x-user").contains(key)) return false;
-        return !(key.startsWith("sec-") || key.startsWith("proxy-") || key.startsWith("x-forwarded-") || key.startsWith("x-original-")
-                || key.contains("auth") || key.contains("cookie") || key.contains("token") || key.contains("csrf")
-                || key.contains("api-key") || key.contains("apikey") || key.contains("domain") || key.contains("principal")
-                || key.contains("identity") || key.contains("cert") || key.contains("user") || key.contains("role")
-                || key.contains("group") || key.contains("session") || key.contains("impersonat") || key.contains("secret")
-                || key.contains("tenant") || key.contains("signature"));
     }
 
     private boolean isTargetRequest() {

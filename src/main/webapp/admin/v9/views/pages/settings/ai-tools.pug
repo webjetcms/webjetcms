@@ -120,18 +120,18 @@ block content
             const modeKey = "aiToolsGrouped";
             const grouped = sessionStorage.getItem(modeKey) === "true";
             const tableElement = document.getElementById("aiToolsDataTable");
-            const columns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.tools.AiToolEntity')})];
+            const columns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.tools.catalog.AiToolEntity')})];
             if (grouped) {
                 tableElement.id = "aiToolGroupsDataTable";
                 for (const column of columns) column.hidden = true;
-                columns.unshift(...[(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.tools.AiToolGroup')})]);
+                columns.unshift(...[(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.tools.catalog.AiToolGroup')})]);
             }
 
             const table = WJ.DataTable({
                 id: tableElement.id,
                 url: grouped ? url + "/controllers" : url,
                 columns,
-                tabs: [(${layout.getDataTableTabs('sk.iway.iwcm.components.ai.tools.AiToolEntity')})],
+                tabs: [(${layout.getDataTableTabs('sk.iway.iwcm.components.ai.tools.catalog.AiToolEntity')})],
                 editorId: grouped ? "id" : "name",
                 idAutoOpener: false,
                 fetchOnEdit: !grouped,

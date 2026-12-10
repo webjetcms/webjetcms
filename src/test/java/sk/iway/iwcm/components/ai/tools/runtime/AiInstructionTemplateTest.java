@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,7 +64,7 @@ class AiInstructionTemplateTest {
     @Test
     void readsSkillNamesWithSpecialCharactersInsideBrowserJson() throws Exception {
         String name = "Kvíz (SK) \"50%\" \\ $1";
-        String token = AiSkillLink.token(name);
+        String token = AiInstructionTemplate.skillToken(name);
         String json = "{\"context\":\"" + token + " / @skill(Other) @group(quiz) @tool(read) " + token + "\"}";
         new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
         assertEquals(List.of(name, "Other"), List.copyOf(AiInstructionTemplate.parse(json).skillNames()));

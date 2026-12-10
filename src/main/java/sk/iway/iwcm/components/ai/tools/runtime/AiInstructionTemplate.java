@@ -1,19 +1,23 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.runtime;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.util.ConcurrentLruCache;
 
 /** Reusable syntax of an assistant or skill instruction, independent of domain and user permissions. */
-final class AiInstructionTemplate {
+public final class AiInstructionTemplate {
+    private static final Pattern RESERVED = Pattern.compile("[%()\"\\\\{}<>\\p{Cntrl}]");
+    private static final Pattern ESCAPE = Pattern.compile("%([0-9a-fA-F]{2})");
 
     private static final Pattern LINK = Pattern.compile("@(tool|group)\\(([A-Za-z0-9_.$-]+)\\)|@skill\\(([^()\\r\\n]+)\\)");
     private static final int MAX_CACHED_CHARS = 8_192;
@@ -27,7 +31,19 @@ final class AiInstructionTemplate {
     private final List<Link> links;
     private final Map<Kind, Set<String>> names = new EnumMap<>(Kind.class);
 
-    static AiInstructionTemplate parse(String source) {
+    /** Encodes a skill name for insertion into plain instructions or a JSON string. */
+    public static String skillToken(String name) {
+        String encoded = RESERVED.matcher(name).replaceAll(match ->
+                "%" + HexFormat.of().withUpperCase().toHexDigits((byte) match.group().charAt(0)));
+        return "@skill(" + encoded + ")";
+    }
+
+    private static String decodeSkillName(String name) {
+        return ESCAPE.matcher(name).replaceAll(match -> Matcher.quoteReplacement(
+                Character.toString(Integer.parseInt(match.group(1), 16))));
+    }
+
+    public static AiInstructionTemplate parse(String source) {
         String text = source == null ? "" : source;
         return text.length() <= MAX_CACHED_CHARS ? CACHE.get(text) : new AiInstructionTemplate(text);
     }
@@ -40,7 +56,7 @@ final class AiInstructionTemplate {
             Kind kind = Kind.SKILL;
             String name;
             if (matcher.group(3) != null) {
-                name = AiSkillLink.decode(matcher.group(3));
+                name = decodeSkillName(matcher.group(3));
             } else {
                 kind = "tool".equals(matcher.group(1)) ? Kind.TOOL : Kind.GROUP;
                 name = matcher.group(2);
@@ -52,10 +68,10 @@ final class AiInstructionTemplate {
         names.replaceAll((kind, values) -> Collections.unmodifiableSet(values));
     }
 
-    Set<String> skillNames() { return names.getOrDefault(Kind.SKILL, Set.of()); }
+    public Set<String> skillNames() { return names.getOrDefault(Kind.SKILL, Set.of()); }
     Set<String> toolNames() { return names.getOrDefault(Kind.TOOL, Set.of()); }
-    Set<String> groupNames() { return names.getOrDefault(Kind.GROUP, Set.of()); }
-    boolean hasReferences() { return !links.isEmpty(); }
+    public Set<String> groupNames() { return names.getOrDefault(Kind.GROUP, Set.of()); }
+    public boolean hasReferences() { return !links.isEmpty(); }
 
     static final Set<String> DISCOVERY_TOOLS = Set.of("ai_tools_preview", "ai_skill_preview", "ai_skill_get_by_name",
             AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL);
@@ -68,7 +84,7 @@ final class AiInstructionTemplate {
     }
 
     /** Adds discovery tools to chat requests without changing the stored template or its cached links. */
-    Set<String> interactiveToolNames(String action) {
+    public Set<String> interactiveToolNames(String action) {
         if (!"live_chat".equals(action)) return toolNames();
         var tools = new LinkedHashSet<>(toolNames());
         if (tools.isEmpty() && groupNames().isEmpty()) tools.add("ai_tools_preview");

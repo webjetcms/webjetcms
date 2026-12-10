@@ -27,7 +27,7 @@ import sk.iway.iwcm.components.ai.chat.AiChatFiles;
 import sk.iway.iwcm.components.ai.dto.AiChatContext;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol.Call;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Covers persistent conversation lifecycle, isolation and history lookup. */
@@ -65,6 +65,26 @@ class AiChatStoreTest {
             assertEquals("Čet gpt-6.1-sol", new AiChatStore().get(turn.thread().getId(), scope).thread().getAssistantName());
             assertEquals(1, store.list(scope, 0, "gpt-6.1-sol").items().size());
         }
+    }
+
+    /** Stopping before dispatch must drop the pending write without reporting an uncertain result. */
+    @Test
+    void stopBeforeWriteClaimDiscardsTheReservedOutcome() {
+        var turn = store.begin(request(null, null, "Save"), scope, assistant, "config");
+        String thread = turn.thread().getId();
+        String message = turn.message().getId();
+        var call = new Call("save", Map.of("id", 42), true);
+        assertTrue(store.awaitToolResult(scope, thread, message, call, 0));
+
+        store.stop(thread, scope, false);
+
+        var reloaded = new AiChatStore();
+        var stopped = reloaded.get(thread, scope).messages().get(1);
+        assertEquals("CANCELLED", stopped.getErrorCategory());
+        assertNull(stopped.getPendingToolCall());
+        assertTrue(stopped.getWriteOutcomes().isEmpty());
+        assertFalse(stopped.isToolWriteIssued());
+        assertFalse(reloaded.claimPendingWrite(scope, thread, message, assistant.getId(), call));
     }
 
     @Test

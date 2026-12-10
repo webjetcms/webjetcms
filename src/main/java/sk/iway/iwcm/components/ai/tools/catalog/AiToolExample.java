@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import java.util.HashSet;
 import java.util.Map;

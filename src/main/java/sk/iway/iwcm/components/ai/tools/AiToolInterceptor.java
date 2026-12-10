@@ -6,6 +6,7 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 
 /** Pins a translated call to its registered handler after MVC has matched the concrete request. */
 public class AiToolInterceptor implements HandlerInterceptor {

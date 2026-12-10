@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.runtime;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -22,9 +22,9 @@ import com.webjetcms.ai.AiToolArgumentValidator;
 import com.webjetcms.ai.AiToolCall;
 import com.webjetcms.ai.AiToolResult;
 import com.webjetcms.ai.AiToolStep;
+import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
-import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.i18n.Prop;
 
 /** One assistant decision using the current user's assigned tools and the browser's endpoint observations. */
@@ -53,7 +53,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     public static final String TOOL_LIMIT_MESSAGE = "components.ai.tools.limit.js";
     public static final String INVALID_TOOL_STEP = "INVALID_TOOL_STEP";
     public static final String INVALID_TOOL_MESSAGE = "components.ai.tools.invalidStep.js";
-    static final int MAX_ARGUMENT_BYTES = 1024 * 1024;
+    public static final int MAX_ARGUMENT_BYTES = 1024 * 1024;
     private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final TypeReference<Map<String, Object>> ARGUMENTS = new TypeReference<>() {};
@@ -239,13 +239,16 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         if (includeArguments) observation.put("arguments", result.arguments());
         observation.put("status", result.status());
         observation.put("write", tool.writes());
-        observation.put("outcome", outcome(result));
+        observation.put("outcome", outcome(result, tool));
         observation.put("result", result.result());
         return observation;
     }
 
     private String outcome(Result result) {
-        AiToolDefinition tool = definition(result.name());
+        return outcome(result, definition(result.name()));
+    }
+
+    private static String outcome(Result result, AiToolDefinition tool) {
         WriteOutcome state = WriteOutcome.from(result, tool.rowReorder());
         if (tool.writes() && state.rejected() && !state.ids().isEmpty()) return "partial";
         if (tool.writes() && state.uncertain()) return "unknown";
@@ -306,26 +309,36 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             invalidDecision(target, prop, invalid.getMessage());
             return;
         }
-        boolean write = tool.writes();
-        if (write && results.stream().anyMatch(r -> List.of("unknown", "partial").contains(outcome(r)))) {
-            invalidDecision(target, prop, "A previous write has an unknown or partial outcome. This write was not dispatched. Use a targeted read to establish what changed, then report the confirmed and uncertain parts.");
+        String rejection = repeatedCallError(tool, args);
+        if (rejection != null) {
+            invalidDecision(target, prop, rejection);
             return;
-        }
-        Result previousWrite = write ? results.stream().filter(r -> r.name().equals(name) && sameJson(r.arguments(), args)).findFirst().orElse(null) : null;
-        if (previousWrite != null) {
-            invalidDecision(target, prop, "This identical write was already attempted with outcome " + outcome(previousWrite)
-                + ". It was not dispatched again. Use the returned errors to change the arguments after a rejection, or read the saved record after success.");
-            return;
-        }
-        if (!results.isEmpty()) {
-            Result last = results.get(results.size() - 1);
-            if (last.name().equals(name) && sameJson(last.arguments(), args)) {
-                invalidDecision(target, prop, "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched.");
-                return;
-            }
         }
         target.setResponse("");
-        target.setToolCall(new Call(name, args, write, tool.rowReorder()));
+        target.setToolCall(new Call(name, args, tool.writes(), tool.rowReorder()));
+    }
+
+    /** Reads may be repeated after another operation. Writes must be checked against the entire turn. */
+    private String repeatedCallError(AiToolDefinition tool, Map<String, Object> args) {
+        if (results.isEmpty()) return null;
+        if (!tool.writes()) {
+            Result last = results.get(results.size() - 1);
+            return last.name().equals(tool.name()) && sameJson(last.arguments(), args)
+                    ? "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched."
+                    : null;
+        }
+        String duplicateOutcome = null;
+        for (Result previous : results) {
+            String state = outcome(previous);
+            if ("unknown".equals(state) || "partial".equals(state)) {
+                return "A previous write has an unknown or partial outcome. This write was not dispatched. Use a targeted read to establish what changed, then report the confirmed and uncertain parts.";
+            }
+            if (duplicateOutcome == null && previous.name().equals(tool.name()) && sameJson(previous.arguments(), args)) {
+                duplicateOutcome = state;
+            }
+        }
+        return duplicateOutcome == null ? null : "This identical write was already attempted with outcome " + duplicateOutcome
+                + ". It was not dispatched again. Use the returned errors to change the arguments after a rejection, or read the saved record after success.";
     }
 
     private static void checkArgumentSize(String arguments) {

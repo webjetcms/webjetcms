@@ -1,10 +1,11 @@
-package sk.iway.iwcm.components.ai.tools;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 
 import lombok.Getter;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
@@ -34,7 +35,7 @@ public class AiToolGroup {
 
     private final List<Endpoint> endpoints;
 
-    AiToolGroup(Class<?> controllerType, List<AiToolRegistry.Entry> entries, Prop language) {
+    public AiToolGroup(Class<?> controllerType, List<AiToolRegistry.Entry> entries, Prop language) {
         this.id = controllerType.getName();
         this.controllerFile = controllerType.getNestHost().getSimpleName() + ".java";
         this.controllerDescription = AiToolRegistry.controllerDescription(controllerType, language);

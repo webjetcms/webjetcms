@@ -18,6 +18,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import com.webjetcms.ai.AiToolArgumentValidator;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.type.TypeReference;
@@ -85,7 +88,7 @@ public class AiToolCallFilter extends HttpFilter {
         AiToolRequest target;
         try {
             if (arguments == null) throw new IllegalArgumentException("Expected an object");
-            if (entry.inputs().requiresBodyValidation() || request.getHeader(AiToolAuthorization.ASSISTANT_HEADER) != null) {
+            if (entry.inputs().requiresBodyValidation() || request.getHeader(AiToolInputs.ASSISTANT_HEADER) != null) {
                 entry = registry.validateCall(entry, arguments);
             }
             target = new AiToolRequest(request, entry, entry.inputs().bind(arguments));

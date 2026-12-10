@@ -28,7 +28,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.SearchTools;
 import sk.iway.iwcm.components.ai.chat.AiChatPaths;
 import sk.iway.iwcm.components.ai.rest.AiChatAttachments;
-import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 
 import org.apache.http.entity.ContentType;

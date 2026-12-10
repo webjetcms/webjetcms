@@ -1,4 +1,4 @@
-package sk.iway.iwcm.components.ai.rest;
+package sk.iway.iwcm.components.ai.tools.catalog;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -11,8 +11,6 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import sk.iway.iwcm.components.ai.tools.AiToolEntity;
-import sk.iway.iwcm.components.ai.tools.AiToolGroup;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.Datatable;
