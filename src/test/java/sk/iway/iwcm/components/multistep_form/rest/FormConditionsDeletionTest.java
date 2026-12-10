@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,6 @@ import sk.iway.iwcm.components.multistep_form.jpa.FormItemsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepsRepository;
 import sk.iway.iwcm.i18n.Prop;
-import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.datatable.EditorException;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 
@@ -100,8 +100,7 @@ class FormConditionsDeletionTest {
         Cache cache = mock(Cache.class);
 
         try (MockedStatic<Tools> tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
-                MockedStatic<Cache> caches = mockStatic(Cache.class);
-                MockedStatic<ClusterDB> clusters = mockStatic(ClusterDB.class)) {
+                MockedStatic<Cache> caches = mockStatic(Cache.class)) {
             tools.when(() -> Tools.getSpringBean("formItemsConditionsRepository", FormItemsConditionsRepository.class))
                 .thenReturn(conditions);
             caches.when(Cache::getInstance).thenReturn(cache);
@@ -116,11 +115,10 @@ class FormConditionsDeletionTest {
                 order.verify(cache).removeObject("multistep_form.conditions." + DOMAIN_ID + "." + ownerId + ".REQUIREMENT", true);
             }
             order.verify(items).deleteAllByStepIdAndDomainId(STEP_ID, DOMAIN_ID);
-            order.verify(cache).removeObjectStartsWithName("multistep_form.validationFields." + DOMAIN_ID + ".", false);
+            order.verify(cache).removeObject("multistep_form.validationFields." + DOMAIN_ID + "." + DigestUtils.sha256Hex(FORM_NAME), true);
             verifyNoMoreInteractions(conditions, cache, items);
             verify(service).updateFormPattern(FORM_NAME);
             verify(service).updateStepsPositions(FORM_NAME);
-            clusters.verify(() -> ClusterDB.addRefresh(MultistepFormsService.class, (long) DOMAIN_ID));
         }
     }
 

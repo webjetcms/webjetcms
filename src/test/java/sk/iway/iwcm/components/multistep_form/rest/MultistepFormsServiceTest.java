@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
@@ -139,10 +141,10 @@ class MultistepFormsServiceTest {
      * Verifies cached copies are reloaded even when the page and stored field use different form name casing.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"local", "cluster", "itemSave", "itemDelete", "stepSave", "stepDelete", "stepDuplicate", "formDuplicate", "formDelete"})
+    @ValueSource(strings = {"clear", "itemSave", "itemDelete", "stepSave", "stepDelete", "stepDuplicate", "formDuplicate", "formDelete"})
     void cachesValidationFieldsUntilInvalidated(String operation) {
         String formName = "Contact-form";
-        String otherDomainKey = "multistep_form.validationFields.10.other";
+        String otherForm = "feedback-form";
         FormItemsRepository repository = mock(FormItemsRepository.class);
         FormItemEntity field = validationField("name", "text");
         field.setFormName("contact-form");
@@ -152,16 +154,18 @@ class MultistepFormsServiceTest {
         try (MockedStatic<Constants> constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
                 MockedStatic<CloudToolsForCore> cloudTools = mockStatic(CloudToolsForCore.class);
                 MockedStatic<ClusterDB> clusters = mockStatic(ClusterDB.class);
+                MockedStatic<Adminlog> adminlog = mockStatic(Adminlog.class);
                 MockedStatic<Tools> tools = mockValidationFields(repository)) {
             constants.when(Constants::getServletContext).thenReturn(new MockServletContext());
+            cloudTools.when(CloudToolsForCore::getDomainId).thenReturn(10);
+            MultistepFormsService.getFormItemsForValidation(formName);
             cloudTools.when(CloudToolsForCore::getDomainId).thenReturn(1);
-            Cache cache = Cache.getInstance();
-            cache.setObjectSeconds(otherDomainKey, List.of(field), 3600, false);
+            MultistepFormsService.getFormItemsForValidation(otherForm);
 
             MultistepFormsService.getFormItemsForValidation(formName).get(0).setLabel("Changed by caller");
             field.setLabel("Updated in database");
             field.setRegexValidation("19");
-            assertEquals("name", MultistepFormsService.getFormItemsForValidation(formName).get(0).getLabel());
+            assertEquals("name", MultistepFormsService.getFormItemsForValidation(field.getFormName()).get(0).getLabel());
             verify(repository).findAllForValidation(formName, 1);
 
             invalidateValidationFields(operation, field, repository);
@@ -169,7 +173,13 @@ class MultistepFormsServiceTest {
             assertEquals("Updated in database", MultistepFormsService.getFormItemsForValidation(formName).get(0).getLabel());
             assertEquals("19", MultistepFormsService.getFormItemsForValidation(formName).get(0).getRegexValidation());
             verify(repository, times(2)).findAllForValidation(formName, 1);
-            assertEquals(List.of(field), cache.getObject(otherDomainKey));
+            clusters.verify(() -> ClusterDB.addRefresh("sk.iway.iwcm.Cache-multistep_form.validationFields.1."
+                + DigestUtils.sha256Hex(field.getFormName())));
+            MultistepFormsService.getFormItemsForValidation(otherForm);
+            verify(repository).findAllForValidation(otherForm, 1);
+            cloudTools.when(CloudToolsForCore::getDomainId).thenReturn(10);
+            MultistepFormsService.getFormItemsForValidation(formName);
+            verify(repository).findAllForValidation(formName, 10);
         }
     }
 
@@ -183,8 +193,7 @@ class MultistepFormsServiceTest {
         step.setDomainId(field.getDomainId());
 
         switch(operation) {
-            case "local" -> MultistepFormsService.clearValidationFieldsCache(formName, field.getDomainId());
-            case "cluster" -> MultistepFormsService.refresh(field.getDomainId());
+            case "clear" -> MultistepFormsService.clearValidationFieldsCache(formName, field.getDomainId());
             case "itemSave", "itemDelete" -> {
                 FormItemsRestController controller = mock(FormItemsRestController.class, CALLS_REAL_METHODS);
                 ReflectionTestUtils.setField(controller, "multistepFormsService", service);

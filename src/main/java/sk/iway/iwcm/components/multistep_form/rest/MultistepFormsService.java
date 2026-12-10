@@ -2143,7 +2143,7 @@ public class MultistepFormsService {
 
     private static String getValidationFieldsCacheKey(String formName, Integer domainId) {
         // Keep cache keys a fixed length even for long form names.
-        return VALIDATION_FIELDS_CACHE_PREFIX + domainId + "." + DigestUtils.sha256Hex(formName);
+        return VALIDATION_FIELDS_CACHE_PREFIX + domainId + "." + DigestUtils.sha256Hex(formName.toLowerCase());
     }
 
     /**
@@ -2156,17 +2156,8 @@ public class MultistepFormsService {
      */
     public static synchronized void clearValidationFieldsCache(String formName, Integer domainId) {
         if (Tools.isEmpty(formName) || domainId == null) return;
-        refresh(domainId);
-        ClusterDB.addRefresh(MultistepFormsService.class, domainId.longValue());
-    }
-
-    /**
-     * Clears the domain's validation fields using the same monitor as validation-field loading.
-     *
-     * @param domainId domain whose validation definitions should be evicted locally
-     */
-    public static synchronized void refresh(long domainId) {
-        Cache.getInstance().removeObjectStartsWithName(VALIDATION_FIELDS_CACHE_PREFIX + domainId + ".", false);
+        String cacheKey = getValidationFieldsCacheKey(formName, domainId);
+        Cache.getInstance().removeObject(cacheKey, true);
     }
 
     /**
