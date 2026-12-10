@@ -115,10 +115,14 @@ Poznámka: okrem pridania domény vo WebJET CMS je potrebné jej nastavenie na a
 Premenovanie domény vykonáte v editačnom okne priečinka. V poli doména zadajte novú hodnotu a zvoľte možnosť **Zmeniť presmerovania domény, konfiguračné premenné a prekladové texty s prefixom domény**. Pri zaškrtnutí tejto možnosti sa vykonajú zmeny:
 
 - Zadaná doména sa nastaví aj všetkým podpriečinkom.
-- Doména sa nastaví aj pre priečinok `Systém`.
+- Ak je doménový priečinok `System` priamo v koreni a cieľová doména ešte nemá vlastný `System`, zmení sa doména aj jemu. Ak je pod jazykovým priečinkom, prejde na novú doménu spolu s touto jazykovou vetvou.
 - Zmení sa doména zo starej hodnoty na novú v presmerovani ciest, konfiguračných premenných a prekladových textoch.
 
-Ak máte v doméne viacero koreňových priečinkov (napr. podľa jazykov), vykonajte zmenu domény postupne na všetkých priečinkoch.
+Ak má web samostatné koreňové priečinky pre viaceré jazyky, zapnite **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. Stačí uložiť jeden koreňový priečinok. Doména sa zmení aj ostatným priečinkom pôvodnej domény a ich stránkam. Priečinok `System` zostane na svojom mieste aj s pôvodnými stránkami. Presmerovania a nastavenia domény sa zmenia len vtedy, ak zapnete aj voľbu pre presmerovania.
+
+Na hromadnú zmenu potrebujete právo priamo uložiť všetky dotknuté priečinky. Ak cieľová aj pôvodná doména majú vlastný priečinok `System`, editor zmenu odmietne a obsah oboch priečinkov zostane zachovaný.
+
+Ak by naplánovaná zmena alebo zmena čakajúca na schválenie neskôr obnovila pôvodnú doménu, editor zobrazí ID priečinka. Po vyriešení tejto zmeny môžete doménu premenovať.
 
 ## Karta Šablóna
 

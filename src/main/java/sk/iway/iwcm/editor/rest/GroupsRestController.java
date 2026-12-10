@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -284,16 +286,33 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             groupDetails = new GroupDetails();
         }
 
+        boolean changeDomainSettings = entity.getEditorFields().isForceDomainNameChange();
+        boolean namedDomainChanged = oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())
+            && Tools.isNotEmpty(entity.getDomainName()) && !oldGroupDetails.getDomainName().equalsIgnoreCase(entity.getDomainName());
+        Set<Integer> allDomainGroupIds = Set.of();
+        if (namedDomainChanged && entity.getEditorFields().isRenameAllDomainGroups() && Constants.getBoolean("multiDomainEnabled")
+                && !InitServlet.isTypeCloud() && oldGroupDetails.getParentGroupId() == 0 && entity.getParentGroupId() == 0) {
+            allDomainGroupIds = getDomainGroupsToRename(groupsDB, oldGroupDetails.getDomainName(), user);
+        }
+        boolean renameAll = !allDomainGroupIds.isEmpty();
+
         String systemGroupIds = null;
-        if (entity.getEditorFields().isForceDomainNameChange()) {
-            //we must read system group here before DB update and domain name change in requestBean
-            if (Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
-                GroupDetails system = groupsDB.getLocalSystemGroup();
-                if (system != null && Tools.isNotEmpty(system.getDomainName()) && oldGroupDetails != null && system.getDomainName().equalsIgnoreCase(oldGroupDetails.getDomainName())) {
-                    //read systemGroupIds for later use
-                    systemGroupIds = groupsDB.getSubgroupsIds(system.getGroupId());
+        if ((changeDomainSettings || renameAll) && namedDomainChanged && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
+            GroupDetails sourceSystem = groupsDB.getLocalSystemGroup(oldGroupDetails.getDomainName());
+            if (sourceSystem != null) {
+                GroupDetails targetSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
+                if (targetSystem != null && targetSystem.getGroupId() != sourceSystem.getGroupId()) {
+                    if (renameAll || sourceSystem.getParentGroupId() == entity.getGroupId() || sourceSystem.getGroupId() == entity.getGroupId()) {
+                        throwError("groupedit.domainSystemConflict");
+                    }
+                } else if (!renameAll && sourceSystem.getParentGroupId() == 0) {
+                    // A top-level System needs a separate update. Nested folders follow their language root.
+                    systemGroupIds = groupsDB.getSubgroupsIds(sourceSystem.getGroupId());
                 }
             }
+        }
+
+        if (changeDomainSettings) {
             if (oldGroupDetails != null && entity.getGroupName().equals(oldGroupDetails.getDomainName())) {
                 //if group name is same as domain name, we also update group name to reflect new domain name
                 entity.setGroupName(entity.getDomainName());
@@ -359,6 +378,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             } catch (CloneNotSupportedException e) {
                 Logger.error(GroupsRestController.class, e);
             }
+        }
+
+        if (renameAll && (needApproval || isScheduledForPublication)) {
+            // Scheduled and pending edits store one folder and cannot replay a domain-wide rename.
+            throwError("groupedit.domainRenameImmediate");
         }
 
         //aby sa nam do entity dokopirovali chybajuce property
@@ -520,23 +544,25 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         int parGroupId = entity.getParentGroupId();
         boolean domainRenamed = false;
-        if ((parGroupId < 1 || Constants.getBoolean("multiDomainEnableNested")) && Tools.isNotEmpty(entity.getDomainName()) && entity.getEditorFields().isForceDomainNameChange())
+        if ((parGroupId < 1 || Constants.getBoolean("multiDomainEnableNested")) && Tools.isNotEmpty(entity.getDomainName()) && (changeDomainSettings || renameAll))
         {
             if(parGroupId < 1) {
                 docsRefresh = true;
             }
 
-            String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
             domainRenamed = true;
             forceReloadNewDomainName = true;
 
-            Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
-
-            if (InitServlet.isTypeCloud() && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())) {
-                //in multiweb rename domain in all root groups
+            if (renameAll) {
+                Adminlog.add(Adminlog.TYPE_GROUP, "Rename domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
+                new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE LOWER(domain_name)=? AND " + DB.getInCondition("group_id", allDomainGroupIds),
+                    entity.getDomainName(), oldGroupDetails.getDomainName());
+            } else if (InitServlet.isTypeCloud() && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())) {
+                Adminlog.add(Adminlog.TYPE_GROUP, "Rename MultiWeb domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE domain_name=?", entity.getDomainName(), oldGroupDetails.getDomainName());
             } else {
-                //updatni groups
+                String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
+                Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", groupIds),entity.getDomainName());
 
                 if (systemGroupIds!=null) {
@@ -548,14 +574,14 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
 
             //aktualizuj presmerovania
-            if (oldGroupDetails!=null && Tools.isNotEmpty(oldGroupDetails.getDomainName()) && !entity.getDomainName().equals(oldGroupDetails.getDomainName()))
+            if (changeDomainSettings && namedDomainChanged)
             {
                 new SimpleQuery().execute("UPDATE url_redirect SET domain_name=? WHERE domain_name=?",entity.getDomainName(), oldGroupDetails.getDomainName());
                 //toto sa vykona pri zmene domeny, treba spravit update aj tooltipov
                 new SimpleQuery().execute("UPDATE dictionary SET domain=? WHERE domain=?",entity.getDomainName(),oldGroupDetails.getDomainName());
             }
 
-            if (Constants.getBoolean("enableStaticFilesExternalDir") && Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir")) && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName()) && Tools.isNotEmpty(entity.getDomainName()))
+            if (changeDomainSettings && namedDomainChanged && Constants.getBoolean("enableStaticFilesExternalDir") && Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir")))
             {
                 //premenuj adresar s domenovymi subormi (statickymi)
                 IwcmFile oldDir = new IwcmFile(FilePathTools.getDomainBaseFolder(oldGroupDetails.getDomainName()));
@@ -588,7 +614,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             //mame zmeny v domene, je najlepsie refreshnut celu GroupsDB
             groupsDB = GroupsDB.getInstance(true);
 
-            if (Constants.isConstantsAliasSearch() && oldGroupDetails != null) {
+            if (changeDomainSettings && namedDomainChanged && Constants.isConstantsAliasSearch()) {
                 //premenovat konf. premenne s domenovym prefixom
                 List<ConfDetails> confList = ConfDB.getConfig(oldGroupDetails.getDomainName());
                 for (ConfDetails conf : confList) {
@@ -618,10 +644,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         boolean restoreControllerDomain = false;
-        //toto sa deje len ak nie je zmena domeny, lebo to inak zblble a vytvori duplicitne (vidi este stary rb.getDomainName())
         //ak sa jedna o korenovy adresar a je zapnuty local system group a este neexistuje System adresar, tak ho vytvor
         if (entity.getParentGroupId()<1 && Tools.isNotEmpty(entity.getDomainName()) && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
-            GroupDetails localSystem = groupsDB.getLocalSystemGroup();
+            GroupDetails localSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
             if (localSystem == null) {
                 localSystem = new GroupDetails();
                 localSystem.setGroupName("System");
@@ -739,6 +764,41 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         return entity;
+    }
+
+    /** Checks access and approval before any of the affected folders are saved. */
+    private Set<Integer> getDomainGroupsToRename(GroupsDB groupsDB, String oldDomain, Identity user) {
+        if (user.isDisabledItem("multiDomain")) throwError("admin.editor_dir.dontHavePermsForThisDir");
+        Set<Integer> ids = new HashSet<>();
+        GroupDetails localSystem = groupsDB.getLocalSystemGroup(oldDomain);
+        for (GroupDetails group : groupsDB.getGroupsAll()) {
+            int id = group.getGroupId();
+            // Inherited domains change with their parent even when the folder's own row is unchanged.
+            if (!oldDomain.equals(group.getDomainName()) && !oldDomain.equals(groupsDB.getDomain(id))) continue;
+            if (!GroupsDB.isGroupEditable(user, id)) throwError("admin.editor_dir.dontHavePermsForThisDir");
+            if (isSystemFolderProtected(id, user, localSystem)) throwError("grouptree.this_folder_cant_be_changed", group.getGroupName());
+            ids.add(id);
+        }
+
+        // Descendants inherit approval unless the folder has its own assignment.
+        Set<Integer> checkApproval = new HashSet<>(new SimpleQuery().forListInteger(
+            "SELECT DISTINCT group_id FROM groups_approve WHERE " + DB.getInCondition("group_id", ids)));
+        for (int id : ids) {
+            if (!ids.contains(groupsDB.getGroup(id).getParentGroupId())) checkApproval.add(id);
+        }
+        for (int id : checkApproval) {
+            approveService.loadApproveTables(id);
+            if (approveService.needApprove() && !approveService.isSelfApproved()) throwError("groupedit.domainRenameImmediate");
+        }
+
+        // Without nested domains, a pending child edit takes its named parent's domain when it is saved.
+        String checkParent = Constants.getBoolean("multiDomainEnableNested") ? "" :
+            " AND NOT EXISTS (SELECT 1 FROM groups p WHERE p.group_id=s.parent_group_id AND NULLIF(p.domain_name, '') IS NOT NULL)";
+        int pendingGroupId = new SimpleQuery().forInt("SELECT MIN(s.group_id) FROM groups_scheduler s WHERE LOWER(s.domain_name)=? AND "
+            + DB.getInCondition("s.group_id", ids) + checkParent
+            + " AND ((s.when_to_publish IS NOT NULL AND s.date_published IS NULL) OR (s.awaiting_approve IS NOT NULL AND s.is_delete=?))", oldDomain, false);
+        if (pendingGroupId > 0) throwError("groupedit.domainRenamePending", String.valueOf(pendingGroupId));
+        return ids;
     }
 
     @Override
@@ -895,24 +955,17 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
         }
 
-        if (canModify==true && isSystemFolderManipulation(groupDetails.getGroupId())) {
-            // len administrator s user_id = 1 moze editovat systemove adresare
-            if (user.getUserId() != 1) {
-                errors.add(getProp().getText("grouptree.this_folder_cant_be_changed", groupDetails.getGroupName()));
-                canModify = false;
-            }
+        if (canModify && isSystemFolderProtected(groupDetails.getGroupId(), user, GroupsDB.getInstance().getLocalSystemGroup())) {
+            errors.add(getProp().getText("grouptree.this_folder_cant_be_changed", groupDetails.getGroupName()));
+            canModify = false;
         }
         return canModify;
     }
 
-    private boolean isSystemFolderManipulation(int groupId) {
-        List<String> forbiddenGroups = Arrays.asList("/system");
-        String pathToGroup = DB.internationalToEnglish(GroupsDB.getInstance().getGroupNamePath(groupId).toLowerCase());
-        if (forbiddenGroups.contains(pathToGroup)) return true;
-        int localSystemGroup = GroupsDB.getInstance().getLocalSystemGroupId();
-        if (localSystemGroup>0 && groupId == localSystemGroup) return true;
-
-        return false;
+    private boolean isSystemFolderProtected(int groupId, Identity user, GroupDetails localSystem) {
+        if (user.getUserId() == 1) return false;
+        if (localSystem != null && groupId == localSystem.getGroupId()) return true;
+        return "/system".equals(DB.internationalToEnglish(GroupsDB.getInstance().getGroupNamePath(groupId).toLowerCase()));
     }
 
     /**
