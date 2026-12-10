@@ -16,7 +16,6 @@ import com.webjetcms.ai.ModelInfo;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /** Shared lazy lifecycle for local model bundles configured through WebJET constants. */
 public abstract class ConfiguredLocalProvider implements AiProvider {
@@ -61,7 +60,7 @@ public abstract class ConfiguredLocalProvider implements AiProvider {
     }
 
     public final boolean isConfigured() {
-        return Tools.isNotEmpty(configuredBundlePath());
+        return Tools.isNotEmpty(Constants.getStringNoDomainAlias(bundlePathConstant));
     }
 
     /**
@@ -97,7 +96,7 @@ public abstract class ConfiguredLocalProvider implements AiProvider {
             current = delegate;
             if (current != null) return current;
 
-            String bundlePath = configuredBundlePath();
+            String bundlePath = Constants.getStringNoDomainAlias(bundlePathConstant);
             if (Tools.isEmpty(bundlePath)) {
                 throw new AiProviderException(
                     providerId,
@@ -114,17 +113,6 @@ public abstract class ConfiguredLocalProvider implements AiProvider {
             }
             delegate = current;
             return current;
-        }
-    }
-
-    /**
-     * Reads the global bundle path without inheriting a tenant-specific request context.
-     *
-     * @return configured bundle path, possibly empty when no path is configured
-     */
-    private String configuredBundlePath() {
-        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
-            return Constants.getString(bundlePathConstant);
         }
     }
 

@@ -179,7 +179,7 @@ Queue `rag_index_queue` does not store a provider or model. The provider and mod
 
 !>**Warning:** Changing `ragEmbeddingDimensions` will delete all data from `rag_embedding_chunks` for all providers and models, modify the vector type for the selected database, and recreate the `HNSW` index. Then run a full index of the content. Changing the model itself will not delete other combinations, but you must index the new combination. Changing the datasource or vector database type will not migrate existing vectors; run a full index after the change.
 
-!>**Common dimension:** All domains share a single vector schema. SQL Server uses the global `ragEmbeddingDimensions` value to create and check the vector column, even when the domain that first opens **Semantic Index** has its own setting. On other backends, a conflicting domain setting can block search and indexing for that domain. SQL Server and MariaDB preserve existing data if the column dimension differs from the global setting. To change the shared dimension, save the global setting in **Configuration**. This clears the embeddings for all domains. Then run a full index for each domain.
+!> Set `ragEmbeddingDimensions` for the whole installation in **Configuration**. All domains must use the same value. The `domain_id` column identifies each row’s domain, and the vector column has a single dimension for all rows. If the configured dimension differs from the existing column, SQL Server refuses to initialize the schema and preserves the data. MariaDB can delete vectors for all domains when it repairs the column. After changing the global value, run a full reindex for each domain.
 
 ### Local embedding model
 

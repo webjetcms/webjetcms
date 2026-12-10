@@ -179,7 +179,7 @@ Fronta `rag_index_queue` neukládá poskytovatele ani model. Poskytovatel a mode
 
 !>**Upozornění:** Při změně `ragEmbeddingDimensions` se vymažou všechna data z `rag_embedding_chunks` pro všechny poskytovatele a modely, upraví se vektorový typ pro zvolenou databázi a znovu se vytvoří `HNSW` index. Následně spusťte úplné indexování obsahu. Samotná změna modelu ostatní kombinace nevymaže, ale novou kombinaci musíte zaindexovat. Změna datasource nebo typu vektorové databáze stávající vektory nemigruje; po změně spusťte úplné indexování.
 
-!>**Společná dimenze:** Všechny domény sdílejí jedno vektorové schéma. SQL Server použije při vytváření i kontrole vektorového sloupce globální hodnotu `ragEmbeddingDimensions`, i když správce poprvé otevře **Sémantický index** v doméně s vlastním nastavením. U ostatních databází může odlišné doménové nastavení zablokovat vyhledávání a indexování v dané doméně. Pokud se dimenze existujícího sloupce liší od globálního nastavení, SQL Server i MariaDB při inicializaci zachovají data. Chcete-li změnit společnou dimenzi, uložte globální nastavení v **Konfiguraci**. Tím se vymažou embeddingy všech domén. Poté spusťte úplné indexování v každé doméně.
+!> Nastavte `ragEmbeddingDimensions` v **Konfiguraci** pro celou instalaci. Pro jednotlivé domény nesmíte nastavit jinou hodnotu. Řádky domén se rozlišují podle `domain_id`, ale vektorový sloupec má pro všechny stejný rozměr. Pokud nastavení neodpovídá rozměru existujícího sloupce, SQL Server odmítne inicializaci a zachová data. MariaDB může při opravě sloupce vymazat vektory všech domén. Po změně globální hodnoty spusťte úplnou indexaci v každé doméně.
 
 ### Lokální embeddingový model
 

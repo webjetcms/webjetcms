@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -33,8 +32,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
-import sk.iway.iwcm.RequestBean;
-import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.rag.search.SemanticSearchService;
 import sk.iway.iwcm.rag.service.RagEntityType;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkEntity;
@@ -149,22 +146,15 @@ class MsSqlVectorStoreIntegrationTest {
 
     @Test
     void initializesAndChecksSharedDimensionsFromATenantRequest() {
-        String tenant = "schema-test.example";
-        config.when(() -> Constants.getInt("ragEmbeddingDimensions")).thenAnswer(call -> {
-            RequestBean request = SetCharacterEncodingFilter.getCurrentRequestBean();
-            return request != null && tenant.equals(request.getDomain()) ? 768 : 1024;
-        });
+        config.when(() -> Constants.getInt("ragEmbeddingDimensions")).thenReturn(1024);
         database.execute("DROP TABLE rag_embedding_chunks");
-        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(tenant)) {
-            RequestBean tenantRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
-            assertEquals(768, Constants.getInt("ragEmbeddingDimensions"));
+        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open("schema-test.example")) {
             assertTrue(store.initializeSchema());
             assertEquals(1024, database.queryForObject("""
                 SELECT vector_dimensions FROM sys.columns
                 WHERE object_id = OBJECT_ID('rag_embedding_chunks') AND name = 'embedding'
                 """, Integer.class));
             assertTrue(store.isAvailableAndInitialized());
-            assertSame(tenantRequest, SetCharacterEncodingFilter.getCurrentRequestBean());
         }
         assertTrue(store.isAvailableAndInitialized());
     }

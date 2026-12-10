@@ -23,6 +23,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkStatus;
 import sk.iway.iwcm.rag.service.RagEntityType;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  * MariaDB implementation of {@link VectorStore} using the native VECTOR type.
@@ -720,9 +721,6 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean initializeSchema() {
-        int dimensions = Constants.getInt("ragEmbeddingDimensions");
-        if (validateConfiguration(dimensions) == false) return false;
-
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
             Logger.println(MariaDbVectorStore.class,
@@ -730,7 +728,11 @@ public class MariaDbVectorStore implements VectorStore {
             return false;
         }
 
-        try (Connection connection = getConnection(dataSourceName)) {
+        // A dimension repair deletes vectors across all domains, so only installation defaults may trigger it.
+        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null);
+             Connection connection = getConnection(dataSourceName)) {
+            int dimensions = Constants.getInt("ragEmbeddingDimensions");
+            if (validateConfiguration(dimensions) == false) return false;
             acquireSchemaLock(connection);
             try {
                 executeStatement(connection, CREATE_CHUNK_TABLE_SQL);

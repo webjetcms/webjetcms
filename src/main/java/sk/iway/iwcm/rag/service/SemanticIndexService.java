@@ -260,14 +260,8 @@ public class SemanticIndexService {
         if (vectorStore.isAvailable() == false) {
             throw new IllegalStateException("Vector store is not available for domain " + domainId);
         }
-        if (vectorStore.isAvailableAndInitialized() == false) {
-            // The schema is shared by all domains, so its dimensions, indexes and legacy
-            // migration defaults must never depend on which tenant happens to run first.
-            try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
-                if (vectorStore.initializeSchema() == false) {
-                    throw new IllegalStateException("Vector store initialization failed for domain " + domainId);
-                }
-            }
+        if (vectorStore.isAvailableAndInitialized() == false && vectorStore.initializeSchema() == false) {
+            throw new IllegalStateException("Vector store initialization failed for domain " + domainId);
         }
         readyDomains.add(domainId);
     }
