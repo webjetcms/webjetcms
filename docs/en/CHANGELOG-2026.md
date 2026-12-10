@@ -22,6 +22,8 @@
 
 ## Safety
 
+- When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
+- Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)
 - Parameters `_logLevel`, `_writePerfStat` and `_disableCache` require an allowed IP address and a trusted header `Referer` when checking `xsrfReferers` is enabled. [Using debug parameters](sysadmin/pentests/README.md#debug-url-parameters) (#445).
 - Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
 - The `v` parameter in CSS and JavaScript file addresses uses a nine-digit numeric version. Restarting the server or clearing the cache will restore the version without disclosing the start time (#444).
@@ -57,6 +59,7 @@
 
 ## For the programmer
 
+- [An example of reading submitted forms via API key] has been added to the REST services documentation (custom-apps/spring/api-auth.md#reading-submitted-forms).
 - If your custom extension used the `ReservationManager.acceptReservation`, `getHashValue` or `sendApprovalStatusChangedEmail` methods, replace this call with a reference to `ReservationService.getAdminReservationPath(id)`. It returns the path to the reservation in the administration, where the approver makes a decision and WebJET sends the result to the requester (#442).
 - **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).
   - **Question entry.** In your own copy of `qa-ask.jsp`, replace the hidden fields `groupName` and `toEmail` with the field `qaForm`. You can get its value by calling `QADB.registerQuestionForm(request, groupName, toEmail)` when rendering the form. WebJET loads the recipient group and address from the visitor's session when sending. After the session expires, the page with the form must be reloaded. If you want to receive notifications about new questions, fill in the **Email for sending questions** also in forms that have previously used the default address `webform@` on your domain. If the value is empty, the question will be saved without sending a notification.
@@ -73,6 +76,10 @@
   </button>
   ```
 
+- Audit - by setting `auditMaxChangeLength=0`, the entire changed field values ​​can be recorded. For the entire AI input and response, use `ai_auditMaxLength=2147483647`. With `ai_auditMaxLength=0`, only data on successful calls and token consumption is still recorded. The description limit when writing to the database is determined by the new variable `adminlogDescriptionMaxLength` (by default `60000`). [Setting the audit of instructions and responses](redactor/ai/settings/README.md#audit-instrukcií-a-odpovdí) (#452).
+- AI assistants - after enabling `ai_auditFinalPrompt`, you can also find instructions after inserting macros in the audit of a specific server call. [How to find a prompt for a specific answer](redactor/ai/settings/README.md#how-to-find-a-prompt-for-a-specific-answer)
+- AI assistants - by setting `ai_blockPromptInjection=true` you can stop a request with a detected prompt injection attempt before it is sent to OpenAI, Gemini or OpenRouter. By default, WebJET will record the detection and send the request. [AI Abuse Protection](redactor/ai/settings/README.md#ai-abuse-protection)
+
 ## 2026.40
 
 > WebJET CMS 2026.40 brings [**new version of PageBuilder**](#websites) with a Structure panel, a clearer block library, and copying blocks between pages. [**Scheduled publishing of pages and files**](#websites) allows you to prepare future content with images and documents that will remain protected until the publication date. The feature is enabled by the administrator.
@@ -81,7 +88,7 @@
 >
 > You can customize the [**New home screen**](#home-screen) by selecting widgets, their size and order. This way you have the necessary data in one place. [**Quick search**](#home-screen) available throughout the administration via Ctrl+K / ⌘K will help you find pages, files and settings.
 >
-> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes content, navigation, search, and forms accessible via REST APIs for web applications with their own frontend.
+> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes site content, navigation, news and search results available via a REST API for web applications with their own frontend.
 
 !>**Before updating:** Review [breaking changes](#breaking-changes) and requirements for modifying the environment, configuration, or custom extensions.
 
@@ -219,7 +226,7 @@ Device tracking can be disabled by setting the configuration variable `adminNewD
 
 ### Headless mode
 
-Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Content, navigation, search and forms are accessible via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) will download the data and display it according to its own templates (#258).
+Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Page content, navigation, news and search results are available via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) downloads the data and displays it according to its own templates (#258).
 
 ![](frontend/headless/home.png)
 
@@ -775,13 +782,13 @@ Redesigned application properties settings in the editor from the old code in `J
 
 ### Accessibility
 
-- Added [automated accessibility testing](developer/testing/a11y.md) (a11y / WCAG) using `axe-core` integrated into CodeceptJS. Tests cover WCAG 2.0/2.1/2.2 AA levels (#58389).
+- Added [automated accessibility testing](developer/testing/a11y.md) using the `axe-core` library in CodeceptJS. Scripts for selected parts of the administration check WCAG 2.0, 2.1 and 2.2 rules according to the set tags (#58389).
 - Improved accessibility / fixed WCAG errors on the pages:
   - Login to administration (#58389-2).
   - Introduction / item menu / header (#58389-3).
   - Improved color contrast in error messages and notifications (#58389-4).
   - Data tables, editor (#58389-4).
-- Extended a11y tests with new scenarios for file manager, monitoring, statistics, file upload, user management and website. The `a11y.check()` method supports the `context` parameter to limit the inspection to a specific part of the page, including nested `iframe` elements (#58389-5).
+- Extended a11y tests with new scenarios for file manager, monitoring, statistics, file uploads, user management and website management in the administration. The `a11y.check()` method supports the `context` parameter to limit the control to a specific part of the page, including nested `iframe` elements (#58389-5).
 
 ### Other minor changes
 
@@ -1048,7 +1055,7 @@ Jakarta version:
 >
 > The new **form creation** tool allows you to easily create **multi-step forms** with the option of programmatic validation of individual steps and the option of **confirming the validity of the email address** using the sent code. This way you avoid filling out forms with various bots.
 
-!> Warning: version **2026.0** is the last version for the Tomcat 9 application server using `javax namespace`. All newer versions from `2026.18` will be intended **only for** the **Tomcat 10/11** application server using `Jakarta namespace`. The change from `javax` to `jakarta namespace` is a consequence of the transfer of `Java EE` specifications from Oracle to `Open Source/Eclipse Foundation`, where the project continues under the name `Jakarta EE`. This change requires an update of the application server, since Tomcat 10 and later versions already use exclusively `jakarta namespace` for all `Java EE` APIs. The current list of available versions can be found in the [installation section](install/versions.md).
+!> Warning: version **2026.0** is the last version for the Tomcat 9 application server using `javax namespace`. From version `2026.18`, WebJET CMS requires **Tomcat 11** and uses the `jakarta` packages. The change from `javax` to `jakarta namespace` is a consequence of the transfer of `Java EE` specifications from Oracle to `Open Source/Eclipse Foundation`, where the project continues under the name `Jakarta EE`. This change requires an update of the application server, as Tomcat versions 10 and later already use exclusively `jakarta namespace` for all `Java EE` APIs. The current list of available versions can be found in the [installation section](install/versions.md).
 
 ### Groundbreaking changes
 

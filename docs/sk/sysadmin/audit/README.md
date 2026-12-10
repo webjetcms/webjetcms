@@ -5,17 +5,33 @@ Filtrovanie je možné podľa typu auditných záznamov, času, používateľa a
 
 ![](audit-search.png)
 
+## Dĺžka opisu udalosti
+
+V časti **Nastavenia → Konfigurácia** určuje premenná `adminlogDescriptionMaxLength` dĺžku opisu udalosti pri zápise do databázy. Predvolená hodnota je `60000` znakov. Po doplnení údajov požiadavky (napríklad URI a domény) môže mať celý zápis najviac o 5 000 znakov viac. Pri hodnote `0` WebJET uloží opis aj údaje požiadavky bez tohto skrátenia.
+
+Pred zvýšením alebo vypnutím limitu overte kapacitu stĺpca `description` v auditnej tabuľke. V dodanej schéme pre MariaDB má stĺpec `_adminlog_.description` typ `TEXT` s kapacitou 65 535 **bajtov**. Pri texte s diakritikou alebo emoji môže byť počet znakov podstatne menší. Ak potrebujete dlhšie záznamy, správca databázy môže napríklad zväčšiť stĺpec príkazom `ALTER TABLE _adminlog_ MODIFY description LONGTEXT` a potom zvýšiť limit vo WebJET CMS. [Typ TEXT v MariaDB](https://mariadb.com/docs/server/reference/data-types/string-data-types/text)
+
+## Citlivé údaje v audite
+
+Ak pri uložení konfiguračnej premennej zvolíte **Šifrovať**, nová hodnota má predponu `encrypted:`. V opise udalosti `CONF_UPDATE` WebJET CMS zaznamená iba názov premennej a novú hodnotu v zašifrovanom tvare. Pôvodnú hodnotu vynechá aj pri prvom zapnutí šifrovania.
+
+Ak pri zmene vypnete šifrovanie, WebJET CMS skontroluje pôvodnú hodnotu uloženú v databáze. Ak má predponu `encrypted:`, vynechá ju aj v tomto prípade. Napríklad pri nahradení šifrovanej hodnoty textom `AAA` bude v opise len názov premennej a `AAA`.
+
+Pri zmene medzi dvoma nešifrovanými hodnotami audit uvedie aj pôvodnú neprázdnu hodnotu z databázy. Pri prvom uložení premennej alebo ak sa pôvodnú hodnotu nepodarí načítať, uvedie iba novú hodnotu a názov premennej.
+
+WebJET CMS maskuje parameter `hash` v údajoch požiadavky pridávaných do databázového auditu. Nastavenie `auditHideProperties` sa vzťahuje na polia pri auditovaní zmien JPA entít. Ak používate `adminlogCustomLogger`, vlastná implementácia dostane opis udalosti `CONF_UPDATE` zostavený podľa rovnakých pravidiel. [Odosielanie auditu do externej platformy](../../install/architecture.md#odosielanie-auditu-do-externej-platformy)
+
 # Typy auditných záznamov
 
 Každý auditný záznam automaticky zaznamená dátum a čas, ID prihláseného používateľa, IP adresu a ak je povolený reverzný DNS server aj meno počítača. Do textu auditného záznamu sa automaticky vkladá meno uzla clustra, URI adresa, doména a hodnota http hlavičky User-Agent.
 
 - ```ADMINLOG_NOTIFY``` - zmena v zozname notifikácií v aplikácii Audit.
-- `AI` - zahŕňa aj volania nástrojov. V sekcii **Audit → Vyhľadávanie** zvoľte typ `AI` a do filtra **Opis** zadajte napríklad `AI tool: configuration_add`. Záznam obsahuje meno a ID asistenta, HTTP metódu, cestu a stavový kód odpovede. Pri ručnom volaní nástroja je pri jeho názve uvedené `(manual call)`. Ak zrušíte filter typu, uvidíte aj súvisiace auditné záznamy z dátových tabuliek, napríklad záznam typu `CONF_UPDATE` o zmene konfiguračnej premennej. V stĺpci **Používateľ** vidíte, v koho mene nástroj konal.
+- `AI` - zmeny nastavení AI asistentov vrátane inštrukcií a záznamy o volaniach asistentov a nástrojov. [Rozsah auditu inštrukcií a odpovedí](../../redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí). V sekcii **Audit → Vyhľadávanie** zvoľte typ `AI` a do filtra **Opis** zadajte napríklad `AI tool: configuration_add`. Záznam obsahuje meno a ID asistenta, HTTP metódu, cestu a stavový kód odpovede. Pri ručnom volaní nástroja je pri jeho názve uvedené `(manual call)`. Ak zrušíte filter typu, uvidíte aj súvisiace auditné záznamy z dátových tabuliek, napríklad záznam typu `CONF_UPDATE` o zmene konfiguračnej premennej. V stĺpci **Používateľ** vidíte, v koho mene nástroj konal.
 - ```BANNER``` - operácie v aplikácii Bannerový systém
 - ```BASKET``` - operácie v aplikácii Elektronický obchod
 - ```CALENDAR``` - operácie v aplikácii Kalendár udalostí
 - ```CONF_DELETE``` - zmazanie konfiguračnej premennej, zaznamená jej meno
-- ```CONF_UPDATE``` - zmena alebo pridanie konfiguračnej premennej (v sekcii Nastavenia), zaznamená meno, aktuálnu hodnotu a novú hodnotu premennej
+- `CONF_UPDATE` - pridanie alebo zmena konfiguračnej premennej v sekcii Nastavenia. [Obsah záznamu pri zapnutom a vypnutom šifrovaní](#citlivé-údaje-v-audite)
 - ```COOKIE_ACCEPTED``` - akceptovanie cookie na web stránke
 - ```COOKIE_REJECTED``` - zamietnutie použitia cookies na web stránke
 - ```CRON``` - zaznamená beh úloh na pozadí, ak je zaškrtnutá možnosť Auditovať. Ukladá aj chyby pri vykonávaní úloh (ak nastanú), v takom prípade zaznamená ```Stack Trace```.

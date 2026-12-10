@@ -22,6 +22,8 @@
 
 ## Bezpečnost
 
+- Při přihlášení přes OAuth2 se podrobnosti o účtu a synchronizaci skupin zapisují na úrovni `DEBUG`. Účet se v diagnostice iv auditu označuje přihlašovacím jménem. [Logování OAuth2](install/oauth2/oauth2.md#logování)
+- Audit při změně konfigurační proměnné vynechá původní hodnotu, pokud byla šifrována nebo pokud správce šifruje novou hodnotu. Platí to i při vypnutí šifrování. [Citlivé údaje v auditu](sysadmin/audit/README.md#citlivé-údaje-v-audite)
 - Parametry `_logLevel`, `_writePerfStat` a `_disableCache` vyžadují povolenou IP adresu a důvěryhodnou hlavičku `Referer` při zapnuté kontrole `xsrfReferers`. [Použití parametrů ladění](sysadmin/pentests/README.md#ladící-url-parametry) (#445).
 - Kalendář událostí - vypnutí modulu `cmp_calendar` vypne i jeho veřejné REST služby. Číselník `/rest/events-calendar/types` při zapnutém modulu vrací pouze ID a název typů dostupných na dané doméně (#444).
 - Parametr `v` v adresách CSS a JavaScript souborů používá devítimístnou číselnou verzi. Restart serveru nebo vymazání cache obnoví verzi bez zveřejnění času startu (#444).
@@ -57,6 +59,7 @@
 
 ## Pro programátora
 
+- V dokumentaci REST služeb přibyl [příklad čtení odeslaných formulářů přes API klíč](custom-apps/spring/api-auth.md#čtení-odeslaných-formulářů).
 - Pokud vlastní rozšíření používalo metody `ReservationManager.acceptReservation`, `getHashValue` nebo `sendApprovalStatusChangedEmail`, nahraďte toto volání odkazem na `ReservationService.getAdminReservationPath(id)`. Vrátí cestu k rezervaci v administraci, kde schvalovatel rozhodne a WebJET odešle výsledek žadateli (#442).
 - **Otázky a odpovědi** – při aktualizaci na `2026.0-SNAPSHOT` upravte vlastní formuláře modulu (#443).
   - **Zadání otázky.** Ve vlastní kopii `qa-ask.jsp` nahraďte skrytá pole `groupName` a `toEmail` polem `qaForm`. Jeho hodnotu získáte voláním `QADB.registerQuestionForm(request, groupName, toEmail)` při vykreslení formuláře. Skupinu a adresu příjemce WebJET při odeslání načte z relace návštěvníka. Po vypršení relace je třeba stránku s formulářem znovu načíst. Pokud chcete dostávat oznámení o nových otázkách, vyplňte **Email pro zasílání otázek** i ve formulářích, které dosud používaly výchozí adresu `webform@` na vaší doméně. Při prázdné hodnotě se otázka uloží bez odeslání oznámení.
@@ -73,6 +76,10 @@
   </button>
   ```
 
+- Audit - nastavením `auditMaxChangeLength=0` lze zaznamenat celé změněné hodnoty polí. Pro celý vstup a odpověď AI použijte `ai_auditMaxLength=2147483647`. U `ai_auditMaxLength=0` se nadále evidují pouze údaje o úspěšném volání a spotřebě tokenů. Limit popisu při zápisu do databáze určuje nová proměnná `adminlogDescriptionMaxLength` (výchozí `60000`). [Nastavení auditu instrukcí a odpovědí](redactor/ai/settings/README.md#audit-instrukcí-a-odpovědí) (#452).
+- AI asistenti - po zapnutí `ai_auditFinalPrompt` najdete v auditu konkrétního serverového volání i instrukce po dosazení maker. [Jak dohledat prompt pro konkrétní odpověď](redactor/ai/settings/README.md#jak-dohledat-prompt-pro-konkrétní-odpověď)
+- AI asistenti - nastavením `ai_blockPromptInjection=true` můžete zastavit požadavek s rozpoznaným pokusem o prompt injection ještě před odesláním do OpenAI, Gemini nebo OpenRouter. Ve výchozím nastavení WebJET detekci zaznamená a požadavek odešle. [Ochrana proti zneužití AI](redactor/ai/settings/README.md#ochrana-proti-zneužití-ai)
+
 ## 2026.40
 
 > WebJET CMS 2026.40 přináší [**novou verzi PageBuildera**](#webové-stránky) s panelem Struktura, přehlednější knihovnou bloků a kopírováním bloků mezi stránkami. [**Plánované publikování stránek i se soubory**](#webové-stránky) umožňuje připravit budoucí obsah s obrázky a dokumenty, které zůstanou chráněny až do termínu zveřejnění. Funkci zapíná správce.
@@ -81,7 +88,7 @@
 >
 > [**Novou úvodní obrazovku**](#úvodní-obrazovka) si přizpůsobíte výběrem widgetů, jejich velikostí a pořadím. Potřebné údaje tak máte na jednom místě. [**Rychlé vyhledávání**](#úvodní-obrazovka) dostupné v celé administraci přes Ctrl+K / ⌘K pomůže najít stránky, soubory i nastavení.
 >
-> [**Sémantické vyhledávání**](#sémantické-vyhledávání) umožňuje návštěvníkům najít stránky podle významu otázky a volitelně zobrazit AI odpověď sestavenou z obsahu webu. Nový [**headless režim**](#headless-režim) zpřístupňuje obsah, navigaci, vyhledávání a formuláře přes REST API pro webové aplikace s vlastním frontendem.
+> [**Sémantické vyhledávání**](#sémantické-vyhledávání) umožňuje návštěvníkům najít stránky podle významu otázky a volitelně zobrazit AI odpověď sestavenou z obsahu webu. Nový [**headless režim**](#headless-režim) zpřístupňuje obsah stránek, navigaci, novinky a výsledky vyhledávání přes REST API pro webové aplikace s vlastním frontendem.
 
 !>**Před aktualizací:** Prostudujte si [průlomové změny](#průlomové-změny) a požadavky na úpravu prostředí, konfigurace či vlastních rozšíření.
 
@@ -219,7 +226,7 @@ Sledování zařízení lze vypnout nastavením konfigurační proměnné `admin
 
 ### Headless režim
 
-Přidána [podpora headless režimu](frontend/headless/README.md), ve kterém WebJET CMS slouží čistě jako `backend` CMS. Obsah, navigace, vyhledávání a formuláře jsou dostupné přes REST API. Frontend aplikace (např. Astro, Next.js, Vue, React nebo jakýkoli HTTP klient) si data stáhne a zobrazuje je podle vlastních šablon (#258).
+Přidána [podpora headless režimu](frontend/headless/README.md), ve kterém WebJET CMS slouží čistě jako `backend` CMS. Přes REST API jsou dostupné obsah stránek, navigace, novinky a výsledky vyhledávání. Frontend aplikace (např. Astro, Next.js, Vue, React nebo jakýkoli HTTP klient) si data stáhne a zobrazuje je podle vlastních šablon (#258).
 
 ![](frontend/headless/home.png)
 
@@ -775,13 +782,13 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 
 ### Přístupnost
 
-- Přidáno [automatizované testování přístupnosti](developer/testing/a11y.md) (a11y / WCAG) pomocí `axe-core` integrovaných do CodeceptJS. Testy pokrývají úrovně WCAG 2.0/2.1/2.2 AA (#58389).
+- Přidáno [automatizované testování přístupnosti](developer/testing/a11y.md) pomocí knihovny `axe-core` v CodeceptJS. Scénáře pro vybrané části administrace kontrolují pravidla WCAG 2.0, 2.1 a 2.2 podle nastavených tagů (#58389).
 - Zlepšená přístupnost / opraveno WCAG chyby na stránkách:
   - Přihlášení do administrace (#58389-2).
   - Úvod / menu položky / hlavička (#58389-3).
   - Zlepšené kontrasty barev v chybových zprávách a hlášeních (#58389-4).
   - Datové tabulky, editor (#58389-4).
-- Rozšířené a11y testy o nové scénáře pro správce souborů, sledování, statistiky, nahrávání souborů, správu uživatelů a webové stránky. Metoda `a11y.check()` podporuje parametr `context` pro omezení kontroly na konkrétní část stránky včetně vnořených `iframe` elementů (#58389-5).
+- Rozšířené a11y testy o nové scénáře pro správce souborů, monitorování, statistiky, nahrávání souborů, správu uživatelů a správu webových stránek v administraci. Metoda `a11y.check()` podporuje parametr `context` pro omezení kontroly na konkrétní část stránky včetně vnořených `iframe` elementů (#58389-5).
 
 ### Jiné menší změny
 
@@ -1048,7 +1055,7 @@ Jakarta verze:
 >
 > Nový nástroj pro **tvorbu formulářů** umožňuje snadno vytvářet **víceleté formuláře** s možností programové validace jednotlivých kroků a možností **potvrzení platnosti emailové adresy** pomocí zaslaného kódu. Vyhnete se tak vyplnění formulářů různými roboty.
 
-!> Upozornění: verze **2026.0** je poslední verze pro aplikační server Tomcat 9 s využitím `javax namespace`. Všechny novější verze od `2026.18` budou určeny **už jen pro** aplikační server **Tomcat 10/11** s využitím `Jakarta namespace`. Změna z `javax` na `jakarta namespace` je důsledkem předání `Java EE` specifikací z Oracle do `Open Source/Eclipse Foundation`, kde projekt pokračuje pod názvem `Jakarta EE`. Tato změna vyžaduje aktualizaci aplikačního serveru, protože verze Tomcat 10 a novější již používají výhradně `jakarta namespace` pro všechny `Java EE` API. Aktuální seznam dostupných verzí naleznete v [sekci instalace](install/versions.md).
+!> Upozornění: verze **2026.0** je poslední verze pro aplikační server Tomcat 9 s využitím `javax namespace`. Od verze `2026.18` WebJET CMS vyžaduje **Tomcat 11** a používá balíky `jakarta`. Změna z `javax` na `jakarta namespace` je důsledkem předání `Java EE` specifikací z Oracle do `Open Source/Eclipse Foundation`, kde projekt pokračuje pod názvem `Jakarta EE`. Tato změna vyžaduje aktualizaci aplikačního serveru, protože verze Tomcat 10 a novější již používají výhradně `jakarta namespace` pro všechny `Java EE` API. Aktuální seznam dostupných verzí naleznete v [sekci instalace](install/versions.md).
 
 ### Průlomové změny
 

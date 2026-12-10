@@ -153,6 +153,7 @@ export class AiChat {
                 if (message.errorCategory === 'TOKEN_LIMIT_REACHED') error = WJ.translate('components.ai_assistants.token_limit.reached.js');
                 else if (message.errorCategory === 'TOOL_LIMIT_REACHED') error = WJ.translate('components.ai.tools.limit.js');
                 else if (message.errorCategory === 'INVALID_TOOL_STEP') error = WJ.translate('components.ai.tools.invalidStep.js');
+                else if (message.errorCategory === 'PROMPT_INJECTION_BLOCKED') error = historyText('promptInjectionBlocked');
                 else error = historyText(message.errorCategory === 'ATTACHMENT_INVALID' ? 'attachmentUnreadable' : 'generationFailed');
             }
             const restored = { ...message, confirmed: true,

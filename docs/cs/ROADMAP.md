@@ -17,6 +17,8 @@ Vysvětlení použitých piktogramů:
 - [ ] Refaktorovat kód na `Modulith` architekturu, umožní lépe oddělit jednotlivé sekce/moduly.
 - [ ] Analyzovat používání JS funkce `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstranit starou `PathFilter.getCustomPath()`.
+- [ ] Doplnit možnost nastavit API endpoint pro AI integrace (OpenAI, Gemini...), nyní jsou natvrdo v AI knihovně.
+- [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit uživatelům přihlášení výhradně přes firemního poskytovatele OAuth2, například Keycloak.
 
 ## 2026
 

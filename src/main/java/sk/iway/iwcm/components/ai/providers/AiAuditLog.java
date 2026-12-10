@@ -42,10 +42,17 @@ public final class AiAuditLog {
         audit.append("\t total_tokens: ").append(normalizedUsage.totalTokens()).append('\n');
     }
 
-    /** Appends input, user prompt and output within the configured content limit; zero omits content. */
+    /** Appends the input and response when the content limit is positive. */
     public static void appendResponse(StringBuilder audit, Pair<String, String> input, String textResponse, int maxLength) {
+        appendResponse(audit, input, textResponse, null, maxLength);
+    }
+
+    /** Applies one content limit to the prepared instructions, input and response. */
+    public static void appendResponse(StringBuilder audit, Pair<String, String> input, String textResponse, String finalPrompt, int maxLength) {
         if (maxLength <= 0) return;
-        StringBuilder details = new StringBuilder("\nInput value:\n");
+        StringBuilder details = new StringBuilder();
+        appendFinalPrompt(details, finalPrompt, maxLength);
+        details.append("\nInput value:\n");
         details.append(Tools.isEmpty(input.getFirst()) ? " - " : input.getFirst());
         if (Tools.isNotEmpty(input.getSecond())) {
             details.append("\nUser prompt:\n").append(input.getSecond());
@@ -83,5 +90,10 @@ public final class AiAuditLog {
         } catch (RuntimeException failure) {
             Logger.error(AiAuditLog.class, "Unable to audit rejected tool decision", failure);
         }
+    }
+
+    static void appendFinalPrompt(StringBuilder audit, String finalPrompt, int maxLength) {
+        if (maxLength <= 0 || Tools.isEmpty(finalPrompt)) return;
+        audit.append("\nFinal prompt:\n").append(DB.prepareString(finalPrompt, maxLength));
     }
 }

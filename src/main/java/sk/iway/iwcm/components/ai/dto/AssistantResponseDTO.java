@@ -12,7 +12,9 @@ import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.providers.ProviderCallException;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
+import sk.iway.iwcm.i18n.Prop;
 
 /**
  * DTO for AI assistant response
@@ -64,6 +66,14 @@ public class AssistantResponseDTO {
         response.setErrorCategory(exception.getErrorCategory().name());
         response.setProviderStatusCode(exception.getProviderStatusCode());
         response.setRetryable(exception.getRetryable());
+        return response;
+    }
+
+    public static AssistantResponseDTO promptInjectionBlocked(Prop prop) {
+        AssistantResponseDTO response = new AssistantResponseDTO();
+        response.setError(prop.getText("components.ai_assistants.chat.history.promptInjectionBlocked.js"));
+        response.setErrorCategory(BlockedException.CATEGORY);
+        response.setRetryable(false);
         return response;
     }
 

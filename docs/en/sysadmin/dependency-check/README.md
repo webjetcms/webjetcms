@@ -1,10 +1,8 @@
 # Checking library vulnerabilities
 
-You can easily check for vulnerabilities in your web application's Java and JavaScript libraries using the [OWASP Dependency-Check](https://jeremylong.github.io/DependencyCheck/index.html) tool. We recommend checking these on a regular basis.
+The WebJET CMS development team checks dependencies when preparing a new release. If a customer project adds its own libraries or changes their versions, also check the resulting WAR archive intended for deployment. You can include the check in the customer's CI/CD so that you can address the findings before deploying the given version. [WebJET CMS release procedure](../../developer/backend/security.md#check-library-vulnerabilities)
 
-If you have access to the source code/gradle project, you can run the analysis directly using the [gradlew command](../../developer/backend/security.md#library-vulnerability-check).
-
-However, the tool can also be run on a generated ```war``` web application archive. Install the [command line](https://jeremylong.github.io/DependencyCheck/dependency-check-cli/index.html) version of the tool.
+To check libraries in a WAR archive, install [OWASP Dependency-Check for the command line](https://dependency-check.github.io/DependencyCheck/dependency-check-cli/index.html).
 
 You can then run the scan using the command:
 

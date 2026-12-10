@@ -41,6 +41,7 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.providers.*;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Scope;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Turn;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
 import sk.iway.iwcm.components.ai.tools.AiToolProtocol;
@@ -278,6 +279,12 @@ public class AiChatService implements DisposableBean {
             category = null;
             result.setNoToolAction(writePreset && !answer.isToolWriteIssued() && answer.getWriteOutcomes().isEmpty());
             return result;
+        } catch (BlockedException exception) {
+            category = BlockedException.CATEGORY;
+            retryable = false;
+            lifecycle = new AiRequestLifecycle(State.NOT_SUBMITTED, null);
+            result = failure(category, null, retryable, request);
+            return result;
         } catch (AiChatAttachments.UnreadableException exception) {
             category = "ATTACHMENT_INVALID";
             result = failure(category, null, request);
@@ -310,7 +317,7 @@ public class AiChatService implements DisposableBean {
                 result.setTotalTokens(cumulativeTokens(answer, tokens));
                 result.setTokenBreakdown(breakdown);
                 if ("complete".equals(status) || tokens > tokensSentToStatistics) recordUsage(prepared, tokens - tokensSentToStatistics, request);
-                auditResponse(prepared, inputPair, streaming, result, text.toString(), usage, providerStage, providerDiagnostic);
+                auditResponse(prepared, inputPair, input.getAuditFinalPrompt(), streaming, result, text.toString(), usage, providerStage, providerDiagnostic);
                 try {
                     // Remote cleanup facts and successful continuation are separate: finish advances only the latter.
                     store.lifecycle(prepared.scope(), threadId, messageId, lifecycle);
@@ -403,7 +410,7 @@ public class AiChatService implements DisposableBean {
     }
 
     /** Uses the assistant audit format while retaining saved-conversation identifiers and failure details. */
-    private void auditResponse(Prepared prepared, Pair<String, String> input, boolean streaming,
+    private void auditResponse(Prepared prepared, Pair<String, String> input, String finalPrompt, boolean streaming,
         AssistantResponseDTO result, String text, TokenUsage usage, String providerStage, String providerDiagnostic) {
         try {
             String status = result.getError() == null ? "ANSWER_COMPLETED" : "ERROR";
@@ -420,7 +427,7 @@ public class AiChatService implements DisposableBean {
             if (result.getErrorCategory() != null) audit.append("\nError category: ").append(result.getErrorCategory());
             if (result.getProviderStatusCode() != null) audit.append("\nProvider status: ").append(result.getProviderStatusCode());
             if (providerDiagnostic != null) AiAuditLog.appendProviderFailure(audit, providerStage, providerDiagnostic, configuration.auditMaxLength());
-            AiAuditLog.appendResponse(audit, input, text, configuration.auditMaxLength());
+            AiAuditLog.appendResponse(audit, input, text, finalPrompt, configuration.auditMaxLength());
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
         } catch (RuntimeException exception) {
             Logger.error(AiChatService.class, "Chat " + prepared.turn().thread().getId() + ": audit failed", exception);
@@ -608,6 +615,7 @@ public class AiChatService implements DisposableBean {
     }
 
     private static AssistantResponseDTO failure(String category, Integer status, Boolean retryable, HttpServletRequest request) {
+        if (BlockedException.CATEGORY.equals(category)) return AssistantResponseDTO.promptInjectionBlocked(Prop.getInstance(request));
         AssistantResponseDTO result = new AssistantResponseDTO();
         String messageKey = switch (category) {
             case "TOKEN_LIMIT_REACHED" -> "components.ai_assistants.token_limit.reached.js";

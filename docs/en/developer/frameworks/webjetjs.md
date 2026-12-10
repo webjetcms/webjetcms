@@ -599,7 +599,7 @@ If you need to hide a specific block during recording, you can set it to the CSS
 
 ## Other features
 
-- ```WJ.showHelpWindow(link)``` - ​​Call causes a help window to be displayed. The value of the open link is obtained from the `link` or `window.helpLink` parameter.
+- `WJ.showHelpWindow(link)` opens the specified documentation chapter in a new tab. Calling `WJ.showHelpWindow()` uses the path from `window.helpLink`, or the initial page of the documentation. The same variable is used by the **Help → Help for this page** item. [Setting context help for a custom screen](../../custom-apps/admin-menu-item/README.md#context-help-for-a-screen).
 - ```WJ.changeDomain(select)``` - ​​Invokes the action of changing the selected domain. It is used in the window header during multidomain installation with external files. In this mode, files and also application data (e.g. banners, scripts) are bound to the selected domain.
 - ```WJ.translate(key, ...params)``` - ​​Function to [translate key to text](jstranslate.md).
 - ```WJ.openPopupDialog(url, width, height)``` - ​​Opens a popup window with the specified URL and the specified window size, but we recommend using `WJ.openIframeModal` if possible

@@ -109,6 +109,10 @@ It is possible to set additional optional parameters for the form that will affe
 - **Maximum height (for images)** - maximum height of the uploaded image in pixels.
 - **Maximum width (for images)** - maximum width of the uploaded image in pixels.
 
+## reCAPTCHA
+
+In the page editor, open the **CAPTCHA** settings. Enter the public key for your website in the **ReCaptcha Site Key** field and the corresponding secret key in the **ReCaptcha Secret** field. Confirming the dialog will save the values ​​to the WebJET CMS configuration as `reCaptchaSiteKey` and `reCaptchaSecret`. The change will also affect other forms that use the same configuration.
+
 ## CSS styles for email and PDF
 
 When preparing an HTML email from a classic or multi-step form, WebJET loads the CSS styles of the page used for the email. Large CSS files on the website also make the sent message larger. The designer can prepare smaller files containing only the styles needed to display the completed form.
