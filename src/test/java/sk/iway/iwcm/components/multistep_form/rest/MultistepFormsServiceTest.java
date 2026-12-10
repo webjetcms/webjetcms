@@ -136,16 +136,16 @@ class MultistepFormsServiceTest {
     }
 
     /**
-     * Verifies cached copies are reused and reloaded after administrative changes or cluster eviction.
+     * Verifies cached copies are reloaded even when the page and stored field use different form name casing.
      */
     @ParameterizedTest
     @ValueSource(strings = {"local", "cluster", "itemSave", "itemDelete", "stepSave", "stepDelete", "stepDuplicate", "formDuplicate", "formDelete"})
     void cachesValidationFieldsUntilInvalidated(String operation) {
-        String formName = "contact-form";
+        String formName = "Contact-form";
         String otherDomainKey = "multistep_form.validationFields.10.other";
         FormItemsRepository repository = mock(FormItemsRepository.class);
         FormItemEntity field = validationField("name", "text");
-        field.setFormName(formName);
+        field.setFormName("contact-form");
         field.setDomainId(1);
         when(repository.findAllForValidation(formName, 1)).thenReturn(List.of(field));
 
@@ -160,12 +160,14 @@ class MultistepFormsServiceTest {
 
             MultistepFormsService.getFormItemsForValidation(formName).get(0).setLabel("Changed by caller");
             field.setLabel("Updated in database");
+            field.setRegexValidation("19");
             assertEquals("name", MultistepFormsService.getFormItemsForValidation(formName).get(0).getLabel());
             verify(repository).findAllForValidation(formName, 1);
 
             invalidateValidationFields(operation, field, repository);
 
             assertEquals("Updated in database", MultistepFormsService.getFormItemsForValidation(formName).get(0).getLabel());
+            assertEquals("19", MultistepFormsService.getFormItemsForValidation(formName).get(0).getRegexValidation());
             verify(repository, times(2)).findAllForValidation(formName, 1);
             assertEquals(List.of(field), cache.getObject(otherDomainKey));
         }

@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -118,7 +116,7 @@ class FormConditionsDeletionTest {
                 order.verify(cache).removeObject("multistep_form.conditions." + DOMAIN_ID + "." + ownerId + ".REQUIREMENT", true);
             }
             order.verify(items).deleteAllByStepIdAndDomainId(STEP_ID, DOMAIN_ID);
-            order.verify(cache).removeObject(startsWith("multistep_form.validationFields." + DOMAIN_ID + "."), eq(false));
+            order.verify(cache).removeObjectStartsWithName("multistep_form.validationFields." + DOMAIN_ID + ".", false);
             verifyNoMoreInteractions(conditions, cache, items);
             verify(service).updateFormPattern(FORM_NAME);
             verify(service).updateStepsPositions(FORM_NAME);

@@ -124,7 +124,7 @@ class FormRowReorderScopeTest {
         assertEquals(20, second.getSortPriority());
         verify(formStepsRepository, never()).saveAll(any());
         verify(multistepFormsService, never()).updateStepsPositions(anyString());
-        verify(cache, never()).removeObject(anyString(), anyBoolean());
+        verify(cache, never()).removeObjectStartsWithName(anyString(), anyBoolean());
     }
 
     @Test
@@ -147,7 +147,7 @@ class FormRowReorderScopeTest {
         verify(formStepsRepository).saveAll(entities);
         verify(multistepFormsService).updateStepsPositions(FORM_A);
         verify(multistepFormsService, never()).updateStepsPositions(FORM_B);
-        verify(cache).removeObject(anyString(), eq(false));
+        verify(cache).removeObjectStartsWithName(anyString(), eq(false));
     }
 
     @Test
@@ -184,7 +184,7 @@ class FormRowReorderScopeTest {
         assertEquals(20, second.getSortPriority());
         verify(formItemsRepository, never()).saveAll(any());
         verify(multistepFormsService, never()).updateFormPattern(anyString());
-        verify(cache, never()).removeObject(anyString(), anyBoolean());
+        verify(cache, never()).removeObjectStartsWithName(anyString(), anyBoolean());
     }
 
     @Test
@@ -226,7 +226,7 @@ class FormRowReorderScopeTest {
         assertEquals(10, second.getSortPriority());
         verify(formItemsRepository).saveAll(entities);
         verify(multistepFormsService, never()).updateFormPattern(anyString());
-        verify(cache).removeObject(anyString(), eq(false));
+        verify(cache).removeObjectStartsWithName(anyString(), eq(false));
     }
 
     @Test

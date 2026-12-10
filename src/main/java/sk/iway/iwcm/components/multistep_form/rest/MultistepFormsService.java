@@ -2147,7 +2147,8 @@ public class MultistepFormsService {
     }
 
     /**
-     * Evicts a form's validation definitions locally and requests domain-wide eviction on the cluster.
+     * Evicts validation fields for the domain locally and across the cluster. A case-insensitive
+     * database can resolve several differently spelled cache keys to the same form.
      * Called explicitly after saving, deleting, duplicating, or reordering the form structure.
      *
      * @param formName logical form name
@@ -2155,12 +2156,12 @@ public class MultistepFormsService {
      */
     public static synchronized void clearValidationFieldsCache(String formName, Integer domainId) {
         if (Tools.isEmpty(formName) || domainId == null) return;
-        Cache.getInstance().removeObject(getValidationFieldsCacheKey(formName, domainId), false);
+        refresh(domainId);
         ClusterDB.addRefresh(MultistepFormsService.class, domainId.longValue());
     }
 
     /**
-     * Handles cluster refresh requests using the same monitor as validation-field loading.
+     * Clears the domain's validation fields using the same monitor as validation-field loading.
      *
      * @param domainId domain whose validation definitions should be evicted locally
      */
