@@ -23,7 +23,6 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkStatus;
 import sk.iway.iwcm.rag.service.RagEntityType;
-import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  * MariaDB implementation of {@link VectorStore} using the native VECTOR type.
@@ -563,7 +562,8 @@ public class MariaDbVectorStore implements VectorStore {
         if (isAvailable() == false) return false;
 
         int dimensions = Constants.getInt("ragEmbeddingDimensions");
-        if (validateConfiguration(dimensions) == false) return false;
+        String metric = configuredMetric();
+        if (validateConfiguration(dimensions, metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) return false;
@@ -585,7 +585,7 @@ public class MariaDbVectorStore implements VectorStore {
             if (hasExpectedVectorColumnDefinition(connection, dimensions) == false) return false;
             if (hasExpectedChunkIndexDefinitions(connection) == false) return false;
             if (hasExpectedVectorForeignKeyDefinition(connection) == false) return false;
-            return hasExpectedVectorIndexDefinition(connection, configuredMetric());
+            return hasExpectedVectorIndexDefinition(connection, metric);
         } catch (Exception e) {
             return false;
         }
@@ -729,10 +729,11 @@ public class MariaDbVectorStore implements VectorStore {
         }
 
         // A dimension repair deletes vectors across all domains, so only installation defaults may trigger it.
-        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null);
-             Connection connection = getConnection(dataSourceName)) {
-            int dimensions = Constants.getInt("ragEmbeddingDimensions");
-            if (validateConfiguration(dimensions) == false) return false;
+        int dimensions = Constants.getIntNoDomainAlias("ragEmbeddingDimensions");
+        String metric = normalizeMetric(Constants.getStringNoDomainAlias("ragSearchDistanceMetric"));
+        if (validateConfiguration(dimensions, metric) == false) return false;
+
+        try (Connection connection = getConnection(dataSourceName)) {
             acquireSchemaLock(connection);
             try {
                 executeStatement(connection, CREATE_CHUNK_TABLE_SQL);
@@ -742,9 +743,9 @@ public class MariaDbVectorStore implements VectorStore {
                 ensureVectorForeignKey(connection);
 
                 if (hasExpectedVectorColumnDefinition(connection, dimensions)) {
-                    ensureVectorIndex(connection, configuredMetric());
+                    ensureVectorIndex(connection, metric);
                 } else {
-                    resetVectorDimensions(connection, dimensions, configuredMetric());
+                    resetVectorDimensions(connection, dimensions, metric);
                 }
             } finally {
                 releaseSchemaLock(connection);
@@ -768,7 +769,7 @@ public class MariaDbVectorStore implements VectorStore {
         executeStatement(connection,
             "ALTER TABLE rag_embedding_chunks ADD COLUMN IF NOT EXISTS embedding_provider VARCHAR(100)");
 
-        String defaultProvider = Constants.getString("ragEmbeddingProvider");
+        String defaultProvider = Constants.getStringNoDomainAlias("ragEmbeddingProvider");
         if (Tools.isEmpty(defaultProvider)) defaultProvider = "openai";
         executeUpdate(
             connection,
@@ -893,7 +894,8 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean recreateIndex() {
-        if (validateMetric() == false) return false;
+        String metric = configuredMetric();
+        if (validateMetric(metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
@@ -902,7 +904,6 @@ public class MariaDbVectorStore implements VectorStore {
             return false;
         }
 
-        String metric = configuredMetric();
         try (Connection connection = getConnection(dataSourceName)) {
             acquireSchemaLock(connection);
             try {
@@ -960,7 +961,8 @@ public class MariaDbVectorStore implements VectorStore {
 
     @Override
     public boolean resetDimensions(int dimensions) {
-        if (validateConfiguration(dimensions) == false) return false;
+        String metric = configuredMetric();
+        if (validateConfiguration(dimensions, metric) == false) return false;
 
         String dataSourceName = getMariaDataSourceName();
         if (dataSourceName == null) {
@@ -973,7 +975,7 @@ public class MariaDbVectorStore implements VectorStore {
             acquireSchemaLock(connection);
             try {
                 ensureVectorForeignKey(connection);
-                resetVectorDimensions(connection, dimensions, configuredMetric());
+                resetVectorDimensions(connection, dimensions, metric);
             } finally {
                 releaseSchemaLock(connection);
             }
@@ -1083,9 +1085,10 @@ public class MariaDbVectorStore implements VectorStore {
      * Validates the MariaDB vector dimension range and configured distance metric, logging invalid settings.
      *
      * @param dimensions requested vector dimension count
+     * @param metric normalized distance metric
      * @return {@code true} for 1 through 16383 dimensions and a supported metric
      */
-    private boolean validateConfiguration(int dimensions) {
+    private boolean validateConfiguration(int dimensions, String metric) {
         if (dimensions < 1 || dimensions > MAX_VECTOR_DIMENSIONS) {
             Logger.error(MariaDbVectorStore.class,
                 "Invalid MariaDB RAG embedding dimensions: " + dimensions +
@@ -1093,11 +1096,10 @@ public class MariaDbVectorStore implements VectorStore {
             return false;
         }
 
-        return validateMetric();
+        return validateMetric(metric);
     }
 
-    private boolean validateMetric() {
-        String metric = configuredMetric();
+    private boolean validateMetric(String metric) {
         if (isSupportedMetric(metric)) return true;
 
         logUnsupportedMetric(metric);
@@ -1113,7 +1115,10 @@ public class MariaDbVectorStore implements VectorStore {
     }
 
     private String configuredMetric() {
-        String metric = Constants.getString("ragSearchDistanceMetric");
+        return normalizeMetric(Constants.getString("ragSearchDistanceMetric"));
+    }
+
+    private static String normalizeMetric(String metric) {
         return metric == null ? "" : metric.trim().toLowerCase(Locale.ROOT);
     }
 

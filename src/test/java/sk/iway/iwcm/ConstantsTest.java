@@ -11,16 +11,18 @@ public class ConstantsTest extends BaseWebjetTest {
 
     @Test
     void readsGlobalValueWhenDomainHasItsOwnValue() {
-        String key = "testGlobalString";
+        String key = "testNoDomainAlias";
         String domain = "config-test.example";
         String domainKey = domain + "-" + key;
         boolean previousAliasSearch = Constants.isConstantsAliasSearch();
         try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(domain)) {
-            Constants.setString(key, "shared");
-            Constants.setString(domainKey, "local");
+            Constants.setString(key, "1536");
+            Constants.setString(domainKey, "768");
             Constants.setConstantsAliasSearch(true);
-            assertEquals("local", Constants.getString(key));
-            assertEquals("shared", Constants.getStringNoDomainAlias(key));
+            assertEquals("768", Constants.getString(key));
+            assertEquals("1536", Constants.getStringNoDomainAlias(key));
+            assertEquals(768, Constants.getInt(key));
+            assertEquals(1536, Constants.getIntNoDomainAlias(key));
         } finally {
             Constants.setConstantsAliasSearch(previousAliasSearch);
             Constants.deleteConstant(domainKey);
