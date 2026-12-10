@@ -77,6 +77,8 @@ function initAiInstructionsField() {
             const span = document.createElement("span");
             span.dataset.reference = match[1] || match[2];
             span.textContent = match[0];
+            const httpMethod = toolMethods.get(match[0]);
+            if (httpMethod) span.dataset.method = httpMethod;
             fragment.append(span);
             end = match.index + match[0].length;
         }
@@ -92,6 +94,7 @@ function initAiInstructionsField() {
     const filters = drawer.querySelector(".reference-methods");
     groupField.node().querySelector("label").classList.add("visually-hidden");
     let tools = [];
+    let toolMethods = new Map();
     let selectedGroupKey;
     let method = "";
 
@@ -195,6 +198,8 @@ function initAiInstructionsField() {
         }
     };
     view.resetReferenceDrawer = () => {
+        tools = (table.DATA.jsonOptions?.toolNames || []).map(option => option.original);
+        toolMethods = new Map(tools.map(tool => ["@tool(" + tool.name + ")", tool.httpMethod]));
         highlightReferences();
         drawer.querySelector(".reference-filters").prepend(groupField.node());
         const provider = skillsPane && table.DATA.jsonOptions?.provider?.find(option => option.value === this.val("provider"));
@@ -204,7 +209,6 @@ function initAiInstructionsField() {
                 skillSearch.value = "";
                 bootstrap.Tab.getOrCreateInstance(toolsTab).show();
             }
-            tools = (table.DATA.jsonOptions?.toolNames || []).map(option => option.original);
             groupInput.value = "";
             groupInput.disabled = !tools.length;
             method = "";

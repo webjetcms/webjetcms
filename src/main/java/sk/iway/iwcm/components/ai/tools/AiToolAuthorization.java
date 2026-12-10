@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.ai.tools;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -97,6 +98,17 @@ public class AiToolAuthorization {
     Optional<AiAssistantRuntime> assignedAssistant(HttpServletRequest request) {
         return hasAdminIdentity(request)
                 ? assistant(NumberUtils.toLong(request.getHeader(AiToolInputs.ASSISTANT_HEADER), -1L), request) : Optional.empty();
+    }
+
+    /** Offers only unambiguous domain skills that the active assistant can load. */
+    List<AiSkillRepository.SkillPreview> skillReferences(AiAssistantRuntime runtime) {
+        if (runtime.tools().stream().noneMatch(tool -> AiAssistantRuntime.LOAD_SKILL.equals(tool.name()))) return List.of();
+        var previews = skills.findPreviews(CloudToolsForCore.getDomainId());
+        var unique = AiSkillRepository.unambiguousNameKeys(previews.stream().map(AiSkillRepository.SkillPreview::name).toList());
+        return previews.stream()
+                .filter(skill -> unique.contains(AiSkillRepository.nameKey(skill.name())))
+                .filter(skill -> runtime.discoversCatalog() || runtime.skills().containsKey(skill.name()))
+                .toList();
     }
 
     Optional<AiAssistantRuntime.Skill> assignedSkill(String name, HttpServletRequest request) {

@@ -33,6 +33,24 @@ Prezeranie návrhu nemení obsah poľa ani stránky. Vložíte ho až tlačidlom
 
 ![Rozhovor s tabuľkou programu školenia a otvorenou históriou četov](chat-history.png)
 
+## Výber zručnosti, skupiny alebo nástroja
+
+Napíšte do správy znak `$`. Na karte **Všetko** sa zobrazia prvé dve položky z každej kategórie dostupné pre vybraného asistenta s vašimi oprávneniami. Celý zoznam nájdete na karte danej kategórie.
+
+1. Za znak `$` napíšte časť názvu alebo opisu. Nástroje môžete vyhľadať aj podľa HTTP metódy, napríklad `$POST`. Metódu označuje farebný štítok.
+2. Ak chcete zúžiť výber, prepnite na kartu **Zručnosti**, **Skupiny nástrojov** alebo **Nástroje**. Číslo na karte udáva počet výsledkov vyhľadávania. Pri každej skupine vidíte, koľko jej nástrojov môže asistent použiť.
+3. Kliknite na položku alebo ju vyberte šípkami **↑** a **↓** a potvrďte klávesom **Enter** alebo **Tab**. Klávesom **Esc** ponuku zatvoríte bez výberu.
+
+Na karty sa z poľa správy presuniete klávesmi **Shift+Tab**. Šípkami **←** a **→** vyberte kartu a potvrďte ju klávesom **Enter**.
+
+V rozpísanej správe sa namiesto hľadaného výrazu zobrazí farebne zvýraznený odkaz.
+
+- **Zručnosť** má fialové pozadie. Odkazom `@skill(Tvorba pracovnej verzie)` požiadate asistenta, aby použil daný postup.
+- **Skupina nástrojov** má svetložlté pozadie. Pri odkaze `@group(configuration)` vyberie asistent vhodný nástroj zo skupiny Konfigurácia.
+- **Nástroj** má rovnakú farbu ako štítok jeho HTTP metódy. Napríklad `GET` je zelený, `POST` modrý a `DELETE` červený. Odkazom `@tool(webpages_add)` vyberiete konkrétnu operáciu, v tomto prípade pridanie webovej stránky.
+
+Pri ručnom zadávaní sa odkaz zvýrazní po napísaní uzatváracej zátvorky. Samotným výberom nástroj nespustíte. Doplňte zadanie a odošlite správu. Naďalej platia vaše oprávnenia a prípadné potvrdenia.
+
 ## Volania nástrojov
 
 Asistent s [priradenými nástrojmi](../settings/README.md#karta---inštrukcie) môže pracovať so záznamami, ku ktorým máte prístup. Napríklad ho môžete požiadať, aby z priloženého dokumentu vytvoril pracovnú verziu stránky vo vybranom priečinku. Takýto zápis prebehne už počas rozhovoru.

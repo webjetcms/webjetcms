@@ -1,4 +1,5 @@
 import $ from 'jquery';
+import { initChatReferences } from './chat-references';
 import { emptyTokenUsage, sumTokenUsage } from './ai-token-usage';
 import { AiChatTransport } from './ai-chat-transport';
 import { formatWriteOutcome } from './ai-tool-transport';
@@ -60,6 +61,8 @@ export class AiChat {
             this._resizeInput();
             this._updateSendButton();
         });
+        this.highlights = $('<div class="ai-chat-highlights" aria-hidden="true"></div>')[0];
+        this.references = initChatReferences(this.$input[0], this.highlights, $composerPanel[0], this.assistant.assistantId, this._text.bind(this));
         this.$input.on("keydown", event => {
             if (event.key === "Enter" && !event.shiftKey && !event.originalEvent?.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
@@ -102,7 +105,9 @@ export class AiChat {
                 this.$input[0].focus({ preventScroll: true });
             });
         $composerActions.append(this.$composerControls, this.$stop, this.$send);
-        $composerPanel.append(this.$attachments, this.$input, $composerActions);
+        this.$input.on('scroll', () => { this.highlights.scrollTop = this.$input[0].scrollTop; });
+        const $draft = $('<div class="ai-chat-draft"></div>').append(this.highlights, this.$input);
+        $composerPanel.append(this.$attachments, $draft, $composerActions);
         if (this.options.showAttachment) {
             $composerPanel.append('<div class="ai-chat-drop-overlay" aria-hidden="true"><i class="ti ti-upload"></i></div>');
         }
@@ -211,6 +216,7 @@ export class AiChat {
 
     /** Removes only this component's view; an unfinished response continues into its state. */
     unmount() {
+        this.references.unmount();
         for (const view of this.messageViews.values()) view.parts.forEach(part => part.preview?.suspend());
         if (this.mounted) {
             this.state.draft = this.$input.val();
@@ -581,6 +587,8 @@ export class AiChat {
         const input = this.$input[0];
         input.style.height = "auto";
         input.style.height = input.scrollHeight + "px";
+
+        this.references.highlight();
     }
 
     _updateSendButton() {

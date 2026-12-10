@@ -1,6 +1,8 @@
 package sk.iway.iwcm.components.ai.tools;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -14,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
 import sk.iway.iwcm.components.ai.tools.AiToolAuthorization.Access;
 import sk.iway.iwcm.components.ai.tools.catalog.AiToolGroup;
 import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
@@ -83,9 +86,43 @@ public class AiToolService {
     public record RuntimeMetadata(String provider, String action, boolean toolsEnabled, boolean toolsWrite,
             String instructions, String skillInstructions, List<BrowserTool> tools, String toolInstructions) {}
 
-    public RuntimeMetadata runtimeMetadata(long assistantId, HttpServletRequest request) {
-        var runtime = authorization.assistant(assistantId, request)
+    public record ToolReference(String name, String description, String httpMethod) {}
+    public record GroupReference(String name, String description, int toolCount) {}
+    public record ChatReferences(List<AiSkillRepository.SkillPreview> skills, List<GroupReference> groups, List<ToolReference> tools) {}
+
+    /** Returns localized picker labels without exposing instructions or endpoint schemas. */
+    public ChatReferences chatReferences(long assistantId, HttpServletRequest request, Prop language) {
+        var runtime = requireRuntime(assistantId, request);
+        var entries = runtime.tools().stream().map(tool -> registry.lookup(tool.name())).toList();
+        var groups = entries.stream().collect(Collectors.groupingBy(AiToolRegistry.Entry::assignmentGroup))
+                .entrySet().stream()
+                .map(group -> new GroupReference(group.getKey(), groupLabel(group.getValue().get(0), language), group.getValue().size()))
+                .sorted(Comparator.comparing(GroupReference::description, String.CASE_INSENSITIVE_ORDER).thenComparing(GroupReference::name))
+                .toList();
+        var tools = entries.stream()
+                .map(entry -> entry.definition(language))
+                .map(tool -> new ToolReference(tool.name(), tool.description(), tool.httpMethod()))
+                .toList();
+        return new ChatReferences(authorization.skillReferences(runtime), groups, tools);
+    }
+
+    /** Only registered names from the authorized runtime may enter provider instructions. */
+    public Map<String, List<String>> referencedGroups(AiAssistantRuntime runtime, String prompt) {
+        if (prompt == null || !prompt.contains("@group(")) return Map.of();
+        var groups = runtime.tools().stream().map(tool -> registry.lookup(tool.name()))
+                .collect(Collectors.groupingBy(AiToolRegistry.Entry::assignmentGroup,
+                        Collectors.mapping(entry -> entry.definition().name(), Collectors.toList())));
+        groups.keySet().removeIf(name -> !prompt.contains("@group(" + name + ")"));
+        return groups;
+    }
+
+    private AiAssistantRuntime requireRuntime(long assistantId, HttpServletRequest request) {
+        return authorization.assistant(assistantId, request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    public RuntimeMetadata runtimeMetadata(long assistantId, HttpServletRequest request) {
+        var runtime = requireRuntime(assistantId, request);
         var assistant = runtime.assistant();
         // Browser assistants do not resolve references, but their runtime response includes the original instructions.
         if ("browser".equals(assistant.getProvider())) {
@@ -120,14 +157,17 @@ public class AiToolService {
 
     public List<AssignmentTool> assignmentTools(HttpServletRequest request, Prop language) {
         return authorization.visibleEntries(request).map(entry -> {
-            Class<?> type = entry.controllerType();
-            String group = entry.assignmentGroup();
-            String resource = group.equals(type.getName()) ? AiToolRegistry.resource(type) : group;
-            String label = AiToolRegistry.translated(language, "components.ai_assistants.tools.group." + resource, resource.replace('_', ' '));
             var tool = entry.definition(language);
-            return new AssignmentTool(tool.name(), tool.description(), group,
-                    label, tool.httpMethod(), tool.path());
+            return new AssignmentTool(tool.name(), tool.description(), entry.assignmentGroup(),
+                    groupLabel(entry, language), tool.httpMethod(), tool.path());
         }).toList();
+    }
+
+    private static String groupLabel(AiToolRegistry.Entry entry, Prop language) {
+        Class<?> type = entry.controllerType();
+        String group = entry.assignmentGroup();
+        String resource = group.equals(type.getName()) ? AiToolRegistry.resource(type) : group;
+        return AiToolRegistry.translated(language, "components.ai_assistants.tools.group." + resource, resource.replace('_', ' '));
     }
 
     public List<AiToolGroup> listGroups(HttpServletRequest request, Prop language) {

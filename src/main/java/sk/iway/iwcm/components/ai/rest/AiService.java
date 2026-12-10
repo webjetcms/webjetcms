@@ -176,7 +176,8 @@ public class AiService {
 
         AiInterface provider = requireConfiguredProvider(assistant, prop);
         if (inputData.getExecution().isInteractiveAssistant()) {
-            inputData.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, inputData.getToolResults(), stored.getInstructions()));
+            inputData.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, inputData.getToolResults(), stored.getInstructions(),
+                    tools.referencedGroups(runtime, inputData.getUserPrompt())));
             if (inputData.getExecution().getToolProtocol() != null && !(provider instanceof LibrarySupportLogic)) {
                 throw new IllegalArgumentException("This provider adapter cannot run assistant tools.");
             }
@@ -383,6 +384,10 @@ public class AiService {
             .sorted(ASSISTANT_ORDER)
             .map(assistant -> toClientAssistant(assistant, prop, this))
             .toList();
+    }
+
+    public AiToolService.ChatReferences chatReferences(long assistantId, HttpServletRequest request) {
+        return tools.chatReferences(assistantId, request, Prop.getInstance(request));
     }
 
     public AiToolService.RuntimeMetadata runtimeMetadata(long assistantId, HttpServletRequest request) {

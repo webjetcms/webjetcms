@@ -38,6 +38,18 @@
     }
 }
 
+// Shared by the chat composer and both instruction editors.
+.ai-chat-references, .ai-chat-highlights, .skill-references {
+    [data-method="GET"] { --method-color: #14613c; --method-bg: #e1f4e9; }
+    [data-method="POST"] { --method-color: var(--bs-primary-text-emphasis); --method-bg: var(--bs-primary-bg-subtle); }
+    [data-method="PUT"] { --method-color: var(--bs-warning-text-emphasis); --method-bg: var(--bs-warning-bg-subtle); }
+    [data-method="PATCH"] { --method-color: var(--wj-ai-color-dark); --method-bg: var(--wj-ai-color-hover); }
+    [data-method="DELETE"] { --method-color: var(--bs-danger-text-emphasis); --method-bg: var(--bs-danger-bg-subtle); }
+    [data-reference="tool"] { background: var(--method-bg, var(--wj-nice-gray)); }
+    [data-reference="group"] { background: var(--bs-warning-bg-subtle); }
+    [data-reference="skill"] { background: var(--wj-ai-color-hover); }
+}
+
 .ai-chat {
     display: flex;
     flex: 1 1 auto;
@@ -430,6 +442,81 @@
         }
     }
 
+    .ai-chat-references {
+        position: absolute;
+        z-index: 3;
+        inset: auto 0 calc(100% + 6px);
+        max-height: 380px;
+        overflow: auto;
+        &:not([hidden]) { display: flex; flex-direction: column; }
+        padding: 5px;
+        border: 1px solid var(--wj-nice-gray-100);
+        border-radius: 8px;
+        background: var(--bs-body-bg);
+        box-shadow: 0 4px 16px rgba($secondary, .15);
+
+        .ai-chat-reference-filters:not([hidden]) {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            padding: 3px 3px 8px;
+            border-bottom: 1px solid var(--wj-nice-gray-100);
+
+            button {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 5px 10px;
+                border: 0;
+                border-radius: 2rem;
+                background: var(--wj-nice-gray);
+                color: var(--bs-body-color);
+                font-size: 13px;
+
+                span { font-variant-numeric: tabular-nums; }
+                span::before { content: "· "; }
+                &:hover { background: var(--wj-ai-color-hover); }
+                &[aria-pressed="true"] {
+                    background: var(--wj-ai-color);
+                    color: white;
+                    .ti { color: inherit; }
+                }
+            }
+        }
+
+        [role="listbox"] { min-height: 2rem; overflow: auto; overscroll-behavior: contain; }
+        .ai-chat-reference-heading {
+            position: sticky;
+            top: 0;
+            padding: 4px 8px;
+            background: var(--bs-body-bg);
+            color: var(--wj-gray-text);
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        [role="option"] {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            scroll-margin-top: 30px;
+            border-radius: 5px;
+            cursor: pointer;
+
+            &:hover { background: var(--wj-nice-gray); }
+            &[aria-selected="true"] { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+        }
+
+        strong { max-width: 60%; }
+        small { flex: 1; color: var(--wj-gray-text); }
+        .ti-book { color: var(--wj-ai-color-dark); }
+        .ti-tool { color: var(--method-color, var(--wj-gray-text)); }
+        .ti-stack-2 { color: var(--bs-warning-text-emphasis); }
+        .badge { min-width: 4rem; font: bold 12px/1 var(--bs-font-monospace); background: var(--method-bg, var(--wj-nice-gray)); color: var(--method-color, var(--bs-body-color)); }
+        .badge:not([data-method]) { font-family: inherit; color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+    }
+
     .ai-chat-drop-overlay {
         display: none;
         position: absolute;
@@ -449,16 +536,37 @@
         display: flex;
     }
 
-    .ai-chat-input {
+    .ai-chat-draft { position: relative; }
+
+    .ai-chat-highlights, .ai-chat-input {
         min-height: 48px;
         max-height: 160px;
         padding: 0 4px;
         border: 0;
         border-radius: 0;
         background: transparent;
-        resize: none;
+        font-family: inherit;
         font-size: 14px;
+        font-weight: normal;
         line-height: 22px;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        overflow: auto;
+    }
+
+    .ai-chat-highlights {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        user-select: none;
+        color: transparent;
+
+        &::after { content: "\200b"; }
+    }
+
+    .ai-chat-input {
+        position: relative;
+        resize: none;
 
         &:focus {
             outline: none;

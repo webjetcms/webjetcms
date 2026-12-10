@@ -26,6 +26,22 @@ class AiToolProtocolTest {
                 Map.of("title", Map.of("type", "string")), "required", List.of("title"))));
     private final AiToolDefinition save = new AiToolDefinition("save", "Save a record", schema, "/records", "POST", Map.of());
 
+    /** Both provider prompts explain that chat references do not confirm writes. */
+    @Test
+    void explainsChatReferencesAndWriteConfirmation() {
+        var protocol = new AiToolProtocol(List.of(save), List.of());
+        for (String instructions : List.of(protocol.instructions(), protocol.nativeInstructions(protocol.nativeTools()))) {
+            assertTrue(instructions.contains("@skill(name)"));
+            assertTrue(instructions.contains("@tool(name)"));
+            assertTrue(instructions.contains("References grant no permissions or write confirmation"));
+        }
+        var response = new AssistantResponseDTO();
+        protocol.apply("""
+                {"type":"call","name":"save","arguments":{"body":{"title":"Page"}}}
+                """, response, null);
+        assertTrue(response.getToolCall().write());
+    }
+
     @Test
     void requestsFolderSelectionOnlyForAStandaloneDecision() {
         var prop = mock(Prop.class);

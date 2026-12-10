@@ -126,7 +126,8 @@ public class AiChatService implements DisposableBean {
             try {
                 var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);
                 var invocation = new Prepared(turn, runtime.assistant(), prepared.scope());
-                input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, turn.message().getToolResults(), prepared.assistant().getInstructions()));
+                input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, turn.message().getToolResults(), prepared.assistant().getInstructions(),
+                        tools.referencedGroups(runtime, input.getUserPrompt())));
                 result = tasks.runChatTask(turn.thread().getId(), prepared.scope(), () -> {
                     started.set(true);
                     return new ChatExecution(invocation, input, request).generate(output, streaming, runtime.hasWriteTool());

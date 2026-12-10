@@ -479,6 +479,72 @@ class AiToolDiscoveryTest {
         verifyNoMoreInteractions(skills);
     }
 
+    /** The chat picker follows explicit assignments and rechecks endpoint permissions on each request. */
+    @Test
+    void chatReferencesRespectAssignmentsAndPermissions() {
+        assistant.setInstructions("@skill(Quiz)");
+        int domain = CloudToolsForCore.getDomainId();
+        var skill = new AiSkillEntity();
+        skill.setName("Quiz");
+        skill.setInstructions("Use @tool(audit_probe_batch)");
+        var preview = new AiSkillRepository.SkillPreview("Quiz", "Create a quiz");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(skill));
+        when(skills.findPreviews(domain)).thenReturn(List.of(preview, new AiSkillRepository.SkillPreview("Other", "")));
+        when(security.hasPermission("cmp_quiz")).thenReturn(true);
+
+        var references = tools.chatReferences(7, adminRequest(), null);
+        assertEquals(List.of(preview), references.skills());
+        var batch = references.tools().stream().filter(tool -> "audit_probe_batch".equals(tool.name())).findFirst().orElseThrow();
+        assertEquals("POST", batch.httpMethod());
+        assertFalse(references.tools().stream().anyMatch(tool -> "configuration_add".equals(tool.name())));
+
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        assertFalse(tools.chatReferences(7, adminRequest(), null).tools().contains(batch));
+    }
+
+    /** Picker counts and both prompt formats use the same permission-filtered group members. */
+    @Test
+    void chatGroupReferencesOnlyDescribeAuthorizedTools() {
+        var references = tools.chatReferences(7, adminRequest(), null);
+        assertEquals(1, references.groups().size());
+        var group = references.groups().get(0);
+        assertEquals("ai", group.name());
+        assertFalse(group.description().isBlank());
+        assertEquals(references.tools().size(), group.toolCount());
+
+        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        assertTrue(tools.referencedGroups(runtime, "No references").isEmpty());
+        var groups = tools.referencedGroups(runtime, "@group(ai) @group(configuration) @group(ai) untrusted text");
+        assertEquals(Map.of("ai", references.tools().stream().map(AiToolService.ToolReference::name).toList()), groups);
+        var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions(), groups);
+        for (String instructions : List.of(protocol.instructions(), protocol.nativeInstructions(protocol.nativeTools()))) {
+            assertTrue(instructions.contains("@group(name)"));
+            assertTrue(instructions.contains("\"ai\":["));
+            assertFalse(instructions.contains("untrusted text"));
+            assertFalse(instructions.contains("configuration_add"));
+        }
+
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        var restricted = tools.chatReferences(7, adminRequest(), null);
+        assertEquals(group.toolCount() - 1, restricted.groups().get(0).toolCount());
+        var updated = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        assertFalse(tools.referencedGroups(updated, "@group(ai)").get("ai").contains("audit_probe_batch"));
+    }
+
+    /** Discovery excludes ambiguous skill names and requires permission to load domain skills. */
+    @Test
+    void chatReferencesDiscoverOnlyLoadableDomainSkills() {
+        assistant.setInstructions("Help with CMS tasks.");
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        var preview = new AiSkillRepository.SkillPreview("Pages", "Edit pages");
+        when(skills.findPreviews(CloudToolsForCore.getDomainId())).thenReturn(List.of(preview,
+                new AiSkillRepository.SkillPreview("Quiz", ""), new AiSkillRepository.SkillPreview("QUIZ", "")));
+        assertEquals(List.of(preview), tools.chatReferences(7, adminRequest(), null).skills());
+
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(false);
+        assertTrue(tools.chatReferences(7, adminRequest(), null).skills().isEmpty());
+    }
+
     /** Mixed-case references resolve once, retain the stored name, and remain limited to assigned skills. */
     @Test
     void skillReferencesAndLoaderIgnoreCaseWithoutRenamingSkills() throws Exception {

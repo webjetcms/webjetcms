@@ -201,6 +201,13 @@ public class AssistantController extends AiChatRequestSupport {
         return aiService.getChatAssistants(assistantRepo, sk.iway.iwcm.i18n.Prop.getInstance(request));
     }
 
+    /** Lists the skills and tools available in the active assistant's chat composer. */
+    @GetMapping("/references/")
+    public AiToolService.ChatReferences references(@RequestParam long assistantId, HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return aiService.chatReferences(assistantId, request);
+    }
+
     /** Returns current tool permissions and browser instructions immediately before an assistant runs. */
     @GetMapping("/runtime/")
     public AiToolService.RuntimeMetadata runtime(@RequestParam long assistantId, HttpServletRequest request, HttpServletResponse response) {

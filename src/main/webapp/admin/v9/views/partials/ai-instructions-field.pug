@@ -58,9 +58,6 @@ style.
     }
     .modal-fullscreen .modal-body:has(.tab-pane.active .DTE_Field_Name_instructions) { container-type: size; }
     .skill-references { margin-inline: .5rem; }
-    .skill-references [data-reference="tool"] { background: var(--bs-primary-bg-subtle); }
-    .skill-references [data-reference="group"] { background: var(--bs-success-bg-subtle); }
-    .skill-references [data-reference="skill"] { background: var(--wj-ai-color-hover); }
     .reference-layout { display: flex; align-items: stretch; gap: .5rem; }
     .reference-layout > :is(.md-textarea-editor, .input-group) { flex: 1 1 0; }
     .reference-drawer { flex: 0 0 min(36%, 24rem); min-width: 0; overflow: auto; max-height: min(502px, 70dvh); }
@@ -74,14 +71,10 @@ style.
     #skill-reference-drawer .DTE_Field_Name_toolGroup { width: 100%; margin: 0; padding: 0; }
     .reference-filters .DTE_Field_Name_toolGroup > [data-dte-e="input"] { width: 100%; padding: 0; }
     .reference-insert-group { padding-inline: .25rem; }
+    .reference-insert-group .ti { color: var(--bs-warning-text-emphasis); }
     .reference-methods { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--wj-border-radius); background: var(--wj-nice-gray); }
     .reference-methods .btn { flex: 1 1 auto; padding: .15rem .4rem; font-weight: bold; color: var(--method-color, var(--wj-secondary)); }
     .reference-methods .btn[aria-pressed="true"] { background: var(--method-bg, var(--bs-body-bg)); box-shadow: 0 0 0 1px var(--method-color, var(--wj-nice-gray-300)); }
-    .reference-drawer [data-method="GET"] { --method-color: #14613c; --method-bg: #e1f4e9; }
-    .reference-drawer [data-method="POST"] { --method-color: var(--bs-primary-text-emphasis); --method-bg: var(--bs-primary-bg-subtle); }
-    .reference-drawer [data-method="PUT"] { --method-color: var(--bs-warning-text-emphasis); --method-bg: var(--bs-warning-bg-subtle); }
-    .reference-drawer [data-method="PATCH"] { --method-color: var(--wj-ai-color-dark); --method-bg: var(--wj-ai-color-hover); }
-    .reference-drawer [data-method="DELETE"] { --method-color: var(--bs-danger-text-emphasis); --method-bg: var(--bs-danger-bg-subtle); }
     .reference-item.btn { display: grid; align-items: center; column-gap: .5rem; width: 100%; padding: .4rem .25rem; border: 0; border-top: 1px solid var(--wj-nice-gray-100); border-radius: 0; }
     .reference-tool.btn { grid-template-columns: minmax(0, 1fr) auto auto; }
     .reference-skill.btn { grid-template-columns: auto minmax(0, 1fr) auto; }

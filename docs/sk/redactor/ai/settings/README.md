@@ -111,7 +111,7 @@ Pri požiadavke na vytvorenie stránky si napríklad cez `ai_tools_preview` vyh�
 
 Ak chcete asistenta obmedziť na vybrané operácie, priraďte mu konkrétny nástroj, skupinu alebo zručnosť. WebJET potom povolí len priradené operácie, na ktoré má používateľ oprávnenie. Odkazy vyhodnocuje pri každej požiadavke aj pri existujúcich asistentoch a asistentoch importovaných z GitHubu.
 
-V texte inštrukcií majú odkazy na nástroje modré pozadie, odkazy na skupiny zelené a odkazy na zručnosti fialové. Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
+V texte inštrukcií majú odkazy na zručnosti fialové pozadie a odkazy na skupiny svetložlté. Farba nástroja zodpovedá štítku jeho HTTP metódy v paneli **Odkazy** (zelená pre `GET`, modrá pre `POST`, červená pre `DELETE`). Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
 
 - Kliknutím na názov nástroja vložíte napríklad `@tool(configuration_get_autocomplete_detail)`.
 - Tlačidlom **Vložiť skupinu** vložíte napríklad `@group(configuration)`. Asistent pri spustení sprístupní nástroje, ktoré do skupiny práve patria a na ktoré má používateľ oprávnenie.

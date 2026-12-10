@@ -115,6 +115,7 @@ function fixture(t, denied = [], options = {}) {
         vm.runInContext(`${webjet.slice(tooltipStart, webjet.indexOf('\n    /**', tooltipStart))}\nWJ.initTooltip = initTooltip;`, context);
         vm.runInContext(readAdmin('ai/chat-history-api.js'), context);
         vm.runInContext(readAdmin('ai/chat-tooltips.js'), context);
+        vm.runInContext(`{ ${readAdmin('ai/chat-references.js')}; this.initChatReferences = initChatReferences; }`, context);
         vm.runInContext(readAdmin('ai/ai-token-usage.js'), context);
         vm.runInContext(readAdmin('ai/ai-response-parser.js'), context);
         vm.runInContext(`{ ${readAdmin('ai/html-preview.js')}; Object.assign(this, { HtmlPreview, editorPreviewContext }); }`, context);
@@ -1188,6 +1189,134 @@ function typeChat(input, value) {
 function sendChat(input) {
     input.dispatchEvent(new input.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 }
+
+test('Chat $ picker filters authorized references and inserts without sending', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    const input = await openChat(f);
+    const win = input.ownerDocument.defaultView;
+    win.HTMLElement.prototype.scrollIntoView = () => {};
+    const key = key => input.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const menu = f.controller.chatPanel.querySelector('.ai-chat-references');
+    const catalog = {
+        skills: [{ name: 'Kontrola stránok (SK)', description: 'Check content' }],
+        tools: [{ name: 'webpages_add', description: '<b>Add page</b>', httpMethod: 'POST' }]
+    };
+    typeChat(input, 'Use $');
+    const request = f.requests.at(-1);
+    assert.equal(request.url.pathname, '/admin/rest/ai/assistant/references/');
+    assert.equal(request.url.searchParams.get('assistantId'), '7');
+    await f.respond(request, catalog);
+    assert.equal(menu.querySelectorAll('[role=group]').length, 2);
+    assert.equal(menu.querySelector('.badge[data-method=POST]').textContent, 'POST');
+    assert.equal(menu.querySelector('[role=option] .ti-tool').dataset.method, 'POST');
+    assert.equal(menu.querySelector('b'), null);
+    const tool = menu.querySelector('[data-method=POST]').closest('[role=option]');
+    assert.equal(tool.hasAttribute('title'), false);
+    tool.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    f.advance(1000);
+    assert.equal(win.document.querySelector('.tooltip-ai .tooltip-inner').textContent, 'webpages_add\n<b>Add page</b>');
+    typeChat(input, 'Use $webpages');
+    assert.equal(win.document.querySelector('.tooltip-ai'), null);
+    typeChat(input, 'Use $');
+    key('ArrowDown');
+    key('Enter');
+    assert.equal(input.value, 'Use @tool(webpages_add)');
+    assert.equal(menu.hidden, true);
+    typeChat(input, input.value + ' $');
+    const next = f.requests.at(-1);
+    typeChat(input, input.value + 'kontrola stranok');
+    assert.equal(f.requests.at(-1), next);
+    await f.respond(next, catalog);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 1);
+    key('Tab');
+    assert.equal(input.value, 'Use @tool(webpages_add) @skill(Kontrola stránok (SK))');
+    const highlights = f.controller.chatPanel.querySelector('.ai-chat-highlights');
+    assert.equal(highlights.textContent, input.value);
+    assert.deepEqual([...highlights.children].map(span => span.dataset.reference), ['tool', 'skill']);
+    assert.equal(highlights.lastElementChild.textContent, '@skill(Kontrola stránok (SK))');
+    assert.equal(highlights.firstElementChild.dataset.method, 'POST');
+    assert.equal(f.chatRequests.length, 0);
+    sendChat(input);
+    assert.equal(f.chatRequests.length, 1);
+    assert.equal(highlights.textContent, '');
+});
+
+test('Chat reference filters count matches, browse the full category and insert the stable group key', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    f.controller.root.ownerDocument.defaultView.webjetTranslationService.translate = key =>
+        key.endsWith('.group_count.js') ? 'Tools: {1}' : key;
+    const input = await openChat(f);
+    const menu = f.controller.chatPanel.querySelector('.ai-chat-references');
+    const filter = kind => menu.querySelector('[data-filter="' + kind + '"]');
+    const counts = () => [...menu.querySelectorAll('[data-filter] span')].map(node => Number(node.textContent));
+    const catalog = {
+        skills: [{ name: 'PageBuilder' }],
+        groups: [{ name: 'sk.example.PagesController', description: 'Webové stránky', toolCount: 3 }],
+        tools: ['get', 'add', 'edit'].map(name => ({ name: 'pages_' + name, httpMethod: name === 'get' ? 'GET' : 'POST' }))
+    };
+    typeChat(input, 'Use $');
+    const request = f.requests.at(-1);
+    await f.respond(request, catalog);
+    assert.deepEqual(counts(), [5, 1, 1, 3]);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 4);
+    filter('tool').click();
+    assert.equal(menu.querySelectorAll('[role=option]').length, 3);
+    typeChat(input, 'Use $post');
+    assert.deepEqual(counts(), [2, 0, 0, 2]);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 2);
+    typeChat(input, 'Use $webove');
+    assert.deepEqual(counts(), [1, 0, 1, 0]);
+    assert.equal(menu.querySelector('[role=option]'), null);
+    filter('group').click();
+    assert.equal(filter('group').getAttribute('aria-pressed'), 'true');
+    assert.equal(menu.querySelector('strong').textContent, 'Webové stránky');
+    assert.equal(menu.querySelector('.badge').textContent, 'Tools: 3');
+    assert.equal(f.requests.at(-1), request);
+    menu.querySelector('strong').click();
+    assert.equal(input.value, 'Use @group(sk.example.PagesController)');
+    assert.equal(f.controller.chatPanel.querySelector('[data-reference=group]').textContent, '@group(sk.example.PagesController)');
+    assert.equal(f.chatRequests.length, 0);
+    typeChat(input, '$');
+    await f.respond(f.requests.at(-1), catalog);
+    assert.equal(filter('all').getAttribute('aria-pressed'), 'true');
+});
+
+test('Chat highlights only complete references and preserves literal draft text across tabs', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    const input = await openChat(f);
+    const draft = '<b>@skill(Review pages)</b>\n@tool(webpages_add) @skill(incomplete';
+    typeChat(input, draft);
+    const catalog = { tools: [{ name: 'webpages_add', httpMethod: 'POST' }] };
+    await f.respond(f.requests.at(-1), catalog);
+    assert.equal(f.controller.chatPanel.querySelector('[data-reference=tool]').dataset.method, 'POST');
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-references').hidden, true);
+    f.controller.chips.get('all').click();
+    f.controller.chips.get('aiChat').click();
+    await f.respond(f.requests.at(-1), catalog);
+    const highlights = f.controller.chatPanel.querySelector('.ai-chat-highlights');
+    assert.equal(highlights.querySelector('[data-reference=tool]').dataset.method, 'POST');
+    assert.equal(highlights.textContent, draft);
+    assert.equal(highlights.querySelector('b'), null);
+    assert.deepEqual([...highlights.children].map(span => span.textContent), ['@skill(Review pages)', '@tool(webpages_add)']);
+    typeChat(input, '@skill(incomplete');
+    assert.equal(highlights.children.length, 0);
+});
+
+test('Escape dismisses pending chat suggestions and ignores a late response', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    const input = await openChat(f);
+    typeChat(input, '$');
+    const request = f.requests.at(-1);
+    input.dispatchEvent(new input.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(request.signal.aborted, true);
+    await f.respond(request, { skills: [{ name: 'Late' }], tools: [] });
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-references').hidden, true);
+    assert.equal(input.value, '$');
+    typeChat(input, 'The price is $15');
+    assert.equal(f.requests.at(-1), request);
+    sendChat(input);
+    assert.equal(f.chatRequests.length, 1);
+});
 
 function selectChatAssistant(host, id) {
     host.select.value = String(id);

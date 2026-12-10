@@ -15,7 +15,7 @@ Hotové zručnosti môžete [importovať alebo aktualizovať z GitHubu](../githu
 5. V paneli **Odkazy** vyberte kartu **Zručnosti**, vyhľadajte názov a kliknite na riadok. Do textu sa vloží napríklad `@skill(Tvorba pracovnej verzie)`.
 6. Uložte asistenta a overte postup v [novom čete](../chat/README.md#volania-nástrojov).
 
-V texte zručnosti môžete odkazovať na [nástroje](../tools/README.md) a skupiny. Ďalšie zručnosti priraďujte priamo asistentovi.
+V texte zručnosti môžete odkazovať na [nástroje](../tools/README.md) a skupiny. Odkazy na skupiny majú svetložlté pozadie. Farba nástroja zodpovedá štítku jeho HTTP metódy (zelená pre `GET`, modrá pre `POST`, červená pre `DELETE`). Ďalšie zručnosti priraďujte priamo asistentovi.
 
 ![Inštrukcie zručnosti s odkazmi na nástroj a skupinu operácií](skill-instructions.png)
 
