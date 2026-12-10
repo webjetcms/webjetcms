@@ -1,10 +1,10 @@
 {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "serialNumber": "urn:uuid:a7b73e86-4380-4a06-8a6a-0eba75dda453",
+    "serialNumber": "urn:uuid:8b67889c-8218-4931-a03b-2023cdcf8616",
     "version": 1,
     "metadata": {
-        "timestamp": "2026-11-30T13:28:55.256918Z",
+        "timestamp": "2026-12-10T12:49:46.763262Z",
         "tools": {
             "components": [
                 {
@@ -16,7 +16,7 @@
                 {
                     "type": "application",
                     "name": "npm",
-                    "version": "10.9.9"
+                    "version": "10.9.0"
                 },
                 {
                     "type": "application",
@@ -102,12 +102,12 @@
         },
         "component": {
             "type": "application",
-            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-OSK-SNAPSHOT?project_path=%3A",
             "group": "com.webjetcms",
             "name": "webjetcms",
-            "version": "2026.40-jakarta",
+            "version": "2026.0-jakarta-OSK-SNAPSHOT",
             "description": "WebJET CMS Gradle distribution and administration npm dependency inventory. Includes container-provided APIs; excludes vendored code, postinstall changes, build tools and deployment infrastructure.",
-            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-OSK-SNAPSHOT?project_path=%3A",
             "modified": false,
             "externalReferences": [
                 {
@@ -119,7 +119,7 @@
         "properties": [
             {
                 "name": "webjet:releaseVersion",
-                "value": "2026.40-jakarta"
+                "value": "2026.0-jakarta-OSK-SNAPSHOT"
             },
             {
                 "name": "webjet:sbom:scope",
@@ -29826,7 +29826,7 @@
             ]
         },
         {
-            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-OSK-SNAPSHOT?project_path=%3A",
             "dependsOn": [
                 "pkg:maven/commons-beanutils/commons-beanutils@1.11.0?type=jar",
                 "pkg:maven/io.github.duckasteroid.cdb/sg-cdb-library@1.0.3?type=jar",
@@ -33881,7 +33881,7 @@
         {
             "aggregate": "incomplete",
             "assemblies": [
-                "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A"
+                "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-OSK-SNAPSHOT?project_path=%3A"
             ]
         }
     ]
