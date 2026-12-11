@@ -18,6 +18,7 @@ Explanation of the pictograms used:
 - [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
 - [ ] Delete old `PathFilter.getCustomPath()`.
 - [ ] Add the basic API URL setting in the CMS separately for OpenAI, Gemini and OpenRouter.
+- [ ] Add MCP (Model Context Protocol) support to connect WebJET CMS with external artificial intelligence tools.
 - [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
 
 ## SEO and GEO – options
@@ -89,6 +90,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [x] + Possibility to change the order of fields in the datatables editor, the tab in which the field is located, or even create a new tab in which the fields are inserted. That is, to configure the values ​​that are currently set for annotations (#366).
 - [x] +Pre-made blocks - add the ability to edit the selected web page in the dialog and return to the block in progress (#430).
 - [ ] +When I create a large ZIP file, the connection to the server is often interrupted (if there is a proxy, for example), an error is displayed, but after some time the ZIP is created. Either edit the error message so that the user knows that the connection was only interrupted, or somehow maintain the connection from the server by sending some status info so that the proxy does not interrupt the connection.
+- [ ] +Performing tasks from AI chat – the editor will be able to ask the assistant directly in the chat to, for example, create a working version of the page in the selected folder. The assistant will use the assigned tools within the scope of the editor's permissions ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 

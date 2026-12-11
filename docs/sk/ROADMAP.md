@@ -18,6 +18,7 @@ Vysvetlenie použitých piktogramov:
 - [ ] Analyzovať používanie JS funkcie `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstrániť starú `PathFilter.getCustomPath()`.
 - [ ] Doplniť v CMS nastavenie základnej URL API osobitne pre OpenAI, Gemini a OpenRouter.
+- [ ] Pridať podporu protokolu MCP (Model Context Protocol) na prepojenie WebJET CMS s externými nástrojmi umelej inteligencie.
 - [ ] Prihlasovanie - pridať nastavenie, ktorým správca vypne lokálne prihlásenie v administrácii aj v zákazníckej zóne. Po zapnutí má server povoliť výhradne firemné SSO cez OAuth2 aj v nasadeniach, kde zamestnanci a zákazníci používajú rôznych poskytovateľov identity.
 
 ## SEO a GEO – možnosti
@@ -89,6 +90,7 @@ filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadan
 - [x] +Možnosť zmeniť poradie polí v datatables editore, kartu v ktorej sa pole nachádza, prípadne aj vytvoriť novú kartu do ktorej sa polia vložia. Teda konfiguračne upraviť hodnoty čo sa dnes nastavujú cea anotácie (#366).
 - [x] +Predpripravené bloky - pridať možnosť upraviť vybranú webovú stránku v dialógu a vrátiť sa k rozpracovanému bloku (#430).
 - [ ] +Ak vytváram veľký ZIP súbor často sa preruší spojenie so serverom (ak tam je napr. proxy), zobrazí sa chyba ale po nejakom čase ZIP vznikne. Buď upraviť chybovú správu aby používateľ vedel, že sa len prerušilo spojenie, alebo zo servera to spojenie nejako udržiavať posielaním nejakých status info aby proxy spojenie neprerušila.
+- [ ] +Vykonávanie úloh z AI četu – redaktor bude môcť priamo v čete požiadať asistenta, aby napríklad vytvoril pracovnú verziu stránky vo vybranom priečinku. Asistent bude používať pridelené nástroje v rozsahu oprávnení redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 
