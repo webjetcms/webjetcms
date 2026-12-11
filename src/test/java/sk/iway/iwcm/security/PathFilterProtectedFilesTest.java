@@ -24,6 +24,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -34,12 +35,16 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GetProtectedFileServlet;
 import sk.iway.iwcm.io.FileCache;
+import sk.iway.iwcm.io.FileHistoryBean;
+import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.io.s3.S3Storage;
 import sk.iway.iwcm.test.BaseWebjetTest;
+import sk.iway.iwcm.users.UsersDB;
 
 /** Verifies protected-file authorization before direct S3, external-directory and cache serving. */
 @Execution(ExecutionMode.SAME_THREAD)
@@ -126,7 +131,7 @@ class PathFilterProtectedFilesTest extends BaseWebjetTest {
         }
     }
 
-    /** Every backend retains servlet authorization and permits the owner's encoded filename. */
+    /** A history parameter from a non-admin follows the normal protected download permissions on every backend. */
     @ParameterizedTest
     @ValueSource(strings = {"local", "external", "s3", "cache"})
     void delegatesProtectedDownloadsToAuthorizationServlet(String backend) throws Exception {
@@ -134,6 +139,7 @@ class PathFilterProtectedFilesTest extends BaseWebjetTest {
         for (String user : new String[] {"anonymous", "bob", "alice"}) {
             clearInvocations(storage);
             MockHttpServletRequest request = request(FILE_URL, user);
+            request.setParameter("fHistoryId", "1");
             MockHttpServletResponse response = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
             doAnswer(invocation -> {
@@ -156,6 +162,46 @@ class PathFilterProtectedFilesTest extends BaseWebjetTest {
                 verifyNoInteractions(storage);
             }
             cache.verifyNoInteractions();
+        }
+    }
+
+    /** A protected download returns the selected revision, or the current file when no revision is requested. */
+    @ParameterizedTest
+    @ValueSource(strings = {"local", "s3"})
+    void downloadsSelectedProtectedFileRevision(String backend) throws Exception {
+        configureBackend(backend);
+        MockHttpServletRequest request = request(FILE_URL, "alice");
+        Identity user = UsersDB.getCurrentUser(request);
+        user.setAdmin(true);
+        user.setWritableFolders("/files/protected/users/alice/*");
+
+        FileHistoryBean revision = new FileHistoryBean();
+        revision.setFileUrl(Tools.URLDecode(FILE_URL));
+        revision.setDomainId(CloudToolsForCore.getDomainId());
+        revision.setHistoryPath(Constants.getString("fileHistoryPath") + "/files/protected/users/alice/");
+        byte[] archivedContent = "previous document".getBytes(StandardCharsets.UTF_8);
+        Path archivedFile = Path.of(Tools.getRealPath(revision.getHistoryPath() + "1"));
+        Files.createDirectories(archivedFile.getParent());
+        Files.write(archivedFile, archivedContent);
+
+        GetProtectedFileServlet servlet = new GetProtectedFileServlet();
+        MockHttpServletResponse current = new MockHttpServletResponse();
+        servlet.doGet(request, current);
+        assertArrayEquals(CONTENT.getBytes(StandardCharsets.UTF_8), current.getContentAsByteArray());
+
+        try (MockedConstruction<FileHistoryDB> history = mockConstruction(FileHistoryDB.class,
+                (db, context) -> when(db.getById(1)).thenReturn(revision))) {
+            request.setParameter("fHistoryId", "1");
+            MockHttpServletResponse archived = new MockHttpServletResponse();
+            servlet.doGet(request, archived);
+            assertEquals(200, archived.getStatus());
+            assertArrayEquals(archivedContent, archived.getContentAsByteArray());
+
+            request.setParameter("fHistoryId", "2");
+            MockHttpServletResponse missing = new MockHttpServletResponse();
+            servlet.doGet(request, missing);
+            assertEquals(404, missing.getStatus());
+            assertEquals(0, missing.getContentAsByteArray().length);
         }
     }
 
