@@ -479,6 +479,56 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         assertEquals(200, serve(file, "GET", null, etag).getStatus());
     }
 
+    /** An external replacement is served with its own headers even while the old listing is cached. */
+    @Test
+    void downloadsCompleteExternalReplacement() throws Exception {
+        IwcmFile file = new IwcmFile(directory, "replacement.txt");
+        write(file, new byte[] {1, 2});
+        String oldEtag = file.getETag();
+        byte[] replacement = {3, 4, 5, 6, 7};
+        String etag = client.putObject(PutObjectArgs.builder().bucket(bucket).object(key(file))
+                .stream(new ByteArrayInputStream(replacement), (long) replacement.length, -1L).build()).etag();
+
+        MockHttpServletResponse full = serve(file, "GET", null, null);
+        assertEquals(200, full.getStatus());
+        assertEquals("\"" + etag + "\"", full.getHeader("ETag"));
+        assertEquals(replacement.length, full.getContentLengthLong());
+        assertArrayEquals(replacement, full.getContentAsByteArray());
+        assertEquals(200, serve(file, "GET", null, oldEtag).getStatus());
+
+        MockHttpServletResponse range = serve(file, "GET", "bytes=3-", null);
+        assertEquals(206, range.getStatus());
+        assertEquals("bytes 3-4/5", range.getHeader("Content-Range"));
+        assertArrayEquals(new byte[] {6, 7}, range.getContentAsByteArray());
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", file.getVirtualPath());
+        request.addHeader("Range", "bytes=3-");
+        request.addHeader("If-Range", oldEtag);
+        MockHttpServletResponse fallback = new MockHttpServletResponse();
+        MultipartFileSender.fromFile(file).with(request).with(fallback).serveResource();
+        assertEquals(200, fallback.getStatus());
+        assertEquals(full.getHeader("ETag"), fallback.getHeader("ETag"));
+        assertArrayEquals(replacement, fallback.getContentAsByteArray());
+    }
+
+    /** An overwrite between two ranges must stop the response before the second object's bytes are sent. */
+    @Test
+    void rejectsReplacementBetweenRanges() throws Exception {
+        IwcmFile file = spy(new IwcmFile(directory, "ranges.txt"));
+        write(file, "abcdef".getBytes(StandardCharsets.UTF_8));
+        doAnswer(call -> {
+            write(file, "UVWXYZ".getBytes(StandardCharsets.UTF_8));
+            return call.callRealMethod();
+        }).when(file).openS3Object(eq(3L), eq(3L), anyString());
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", file.getVirtualPath());
+        request.addHeader("Range", "bytes=0-2,3-5");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertThrows(IOException.class, () -> MultipartFileSender.fromFile(file).with(request).with(response).serveResource());
+        assertTrue(response.getContentAsString().contains("abc"));
+        assertFalse(response.getContentAsString().contains("XYZ"));
+    }
+
     /** Two domains share one object until external directories are enabled. Open streams retain their prefix. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

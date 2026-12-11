@@ -13,6 +13,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import io.minio.GetObjectResponse;
+import okhttp3.Headers;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Tools;
@@ -171,6 +173,16 @@ public class IwcmFile
 
 	String s3Key() { return s3Namespace + S3Path.normalize(virtualPath).substring(1); }
 	S3Storage s3Storage() { return s3Storage; }
+
+	/** Opens this S3 object using its captured namespace and an optional ETag precondition. */
+	public GetObjectResponse openS3Object(long offset, Long length, String etag) throws IOException {
+		return s3Storage.openObject(s3Key(), offset, length, etag);
+	}
+
+	/** Reads fresh S3 headers for a HEAD or byte-range request. */
+	public Headers statS3Object() throws IOException {
+		return s3Storage.stat(s3Key());
+	}
 
 	/**
 	 * Supplies the validator used by HTTP file responses.

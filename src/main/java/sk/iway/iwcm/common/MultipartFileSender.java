@@ -1,11 +1,14 @@
 package sk.iway.iwcm.common;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import io.minio.GetObjectResponse;
+import okhttp3.Headers;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -78,10 +81,33 @@ public class MultipartFileSender {
          return;
       }
 
-      Long length = file.length();
+      String range = "HEAD".equals(request.getMethod()) ? null : request.getHeader("Range");
+      if (file.isS3()) {
+         if (range == null && !"HEAD".equals(request.getMethod())) {
+            serveFullS3Object();
+         } else {
+            serveS3Resource(file.statS3Object(), range, null);
+         }
+         return;
+      }
+      serveResource(file.length(), file.lastModified(), file.getETag(), range, null);
+   }
+
+   private void serveFullS3Object() throws Exception {
+      try (GetObjectResponse object = file.openS3Object(0, null, null)) {
+         serveS3Resource(object.headers(), null, object);
+      }
+   }
+
+   private void serveS3Resource(Headers headers, String range, InputStream body) throws Exception {
+      String etag = headers.get("ETag");
+      if (Tools.isEmpty(etag)) throw new IOException("Missing S3 ETag");
+      serveResource(Long.parseLong(headers.get("Content-Length")), headers.getInstant("Last-Modified").toEpochMilli(),
+            etag, range, body);
+   }
+
+   private void serveResource(long length, long lastModified, String etag, String range, InputStream body) throws Exception {
       String fileName = file.getName();
-      long lastModified = file.lastModified();
-      String etag = file.getETag();
 
       if (Tools.isEmpty(fileName)) {
          response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -133,7 +159,6 @@ public class MultipartFileSender {
       List<Range> ranges = new ArrayList<>();
 
       // Validate and process Range and If-Range headers.
-      String range = "HEAD".equals(request.getMethod()) ? null : request.getHeader("Range");
       if (range != null) {
 
          // Range header should match format "bytes=n-n,n-n,n-n...". If not, then return 416.
@@ -153,6 +178,12 @@ public class MultipartFileSender {
             } catch (IllegalArgumentException ignore) {
                ranges.add(full);
             }
+         }
+
+         // If-Range selected a full response. Use both the headers and body of the full S3 GET.
+         if (!ranges.isEmpty() && file.isS3()) {
+            serveFullS3Object();
+            return;
          }
 
          // If any valid If-Range header, then process each part of byte range.
@@ -231,7 +262,11 @@ public class MultipartFileSender {
          //Logger.debug(MultipartFileSender.class,"Return full file");
          response.setContentType(contentType);
          response.setContentLengthLong(full.length);
-         copyRange(output, full.start, full.length);
+         if (body != null) {
+            if (body.transferTo(output) != full.length) throw new java.io.EOFException("Incomplete resource response");
+         } else {
+            copyRange(output, full.start, full.length, etag);
+         }
 
       } else if (ranges.size() == 1) {
 
@@ -243,7 +278,7 @@ public class MultipartFileSender {
          response.setContentLengthLong(r.length);
          response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT); // 206.
          // Copy single part range.
-         copyRange(output, r.start, r.length);
+         copyRange(output, r.start, r.length, etag);
 
       } else {
 
@@ -265,7 +300,7 @@ public class MultipartFileSender {
             sos.println("Content-Range: bytes " + r.start + "-" + r.end + "/" + r.total);
             sos.println();
             // Copy single part range of multi part range.
-            copyRange(output, r.start, r.length);
+            copyRange(output, r.start, r.length, etag);
          }
 
          // End with multipart boundary.
@@ -281,11 +316,12 @@ public class MultipartFileSender {
     * @param output response stream, left open for subsequent ranges
     * @param start zero-based byte offset
     * @param length number of bytes to copy; zero requires no source stream
+    * @param etag selected representation for conditional S3 reads
     * @throws IOException if opening, reading, writing or closing the input fails, including premature EOF
     */
-   private void copyRange(OutputStream output, long start, long length) throws IOException {
+   private void copyRange(OutputStream output, long start, long length, String etag) throws IOException {
       if (length == 0) return;
-      try (IwcmInputStream input = new IwcmInputStream(file, start, length)) {
+      try (InputStream input = file.isS3() ? file.openS3Object(start, length, etag) : new IwcmInputStream(file, start, length)) {
          byte[] buffer = new byte[DEFAULT_BUFFER_SIZE];
          long remaining = length;
          while (remaining > 0) {

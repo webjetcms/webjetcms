@@ -31,6 +31,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.minio.GetObjectResponse;
+import okhttp3.Headers;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
@@ -88,8 +90,10 @@ class PathFilterProtectedFilesTest extends BaseWebjetTest {
         cache.when(() -> FileCache.getObject(anyString())).thenReturn(CONTENT.getBytes(StandardCharsets.UTF_8));
         String key = "defaulthost" + Tools.URLDecode(FILE_URL);
         when(storage.metadata(key)).thenReturn(new S3Storage.Metadata(key, false, CONTENT.length(), 1000, "test-etag"));
-        when(storage.open(key, 0, (long) CONTENT.length()))
-                .thenAnswer(invocation -> new ByteArrayInputStream(CONTENT.getBytes(StandardCharsets.UTF_8)));
+        Headers headers = new Headers.Builder().add("Content-Length", String.valueOf(CONTENT.length()))
+                .add("Last-Modified", "Thu, 01 Jan 1970 00:00:01 GMT").add("ETag", "\"test-etag\"").build();
+        when(storage.openObject(key, 0, null, null)).thenAnswer(invocation -> new GetObjectResponse(headers,
+                "test", "", key, new ByteArrayInputStream(CONTENT.getBytes(StandardCharsets.UTF_8))));
     }
 
     @AfterEach

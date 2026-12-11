@@ -16,11 +16,14 @@ import java.util.Map;
 import io.minio.CopyObjectArgs;
 import io.minio.SourceObject;
 import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
 import io.minio.ListObjectsArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
 import io.minio.Result;
+import io.minio.StatObjectArgs;
+import okhttp3.Headers;
 import io.minio.credentials.IamAwsProvider;
 import io.minio.errors.ErrorResponseException;
 import io.minio.messages.Item;
@@ -177,16 +180,31 @@ public final class S3Storage {
      * @throws IOException if the range cannot be opened for another reason
      */
     public InputStream open(String key, long offset, Long length) throws IOException {
+        return openObject(key, offset, length, null);
+    }
+
+    /** Opens the object with its response headers, optionally requiring a specific ETag. */
+    public GetObjectResponse openObject(String key, long offset, Long length, String etag) throws IOException {
         try {
             GetObjectArgs.Builder args = GetObjectArgs.builder().bucket(bucket).object(key);
             if (offset > 0 || length != null) args.offset(offset);
             if (length != null) args.length(length);
+            if (etag != null) args.matchETag(etag);
             return client.getObject(args.build());
         } catch (ErrorResponseException ex) {
             if ("NoSuchKey".equals(ex.errorResponse().code())) throw new FileNotFoundException(key);
             throw failure("read", key, ex).getCause();
         } catch (Exception ex) {
             throw failure("read", key, ex).getCause();
+        }
+    }
+
+    /** Reads current HTTP validators and size without opening the object body. */
+    public Headers stat(String key) throws IOException {
+        try {
+            return client.statObject(StatObjectArgs.builder().bucket(bucket).object(key).build()).headers();
+        } catch (Exception ex) {
+            throw failure("stat", key, ex).getCause();
         }
     }
 
