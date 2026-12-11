@@ -29,7 +29,7 @@ Workflow `.github/workflows/gradle.yml` spúšťa testy a v samostatnej úlohe o
 
 Štandardná CI/CD nakonfigurovaná v repozitári WebJET CMS nespúšťa automatickú statickú bezpečnostnú analýzu zdrojového kódu (SAST). Neposkytuje preto výsledok SAST na vyhodnotenie pred nasadením. Na lokálnu analýzu vo VS Code projekt odporúča rozšírenie `SonarSource.sonarlint-vscode`, ktoré je uvedené aj v konfigurácii vývojového kontajnera.
 
-Ak zákazník vyžaduje SAST pred nasadením, do CI/CD zákazníckeho projektu treba zaradiť automatickú analýzu zdrojového kódu vrátane zákazníckych rozšírení. Projektový tím vyhodnotí výsledky pre konkrétnu revíziu ešte pred jej nasadením.
+Ak zákazník vyžaduje SAST pred nasadením, zaraďte kontrolu do CI/CD zákazníckeho projektu. V GitHub Enterprise môžete použiť CodeQL na analýzu kódu v Jave a JavaScripte. Pre súkromný repozitár overte dostupnosť a aktiváciu GitHub Code Security. Ak zákazník používa iný schválený nástroj SAST, môžete ho spúšťať v tej istej pipeline. [Analýza kódu pomocou CodeQL](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning)
 
 ## Nebezpečný HTML kód
 
