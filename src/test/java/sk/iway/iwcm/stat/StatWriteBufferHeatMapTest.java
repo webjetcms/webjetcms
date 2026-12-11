@@ -14,6 +14,7 @@ import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -52,7 +53,9 @@ class StatWriteBufferHeatMapTest extends BaseWebjetTest {
         UpdateInsertSqlPair sql = new UpdateInsertSqlPair("INSERT INTO stat_clicks_2026_8 (event_id) VALUES (?)", "_2026_8", true);
         try (MockedStatic<DBPool> pool = mockStatic(DBPool.class)) {
             pool.when(DBPool::getConnection).thenReturn(connection);
-            assertTrue(save(sql, List.of(new Object[] { "duplicate" }, new Object[] { "next" })));
+            var events = new ArrayList<>(List.of(new Object[] { "duplicate" }, new Object[] { "next" }));
+            assertEquals(1, save(sql, events));
+            assertTrue(events.isEmpty());
             verify(statement, times(2)).executeUpdate();
             verify(statement).setObject(1, "next");
         } finally {
@@ -69,7 +72,9 @@ class StatWriteBufferHeatMapTest extends BaseWebjetTest {
         UpdateInsertSqlPair sql = new UpdateInsertSqlPair(null, "INSERT INTO stat_clicks_2026_8 (event_id) VALUES (?)");
         try (MockedStatic<DBPool> pool = mockStatic(DBPool.class); MockedStatic<StatNewDB> tables = mockStatic(StatNewDB.class)) {
             pool.when(DBPool::getConnection).thenReturn(connection);
-            assertFalse(save(sql, List.of(new Object[] { "duplicate" }, new Object[] { "next" })));
+            var events = new ArrayList<>(List.of(new Object[] { "duplicate" }, new Object[] { "next" }));
+            assertEquals(0, save(sql, events));
+            assertEquals(2, events.size());
             verify(statement).executeUpdate();
             tables.verify(() -> StatNewDB.createStatTablesFromError("duplicate event", null, "stat_clicks"));
         }
@@ -83,7 +88,9 @@ class StatWriteBufferHeatMapTest extends BaseWebjetTest {
         try (MockedStatic<DBPool> pool = mockStatic(DBPool.class); MockedStatic<StatNewDB> tables = mockStatic(StatNewDB.class)) {
             pool.when(DBPool::getConnection).thenReturn(connection);
             tables.when(() -> StatNewDB.createStatTablesFromError("table does not exist", "_2025_12", "stat_clicks")).thenReturn(true);
-            assertFalse(save(sql, java.util.Collections.singletonList(new Object[] { "event" })));
+            var events = new ArrayList<>(List.<Object[]>of(new Object[] { "event" }));
+            assertEquals(0, save(sql, events));
+            assertEquals(1, events.size());
             tables.verify(() -> StatNewDB.createStatTablesFromError("table does not exist", "_2025_12", "stat_clicks"));
         }
     }
@@ -100,9 +107,9 @@ class StatWriteBufferHeatMapTest extends BaseWebjetTest {
         assertFalse(StatWriteBuffer.isDuplicateKey(new SQLException("foreign key", "23000", 1452), Constants.DB_MYSQL));
     }
 
-    private static boolean save(UpdateInsertSqlPair sql, List<Object[]> values) throws Exception {
-        Method save = StatWriteBuffer.class.getDeclaredMethod("batchSave", UpdateInsertSqlPair.class, List.class, Map.class);
+    private static int save(UpdateInsertSqlPair sql, List<Object[]> values) throws Exception {
+        Method save = StatWriteBuffer.class.getDeclaredMethod("batchSave", UpdateInsertSqlPair.class, List.class, String.class);
         save.setAccessible(true);
-        return (boolean) save.invoke(null, sql, values, Map.of(sql, "stat_clicks"));
+        return (int) save.invoke(null, sql, values, "stat_clicks");
     }
 }
