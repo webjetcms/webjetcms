@@ -343,9 +343,10 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** DB files can move to S3 and back; explicit historical IDs still read the original backend. */
-    @Test
-    void movesBetweenDatabaseAndS3() throws Exception {
+    /** A rejected intermediate or final DB block preserves the S3 source during a move. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void movesBetweenDatabaseAndS3(int blockSize) throws Exception {
         String dbPath = "/WEB-INF/" + directory.getName();
         Map<String, String> settings = new HashMap<>();
         for (String name : new String[] {"iwfs_useDB", "iwfs_dirsInDB", "iwfs_useVersioning", "s3UseForDirs"}) settings.put(name, Constants.getString(name));
@@ -355,7 +356,7 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             org.mockito.Mockito.doNothing().when(connection).close();
             try (var statement = realConnection.createStatement()) {
                 statement.execute("CREATE TEMPORARY TABLE file_fat (file_fat_id INT PRIMARY KEY, virtual_path VARCHAR(1024), fsize BIGINT, depth INT, last_modified BIGINT, is_deleted BOOLEAN DEFAULT FALSE)");
-                statement.execute("CREATE TEMPORARY TABLE file_data (node_id INT AUTO_INCREMENT PRIMARY KEY, file_fat_id INT, data LONGBLOB)");
+                statement.execute("CREATE TEMPORARY TABLE file_data (node_id INT AUTO_INCREMENT PRIMARY KEY, file_fat_id INT, data LONGBLOB CHECK (data <> X'06'))");
             }
             try (var database = org.mockito.Mockito.mockStatic(sk.iway.iwcm.DBPool.class);
                     var keys = org.mockito.Mockito.mockStatic(sk.iway.iwcm.PkeyGenerator.class);
@@ -388,6 +389,19 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             assertTrue(remote.renameTo(dbFile));
             assertFalse(remote.exists());
             assertArrayEquals(new byte[] {3, 7}, read(dbFile));
+
+            try (IwcmOutputStream pending = new IwcmOutputStream(dbFile)) {
+                pending.write(8);
+                pending.abort();
+            }
+            assertArrayEquals(new byte[] {3, 7}, read(dbFile));
+
+            // The constraint rejects a single 0x06 byte during write (size 1) or close (size 2).
+            fileTables.when(sk.iway.iwcm.io.IwcmFsDB::getBlockSize).thenReturn(blockSize);
+            byte[] original = {4, 6, 6};
+            write(remote, original);
+            assertFalse(remote.renameTo(new IwcmFile(dbDirectory, "incomplete.txt")));
+            assertArrayEquals(original, read(remote));
             assertTrue(FileTools.deleteDirTree(dbDirectory));
             } finally {
                 try (var statement = realConnection.createStatement()) {

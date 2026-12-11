@@ -6,7 +6,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.util.Date;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Objects;
 
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.PkeyGenerator;
@@ -35,7 +37,8 @@ public class IwcmOutputStream extends OutputStream
 	private FileOutputStream out = null;
 	private S3OutputStream s3Output;
 	private boolean useDBStorage = false; // ak je false zapisuje sa na disk,ak
-	private boolean fileCreated = false;
+	private Integer pendingFatId;
+	private String databasePath;
 
 	// true do db storage
 	public IwcmOutputStream(File file) throws IOException {
@@ -133,13 +136,14 @@ public class IwcmOutputStream extends OutputStream
 	}
 
 	/**
-	 * Discards an incomplete S3 write, or closes a local or database stream normally.
-	 * Local and database writes are not rolled back; closing a database stream persists its remaining buffer.
+	 * Discards S3 staging or the database entry and blocks created by this stream.
+	 * Local streams close normally.
 	 *
-	 * @throws IOException if closing the stream or cleaning up S3 staging fails
+	 * @throws IOException if closing the stream or discarding an incomplete write fails
 	 */
 	public void abort() throws IOException {
 		if (s3Output != null) s3Output.abort();
+		else if (useDBStorage) abortDatabaseWrite();
 		else close();
 	}
 
@@ -149,44 +153,10 @@ public class IwcmOutputStream extends OutputStream
 		if (s3Output != null) { s3Output.write(in); return; }
 		if (useDBStorage)
 		{
-			if (bufferStep < IwcmFsDB.getBlockSize())
-			{
-				buffer[bufferStep++] = (byte) in;
-				length++;
-			}
-			else
-			{
-				flushBuffer();
-				buffer[bufferStep++] = (byte) in;
-				length++;
-			}
-		}
-		else
-		{
-			out.write(in);
-		}
-	}
-
-	@Override
-	public void write(byte[] in) throws IOException
-	{
-		if (s3Output != null) { s3Output.write(in); return; }
-		if (useDBStorage)
-		{
-			for (int i = 0; i < in.length; i++)
-			{
-				if (bufferStep < IwcmFsDB.getBlockSize())
-				{
-					buffer[bufferStep++] = in[i];
-					length++;
-				}
-				else
-				{
-					flushBuffer();
-					buffer[bufferStep++] = in[i];
-					length++;
-				}
-			}
+			ensureDatabaseStreamOpen();
+			if (bufferStep == buffer.length) writeDatabaseBlock(false);
+			buffer[bufferStep++] = (byte) in;
+			length++;
 		}
 		else
 		{
@@ -200,19 +170,13 @@ public class IwcmOutputStream extends OutputStream
 		if (s3Output != null) { s3Output.write(b, off, len); return; }
 		if (useDBStorage)
 		{
+			ensureDatabaseStreamOpen();
+			Objects.checkFromIndexSize(off, len, b.length);
 			for (int i = off; i < off + len; i++)
 			{
-				if (bufferStep < IwcmFsDB.getBlockSize())
-				{
-					buffer[bufferStep++] = b[i];
-					length++;
-				}
-				else
-				{
-					flushBuffer();
-					buffer[bufferStep++] = b[i];
-					length++;
-				}
+				if (bufferStep == buffer.length) writeDatabaseBlock(false);
+				buffer[bufferStep++] = b[i];
+				length++;
 			}
 		}
 		else
@@ -226,7 +190,7 @@ public class IwcmOutputStream extends OutputStream
 	 * S3 uploads staged content and saves file history once after publication. Database storage saves
 	 * the final block, and local storage closes its output and saves file history.
 	 *
-	 * @throws IOException if local closing or S3 publication or cleanup fails
+	 * @throws IOException if the final database write, local close or S3 publication or cleanup fails
 	 */
 	@Override
 	public void close() throws IOException
@@ -239,65 +203,20 @@ public class IwcmOutputStream extends OutputStream
 		}
 		if (useDBStorage)
 		{
-			if (buffer == null)
-				return;
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-
-			String virtualPath = IwcmFsDB.getVirtualPath(file.getPath());
-			if (IwcmFsDB.getFatIdTable().get(virtualPath) != null)
-			{
-				file.setFatId(IwcmFsDB.getFatIdTable().get(virtualPath));
-			}
+			if (buffer == null) return;
 			try
 			{
-				db_conn = DBPool.getConnection();
-				if (!fileCreated)
-				{
-					createFile();//vytvorime subor ak este nebol vytvoreny
-				}
-				else
-				{
-					ps = db_conn.prepareStatement("update file_fat set fsize = ? where file_fat_id = ? ");
-					int index = 1;
-					ps.setInt(index++, length);
-					ps.setInt(index++, file.getFatId());
-					ps.execute();
-					ps.close();
-				}
-				ps = db_conn.prepareStatement("insert into file_data (file_fat_id,data) values (?,?)");
-				ps.setInt(1, file.getFatId());
-				byte[] tmp = new byte[bufferStep];//zapiseme obsah buffera
-				System.arraycopy(buffer,0, tmp, 0, bufferStep);
-				ps.setBytes(2, tmp);
-				ps.execute();
-				IwcmFsDB.getFatIdTable().put(IwcmFsDB.getVirtualPath(file.getPath()), file.getFatId());
-				IwcmFsDB.getModifiedTable().put(IwcmFsDB.getVirtualPath(file.getPath()), file.lastModified());
+				writeDatabaseBlock(true);
+				// IwcmFile.exists() uses its stored path directly.
+				file.setVirtualPath(databasePath);
+				IwcmFsDB.getFatIdTable().put(databasePath, pendingFatId);
+				file.setFatId(pendingFatId);
+				pendingFatId = null;
 				ClusterDB.addRefresh(IwcmFsDB.class);
-				buffer = null;
-				tmp = null;
-				ps.close();
-				db_conn.close();
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				sk.iway.iwcm.Logger.error(ex);
 			}
 			finally
 			{
-				try
-				{
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
+				buffer = null;
 			}
 		}
 		else
@@ -325,99 +244,96 @@ public class IwcmOutputStream extends OutputStream
 		}
 	}
 
-	private void createFile()
+	private void ensureDatabaseStreamOpen() throws IOException
 	{
-		if (!fileCreated)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			try
-			{
-				if (IwcmFsDB.getFatIdTable().get(IwcmFsDB.getVirtualPath(file.getPath())) != null)
-				{
-					new IwcmFile(file.getPath()).delete();
-				}
-				db_conn = DBPool.getConnection();
-				ps = db_conn
-							.prepareStatement("insert into file_fat (file_fat_id,virtual_path,fsize,depth,last_modified) values (?,?,?,?,?)");
-				String virtualPath = IwcmFsDB.getVirtualPath(file.getPath());
-				file.setFatId(PkeyGenerator.getNextValue("file_fat_id"));
-				ps.setInt(1, file.getFatId());
-				ps.setString(2, virtualPath);
-				ps.setLong(3, length);
-				ps.setInt(4, IwcmFsDB.getDepth(virtualPath));
-				Date dt = new Date();
-				ps.setLong(5, dt.getTime());
-				IwcmFsDB.getModifiedTable().put(IwcmFsDB.getVirtualPath(file.getPath()), dt.getTime());
-				ClusterDB.addRefresh(IwcmFsDB.class);
-				ps.execute();
-				ps.close();
-				db_conn.close();
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
-			}
-			fileCreated = true;
-		}
+		if (buffer == null) throw new IOException("Database output stream is closed");
 	}
-	/**
-	 * vyvori subor v db ak este nebol a ulozi do db obsah buffera
-	 */
-	private void flushBuffer()
+
+	private void writeDatabaseBlock(boolean lastBlock) throws IOException
 	{
-		if (bufferStep > 0)
+		// Match the physical path normalization used by IwcmInputStream.
+		if (databasePath == null) databasePath = IwcmFsDB.getVirtualPath(new File(file.getPath()).getPath());
+		try (Connection connection = DBPool.getConnection())
 		{
-			createFile();//vytvrime subor ak este nebol vytvoreny
-			Connection db_conn = DBPool.getConnection();
-			PreparedStatement ps = null;
-			try
+			if (pendingFatId == null)
 			{
-				ps = db_conn.prepareStatement("insert into file_data (file_fat_id,data) values (?,?)");
-				ps.setInt(1, file.getFatId());
-				ps.setBytes(2, buffer);
-				ps.execute();
-				ps.close();
-				db_conn.close();
-				ps = null;
-				db_conn = null;
+				createFile(connection, databasePath);
 			}
-			catch (Exception ex)
+			else if (lastBlock)
 			{
-				sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
+				try (PreparedStatement size = connection.prepareStatement("update file_fat set fsize = ? where file_fat_id = ?"))
 				{
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
+					size.setInt(1, length);
+					size.setInt(2, pendingFatId);
+					if (size.executeUpdate() != 1) throw new SQLException("Missing database file entry: " + databasePath);
 				}
 			}
-			buffer = new byte[IwcmFsDB.getBlockSize()];
-			bufferStep = 0;
+
+			try (PreparedStatement insert = connection.prepareStatement("insert into file_data (file_fat_id,data) values (?,?)"))
+			{
+				insert.setInt(1, pendingFatId);
+				insert.setBytes(2, bufferStep == buffer.length ? buffer : Arrays.copyOf(buffer, bufferStep));
+				insert.executeUpdate();
+			}
 		}
+		catch (SQLException | RuntimeException ex)
+		{
+			try { abortDatabaseWrite(); } catch (IOException cleanup) { ex.addSuppressed(cleanup); }
+			throw new IOException("Cannot write database file " + databasePath, ex);
+		}
+		bufferStep = 0;
+	}
+
+	private void abortDatabaseWrite() throws IOException
+	{
+		buffer = null;
+		if (pendingFatId == null) return;
+		try (Connection connection = DBPool.getConnection();
+				PreparedStatement data = connection.prepareStatement("delete from file_data where file_fat_id = ?");
+				PreparedStatement entry = connection.prepareStatement("delete from file_fat where file_fat_id = ?"))
+		{
+			connection.setAutoCommit(false);
+			try {
+				data.setInt(1, pendingFatId);
+				data.executeUpdate();
+				entry.setInt(1, pendingFatId);
+				entry.executeUpdate();
+				connection.commit();
+			} catch (SQLException ex) {
+				connection.rollback();
+				throw ex;
+			}
+		}
+		catch (SQLException | RuntimeException ex)
+		{
+			throw new IOException("Cannot discard database file " + databasePath, ex);
+		}
+		pendingFatId = null;
+		IwcmFsDB.loadHashTables(true);
+		ClusterDB.addRefresh(IwcmFsDB.class);
+	}
+
+	private void createFile(Connection connection, String virtualPath) throws SQLException
+	{
+		String originalPath = IwcmFsDB.getVirtualPath(file.getPath());
+		if (!originalPath.equals(virtualPath) && IwcmFsDB.getFatIdTable().containsKey(originalPath) && !new IwcmFile(file.getPath()).delete())
+			throw new SQLException("Cannot replace database file " + originalPath);
+		if (IwcmFsDB.getFatIdTable().containsKey(virtualPath) && !new IwcmFile(new File(file.getPath())).delete())
+			throw new SQLException("Cannot replace database file " + virtualPath);
+
+		long modified = System.currentTimeMillis();
+		try (PreparedStatement insert = connection.prepareStatement(
+				"insert into file_fat (file_fat_id,virtual_path,fsize,depth,last_modified) values (?,?,?,?,?)"))
+		{
+			int fatId = PkeyGenerator.getNextValue("file_fat_id");
+			insert.setInt(1, fatId);
+			insert.setString(2, virtualPath);
+			insert.setLong(3, length);
+			insert.setInt(4, IwcmFsDB.getDepth(virtualPath));
+			insert.setLong(5, modified);
+			insert.executeUpdate();
+			pendingFatId = fatId;
+		}
+		IwcmFsDB.getModifiedTable().put(virtualPath, modified);
 	}
 }
