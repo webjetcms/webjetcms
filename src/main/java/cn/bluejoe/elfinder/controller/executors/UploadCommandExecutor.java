@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
@@ -23,6 +24,7 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.fileupload2.core.FileItem;
+import org.apache.commons.io.FileUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -366,6 +368,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 		Identity user = sk.iway.iwcm.system.elfinder.FsService.getCurrentUser();
 
 		final List<String> notUploaded = new ArrayList<>();
+		final List<String> metadataFailures = new ArrayList<>();
 		final Set<String> rejectedTypes = new LinkedHashSet<>();
 		@SuppressWarnings("unchecked")
 		List<String> notUploadedSession = (List<String>) request.getAttribute("MultipartWrapper.notUploaded");
@@ -490,7 +493,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 							//newFile.writeStream(is);
 
 							File fileToSave = new File(newFile.getParentFile()+File.separator+fileName);
-							IwcmFsDB.writeFiletoDest(is, fileToSave, (int)size, true);
+							if (!saveUpload(is, fileToSave, size, metadataFailures)) return null;
 
 							Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "File upload, path="+new IwcmFile(fileToSave).getVirtualPath(), -1, -1);
 
@@ -529,7 +532,10 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 					if (isAllowedForUpload)
 					{
-						IwcmFsDB.writeFiletoDest(fi.getInputStream(), newFile, (int)fi.getSize(), true);
+						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), metadataFailures)) {
+							fi.delete();
+							continue;
+						}
 
 						Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "elfinder upload, path="+new IwcmFile(newFile).getVirtualPath(), -1, -1);
 						fileUploaded = true;
@@ -568,7 +574,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 					newFileIwcm = updatingFile ? new IwcmFile(newFile) : new IwcmFile(Tools.getRealPath(dir.getPath()+directory+"/"+fileName));
 
 					//vycisti metadata
-					MetadataCleaner.removeMetadata(newFileIwcm);
+					if (!newFileIwcm.isS3()) MetadataCleaner.removeMetadata(newFileIwcm);
 
 					//ak je treba, aplikujem vodotlac na obrazky
 					GalleryDB.applyWatermarkOnUpload(newFileIwcm);
@@ -652,13 +658,45 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 			String fileNames = notUploaded.toString();
 			json.put("error", prop.getText("admin.dragdropupload.forbidden", fileNames));
 		}
-		if (rejectedTypes.isEmpty() == false) {
+		if (rejectedTypes.isEmpty() == false || !metadataFailures.isEmpty()) {
 			JSONArray errors = new JSONArray();
 			rejectedTypes.forEach(name -> errors.put("errUploadFile").put(name).put("errUploadMime"));
+			metadataFailures.forEach(name -> errors.put("errUploadFile").put(name).put(prop.getText("components.elfinder.commands.upload.metadataError")));
 			if (json.has("error")) errors.put("$1").put(json.remove("error"));
 			if (json.has("warning")) errors.put("$1").put(json.remove("warning"));
 			json.put(added.isEmpty() ? "error" : "warning", errors);
 		}
+	}
+
+	/** Cleans matching S3 uploads locally before publishing the replacement. */
+	private boolean saveUpload(InputStream input, File target, long size, List<String> metadataFailures) {
+		if (Tools.isEmpty(Constants.getString("metadataRemoverCommand")) || !new IwcmFile(target).isS3()
+				|| size < Constants.getLong("metadataRemoveMinFileSize") || !MetadataCleaner.matchesExtension(target.getName())) {
+			IwcmFsDB.writeFiletoDest(input, target, (int)size, true);
+			return true;
+		}
+
+		Path directory = null;
+		try {
+			Path staged;
+			try (input) {
+				directory = Files.createTempDirectory("webjet-metadata-");
+				staged = directory.resolve(target.getName());
+				Files.copy(input, staged);
+			}
+			if (MetadataCleaner.removeMetadata(new IwcmFile(staged.toFile()))) {
+				try (InputStream cleaned = Files.newInputStream(staged)) {
+					IwcmFsDB.writeFiletoDest(cleaned, target, (int)Files.size(staged), false);
+				}
+				return true;
+			}
+		} catch (IOException | UncheckedIOException ex) {
+			Logger.error(ex);
+		} finally {
+			if (directory != null) FileUtils.deleteQuietly(directory.toFile());
+		}
+		metadataFailures.add(target.getName());
+		return false;
 	}
 
 	/**

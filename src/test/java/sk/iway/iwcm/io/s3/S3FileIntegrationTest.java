@@ -19,6 +19,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -205,14 +207,62 @@ class S3FileIntegrationTest extends BaseWebjetTest {
     @ParameterizedTest
     @CsvSource({"false,true", "true,true", "false,false", "true,false"})
     void updatesSelectedFile(boolean chunked, boolean targetAllowed) throws Exception {
+        IwcmFile original = new IwcmFile(directory, "original.txt");
+        write(original, new byte[] {1});
+        var response = updateSelectedFile(original, chunked, targetAllowed);
+        assertEquals(!targetAllowed, response.has("error"), response.toString());
+        assertArrayEquals(targetAllowed ? new byte[] {2} : new byte[] {1}, read(original));
+        assertEquals(1, directory.listFiles().length);
+    }
+
+    /** Both elFinder upload modes publish cleaned bytes only when the configured command succeeds. */
+    @ParameterizedTest
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @CsvSource({"false,0", "true,0", "false,1", "true,1"})
+    void cleansMetadataBeforePublishing(boolean chunked, int exitCode) throws Exception {
+        Path cleaner = webroot.resolve("metadata-cleaner");
+        Files.writeString(cleaner, "#!/bin/sh\nprintf cleaned > \"$1\"\nexit \"$2\"\n");
+        assertTrue(cleaner.toFile().setExecutable(true));
+        for (String name : new String[] {"metadataRemoverCommand", "metadataRemoverParams", "metadataRemoverExtensions"}) {
+            previous.put(name, Constants.getString(name));
+        }
+        Constants.setString("metadataRemoverCommand", cleaner.toString());
+        Constants.setString("metadataRemoverParams", "{filePath} " + exitCode);
+        Constants.setString("metadataRemoverExtensions", "txt");
+        IwcmFile original = new IwcmFile(directory, "original.txt");
+        write(original, new byte[] {1});
+
+        var response = updateSelectedFile(original, chunked, true);
+        assertEquals(exitCode != 0, response.has("error"), response.toString());
+        try (InputStream stored = client.getObject(GetObjectArgs.builder().bucket(bucket).object(key(original)).build())) {
+            assertArrayEquals(exitCode == 0 ? "cleaned".getBytes(StandardCharsets.UTF_8) : new byte[] {1}, stored.readAllBytes());
+        }
+    }
+
+    /** A missing cleaner does not block uploads excluded by the configured extension or size. */
+    @ParameterizedTest
+    @CsvSource({"csv,0", "txt,2"})
+    void skipsMetadataCleanerWhenFileDoesNotMatch(String extensions, int minimumSize) throws Exception {
+        for (String name : new String[] {"metadataRemoverCommand", "metadataRemoverExtensions", "metadataRemoveMinFileSize"}) {
+            previous.put(name, Constants.getString(name));
+        }
+        Constants.setString("metadataRemoverCommand", webroot.resolve("absent-cleaner").toString());
+        Constants.setString("metadataRemoverExtensions", extensions);
+        Constants.setLong("metadataRemoveMinFileSize", minimumSize);
+        IwcmFile original = new IwcmFile(directory, "original.txt");
+        write(original, new byte[] {1});
+        var response = updateSelectedFile(original, false, true);
+        assertFalse(response.has("error"), response.toString());
+        assertArrayEquals(new byte[] {2}, read(original));
+    }
+
+    private org.json.JSONObject updateSelectedFile(IwcmFile original, boolean chunked, boolean targetAllowed) throws Exception {
         var editor = (sk.iway.iwcm.Identity) adminSession().getAttribute(Constants.USER_KEY);
         editor.addDisabledItem("editor_unlimited_upload");
         editor.addDisabledItem("editorMiniEdit");
         String types = "FCKConfig.UploadFileTypes[Default][file]";
         previous.put(types, Constants.getString(types));
         Constants.setString(types, targetAllowed ? "csv,txt" : "csv");
-        IwcmFile original = new IwcmFile(directory, "original.txt");
-        write(original, new byte[] {1});
         var service = mock(cn.bluejoe.elfinder.service.FsService.class);
         var target = mock(cn.bluejoe.elfinder.controller.executor.FsItemEx.class);
         var parent = mock(cn.bluejoe.elfinder.controller.executor.FsItemEx.class);
@@ -246,9 +296,7 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             users.when(sk.iway.iwcm.system.elfinder.FsService::getCurrentUser).thenReturn(editor);
             new cn.bluejoe.elfinder.controller.executors.UploadCommandExecutor().execute(service, request, null, response);
         }
-        assertEquals(!targetAllowed, response.has("error"), response.toString());
-        assertArrayEquals(targetAllowed ? new byte[] {2} : new byte[] {1}, read(original));
-        assertEquals(1, directory.listFiles().length);
+        return response;
     }
 
     /** Successful S3 writes save recoverable history once; aborted writes add no revision. */
