@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -193,10 +194,16 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         assertArrayEquals(new byte[] {1}, read(backup));
     }
 
-    /** Ordinary and chunked updates replace the selected S3 object even when the uploaded name differs. */
+    /** Both upload modes replace the selected object only if its filename is allowed for the editor. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void updatesSelectedFile(boolean chunked) throws Exception {
+    @CsvSource({"false,true", "true,true", "false,false", "true,false"})
+    void updatesSelectedFile(boolean chunked, boolean targetAllowed) throws Exception {
+        var editor = (sk.iway.iwcm.Identity) adminSession().getAttribute(Constants.USER_KEY);
+        editor.addDisabledItem("editor_unlimited_upload");
+        editor.addDisabledItem("editorMiniEdit");
+        String types = "FCKConfig.UploadFileTypes[Default][file]";
+        previous.put(types, Constants.getString(types));
+        Constants.setString(types, targetAllowed ? "csv,txt" : "csv");
         IwcmFile original = new IwcmFile(directory, "original.txt");
         write(original, new byte[] {1});
         var service = mock(cn.bluejoe.elfinder.service.FsService.class);
@@ -213,10 +220,10 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         when(upload.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[] {2}));
         var request = new MockHttpServletRequest();
         request.addParameter("target", "selected");
-        request.setAttribute("MultipartWrapper.files", Map.of(chunked ? "upload[]" : "replacement.txt", upload));
+        request.setAttribute("MultipartWrapper.files", Map.of(chunked ? "upload[]" : "replacement.csv", upload));
         if (chunked) {
             request.addParameter("cid", "update");
-            request.addParameter("chunk", "replacement.txt.0_0.part");
+            request.addParameter("chunk", "replacement.csv.0_0.part");
             request.addParameter("range", "0,1,1");
         }
         var response = new org.json.JSONObject();
@@ -229,12 +236,11 @@ class S3FileIntegrationTest extends BaseWebjetTest {
                  when(item.isWritable(item)).thenReturn(true);
              })) {
             finder.when(() -> cn.bluejoe.elfinder.util.FsServiceUtils.findItem(service, "selected")).thenReturn(target);
-            users.when(sk.iway.iwcm.system.elfinder.FsService::getCurrentUser)
-                    .thenReturn((sk.iway.iwcm.Identity) adminSession().getAttribute(Constants.USER_KEY));
+            users.when(sk.iway.iwcm.system.elfinder.FsService::getCurrentUser).thenReturn(editor);
             new cn.bluejoe.elfinder.controller.executors.UploadCommandExecutor().execute(service, request, null, response);
         }
-        assertFalse(response.has("error"), response.toString());
-        assertArrayEquals(new byte[] {2}, read(original));
+        assertEquals(!targetAllowed, response.has("error"), response.toString());
+        assertArrayEquals(targetAllowed ? new byte[] {2} : new byte[] {1}, read(original));
         assertEquals(1, directory.listFiles().length);
     }
 

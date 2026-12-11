@@ -522,6 +522,10 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 				else
 				{
 					boolean isAllowedForUpload = UploadFileTools.isFileAllowed(uploadType, fileName, fi.getSize(), user, request);
+					if (isAllowedForUpload && updatingFile && !fileName.equals(newFile.getName())) {
+						fileName = newFile.getName();
+						isAllowedForUpload = UploadFileTools.isFileAllowed(uploadType, fileName, fi.getSize(), user, request);
+					}
 
 					if (isAllowedForUpload)
 					{
