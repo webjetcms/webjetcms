@@ -407,10 +407,10 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** A rejected intermediate or final DB block preserves the S3 source during a move. */
+    /** A failed database read or write preserves the source during a cross-storage move. */
     @ParameterizedTest
-    @ValueSource(ints = {1, 2})
-    void movesBetweenDatabaseAndS3(int blockSize) throws Exception {
+    @CsvSource({"1, false", "2, true"})
+    void movesBetweenDatabaseAndS3(int blockSize, boolean missingReadBlock) throws Exception {
         String dbPath = "/WEB-INF/" + directory.getName();
         Map<String, String> settings = new HashMap<>();
         for (String name : new String[] {"iwfs_useDB", "iwfs_dirsInDB", "iwfs_useVersioning", "s3UseForDirs"}) settings.put(name, Constants.getString(name));
@@ -419,7 +419,7 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             java.sql.Connection connection = org.mockito.Mockito.mock(java.sql.Connection.class, org.mockito.AdditionalAnswers.delegatesTo(realConnection));
             org.mockito.Mockito.doNothing().when(connection).close();
             try (var statement = realConnection.createStatement()) {
-                statement.execute("CREATE TEMPORARY TABLE file_fat (file_fat_id INT PRIMARY KEY, virtual_path VARCHAR(1024), fsize BIGINT, depth INT, last_modified BIGINT, is_deleted BOOLEAN DEFAULT FALSE)");
+                statement.execute("CREATE TEMPORARY TABLE file_fat (file_fat_id INT PRIMARY KEY, virtual_path VARCHAR(1024), fsize BIGINT, depth INT, last_modified BIGINT, is_directory BOOLEAN DEFAULT FALSE, is_deleted BOOLEAN DEFAULT FALSE)");
                 statement.execute("CREATE TEMPORARY TABLE file_data (node_id INT AUTO_INCREMENT PRIMARY KEY, file_fat_id INT, data LONGBLOB CHECK (data <> X'06'))");
             }
             try (var database = org.mockito.Mockito.mockStatic(sk.iway.iwcm.DBPool.class);
@@ -465,6 +465,19 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             byte[] original = {4, 6, 6};
             write(remote, original);
             assertFalse(remote.renameTo(new IwcmFile(dbDirectory, "incomplete.txt")));
+            assertArrayEquals(original, read(remote));
+
+            // Fail the second source block after the first has been copied to S3 staging.
+            byte[] databaseContent = {1, 3, 5};
+            write(dbFile, databaseContent);
+            var failedRead = mock(java.sql.PreparedStatement.class);
+            if (missingReadBlock) when(failedRead.executeQuery()).thenReturn(mock(java.sql.ResultSet.class));
+            else when(failedRead.executeQuery()).thenThrow(new java.sql.SQLException("Read failed"));
+            var readNormally = org.mockito.AdditionalAnswers.delegatesTo(realConnection);
+            doAnswer(readNormally).doReturn(failedRead).doAnswer(readNormally)
+                    .when(connection).prepareStatement(startsWith("select data from file_data"));
+            assertFalse(dbFile.renameTo(remote));
+            assertArrayEquals(databaseContent, read(dbFile));
             assertArrayEquals(original, read(remote));
             assertTrue(FileTools.deleteDirTree(dbDirectory));
             } finally {

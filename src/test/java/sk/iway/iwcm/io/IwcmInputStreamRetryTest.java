@@ -78,6 +78,7 @@ class IwcmInputStreamRetryTest {
                 MockedStatic<DBPool> database = mockStatic(DBPool.class);
                 MockedStatic<Logger> logger = mockStatic(Logger.class)) {
             configureFileTable(files, table);
+            files.when(IwcmFsDB::getBlockSize).thenReturn(1);
             database.when(DBPool::getConnection).thenReturn(connection);
             files.when(() -> IwcmFsDB.loadHashTables(true)).thenAnswer(invocation -> {
                 table.put(PATH, 2);
@@ -86,6 +87,10 @@ class IwcmInputStreamRetryTest {
 
             try (IwcmInputStream stream = new IwcmInputStream(new File(PATH))) {
                 assertEquals(65, stream.read());
+                database.clearInvocations();
+                assertEquals(-1, stream.read());
+                assertEquals(-1, stream.read(new byte[1]));
+                database.verifyNoInteractions();
             }
             files.verify(() -> IwcmFsDB.loadHashTables(true), times(1));
         }
