@@ -93,6 +93,25 @@ Pri požiadavke na priame ukladanie objektov do **Azure Blob Storage** treba dop
      --name "<nazov-aplikacie>" --type system --tail 50
    ```
 
+## Automatické škálovanie a úlohy na pozadí
+
+WebJET CMS v režime `clusterNames=auto` umožňuje pridávať a odoberať uzly počas prevádzky bez úprav zoznamu členov klastra. Počet replík podľa záťaže riadi Azure. Na každej replike nastavte `webjet_clusterNames=auto` a pripojenie k spoločnej databáze. Nový uzol si pri štarte odvodí meno spravidla z `HOSTNAME` a cez tabuľku `cluster_refresher` prijíma oznámenia napríklad o zmene publikovaného obsahu. [Režim auto](config/README.md#režim-auto)
+
+Každý uzol má vlastný plánovač. Zo spoločnej tabuľky `crontab` si načíta úlohy, ktoré mu patria podľa poľa **Beží na uzle** v časti **Nastavenia → Automatizované úlohy**.
+
+| Beží na uzle | Kde sa vykoná povolená naplánovaná úloha |
+| --- | --- |
+| `all` | Na každom bežiacom uzle. To je vhodné napríklad na zápis štatistík, ktoré si každý uzol zbiera do vlastnej pamäte. |
+| `all-public` | Na každom verejnom uzle typu `public`. |
+| `all-admin` | Na každom administračnom uzle typu `full`. Pri dvoch takýchto replikách spustia úlohu obe. |
+| Konkrétne meno uzla | Iba na uzle s týmto menom. Ak v naplánovanom termíne taký uzol nebeží, plánovač termín vynechá. Náhradná replika môže dostať iné meno. |
+
+Ak má úloha s cieľom `all-public` zapnuté aj **Spúšťanie po štarte**, spustí sa navyše pri štarte každej novej verejnej repliky.
+
+Pre import, ktorý má bežať raz za termín, odporúčame **škálovať verejné uzly a ponechať jeden trvalo bežiaci administračný uzol**. Importu nastavte `all-admin`. V App Service môže mať administrácia vlastný plán s jednou inštanciou a zapnutým **Always On**. V Container Apps jej nastavte `minReplicas=1` aj `maxReplicas=1`. Limit platí pre každú revíziu zvlášť. Pri nasadení novej verzie zohľadnite čas, keď beží stará aj nová revízia. [Škálovanie plánu App Service](https://learn.microsoft.com/en-us/azure/app-service/overview-hosting-plans), [škálovanie Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/scale-app) a [výmena revízií](https://learn.microsoft.com/en-us/azure/container-apps/revisions)
+
+Ak Azure ukončí repliku počas importu, plánovač rozpracovaný beh automaticky neprenesie na iný uzol. Pri úlohe, ktorá musí zvládnuť výpadok aj súbeh replík, má jej implementácia evidovať spracované položky v spoločnej databáze a pri opakovaní zabrániť dvojitému zápisu. Služby mimo plánovača majú vlastné nastavenia. Napríklad pre odosielanie hromadných e-mailov sa uzly vyberajú pomocou `senderRunOnNode`. [Automatizované úlohy](../admin/settings/cronjob/README.md) a [nastavenia klastra](config/README.md#cluster)
+
 ## Overenie pilotu a prechod do prevádzky
 
 | Čo overiť | Ako spoznáte výsledok |
@@ -101,6 +120,6 @@ Pri požiadavke na priame ukladanie objektov do **Azure Blob Storage** treba dop
 | Publikovanie a trvalé súbory | V administrácii nahrajte obrázok a prílohu, vložte ich na stránku a publikujte ju. Po výmene inštancie alebo nasadení novej revízie otvorte stránku, náhľad aj prílohu z verejnej adresy. Ak po výmene inštancie chýbajú súbory, porovnajte cestu pripojeného zväzku s hodnotou `cloudStaticFilesDir`. |
 | Databáza | Prihláste sa, uložte zmenu stránky a vyhľadajte záznam s diakritikou. Pri chybe spojenia skontrolujte DNS, TLS a načítanie tajomstva. Ak pripojenie funguje, ale chýbajú tabuľky alebo funkcia `unaccent`, skontrolujte inicializáciu schémy a hodnotu `currentSchema`. |
 | Viac replík a relácie | Pred zvýšením počtu replík nastavte režim klastra, pri dynamických uzloch napríklad `webjet_clusterNames=auto`. Overte rozlíšenie uzlov v monitorovaní, zobrazenie publikovanej zmeny na druhom uzle a správanie po odpojení uzla s prihláseným redaktorom. Pre lokálne relácie nastavte smerovanie na rovnaký uzol. V Container Apps vyžaduje *session affinity* HTTP ingress a režim jednej revízie. Pre zachovanie relácie po výmene uzla môžete použiť spoločné úložisko relácií v Redise. [Konfigurácia klastra](config/README.md#cluster), [relácie WebJET CMS](architecture.md#zdieľanie-používateľských-relácií-medzi-uzlami) a [session affinity v Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/sticky-sessions) |
-| Naplánované úlohy | Naplánujte skúšobnú úlohu a overte, že sa vykoná na určenom uzle aj bez návštevnosti. Po pridaní repliky overte, že odoslanie e-mailu alebo import prebehne požadovaný počet ráz. [Automatizované úlohy](../admin/settings/cronjob/README.md) |
+| Naplánované úlohy | Pri jednom uzle `full` naplánujte diagnostickú úlohu `sk.iway.iwcm.system.cron.Echo` pre `all-admin`. Pridajte a potom odoberte verejnú repliku. Pre každý termín overte v logoch jeden výpis úlohy na administračnom uzle. Skúšku zopakujte s `all-public` a overte jeden výpis na každej verejnej replike, ktorá v danom termíne bežala. |
 
 **Aktualizácia a obnova.** Pred nasadením nového WAR alebo obrazu vyskúšajte migrácie na kópii databázy. Pri postupnej výmene uzlov môžu pôvodná a nová verzia dočasne pracovať s rovnakou schémou. Návrat na predchádzajúci obraz preto závisí aj od kompatibility schémy. Zálohujte PostgreSQL aj Azure Files a v oddelenom prostredí vyskúšajte ich obnovu k zodpovedajúcemu času. Na obnovenej stránke skontrolujte aj prílohy. [Postupná aktualizácia WebJET CMS](../sysadmin/update/README.md#postupná-aktualizácia-uzlov-v-klastri), [obnova PostgreSQL](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-backup-restore) a [zálohovanie Azure Files](https://learn.microsoft.com/en-us/azure/backup/azure-file-share-backup-overview)
