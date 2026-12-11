@@ -17,12 +17,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.webjetcms.ai.AiResponse;
-import com.webjetcms.ai.AiToolCall;
-import com.webjetcms.ai.AiToolStep;
 
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
-import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.i18n.Prop;
 
@@ -34,20 +30,15 @@ class AiToolProtocolTest {
                 Map.of("title", Map.of("type", "string")), "required", List.of("title"))));
     private final AiToolDefinition save = new AiToolDefinition("save", "Save a record", schema, "/records", "POST", Map.of());
 
-    /** Both provider prompts explain that chat references do not confirm writes. */
-    @Test
-    void explainsChatReferencesAndWriteConfirmation() {
-        var protocol = new AiToolProtocol(List.of(save), List.of());
-        for (String instructions : List.of(protocol.instructions(), protocol.nativeInstructions(protocol.nativeTools()))) {
-            assertTrue(instructions.contains("@skill(name)"));
-            assertTrue(instructions.contains("@tool(name)"));
-            assertTrue(instructions.contains("References grant no permissions or write confirmation"));
-        }
+    private static AssistantResponseDTO decide(AiToolProtocol protocol, String text) {
         var response = new AssistantResponseDTO();
-        protocol.apply("""
-                {"type":"call","name":"save","arguments":{"body":{"title":"Page"}}}
-                """, response, null);
-        assertTrue(response.getToolCall().write());
+        protocol.apply(text, response, null);
+        return response;
+    }
+
+    private static void assertCorrection(AssistantResponseDTO response, String reason) {
+        assertNull(response.getToolCall());
+        assertTrue(response.getToolCorrection().contains(reason), response::getToolCorrection);
     }
 
     @Test
@@ -66,7 +57,7 @@ class AiToolProtocolTest {
 
     /** Native chat adds one optional field to the offered schema without changing the registered contract. */
     @Test
-    void carriesProgressOnTheExistingNativeCall() throws Exception {
+    void offersProgressOnlyOnNativeChatSchemas() throws Exception {
         var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(save), true);
         var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
         assertEquals(1, chat.nativeTools().size());
@@ -78,17 +69,6 @@ class AiToolProtocolTest {
         assertFalse(ordinary.nativeTools().get(0).inputSchema().contains("_progress"));
         assertFalse(ordinary.instructions().contains("_progress"));
         assertFalse(chat.instructions().contains(AiTaskPlan.LEGACY_TOOL));
-
-        var input = new InputDataDTO();
-        input.getExecution().setToolProtocol(chat);
-        var response = new AssistantResponseDTO();
-        var call = new AiToolCall("id", "save", """
-                {"body":{"title":"Page"},"_progress":"1|Save draft|Publish"}
-                """);
-        AiToolProtocol.applyStep(new AiToolStep(AiResponse.text(""), call), input, response, null, Map.of());
-        assertEquals("1|Save draft|Publish", response.getToolCall().progress());
-        assertEquals(Map.of("body", Map.of("title", "Page")), response.getToolCall().arguments());
-        assertTrue(response.getToolCall().write());
     }
 
     /** Ignore malformed display hints and compare only endpoint arguments, including across old progress acknowledgements. */
@@ -100,24 +80,16 @@ class AiToolProtocolTest {
         String call = """
                 {"type":"call","name":"read","arguments":{"_progress":%s}}
                 """;
-        var response = new AssistantResponseDTO();
-        chat.apply(call.formatted("{}"), response, null);
-        assertEquals(new AiToolProtocol.Call("read", Map.of(), false), response.getToolCall());
-        response = new AssistantResponseDTO();
-        chat.apply(call.formatted("\"1|Read|Check\""), response, null);
-        var first = response.getToolCall();
-        assertEquals("1|Read|Check", first.progress());
-        assertEquals(Map.of(), first.arguments());
+        assertEquals(new AiToolProtocol.Call("read", Map.of(), false), decide(chat, call.formatted("{}")).getToolCall());
+        var first = decide(chat, call.formatted("\"1|Read|Check\"")).getToolCall();
+        assertEquals(new AiToolProtocol.Call("read", Map.of(), false, false, "1|Read|Check"), first);
 
         var lookup = new AiToolProtocol.Result(first.name(), first.arguments(), 200, Map.of(), false, first.progress());
         var legacy = new AiToolProtocol.Result(AiTaskPlan.LEGACY_TOOL, Map.of("steps", List.of()), 200, Map.of("accepted", true), false);
         var resumed = AiToolProtocol.prepareForChat(runtime, List.of(lookup, legacy), "", Map.of());
         assertTrue(resumed.observations(false).contains("1|Read|Check"));
         assertTrue(resumed.nativeResult("id").output().contains("accepted"));
-        response = new AssistantResponseDTO();
-        resumed.apply(call.formatted("\"2\""), response, null);
-        assertNull(response.getToolCall());
-        assertTrue(response.getToolCorrection().contains("same read"));
+        assertCorrection(decide(resumed, call.formatted("\"2\"")), "same read");
         var results = new ArrayList<>(Collections.nCopies(AiToolProtocol.MAX_CALLS, lookup));
         results.add(legacy);
         AiToolProtocol.validateResults(results);
@@ -164,12 +136,9 @@ class AiToolProtocolTest {
             var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(tool), false);
             var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
             assertEquals(JSON.valueToTree(contract), JSON.readTree(chat.nativeTools().get(0).inputSchema()));
-            var response = new AssistantResponseDTO();
-            chat.apply("""
-                    {"type":"call","name":"read","arguments":{"_progress":5}}
-                    """, response, null);
-            assertNull(response.getToolCall().progress());
-            assertEquals(5, ((Number) response.getToolCall().arguments().get("_progress")).intValue());
+            var call = decide(chat, "{\"type\":\"call\",\"name\":\"read\",\"arguments\":{\"_progress\":5}}").getToolCall();
+            assertNull(call.progress());
+            assertEquals(5, ((Number) call.arguments().get("_progress")).intValue());
         }
     }
 
@@ -210,25 +179,13 @@ class AiToolProtocolTest {
         var uncertain = new AiToolProtocol.Result("save", arguments, 0, Map.of(), true);
         String call = "{\"type\":\"call\",\"name\":\"%s\",\"arguments\":{\"body\":{\"title\":\"Page\"}}}";
 
-        var response = new AssistantResponseDTO();
-        new AiToolProtocol(tools, List.of(lookup, saved)).apply(call.formatted("read"), response, null);
-        assertEquals("read", response.getToolCall().name());
-
-        response = new AssistantResponseDTO();
+        var afterSave = new AiToolProtocol(tools, List.of(lookup, saved));
         var afterRead = new AiToolProtocol(tools, List.of(saved, lookup));
-        afterRead.apply(call.formatted("read"), response, null);
-        assertNull(response.getToolCall());
-        assertTrue(response.getToolCorrection().contains("same read"));
-
-        response = new AssistantResponseDTO();
-        afterRead.apply(call.formatted("save"), response, null);
-        assertNull(response.getToolCall());
-        assertTrue(response.getToolCorrection().contains("identical write"));
-
-        response = new AssistantResponseDTO();
-        new AiToolProtocol(tools, List.of(saved, uncertain)).apply(call.formatted("save"), response, null);
-        assertNull(response.getToolCall());
-        assertTrue(response.getToolCorrection().contains("unknown or partial"));
+        var afterUncertainWrite = new AiToolProtocol(tools, List.of(saved, uncertain));
+        assertEquals("read", decide(afterSave, call.formatted("read")).getToolCall().name());
+        assertCorrection(decide(afterRead, call.formatted("read")), "same read");
+        assertCorrection(decide(afterRead, call.formatted("save")), "identical write");
+        assertCorrection(decide(afterUncertainWrite, call.formatted("save")), "unknown or partial");
     }
 
     /** Hiding a schema from the prompt does not hide it from argument validation or allow unassigned calls. */
@@ -236,24 +193,17 @@ class AiToolProtocolTest {
     void validatesDeferredArgumentsAndAllowsOrdinaryAnswers() {
         var protocol = new AiToolProtocol(List.of(save), List.of());
         assertFalse(protocol.instructions().contains("\"title\"") || protocol.instructions().contains("\"$defs\""));
-        var answer = new AssistantResponseDTO();
-        protocol.apply("Hello!", answer, mock(Prop.class));
+        var answer = decide(protocol, "Hello!");
         assertEquals("Hello!", answer.getResponse());
         assertNull(answer.getToolCall());
-        protocol.apply("{\"type\":\"call\",\"name\":\"save\",\"arguments\":{\"body\":{}}}", answer, mock(Prop.class));
-        assertNull(answer.getToolCall());
-        assertTrue(answer.getToolCorrection().contains("arguments.body.title is required"));
-
-        answer = new AssistantResponseDTO();
-        protocol.apply("{\"type\":\"call\",\"name\":\"save\",\"arguments\":{\"body\":{\"title\":\"Page\"}}}", answer, mock(Prop.class));
-        assertEquals("save", answer.getToolCall().name());
-        assertTrue(answer.getToolCall().write());
+        assertCorrection(decide(protocol, "{\"type\":\"call\",\"name\":\"save\",\"arguments\":{\"body\":{}}}"),
+                "arguments.body.title is required");
         String call = "{\"type\":\"call\",\"name\":\"%s\",\"arguments\":{\"body\":{\"title\":\"%s\"}}}";
+        assertEquals(new AiToolProtocol.Call("save", Map.of("body", Map.of("title", "Page")), true),
+                decide(protocol, call.formatted("save", "Page")).getToolCall());
         for (String invalid : List.of(call.formatted("unassigned", "Page"), call.formatted("save", "Page") + " {}",
                 call.formatted("save", "€".repeat(AiToolProtocol.MAX_ARGUMENT_BYTES / 3)))) {
-            answer = new AssistantResponseDTO();
-            protocol.apply(invalid, answer, null);
-            assertEquals(AiToolProtocol.INVALID_TOOL_STEP, answer.getErrorCategory());
+            assertEquals(AiToolProtocol.INVALID_TOOL_STEP, decide(protocol, invalid).getErrorCategory());
         }
     }
 

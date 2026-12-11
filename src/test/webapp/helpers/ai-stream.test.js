@@ -32,83 +32,49 @@ const done = { response: 'Done' };
 
 const usage = (inputTokens, outputTokens) => ({ totalTokens: inputTokens + outputTokens, tokenBreakdown: { inputTokens, outputTokens } });
 
-for (const saved of [false, true]) {
-    test(`tool rounds count tokens once, preserve completed reads and identify writes (saved=${saved})`, async () => {
-        const endpoint = saved ? '/admin/rest/ai/chat/messages' : undefined;
-        const context = saved ? { threadId: 'thread', messageId: 'answer', revision: 1 } : { conversationId: 'turn' };
-        const steps = [
-            { ...toolCall('find'), ...context, ...usage(8, 2) },
-            { ...toolCall('details'), ...context, ...(saved ? usage(9, 3) : usage(1, 1)) },
-            { ...toolCall('save', { id: 42 }), ...context, ...(saved ? usage(10, 3) : usage(1, 0)) },
-            { ...done, ...(saved ? usage(12, 4) : usage(2, 1)) }
-        ];
-        const calls = [], messages = [];
-        const { requestAiText } = loadTransport((url, options) => {
-            if (!url.includes('/tools/')) {
-                messages.push(options.body);
-                if (saved && messages.length === 2) throw new TypeError('Connection lost');
-                return Response.json(steps.shift());
-            }
-            calls.push([url, JSON.parse(options.body)]);
-            assert.equal(options.headers['X-WebJET-AI-Chat'], saved ? 'thread/answer' : 'unsaved');
-            return Response.json({ data: [{ id: 42 }] });
-        });
-        const answer = await requestAiText({ assistantId: 7, requestId: 'request' }, { endpoint, toolsEnabled: true });
-        if (saved) {
-            assert.equal(messages[2], messages[1], 'Resend the same model request after a lost response.');
-            assert.deepEqual(JSON.parse(messages[2]).toolResults.map(result => result.name), ['find']);
-        }
-        assert.deepEqual(calls, [['/admin/rest/ai/tools/find/call', {}], ['/admin/rest/ai/tools/details/call', {}],
-            ['/admin/rest/ai/tools/save/call', { id: 42 }]]);
-        assert.equal(answer.response, done.response);
-        assert.equal(answer.toolStatus, 'save — HTTP 200 (ID 42)');
-        assert.equal(answer.totalTokens, 16);
-        assert.deepEqual([answer.tokenBreakdown.inputTokens, answer.tokenBreakdown.outputTokens], [12, 4]);
-        assert.equal(steps.length, 0);
-    });
-}
-
-for (const persistentChat of [true, false]) {
-    test(`chat plans travel with normal decisions and leave CMS requests identical (saved=${persistentChat})`, async () => {
-        const markers = ['1|Find page|Save', '2'];
-        const plans = [
-            { steps: [{ title: 'Find page', status: 'in_progress' }, { title: 'Save', status: 'pending' }] },
-            { steps: [{ title: 'Find page', status: 'completed' }, { title: 'Save', status: 'in_progress' }] },
-            { steps: [{ title: 'Find page', status: 'completed' }, { title: 'Save', status: 'completed' }] }
-        ];
-        async function run(withPlan) {
-            const requests = [], snapshots = [], activity = [];
+for (const persistentChat of [false, true]) {
+    for (const withPlan of [false, true]) {
+        test(`tool rounds preserve usage, progress and completed calls (saved=${persistentChat}, plan=${withPlan})`, async () => {
+            const names = ['find', 'details', 'save'];
+            const markers = ['1|Find page|Save', '1', '2'];
+            const plans = [['in_progress', 'pending'], ['in_progress', 'pending'], ['completed', 'in_progress'], ['completed', 'completed']]
+                .map(([find, save]) => ({ steps: [{ title: 'Find page', status: find }, { title: 'Save', status: save }] }));
+            const tokens = persistentChat ? [[8, 2], [9, 3], [10, 3], [12, 4]] : [[8, 2], [1, 1], [1, 0], [2, 1]];
+            const calls = [], messages = [], snapshots = [], activity = [], writes = [];
             const { AiChatTransport } = loadTransport((url, options) => {
                 const body = JSON.parse(options.body);
                 if (url.includes('/tools/')) {
-                    const expected = url.endsWith('/find/call') ? plans[0] : plans[1];
-                    assert.deepEqual(snapshots.at(-1), withPlan ? expected : undefined, 'Show the plan before dispatch.');
-                    requests.push([url, body]);
-                    return Response.json({ id: 42 });
+                    assert.deepEqual(snapshots.at(-1), withPlan ? plans[calls.length] : undefined, 'Show progress before dispatch.');
+                    calls.push([url, body]);
+                    assert.equal(options.headers['X-WebJET-AI-Chat'], persistentChat ? 'thread/answer' : 'unsaved');
+                    return Response.json({ data: [{ id: 42 }] });
                 }
-                requests.push([url]);
+                messages.push(options.body);
+                if (persistentChat && messages.length === 2) throw new TypeError('Connection lost');
                 const round = body.toolResults.length;
-                body.toolResults.forEach((result, index) => {
-                    assert.equal(result.progress, withPlan ? markers[index] : undefined);
-                });
-                const answer = round < 2 ? toolCall(round ? 'save' : 'find', { id: 42 }) : done;
-                if (withPlan && answer.toolCall) answer.toolCall.progress = markers[round];
+                assert.deepEqual(body.toolResults.map(result => result.name), names.slice(0, round));
+                body.toolResults.forEach((result, index) => assert.equal(result.progress, withPlan ? markers[index] : undefined));
+                const decision = round === names.length ? done : toolCall(names[round], round === 2 ? { id: 42 } : {});
+                if (withPlan && decision.toolCall) decision.toolCall.progress = markers[round];
                 const context = persistentChat ? { threadId: 'thread', messageId: 'answer', revision: round + 1 } : { conversationId: 'turn' };
-                return Response.json({ ...context, ...answer, totalTokens: 10, plan: withPlan ? plans[round] : undefined });
+                return Response.json({ ...decision, ...context, ...usage(...tokens[round]), plan: withPlan ? plans[round] : undefined });
             });
-            const response = await new AiChatTransport().execute({ assistantId: 7, toolsEnabled: true },
+            const answer = await new AiChatTransport().execute({ assistantId: 7, toolsEnabled: true },
                 { persistentChat, requestId: 'request', userPrompt: 'Update the page' }, {
-                    onPlan: snapshot => snapshots.push(snapshot),
-                    onToolActivity: name => activity.push(name)
+                    onPlan: plan => snapshots.push(plan), onToolActivity: name => activity.push(name), onWrite: status => writes.push(status)
                 });
-            assert.equal(response.success, true, response.errorText);
+            assert.equal(answer.success, true, answer.errorText);
+            assert.equal(answer.response, done.response);
+            assert.equal(answer.totalTokens, 16);
+            assert.deepEqual([answer.tokenBreakdown.inputTokens, answer.tokenBreakdown.outputTokens], [12, 4]);
+            assert.deepEqual(calls, names.map(name => ['/admin/rest/ai/tools/' + name + '/call', name === 'save' ? { id: 42 } : {}]));
             assert.deepEqual(snapshots, withPlan ? plans : []);
-            assert.deepEqual(activity, ['find', null, 'save', null]);
-            assert.equal(requests.length, 5, 'Two endpoint calls and three model decisions.');
-            return requests;
-        }
-        assert.deepEqual(await run(true), await run(false));
-    });
+            assert.deepEqual(activity, ['find', null, 'details', null, 'save', null]);
+            assert.equal(writes.at(-1), 'save — HTTP 200 (ID 42)');
+            assert.equal(messages.length, persistentChat ? 5 : 4);
+            if (persistentChat) assert.equal(messages[2], messages[1], 'A lost response must replay the same model request.');
+        });
+    }
 }
 
 test('a pending legacy plan in saved chat is acknowledged locally', async () => {
@@ -186,15 +152,6 @@ test('live and saved results admit only local links with an entity identifier', 
     assert.equal(createdEntityLinks({ ...outcome, rejected: true }).length, 0);
 });
 
-test('changing progress cannot bypass duplicate write checks', async t => {
-    const fetch = t.mock.fn(() => Response.json({ id: 42 }));
-    const { runToolSteps } = loadTransport(fetch);
-    await assert.rejects(runToolSteps(7, results => ({
-        toolCall: { name: 'save', arguments: { id: 42 }, write: true, progress: 'step-' + results.length }
-    })), /limit/);
-    assert.equal(fetch.mock.callCount(), 1);
-});
-
 test('a second write stops on a duplicate call, invalid arguments or a partially applied first write', async t => {
     for (const [status, body, args, message, retryable] of [
         [200, { id: 42 }, {}, /limit/, false],
@@ -205,6 +162,7 @@ test('a second write stops on a duplicate call, invalid arguments or a partially
     ]) {
         const fetch = t.mock.fn(() => Response.json(body, { status }));
         const steps = [toolCall('save'), toolCall('save', args)];
+        steps.forEach((step, index) => { step.toolCall.progress = String(index + 1); });
         await assert.rejects(loadTransport(fetch).runToolSteps(7, () => steps.shift()), { message, retryable });
         assert.equal(fetch.mock.callCount(), 1);
     }

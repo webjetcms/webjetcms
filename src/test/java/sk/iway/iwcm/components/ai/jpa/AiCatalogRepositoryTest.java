@@ -2,172 +2,95 @@ package sk.iway.iwcm.components.ai.jpa;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mockStatic;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
 import jakarta.persistence.EntityManager;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
-import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.components.ai.skills.AiSkillEntity;
 import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository.SkillPreview;
 import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
 import sk.iway.iwcm.system.jpa.XssAttributeConverter;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.test.TemporaryJpaTables;
 
-/** Verifies name matching on case-sensitive database columns without changing application tables. */
+/** Verifies catalog lookups against case-sensitive columns in connection-local copies of the tables. */
 class AiCatalogRepositoryTest extends BaseWebjetTest {
-    private static TemporaryJpaTables tables;
-    private EntityManager manager;
-    private AiSkillRepository skills;
-    private AssistantDefinitionRepository assistants;
-    private MockedStatic<Adminlog> audit;
+    private static final PageRequest FIRST_TWO = PageRequest.of(0, 2);
+    @AutoClose private static TemporaryJpaTables tables;
+    @AutoClose private final EntityManager manager = tables.createEntityManager();
+    private final JpaRepositoryFactory repositories = new JpaRepositoryFactory(manager);
+    private final AiSkillRepository skills = repositories.getRepository(AiSkillRepository.class);
+    private final AssistantDefinitionRepository assistants = repositories.getRepository(AssistantDefinitionRepository.class);
 
     @BeforeAll
-    static void openTables() throws Exception {
+    static void seedCatalogs() throws Exception {
         tables = TemporaryJpaTables.open(List.of("ai_skills", "ai_assistants"), AiSkillEntity.class,
                 AssistantDefinitionEntity.class, AllowHtmlAttributeConverter.class, XssAttributeConverter.class);
-        // Only connection-local empty copies are altered; explicit case sensitivity exposes accidental plain equality.
+        var jdbc = tables.jdbc();
         for (String table : List.of("ai_skills", "ai_assistants")) {
-            tables.jdbc().execute("ALTER TABLE " + table + " MODIFY id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
-                    + "MODIFY name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL");
+            jdbc.execute("ALTER TABLE " + table + " MODIFY name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL");
         }
-        if (tables.jdbc().queryForList("SHOW COLUMNS FROM ai_skills LIKE 'description'").isEmpty()) {
-            tables.jdbc().execute("ALTER TABLE ai_skills ADD COLUMN description VARCHAR(512)");
+        if (jdbc.queryForList("SHOW COLUMNS FROM ai_skills LIKE 'description'").isEmpty()) {
+            jdbc.execute("ALTER TABLE ai_skills ADD COLUMN description VARCHAR(512)");
         }
-        tables.jdbc().execute("ALTER TABLE ai_assistants MODIFY provider VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
+        jdbc.execute("ALTER TABLE ai_assistants MODIFY provider VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
+        jdbc.update("""
+            INSERT INTO ai_skills (id, domain_id, name, instructions, description) VALUES
+            (1, 1, 'PageBuilder_1.0', 'Full instructions', 'Build pages'), (2, 1, 'Legacy', 'Old instructions', NULL),
+            (3, 2, 'PageBuilder_1.0', 'Other domain', NULL), (4, 2, 'PAGEBUILDER_1.0', 'Second variant', NULL), (5, 2, 'pagebuilder_1.0', 'Third variant', NULL)
+            """);
+        jdbc.update("""
+            INSERT INTO ai_assistants (id, domain_id, name, provider, action, class_name, field_to, instructions) VALUES
+            (1, 1, 'Website Builder', 'gemini', 'live_chat', 'CHAT_SEARCH', '*', 'Create pages'),
+            (2, 1, 'Website Builder', 'openai', 'live_chat', 'CHAT_SEARCH', '*', 'Create pages'),
+            (3, 2, 'Website Builder', 'gemini', 'live_chat', 'CHAT_SEARCH', '*', 'Create pages'),
+            (4, 2, 'WEBSITE BUILDER', 'gemini', 'live_chat', 'CHAT_SEARCH', '*', 'Create pages'),
+            (5, 2, 'website builder', 'gemini', 'live_chat', 'CHAT_SEARCH', '*', 'Create pages')
+            """);
     }
 
-    @AfterAll
-    static void closeTables() throws Exception {
-        if (tables != null) tables.close();
-    }
-
-    @BeforeEach
-    void openTransaction() {
-        audit = mockStatic(Adminlog.class);
-        manager = tables.createEntityManager();
-        var repositories = new JpaRepositoryFactory(manager);
-        skills = repositories.getRepository(AiSkillRepository.class);
-        assistants = repositories.getRepository(AssistantDefinitionRepository.class);
-        manager.getTransaction().begin();
-    }
-
-    @AfterEach
-    void rollback() {
-        try {
-            if (manager != null) {
-                if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
-                manager.close();
-            }
-        } finally {
-            if (audit != null) audit.close();
-        }
-    }
-
-    /** Previews use only the description, even when a legacy skill has no description. */
     @Test
     void previewsReturnDescriptionsInTheCurrentDomain() {
-        var skill = saveSkill("Quiz", 1);
-        skill.setDescription("Create quizzes");
-        saveSkill("Legacy", 1);
-        saveSkill("Foreign", 2);
-        manager.clear();
-
-        assertEquals(List.of(new AiSkillRepository.SkillPreview("Legacy", ""),
-                new AiSkillRepository.SkillPreview("Quiz", "Create quizzes")), skills.findPreviews(1));
+        assertEquals(List.of(new SkillPreview("Legacy", ""), new SkillPreview("PageBuilder_1.0", "Build pages")), skills.findPreviews(1));
     }
 
-    /** Catalog and runtime lookups find the same stored skill without crossing domains or changing its name. */
     @Test
     void skillLookupsIgnoreCaseAndPreserveDomainAndStoredSpelling() {
-        var own = saveSkill("PageBuilder_1.0", 1);
-        var foreign = saveSkill("PageBuilder_1.0", 2);
-        manager.clear();
-
-        assertEquals(List.of(own.getId()), skills.findCatalogMatches(1, "PAGEBUILDER_1.0", PageRequest.of(0, 2))
-                .stream().map(AiSkillEntity::getId).toList());
+        var own = skills.findById(1L).orElseThrow();
+        assertEquals("PageBuilder_1.0", own.getName());
+        assertEquals(List.of(own), skills.findCatalogMatches(1, "PAGEBUILDER_1.0", FIRST_TWO));
         assertEquals(List.of("PageBuilder_1.0"), skills.findLinkedNamesIgnoreCase(1, Set.of("pagebuilder_1.0")));
-        assertEquals(List.of(own.getId()), skills.findByDomainIdAndNameInIgnoreCase(1, Set.of("pagebuilder_1.0"))
-                .stream().map(AiSkillEntity::getId).toList());
-        assertEquals(List.of(foreign.getId()), skills.findCatalogMatches(2, "pagebuilder_1.0", PageRequest.of(0, 2))
-                .stream().map(AiSkillEntity::getId).toList());
-        assertTrue(skills.findCatalogMatches(3, "PageBuilder_1.0", PageRequest.of(0, 2)).isEmpty());
+        assertEquals(List.of(own), skills.findByDomainIdAndNameInIgnoreCase(1, Set.of("pagebuilder_1.0")));
+        assertTrue(skills.findCatalogMatches(3, "PageBuilder_1.0", FIRST_TWO).isEmpty());
         assertTrue(skills.existsByDomainIdAndNameIgnoreCaseAndIdNot(1, "PAGEBUILDER_1.0", -1L));
-        assertEquals("PageBuilder_1.0", skills.findById(own.getId()).orElseThrow().getName());
     }
 
-    /** Legacy case variants remain visible as an ambiguity instead of selecting the first matching skill. */
     @Test
     void duplicateSkillNamesAreAvailableForAmbiguityDetection() {
-        saveSkill("Quiz", 1);
-        saveSkill("QUIZ", 1);
-        saveSkill("quiz", 1);
-        manager.clear();
-
-        assertEquals(2, skills.findCatalogMatches(1, "qUiZ", PageRequest.of(0, 2)).size());
-        var names = skills.findLinkedNamesIgnoreCase(1, Set.of("quiz"));
+        assertEquals(List.of(3L, 4L), skills.findCatalogMatches(2, "pAgEbUiLdEr_1.0", FIRST_TWO).stream().map(AiSkillEntity::getId).toList());
+        var names = skills.findLinkedNamesIgnoreCase(2, Set.of("pagebuilder_1.0"));
         assertEquals(3, names.size());
         assertTrue(AiSkillRepository.unambiguousNameKeys(names).isEmpty());
     }
 
-    /** Assistant identity includes provider and domain while lookup and uniqueness checks ignore capitalization. */
     @Test
     void assistantMatchingIsBoundedAndUsesNameProviderAndDomain() {
-        var first = saveAssistant("Website Builder", "gemini", 1);
-        saveAssistant("Website Builder", "openai", 1);
-        saveAssistant("Website Builder", "gemini", 2);
-        manager.clear();
-
-        assertEquals(List.of(first.getId()), assistants.findCatalogMatches(1, "WEBSITE BUILDER", "GEMINI", PageRequest.of(0, 2))
-                .stream().map(AssistantDefinitionEntity::getId).toList());
-        assertEquals(List.of(first.getId()), assistants.getEntitiesCount("website builder", "GEMINI", 1)
-                .stream().map(AssistantDefinitionEntity::getId).toList());
-        assertTrue(assistants.findCatalogMatches(3, "Website Builder", "gemini", PageRequest.of(0, 2)).isEmpty());
-        assertTrue(assistants.findCatalogMatches(1, "Website Builder", "browser", PageRequest.of(0, 2)).isEmpty());
-        saveAssistant("WEBSITE BUILDER", "gemini", 1);
-        saveAssistant("website builder", "gemini", 1);
-        manager.clear();
-        assertEquals(2, assistants.findCatalogMatches(1, "Website Builder", "gemini", PageRequest.of(0, 2)).size());
-        assertEquals(3, assistants.getEntitiesCount("Website Builder", "gemini", 1).size());
-        assertEquals("Website Builder", assistants.findById(first.getId()).orElseThrow().getName());
-    }
-
-    private AiSkillEntity saveSkill(String name, int domainId) {
-        var skill = new AiSkillEntity();
-        skill.setName(name);
-        skill.setDomainId(domainId);
-        skill.setInstructions("Catalog regression test");
-        return skills.saveAndFlush(skill);
-    }
-
-    private AssistantDefinitionEntity saveAssistant(String name, String provider, int domainId) {
-        var assistant = new AssistantDefinitionEntity();
-        assistant.setName(name);
-        assistant.setProvider(provider);
-        assistant.setDomainId(domainId);
-        assistant.setAction("live_chat");
-        assistant.setClassName("CHAT_SEARCH");
-        assistant.setFieldTo("*");
-        assistant.setInstructions("Catalog regression test");
-        assistant.setActive(false);
-        assistant.setKeepHtml(false);
-        assistant.setUseStreaming(false);
-        assistant.setUseTemporal(false);
-        assistant.setUserPromptEnabled(false);
-        assistant.setLastUpdate(new Date());
-        return assistants.saveAndFlush(assistant);
+        var own = assistants.findById(1L).orElseThrow();
+        assertEquals("Website Builder", own.getName());
+        assertEquals(List.of(own), assistants.findCatalogMatches(1, "WEBSITE BUILDER", "GEMINI", FIRST_TWO));
+        assertEquals(List.of(own), assistants.getEntitiesCount("website builder", "GEMINI", 1));
+        assertTrue(assistants.findCatalogMatches(3, "Website Builder", "gemini", FIRST_TWO).isEmpty());
+        assertTrue(assistants.findCatalogMatches(1, "Website Builder", "browser", FIRST_TWO).isEmpty());
+        assertEquals(2, assistants.findCatalogMatches(2, "Website Builder", "gemini", FIRST_TWO).size());
+        assertEquals(3, assistants.getEntitiesCount("Website Builder", "gemini", 2).size());
     }
 }

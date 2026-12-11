@@ -128,6 +128,7 @@ class AiToolDiscoveryTest {
     private AiToolService tools;
     private AiToolRegistry registry;
     private AiSkillRepository skills;
+    private final int domain = CloudToolsForCore.getDomainId();
     private WebjetSecurityService security;
     private AssistantDefinitionEntity assistant;
 
@@ -371,12 +372,7 @@ class AiToolDiscoveryTest {
                 """), 400);
         assertEquals("invalid-arguments", bad.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
         assertTrue(bad.getContentAsString().contains("arguments.body contains an unknown field"));
-        var user = (Identity) session.getAttribute(Constants.USER_KEY);
-        try (var pages = mockStatic(WebpagesService.class)) {
-            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
-            perform(toolRequest("webpages_add", json.writeValueAsString(compact)), 403);
-            pages.verify(() -> WebpagesService.requireCreateFolder(user, 25));
-        }
+        assertFolderAccessChecked(json.writeValueAsString(compact));
         when(security.hasPermission("menuWebpages")).thenReturn(false);
         for (var arguments : List.of(compact, legacy)) perform(toolRequest("webpages_add", json.writeValueAsString(arguments)), 404);
     }
@@ -413,25 +409,39 @@ class AiToolDiscoveryTest {
     @Test
     void websiteBuilderJsonAssignsWebpageToolsAndSkills() throws Exception {
         useWebsiteBuilder();
-        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        var runtime = resolveAssistant();
         assertEquals("DOC-HTML-01 Website Builder", runtime.assistant().getName());
         assertEquals(Set.of("Webpages_Management_1.0", "PageBuilder_1.0"), runtime.skills().keySet());
         assertTrue(runtime.hasWriteTool());
         assertFalse(runtime.assistant().getInstructions().contains("unavailable"));
-        assertEquals("DOC-HTML-01 Website Builder", json.readTree(runtime.assistant().getInstructions()).path("name").asText());
+        var instructions = json.readTree(runtime.assistant().getInstructions());
+        assertEquals("DOC-HTML-01 Website Builder", instructions.path("name").asText());
+        var links = instructions.required("required_tools_and_skills");
+        assertEquals("skill PageBuilder_1.0", links.get(4).asText());
+        assertEquals(links.get(4), links.get(5));
 
         var names = call("ai_tools_preview", "{}", 200).valueStream().map(tool -> tool.required("name").asText()).toList();
         assertTrue(names.containsAll(List.of("webpages_add", "webpages_edit", "webpages_exists", "groups_edit", "groups_exists",
                 "ai_tools_preview", "ai_tools_details", "ai_tools_load_skill")));
         assertFalse(names.contains("configuration_add"));
-        for (String name : runtime.skills().keySet()) {
-            var response = perform(toolRequest("ai_tools_load_skill", json.writeValueAsString(Map.of("name", name))), 200);
-            var loaded = json.readTree(response.getContentAsByteArray());
-            assertEquals(name, loaded.path("name").asText());
-            assertFalse(loaded.path("instructions").asText().isBlank());
-            if (name.equals("Webpages_Management_1.0")) {
-                assertEquals("webpages_add", loaded.path("tools").get(0).path("name").asText());
-            }
+        var management = loadSkill("Webpages_Management_1.0");
+        assertEquals("Webpages_Management_1.0", management.required("name").asText());
+        assertEquals("Create a draft with webpages_add.", management.required("instructions").asText());
+        assertEquals("webpages_add", management.at("/tools/0/name").asText());
+        var builder = loadSkill("pAgEbUiLdEr_1.0");
+        assertEquals("PageBuilder_1.0", builder.required("name").asText());
+        assertEquals("Generate Bootstrap HTML.", builder.required("instructions").asText());
+        assertTrue(tools.resolveForBackend(assistant, domain, adminRequest()).assistant().getInstructions()
+                .contains(management.required("instructions").asText()));
+        perform(toolRequest("ai_tools_load_skill", "{\"name\":\"UNASSIGNED\"}"), 404);
+    }
+
+    private void assertFolderAccessChecked(String arguments) throws Exception {
+        var user = (Identity) session.getAttribute(Constants.USER_KEY);
+        try (var pages = mockStatic(WebpagesService.class)) {
+            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+            perform(toolRequest("webpages_add", arguments), 403);
+            pages.verify(() -> WebpagesService.requireCreateFolder(user, 25));
         }
     }
 
@@ -441,25 +451,28 @@ class AiToolDiscoveryTest {
         assistant.setInstructions("""
                 {
                   "name": "DOC-HTML-01 Website Builder",
-                  "required_tools_and_skills": [
-                    "@group(sk.iway.iwcm.editor.rest.WebpagesRestController)",
-                    "@group(sk.iway.iwcm.editor.rest.GroupsRestController)",
-                    "@group(ai)",
-                    "@skill(Webpages_Management_1.0)",
-                    "@skill(PageBuilder_1.0)"
-                  ],
+                  "required_tools_and_skills": ["@group(sk.iway.iwcm.editor.rest.WebpagesRestController)",
+                    "@group(sk.iway.iwcm.editor.rest.GroupsRestController)", "@group(ai)",
+                    "@skill(Webpages_Management_1.0)", "@skill(pagebuilder_1.0)", "@skill(PAGEBUILDER_1.0)"],
                   "create_page": "Use @tool(webpages_add) with groupId and body.title; put HTML in body.data."
                 }
                 """);
-        var management = new AiSkillEntity();
-        management.setName("Webpages_Management_1.0");
-        management.setInstructions("Create a draft with @tool(webpages_add) unless publication is requested.");
-        var pageBuilder = new AiSkillEntity();
-        pageBuilder.setName("PageBuilder_1.0");
-        pageBuilder.setInstructions("Generate a Bootstrap 5 HTML fragment for the page content field.");
-        when(skills.findByDomainIdAndNameInIgnoreCase(CloudToolsForCore.getDomainId(),
+        var management = skill("Webpages_Management_1.0", "Create a draft with @tool(webpages_add).");
+        var pageBuilder = skill("PageBuilder_1.0", "Generate Bootstrap HTML.");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain,
                 AiSkillRepository.nameKeys(Set.of(management.getName(), pageBuilder.getName())))).thenReturn(List.of(management, pageBuilder));
         when(security.hasPermission("menuWebpages")).thenReturn(true);
+    }
+
+    private AiAssistantRuntime resolveAssistant() {
+        return tools.resolve(assistant, domain, adminRequest());
+    }
+
+    private static AiSkillEntity skill(String name, String instructions) {
+        var skill = new AiSkillEntity();
+        skill.setName(name);
+        skill.setInstructions(instructions);
+        return skill;
     }
 
     private static ConfDetailsDto configurationRow(String name, String value, String displayValue, String oldValue) {
@@ -509,7 +522,6 @@ class AiToolDiscoveryTest {
         assistant.setAction("generate_text");
         assistant.setProvider("openai");
         assistant.setInstructions("@skill(quiz) @skill(QUIZ)");
-        int domain = CloudToolsForCore.getDomainId();
         when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of("Quiz"), List.of());
 
         var request = adminRequest();
@@ -523,46 +535,35 @@ class AiToolDiscoveryTest {
         verifyNoMoreInteractions(skills);
     }
 
-    /** The chat picker follows explicit assignments and rechecks endpoint permissions on each request. */
+    /** Picker entries, group counts and prompt references follow the same assignments and permissions. */
     @Test
     void chatReferencesRespectAssignmentsAndPermissions() {
-        assistant.setInstructions("@skill(Quiz)");
-        int domain = CloudToolsForCore.getDomainId();
-        var skill = new AiSkillEntity();
-        skill.setName("Quiz");
-        skill.setInstructions("Use @tool(audit_probe_batch)");
+        assistant.setInstructions("@tool(ai_tools_preview) @tool(ai_tools_details) @skill(Quiz)");
         var preview = new AiSkillRepository.SkillPreview("Quiz", "Create a quiz");
-        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(skill));
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz")))
+                .thenReturn(List.of(skill("Quiz", "Use @tool(audit_probe_batch)")));
         when(skills.findPreviews(domain)).thenReturn(List.of(preview, new AiSkillRepository.SkillPreview("Other", "")));
-        when(security.hasPermission("cmp_quiz")).thenReturn(true);
-
         var references = tools.chatReferences(7, adminRequest(), null);
         assertEquals(List.of(preview), references.skills());
         var batch = references.tools().stream().filter(tool -> "audit_probe_batch".equals(tool.name())).findFirst().orElseThrow();
         assertEquals("POST", batch.httpMethod());
         assertFalse(references.tools().stream().anyMatch(tool -> "configuration_add".equals(tool.name())));
-
-        when(security.hasPermission("cmp_quiz")).thenReturn(false);
-        assertFalse(tools.chatReferences(7, adminRequest(), null).tools().contains(batch));
-    }
-
-    /** Picker counts and both prompt formats use the same permission-filtered group members. */
-    @Test
-    void chatGroupReferencesOnlyDescribeAuthorizedTools() {
-        var references = tools.chatReferences(7, adminRequest(), null);
         assertEquals(1, references.groups().size());
         var group = references.groups().get(0);
         assertEquals("ai", group.name());
         assertFalse(group.description().isBlank());
         assertEquals(references.tools().size(), group.toolCount());
 
-        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        var runtime = resolveAssistant();
         assertTrue(tools.referencedGroups(runtime, "No references").isEmpty());
         var groups = tools.referencedGroups(runtime, "@group(ai) @group(configuration) @group(ai) untrusted text");
         assertEquals(Map.of("ai", references.tools().stream().map(AiToolService.ToolReference::name).toList()), groups);
         var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions(), groups);
         for (String instructions : List.of(protocol.instructions(), protocol.nativeInstructions(protocol.nativeTools()))) {
+            assertTrue(instructions.contains("@skill(name)"));
+            assertTrue(instructions.contains("@tool(name)"));
             assertTrue(instructions.contains("@group(name)"));
+            assertTrue(instructions.contains("References grant no permissions or write confirmation"));
             assertTrue(instructions.contains("\"ai\":["));
             assertFalse(instructions.contains("untrusted text"));
             assertFalse(instructions.contains("configuration_add"));
@@ -570,64 +571,22 @@ class AiToolDiscoveryTest {
 
         when(security.hasPermission("cmp_quiz")).thenReturn(false);
         var restricted = tools.chatReferences(7, adminRequest(), null);
+        assertFalse(restricted.tools().contains(batch));
         assertEquals(group.toolCount() - 1, restricted.groups().get(0).toolCount());
-        var updated = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        var updated = resolveAssistant();
         assertFalse(tools.referencedGroups(updated, "@group(ai)").get("ai").contains("audit_probe_batch"));
-    }
-
-    /** Discovery excludes ambiguous skill names and requires permission to load domain skills. */
-    @Test
-    void chatReferencesDiscoverOnlyLoadableDomainSkills() {
-        assistant.setInstructions("Help with CMS tasks.");
-        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
-        var preview = new AiSkillRepository.SkillPreview("Pages", "Edit pages");
-        when(skills.findPreviews(CloudToolsForCore.getDomainId())).thenReturn(List.of(preview,
-                new AiSkillRepository.SkillPreview("Quiz", ""), new AiSkillRepository.SkillPreview("QUIZ", "")));
-        assertEquals(List.of(preview), tools.chatReferences(7, adminRequest(), null).skills());
-
-        when(security.hasPermission("cmp_ai_tools")).thenReturn(false);
-        assertTrue(tools.chatReferences(7, adminRequest(), null).skills().isEmpty());
-    }
-
-    /** Mixed-case references resolve once, retain the stored name, and remain limited to assigned skills. */
-    @Test
-    void skillReferencesAndLoaderIgnoreCaseWithoutRenamingSkills() throws Exception {
-        assistant.setInstructions("@skill(pagebuilder_1.0) @skill(PAGEBUILDER_1.0)");
-        var skill = new AiSkillEntity();
-        skill.setName("PageBuilder_1.0");
-        skill.setInstructions("Create content with @tool(audit_probe_batch).");
-        int domain = CloudToolsForCore.getDomainId();
-        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("pagebuilder_1.0"))).thenReturn(List.of(skill));
-
-        var runtime = tools.resolve(assistant, domain, adminRequest());
-        assertEquals(Set.of("PageBuilder_1.0"), runtime.skills().keySet());
-        assertEquals("skill PageBuilder_1.0 skill PageBuilder_1.0", runtime.assistant().getInstructions());
-        assertTrue(runtime.hasWriteTool());
-        var response = perform(toolRequest("ai_tools_load_skill", "{\"name\":\"pAgEbUiLdEr_1.0\"}"), 200);
-        var loaded = json.readTree(response.getContentAsByteArray());
-        assertEquals("PageBuilder_1.0", loaded.path("name").asText());
-        assertTrue(loaded.path("instructions").asText().contains("audit_probe_batch"));
-        assertEquals("PageBuilder_1.0", skill.getName());
-        perform(toolRequest("ai_tools_load_skill", "{\"name\":\"UNASSIGNED\"}"), 404);
-        var eager = tools.resolveForBackend(assistant, domain, adminRequest());
-        assertTrue(eager.assistant().getInstructions().contains("Create content with audit_probe_batch."));
     }
 
     /** Legacy case-only duplicates cannot silently contribute either skill's instructions or tools. */
     @Test
     void ambiguousSkillNamesDoNotAssignInstructionsOrTools() {
         assistant.setInstructions("@skill(Quiz)");
-        var first = new AiSkillEntity();
-        first.setName("Quiz");
-        first.setInstructions("@tool(audit_probe_batch)");
-        var second = new AiSkillEntity();
-        second.setName("QUIZ");
-        second.setInstructions("Other instructions");
-        int domain = CloudToolsForCore.getDomainId();
+        var first = skill("Quiz", "@tool(audit_probe_batch)");
+        var second = skill("QUIZ", "Other instructions");
         when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(first, second));
         when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of("Quiz", "QUIZ"));
 
-        var runtime = tools.resolve(assistant, domain, adminRequest());
+        var runtime = resolveAssistant();
         assertTrue(runtime.skills().isEmpty());
         assertEquals(Set.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS),
                 runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
@@ -646,8 +605,7 @@ class AiToolDiscoveryTest {
         controller.processToEntity(assistant, ProcessItemAction.CREATE);
         assertEquals(instructions, assistant.getInstructions());
 
-        int domain = CloudToolsForCore.getDomainId();
-        var runtime = tools.resolve(assistant, domain, adminRequest());
+        var runtime = resolveAssistant();
         var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
         assertEquals(Set.of("ai_tools_preview", "ai_tools_details", "ai_skill_preview", "ai_skill_get_by_name", "ai_tools_load_skill"),
                 protocol.nativeTools().stream().map(tool -> tool.name()).collect(Collectors.toSet()));
@@ -657,16 +615,20 @@ class AiToolDiscoveryTest {
         assertTrue(tools.hasInstructionContext(assistant, adminRequest()));
         assertTrue(tools.resolveForBackend(assistant, domain, adminRequest()).tools().isEmpty());
 
-        when(skills.findPreviews(domain)).thenReturn(List.of());
+        var preview = new AiSkillRepository.SkillPreview("Pages", "Edit pages");
+        when(skills.findPreviews(domain)).thenReturn(List.of(preview,
+                new AiSkillRepository.SkillPreview("Quiz", ""), new AiSkillRepository.SkillPreview("QUIZ", "")));
+        assertEquals(List.of(preview), tools.chatReferences(7, adminRequest(), null).skills());
         perform(toolRequest("ai_skill_preview", "{}"), 200);
         when(security.hasPermission("cmp_ai_tools")).thenReturn(false);
         perform(toolRequest("ai_skill_preview", "{}"), 404);
+        assertTrue(tools.chatReferences(7, adminRequest(), null).skills().isEmpty());
 
         assistant.setProvider("browser");
-        assertTrue(tools.resolve(assistant, domain, adminRequest()).tools().isEmpty());
+        assertTrue(resolveAssistant().tools().isEmpty());
         assistant.setProvider("gemini");
         assistant.setAction("generate_text");
-        assertTrue(tools.resolve(assistant, domain, adminRequest()).tools().isEmpty());
+        assertTrue(resolveAssistant().tools().isEmpty());
     }
 
     /** A general chat can discover a page write, load its schema and reach the normal folder permission check. */
@@ -674,7 +636,7 @@ class AiToolDiscoveryTest {
     void discoversWebpageCreationWithoutExplicitAssignments() throws Exception {
         assistant.setInstructions("Help with CMS tasks.");
         when(security.hasPermission("menuWebpages")).thenReturn(true);
-        var runtime = tools.resolve(assistant, CloudToolsForCore.getDomainId(), adminRequest());
+        var runtime = resolveAssistant();
         var initial = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
         assertTrue(runtime.hasWriteTool());
         assertEquals(Set.of("ai_tools_preview", "ai_tools_details"),
@@ -690,12 +652,7 @@ class AiToolDiscoveryTest {
         assertTrue(next.nativeTools().stream().anyMatch(tool -> "webpages_add".equals(tool.name())));
 
         String arguments = "{\"groupId\":25,\"body\":{\"title\":\"About\"}}";
-        var user = (Identity) session.getAttribute(Constants.USER_KEY);
-        try (var pages = mockStatic(WebpagesService.class)) {
-            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
-            perform(toolRequest("webpages_add", arguments), 403);
-            pages.verify(() -> WebpagesService.requireCreateFolder(user, 25));
-        }
+        assertFolderAccessChecked(arguments);
         when(security.hasPermission("menuWebpages")).thenReturn(false);
         assertTrue(call("ai_tools_details", "{\"names\":[\"webpages_add\"]}", 200).isEmpty());
         perform(toolRequest("webpages_add", arguments), 404);
@@ -710,12 +667,9 @@ class AiToolDiscoveryTest {
         when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
         when(security.hasPermission("menuWebpages")).thenReturn(true);
         when(security.hasPermission("cmp_quiz")).thenReturn(false);
-        int domain = CloudToolsForCore.getDomainId();
-        var runtime = tools.resolve(assistant, domain, adminRequest());
+        var runtime = resolveAssistant();
         verifyNoInteractions(skills);
-        var skill = new AiSkillEntity();
-        skill.setName("Pages");
-        skill.setInstructions("Use @tool(webpages_add) or @tool(audit_probe_batch).");
+        var skill = skill("Pages", "Use @tool(webpages_add) or @tool(audit_probe_batch).");
         when(skills.findCatalogMatches(domain, "Pages", PageRequest.of(0, 2)))
                 .thenReturn(List.of(skill)).thenReturn(List.of(skill, skill));
         String arguments = "{\"name\":\"Pages\"}";
@@ -740,7 +694,6 @@ class AiToolDiscoveryTest {
     void assistantValidationUsesTheSameSkillIdentityAsRuntime() {
         when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
         assistant.setInstructions("@skill(quiz) @skill(QUIZ)");
-        int domain = CloudToolsForCore.getDomainId();
         when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz")))
                 .thenReturn(List.of("Quiz"), List.of("Quiz", "QUIZ"), List.of());
         var controller = context.getBean(AssistantDefinitionRestController.class);
@@ -764,15 +717,12 @@ class AiToolDiscoveryTest {
         verifyNoInteractions(skills);
 
         when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
-        int domain = CloudToolsForCore.getDomainId();
         when(skills.findPreviews(domain)).thenReturn(List.of(
                 new AiSkillRepository.SkillPreview("Quiz", "Create quizzes"), new AiSkillRepository.SkillPreview("Legacy", null)));
         var preview = perform(toolRequest("ai_skill_preview", "{}"), 200);
         assertEquals(json.readTree("{\"Quiz\":\"Create quizzes\",\"Legacy\":\"\"}"), json.readTree(preview.getContentAsByteArray()));
 
-        var skill = new AiSkillEntity();
-        skill.setName("Quiz");
-        skill.setInstructions("Full instructions");
+        var skill = skill("Quiz", "Full instructions");
         String arguments = "{\"name\":\"QUIZ\"}";
         when(skills.findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2)))
                 .thenReturn(List.of(skill)).thenReturn(List.of()).thenReturn(List.of(skill, skill));
@@ -786,12 +736,10 @@ class AiToolDiscoveryTest {
     /** Catalog lookups require AI administration permission and use the server's domain and fixed result limit. */
     @Test
     void catalogMatchesArePermissionCheckedDomainScopedAndBounded() throws Exception {
-        int domain = CloudToolsForCore.getDomainId();
         var repository = context.getBean(AssistantDefinitionRepository.class);
         when(repository.findCatalogMatches(domain, "QUIZ", "gemini", PageRequest.of(0, 2))).thenReturn(List.of(assistant));
-        var skill = new AiSkillEntity();
+        var skill = skill("Quiz", "Create a quiz");
         skill.setId(3L);
-        skill.setName("Quiz");
         when(skills.findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2))).thenReturn(List.of(skill));
         var assistantsRequest = get("/admin/rest/ai/assistant-definition/catalog-match")
                 .param("name", "QUIZ").param("provider", "gemini").param("domainId", "999").param("size", "1000");
@@ -813,17 +761,14 @@ class AiToolDiscoveryTest {
     /** A linked skill advertises a short preview, while the loader returns full guidance and permitted direct tools. */
     @Test
     void loadsAssignedToolSchemasOnlyOnDemand() throws Exception {
-        int domain = CloudToolsForCore.getDomainId();
         assistant.setInstructions("@skill(Quiz) @skill(Quiz)");
         when(security.hasPermission("menuConfig")).thenReturn(true);
         when(security.hasPermission("modRestart")).thenReturn(true);
         when(security.hasPermission("cmp_quiz")).thenReturn(false);
-        var skill = new AiSkillEntity();
-        skill.setName("Quiz");
         String introduction = "Quiz guidance. " + "Description. ".repeat(20);
-        skill.setInstructions(introduction + "@tool(configuration_add) @tool(configuration_add) @group(configuration) @tool(audit_probe_batch)");
+        var skill = skill("Quiz", introduction + "@tool(configuration_add) @tool(configuration_add) @group(configuration) @tool(audit_probe_batch)");
         when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(skill));
-        var runtime = tools.resolve(assistant, domain, adminRequest());
+        var runtime = resolveAssistant();
         var groupTools = registry.assignedEntries(Set.of(), Set.of("configuration")).stream().map(entry -> entry.definition().name()).toList();
         var assigned = new HashSet<>(groupTools);
         assigned.addAll(List.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL));
@@ -835,7 +780,7 @@ class AiToolDiscoveryTest {
         assertTrue(prompt.contains("Quiz guidance."));
         assertFalse(prompt.contains(introduction));
         skill.setDescription("Use for quiz setup");
-        var described = tools.resolve(assistant, domain, adminRequest());
+        var described = resolveAssistant();
         String describedPrompt = AiToolProtocol.prepare(described, List.of()).instructions();
         assertTrue(describedPrompt.contains("Use for quiz setup"));
         assertFalse(describedPrompt.contains("Quiz guidance."));
@@ -858,7 +803,8 @@ class AiToolDiscoveryTest {
         var withOutput = call("ai_tools_details", "{\"names\":[\"configuration_add\"],\"includeOutputSchema\":true}", 200).get(0);
         assertEquals(json.valueToTree(tool.outputSchema()), withOutput.get("outputSchema"));
         assertEquals(tool.preview().version(), details.get(0).path("version").asText());
-        var loaded = loadQuizSkill();
+        var loaded = loadSkill("qUiZ");
+        assertEquals("Quiz", skill.getName());
         assertEquals(Set.of("name", "version", "instructions", "tools"), loaded.propertyNames());
         assertEquals("Quiz", loaded.required("name").asText());
         assertEquals(introduction + "configuration_add configuration_add (choose an appropriate tool from: "
@@ -869,11 +815,11 @@ class AiToolDiscoveryTest {
         assertEquals(json.valueToTree(List.of(Map.of("name", tool.name(), "description", tool.description(),
                 "version", tool.version(), "write", true, "inputSchema", tool.inputSchema()))), loaded.required("tools"));
         when(security.hasPermission("menuConfig")).thenReturn(false);
-        assertFalse(loadQuizSkill().has("tools"));
+        assertFalse(loadSkill("Quiz").has("tools"));
 
         when(security.hasPermission("cmp_quiz")).thenReturn(true);
         skill.setInstructions("a".repeat(1024 * 1024 - 220) + " @tool(audit_probe_batch)");
-        var large = loadQuizSkill();
+        var large = loadSkill("Quiz");
         assertFalse(large.has("tools"));
         assertEquals(skill.getInstructions().replace("@tool(audit_probe_batch)", "audit_probe_batch"), large.required("instructions").asText());
         assertFalse(version.equals(large.required("version").asText()));
@@ -887,7 +833,7 @@ class AiToolDiscoveryTest {
         when(security.hasPermission("menuConfig")).thenReturn(true);
         var details = call("ai_tools_details", "{\"names\":[\"audit_probe_batch\",\"configuration_add\",\"missing\"]}", 200);
         assertEquals(List.of("audit_probe_batch"), details.valueStream().map(tool -> tool.required("name").asText()).toList());
-        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(7L, CloudToolsForCore.getDomainId());
+        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(7L, domain);
         var preview = call("ai_tools_preview", "{}", 200);
         var scopedRequest = adminRequest();
         scopedRequest.addHeader(AiToolInputs.ASSISTANT_HEADER, "7");
@@ -922,7 +868,7 @@ class AiToolDiscoveryTest {
             unknown.addHeader(AiToolInputs.ASSISTANT_HEADER, id);
             assertTrue(tools.preview(unknown).isEmpty(), id);
         }
-        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(8L, CloudToolsForCore.getDomainId());
+        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(8L, domain);
     }
 
     @Test
@@ -939,8 +885,8 @@ class AiToolDiscoveryTest {
         verifyNoInteractions(skills);
     }
 
-    private JsonNode loadQuizSkill() throws Exception {
-        byte[] bytes = perform(toolRequest(AiAssistantRuntime.LOAD_SKILL, "{\"name\":\"Quiz\"}"), 200).getContentAsByteArray();
+    private JsonNode loadSkill(String name) throws Exception {
+        byte[] bytes = perform(toolRequest(AiAssistantRuntime.LOAD_SKILL, json.writeValueAsString(Map.of("name", name))), 200).getContentAsByteArray();
         assertTrue(bytes.length <= 1024 * 1024);
         return json.readTree(bytes);
     }
@@ -970,7 +916,7 @@ class AiToolDiscoveryTest {
         when(servlet.getAttribute("springContext")).thenReturn(context);
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var audit = mockStatic(Adminlog.class)) {
             constants.when(Constants::getServletContext).thenReturn(servlet);
-            var scope = new AiChatStore.Scope(42, CloudToolsForCore.getDomainId(), CloudToolsForCore.getDomainName());
+            var scope = new AiChatStore.Scope(42, domain, CloudToolsForCore.getDomainName());
             for (boolean stopFirst : List.of(true, false)) {
                 var input = new AiChatRequest(null, assistant.getId(), UUID.randomUUID().toString(), null, "Save", null);
                 var turn = chats.begin(input, scope, assistant, "config");
@@ -985,11 +931,15 @@ class AiToolDiscoveryTest {
                 perform(post, stopFirst ? 404 : 207);
                 assertEquals("write-claim-rejected", perform(post, 404).getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
                 if (!stopFirst) chats.stop(id, scope, false);
-                var stopped = chats.get(id, scope).messages().get(1);
+                var reloaded = new AiChatStore();
+                var stopped = reloaded.get(id, scope).messages().get(1);
                 assertEquals(stopFirst ? "CANCELLED" : "TOOL_OUTCOME_UNKNOWN", stopped.getErrorCategory());
                 assertEquals(stopFirst, stopped.getWriteOutcomes().isEmpty());
                 assertEquals(!stopFirst, Boolean.FALSE.equals(stopped.getRetryable()));
                 if (stopFirst) {
+                    assertNull(stopped.getPendingToolCall());
+                    assertFalse(stopped.isToolWriteIssued());
+                    assertFalse(reloaded.claimPendingWrite(scope, id, message, assistant.getId(), write));
                     var retry = new AiChatRequest(id, assistant.getId(), UUID.randomUUID().toString(), 1L, "Save", message);
                     assertEquals(turn.question().getId(), chats.begin(retry, scope, assistant, "config").question().getId());
                 }

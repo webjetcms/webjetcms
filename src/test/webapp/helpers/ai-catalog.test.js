@@ -17,8 +17,9 @@ function load(fetch = async () => { throw new Error('Unexpected request'); }) {
     });
 }
 
+const { parseCatalogMarkdown, catalogPayload } = load();
+
 test('assistant metadata is separate from unchanged JSON instructions and accepts CRLF headers', () => {
-    const { parseCatalogMarkdown } = load();
     const body = '{\n  "name": "Instruction role", "sample": "<img onerror=alert(1)>"\n}\n';
     for (const header of [markdown(body), markdown(body).replaceAll('\n', '\r\n')]) {
         const row = parseCatalogMarkdown('assistants', 'builder.md', header);
@@ -29,14 +30,13 @@ test('assistant metadata is separate from unchanged JSON instructions and accept
 
 test('skills retain their full Markdown and derive their database name from the filename', () => {
     const text = '---\nname: internal-skill-name\n---\n\nŽltý kôň | &amp;\n';
-    const row = load().parseCatalogMarkdown('skills', 'PageBuilder_1.0.md', text);
+    const row = parseCatalogMarkdown('skills', 'PageBuilder_1.0.md', text);
     assert.equal(row.name, 'PageBuilder_1.0');
     assert.equal(row.instructions, text);
 });
 
 test('every shipped skill has an importable catalog description within the field limit', () => {
     const directory = path.resolve(__dirname, '../../../../.wj-assistants/skills');
-    const { parseCatalogMarkdown } = load();
     for (const filename of fs.readdirSync(directory).filter(name => /\.md$/i.test(name))) {
         const markdown = fs.readFileSync(path.join(directory, filename), 'utf8');
         const skill = parseCatalogMarkdown('skills', filename, markdown);
@@ -46,7 +46,6 @@ test('every shipped skill has an importable catalog description within the field
 });
 
 test('skill imports read a header description and preserve local descriptions on update', () => {
-    const { parseCatalogMarkdown, catalogPayload } = load();
     const text = '---\r\ndescription: Create quizzes\r\n---\r\n\r\nInstructions';
     const row = parseCatalogMarkdown('skills', 'Quiz.md', text);
     assert.equal(row.instructions, text);
@@ -56,7 +55,6 @@ test('skill imports read a header description and preserve local descriptions on
 });
 
 test('malformed metadata, empty instructions, invalid types, and installation properties are rejected', () => {
-    const { parseCatalogMarkdown } = load();
     for (const text of ['{}', '---\nnot JSON\n---\n\ntext', markdown('', metadata), markdown('text', []),
         markdown('text', { ...metadata, active: 'true' }), markdown('text', { ...metadata, name: '' }),
         ...['id', 'domainId', 'usedTokens', 'tokenLimit', 'notifEmail', 'instructions', '__proto__'].map(key =>
@@ -67,7 +65,7 @@ test('malformed metadata, empty instructions, invalid types, and installation pr
 
 test('the shipped Website Builder document is importable and retains its JSON body and skill references', () => {
     const file = path.resolve(__dirname, '../../../../.wj-assistants/assistants/DOC-HTML-01 Website Builder.md');
-    const row = load().parseCatalogMarkdown('assistants', path.basename(file), fs.readFileSync(file, 'utf8'));
+    const row = parseCatalogMarkdown('assistants', path.basename(file), fs.readFileSync(file, 'utf8'));
     assert.equal(row.name, 'DOC-HTML-01 Website Builder');
     assert.equal(row.provider, 'gemini');
     assert.equal(row.fieldTo, 'data');
@@ -80,13 +78,13 @@ test('updates retain local limits and undeclared settings but exclude usage coun
     const current = { ...metadata, id: 8, domainId: 1, model: 'local-model', active: false, tokenLimit: 100,
         useTokenLimits: true, notifEmail: 'admin@example.com', usedTokens: 72, notifLevel: 90, lastUpdate: 1,
         editorFields: { statusIcons: 'warning' }, userPromptLabel: 'old' };
-    const row = load().catalogPayload('assistants', { ...metadata, active: true, userPromptLabel: '', instructions: 'new' }, current);
+    const row = catalogPayload('assistants', { ...metadata, active: true, userPromptLabel: '', instructions: 'new' }, current);
     assert.deepEqual(plain(row), { ...metadata, model: 'local-model', active: true, userPromptLabel: '', id: 8, domainId: 1,
         tokenLimit: 100, notifEmail: 'admin@example.com', useTokenLimits: true, instructions: 'new' });
 });
 
 test('new assistants submit unchecked booleans while retaining server defaults and explicit catalog settings', () => {
-    const row = load().catalogPayload('assistants', { ...metadata, keepHtml: true, instructions: 'body' },
+    const row = catalogPayload('assistants', { ...metadata, keepHtml: true, instructions: 'body' },
         { id: -1, active: true, useTemporal: null, useTokenLimits: false });
     assert.equal(row.active, true);
     assert.equal(row.keepHtml, true);
@@ -96,53 +94,64 @@ test('new assistants submit unchecked booleans while retaining server defaults a
     assert.equal(row.useTokenLimits, false);
 });
 
-test('updates preserve stored skill and assistant names when catalog capitalization differs', () => {
-    for (const kind of ['skills', 'assistants']) {
-        const current = { ...metadata, id: 8, name: 'Stored Name', instructions: 'Old' };
-        const row = load().catalogPayload(kind, { ...metadata, name: 'STORED NAME', instructions: 'New' }, current);
-        assert.equal(row.id, 8);
-        assert.equal(row.name, 'Stored Name');
-        assert.equal(row.instructions, 'New');
-    }
-});
-
-test('mixed-case linked skills are accepted and repeated imports keep the same record and spelling', async () => {
-    let stored = { ...metadata, id: 9, name: 'Catalog AUTOTEST', instructions: 'Old' };
-    const writes = [];
-    const { AiCatalog } = load(async (url, options) => {
-        if (url.startsWith('/admin/rest/settings/ai-skills/catalog-match?')) {
-            return response([{ id: 3, name: 'PageBuilder_1.0' }]);
+for (const kind of ['skills', 'assistants']) {
+    test(`repeated ${kind} imports reload the current record and preserve its identity`, async () => {
+        const isAssistant = kind === 'assistants';
+        const record = isAssistant ? { ...metadata, model: 'new', instructions: '@skill(pagebuilder_1.0)' }
+            : { name: 'Skill', instructions: 'body' };
+        let stored = isAssistant ? { ...metadata, id: 9, name: 'Catalog AUTOTEST', tokenLimit: 123, model: 'old' } : null;
+        const requests = [];
+        const { AiCatalog } = load(async (url, options) => {
+            requests.push(url.split('?')[0].split('/').at(-1));
+            assert.equal(options.headers['X-CSRF-Token'], 'local-csrf');
+            if (isAssistant && url.includes('/ai-skills/catalog-match?')) return response([{ name: 'PageBuilder_1.0' }]);
+            if (url.includes('catalog-match?')) return response(stored ? [{ name: stored.name, provider: stored.provider, id: stored.id }] : []);
+            if (!options.method) {
+                assert.ok(url.endsWith('/' + (stored?.id ?? -1)));
+                return response(stored ?? { description: 'Server default' });
+            }
+            assert.ok(url.endsWith('/editor'));
+            assert.equal(options.method, 'POST');
+            const { action, data } = JSON.parse(options.body);
+            assert.equal(action, stored ? 'edit' : 'create');
+            stored = stored ? data[stored.id] : { ...data[-1], id: 9 };
+            return response({ data: [stored] });
+        });
+        const catalog = new AiCatalog(kind);
+        for (const action of [isAssistant ? 'edit' : 'create', 'edit']) {
+            requests.length = 0;
+            const reads = isAssistant ? ['catalog-match', 'catalog-match'] : ['catalog-match'];
+            assert.equal((await catalog.save({ record })).action, action);
+            assert.deepEqual(requests, [...reads, action === 'create' ? '-1' : '9', 'editor']);
+            assert.equal(stored.id, 9);
+            assert.equal(stored.name, isAssistant ? 'Catalog AUTOTEST' : 'Skill');
+            assert.equal(stored.instructions, record.instructions);
+            if (isAssistant) {
+                assert.equal(stored.model, 'new');
+                assert.equal(stored.tokenLimit, 123);
+            } else {
+                assert.equal(stored.description, 'Server default');
+                record.name = 'SKILL';
+            }
         }
-        if (url.includes('catalog-match')) return response([stored]);
-        if (!options.method) return response(stored);
-        const request = JSON.parse(options.body);
-        writes.push(request);
-        stored = Object.values(request.data)[0];
-        return response({ data: [stored] });
     });
-    const catalog = new AiCatalog('assistants');
-    const entry = { record: { ...metadata, instructions: '@skill(pagebuilder_1.0)' } };
-    await catalog.save(entry);
-    await catalog.save(entry);
-    assert.deepEqual(writes.map(request => request.action), ['edit', 'edit']);
-    assert.equal(stored.id, 9);
-    assert.equal(stored.name, 'Catalog AUTOTEST');
-    assert.equal(stored.instructions, entry.record.instructions);
-});
+}
 
 test('GitHub requests use the configured branch, omit credentials, and ignore supplied download URLs', async () => {
     const calls = [];
     const { AiCatalog } = load(async (url, options) => {
         calls.push({ url, options });
         if (url.startsWith('https:')) {
-            if (options.headers.Accept.includes('raw')) return response('Skill body');
+            if (options.headers.Accept.includes('raw')) return url.includes('/Unavailable.md') ? response({}, 404) : response('Skill body');
             return response([{ type: 'file', name: 'Skill name.md', download_url: 'https://unrelated.invalid/file' },
-                { type: 'file', name: '.gitkeep' }, { type: 'dir', name: 'nested.md' }]);
+                { type: 'file', name: 'Unavailable.md' }, { type: 'file', name: '.gitkeep' }, { type: 'dir', name: 'nested.md' }]);
         }
         return response([]);
     });
     const entries = await new AiCatalog('skills').load();
-    assert.equal(entries.length, 1);
+    assert.equal(entries.length, 2);
+    assert.match(entries[1].error, /notPublished/);
+    assert.equal(entries[0].record.instructions, 'Skill body');
     assert.equal(entries[0].record.name, 'Skill name');
     assert.equal(entries[0].current, null);
     for (const call of calls.filter(call => call.url.startsWith('https:'))) {
@@ -161,19 +170,6 @@ test('unpublished and rate-limited catalogs fail without any CMS request', async
         await assert.rejects(() => new AiCatalog('skills').load());
         assert.equal(calls, 1);
     }
-});
-
-test('a failed file remains visible while other files are importable', async () => {
-    const { AiCatalog } = load(async (url, options) => {
-        if (url.startsWith('https:')) {
-            if (!options.headers.Accept.includes('raw')) return response(['A.md', 'B.md'].map(name => ({ name, type: 'file' })));
-            return url.includes('/A.md') ? response({}, 404) : response('Good');
-        }
-        return response([]);
-    });
-    const entries = await new AiCatalog('skills').load();
-    assert.match(entries[0].error, /notPublished/);
-    assert.equal(entries[1].record.instructions, 'Good');
 });
 
 test('duplicate catalog identities and ambiguous database matches cannot be imported', async () => {
@@ -203,43 +199,6 @@ test('missing referenced skills block an assistant before any write, including e
         instructions: '@skill(Missing %28SK%29) @skill(Missing %28SK%29)' } }), /missingSkills.*Missing \(SK\)/);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].options.method, undefined);
-});
-
-test('save reloads current data and posts one Editor edit with local CSRF protection', async () => {
-    const calls = [];
-    const { AiCatalog } = load(async (url, options) => {
-        calls.push({ url, options });
-        if (url.includes('catalog-match')) return response([{ ...metadata, id: 7 }]);
-        if (url.endsWith('/7')) return response({ ...metadata, id: 7, tokenLimit: 123, useTokenLimits: true, model: 'existing' });
-        return response({ data: [{ ...metadata, id: 7 }] });
-    });
-    const result = await new AiCatalog('assistants').save({ record: { ...metadata, instructions: 'Updated', model: 'new' } });
-    assert.equal(result.action, 'edit');
-    assert.equal(calls.length, 3);
-    for (const call of calls) assert.equal(call.options.headers['X-CSRF-Token'], 'local-csrf');
-    const request = calls[2];
-    assert.equal(request.options.headers['X-CSRF-Token'], 'local-csrf');
-    const body = JSON.parse(request.options.body);
-    assert.equal(body.action, 'edit');
-    assert.equal(body.data['7'].tokenLimit, 123);
-    assert.equal(body.data['7'].model, 'new');
-});
-
-test('create uses server defaults, and a repeated import finds the created skill instead of duplicating it', async () => {
-    let stored;
-    const actions = [];
-    const { AiCatalog } = load(async (url, options) => {
-        if (url.includes('catalog-match')) return response(stored ? [stored] : []);
-        if (!options.method) return response(stored || {});
-        const request = JSON.parse(options.body); actions.push(request.action);
-        stored = { ...Object.values(request.data)[0], id: 10 };
-        return response({ data: [stored] });
-    });
-    const catalog = new AiCatalog('skills');
-    const entry = { record: { name: 'Skill', instructions: 'body' } };
-    await catalog.save(entry);
-    await catalog.save(entry);
-    assert.deepEqual(actions, ['create', 'edit']);
 });
 
 test('HTTP 200 validation failures and uncertain writes are reported without automatic retries', async () => {

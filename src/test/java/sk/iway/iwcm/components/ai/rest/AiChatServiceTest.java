@@ -78,12 +78,14 @@ import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
 import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Result;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.ai.tools.AiCreatedEntity;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Verifies saved chat cleanup, retry metadata and continuation from completed turns only. */
 class AiChatServiceTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path root;
     private final AiToolService toolService = mock(AiToolService.class);
     private final AiChatStore store = new AiChatStore();
@@ -153,61 +155,54 @@ class AiChatServiceTest {
         return service.execute(prepared, text -> { }, false, request);
     }
 
-    private AssistantResponseDTO continueTools(AssistantResponseDTO step, String requestId, List<AiToolProtocol.Result> results) {
+    private AssistantResponseDTO continueTools(AssistantResponseDTO step, String requestId, List<Result> results) {
         var next = new AiChatRequest(step.getThreadId(), 12L, requestId, step.getRevision(), "Question", null, null, null, false, results);
         return execute(service.prepare(next, scope));
+    }
+
+    /** Opens the transcript through the history service after writing current or legacy outcome JSON. */
+    private List<WriteOutcome> reopenHistory(List<?> outcomes, List<Result> results) throws Exception {
+        String thread = prepare(null, null).turn().thread().getId();
+        var file = root.resolve("7/42").resolve(thread).resolve("ai_chat.json").toFile();
+        var transcript = JSON.readTree(file);
+        var answer = (ObjectNode) transcript.requiredAt("/messages/1");
+        answer.set("writeOutcomes", JSON.valueToTree(outcomes));
+        answer.set("toolResults", JSON.valueToTree(results));
+        JSON.writeValue(file, transcript);
+        return service.detail(thread, scope).messages().get(1).writeOutcomes();
     }
 
     /** A reopened chat resolves a link from its tool definition, including for old page summaries. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void restoresCreatedEntitiesFromHistory(boolean legacy) throws Exception {
-        String thread = prepare(null, null).turn().thread().getId();
-        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
-        var document = AiChatFiles.read(path);
-        var answer = document.getMessages().get(1);
-        var call = new AiToolProtocol.Call(legacy ? "webpages_add" : "products_create", Map.of(), true);
-        answer.awaitToolResult(call, null, 0, null);
-        assertTrue(answer.claimPendingWrite(call));
-        var result = new AiToolProtocol.Result(call.name(), call.arguments(), 201,
+        var result = new Result(legacy ? "webpages_add" : "products_create", Map.of(), 201,
             legacy ? Map.of("id", 42, "historyId", 85, "publicationStatus", "DRAFT") : Map.of("id", 42), false);
-        answer.acceptToolResult(List.of(result));
-        AiChatFiles.write(path, document);
-        var json = new ObjectMapper();
-        if (legacy) {
-            var stored = json.readTree(path.toFile());
-            ((ObjectNode) stored.at("/messages/1/writeOutcomes/0")).putObject("createdPage")
-                .put("id", 42).put("historyId", 85).put("publicationStatus", "DRAFT");
-            json.writeValue(path.toFile(), stored);
-        }
+        ObjectNode stored = JSON.valueToTree(WriteOutcome.from(result, false));
+        if (legacy) stored.set("createdPage", JSON.valueToTree(result.result()));
         String href = legacy ? "/admin/v9/webpages/web-pages-list/?docid=42&historyid=85" : "/admin/v9/products/?id=42";
         var entity = new AiCreatedEntity(42, href, null, null);
         when(toolService.createdEntities(result)).thenReturn(List.of(entity));
-        var outcome = service.detail(thread, scope).messages().get(1).writeOutcomes().get(0);
+        var outcome = reopenHistory(List.of(stored), List.of(result)).get(0);
         assertEquals(List.of(entity), outcome.createdEntities());
-        assertEquals(href, json.valueToTree(outcome).at("/createdEntities/0/href").textValue());
+        assertEquals(href, JSON.valueToTree(outcome).at("/createdEntities/0/href").textValue());
     }
 
     /** Unmatched and unsuccessful observations cannot add destinations to stored write summaries. */
     @Test
     void omitsLinksForUnconfirmedResults() throws Exception {
-        String thread = prepare(null, null).turn().thread().getId();
-        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
-        var document = AiChatFiles.read(path);
-        var answer = document.getMessages().get(1);
         String name = "products_create";
-        answer.setWriteOutcomes(List.of(
+        var stored = List.of(
             new WriteOutcome(name, 201, false, false, List.of(41L)),
             new WriteOutcome(name, 201, false, true, List.of(42L)),
             new WriteOutcome(name, 201, true, false, List.of(43L)),
             new WriteOutcome("old_tool", 201, false, false, List.of(44L),
-                List.of(new AiCreatedEntity(44, "https://example.test/unverified", null, null)))));
-        answer.setToolResults(List.of(
-            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 40), false),
-            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 42, "error", "rejected"), false),
-            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 43), true)));
-        AiChatFiles.write(path, document);
-        var outcomes = service.detail(thread, scope).messages().get(1).writeOutcomes();
+                List.of(new AiCreatedEntity(44, "https://example.test/unverified", null, null))));
+        var results = List.of(
+            new Result(name, Map.of(), 201, Map.of("id", 40), false),
+            new Result(name, Map.of(), 201, Map.of("id", 42, "error", "rejected"), false),
+            new Result(name, Map.of(), 201, Map.of("id", 43), true));
+        var outcomes = reopenHistory(stored, results);
         assertTrue(outcomes.stream().allMatch(outcome -> outcome.createdEntities().isEmpty()));
         verify(toolService, never()).createdEntities(any());
         assertEquals(List.of(41L), outcomes.get(0).ids());
@@ -218,22 +213,15 @@ class AiChatServiceTest {
     /** Two calls to the same batch editor retain the links belonging to the creation action. */
     @Test
     void pairsBatchLinksWithTheirOriginalCall() throws Exception {
-        String thread = prepare(null, null).turn().thread().getId();
-        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
-        var document = AiChatFiles.read(path);
-        var answer = document.getMessages().get(1);
         var rows = Map.of("data", List.of(Map.of("groupId", 42), Map.of("groupId", 43)));
-        var create = new AiToolProtocol.Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
-        var edit = new AiToolProtocol.Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false);
-        var read = new AiToolProtocol.Result("groups_get_all", Map.of(), 200, rows, false);
-        var results = List.of(create, read, edit);
-        answer.setWriteOutcomes(List.of(WriteOutcome.from(create, false), WriteOutcome.from(edit, false)));
-        answer.setToolResults(results);
-        AiChatFiles.write(path, document);
+        var create = new Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
+        var edit = new Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false);
+        var read = new Result("groups_get_all", Map.of(), 200, rows, false);
+        var stored = List.of(WriteOutcome.from(create, false), WriteOutcome.from(edit, false));
         var entities = List.of(new AiCreatedEntity(42, "/admin/v9/webpages/web-pages-list/?groupid=42", null, null),
             new AiCreatedEntity(43, "/admin/v9/webpages/web-pages-list/?groupid=43", null, null));
         when(toolService.createdEntities(create)).thenReturn(entities);
-        var outcomes = service.detail(thread, scope).messages().get(1).writeOutcomes();
+        var outcomes = reopenHistory(stored, List.of(create, read, edit));
         assertEquals(2, outcomes.size());
         assertEquals(entities, outcomes.get(0).createdEntities());
         assertTrue(outcomes.get(1).createdEntities().isEmpty());
@@ -257,19 +245,17 @@ class AiChatServiceTest {
         assertEquals(first.getPlan(), execute(service.prepare(input, scope)).getPlan());
         assertEquals(1, inputs.size());
 
-        var loaded = new AiToolProtocol.Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, lookup.progress());
-        var forged = new AiToolProtocol.Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, "2");
+        var loaded = new Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, lookup.progress());
+        var forged = new Result(lookup.name(), lookup.arguments(), 200, Map.of(), false, "2");
         assertThrows(ResponseStatusException.class, () -> continueTools(first, id, List.of(forged)));
         var second = continueTools(first, id, List.of(loaded));
         var write = second.getToolCall();
         assertEquals(Map.of("title", "Page"), write.arguments());
-        assertEquals("completed", second.getPlan().steps().get(0).status());
-        assertEquals("completed", second.getPlan().steps().get(1).status());
-        assertEquals("in_progress", second.getPlan().steps().get(2).status());
+        assertEquals(List.of("completed", "completed", "in_progress"), second.getPlan().steps().stream().map(AiTaskPlan.Step::status).toList());
         assertEquals(second.getPlan(), service.detail(id, scope).messages().get(1).plan());
         assertTrue(store.claimPendingWrite(scope, id, second.getMessageId(), 12L, write));
 
-        var saved = new AiToolProtocol.Result(write.name(), write.arguments(), 201, Map.of("id", 42), false, write.progress());
+        var saved = new Result(write.name(), write.arguments(), 201, Map.of("id", 42), false, write.progress());
         var last = continueTools(second, id, List.of(loaded, saved));
         assertEquals("Saved page.", last.getResponse());
         assertEquals(3, inputs.size());
@@ -320,13 +306,12 @@ class AiChatServiceTest {
         var loader = new AiToolDefinition(AiAssistantRuntime.LOAD_TOOLS, "Load definitions", Map.of(), "/details", "GET", Map.of());
         when(toolService.resolve(assistant, scope.domainId(), request)).thenReturn(new AiAssistantRuntime(assistant, "", List.of(write, loader), true));
         var inputs = new ArrayList<InputDataDTO>();
-        var steps = List.of(decisions).listIterator();
         doAnswer(call -> {
-            int index = steps.nextIndex();
+            String decision = decisions[inputs.size()];
             inputs.add(call.getArgument(1));
-            String id = "id-" + (index + 1);
+            String id = "id-" + inputs.size();
             call.<AiLifecycleListener>getArgument(5).onResponseId(id);
-            return new AiResponse(steps.next(), List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", id);
+            return new AiResponse(decision, List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", id);
         }).when(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
         return inputs;
     }
@@ -344,11 +329,10 @@ class AiChatServiceTest {
         boolean gemini = "gemini".equals(providerId);
         int skippedReplies = direct ? 2 : 0; // The scripted replies end with a valid lookup and its final answer.
         var requests = new CopyOnWriteArrayList<JsonNode>();
-        var json = new ObjectMapper();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(gemini ? "/interactions" : "/responses", exchange -> {
-            requests.add(json.readTree(exchange.getRequestBody()));
-            byte[] bytes = nativeReply(json, gemini, requests.size() + skippedReplies, rejection);
+            requests.add(JSON.readTree(exchange.getRequestBody()));
+            byte[] bytes = nativeReply(gemini, requests.size() + skippedReplies, rejection);
             exchange.sendResponseHeaders(200, bytes.length);
             try (var out = exchange.getResponseBody()) { out.write(bytes); }
         });
@@ -376,18 +360,19 @@ class AiChatServiceTest {
             String id = UUID.randomUUID().toString();
             var initial = new AiChatRequest(null, 12L, id, null, "Question", null);
             var step = execute(service.prepare(initial, scope, notes("attachment-marker")));
-            var observations = new ArrayList<AiToolProtocol.Result>();
+            var observations = new ArrayList<Result>();
             if (!direct) {
                 assertEquals(skill.name(), step.getToolCall().name());
-                observations.add(new AiToolProtocol.Result(skill.name(), Map.of("name", "records"), 200,
+                observations.add(new Result(skill.name(), Map.of("name", "records"), 200,
                     Map.of("instructions", "Load the record", "tools", List.of(lookup)), false));
                 step = continueTools(step, id, observations);
             }
             assertNull(step.getError(), step.getErrorCategory());
             assertEquals("lookup", step.getToolCall().name());
             assertEquals(Map.of("id", 42), step.getToolCall().arguments());
+            assertEquals("1|Read record", step.getToolCall().progress());
             assertEquals("Read record", step.getPlan().steps().get(0).title());
-            observations.add(new AiToolProtocol.Result("lookup", Map.of("id", 42), 200, Map.of("title", "Welcome"), false,
+            observations.add(new Result("lookup", Map.of("id", 42), 200, Map.of("title", "Welcome"), false,
                 step.getToolCall().progress()));
             var last = continueTools(step, id, observations);
             assertEquals("Welcome", last.getResponse());
@@ -395,7 +380,7 @@ class AiChatServiceTest {
             assertEquals(direct ? 10 : 20, last.getTotalTokens());
             assertEquals(direct ? new TokenBreakdown(8, 2) : null, last.getTokenBreakdown());
             assertEquals("turn-4", store.get(id, scope).thread().getLastResponseId());
-            assertEquals(observations.stream().map(AiToolProtocol.Result::name).toList(),
+            assertEquals(observations.stream().map(Result::name).toList(),
                 service.detail(step.getThreadId(), scope).messages().get(1).toolCalls());
             if (!direct) {
                 audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value -> value.startsWith("TOOL_DECISION_REJECTED")
@@ -426,19 +411,20 @@ class AiChatServiceTest {
                 assertEquals(gemini ? "function_result" : "function_call_output", wire.at("/input/0/type").textValue());
                 String data = wire.at("/input/0/" + (gemini ? "result" : "output")).textValue();
                 assertTrue(data.contains(List.of("Load the record", "decision_validation", "Welcome").get(n - 1)));
-                assertFalse(json.readTree(data).has("arguments"));
+                var payload = JSON.readTree(data);
+                assertFalse(payload.has("arguments"));
                 assertFalse(data.contains("inputSchema"));
                 if (n == 2) {
-                    assertFalse(json.readTree(data).required("executed").booleanValue());
-                    assertFalse(json.readTree(data).has("rejectedDecision"));
+                    assertFalse(payload.required("executed").booleanValue());
+                    assertFalse(payload.has("rejectedDecision"));
                     if ("malformedJson".equals(rejection) || "duplicateField".equals(rejection) || "nonObject".equals(rejection)) assertTrue(data.contains("single JSON object"));
                 }
             }
         } finally { server.stop(0); }
     }
 
-    private static byte[] nativeReply(ObjectMapper json, boolean gemini, int n, String rejection) throws java.io.IOException {
-        var reply = json.createObjectNode().put("id", "turn-" + n).put("status", gemini && n < 4 ? "requires_action" : "completed");
+    private static byte[] nativeReply(boolean gemini, int n, String rejection) throws java.io.IOException {
+        var reply = JSON.createObjectNode().put("id", "turn-" + n).put("status", gemini && n < 4 ? "requires_action" : "completed");
         var usage = reply.putObject("usage").put("total_tokens", 5);
         if (n >= 3) usage.put(gemini ? "total_input_tokens" : "input_tokens", 4).put(gemini ? "total_output_tokens" : "output_tokens", 1);
         var step = reply.putArray(gemini ? "steps" : "output").addObject();
@@ -446,8 +432,8 @@ class AiChatServiceTest {
             var args = n == 1 ? Map.of("name", "records") : n == 2 ? Map.of() : Map.of("id", 42, "_progress", "1|Read record");
             step.put("type", "function_call").put("name", n == 1 ? AiAssistantRuntime.LOAD_SKILL : "lookup")
                 .put(gemini ? "id" : "call_id", "call-" + n);
-            if (gemini) step.set("arguments", json.valueToTree(args));
-            else step.put("arguments", json.writeValueAsString(args));
+            if (gemini) step.set("arguments", JSON.valueToTree(args));
+            else step.put("arguments", JSON.writeValueAsString(args));
             if (n == 2 && "malformedJson".equals(rejection)) step.put("arguments", "{\"id\":");
             if (n == 2 && "duplicateField".equals(rejection)) {
                 step.put("arguments", "{\"body\":{\"editorFields\":{\"plannedPublishingEnabled\":true,\"plannedPublishingEnabled\":true}}}");
@@ -458,7 +444,7 @@ class AiChatServiceTest {
             step.put("type", gemini ? "model_output" : "message").putArray("content").addObject()
                 .put("type", gemini ? "text" : "output_text").put("text", "Welcome");
         }
-        return json.writeValueAsBytes(reply);
+        return JSON.writeValueAsBytes(reply);
     }
 
     /** Saved chat restores only missing context while repairing decisions and preserving the accepted continuation. */
@@ -496,7 +482,7 @@ class AiChatServiceTest {
             AiChatFiles.write(path, doc);
         }
 
-        var loaded = new AiToolProtocol.Result(first.getToolCall().name(), first.getToolCall().arguments(), 200,
+        var loaded = new Result(first.getToolCall().name(), first.getToolCall().arguments(), 200,
             Map.of("tools", inputs.get(0).getExecution().getToolProtocol().definitions()), false);
         var write = continueTools(first, requestId, List.of(loaded));
         assertEquals("add_record", write.getToolCall().name());
@@ -511,7 +497,7 @@ class AiChatServiceTest {
         assertEquals(legacyReplay, inputs.get(1).getExecution().isReplayToolResults());
         assertEquals(legacyReplay ? source : null, inputs.get(1).getChatAttachmentContext());
 
-        var saved = new AiToolProtocol.Result(write.getToolCall().name(), write.getToolCall().arguments(), 200, Map.of("id", 1596), false);
+        var saved = new Result(write.getToolCall().name(), write.getToolCall().arguments(), 200, Map.of("id", 1596), false);
         var last = continueTools(write, requestId, List.of(loaded, saved));
         assertEquals("Saved 1596", last.getResponse());
         var answer = service.detail(thread, scope).messages().get(messages.size() - 1);
