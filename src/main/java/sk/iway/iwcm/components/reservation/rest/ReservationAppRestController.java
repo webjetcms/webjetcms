@@ -25,7 +25,7 @@ import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
 
 
 @RestController
-@RequestMapping("/rest/reservation-app")
+@RequestMapping({"/rest/v1/reservation-app", "/rest/reservation-app"})
 public class ReservationAppRestController {
 
     private final ReservationRepository rr;

@@ -53,7 +53,7 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 	 * @param prefix starting property key string for required property
 	 * @return list of pairs: text property key and text property value
 	 */
-	@RequestMapping(path={"/rest/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
+	@RequestMapping(path={"/rest/v1/properties/{lng}/{prefix:.+}", "/rest/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
 	public Map<String, String> getKeysWithPrefix(HttpServletRequest request, @PathVariable String lng, @PathVariable String prefix)
 	{
 		if (!isIpAddressAllowed(request)) {
@@ -113,7 +113,7 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 	 * @param lng property language
 	 * @return pair of text property key and text property value
 	 */
-	@RequestMapping(path={"/rest/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
+	@RequestMapping(path={"/rest/v1/property/{lng}/{key:.+}/**", "/rest/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
 	public Entry<String, String> getKey(HttpServletRequest request,
 				@PathVariable String key,
 				@PathVariable String lng)
@@ -125,7 +125,7 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 		String value = prop.getText(key);
 
 		String calledUrl = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
-		String paramsString = calledUrl.substring( ("/rest/property/"+lng+"/"+key).length() );
+		String paramsString = PublicRestPaths.legacyPath(calledUrl).substring( ("/rest/property/"+lng+"/"+key).length() );
 
 		//doplnime parametre {i}, ak su zadane
 		if(Tools.isNotEmpty(paramsString) && paramsString.length()>1)

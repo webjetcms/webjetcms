@@ -352,16 +352,21 @@ class PathFilterSecurityTest extends BaseWebjetTest {
     }
 
     /** The filter matches the configured rule and keeps the requested URL for its callers. */
-    @Test
-    void appliesBlockedPathRuleWithoutChangingOriginalUrl() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+        "/catalog/document.pdf, /%63atalog/document.pdf, /catalog/document.pdf",
+        "/rest/documents, /rest/v1/documents/50124, /rest/v1/documents/50124",
+        "/rest/headless/v1, /rest/v1/headless/navigation, /rest/v1/headless/navigation"
+    })
+    void appliesBlockedPathRuleWithoutChangingOriginalUrl(String blocked, String url, String servletPath) throws Exception {
         String configuredPaths = Constants.getString("pathFilterBlockedPaths");
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/%63atalog/document.pdf");
-        request.setServletPath("/catalog/document.pdf");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", url);
+        request.setServletPath(servletPath);
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
         try {
-            Constants.setString("pathFilterBlockedPaths", "/catalog/document.pdf");
+            Constants.setString("pathFilterBlockedPaths", blocked);
             PathFilter.resetBlockedPaths();
 
             new PathFilter().doFilter(request, response, chain);
@@ -372,6 +377,21 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         } finally {
             Constants.setString("pathFilterBlockedPaths", configuredPaths);
             PathFilter.resetBlockedPaths();
+        }
+    }
+
+    /** Existing per-URL CSRF rules also apply when the client uses the v1 alias. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/rest/headless/v1/news", "/rest/v1/headless/news"})
+    void retainsConfiguredCsrfRequirement(String url) throws Exception {
+        String oldRules = Constants.getString("csrfRequiredUrls");
+        try {
+            Constants.setString("csrfRequiredUrls", "/rest/headless/v1/news!");
+            Method check = PathFilter.class.getDeclaredMethod("checkCSRFToken", String.class, String.class, HttpServletRequest.class);
+            check.setAccessible(true);
+            assertFalse((Boolean) check.invoke(new PathFilter(), url, url, new MockHttpServletRequest("POST", url)));
+        } finally {
+            Constants.setString("csrfRequiredUrls", oldRules);
         }
     }
 

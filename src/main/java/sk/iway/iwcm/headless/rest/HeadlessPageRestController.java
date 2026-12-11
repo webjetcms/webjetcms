@@ -39,7 +39,7 @@ import java.util.List;
  * Supports GET /rest/headless/v1/pages/by-path and GET /rest/headless/v1/navigation.
  */
 @RestController
-@RequestMapping("/rest/headless/v1")
+@RequestMapping({"/rest/v1/headless", "/rest/headless/v1"})
 @Tag(name = "Headless Pages", description = "Page retrieval endpoints for headless consumption")
 public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController {
 

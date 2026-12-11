@@ -50,7 +50,7 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	 * @param param docId, or virtualPath
 	 * @return DocDetails object
 	 */
-	@RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)
+	@RequestMapping(path={"/rest/v1/documents/{param}/**", "/rest/documents/{param}/**"}, method=RequestMethod.GET)
 	public DocDetails getDoc(HttpServletRequest request, @PathVariable String param)
 	{
 		if(!isIpAddressAllowed(request))
@@ -86,8 +86,7 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	private int getDocId(String param, String calledUrl, HttpServletRequest request)
 	{
 		int docId;
-		String restOfTheUrl = calledUrl.substring( ("/rest/documents/"+param).length() );
-		//String restOfTheUrl = calledUrl.replace("/rest/documents/"+param, "");
+		String restOfTheUrl = PublicRestPaths.legacyPath(calledUrl).substring( ("/rest/documents/"+param).length() );
 
 		if(Tools.isEmpty(restOfTheUrl) || restOfTheUrl.equals("/"))
 		{

@@ -34,6 +34,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 
 ## 2026
 
+- [x] Zaviesť [verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api) pod `/rest/v1/` so zachovaním pôvodných adries pre existujúce integrácie (#458).
 - [x] Sémantické vyhľadávanie - využiť AI na zlepšenie vyhľadávania pomocou `RAG` (#211).
 - [x] AI - možnosť použiť malé lokálne modely bežiace priamo na CPU, minimálne pre Sémantické vyhľadávanie (#58561).
 - [x] `Headless` CMS - pripraviť REST rozhrania pre použitie WebJET CMS v `headless` móde (#58597) (#258).

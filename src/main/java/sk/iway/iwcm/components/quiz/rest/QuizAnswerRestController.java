@@ -17,7 +17,7 @@ import sk.iway.iwcm.components.quiz.jpa.QuizAnswerEntity;
 @RestController
 public class QuizAnswerRestController {
 
-    @PostMapping(path = "/rest/quiz/saveAnswers/{quizId}/{formId}")
+    @PostMapping(path = {"/rest/v1/quiz/saveAnswers/{quizId}/{formId}", "/rest/quiz/saveAnswers/{quizId}/{formId}"})
     public Collection<QuizAnswerEntity> saveAnswersAndGetResult(@PathVariable int quizId, @PathVariable String formId, @RequestBody List<NameValueBean> answers, HttpServletRequest request) {
         if (SpamProtection.canPost("quiz", formId, request)) {
             return QuizService.saveAnswersAndGetResult(quizId, formId, answers);

@@ -30,7 +30,7 @@ import sk.iway.iwcm.system.jpa.JpaTools;
 
 @Tag(name="", description = "Vracia eventy z kalendaru udalosti")
 @RestController
-@RequestMapping(path = "/rest/events-calendar")
+@RequestMapping(path = {"/rest/v1/events-calendar", "/rest/events-calendar"})
 public class CalendarService {
     /** Checks module availability before Spring invokes any public calendar endpoint. */
     @ModelAttribute

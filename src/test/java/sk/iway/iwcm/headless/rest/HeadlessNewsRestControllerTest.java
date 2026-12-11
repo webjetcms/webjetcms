@@ -18,6 +18,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.http.MediaType;
@@ -56,8 +58,9 @@ class HeadlessNewsRestControllerTest {
                         .andExpect(content().string(org.hamcrest.Matchers.containsString("\"items\":[]")));
     }
 
-    @Test
-    void listNewsCapsPageSizeAndReturnsServicePaginationTotals() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/rest/v1/headless", "/rest/headless/v1"})
+    void listNewsCapsPageSizeAndReturnsServicePaginationTotals(String base) throws Exception {
         HeadlessNewsResponse serviceResponse = new HeadlessNewsResponse();
         serviceResponse.setPage(2);
         serviceResponse.setSize(100);
@@ -75,7 +78,7 @@ class HeadlessNewsRestControllerTest {
             groupsDbMock.when(GroupsDB::getInstance).thenReturn(groupsDB);
             when(groupsDB.expandGroupIdsToChilds(new int[] { 24 }, true)).thenReturn(new int[] { 24, 25 });
 
-            mockMvc.perform(post("/rest/headless/v1/news")
+            mockMvc.perform(post(base + "/news")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"groupIds\":[25],\"paging\":true,\"pageSize\":1000,\"offset\":100}"))
                     .andExpect(status().isOk())

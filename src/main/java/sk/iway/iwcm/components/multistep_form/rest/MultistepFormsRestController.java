@@ -36,7 +36,7 @@ import sk.iway.iwcm.utils.Pair;
  * responses.</p>
  */
 @RestController
-@RequestMapping("/rest/multistep-form")
+@RequestMapping({"/rest/v1/multistep-form", "/rest/multistep-form"})
 public class MultistepFormsRestController {
 
     private final MultistepFormsService multistepFormsService;

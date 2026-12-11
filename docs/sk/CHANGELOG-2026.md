@@ -65,6 +65,7 @@
 
 ## Pre programátora
 
+- Verejné REST služby jadra sú dostupné aj pod `/rest/v1/`, vrátane headless služieb pod `/rest/v1/headless/`. Existujúce integrácie môžu ďalej používať pôvodné adresy. Pri aktualizácii skontrolujte pravidlá reverzného proxy a CORS pre obe cesty. [Verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 - V dokumentácii REST služieb pribudol [príklad čítania odoslaných formulárov cez API kľúč](custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
 - Ak vlastné rozšírenie používalo metódy `ReservationManager.acceptReservation`, `getHashValue` alebo `sendApprovalStatusChangedEmail`, nahraďte toto volanie odkazom na `ReservationService.getAdminReservationPath(id)`. Vráti cestu k rezervácii v administrácii, kde schvaľovateľ rozhodne a WebJET odošle výsledok žiadateľovi (#442).
 - **Otázky a odpovede** – pri aktualizácii na `2026.0-SNAPSHOT` upravte vlastné formuláre modulu (#443).

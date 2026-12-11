@@ -41,7 +41,7 @@ import java.util.List;
  * Endpoint: POST /rest/headless/v1/news
  */
 @RestController
-@RequestMapping("/rest/headless/v1")
+@RequestMapping({"/rest/v1/headless", "/rest/headless/v1"})
 @Tag(name = "Headless News", description = "News listing endpoint for headless consumption")
 public class HeadlessNewsRestController extends sk.iway.iwcm.rest.RestController {
 

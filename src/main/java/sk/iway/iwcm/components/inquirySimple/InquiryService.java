@@ -22,7 +22,7 @@ import sk.iway.iwcm.utils.Pair;
 @RestController
 public class InquiryService {
 
-    @RequestMapping(path="/rest/inquirySimple/saveAnswer/", method={RequestMethod.POST})
+    @RequestMapping(path={"/rest/v1/inquirySimple/saveAnswer/", "/rest/inquirySimple/saveAnswer/"}, method={RequestMethod.POST})
     public Object saveAnswer(@RequestBody InquiryAnswerTransferBean answer, HttpServletRequest request)
     {
         String userId = getUserId(request);

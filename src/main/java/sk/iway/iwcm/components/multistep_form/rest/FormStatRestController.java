@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
-@RequestMapping("/rest/multistep-form-stat")
+@RequestMapping({"/rest/v1/multistep-form-stat", "/rest/multistep-form-stat"})
 @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_form')")
 public class FormStatRestController {
 

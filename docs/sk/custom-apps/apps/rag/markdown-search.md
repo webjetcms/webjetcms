@@ -175,7 +175,7 @@ Pri prechode zo staršej verzie:
 Po IP kontrole sa ako prvá overí dostupnosť sémantického vyhľadávania. Ak nie je dostupné, API vráti HTTP `503` pred validáciou parametrov, načítaním koreňov, kontrolou cache a volaním AI. Kontrola platí aj pre požiadavky, ktorých výsledky sú uložené v cache.
 
 ```http
-GET /rest/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
+GET /rest/v1/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
 ```
 
 Parametre `query` a `language` sú povinné. Prehľadávajú sa všetky prístupné korene nakonfigurované cez `ragMarkdownFolders` vo vybranom jazyku, prípadne obmedzené parametrom `directory`. Koreň dokumentácie sa v požiadavke neposiela. `query` môže mať 1 až 2000 znakov. Generovanie odpovede AI riadi automaticky konfiguračná premenná `ragAnswerAllowed`; parameter požiadavky `answer` sa nepoužíva. API vráti najviac 10 dokumentov:
@@ -198,7 +198,7 @@ Parametre `query` a `language` sú povinné. Prehľadávajú sa všetky prístup
 Voliteľný parameter `directory` obmedzuje vyhľadávanie na adresár aktuálnej stránky vrátane všetkých podadresárov. Obsahuje jazyk a úvodnú aj koncovú lomku, napríklad `/sk/admin/`:
 
 ```http
-GET /rest/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
+GET /rest/v1/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
 ```
 
 Backend preloží adresár na cestu v každom prístupnom koreni. Pri koreni `file:/docs` sa hľadá pod `file:/docs/sk/admin/`; pri koreni `/admin/docs/webjetcms` pod `/admin/docs/webjetcms/sk/admin/`. Ak je nakonfigurovaný iba hlbší koreň, napríklad `file:/docs/sk/admin/users`, prehľadáva sa iba tento koreň. Susedné adresáre sa nezahrnú. Filter sa aplikuje pred zoradením a limitovaním výsledkov vo vektorovom aj fulltextovom vyhľadávaní a obmedzuje aj kontext odpovede AI. Bez `directory` sa adresár neobmedzuje. Jazyk v ceste musí zodpovedať parametru `language`; relatívne cesty a segmenty `..` nie sú povolené.
