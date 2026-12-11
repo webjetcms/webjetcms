@@ -41,9 +41,28 @@ Ak zákazník vyžaduje SAST pred nasadením, zaraďte kontrolu do CI/CD zákazn
 
 ### Lokálna analýza CodeQL a otvorenie výsledkov vo VS Code
 
-Stiahnite a rozbaľte **CodeQL CLI bundle** pre svoj operačný systém. Obsahuje aj pravidlá analýzy. Priečinok so spustiteľným súborom `codeql` pridajte do `PATH` a overte inštaláciu príkazom `codeql version`. [Inštalácia CodeQL CLI](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/set-up-codeql-cli)
+#### Požiadavky na macOS
 
-Na macOS spustite skript z koreňa repozitára. Na vytvorenie HTML reportu potrebuje Python 3.
+- **Git** pripraví zoznam súborov na kontrolu. Ak vám chýba, nainštalujte Xcode Command Line Tools príkazom `xcode-select --install`. Bash, `tar` a `open` sú súčasťou macOS.
+- **CodeQL CLI bundle pre macOS** obsahuje príkaz `codeql` aj pravidlá analýzy. Rozbaľte balík a pridajte priečinok so spustiteľným súborom `codeql` do `PATH`. Skript používa režim `--build-mode=none`, ktorý na Apple Silicon beží natívne. [Inštalácia CodeQL CLI](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/set-up-codeql-cli) · [Systémové požiadavky CodeQL](https://codeql.github.com/docs/codeql-overview/system-requirements/)
+- **JDK 17** použite rovnako ako pri vývoji jadra WebJET CMS. Nastavte `JAVA_HOME` na adresár JDK a `$JAVA_HOME/bin` pridajte do `PATH`, aby CodeQL pri analýze Javy našiel príkaz `java`.
+- **Node.js** potrebuje CodeQL na analýzu TypeScriptu. Použite projektovú verziu z `.nvmrc` (Node.js 22). Ak používate `nvm`, z koreňa repozitára spustite `nvm install` a `nvm use`.
+- **Python 3** musí byť dostupný ako `python3`. Generátor HTML reportu používa štandardnú knižnicu Pythonu.
+
+Dostupnosť nástrojov si overíte v tom istom termináli, z ktorého spustíte sken.
+
+```sh
+git --version
+codeql version
+java -version
+"$JAVA_HOME/bin/javac" -version
+node --version
+python3 --version
+```
+
+#### Spustenie skenu
+
+Z koreňa repozitára spustite skript.
 
 ```sh
 ./ant/codeql.sh
