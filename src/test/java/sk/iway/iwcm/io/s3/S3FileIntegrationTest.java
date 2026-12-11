@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,15 +30,21 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.minio.GetObjectArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.MultipartFileSender;
+import sk.iway.iwcm.components.forms.FormsService;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAssetPaths;
+import sk.iway.iwcm.form.FormMailAction;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -654,7 +661,57 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             String savedName = service.moveFile(fileKey, formDirectory.getPath() + "/");
             assertNotNull(savedName);
             assertFalse(Files.exists(Path.of(temporary)));
-            assertArrayEquals(new byte[] {8, 9}, read(new IwcmFile(formDirectory, savedName)));
+            IwcmFile attachment = new IwcmFile(formDirectory, savedName);
+            assertArrayEquals(new byte[] {8, 9}, read(attachment));
+
+            MimeMultipart parts = new MimeMultipart();
+            FormMailAction.attFile(attachment, parts, "UTF-8");
+            SendMail.attFile(attachment.getVirtualPath(), savedName, parts);
+            Session session = Session.getInstance(new java.util.Properties());
+            MimeMessage message = new MimeMessage(session);
+            message.setContent(parts);
+            ByteArrayOutputStream eml = new ByteArrayOutputStream();
+            message.writeTo(eml);
+            MimeMessage received = new MimeMessage(session, new ByteArrayInputStream(eml.toByteArray()));
+            MimeMultipart receivedParts = (MimeMultipart) received.getContent();
+            assertEquals(2, receivedParts.getCount());
+            for (int i = 0; i < receivedParts.getCount(); i++) {
+                assertEquals(savedName, receivedParts.getBodyPart(i).getFileName());
+                try (InputStream content = receivedParts.getBodyPart(i).getInputStream()) {
+                    assertArrayEquals(new byte[] {8, 9}, content.readAllBytes());
+                }
+            }
+        }
+    }
+
+    /** A generated form PDF is readable through the administration download on S3. */
+    @Test
+    void downloadsGeneratedFormPdf() throws Exception {
+        int formId = java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000_000, Integer.MAX_VALUE);
+        IwcmFile pdf = IwcmFile.fromVirtualPath(FormMailAction.FORM_FILE_DIR + formId + "_pdf.pdf");
+        assertFalse(pdf.exists());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(adminSession());
+        try {
+            String html = "<html><body>Submitted answer</body></html>";
+            assertFalse(FormMailAction.saveFormAsPdf(html, formId, request).isEmpty());
+            assertTrue(pdf.isFile());
+            assertFalse(Files.exists(Path.of(pdf.getPath())));
+
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            try (var formLookup = mockConstruction(sk.iway.iwcm.database.SimpleQuery.class)) {
+                new FormsService<>(null, null, null, null).downloadAttachment(pdf.getName(), request, response);
+            }
+            assertArrayEquals(read(pdf), response.getContentAsByteArray());
+            try (var document = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
+                assertTrue(new org.apache.pdfbox.text.PDFTextStripper().getText(document).contains("Submitted answer"));
+            }
+            assertEquals("", FormMailAction.saveFormAsPdf("", formId, request));
+            assertArrayEquals(response.getContentAsByteArray(), read(pdf));
+        } finally {
+            if (pdf.exists()) {
+                assertTrue(pdf.delete());
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmFileDataSource;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
@@ -1053,7 +1054,11 @@ public class SendMail
 
 					FileDataSource fds = null;
 
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(file.getAbsolutePath())))
+					if (file.isS3())
+					{
+						fds = new IwcmFileDataSource(file);
+					}
+					else if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(file.getAbsolutePath())))
 					{
 						IwcmFsDB.writeFileToDisk(new File(file.getAbsolutePath()),new File(IwcmFsDB.getTempFilePath(file.getAbsolutePath())));
 						fds=new FileDataSource(IwcmFsDB.getTempFilePath(file.getAbsolutePath()));
