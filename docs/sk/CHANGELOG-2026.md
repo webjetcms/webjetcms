@@ -137,6 +137,7 @@ Sledovanie zariadení sa dá vypnúť nastavením konfiguračnej premennej `admi
 
 ### Webové stránky
 
+- Štatistika - obnovená [Mapa kliknutí](redactor/apps/stat/heat-map.md) s podporou rôznych šírok okna, pevných kontajnerov a náhľadom historických verzií stránky. Meranie sa zapína v šablóne alebo skupine šablón a rešpektuje súhlas so štatistickými cookies (#318).
 - Editor stránok - nová ponuka [Štýly](redactor/webpages/working-in-editor/README.md#práca-so-štýlmi-a-formátovanie-textu). Zobrazuje aktívne štýly s možnosťou ich odobratia a umožňuje vybrať upravovaný odsek, stĺpec či celú sekciu. Pre správnu funkčnosť je potrebné mať správne nastavené [CSS selektory](frontend/page-builder/blocks.md#selektory-štruktúry) a vytvorené [doplnkové komentáre](frontend/examples/template-bare/README.md#vyhľadávanie-a-skupiny-štýlov) v CSS súbore web stránky. (#356).
 
 <div class="video-container">
@@ -448,6 +449,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Oprava chýb
 
+- Štatistika - pri chýbajúcej tabuľke sa v celej sekcii zapisuje stručná chybová správa bez výpisu zásobníka výnimky. Ostatné databázové chyby si zachovávajú podrobný výpis (#318).
 - Webové stránky - po premenovaní alebo presune priečinka možno jeho podpriečinky hneď vyhľadať podľa novej celej cesty (#428).
 - Webové stránky - hromadná zmena vlastností priečinka, napríklad zobrazenia v menu, sa uplatní aj na podpriečinky práve vytvorené na inom uzle clustra (#428).
 - Webové stránky - pri mazaní stránky práve vytvorenej na inom uzle clustra sa potvrdzovacie okno so zoznamom zrkadlených stránok otvorí aj pred synchronizáciou lokálnej cache (#428).
@@ -550,6 +552,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 #### Prelomové zmeny
 
+- Mapa kliknutí – v stránkach vrátane spoločných hlavičiek a pätičiek vyhľadajte výraz `sk.iway.iwcm.components.stat.StatApp` aj cestu `/components/stat/heat_map_tracker.jsp`. Preneste pôvodný selektor `container` do príslušnej šablóny, odstráňte celé pôvodné vloženie aplikácie a stránky publikujte. Meranie zapnite voľbou **Štatistika + mapa kliknutí** v šablóne alebo skupine šablón. [Postup prechodu](redactor/apps/stat/heat-map.md#prechod-zo-staršieho-komponentu)
 - Formuláre - šifrovací kľúč sa pri klasických formulároch a aplikácii Formulár ľahko načítava výhradne zo serverových nastavení formulára. Ak bol doteraz zadaný iba v HTML poli `encryptKey`, preneste ho do poľa **Šifrovací kľúč** v administrácii. Parameter odoslaný návštevníkom už šifrovanie neovplyvňuje. Viac v návode [Šifrovanie formulárov](redactor/apps/form/encryption.md#nastavenie-verejného-kľúča-pre-formulár) (#376).
 - Databázy - minimálna podporovaná verzia je MariaDB 10.11 LTS alebo MySQL 8.4 LTS. Pred aktualizáciou WebJET CMS na staršom serveri aktualizujte databázu podľa postupu jej výrobcu. Podrobnosti a požiadavky aktualizovaného JDBC ovládača sú v [návode na inštaláciu](install/setup/README.md#základné-požiadavky-na-server) (#349).
 - Štatistika - prehliadače sa po aktualizácii ukladajú bez čísla verzie, ktoré sa v dnešnej dobe veľmi často menia. Po nasadení tejto verzie je potrebné spustiť migráciu historických štatistík na URL `/admin/v9/settings/stat-browser-migration/`, bez jej dokončenia zostanú historické údaje rozdelené podľa čísla verzie prehliadačov (#303).
