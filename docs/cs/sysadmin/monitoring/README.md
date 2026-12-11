@@ -74,6 +74,8 @@ Obchodní ukazatele poskytují příslušné aplikace. Například v elektronick
 
 Pro centrální dohled vyberte ukazatele podle toho, co je pro službu kritické, například využití paměti, čas provedení objednávkové stránky a počet přijatých objednávek. Interval sběru, uložení časových řad a prahy upozornění nastavte v dohledovém nástroji. Pro Prometheus nebo jinou platformu, která vyžaduje vlastní formát metrik, je třeba nakonfigurovat převod z JSON nebo doplnit exportér. Samotné zapnutí měření data do externí platformy neodesílá.
 
+Pro Azure Application Insights můžete zapnout Java agenta na každém uzlu. Agent odesílá aplikační logy, údaje o HTTP požadavcích a metriky JVM přímo z Tomcatu. [Nastavení agenta a sběr obchodních metrik v Azure](../../install/azure.md#centrální-logování-a-metriky-v-azure-application-insights)
+
 Ke kontrole připravenosti slouží `/components/server_monitoring/monitor.jsp`. Vrací stav uzlu a při chybě její důvod. Z povolené IP adresy lze na `/admin/mem.jsp` zobrazit také diagnostický HTML výpis paměti, relací a databázových spojení.
 
 ## Vzdálené monitorování běhu serveru

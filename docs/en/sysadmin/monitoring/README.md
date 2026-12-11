@@ -74,6 +74,8 @@ Business metrics are provided by the respective applications. For example, in e-
 
 For central monitoring, select metrics based on what is critical to your service, such as memory usage, order page execution time, and number of orders received. Set the collection interval, time series storage, and alert thresholds in the monitoring tool. For Prometheus or another platform that requires its own metric format, you need to configure JSON conversion or add an exporter. Enabling measurement itself does not send data to an external platform.
 
+For Azure Application Insights, you can enable a Java agent on each node. The agent sends application logs, HTTP request data, and JVM metrics directly from Tomcat. [Set up the agent and collect business metrics in Azure](../../install/azure.md#central-logging-and-metrics-in-azure-application-insights)
+
 `/components/server_monitoring/monitor.jsp` is used to check readiness. It returns the node status and, in case of an error, the reason. From an allowed IP address, a diagnostic HTML dump of memory, sessions, and database connections can also be displayed at `/admin/mem.jsp`.
 
 ## Remote server monitoring

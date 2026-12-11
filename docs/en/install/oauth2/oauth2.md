@@ -10,11 +10,15 @@ When logging in via OAuth2, an external provider verifies the user's identity. W
 
 ## Corporate SSO and local password login
 
-**Enabling OAuth2 will keep the login with name and password active in WebJET CMS.** The `oauth2_clientsIncludeAdmin=keycloak` setting determines which provider the administration accepts when logging in via OAuth2. The `oauth2_adminLogonAutoRedirect` setting redirects the user from the administration login page to the provider. Neither setting disables local password verification on the server.
+If employees and customers use different identity management (IAM) systems, register each as a separate provider in `oauth2_clients`. In `oauth2_clientsIncludeAdmin`, specify which providers administrators can log in through. In `oauth2_clientsIncludeUser`, select the providers that the login page will offer to customers. [Keycloak Employee and Customer Separation Example](#internal-and-customer-realm-in-keycloak)
+
+**Enabling OAuth2 will keep local password login active.** This also applies to automatic redirection from the administration login page via `oauth2_adminLogonAutoRedirect`.
 
 A local profile is also required for corporate SSO. If WebJET CMS finds a profile with the same email, it will use it and keep the current password. If it creates a new profile, it will generate a random 32-character password for it. The corporate password is not transferred from Keycloak to WebJET CMS. Standard password recovery in WebJET CMS allows the user to set a local password even after enabling OAuth2.
 
-If your company policy allows **only SSO login**, there is no toggle for this in the standard OAuth2 configuration. Disabling local login must be enforced in a specific deployment, for example with a custom server filter that denies password login in both the administration and customer zones. In such a deployment, only enable password recovery at the identity provider.
+If the company policy allows **only SSO login**, in the current version, local login must be disabled by project modification. For example, a custom server filter may deny login with a local password in both the administration and customer zones. In such a deployment, only allow password recovery at the identity provider.
+
+There is a common switch for both zones in the [2027 development plan](../../ROADMAP.md#2027). After its implementation, the administrator will be able to enforce exclusive login via corporate OAuth2 directly in the CMS configuration. Even in this mode, WebJET will need a local user profile to record groups and permissions.
 
 For REST services, disable HTTP Basic by removing the value `basic` from the list `springSecurityAllowedAuths`. If the policy also excludes access via API key, remove the value `api-token` as well. To disable login via local access key, set `password_passKeyEnabled=false`. After changing the settings, restart the application server.
 

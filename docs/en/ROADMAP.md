@@ -17,8 +17,19 @@ Explanation of the pictograms used:
 - [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
 - [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
 - [ ] Delete old `PathFilter.getCustomPath()`.
-- [ ] Add the option to set the API endpoint for AI integrations (OpenAI, Gemini...), they are now hardcoded in the AI ​​library.
-- [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. Once enabled, the server should allow users to log in exclusively through a corporate OAuth2 provider, such as Keycloak.
+- [ ] Add the basic API URL setting in the CMS separately for OpenAI, Gemini and OpenRouter.
+- [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
+
+## SEO and GEO – options
+
+We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) to support website visibility in both search results (SEO) and AI service responses (GEO).
+
+- **SEO and GEO assistant in the page editor.** The assistant would compare queries from Google Search Console with the page content. For example, if people ask about the deadline for processing an application, it could look up the deadline in the approved documents, show the editor its source, and suggest a sentence to add. If the information in the documents is missing, it would alert the editor.
+- **Approved facts about a brand, product or service.** The product team would record the approved source, market and validity period for each piece of information. For example, if the campaign text promised weekend support for all variants of the service, the assistant would highlight the sentence and show the editor the passage according to which the support only applies to the selected variant. The editor would decide on the text's editing before publishing.
+- **Internal link suggestions while writing.** The assistant would highlight specific words in the written article and suggest which product page, instructions, or form they could link to. The editor could also search for published pages that are not yet linked from any other page on the website.
+- **From a visitor's question to the correct form.** If the question "Where can I add an attachment to a submitted application?" was repeated in a web search, the assistant would suggest to the editor which page to add a short answer and a direct link to the relevant form. After publication, the editor could track how many visitors went to the form after such a search.
+- **Public pages also in Markdown format.** On the same URL, an AI tool could request the main content of the published page, including headings, tables, and links, using the `Accept: text/markdown` header. For example, an editor would edit a price list only once, and after publishing, the new prices would be available in both HTML and Markdown.
+- **Citations and visits from AI services.** Marketing would see the number of citations for a page, as reported by available sources, such as Bing Webmaster Tools. In website statistics, they could track how many visits came through recognized links from AI services and how many of these visits led to, for example, a query being sent, if the website measures this objective.
 
 ## 2026
 
