@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -24,12 +25,12 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.headless.dto.ErrorResponse;
 import sk.iway.iwcm.headless.dto.NavigationItem;
 import sk.iway.iwcm.headless.dto.PageResponse;
 import sk.iway.iwcm.headless.service.HeadlessNavigationService;
 import sk.iway.iwcm.headless.service.HeadlessPageService;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.rest.PublicRestError;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -84,20 +85,20 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
         path = normalizePath(path);
 
         if (Tools.isEmpty(path)) {
-            return createErrorResponse(400, "Bad Request", "Path parameter is required.");
+            return createErrorResponse(request, 400, "PAGE_PATH_REQUIRED", "Path parameter is required.");
         }
 
         boolean isPreview = "true".equalsIgnoreCase(preview);
         if (isPreview) {
             Identity user = UsersDB.getCurrentUser(request);
             if (user == null || !user.isAdmin()) {
-                return createErrorResponse(403, "Forbidden", "Admin session required for preview mode.");
+                return createErrorResponse(request, 403, "PREVIEW_FORBIDDEN", "Admin session required for preview mode.");
             }
         }
 
         PageResponse pageResponse = headlessPageService.resolvePage(path, lng, isPreview, request, response);
         if (pageResponse == null) {
-            return createErrorResponse(404, "Not Found", "Page not found: " + path);
+            return createErrorResponse(request, 404, "PAGE_NOT_FOUND", "Page not found.");
         }
 
         String acceptHeader = request.getHeader("Accept");
@@ -113,7 +114,8 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
             String json = objectMapper.writeValueAsString(pageResponse);
             return json;
         } catch (JsonProcessingException e) {
-            return createErrorResponse(500, "Internal Server Error", "Failed to serialize page response.");
+            PublicRestError.recordException(request, e);
+            return createErrorResponse(request, 500, "PAGE_SERIALIZATION_FAILED", "Failed to serialize page response.");
         }
     }
 
@@ -142,13 +144,13 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
         // Strict admin session check
         Identity user = UsersDB.getCurrentUser(request);
         if (user == null || !user.isAdmin()) {
-            return createErrorResponse(403, "Forbidden", "Admin session required for preview.");
+            return createErrorResponse(request, 403, "PREVIEW_FORBIDDEN", "Admin session required for preview.");
         }
 
         // Load document with cache bypass (preview should show latest draft)
         DocDetails doc = DocDB.getInstance().getDoc(docId, -1, false);
         if (!headlessPageService.canPreviewPage(doc, user)) {
-            return createErrorResponse(404, "Not Found", "Document not found: " + docId);
+            return createErrorResponse(request, 404, "PAGE_NOT_FOUND", "Page not found.");
         }
 
         request.setAttribute("docDetails", doc);
@@ -176,7 +178,8 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
             String json = objectMapper.writeValueAsString(pageResponse);
             return json;
         } catch (JsonProcessingException e) {
-            return createErrorResponse(500, "Internal Server Error", "Failed to serialize page response.");
+            PublicRestError.recordException(request, e);
+            return createErrorResponse(request, 500, "PAGE_SERIALIZATION_FAILED", "Failed to serialize page response.");
         }
     }
 
@@ -205,7 +208,7 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         isIpAddressAllowed(request);
         if (Tools.isEmpty(rootPath) && Tools.isEmpty(rootGroupId)) {
-            return createNavigationErrorResponse(400, "Bad Request",
+            return createNavigationErrorResponse(request, 400, "ROOT_REQUIRED",
                     "Either rootPath or rootGroupId parameter is required.");
         }
 
@@ -217,12 +220,13 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
             try {
                 startGroupId = Integer.parseInt(rootGroupId);
             } catch (NumberFormatException e) {
-                return createNavigationErrorResponse(400, "Bad Request", "Invalid rootGroupId value.");
+                PublicRestError.recordException(request, e);
+                return createNavigationErrorResponse(request, 400, "INVALID_ROOT_GROUP", "Invalid rootGroupId value.");
             }
         }
 
         if (startGroupId <= 0) {
-            return createNavigationErrorResponse(404, "Not Found", "Root group not found.");
+            return createNavigationErrorResponse(request, 404, "ROOT_NOT_FOUND", "Root group not found.");
         }
 
         List<NavigationItem> navigation = headlessNavigationService.buildNavigation(
@@ -262,12 +266,13 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
         return sk.iway.iwcm.Constants.getString("defaultLanguage");
     }
 
-    private ResponseEntity<ErrorResponse> createErrorResponse(int status, String error, String message) {
-        ErrorResponse errorResponse = new ErrorResponse(status, error, message);
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(errorResponse);
+    private ResponseEntity<String> createErrorResponse(HttpServletRequest request, int status, String code, String message) {
+        JSONObject errorResponse = PublicRestError.describe(request, new JSONObject(), status, code, message);
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(errorResponse.toString());
     }
 
-    private ResponseEntity<List<NavigationItem>> createNavigationErrorResponse(int status, String error, String message) {
-        return new ResponseEntity<>(new ArrayList<>(), org.springframework.http.HttpStatus.valueOf(status));
+    private ResponseEntity<List<NavigationItem>> createNavigationErrorResponse(HttpServletRequest request, int status, String code, String message) {
+        PublicRestError.describe(request, new JSONObject(), status, code, message);
+        return new ResponseEntity<>(new ArrayList<>(), HttpStatus.valueOf(status));
     }
 }

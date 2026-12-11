@@ -29,6 +29,31 @@ Pri spätne kompatibilnom rozšírení ponecháme službu v tej istej verzii. Ak
 
 Ak v reverznom proxy alebo v nastavení CORS používate pravidlá pre konkrétne adresy služieb, pri aktualizácii ich nastavte pre obe cesty.
 
+## Chybové odpovede verejného REST API
+
+Pri chybe verejnej REST služby jadra dostane klient odpoveď vo formáte JSON. Stavový kód HTTP rozlišuje napríklad chybnú požiadavku (`400`), nedostatočné oprávnenia (`403`), nenájdený zdroj (`404`) a dočasnú nedostupnosť služby (`503`).
+
+| Pole | Význam |
+| --- | --- |
+| `status` | Stavový kód HTTP odpovede. |
+| `code` | Strojovo čitateľný kód chyby, podľa ktorého môže integrácia zvoliť ďalší postup. Napríklad `PAGE_NOT_FOUND` označuje nenájdenú stránku a `VALIDATION_FAILED` neúspešnú validáciu. Pri všeobecných chybách sa používa názov stavu, napríklad `METHOD_NOT_ALLOWED`. |
+| `message` | Stručný opis chyby pre klienta. |
+| `correlationId` | Identifikátor požiadavky (UUID) pridelený serverom. Rovnakú hodnotu obsahuje hlavička `X-Correlation-ID`. |
+
+Pri hlásení chyby odovzdajte správcovi hodnotu `correlationId`. V aplikačnom logu WebJET CMS podľa nej nájde kód chyby a pri výnimke aj jej text a výpis zásobníka. Tieto technické podrobnosti zostávajú v logu. Pri požiadavke `HEAD` získate identifikátor z hlavičky odpovede. [Príklad odpovede pri čítaní stránky](../../frontend/headless/services.md)
+
+Niektoré služby oznamujú chybu aj pri HTTP `200`. Integrácia ju rozpozná podľa poľa `code`.
+
+| Kód pri HTTP `200` | Význam |
+| --- | --- |
+| `VALIDATION_FAILED` | Viackrokový formulár obsahuje neplatné údaje. V poli `fieldErrors` nájdete hlásenia pre jednotlivé polia. |
+| `ALREADY_VOTED` | Návštevník už v ankete hlasoval. |
+| `QUIZ_RATE_LIMITED` | Ochrana pred opakovaným odosielaním zamietla odpovede kvízu. |
+| `PRICE_UNAVAILABLE` | Služba nedokázala vypočítať cenu rezervácie. Pole `price` má hodnotu `-1`. |
+| `INVALID_DATE` | Kalendár nedokázal prečítať dátum v požadovanom rozsahu. Použite formát `yyyy-MM-dd`. |
+
+Vo vlastnej verejnej službe pod `/rest/v1/` stačí vrátiť chybový stav HTTP alebo vyvolať `ResponseStatusException`. Spoločný filter zostaví odpoveď a zapíše identifikátor do logu. Ak klient potrebuje rozlíšiť konkrétnu príčinu, napríklad neplatné údaje formulára, cez `PublicRestError.describe(...)` nastavte stály kód a hlásenie pre klienta. Zachytenú výnimku odovzdajte cez `PublicRestError.recordException(request, exception)`.
+
 ## Prístup k REST službám administrácie
 
 Externý systém môže pomocou [API kľúča](api-auth.md) volať ktorúkoľvek existujúcu REST službu administrácie pod cestou `/admin/rest/`, ku ktorej má príslušný účet prístup. Pre volanie platia rovnaké oprávnenia ako pri práci v administrácii. Zoznam `restAllowedIpAddresses` pre verejné služby preto netreba rozširovať.

@@ -253,7 +253,7 @@ $(function() {
 				contentType:"application/json; charset=utf-8",
 				dataType:"json",
 				success: function(result) {
-			 		if(result) {
+					if (Array.isArray(result)) {
 
 						//console.log(result);
 

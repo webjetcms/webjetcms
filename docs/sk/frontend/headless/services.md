@@ -4,13 +4,15 @@ Headless REST služby používajú základnú cestu `/rest/v1/headless/`. Existu
 
 Ak zdrojová IP adresa nemá povolený prístup k danému kontroléru, služba vráti HTTP `401`. Platí to aj pre prihláseného administrátora. Pozrite si [nastavenie prístupu k verejným REST službám](../../custom-apps/spring/public-services.md).
 
-Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Chybové odpovede majú štruktúru:
+Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Nasledujúci príklad zobrazuje odpoveď HTTP `404` pri čítaní neexistujúcej stránky. Rovnaké polia dostanete aj pri chybe navigácie, noviniek alebo vyhľadávania. [Chybové odpovede verejného REST API](../../custom-apps/spring/public-services.md#chybové-odpovede-verejného-rest-api)
 
 ```json
 {
   "status": 404,
   "error": "Not Found",
-  "message": "Page not found: /neexistujuca-stranka"
+  "code": "PAGE_NOT_FOUND",
+  "message": "Page not found.",
+  "correlationId": "302ff889-799a-424e-8caf-33a8d530f16c"
 }
 ```
 

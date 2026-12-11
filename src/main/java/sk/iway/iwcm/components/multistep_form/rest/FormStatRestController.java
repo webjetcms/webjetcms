@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
+import sk.iway.iwcm.rest.PublicRestError;
 
 @RestController
 @RequestMapping({"/rest/v1/multistep-form-stat", "/rest/multistep-form-stat"})
@@ -40,8 +41,10 @@ public class FormStatRestController {
             JSONObject allStatData = formStatService.getFormStatData(formName, request);
             return ResponseEntity.ok(allStatData.toString());
         } catch (AccessDeniedException e) {
+            PublicRestError.recordException(request, e);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         } catch(Exception e) {
+            PublicRestError.recordException(request, e);
             return ResponseEntity.badRequest().body(null);
         }
     }
@@ -62,8 +65,10 @@ public class FormStatRestController {
             JSONArray chartData = formStatService.getFormStatChartData(formName, itemFormId, request);
             return ResponseEntity.ok(chartData.toString());
         } catch (AccessDeniedException e) {
+            PublicRestError.recordException(request, e);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         } catch(Exception e) {
+            PublicRestError.recordException(request, e);
             return ResponseEntity.badRequest().body(null);
         }
     };

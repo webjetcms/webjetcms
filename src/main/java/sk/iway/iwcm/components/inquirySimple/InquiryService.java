@@ -8,6 +8,7 @@ import jakarta.persistence.Query;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.json.JSONObject;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -17,6 +18,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.database.JpaDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
 import sk.iway.iwcm.utils.Pair;
+import sk.iway.iwcm.rest.PublicRestError;
 
 @SuppressWarnings("rawtypes")
 @RestController
@@ -30,9 +32,9 @@ public class InquiryService {
         Object result = saveAnswer(answer.getFormId(), userId, answer.getAnswers());
         if(result == null)
         {
-            Map<String, String> result2 = new HashMap<>();
-            result2.put("error", "V tejto ankete si uz hlasoval");
-            return result2;
+            String message = "V tejto ankete si uz hlasoval";
+            return PublicRestError.describe(request, new JSONObject().put("error", message),
+                    200, "ALREADY_VOTED", message).toMap();
         }
         return result;
     }

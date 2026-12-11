@@ -27,6 +27,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.utils.Pair;
+import sk.iway.iwcm.rest.PublicRestError;
 
 /**
  * Exposes public HTTP endpoints used while completing a multistep form.
@@ -62,11 +63,12 @@ public class MultistepFormsRestController {
         try {
             // Save step form, is its last step, will save whole form answers too
             multistepFormsService.saveFormStep(formName, stepId, request, response);
+            describeFieldErrors(request, response);
             return ResponseEntity.ok(response.toString());
         }
 
         catch (MultistepFormsService.UnconfirmedStepException e) {
-            response.put("err_msg", e.getLocalizedMessage());
+            describeError(request, response, "FORM_STEP_UNCONFIRMED", "checkform.fail_requiredFields", e);
             response.put("end_try", false);
             return ResponseEntity.badRequest().body(response.toString());
         }
@@ -74,7 +76,7 @@ public class MultistepFormsRestController {
         catch (SaveFormException sfe) {
             if(sfe.isEndUserTry()) multistepFormsService.endFormAttempt(formName, request);
             Logger.error(MultistepFormsRestController.class, "saveForm() failed. " + sfe.getLocalizedMessage(), sfe);
-            response.put("err_msg", sfe.getLocalizedMessage());
+            describeError(request, response, "FORM_SAVE_FAILED", "datatable.error.unknown", sfe);
             response.put("end_try", sfe.isEndUserTry());
 
             multistepFormsService.addErrorForward(formName, sfe.getErrorRedirect(), request, response);
@@ -86,7 +88,7 @@ public class MultistepFormsRestController {
 
         catch (Exception e) {
             Logger.error(MultistepFormsRestController.class, "saveForm() failed. " + e.getLocalizedMessage(), e);
-            response.put("err_msg", Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"));
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
 
             Adminlog.add(Adminlog.TYPE_MULTISTEP_FORM_USERS, "Error while saving form (or form step):" + formName + ". Error: " + e.getLocalizedMessage(), multistepFormsService.getFormId(formName), FormStatService.AUDIT_SUBID_ERROR_STEP_SAVE);
 
@@ -110,10 +112,10 @@ public class MultistepFormsRestController {
             multistepFormsService.saveStepDraft(formName, stepId, request);
             return ResponseEntity.ok(response.put("success", true).toString());
         } catch (SaveFormException e) {
-            response.put("err_msg", e.getLocalizedMessage());
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
         } catch (Exception e) {
             Logger.error(MultistepFormsRestController.class, "saveDraft() failed.", e);
-            response.put("err_msg", Prop.getInstance(PageLng.getUserLng(request)).getText("datatable.error.unknown"));
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
         }
         return ResponseEntity.badRequest().body(response.toString());
     }
@@ -135,12 +137,13 @@ public class MultistepFormsRestController {
         JSONObject response = new JSONObject();
         try {
             response.put("fieldErrors", multistepFormsService.validateField(formName, stepId, fieldId, request));
+            describeFieldErrors(request, response);
             return ResponseEntity.ok(response.toString());
         } catch (SaveFormException e) {
-            response.put("err_msg", e.getLocalizedMessage());
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
         } catch (Exception e) {
             Logger.error(MultistepFormsRestController.class, "validateField() failed.", e);
-            response.put("err_msg", Prop.getInstance(PageLng.getUserLng(request)).getText("datatable.error.unknown"));
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
         }
         return ResponseEntity.badRequest().body(response.toString());
     }
@@ -189,7 +192,7 @@ public class MultistepFormsRestController {
         } catch (Exception e) {
             Logger.error(MultistepFormsRestController.class, "getFormStepHtml() failed. " + e.getLocalizedMessage(), e);
             JSONObject response = new JSONObject();
-            response.put("err_msg", Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"));
+            describeError(request, response, "FORM_REQUEST_FAILED", "datatable.error.unknown", e);
 
             Adminlog.add(Adminlog.TYPE_MULTISTEP_FORM_USERS, "Error while getting next form step. formName:" + formName + ", stepId:" + stepId + ". Error: " + e.getLocalizedMessage() , multistepFormsService.getFormId(formName), FormStatService.AUDIT_SUBID_ERROR_STEP_GET);
 
@@ -197,6 +200,21 @@ public class MultistepFormsRestController {
                 .header("Content-Type", contentTypeWithCharset)
                 .body(response.toString());
         }
+    }
+
+    private static void describeFieldErrors(HttpServletRequest request, JSONObject response) {
+        JSONObject fields = response.optJSONObject("fieldErrors");
+        if (fields != null && !fields.isEmpty()) {
+            PublicRestError.describe(request, response, 200, "VALIDATION_FAILED", "One or more form fields are invalid.");
+        }
+    }
+
+    private static void describeError(HttpServletRequest request, JSONObject response, String code, String messageKey, Exception cause) {
+        PublicRestError.recordException(request, cause);
+        String message = Prop.getInstance(PageLng.getUserLng(request)).getText(messageKey);
+        if (Tools.isEmpty(message) || messageKey.equals(message)) message = "The form request could not be completed.";
+        PublicRestError.describe(request, response, 400, code, message);
+        response.put("err_msg", message);
     }
 
     @GetMapping(value = "/autocomplete", params = {"step-id", "item-id", "term"})

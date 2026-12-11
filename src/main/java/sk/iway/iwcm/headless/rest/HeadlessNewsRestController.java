@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,6 +30,7 @@ import sk.iway.iwcm.headless.dto.HeadlessNewsRequest;
 import sk.iway.iwcm.headless.dto.HeadlessNewsResponse;
 import sk.iway.iwcm.headless.service.HeadlessNewsService;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
+import sk.iway.iwcm.rest.PublicRestError;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +85,7 @@ public class HeadlessNewsRestController extends sk.iway.iwcm.rest.RestController
         // Validate request body
         List<FieldError> validationErrors = validateRequest(newsRequest, request);
         if (!validationErrors.isEmpty()) {
-            return createValidationErrorResponse(validationErrors);
+            return createValidationErrorResponse(request, validationErrors);
         }
 
         newsRequest.setPageSize(HeadlessNewsService.normalizePageSize(newsRequest.getPageSize()));
@@ -104,6 +106,8 @@ public class HeadlessNewsRestController extends sk.iway.iwcm.rest.RestController
             errorResponse.setSize(0);
             errorResponse.setTotalElements(0);
             errorResponse.setTotalPages(0);
+            PublicRestError.recordException(request, e);
+            PublicRestError.describe(request, new JSONObject(errorResponse), 500, "INTERNAL_SERVER_ERROR", "Internal server error.");
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -175,13 +179,15 @@ public class HeadlessNewsRestController extends sk.iway.iwcm.rest.RestController
         return groupIds.stream().allMatch(groupId -> Tools.containsOneItem(allowedGroupsWithSubgroups, groupId));
     }
 
-    private ResponseEntity<HeadlessNewsResponse> createValidationErrorResponse(List<FieldError> fieldErrors) {
+    private ResponseEntity<HeadlessNewsResponse> createValidationErrorResponse(HttpServletRequest request, List<FieldError> fieldErrors) {
         HeadlessNewsResponse errorResponse = new HeadlessNewsResponse();
         errorResponse.setItems(new ArrayList<>());
         errorResponse.setPage(0);
         errorResponse.setSize(0);
         errorResponse.setTotalElements(0);
         errorResponse.setTotalPages(0);
+        PublicRestError.describe(request, new JSONObject(errorResponse).put("fieldErrors", fieldErrors),
+                400, "VALIDATION_FAILED", "Invalid news parameters.");
         return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
     }
 }
