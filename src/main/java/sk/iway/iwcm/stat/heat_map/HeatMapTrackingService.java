@@ -18,6 +18,9 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.doc.TemplatesGroupBean;
+import sk.iway.iwcm.doc.TemplatesGroupDB;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.StatisticsMode;
 import sk.iway.iwcm.tags.support.ResponseUtils;
@@ -53,8 +56,7 @@ public final class HeatMapTrackingService {
     public static String bootstrap(HttpServletRequest request) {
         if (!isEnabledForRequest(request)) return "";
         int docId = Tools.getIntValue(String.valueOf(request.getAttribute("doc_id")), -1);
-        String selector = templateContainerSelector(request);
-        if (selector.isEmpty()) selector = Constants.getString("statHeatMapMainContainerSelector");
+        String selector = containerSelector(request);
         return "<script id=\"wj-heatmap-tracker\" type=\"module\" src=\"/components/stat/heat-map-tracker.js\" data-doc-id=\"" + docId
                 + "\" data-cookie-name=\"" + escapeAttribute(Constants.getString("gdprCookieName"))
                 + "\" data-container-selector=\"" + escapeAttribute(selector)
@@ -64,9 +66,28 @@ public final class HeatMapTrackingService {
                 + "\" data-decline-value=\"" + escapeAttribute(Constants.getString("disableCookiesCookieValue")) + "\"></script>";
     }
 
-    /** Returns the rendered template's override, including in a historical preview. */
+    /** Stores the selector from the rendered template or its template group. */
+    public static void setTemplateContainerSelector(HttpServletRequest request, TemplateDetails template) {
+        String selector = template.getHeatMapContainerSelector();
+        Long templateGroupId = template.getTemplatesGroupId();
+        if (Tools.isEmpty(selector) && templateGroupId != null && templateGroupId > 0) {
+            TemplatesGroupBean templateGroup = TemplatesGroupDB.getInstance().getByIdCached(templateGroupId);
+            if (templateGroup != null) selector = templateGroup.getHeatMapContainerSelector();
+        }
+        request.setAttribute(TEMPLATE_SELECTOR_ATTRIBUTE, selector);
+    }
+
+    /** Returns the selector set by the rendered template or its group, including in a historical preview. */
     public static String templateContainerSelector(HttpServletRequest request) {
-        return request.getAttribute(TEMPLATE_SELECTOR_ATTRIBUTE) instanceof String selector ? selector : "";
+        return request.getAttribute(TEMPLATE_SELECTOR_ATTRIBUTE) instanceof String selector && Tools.isNotEmpty(selector)
+                ? selector : "";
+    }
+
+    /** Resolves the tracker selector against the current site's configuration. */
+    static String containerSelector(HttpServletRequest request) {
+        String selector = templateContainerSelector(request);
+        if (!selector.isEmpty()) return selector;
+        return Constants.getString("statHeatMapMainContainerSelector");
     }
 
     public static String insertBeforeBodyEnd(String html, String script) {

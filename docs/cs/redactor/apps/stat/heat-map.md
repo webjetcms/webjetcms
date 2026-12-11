@@ -18,7 +18,7 @@ Kliknutí se zaznamenávají pouze se souhlasem se statistickými cookies. V exi
 
 Potom na webu povolte statistické cookies. Nové instalace již definici obsahují.
 
-V editoru šablony na kartě **Základní** nastavte **CSS selektor kontejneru mapy kliknutí**, například `#article`. Každá šablona může měřit jinou oblast. Pokud pole ponecháte prázdné, použije se hodnota `statHeatMapMainContainerSelector` z **Nastavení → Konfigurace** (výchozí hodnota `.container`). Pokud je prázdná i ta, měří se celá stránka.
+Na kartě **Základní** v šabloně nebo skupině šablon nastavte **CSS selektor kontejneru mapy kliknutí**, například `#article`. Pokud pole v šabloně ponecháte prázdné, použije se selektor ze skupiny šablon. Pokud selektor není nastaven ani ve skupině, použije se `statHeatMapMainContainerSelector` z **Nastavení → Konfigurace** (výchozí hodnota `.container`). Pokud je prázdná i tato hodnota, měří se celá stránka.
 
 ### Přechod ze starší komponenty
 

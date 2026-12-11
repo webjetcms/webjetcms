@@ -15,6 +15,8 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.doc.TemplatesGroupBean;
+import sk.iway.iwcm.doc.TemplatesGroupDB;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.StatisticsMode;
 
@@ -211,18 +213,49 @@ class HeatMapTrackingServiceTest {
             assertTrue(script.contains("data-doc-id=\"123\""));
             assertTrue(script.contains("type=\"module\""));
             assertTrue(script.contains("data-container-selector=\"[data-name=&quot;A&amp;B&quot;]\""));
-            TemplateDetails template = new TemplateDetails();
-            template.setHeatMapContainerSelector("  #article  ");
-            request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, template.getHeatMapContainerSelector());
+            request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, "#article");
             assertTrue(HeatMapTrackingService.bootstrap(request).contains("data-container-selector=\"#article\""));
-            template.setHeatMapContainerSelector("   ");
-            request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, template.getHeatMapContainerSelector());
-            assertEquals(script, HeatMapTrackingService.bootstrap(request));
             request.setAttribute(HeatMapTrackingService.PREVIEW_ATTRIBUTE, true);
             assertEquals("", HeatMapTrackingService.bootstrap(request));
             request.removeAttribute(HeatMapTrackingService.PREVIEW_ATTRIBUTE);
             modes.when(() -> StatisticsMode.forDocument(123)).thenReturn(StatisticsMode.OFF);
             assertEquals("", HeatMapTrackingService.bootstrap(request));
+        }
+    }
+
+    /** A blank template selector inherits its group selector and then the site configuration. */
+    @Test
+    void inheritsContainerSelectorFromTemplateGroupAndConfiguration() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        TemplateDetails template = new TemplateDetails();
+        template.setTemplatesGroupId(12L);
+        TemplatesGroupBean group = new TemplatesGroupBean();
+        group.setHeatMapContainerSelector("  #content  ");
+        TemplatesGroupDB groups = mock(TemplatesGroupDB.class);
+        when(groups.getByIdCached(12L)).thenReturn(group);
+        try (MockedStatic<TemplatesGroupDB> groupLookup = mockStatic(TemplatesGroupDB.class);
+                MockedStatic<Constants> constants = mockStatic(Constants.class)) {
+            groupLookup.when(TemplatesGroupDB::getInstance).thenReturn(groups);
+            constants.when(() -> Constants.getString("statHeatMapMainContainerSelector")).thenReturn(".container");
+
+            template.setHeatMapContainerSelector("  #article  ");
+            HeatMapTrackingService.setTemplateContainerSelector(request, template);
+            assertEquals("#article", HeatMapTrackingService.containerSelector(request));
+            groupLookup.verifyNoInteractions();
+
+            template.setHeatMapContainerSelector("   ");
+            HeatMapTrackingService.setTemplateContainerSelector(request, template);
+            assertEquals("#content", HeatMapTrackingService.templateContainerSelector(request));
+            assertEquals("#content", HeatMapTrackingService.containerSelector(request));
+
+            group.setHeatMapContainerSelector("   ");
+            HeatMapTrackingService.setTemplateContainerSelector(request, template);
+            assertEquals("", HeatMapTrackingService.templateContainerSelector(request));
+            assertEquals(".container", HeatMapTrackingService.containerSelector(request));
+
+            template.setTemplatesGroupId(13L);
+            HeatMapTrackingService.setTemplateContainerSelector(request, template);
+            assertEquals(".container", HeatMapTrackingService.containerSelector(request));
         }
     }
 }

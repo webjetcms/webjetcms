@@ -127,7 +127,7 @@ public class TemplateDetails {
 
     @jakarta.validation.constraints.Size(max = 255)
     @DataTableColumn(inputType = DataTableColumnType.TEXT, title = "components.stat.heatmap.containerSelector", tab = "basic",
-        visible = false, editor = @DataTableColumnEditor(message = "components.stat.heatmap.containerSelector.help"))
+        visible = false, editor = @DataTableColumnEditor(message = "components.stat.heatmap.containerSelector.templateHelp"))
     private String heatMapContainerSelector;
 
     public String getHeatMapContainerSelector() { return heatMapContainerSelector; }

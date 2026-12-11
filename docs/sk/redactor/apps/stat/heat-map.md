@@ -22,7 +22,7 @@ Kliknutia sa zaznamenávajú iba so súhlasom so štatistickými cookies. V exis
 
 Potom na webe povoľte štatistické cookies. Nové inštalácie už definíciu obsahujú.
 
-V editore šablóny na karte **Základné** nastavte **CSS selektor kontajnera mapy kliknutí**, napríklad `#article`. Každá šablóna môže merať inú oblasť. Ak pole necháte prázdne, použije sa hodnota `statHeatMapMainContainerSelector` z **Nastavenia → Konfigurácia** (predvolene `.container`). Ak je prázdna aj tá, meria sa celá stránka.
+Na karte **Základné** v šablóne alebo skupine šablón nastavte **CSS selektor kontajnera mapy kliknutí**, napríklad `#article`. Ak pole v šablóne necháte prázdne, použije sa selektor zo skupiny šablón. Ak selektor nie je nastavený ani v skupine, použije sa `statHeatMapMainContainerSelector` z **Nastavenia → Konfigurácia** (predvolene `.container`). Ak je prázdna aj táto hodnota, meria sa celá stránka.
 
 ### Prechod zo staršieho komponentu
 

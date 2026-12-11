@@ -18,7 +18,7 @@ Clicks are recorded only with statistical cookie consent. In existing installati
 
 Then allow statistical cookies on the website. New installations already include the definition.
 
-In the template editor, open the **Basic** tab and set **Click map container CSS selector**, for example `#article`. Each template can measure a different area. Leave the field blank to use `statHeatMapMainContainerSelector` from **Settings → Configuration** (default `.container`). If both values are empty, the tracker measures the entire page.
+On the **Basic** tab of a template or template group, set **Click map container CSS selector**, for example `#article`. A template with a blank field inherits the selector from its template group. If the group has no selector, WebJET uses `statHeatMapMainContainerSelector` from **Settings → Configuration** (default `.container`). If that value is also blank, the tracker measures the entire page.
 
 ### Migrate from the legacy component
 

@@ -1241,7 +1241,7 @@ private static String combineCss(String cssStyle)
             }
         }
 
-        request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, temp.getHeatMapContainerSelector());
+        HeatMapTrackingService.setTemplateContainerSelector(request, temp);
         List<DocDetails> localDocsInGroup = null;
 
         if(Constants.getBoolean("templatesUseRecursiveSystemFolder") && Constants.getBoolean("templatesUseDomainLocalSystemFolder"))
