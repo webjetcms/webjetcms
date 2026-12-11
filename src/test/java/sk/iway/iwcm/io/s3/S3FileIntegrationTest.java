@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -50,6 +51,7 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.form.FormMailAction;
 import sk.iway.iwcm.gallery.GalleryDB;
+import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -822,6 +824,48 @@ class S3FileIntegrationTest extends BaseWebjetTest {
                 try (InputStream content = receivedParts.getBodyPart(i).getInputStream()) {
                     assertArrayEquals(new byte[] {8, 9}, content.readAllBytes());
                 }
+            }
+        }
+    }
+
+    /** A root-relative image stored only in S3 is embedded in the serialized HTML email. */
+    @Test
+    void embedsS3ImageInHtmlEmail() throws Exception {
+        IwcmFile images = IwcmFile.fromVirtualPath("/images/" + directory.getName());
+        additionalDirectories.add(images);
+        IwcmFile logo = new IwcmFile(images, "logo.png");
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png));
+        write(logo, png.toByteArray());
+        assertFalse(Files.exists(Path.of(logo.getPath())));
+
+        Map.of("sendMailSaveEmail", "true", "sendMailSaveEmailPath", "/mail", "dmailDisableInlineImages", "false")
+                .forEach((key, value) -> { previous.put(key, Constants.getString(key)); Constants.setString(key, value); });
+        MailHelper mail = new MailHelper().setFromName("WebJET").setFromEmail("sender@example.invalid")
+                .setToEmail("recipient@example.invalid").setSubject("Logo").setBaseHref("https://example.invalid")
+                .setMessage("<p>Our logo</p><img src=\"" + logo.getVirtualPath() + "\">")
+                .setSendLaterWhenException(false).setWriteToAuditLog(false);
+        try (var audit = mockStatic(sk.iway.iwcm.Adminlog.class)) {
+            var result = mail.sendCapturingException();
+            assertNull(result.getSecond());
+            assertTrue(result.getFirst());
+        }
+
+        try (var files = Files.list(webroot.resolve("mail"));
+                InputStream eml = Files.newInputStream(files.findFirst().orElseThrow())) {
+            MimeMessage received = new MimeMessage(Session.getInstance(new java.util.Properties()), eml);
+            MimeMultipart mixed = (MimeMultipart) received.getContent();
+            MimeMultipart alternatives = (MimeMultipart) mixed.getBodyPart(0).getContent();
+            MimeMultipart related = (MimeMultipart) alternatives.getBodyPart(alternatives.getCount() - 1).getContent();
+            String html = (String) related.getBodyPart(0).getContent();
+            String src = Jsoup.parse(html).selectFirst("img").attr("src");
+            assertTrue(src.startsWith("cid:"), html);
+            var image = related.getBodyPart("<" + src.substring(4) + ">");
+            assertNotNull(image);
+            assertEquals("inline", image.getDisposition());
+            assertTrue(image.isMimeType("image/png"));
+            try (InputStream content = image.getInputStream()) {
+                assertArrayEquals(png.toByteArray(), content.readAllBytes());
             }
         }
     }

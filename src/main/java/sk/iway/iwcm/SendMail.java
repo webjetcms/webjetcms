@@ -759,9 +759,13 @@ public class SendMail
 					if (f.exists() && f.canRead() && f.isFile())
 					{
 						Logger.println(SendMail.class,"ATT file: " + url + " path="+f.getAbsolutePath());
-						if (IwcmFsDB.useDBStorage(url))
+						if (f.isS3())
 						{
-						fds = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
+							fds = new IwcmFileDataSource(f);
+						}
+						else if (IwcmFsDB.useDBStorage(url))
+						{
+							fds = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
 						}
 						else
 						{
