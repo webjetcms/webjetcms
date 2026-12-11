@@ -20,6 +20,14 @@ Vysvetlenie použitých piktogramov:
 - [ ] Doplniť v CMS nastavenie základnej URL API osobitne pre OpenAI, Gemini a OpenRouter.
 - [ ] Prihlasovanie - pridať nastavenie, ktorým správca vypne lokálne prihlásenie v administrácii aj v zákazníckej zóne. Po zapnutí má server povoliť výhradne firemné SSO cez OAuth2 aj v nasadeniach, kde zamestnanci a zákazníci používajú rôznych poskytovateľov identity.
 
+## SEO a GEO – možnosti
+
+Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README.md) o podporu viditeľnosti webu vo výsledkoch vyhľadávania (SEO) aj v odpovediach AI služieb (GEO).
+
+- **SEO a GEO asistent v editore stránky.** Asistent by porovnal otázky z Google Search Console s obsahom stránky. Ak sa napríklad ľudia pýtajú na lehotu vybavenia žiadosti, mohol by v schválených podkladoch vyhľadať lehotu, ukázať redaktorovi jej zdroj a navrhnúť vetu na doplnenie. Ak údaj v podkladoch chýba, upozornil by naň redaktora.
+- **Verejné stránky aj vo formáte Markdown.** Na rovnakej URL by si AI nástroj mohol hlavičkou `Accept: text/markdown` vyžiadať hlavný obsah publikovanej stránky vrátane nadpisov, tabuliek a odkazov. Redaktor by napríklad upravil cenník len raz a po publikovaní by nové ceny boli dostupné v HTML aj v Markdowne.
+- **Citácie a návštevy z AI služieb.** Marketing by pri stránke videl počet citácií, ktoré vykazujú dostupné zdroje, napríklad Bing Webmaster Tools. V štatistike webu by mohol sledovať, koľko návštev prišlo cez rozpoznané odkazy z AI služieb a koľko z týchto návštev viedlo napríklad k odoslaniu dopytu, ak web tento cieľ meria.
+
 ## 2026
 
 - [x] Sémantické vyhľadávanie - využiť AI na zlepšenie vyhľadávania pomocou `RAG` (#211).
