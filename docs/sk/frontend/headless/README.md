@@ -1,6 +1,6 @@
 # Headless režim
 
-WebJET CMS podporuje **headless** prevádzkový režim, v ktorom slúži ako čisto `backend` CMS. Obsah, navigácia, vyhľadávanie a formuláre sú dostupné cez REST API. Frontend aplikácia (napr. Astro, Next.js, Vue, React alebo akýkoľvek HTTP klient) si dáta stiahne a zobrazuje ich podľa vlastných šablón.
+V **headless režime** poskytuje WebJET CMS cez REST API obsah stránok, navigáciu, novinky a výsledky vyhľadávania. Frontend (napr. Astro, Next.js, Vue alebo React) ich zobrazí podľa vlastných šablón.
 
 ![](home.png)
 
@@ -15,10 +15,12 @@ flowchart TD
     C --> D[Database / file system]
 ```
 
-- Všetky REST služby sú dostupné na ceste `/rest/headless/v1/`.
+- [Headless REST služby](services.md) sú dostupné pod cestou `/rest/headless/v1/`.
 - Autentifikácia je riešená cez session cookies – frontend musí cookies zo CMS posúvať späť prehliadaču (`Set-Cookie` hlavičky).
 
 Na serverovej strane sú vykonané aj aplikácie, ktoré môžu byť tiež integrované. Typicky ale vyžadujú `jQuery/Bootstrap`, samozrejme môžete [naprogramovať vlastnú aplikáciu](../../custom-apps/README.md) s technológiou, ktoru na frontend používate.
+
+Ak redaktor do stránky vloží formulár, frontend dostane jeho HTML v tele stránky. Odoslanie spracuje formulárová aplikácia. Napríklad viackrokový formulár odosiela jednotlivé kroky na `POST /rest/multistep-form/save-form`. Uložené odpovede môže externý systém čítať cez [chránené REST rozhranie administrácie](../../custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
 
 ![](gallery.png)
 
@@ -30,17 +32,15 @@ Nastavenia sa konfigurujú v administrácii WebJET CMS → **Nastavenia → Konf
 | --- | --- | --- |
 | `accessControlAllowOriginUrls` | Cesty (URL vzory), pre ktoré sa nastavuje CORS hlavička `Access-Control-Allow-Origin`. Oddeľte čiarkou. | `/rest/headless/*,/rest/*` |
 | `accessControlAllowOriginValue` | Povolené origin domény pre CORS. Môže obsahovať viac hodnôt oddelených čiarkou – backend automaticky vyberie zhodu podľa `Referer` hlavičky požiadavky. | `https://frontend.example.com` |
-| `restAllowedIpAddresses` | IP adresy z ktorých je možné volať [verejné REST služby](../../custom-apps/spring/public-services.md) | `127.0.0.1` |
+| `restAllowedIpAddresses` | Spoločný zoznam pre [verejné REST služby](../../custom-apps/spring/public-services.md). Predvolene nepovoľuje žiadnu IP adresu. | prázdna hodnota |
 
-ak nechcete povoliť všetky REST služby môžete nastaviť povolenie na IP adresu len pre REST služby headless režimu:
+Globálny zoznam ponechajte prázdny. Pre každú headless službu, ktorú frontend volá, nastavte IP adresu jeho servera. V tomto príklade beží frontend na rovnakom serveri a pripája sa cez IPv4.
 
-`txt
-restAllowedIpAddresses-HeadlessPageRestController
-restAllowedIpAddresses-HeadlessNewsRestController
-restAllowedIpAddresses-HeadlessActionsRestController
-`
-
-všetky nastavte na IP adresu, z ktorej budú volané, napríklad `127.0.0.1`.
+```properties
+restAllowedIpAddresses-HeadlessPageRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessNewsRestController=127.0.0.1
+restAllowedIpAddresses-HeadlessActionsRestController=127.0.0.1
+```
 
 ### Príklad nastavenia CORS
 

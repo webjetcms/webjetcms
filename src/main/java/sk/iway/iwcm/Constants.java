@@ -1038,7 +1038,7 @@ public class Constants {
 		// /admin/FCKeditor/editor/skins/webjet/fck_dialog.css,
 		// /admin/css/tabpane-luna.css je tam kvoli zalozkam na frontende (docman)
 		setString("allowAdminUrls",
-				"^/admin/$, /admin/images/, /admin/m/images/, /admin/logon.jsp, ^/admin/m/$, /admin/m/logon.jsp, /admin/m/content/logon_body.jsp, /admin/index.jsp, /admin/logon.do, /admin/approve.jsp, /admin/skins/webjet6/css/, /admin/skins/webjet6/images/, /admin/skins/webjet6/logon, /admin/css/, /admin/m/css/, /admin/scripts/, /admin/m/jscripts/, /admin/license.jsp, /admin/licence.do, /admin/setup, /admin/FCKeditor/editor_set_user.jsp, /components/messages/refresher-ac.jsp, /admin/multiplefileupload.do, /admin/mem, /admin/FCKeditor/editor/skins/webjet/fck_dialog.css, /admin/css/tabpane-luna.css, /admin/imageeditor/load_image.jsp, /admin/skins/webjet8/assets/, /admin/mobile-api/,/components/_common/fulltext_preview.jsp,^/admin/logon$,^/admin/logon/$,^/admin/logon/changePassword$,^/admin/logon/setadmin/$,/admin/scripts/qrcode.js,/admin/v9/dist/fonts/,/admin/v9/dist/images/logo-,^/admin/logon/device/$,^/admin/logon/location/$",
+				"^/admin/$, /admin/images/, /admin/m/images/, /admin/logon.jsp, ^/admin/m/$, /admin/m/logon.jsp, /admin/m/content/logon_body.jsp, /admin/index.jsp, /admin/logon.do, /admin/approve.jsp, /admin/skins/webjet6/css/, /admin/skins/webjet6/images/, /admin/skins/webjet6/logon, /admin/css/, /admin/m/css/, /admin/scripts/, /admin/m/jscripts/, /admin/license.jsp, /admin/licence.do, /admin/setup, /admin/FCKeditor/editor_set_user.jsp, /components/messages/refresher-ac.jsp, /admin/multiplefileupload.do, ^/admin/mem.jsp$, /admin/FCKeditor/editor/skins/webjet/fck_dialog.css, /admin/css/tabpane-luna.css, /admin/imageeditor/load_image.jsp, /admin/skins/webjet8/assets/, /admin/mobile-api/,/components/_common/fulltext_preview.jsp,^/admin/logon$,^/admin/logon/$,^/admin/logon/changePassword$,^/admin/logon/setadmin/$,/admin/scripts/qrcode.js,/admin/v9/dist/fonts/,/admin/v9/dist/images/logo-,^/admin/logon/device/$,^/admin/logon/location/$",
 				mods(MOD_SYSTEM_ADMIN, MOD_SECURITY),
 				"URL prefixy stranok a suborov v admin casti, ktore budu pristupne aj pre neprihlaseneho pouzivatela.");
 
@@ -1196,14 +1196,16 @@ public class Constants {
 				"Zoznam nahrad URL adries pre ContextFilter.removeContextPath vo formate stara_url|nova_url, kazdy zaznam na novom riadku, vyraz {CP} sa nahradza za ContextPath");
 
 		setString("componentsDirectCallExceptionsSystem",
-				"/components/_common/clk.jsp,/components/_common/combine.jsp,/components/_common/html_tags_support.jsp,/components/_common/wysiwyg/,%.js.jsp,/components/banner/banner.jsp,%/invoice_email.jsp,/components/basket/order_payment_bank_reply.jsp,/components/blog/blog_save.jsp,%/detail.jsp,%/upload.jsp,/components/forum/iframe.jsp,%new.jsp,%/saveok.jsp,%/savefail.jsp,%/new_file.jsp,%/send_card.jsp,%/show_gallery_image,%videoplayer.jsp,%ajax,%voteResultsDiv,%check_form,%/forum-open,%/forum_mb_open,%/forum_mb,%-approve.jsp,%send_link_form,/components/reservation/,/components/user/change_password.jsp,/components/user/authorize.jsp,%import.jsp,/components/zmluvy/,/components/server_monitoring/monitor.jsp,/components/page_update_info/add_subscriber,/components/page_update_info/remove_subscriber,%jscript.jsp,%addbasket_popup.jsp,/components/messages/refresher-ac.jsp,%/iframe_blank,/components/user/fileforward.jsp,%spamprotectiondisable.jsp,%/htmlarea/,%json,/components/qa/admin_answer.jsp,%popcalendar.jsp,%jscripts.jsp,%chart.jsp,%date_locale.jsp,%click.jsp,/components/cloud/calendar/potvrd_akciu_verejnost.jsp,/components/customer_reviews/potvrd_review.jsp,/components/gis/potvrd_gis.jsp,/components/gallery/photoswipe/photoswipe.jsp",
+				"/components/_common/clk.jsp,/components/_common/combine.jsp,/components/_common/html_tags_support.jsp,/components/_common/wysiwyg/,%.js.jsp,/components/banner/banner.jsp,%/invoice_email.jsp,/components/basket/order_payment_bank_reply.jsp,/components/blog/blog_save.jsp,%/detail.jsp,%/upload.jsp,/components/forum/iframe.jsp,%new.jsp,%/saveok.jsp,%/savefail.jsp,%/new_file.jsp,%/send_card.jsp,%/show_gallery_image,%videoplayer.jsp,%ajax,%voteResultsDiv,%check_form,%/forum-open,%/forum/forum_mb_open.jsp!,%/forum/forum_mb.jsp!,%-approve.jsp,%send_link_form,/components/reservation/addReservation.jsp!,/components/reservation/reservation_getimage.jsp!,/components/reservation/reservation_list.jsp!,/components/user/change_password.jsp,/components/user/authorize.jsp,%import.jsp,/components/zmluvy/,/components/server_monitoring/monitor.jsp,/components/page_update_info/add_subscriber,/components/page_update_info/remove_subscriber,%jscript.jsp,%addbasket_popup.jsp,/components/messages/refresher-ac.jsp,%/iframe_blank,/components/user/fileforward.jsp,%spamprotectiondisable.jsp,%/htmlarea/,%json,/components/qa/admin_answer.jsp,%popcalendar.jsp,%jscripts.jsp,%chart.jsp,%date_locale.jsp,%click.jsp,/components/cloud/calendar/potvrd_akciu_verejnost.jsp,/components/customer_reviews/potvrd_review.jsp,/components/gis/potvrd_gis.jsp,/components/gallery/photoswipe/photoswipe.jsp",
 				MOD_SECURITY, "Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 		setString("componentsDirectCallExceptions", "", MOD_SECURITY,
 				"Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 
 		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
-				"Zoznam IP adries z ktorych je dostupna komponenta monitor.jsp pre monitorovanie servera");
+				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp a /admin/mem.jsp. Úplná IP adresa povoľuje iba presnú zhodu.");
+		setString("serverDebugEnableIPs", "", mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
+				"IP adresy alebo prefixy oddelené čiarkou pre URL parametre _writePerfStat, _disableCache, _logLevel, printTrace, gc a finalize. Prázdny zoznam vypne ladenie cez tieto parametre.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,
@@ -1539,8 +1541,8 @@ public class Constants {
 		setInt("uploadProtectionInterval", 900, MOD_UPLOAD,
 				"Cas ktory sa caka po kazdom uploade aby nenastalo Too Many Connections");
 
-		setString("restAllowedIpAddresses", "127.0.0.1", MOD_SECURITY,
-				"povolene IP adresy (oddelene ciarkou), pouziva sa v sk.iway.iwcm.rest.RestController");
+		setString("restAllowedIpAddresses", "", MOD_SECURITY,
+				"Spoločný zoznam IP adries alebo prefixov oddelených čiarkou pre verejné REST služby. Prázdny zoznam nepovoľuje žiadnu adresu. Konkrétnu službu povoľte vo vlastnej premennej, napríklad restAllowedIpAddresses-DocRestController.");
 
 		setBoolean("SpringRequiresSecure", false, MOD_SECURITY,
 				"Ak je nastavene na true, vyzaduje httpS pripojenie pre Spring volania");
@@ -1937,10 +1939,10 @@ public class Constants {
 				"Aktivuje synchronizaciu mena adresara a hlavnej stranky adresara");
 
 		setString("responseHeaders", "/admin:X-Accel-Buffering:no", MOD_NETWORK, "nastavi HTTP hlavicky pre url");
-		setString("auditHideProperties", "password,password2,password_salt,html_data", MOD_AUDIT,
+		setString("auditHideProperties", "password,password2,password_salt,html_data,hash", MOD_AUDIT,
 				"Zoznam nazvov vlastnosti objektu, ktorych hodnota sa nebude auditovat, napr. password, do auditu sa pre taketo property vypisu len *****");
 		setInt("auditMaxChangeLength", 100, MOD_AUDIT,
-				"Maximalny pocet znakov auditu pri porovnani zmien v databazovych entitach");
+				"Maximálny počet znakov jednej hodnoty pri porovnaní zmien v databázových entitách. 0 = porovnať a zapísať celú hodnotu.");
 		setString("auditJpaDisabledEntities",
 				"",
 				mods(MOD_AUDIT, MOD_DATABASE),
@@ -2124,7 +2126,15 @@ public class Constants {
 	 * @return The int value
 	 */
 	public static int getInt(String constName) {
-		constName = getConstantNameDomainAlias(constName);
+		return getIntNoDomainAlias(getConstantNameDomainAlias(constName));
+	}
+
+	/**
+	 * Reads an integer under the exact configuration key without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the integer value, or -1 if the key is missing or the value cannot be converted
+	 */
+	public static int getIntNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {
@@ -2242,6 +2252,15 @@ public class Constants {
 		if ("wjVersion".equals(constName) == false) {
 			constName = getConstantNameDomainAlias(constName);
 		}
+		return getStringNoDomainAlias(constName);
+	}
+
+	/**
+	 * Reads the value stored under the exact configuration key, without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the configured value as a string, or an empty string if undefined
+	 */
+	public static String getStringNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {

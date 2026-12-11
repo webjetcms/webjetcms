@@ -170,8 +170,7 @@ module.exports = {
    * @param {boolean} [temporary=false] - apply the value without persisting it
    */
   setConfigValue(name, value, temporary = false) {
-    I.amOnPage("/admin/v9/settings/configuration/");
-    I.waitForVisible("#configurationDatatable_wrapper button.buttons-create", 20);
+    I.retry(0).openAdminTable("/admin/v9/settings/configuration/", "#configurationDatatable_wrapper button.buttons-create");
     DT.waitForLoader("configurationDatatable");
     I.clickCss("#configurationDatatable_wrapper button.buttons-create");
     DTE.waitForEditor("configurationDatatable");

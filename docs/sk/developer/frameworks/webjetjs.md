@@ -461,9 +461,7 @@ $('#pills-linkcheck a[data-wj-toggle="tab"]').on('click', function (e) {
 
 ## Kontrola práv
 
-Pri zobrazení web stránky je vygenerovaný objekt ```window.nopermsJavascript``` so zoznamom práv, ktoré používateľ nemá povolené. Toto pole nikdy nepoužívajte priamo, pre kontrolu práv použite API volanie:
-
-- ```WJ.hasPermission(permission)``` - vráti ```true```, ak aktuálne prihlásený používateľ má povolené právo ```permission```. Inak vráti false.
+`WJ.hasPermission(permission)` vráti `true`, ak má prihlásený používateľ zadané právo. Použite rovnaký názov práva ako na serveri, napríklad `WJ.hasPermission('users.edit_admins')`. Funkcia pri vyhľadaní v zozname zakázaných práv `window.nopermsJavascript` sama nahradí bodky podčiarkovníkmi. Funguje aj volanie so zápisom `users_edit_admins` ale odporúčame používať presne formu ako je v Java kóde.
 
 ## Markdown parser
 
@@ -601,7 +599,7 @@ Ak potrebujete skryť počas nahrávania určitý blok môžete mu nastaviť CSS
 
 ## Ostatné funkcie
 
-- ```WJ.showHelpWindow(link)``` - Volanie spôsobí zobrazenie okna s pomocníkom. Hodnota otvoreného odkazu sa získa z parametra `link` alebo z `window.helpLink`.
+- `WJ.showHelpWindow(link)` otvorí zadanú kapitolu dokumentácie v novej karte. Volanie `WJ.showHelpWindow()` použije cestu z `window.helpLink`, prípadne úvodnú stránku dokumentácie. Tú istú premennú používa položka **Pomocník → Pomoc k tejto stránke**. [Nastavenie kontextovej nápovedy pre vlastnú obrazovku](../../custom-apps/admin-menu-item/README.md#kontextová-nápoveda-k-obrazovke).
 - ```WJ.changeDomain(select)``` - Vyvolá akciu zmeny zvolenej domény. Používa sa v hlavičke okna pri multidomain inštalácii s externými súbormi. V takomto režime sú k zvolenej doméne viazané súbory ale aj dáta aplikácií (napr. bannery, skripty).
 - ```WJ.translate(key, ...params)``` - Funkcia na [preklad kľúča na text](jstranslate.md).
 - ```WJ.openPopupDialog(url, width, height)``` - Otvorí vyskakovacie okno so zadaným URL a zadanou veľkosťou okna, odporúčame ale využiť `WJ.openIframeModal` ak je to možné

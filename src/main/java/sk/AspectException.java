@@ -25,7 +25,9 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 @SuppressWarnings("java:S2166")
 public class AspectException
 {
-	@Pointcut("within(sk.iway..*) && !within(sk.iway.iwcm.Constants)")
+	// StatWriteBuffer defers deadlocked rows and rethrows other rollbacks to its audited handler.
+	@Pointcut("within(sk.iway..*) && !within(sk.iway.iwcm.Constants) && " +
+		"!(withincode(* sk.iway.iwcm.stat.StatWriteBuffer.batchSave(..)) && handler(java.sql.SQLTransactionRollbackException))")
 	public void scope()
 	{
 	}

@@ -317,6 +317,7 @@ public class AuditEntityListener {
     private String shrinkValue(String value) {
         if (value == null || "null".equals(value)) return "null";
         int maxLength = Constants.getInt("auditMaxChangeLength", 100);
+        if (maxLength == 0) return value;
         if (value.length()>maxLength) value = value.substring(0, maxLength-1)+"...";
         return value;
     }

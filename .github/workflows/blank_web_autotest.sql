@@ -1351,7 +1351,7 @@ VALUES
 	(6,'Zmazanie záznamov heatmapy','0','30','5','*','*','*','*','sk.iway.iwcm.stat.heat_map.HeatMapCleaner',NULL,'true',NULL,'0',0,1),
 	(7,'Zápis štatistiky návštevnosti','0','*','*','*','*','*','*','sk.iway.iwcm.stat.StatWriteBuffer',NULL,'true',NULL,'0',0,1),
 	(9,'Aktualizácia persistent cache','30','*/5','*','*','*','*','*','sk.iway.iwcm.system.cache.PersistentCacheDB',NULL,'true','node3','false',0,1),
-	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','2013','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
+	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','*','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
 	(11,'Publikovanie zmien súborov v Archíve súborov','0','*/5','*','*','*','*','*','sk.iway.iwcm.components.file_archiv.FileArchivatorInsertLater',NULL,'true','all','false',0,0);
 
 /*!40000 ALTER TABLE `crontab` ENABLE KEYS */;
@@ -3208,6 +3208,25 @@ CREATE TABLE `quiz_results` (
   `description` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `quiz_id` (`quiz_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+
+# Dump of table rag_index_queue
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `rag_index_queue`;
+
+CREATE TABLE `rag_index_queue` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `entity_type` varchar(100) NOT NULL,
+  `entity_id` bigint(20) NOT NULL,
+  `action` varchar(20) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 0,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `source_path` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rag_queue` (`entity_type`,`entity_id`,`action`,`domain_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 

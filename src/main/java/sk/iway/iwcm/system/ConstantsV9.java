@@ -23,8 +23,13 @@ public class ConstantsV9 {
 	 */
 	public static void clearValuesWebJet9() {
 		Constants.setString("syncExportStorageDir", "{ROOT_PATH}WEB-INF/tmp/sync-export/", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
-				"Spoločný neverejný adresár pre exporty webových stránok, rozbalené importy a údaje na vrátenie synchronizácie zo všetkých domén. Zadajte absolútnu cestu alebo použite {ROOT_PATH}. V klastri použite zdieľané úložisko.");
+				"Spoločný neverejný adresár pre import a export webových stránok, import konfigurácie a údaje na vrátenie synchronizácie zo všetkých domén. Zadajte absolútnu cestu alebo použite {ROOT_PATH}. V klastri použite zdieľané úložisko.");
 		Constants.setString("chunksQuantity", "25", Constants.MOD_PERFORMANCE, "Pocet zaznamov spracovanych v jednej davke pri importe cez DataTable.");
+		Constants.setString("componentsNotCacheable", "/reservation/reservation_list.jsp,/reservation/room_list.jsp,/forum/forum_mb.jsp,"
+				+ "/user/logon.jsp,/user/forget_password.jsp,/user/change_password.jsp,"
+				+ "sk.iway.iwcm.components.reservation.MyReservationsApp,sk.iway.iwcm.components.reservation.DayBookApp,"
+				+ "sk.iway.iwcm.components.reservation.TimeBookApp",
+				Constants.mods(Constants.MOD_PERFORMANCE, Constants.MOD_SECURITY), "Komponenty, ktorých výstup sa pri vložení do stránky vždy vygeneruje znova aj pri nastavenom cacheMinutes. Zadajte konce ciest k JSP začínajúce lomkou alebo presné názvy Spring beanov z INCLUDE, oddelené čiarkou.");
 		Constants.setString("propertiesAdminKeys",
 			  "button.*\ncomponent.calendar.month.*\ndayfull.*\ncomponents.forms.alert.gdpr\ngroupslist.docid_url\nwebstranky.folder_id\ndefault.project.name\neditor.paragraph\neditor.h1\neditor.h2\neditor.h3\neditor.h4\neditor.h5\neditor.h6,admin.conf_editor.do_you_really_want_to_restart,admin.conf_editor.restarted\neditor.preview\neditor.tab.*,components.import_web_pages.menu,editor.newDocumentName,history.editPage,history.showPage,groupslist.compare,groupslist.edit_dir,editor.save_as_abtest.confirm.title,editor.save_as_abtest.confirm.text,editor.save_as_abtest,stat_doc.pageStat,web_pages_list.link_check_button,menu.logout,pagebuilder.modal.tab.size,pagebuilder.modal.visibility.*,datatable.tab.*,text.warning,text.info,editor.directory_name,editor.confirmExitMessage,menu.forms,datatables.quill.toolbar.*,editor.form.sl.name,editor.form.sl.value,components.file_archiv.name,admin.dragDropFiles.*,components.search.rag_answer,temp_edit.HTMLCode",
 			  Constants.MOD_PROPERTIES, "Zoznam prekladovych klucov dostupnych cez administracne REST API, oddelenych novym riadkom alebo ciarkou; znak * na konci znamena prefix.");
@@ -47,6 +52,8 @@ public class ConstantsV9 {
 		Constants.setInt("formsDatatableServerSizeLimit", 5000, Constants.mods(Constants.MOD_PERFORMANCE, Constants.MOD_FORMMAIL),
 				"Minimalny pocet zaznamov formularu pre ktore sa uz pouzije serverove strankovanie.");
 
+		Constants.setInt("adminlogDescriptionMaxLength", 60000, Constants.MOD_AUDIT,
+				"Maximálny počet znakov opisu udalosti v databázovom audite. Pre údaje požiadavky sa k limitu pripočíta 5000 znakov. 0 = bez obmedzenia. Pri zvýšení overte kapacitu stĺpca description.");
 		Constants.setBoolean("loggingInMemoryEnabled", false, Constants.MOD_AUDIT,
 				"Aktivovanie ukladania posledných log záznamov do pamäte pre jednoduchšiu kontrolu logov.");
 		Constants.setInt("loggingInMemoryQueueSize", 200, Constants.MOD_AUDIT,
@@ -142,6 +149,7 @@ public class ConstantsV9 {
 		Constants.setString("stripes.FormatterFactory.Class", "sk.iway.iwcm.system.stripes.StripesFormatterFactory", Constants.MOD_LOCALIZATION, "Stripes custom FormatterFactory to use WebJET Tools.formatDate/Time formatters");
 
 		Constants.setString("springSecurityAllowedAuths", "basic,api-token", Constants.MOD_SECURITY, "Allowed auth methods for REST services, after change restart server.");
+		Constants.setString("allowedExternalHosts", "", Constants.MOD_SECURITY, "External hostnames allowed for HTTP(S) redirects from Q&A, polls, classic forms and tracked campaign links. Separate names with commas or newlines. Each entry includes its subdomains. An empty list permits only local paths.");
 		Constants.setBoolean("logoffRequireCsrfToken", false, Constants.MOD_CSRF, "If true, /logoff.do requires CSRF token");
 		Constants.setString("adminLoginLocationApiKey", "", Constants.MOD_SECURITY, "Optional browser IP geolocation: empty uses IPWHOIS Free, DISABLED turns it off. A paid API key is visible to visitors of the login page. The provider receives the public IP and CMS Origin, without Referer or cookies.");
 		Constants.setBoolean("adminNewDeviceDetectionEnabled", true, Constants.MOD_SECURITY, "Notify administrators about successful logins from unrecognized browsers.");
@@ -152,7 +160,8 @@ public class ConstantsV9 {
 		Constants.setString("oauth2_clients", "", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov (napr. google,facebook,keycloak)");
 		Constants.setString("oauth2_clientsWithPermissions", "keycloak", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí poskytujú práva na synchronizáciu skupín a admin práv (napr. keycloak,okta)");
 		Constants.setString("oauth2_adminLogonAutoRedirect", "", Constants.MOD_OAUTH2, "Ak je nastavené na názov poskytovateľa, automaticky presmeruje na OAuth2 prihlásenie namiesto zobrazenia prihlasovacieho formulára");
-		Constants.setString("oauth2_clientsIncludeAdmin", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky administrácie (napr. keycloak,okta). Alebo znak * pre zahrnutie všetkých nakonfigurovaných poskytovateľov.");
+		Constants.setString("oauth2_clientsIncludeAdmin", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky administrácie a cez ktorých je povolené prihlásenie do administrácie (napr. keycloak,okta). Alebo znak * pre všetkých nakonfigurovaných poskytovateľov.");
+		Constants.setString("oauth2_clientsAllowMissingEmailVerified", "", Constants.MOD_OAUTH2, "ID registrácií OAuth2 oddelené čiarkou, pre ktoré môže chýbať atribút email_verified. Uveďte len registrácie, pri ktorých poskytovateľ overuje vlastníctvo e-mailovej adresy iným spôsobom. Hodnota email_verified=false sa odmietne vždy.");
 		Constants.setString("oauth2_clientsIncludeUser", "*", Constants.MOD_OAUTH2, "Čiarkou oddelený zoznam OAuth2 poskytovateľov, ktorí sa majú zahrnúť do prihlasovacej stránky pre používateľov (napr. google,facebook). Alebo znak * pre zahrnutie všetkých nakonfigurovaných poskytovateľov.");
 
 		// Google OAuth2
@@ -222,7 +231,9 @@ public class ConstantsV9 {
 		Constants.setString("ai_openAi_generateFileNameModel", "gpt-5-mini", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
 		Constants.setString("ai_gemini_generateFileNameModel", "gemini-pro-latest", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
 		Constants.setString("ai_openRouter_generateFileNameModel", "openai/gpt-5-mini", Constants.MOD_AI_ASSISTANTS, "Model that will be used to generate AI image file name");
-		Constants.setInt("ai_auditMaxLength", 1000, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Maximal length of AI request/response stored in audit");
+		Constants.setInt("ai_auditMaxLength", 1000, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Maximum length of AI audit content. Zero or negative values omit content from successful calls. Use 2147483647 for full content. Provider error diagnostics use a minimum limit of 1000 characters per value.");
+		Constants.setBoolean("ai_auditFinalPrompt", false, Constants.mods(Constants.MOD_AI_ASSISTANTS, Constants.MOD_AUDIT), "Include the final prompt in the audit entry for the assistant call.");
+		Constants.setBoolean("ai_blockPromptInjection", false, Constants.MOD_AI_ASSISTANTS, "Block requests to OpenAI, Gemini and OpenRouter when prompt injection is detected.");
 		Constants.setInt("ai_providerConnectTimeoutSeconds", 0, Constants.MOD_AI_ASSISTANTS, "AI provider connection timeout in seconds, 0 disables the timeout");
 		Constants.setInt("ai_providerResponseTimeoutSeconds", 0, Constants.MOD_AI_ASSISTANTS, "AI provider response timeout in seconds, 0 disables the timeout");
 
@@ -307,19 +318,19 @@ public class ConstantsV9 {
 
 		/* ***** ***** ***** RAG SECTION ***** ***** ***** */
 
-		Constants.setBoolean("ragSemanticSearchEnabled", false, Constants.MOD_RAG, "Povolí sémantické vyhľadávanie nad vektorovým úložiskom PostgreSQL/pgvector alebo MariaDB Vector.");
+		Constants.setBoolean("ragSemanticSearchEnabled", false, Constants.MOD_RAG, "Povolí sémantické vyhľadávanie. Podporované sú PostgreSQL 16+ s kompatibilnou verziou pgvector od 0.5.0 (HNSW), MariaDB 11.8+ a Microsoft SQL Server 2025+.");
 		Constants.setString("ragMarkdownFolders", "", Constants.MOD_RAG, "Global comma-separated Markdown roots shared by all domains: application-relative paths (/admin/docs/webjetcms) or absolute filesystem paths (file:/srv/manuals). The file:/docs alias requires a global symlinkTranslate mapping, for example /docs/|/srv/documentation/webjetcms/. Indexing includes subfolders. The nearest language folder in the root and source path determines the language; files without one are skipped. Languages come from the global languages setting, with sk, en and cs always supported. Search access is controlled by ragMarkdownSearchRequireLogin.");
-		Constants.setString("restAllowedIpAddresses-MarkdownSearchRestController", "", Constants.MOD_RAG, "Allowed IP addresses or comma-separated IP prefixes for /rest/rag/markdown/search. Empty uses the global restAllowedIpAddresses setting (127.0.0.1 by default). Set to * to allow all IP addresses. The ragMarkdownSearchRequireLogin setting still applies.");
+		Constants.setString("restAllowedIpAddresses-MarkdownSearchRestController", "", Constants.MOD_RAG, "Comma-separated IP addresses or prefixes allowed to call /rest/rag/markdown/search. Empty uses restAllowedIpAddresses, which allows no addresses by default. Set to * to allow all IP addresses. The ragMarkdownSearchRequireLogin setting still applies.");
 		Constants.setBoolean("ragMarkdownSearchRequireLogin", true, Constants.MOD_RAG, "Require a logged-in user for /rest/rag/markdown/search. Any authenticated user is accepted without administrator access. Set to false to allow anonymous searches of configured Markdown roots, including file: and /admin/ roots. Explicit file permissions and blocked paths still apply. This setting does not change access to the documentation viewer or index administration.");
 
 		/* RAG - VECTOR STORE */
-		Constants.setInt("ragSearchEfSearch", 40, Constants.MOD_RAG, "HNSW parameter ef_search — čím vyššia hodnota, tým lepší recall ale pomalšie vyhľadávanie. Default je 40, pre väčšie datasety zvážte zvýšenie na 100 alebo viac.");
-		Constants.setString("ragSearchDistanceMetric", "cosine", Constants.MOD_RAG, "Metrika vzdialenosti pre vektorové vyhľadávanie. Možné hodnoty: 'cosine' (cosínusová vzdialenosť), 'inner_product' (vnútorný súčin, podporuje iba PostgreSQL/pgvector), 'l2' (euklidovská vzdialenosť). Zmena vyžaduje opätovné vytvorenie vektorového indexu.");
+		Constants.setInt("ragSearchEfSearch", 40, Constants.MOD_RAG, "Veľkosť zoznamu kandidátov pri vyhľadávaní cez index HNSW. Vyššia hodnota môže nájsť viac relevantných výsledkov, ale predĺžiť vyhľadávanie. MariaDB použije hodnotu od 1 do 10 000 pre mhnsw_ef_search, pri hodnote mimo rozsahu použije nastavenie databázy. Pri vyhľadávaní v PostgreSQL sa hodnota z konfigurácie WebJETu nepoužije. Parameter hnsw.ef_search (1 až 1 000, predvolene 40) nastavte priamo pre databázu s vektorovým indexom pomocou ALTER DATABASE. SQL Server používa presné vyhľadávanie bez HNSW.");
+		Constants.setString("ragSearchDistanceMetric", "cosine", Constants.MOD_RAG, "Všetky tri databázy podporujú cosine (kosínusová vzdialenosť) a l2 (euklidovská vzdialenosť). PostgreSQL s pgvector a SQL Server podporujú aj inner_product (vnútorný súčin). Pri zmene metriky PostgreSQL a MariaDB vytvoria nový vektorový index. SQL Server použije metriku pri ďalšom vyhľadávaní.");
 
 		/* RAG - EMBEDDING */
 		Constants.setString("ragEmbeddingProvider", "openai", Constants.MOD_RAG, "Predvolený poskytovateľ použitý pri vytvorení chýbajúceho RAG embedding asistenta. Vstavané hodnoty sú openai, gemini a openrouter; použiť možno aj identifikátor zaregistrovaného vlastného poskytovateľa.");
 		Constants.setString("ragEmbeddingModel", "text-embedding-3-small", Constants.MOD_RAG, "Predvolený model použitý pri vytvorení chýbajúceho RAG embedding asistenta.");
-		Constants.setInt("ragEmbeddingDimensions", 1536, Constants.MOD_RAG, "Počet dimenzií embedding vektora generovaného pre RAG. Hodnota musí zodpovedať použitému modelu a definícii stĺpca vo vektorovej databáze.");
+		Constants.setInt("ragEmbeddingDimensions", 1536, Constants.MOD_RAG, "Počet dimenzií vektora musí byť rovnaký pre všetky domény a musí zodpovedať výstupu embedding modelu. PostgreSQL s indexom HNSW nad typom vector podporuje 1 až 2 000 dimenzií, MariaDB Vector 1 až 16 383 a SQL Server s vektormi float32 1 až 1 998. Zmena hodnoty vymaže uložené embeddingy pre všetky domény. Potom spustite úplné indexovanie.");
 		Constants.setInt("ragEmbeddingChunkSize", 1000, Constants.MOD_RAG, "Približná cieľová veľkosť textového chunku v znakoch pri RAG indexovaní. Maximum je o 50 % vyššie (predvolene 1500 znakov). Hranice viet a odsekov sa podľa možnosti zachovajú; príliš dlhé časti sa rozdelia medzi slovami alebo uprostred príliš dlhého slova. Hodnota menšia alebo rovná nule vypne rozdeľovanie.");
 		Constants.setInt("ragEmbeddingChunkOverlap", 200, Constants.MOD_RAG, "Približné prekrytie v znakoch medzi susednými chunkmi pri RAG indexovaní. Prispôsobuje sa celým vetám alebo odsekom tak, aby každý ďalší chunk pridal nový obsah.");
 
@@ -329,7 +340,7 @@ public class ConstantsV9 {
 		Constants.setString("ragRerankLexicalWeight", "0.15", Constants.MOD_RAG, "Váha textovej zhody pri lokálnom preusporiadaní výsledkov. Váha pôvodného skóre vyhľadávania je 1 mínus táto hodnota: 0.15 nastaví pomer 85/15. Hodnoty sa obmedzia na interval 0-1; pri neplatných hodnotách, NaN alebo nekonečne sa použije 0.15. Nula zachová iba pôvodné skóre vyhľadávania. Nastavenie ovplyvňuje výsledky vyhľadávania aj RAG kontext bez potreby opätovného indexovania.");
 
 		/* RAG - HYBRID */
-		Constants.setBoolean("ragHybridSearchEnabled", true, Constants.MOD_RAG, "Zapne hybridné vyhľadávanie nad rag_embedding_chunks kombinujúce vektorové a fulltext výsledky.");
+		Constants.setBoolean("ragHybridSearchEnabled", true, Constants.MOD_RAG, "Skombinuje vektorové výsledky s fulltextovým vyhľadávaním v texte chunkov. PostgreSQL používa index GIN, MariaDB index FULLTEXT a SQL Server voliteľný komponent Full-Text Search.");
 		Constants.setString("ragHybridSearchMode", "short_query_only", Constants.MOD_RAG, "Režim hybridného vyhľadávania: off, always, short_query_only, fallback_on_low_vector.");
 		Constants.setInt("ragHybridShortQueryMaxChars", 12, Constants.MOD_RAG, "Maximálna dĺžka dotazu v znakoch pre režim short_query_only.");
 		Constants.setInt("ragHybridShortQueryMaxTerms", 2, Constants.MOD_RAG, "Maximálny počet slov dotazu pre režim short_query_only.");
@@ -338,7 +349,7 @@ public class ConstantsV9 {
 		Constants.setString("ragHybridFtsWeight", "0.3", Constants.MOD_RAG, "Váha fulltext poradia pri RRF merge hybridného vyhľadávania.");
 		Constants.setInt("ragHybridRrfK", 60, Constants.MOD_RAG, "Hodnota k parametra pre RRF merge hybridného vyhľadávania.");
 		Constants.setInt("ragHybridChunkFetchMultiplier", 3, Constants.MOD_RAG, "Násobič počtu chunkov načítaných pre hybridné vyhľadávanie voči požadovanému počtu výsledkov.");
-		Constants.setBoolean("ragHybridFtsUseIlikeFallback", true, Constants.MOD_RAG, "Pri prázdnych FTS výsledkoch vykoná databázovo špecifický fallback cez ILIKE alebo LIKE nad chunk_text.");
+		Constants.setBoolean("ragHybridFtsUseIlikeFallback", true, Constants.MOD_RAG, "Ak fulltext nič nenájde, vyhľadá zadaný text v chunk_text bez rozlišovania veľkosti písmen. PostgreSQL používa ILIKE a MariaDB LIKE, takže % a _ fungujú ako zástupné znaky. SQL Server hľadá doslovný podreťazec cez CHARINDEX, aj keď Full-Text Search nie je nainštalovaný.");
 
 		/* RAG - ANSWER */
 		Constants.setBoolean("ragAnswerAllowed", false, Constants.MOD_RAG, "Povolí RAG odpoved.");

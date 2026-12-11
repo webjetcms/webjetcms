@@ -56,7 +56,8 @@ It is possible to set additional optional parameters for the form that will affe
 ![](edit-tab-settings-basic.png)
 
 - **Redirect after filling** - url address to which the redirect should be performed after saving the form. If not specified, it will redirect to the original page.
-- **Redirect after error** - url address to redirect to if the form fails to submit. If not specified, the same value as ```forward``` will be used.
+- **Error Redirect** - the page the visitor will see if the form fails to submit.
+  In the classic form, you can specify a local path for both redirects, for example `/dakujeme/`, or an address on an [allowed external domain](../../../install/config/README.md#allowed-domains-for-redirects). When redirecting to an external page, WebJET will only add the submission status to the specified address. If the path is empty or invalid, the visitor will be returned to the original page or the homepage of the website after a normal submission.
 - **Show content without redirection** - for a multi-step form, after successful submission, it displays the content of the website from the **Redirect after completion** or **Redirect after error** field instead of the default message. The visitor remains on the same URL address. If they do not have permission to view this website, the form is submitted and the default message about successful submission is displayed. It is disabled by default. When enabled, the **Redirect after completion** field is mandatory.
 - **Save copy as PDF** - if set to `true`, then after saving the form, the system will also generate its PDF version in the ```/WEB-INF/formfiles/ID_FORMULARU_pdf.pdf``` directory, where the value of ```ID_FORMULARU``` is the ```id``` form in the database.
 - **Allow only one submission** - if a user is logged in and this field is set to the value ```true```, then if the user has already submitted the form, the system will not allow them to submit it again. This way, the form will only be found in the database from one user once.
@@ -107,6 +108,10 @@ It is possible to set additional optional parameters for the form that will affe
 - **Allowed extensions** - comma-separated list of allowed extensions for uploaded files, e.g. `jpg,png,pdf,docx`.
 - **Maximum height (for images)** - maximum height of the uploaded image in pixels.
 - **Maximum width (for images)** - maximum width of the uploaded image in pixels.
+
+## reCAPTCHA
+
+In the page editor, open the **CAPTCHA** settings. Enter the public key for your website in the **ReCaptcha Site Key** field and the corresponding secret key in the **ReCaptcha Secret** field. Confirming the dialog will save the values ​​to the WebJET CMS configuration as `reCaptchaSiteKey` and `reCaptchaSecret`. The change will also affect other forms that use the same configuration.
 
 ## CSS styles for email and PDF
 

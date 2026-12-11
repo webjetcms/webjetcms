@@ -1,21 +1,37 @@
 # Public services
 
-WebJET offers several "public services" via REST services that you can use when programming custom applications.
+The public REST services described on this page are closed by default even for `127.0.0.1`. In **Settings → Configuration**, enable only the services and source addresses that your integration needs. For example, if the `192.168.1.5` server reads the text of web pages, leave the global list empty and set `restAllowedIpAddresses-DocRestController=192.168.1.5`.
 
-Calling these services must be allowed, otherwise the services are unavailable. Permission for IP addresses is set via configuration variables:
-
-- `restAllowedIpAddresses` - ​​common list of allowed IP addresses for public services, which will be used when setting a specific controller to empty
-- `restAllowedIpAddresses-DocRestController` - ​​allowed IP addresses for calling the web page text retrieval service
+- `restAllowedIpAddresses` - ​​common list for all services using this control. Used when a particular controller does not have its own list. By default, it is empty.
+- `restAllowedIpAddresses-DocRestController` - ​​allowed IP addresses to read the entire object `DocDetails` through `/rest/documents`
 - `restAllowedIpAddresses-PropertiesRestController` - ​​allowed IP addresses for calling the translation key service
 - `restAllowedIpAddresses-MarkdownSearchRestController` - ​​allowed IP addresses for [Markdown documentation search](../apps/rag/markdown-search.md)
 
-Entering the character `*` will allow all IP addresses, you can enter multiple beginnings of IP addresses separated by a comma, for example: `192.168.,62.65.161.4,10.10.0.`.
+A non-empty list of specific controllers takes precedence over the global list. Separate multiple entries with a comma. A single value of `*` allows all addresses.
 
-If you have your own REST service that extends the [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) class, the class name will be used to obtain a special key for checking IP address authorization.
+| Item | Allowed addresses |
+| --- | --- |
+| `192.168.1.5` | Only this address. Calls from `192.168.1.50` will be rejected. |
+| `192.168.` | All addresses starting with `192.168.` |
+| `192.168.1.` | All addresses in the network `192.168.1.0/24` |
+
+Older partial entries are still matched as text prefixes. For example, `192.168.1` also includes `192.168.10.8`. When specifying an IPv4 network, end the prefix with a period. Enter the full IPv6 address in the form in which WebJET CMS records it in the audit.
+
+**When upgrading**, check integrations calling services from the same server. If they were previously using the default permission `127.0.0.1`, add this address to the appropriate controller settings. Also check any global permissions already saved, including `*`, which will still apply after the upgrade.
+
+In your own REST service that extends the [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) class, call `isIpAddressAllowed(request)`. The class name is determined by the configuration key `restAllowedIpAddresses-<Controller>`.
+
+## Access to REST administration services
+
+An external system can use the [API key](api-auth.md) to call any existing REST administration service under the path `/admin/rest/` to which the relevant account has access. The same permissions apply to the call as when working in the administration. Therefore, the list `restAllowedIpAddresses` for public services does not need to be expanded.
+
+For example, if an account has permission to the **Forms** application and access to a specific form, the external system can [read the list of submitted responses](api-auth.md#read-submitted-forms).
 
 ## Website text
 
-To obtain an `DocDetails` object, the following endpoint of type `GET` is used:
+When reading a public page via the `/rest/documents` service, the caller receives the entire `DocDetails` object in JSON format from an allowed IP address, even without logging in. The response also contains the page author's email (`authorEmail`) and the values ​​of the user fields `fieldA` to `fieldT`. For pages protected by user groups, the service also checks the visitor's rights.
+
+Before enabling the service, check what you are storing in the fields `fieldA` to `fieldT` in your project and who is allowed to read these values ​​and the author's email. If you are sending data directly to the mobile application, the user can retrieve it from the response even if the application does not display it on the screen.
 
 ```java
     @RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)

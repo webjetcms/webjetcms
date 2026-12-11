@@ -17,6 +17,8 @@ Explanation of the pictograms used:
 - [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
 - [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
 - [ ] Delete old `PathFilter.getCustomPath()`.
+- [ ] Add the option to set the API endpoint for AI integrations (OpenAI, Gemini...), they are now hardcoded in the AI ​​library.
+- [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. Once enabled, the server should allow users to log in exclusively through a corporate OAuth2 provider, such as Keycloak.
 
 ## 2026
 

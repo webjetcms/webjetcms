@@ -1,21 +1,37 @@
 # Veřejné služby
 
-WebJET nabízí několik „veřejných služeb“ přes REST služby, které můžete využít při programování zákaznických aplikací.
+Veřejné služby REST popsané na této stránce jsou ve výchozím nastavení zavřené i pro `127.0.0.1`. V části **Nastavení → Konfigurace** povolte pouze služby a zdrojové adresy, které vaše integrace potřebuje. Pokud například server `192.168.1.5` čte text webových stránek, ponechte globální seznam prázdný a nastavte `restAllowedIpAddresses-DocRestController=192.168.1.5`.
 
-Volání těchto služeb musí být povoleno, jinak jsou služby nedostupné. Povolení pro IP adresy se nastavuje přes konfigurační proměnné:
-
-- `restAllowedIpAddresses` - ​​společný seznam povolených IP adres pro veřejné služby, který se použije při prázdném nastavení konkrétního controlleru
-- `restAllowedIpAddresses-DocRestController` - ​​povoleny IP adresy pro volání služby získání textu web stránky
+- `restAllowedIpAddresses` - ​​společný seznam pro všechny služby používající tuto kontrolu. Použije se, když konkrétní kontrolér nemá vlastní seznam. Ve výchozím nastavení je prázdný.
+- `restAllowedIpAddresses-DocRestController` - ​​povolené IP adresy pro čtení celého objektu `DocDetails` přes `/rest/documents`
 - `restAllowedIpAddresses-PropertiesRestController` - ​​povolené IP adresy pro volání služby překladových klíčů
 - `restAllowedIpAddresses-MarkdownSearchRestController` - ​​povolené IP adresy pro [vyhledávání v Markdown dokumentaci](../apps/rag/markdown-search.md)
 
-Zadáním znaku `*` se povolí všechny IP adresy, můžete zadat několik začátků IP adres oddělených čárkou, například: `192.168.,62.65.161.4,10.10.0.`.
+Neprázdný seznam konkrétního kontroléru má přednost před globálním. Více položek oddělte čárkou. Samostatná hodnota `*` povoluje všechny adresy.
 
-Máte-li vlastní REST službu, která rozšiřuje třídu [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) použije se jméno třídy pro získání speciálního klíče pro kontrolu povolení IP adresy.
+| Položka | Povolené adresy |
+| --- | --- |
+| `192.168.1.5` | Pouze tato adresa. Volání z `192.168.1.50` se zamítne. |
+| `192.168.` | Všechny adresy začínající na `192.168.` |
+| `192.168.1.` | Všechny adresy v síti `192.168.1.0/24` |
+
+Starší částečné zápisy se nadále srovnávají jako textové prefixy. Například `192.168.1` zahrnuje také `192.168.10.8`. Při zadávání sítě IPv4 ukončete prefix tečkou. Úplnou IPv6 adresu zadejte ve tvaru, v jakém ji WebJET CMS zaznamená v auditu.
+
+**Při aktualizaci** zkontrolujte integrace volající služby ze stejného serveru. Pokud dříve využívali výchozí povolení `127.0.0.1`, přidejte tuto adresu do nastavení příslušného kontroléru. Zkontrolujte také již uložená globální povolení včetně `*`, která platí i po aktualizaci.
+
+Ve vlastní REST službě, která rozšiřuje třídu [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java), zavolejte `isIpAddressAllowed(request)`. Název třídy určuje konfigurační klíč `restAllowedIpAddresses-<Controller>`.
+
+## Přístup k REST službám administrace
+
+Externí systém může pomocí [API klíče](api-auth.md) volat kteroukoli existující REST službu administrace pod cestou `/admin/rest/`, ke které má příslušný účet přístup. Pro volání platí stejná oprávnění jako při práci v administraci. Seznam `restAllowedIpAddresses` pro veřejné služby proto není nutné rozšiřovat.
+
+Pokud má například účet právo na aplikaci **Formuláře** a přístup ke konkrétnímu formuláři, může externí systém [načíst seznam odeslaných odpovědí](api-auth.md#čtení-odeslaných-formulářů).
 
 ## Text web stránky
 
-K získání `DocDetails` objektu slouží následující koncový bod typu `GET` :
+Při čtení veřejné stránky přes službu `/rest/documents` dostane volající z povolené IP adresy i bez přihlášení celý objekt `DocDetails` ve formátu JSON. Odpověď obsahuje také e-mail autora stránky (`authorEmail`) a hodnoty uživatelských polí `fieldA` až `fieldT`. U stránek chráněných skupinami uživatelů služba kontroluje i práva návštěvníka.
+
+Před povolením služby zkontrolujte, co ve vašem projektu ukládáte do polí `fieldA` až `fieldT` a kdo smí tyto hodnoty i e-mail autora číst. Pokud data posíláte přímo do mobilní aplikace, uživatel je může získat z odpovědi i tehdy, když je aplikace na obrazovce nezobrazuje.
 
 ```java
     @RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)

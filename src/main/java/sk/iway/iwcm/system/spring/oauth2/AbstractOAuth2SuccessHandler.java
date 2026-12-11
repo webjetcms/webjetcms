@@ -10,11 +10,14 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 
 import sk.iway.Password;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.users.devices.AdminDeviceService;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -34,6 +37,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected static final String RESOURCE_ACCESS_ATTRIBUTE = "resource_access";
     protected static final String REALM_ACCESS_ATTRIBUTE = "realm_access";
     protected static final String EMAIL_ATTRIBUTE = "email";
+    protected static final String EMAIL_VERIFIED_ATTRIBUTE = "email_verified";
     protected static final String GIVEN_NAME_ATTRIBUTE = "given_name";
     protected static final String FAMILY_NAME_ATTRIBUTE = "family_name";
     protected static final String USERNAME_ATTRIBUTE_DEFAULT = "preferred_username";
@@ -53,6 +57,25 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
 
     @Override
     public abstract void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException;
+
+    /** Discards the provider authentication and any earlier challenge before checking the local account. */
+    protected void beginLocalLogin(HttpSession session) {
+        LogonTools.clearUserFromSession(session);
+        LogonTools.clearTwoFactorChallenge(session);
+        session.removeAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION);
+        session.removeAttribute(AdminDeviceService.PENDING_LOGIN);
+        session.removeAttribute(Constants.USER_KEY + "_changepassword");
+    }
+
+    /** Suspends OAuth2 authentication until the administrator completes WebJET's local second factor. */
+    protected boolean requireAdminTwoFactor(Identity user, HttpServletRequest request, HttpServletResponse response, boolean adminSection) throws IOException {
+        if (!user.isAdmin()) return false;
+        UserDetailsRepository repository = Tools.getSpringBean("userDetailsRepository", UserDetailsRepository.class);
+        if (!LogonTools.requireTwoFactor(user, request, repository)) return false;
+        request.getSession().setAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION, adminSection);
+        response.sendRedirect("/admin/logon/");
+        return true;
+    }
 
     /**
      * Creates a new user from OAuth2 data
@@ -76,18 +99,15 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         String login = null;
         if (username != null && !username.trim().isEmpty()) {
             login = username.trim();
-            Logger.debug(this.getClass(), "Using username from OAuth2 provider (attribute '" + usernameAttr + "'): " + login);
         } else if (Tools.isNotEmpty(email)) {
             if (email.contains("@")) {
                 String emailLocalPart = email.substring(0, email.indexOf("@"));
                 if (Tools.isNotEmpty(emailLocalPart.trim())) {
                     login = emailLocalPart.trim();
-                    Logger.debug(this.getClass(), "Username not provided by OAuth2 provider (attribute '" + usernameAttr + "'), using email prefix: " + login);
                 }
             } else {
                 // Email does not contain '@', use whole email as fallback if not empty
                 login = email.trim();
-                Logger.debug(this.getClass(), "Username not provided by OAuth2 provider (attribute '" + usernameAttr + "'), using full email as username: " + login);
             }
         }
 
@@ -95,13 +115,13 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         UserDetails existingUser = UsersDB.getUser(login);
         if (existingUser != null) {
             login = email; // fallback to using email as login if username is already taken
-            Logger.warn(this.getClass(), "Username '" + login + "' already exists, using email as login for new user: " + login);
+            Logger.debug(this.getClass(), "Requested login already exists, trying the email as login");
         }
         //check again, if email is also taken, use random login
         existingUser = UsersDB.getUser(login);
         if (existingUser != null) {
             login = "oauth2." + providerId + "." + Password.generateStringHash(32);
-            Logger.warn(this.getClass(), "Email '" + email + "' also exists as login, appending random suffix to create unique login: " + login);
+            Logger.debug(this.getClass(), "Email is also in use as a login, generating a unique login");
         }
 
         // Validate that login is not empty before setting it
@@ -161,7 +181,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
 
         // Update login if changed in OAuth2 provider
         if (username != null && !username.trim().isEmpty() && !username.equals(userDetails.getLogin())) {
-            Logger.info(this.getClass(), "Updating login from '" + userDetails.getLogin() + "' to '" + username + "' for user: " + userDetails.getEmail());
             userDetails.setLogin(username);
             needsUpdate = true;
         }
@@ -169,9 +188,9 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         if (needsUpdate) {
             boolean isUserUpdated = UsersDB.saveUser(userDetails);
             if (isUserUpdated) {
-                Logger.info(this.getClass(), "Updated user data for email: " + userDetails.getEmail());
+                Logger.debug(this.getClass(), "Updated OAuth2 user profile");
             } else {
-                Logger.error(this.getClass(), "Failed to update user for email: " + userDetails.getEmail());
+                Logger.error(this.getClass(), "Failed to update OAuth2 user profile");
             }
         }
 
@@ -190,6 +209,51 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         }
         Logger.debug(this.getClass(), "Could not detect OAuth2 provider ID from authentication");
         return null;
+    }
+
+    /**
+     * Checks whether the OAuth2 provider confirmed that the user owns the email address.
+     * Accounts are matched by email, so an unverified address must not be trusted:
+     * anyone could register it at the provider and take over the WebJET account with the same email.
+     * Only registrations listed in oauth2_clientsAllowMissingEmailVerified may omit the claim.
+     * An explicit false or invalid value is always rejected.
+     *
+     * @param oauth2User authenticated OAuth2 user
+     * @param providerId client registration ID from the OAuth2 authentication
+     * @return true if the email can be used to match a WebJET account
+     */
+    protected boolean isEmailVerified(OAuth2User oauth2User, String providerId) {
+        if (oauth2User == null) return false;
+
+        Object verified = oauth2User.getAttribute(EMAIL_VERIFIED_ATTRIBUTE);
+        if (verified instanceof Boolean) {
+            return ((Boolean) verified).booleanValue();
+        }
+        if (verified instanceof String) {
+            return "true".equalsIgnoreCase(((String) verified).trim());
+        }
+        if (verified != null) {
+            Logger.warn(this.getClass(), "Unsupported type of OAuth2 attribute " + EMAIL_VERIFIED_ATTRIBUTE + ": " + verified.getClass().getName());
+            return false;
+        }
+
+        return !oauth2User.getAttributes().containsKey(EMAIL_VERIFIED_ATTRIBUTE)
+                && Tools.containsOneItem(Constants.getArray("oauth2_clientsAllowMissingEmailVerified"), providerId);
+    }
+
+    /**
+     * Checks that the account found in the database has exactly the email from the OAuth2 token.
+     * Database lookup by email is case and accent insensitive (e.g. on PostgreSQL or with MariaDB collation),
+     * so editor@example.com could otherwise be matched by an address like editór@example.com.
+     * Only letter case is ignored, as email providers treat it as the same address.
+     *
+     * @param oauth2Email email from the OAuth2 token
+     * @param userDetails account found by email
+     * @return true if the emails are the same, ignoring case and surrounding spaces
+     */
+    protected boolean isSameEmail(String oauth2Email, UserDetails userDetails) {
+        if (oauth2Email == null || userDetails == null || userDetails.getEmail() == null) return false;
+        return oauth2Email.trim().equalsIgnoreCase(userDetails.getEmail().trim());
     }
 
     /**
@@ -240,12 +304,10 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
                 }
                 if (!groups.contains(authName)) {
                     groups.add(authName);
-                    Logger.debug(this.getClass(), "Added authority: " + authName);
                 }
             }
         }
 
-        Logger.info(this.getClass(), "Final extracted groups: " + groups);
         return groups;
     }
 
@@ -255,13 +317,11 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromAttribute(OAuth2User oauth2User, String attributeName) {
         List<String> result = new ArrayList<>();
         Object attr = oauth2User.getAttribute(attributeName);
-        Logger.debug(this.getClass(), attributeName + " attribute: " + attr);
 
         if (attr instanceof Collection) {
             for (Object item : (Collection<?>) attr) {
                 if (item instanceof String) {
                     result.add((String) item);
-                    Logger.debug(this.getClass(), "Added from '" + attributeName + "': " + item);
                 }
             }
         } else if (attr instanceof String) {
@@ -270,7 +330,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
             for (String part : parts) {
                 if (!part.trim().isEmpty()) {
                     result.add(part.trim());
-                    Logger.debug(this.getClass(), "Added from '" + attributeName + "': " + part.trim());
                 }
             }
         }
@@ -285,7 +344,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromResourceAccess(OAuth2User oauth2User) {
         List<String> result = new ArrayList<>();
         Object resourceAccess = oauth2User.getAttribute(RESOURCE_ACCESS_ATTRIBUTE);
-        Logger.debug(this.getClass(), "Resource access attribute: " + resourceAccess);
 
         if (resourceAccess instanceof Map) {
             Map<String, Object> resourceMap = (Map<String, Object>) resourceAccess;
@@ -306,8 +364,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
         String clientName = clientEntry.getKey();
         Object clientData = clientEntry.getValue();
 
-        Logger.debug(this.getClass(), "Resource access client '" + clientName + "': " + clientData);
-
         if (clientData instanceof Map) {
             Map<String, Object> clientMap = (Map<String, Object>) clientData;
             Object clientRoles = clientMap.get(ROLES_ATTRIBUTE);
@@ -324,7 +380,6 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
     protected List<String> extractFromRealmAccess(OAuth2User oauth2User) {
         List<String> result = new ArrayList<>();
         Object realmAccess = oauth2User.getAttribute(REALM_ACCESS_ATTRIBUTE);
-        Logger.debug(this.getClass(), "Realm access attribute: " + realmAccess);
 
         if (realmAccess instanceof Map) {
             Map<String, Object> realmMap = (Map<String, Object>) realmAccess;
@@ -339,43 +394,26 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      */
     protected List<String> extractRolesFromRolesObject(Object rolesObject, String source) {
         List<String> result = new ArrayList<>();
-        Logger.debug(this.getClass(), source + " roles: " + rolesObject);
 
         if (rolesObject instanceof Collection) {
             for (Object role : (Collection<?>) rolesObject) {
                 if (role instanceof String) {
                     result.add((String) role);
-                    Logger.debug(this.getClass(), "Added role from " + source + ": " + role);
                 }
             }
         }
 
+        Logger.debug(this.getClass(), "Extracted {} roles from {}", result.size(), source);
         return result;
     }
 
-    /**
-     * Logs all attributes from OAuth2 token as JSON for diagnostics
-     */
+    /** Logs claim names so mappings can be diagnosed without exposing claim values. */
     protected void logOAuth2Attributes(OAuth2User oauth2User) {
         if (oauth2User == null) return;
         try {
-            Map<String, Object> attributes = oauth2User.getAttributes();
-            StringBuilder sb = new StringBuilder();
-            sb.append("OAuth2 token attributes: {\n");
-            for (Map.Entry<String, Object> entry : attributes.entrySet()) {
-                sb.append("  \"").append(entry.getKey()).append("\": ");
-                Object value = entry.getValue();
-                if (value instanceof String) {
-                    sb.append("\"").append(value).append("\"");
-                } else {
-                    sb.append(value);
-                }
-                sb.append(",\n");
-            }
-            sb.append("}");
-            Logger.debug(this.getClass(), sb.toString());
+            Logger.debug(this.getClass(), "OAuth2 attribute names: {}", oauth2User.getAttributes().keySet());
         } catch (Exception ex) {
-            Logger.error(this.getClass(), "Error logging OAuth2 attributes", ex);
+            Logger.error(this.getClass(), "Error reading OAuth2 attribute names: " + ex.getClass().getSimpleName());
         }
     }
 
@@ -384,6 +422,7 @@ public abstract class AbstractOAuth2SuccessHandler implements AuthenticationSucc
      */
     protected void handleError(HttpServletRequest request, HttpServletResponse response, String errorCode, String redirectUrl) throws IOException {
         HttpSession session = request.getSession();
+        LogonTools.clearUserFromSession(session);
         session.setAttribute("oauth2_logon_error", errorCode);
         response.sendRedirect(redirectUrl);
     }

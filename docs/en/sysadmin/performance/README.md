@@ -10,27 +10,29 @@ First, you need to identify the places where the slowdown occurs. If you can ide
 
 ### URL parameters
 
-Using the URL parameter `?_writePerfStat=true`, it is possible to get a list of applications embedded in a web page with their execution time. For example, you can display the page `/sk/` as `/sk/?_writePerfStat=true`.
+In **Settings → Configuration**, add the source IP address of the diagnostic workstation to `serverDebugEnableIPs`. The default value is empty and WebJET then ignores the debug URL parameters. Separate multiple addresses or prefixes with commas. [Debug Parameters Overview](../pentests/README.md#debug-url-parameters)
 
-When displaying a web page in this way, an expression of the type `PerfStat: 3 ms (+3) !INCLUDE(...)` is inserted into the HTML code after each application. It may not be easy to search for in the standard web page, so we recommend viewing the source code of the page - in the Chrome menu View-Developer-View source code. Then use the search in the browser for the expression `PerfStat:`.
+The `_writePerfStat=true` parameter displays the execution time of applications on the page if `xsrfReferers` checking is enabled and the request contains a trusted `Referer`. Open the page `/sk/` and run the following command in the browser console.
+
+```javascript
+window.location.href = "/sk/?_writePerfStat=true";
+```
+
+WebJET inserts data into the HTML for each application as `PerfStat: 3 ms (+3) !INCLUDE(...)`. In the developer tools, open the **Network** tab, select the document request with `_writePerfStat=true` and in the **Response** tab, look for `PerfStat:`.
 
 This expression is in the format `PerfStat: 3 ms (+3)` where the first number means the total execution time of one `iwcm:write` expression and the number in parentheses is the execution time of this application. This is followed by the path to the application and its parameters. So you are interested in the primary number in parentheses.
 
-The application cache can be disabled using the URL parameter `_disableCache=true`.
+The `_disableCache=true` parameter bypasses the application cache for a single request. The same IP address and `Referer` header checks apply as in performance measurement. Run it in the console of the open page.
+
+```javascript
+window.location.href = "/sk/?_disableCache=true";
+```
 
 ### Server monitoring
 
-For a comprehensive view, you can enable the [server monitoring](../monitoring/README.md) feature by setting the following configuration variables:
+If you are looking for the cause of a slow response, set `serverMonitoringEnablePerformance=true`. In the **Server Monitoring** section, then compare the number of executions and times on the **Applications**, **WEB Pages** and **SQL Queries** tabs. If you also want to measure SQL queries via JPA, set `serverMonitoringEnableJPA=true` in addition and restart the application server. Detailed measurement puts a strain on the server, especially when profiling JPA. [Page, application and SQL query times](../monitoring/README.md#časy-stranók-aplikácií-a-sql-dotazov)
 
-- `serverMonitoringEnable` - ​​enables server monitoring and logging function
-- `serverMonitoringEnablePerformance` - ​​turns on the performance monitoring function for applications and websites
-- `serverMonitoringEnableJPA` - ​​turns on the SQL request monitoring feature
-
-!>**Warning:** monitoring application performance and SQL requests places a load on the server, we do not recommend having this feature permanently enabled.
-
-After setting the configuration variables, you need to **restart the application server** to enable performance monitoring at initialization.
-
-Then, in the Server Monitoring - Applications/WEB Pages/SQL Queries section, you can identify the parts that are taking a long time to execute. Focus on the most frequently executed applications/SQL queries and optimize them.
+To monitor the development of the load over time, enable `serverMonitoringEnable=true` separately. You can then compare memory, CPU usage, and database connections in the **Recorded Values** tab. [Operational Metrics for Central Monitoring](../monitoring/README.md#operating-metrics-for-central-monitoring)
 
 ### Total web page generation time
 

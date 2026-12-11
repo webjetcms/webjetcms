@@ -3,6 +3,7 @@ package sk.iway.iwcm.stat;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLTransactionRollbackException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,7 @@ import sk.iway.iwcm.Logger;
  */
 public class StatWriteBuffer
 {
+	private static final int ER_LOCK_DEADLOCK = 1213;
 	//guards access to buffer
 	private static final Lock lock = new ReentrantLock();
 	private static Map<UpdateInsertSqlPair, List<Object[]>> buffer = new HashMap<>();
@@ -170,12 +172,12 @@ public class StatWriteBuffer
 		lock.unlock();
 		for (Entry<UpdateInsertSqlPair, List<Object[]>> entry : oldBuffer.entrySet())
 		{
-			//if the first attempt fails, the reason liess probably in a non-existing table
-			//In that case, the method attempts to create the table from received SQL Exception
-			boolean success = batchSave(entry.getKey(), entry.getValue(), oldMapping);
-			if (!success)
-				batchSave(entry.getKey(), entry.getValue(), oldMapping);
-			flushCounter += entry.getValue().size();
+			List<Object[]> statements = entry.getValue();
+			String table = oldMapping.get(entry.getKey());
+			flushCounter += batchSave(entry.getKey(), statements, table);
+			// A missing table may have been created during the first attempt.
+			if (!statements.isEmpty())
+				flushCounter += batchSave(entry.getKey(), statements, table);
 		}
 		return flushCounter;
 	}
@@ -187,12 +189,14 @@ public class StatWriteBuffer
 		return sqlToTableName;
 	}
 
-	private static boolean batchSave(UpdateInsertSqlPair sql, List<Object[]> statements, Map<UpdateInsertSqlPair, String> oldMapping)
+	private static int batchSave(UpdateInsertSqlPair sql, List<Object[]> statements, String table)
 	{
 		Logger.debug(StatWriteBuffer.class, String.format("About to flush: %s", sql.toString()));
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 		PreparedStatement psFollowing = null;
+		int saved = 0;
+		int processed = 0;
 		try
 		{
 			db_conn = DBPool.getConnection();
@@ -202,34 +206,38 @@ public class StatWriteBuffer
 
 			for (Object[] params : statements)
 			{
-				setParams(params, ps);
-				int rowsTouched;
-				try {
-					rowsTouched = ps.executeUpdate();
-				} catch (SQLException ex) {
-					if (sql.ignoreDuplicateKeys && isDuplicateKey(ex, Constants.DB_TYPE)) continue;
-					throw ex;
-				}
-				if (isPair && rowsTouched == 0)
+				try
 				{
-					setParams(params, psFollowing);
-					if (psFollowing!=null) psFollowing.execute();
+					setParams(params, ps);
+					int rowsTouched = ps.executeUpdate();
+					if (isPair && rowsTouched == 0)
+					{
+						setParams(params, psFollowing);
+						if (psFollowing!=null) psFollowing.execute();
+					}
+					saved++;
 				}
+				catch (SQLException ex)
+				{
+					if (ex instanceof SQLTransactionRollbackException && ex.getErrorCode() == ER_LOCK_DEADLOCK)
+						appendToBuffer(sql, table, params);
+					else if (!sql.ignoreDuplicateKeys || !isDuplicateKey(ex, Constants.DB_TYPE))
+						throw ex;
+				}
+				processed++;
 			}
 
 			ps.close();
 			ps = null;
 			db_conn.close();
 			db_conn = null;
-			return true;
 		}
 		catch (Exception ex)
 		{
-			boolean created = StatNewDB.createStatTablesFromError(ex.getMessage(), sql.partitionSuffix, oldMapping.get(sql));
+			boolean created = StatNewDB.createStatTablesFromError(ex.getMessage(), sql.partitionSuffix, table);
 			if (created==false) {
 				sk.iway.iwcm.Logger.error(ex);
 			}
-			return false;
 		}
 		finally{
 			try{
@@ -238,6 +246,9 @@ public class StatWriteBuffer
 			}
 			catch (Exception ex2){sk.iway.iwcm.Logger.error(ex2);}
 		}
+		// Retry only the suffix after committed rows, duplicate events and deferred deadlocks.
+		statements.subList(0, processed).clear();
+		return saved;
 	}
 
 	static boolean isDuplicateKey(SQLException exception, int databaseType)

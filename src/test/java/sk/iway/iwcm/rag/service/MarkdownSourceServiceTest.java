@@ -33,7 +33,7 @@ class MarkdownSourceServiceTest {
         Files.createSymbolicLink(guide.resolve("linked.md"), guide.resolve("README.md"));
         String root = "file:" + directory;
         try (MockedStatic<Constants> constants = mockStatic(Constants.class)) {
-            constants.when(() -> Constants.getString("ragMarkdownFolders")).thenReturn(root);
+            constants.when(() -> Constants.getStringNoDomainAlias("ragMarkdownFolders")).thenReturn(root);
             assertEquals(List.of("sk/guide/README.md"), sources.getFiles(root));
             assertEquals(List.of(), sources.getFiles(root, "sk", false));
             assertEquals("sk", sources.detectLanguage(root, "sk/guide/README.md"));
@@ -48,7 +48,7 @@ class MarkdownSourceServiceTest {
         Files.createSymbolicLink(directory.resolve("docs"), outside);
         try (MockedStatic<Constants> constants = mockStatic(Constants.class);
              MockedStatic<Tools> tools = mockStatic(Tools.class)) {
-            constants.when(() -> Constants.getString("ragMarkdownFolders")).thenReturn("/docs");
+            constants.when(() -> Constants.getStringNoDomainAlias("ragMarkdownFolders")).thenReturn("/docs");
             tools.when(() -> Tools.getRealPath("/")).thenReturn(directory.toString());
             assertThrows(IOException.class, () -> sources.resolveRoot("/docs"));
             assertThrows(IllegalArgumentException.class, () -> sources.requireRoot("/docs/other"));

@@ -4599,5 +4599,61 @@
             </object>
         </void>
 
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>claude</string></void>
+                <void property="date"><string>05.12.2026</string></void>
+                <void property="desc"><string>crontab - run ConfPreparedPublisher every year, the default row from 12.12.2014 was limited to the year 2013</string></void>
+                <void property="mysql"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
+                <void property="mssql"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
+                <void property="oracle"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
+                <void property="pgsql"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>codex</string></void>
+                <void property="date"><string>10.12.2026</string></void>
+                <void property="desc"><string>passkey_credentials - store SQL Server timestamps with millisecond precision</string></void>
+                <void property="mssql"><string>
+                    ALTER TABLE passkey_credentials ALTER COLUMN created DATETIME2(3) NULL;
+                    ALTER TABLE passkey_credentials ALTER COLUMN last_used DATETIME2(3) NULL;
+                </string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>codex</string></void>
+                <void property="date"><string>10.12.2026</string></void>
+                <void property="desc"><string>rag_index_queue - allow PkeyGenerator to supply SQL Server queue IDs</string></void>
+                <!-- Keep this transaction in one updater batch. EXEC resolves column names after the preceding schema change. -->
+                <void property="mssql"><string>
+                    IF COLUMNPROPERTY(OBJECT_ID(N'rag_index_queue'), 'id', 'IsIdentity') = 0 RETURN
+                    BEGIN TRY
+                        BEGIN TRANSACTION
+                        ALTER TABLE rag_index_queue ADD id_without_identity INT NULL
+                        EXEC(N'UPDATE rag_index_queue SET id_without_identity = id')
+                        EXEC(N'ALTER TABLE rag_index_queue ALTER COLUMN id_without_identity INT NOT NULL')
+
+                        DECLARE @pk NVARCHAR(258) = (SELECT QUOTENAME(name) FROM sys.key_constraints
+                            WHERE parent_object_id = OBJECT_ID(N'rag_index_queue') AND type = 'PK')
+                        IF @pk IS NULL RAISERROR('Missing primary key on rag_index_queue.', 16, 1)
+                        EXEC(N'ALTER TABLE rag_index_queue DROP CONSTRAINT ' + @pk)
+                        ALTER TABLE rag_index_queue DROP COLUMN id
+                        EXEC sp_rename N'rag_index_queue.id_without_identity', N'id', N'COLUMN'
+                        EXEC(N'ALTER TABLE rag_index_queue ADD CONSTRAINT ' + @pk + N' PRIMARY KEY (id)')
+                        COMMIT TRANSACTION
+                    END TRY
+                    BEGIN CATCH
+                        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION
+                        DECLARE @errorNumber INT = ERROR_NUMBER()
+                        RAISERROR('Could not migrate rag_index_queue.id (SQL Server error %d).', 16, 1, @errorNumber)
+                    END CATCH
+                </string></void>
+            </object>
+        </void>
+
     </object>
 </java>

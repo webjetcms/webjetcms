@@ -41,7 +41,7 @@ Použite rovnakú [vektorovú databázu a AI poskytovateľa](semantic-search/REA
 | Premenná | Príklad | Význam |
 | --- | --- | --- |
 | `ragSemanticSearchEnabled` | `true` | Zapne sémantické vyhľadávanie. |
-| `restAllowedIpAddresses-MarkdownSearchRestController` | `*` | Povolí volanie Markdown REST služby zo všetkých IP adries. Možno zadať aj IP adresy alebo ich prefixy oddelené čiarkou. Pri predvolenej prázdnej hodnote sa použije globálne `restAllowedIpAddresses` (predvolene `127.0.0.1`). |
+| `restAllowedIpAddresses-MarkdownSearchRestController` | `203.0.113.7` | Povolí volanie Markdown REST služby z uvedenej adresy. Pri prázdnej hodnote sa použije globálne `restAllowedIpAddresses`. Oba zoznamy sú predvolene prázdne. |
 | `ragMarkdownFolders` | `/admin/docs/client,file:/docs/sk/admin/users` | Globálny zoznam koreňov dokumentácie pre všetky domény, oddelených čiarkou alebo novým riadkom. Predvolene je prázdny. Prefix `file:` označuje priečinok na serveri; `file:/docs` je alias dokumentácie nastavený cez `symlinkTranslate`. |
 | `ragMarkdownSearchRequireLogin` | `true` | Predvolene vyžaduje prihláseného používateľa; nemusí byť administrátor. Hodnota `false` umožní anonymné vyhľadávanie aj v nakonfigurovaných koreňoch `file:` a `/admin/`. |
 | `symlinkTranslate` | `/docs/\|/srv/documentation/webjetcms/` | Globálne mapovanie aliasu `/docs/` na absolútny priečinok dokumentácie. Pre `file:/docs` a jeho podpriečinky je povinné. |
@@ -63,7 +63,7 @@ Lokálne môže cieľ smerovať na priečinok `docs` vášho projektu, napríkla
 
 Pri koreni `file:/docs/sk/admin/users` dostane priamy súbor `README.md` jazyk `sk`. Pri koreni `file:/docs` sa spracujú všetky jazykové podpriečinky. Indexujú sa aj priame `.md` súbory; susedné časti dokumentácie sa neprehľadávajú. Jazyk sa nevyberá v dialógu a neukladá sa vo fronte, iba v chunkoch.
 
-REST služba predvolene povoľuje IP adresu `127.0.0.1` podľa globálneho `restAllowedIpAddresses`. V **Nastavenia → Konfigurácia** nastavte `restAllowedIpAddresses-MarkdownSearchRestController` na `*` pre všetky IP adresy alebo napríklad na `192.168.,203.0.113.7` pre vybrané adresy. Používa rovnakú kontrolu IP ako [verejné REST služby](../../spring/public-services.md): neprázdne nastavenie controllera má prednosť, pri prázdnom sa použije globálne `restAllowedIpAddresses`. Globálna hodnota `*` tak povolí aj túto službu, ak nemá vlastné obmedzenie. Nepovolené volanie vráti HTTP `401` ešte pred vyhľadávaním a volaním AI.
+V **Nastavenia → Konfigurácia** nastavte `restAllowedIpAddresses-MarkdownSearchRestController` na adresy, z ktorých sa bude vyhľadávať. Napríklad `192.168.,203.0.113.7` povolí sieť s prefixom `192.168.` a jeden ďalší server. Ak má byť vyhľadávanie dostupné zo všetkých IP adries, nastavte na tomto kontroléri `*`. Pri prázdnom zozname kontroléra sa uplatní aj prípadné globálne povolenie. Nepovolené volanie vráti HTTP `401` ešte pred vyhľadávaním a volaním AI. [Pravidlá pre verejné REST služby](../../spring/public-services.md)
 
 Po povolení IP adresy `ragMarkdownSearchRequireLogin` aktuálnej domény predvolene vyžaduje ľubovoľného prihláseného používateľa; hodnota `false` umožní aj anonymné vyhľadávanie vo všetkých nakonfigurovaných koreňoch vrátane `/admin/` a `file:`. Blokované cesty a ochrana jednotlivých webových súborov používateľskými skupinami sa naďalej rešpektujú. Kontrola prihlásenia prebehne pred volaním embeddingov a generovaním odpovede AI.
 

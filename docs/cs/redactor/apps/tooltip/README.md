@@ -1,8 +1,16 @@
 # Nápovědy
 
-V aplikaci Nápověda (tooltip) můžete definovat pomocný text/vysvětlení pro odborné výrazy, které zobrazujete na webové stránce. Obvykle se zobrazují jako pomocný text v "bublinu" po průchodu kurzorem přes odborný výraz. Definování nápovědy přes aplikaci umožňuje na jednom místě globálně upravovat vysvětlení těchto odborných výrazů. Následně když jej upravíte změní se ve všech použitích najednou.
+Aplikace **Nápovědy** slouží jako slovník odborných výrazů na veřejném webu. V editoru propojíte výraz v textu s jeho vysvětlením ve slovníku. Když návštěvník projde kurzorem přes označený výraz, zobrazí se mu vysvětlení v bublině (tooltip). Text upravíte jednou ve slovníku a změna se projeví všude, kde jste tuto nápovědu použili.
+
+Pokud jako redaktor hledáte návod k otevřené obrazovce administrace, použijte [Nápověda → Nápověda k této stránce](../../admin/README.md#nápověda).
 
 ![](webpage-tooltip.png)
+
+## Kontextová nápověda při vyplňování formuláře
+
+Kontextová nápověda dává uživateli pokyn při poli nebo v kroku, ve kterém jej potřebuje. V [krocích vícekrokového formuláře](../multistep-form/README.md#kroky-formuláře) můžete například do **Úvodního textu** napsat, jaké podklady si má návštěvník připravit. U pole **Číslo smlouvy** mu v nastavení **Nápověda** vysvětlíte, kde tento údaj najde.
+
+Pokud proces potřebuje podrobnější návod, vytvořte jej jako samostatnou webovou stránku a do nápovědy u pole vložte odkaz. Při změně procesu aktualizujte pokyny i návod spolu s nasazením nové verze aplikace.
 
 ## Vytvoření nápovědy
 

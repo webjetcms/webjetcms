@@ -6,6 +6,12 @@ V seznamu uživatelů je možné spravovat administrátory (vyžaduje právo ```
 
 Při filtrování v tabulce se ve sloupcích Přístupová práva k neveřejným sekcím web sídla nebo Přihlášení k hromadnému e-mailu vyhledává podle názvu zadané skupiny. Pokud zvolíte možnost Rovná se použije se vyhledání podle přesného názvu zadané skupiny a zároveň se vyhledají uživatelé, kteří mají pouze tuto jednu skupinu (ne více skupin).
 
+## Jak vytvoříte nového uživatele ve WebJET CMS?
+
+1. V administraci otevřete **Uživatelé** a nad seznamem klikněte na **Přidat** (ikona **+**).
+2. Na kartě **Osobní údaje** vyplňte jméno a příjmení. V části **Přístup** zadejte jedinečné přihlašovací jméno, e-mailovou adresu a heslo.
+3. Pokud se má uživatel moci přihlásit, zapněte **Schválený uživatel**.
+4. Klepněte na **Přidat** ve spodní části formuláře. Nový účet se zobrazí v seznamu uživatelů.
 
 ## Osobní údaje
 

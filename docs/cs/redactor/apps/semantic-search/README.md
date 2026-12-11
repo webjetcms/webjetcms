@@ -1,6 +1,6 @@
 # Sémantické vyhledávání (RAG)
 
-Sémantické vyhledávání umožňuje návštěvníkům nalézt relevantní stránky na základě **významu otázky**, nejen shody klíčových slov. Vektory ukládá do PostgreSQL s [pgvector](https://github.com/pgvector/pgvector) nebo do vestavěného vektorového úložiště MariaDB 11.8 a novější. Vektory generuje nastavený AI poskytovatel.
+Sémantické vyhledávání umožňuje návštěvníkům nalézt relevantní stránky na základě **významu otázky**, nejen shody klíčových slov. WebJET ukládá embeddingy do PostgreSQL s rozšířením [pgvector](https://github.com/pgvector/pgvector), MariaDB Vector nebo Microsoft SQL Serveru od verze 2025. Vektory generuje nastavený AI poskytovatel.
 
 Volitelně může nad stejným indexem zobrazit také **RAG odpověď** - krátkou odpověď vygenerovanou AI pouze z nalezeného obsahu webu. Odpověď se zobrazí nad klasickým seznamem výsledků vyhledávání.
 
@@ -27,10 +27,11 @@ Pro ukládání a vyhledávání vektorů stačí jedna z následujících datab
 | --- | --- | --- |
 | **PostgreSQL + pgvector** | **PostgreSQL 16+** a kompatibilní rozšíření **pgvector s HNSW** (od **0.5.0**). | Pro nová nasazení doporučujeme **PostgreSQL 18** s aktuální opravnou verzí **pgvector 0.8.x** (při přípravě dokumentace **0.8.6**). WebJET podporuje metriky `cosine`, `l2` i `inner_product`. Vhodné i při stávající PostgreSQL databázi. |
 | **MariaDB Vector** | **MariaDB 11.8 LTS nebo novější**. | V řadě 11.8 doporučujeme **11.8.9 nebo novější opravnou verzi**. Vektorové úložiště je vestavěno, nevyžaduje rozšíření. U stávající podporované MariaDB můžete použít stejný server i pro sémantické vyhledávání. Podporované metriky jsou `cosine` a `l2`. |
+| **Microsoft SQL Server** | **SQL Server 2025 (17.x)+** | Přesné vyhledávání podle metrik `cosine`, `l2` a `inner_product`. Podporuje 1 až 1 998 dimenzí. |
 
 **MariaDB 12.3 LTS** je volitelná volba pro vyšší výkon. Obsahuje optimalizaci z verze 12.1, která automaticky zrychluje vyhledávání u vhodných embeddingů, například Matryoshka. Nevyžaduje změnu dotazů ani schémata; základní funkčnost zůstává dostupná i na 11.8. Konkrétní přínos závisí na datech a modelu. Podrobnosti a zdroje jsou v [technickém srovnání verzí](../../../custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze).
 
-Pokud primární databáze WebJET CMS tyto požadavky nesplňuje, například používáte starší MariaDB, MySQL, Microsoft SQL Server nebo Oracle, správce může připojit samostatnou podporovanou PostgreSQL nebo MariaDB databázi přes datasource `rag_jpa`. Primární databázi CMS proto není třeba měnit.
+Pokud primární databáze WebJET CMS tyto požadavky nesplňuje, například používáte starší MariaDB, MySQL, SQL Server starší 2025 nebo Oracle, správce může připojit samostatnou podporovanou PostgreSQL, MariaDB nebo SQL Server 2025+ databázi přes datasource `rag_jpa`. Primární databázi CMS proto není třeba měnit.
 
 ## Nastavení sémantického vyhledávání
 
@@ -84,7 +85,7 @@ Umožňuje nastavit, kdy se má k vektorovému vyhledávání přidat fulltextov
 - **Prahová podobnost pro fallback** - hranice pro režim `fallback_on_low_vector`.
 - **Váhy vektorové a fulltextové větve** - určují výsledné pořadí při kombinování přes RRF.
 - **Koeficient načítání bloků** - kolik textových částí se načte před agregací na dokumenty.
-- **Použít `ILIKE` fallback pro fulltext** - použije `ILIKE` v PostgreSQL nebo `LIKE` bez rozlišování velikosti písmen v MariaDB, pokud databázový fulltext nic nenajde.
+- **Použít `ILIKE` fallback pro fulltext** - Pokud fulltext nic nenajde, vyhledá zadaný podřetězec bez rozlišování velikosti písmen.
 
 ### Karta RAG nastavení
 

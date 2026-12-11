@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -28,7 +31,11 @@ import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.tags.WriteTag;
 
 class ConfDBTest {
 
@@ -74,6 +81,33 @@ class ConfDBTest {
     }
 
     @Test
+    void directComponentCallsMatchThePublicReservationAndForumEntryPoints() {
+        String exceptions = "componentsDirectCallExceptions";
+        for (String page : List.of("addReservation.jsp", "reservation_getimage.jsp",
+                "reservation_list.jsp", "reservation-ajax_utf-8.jsp", "get_reservation_objects_ajax.jsp")) {
+            assertTrue(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
+        }
+        for (String page : List.of("room_list.jsp", "reservation_object_reservation_form.jsp",
+                "email_reservation.jsp", "email_reservation_detail.jsp", "addReservation.jsp.other.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/reservation/" + page, exceptions), page);
+        }
+        assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb.jsp", exceptions));
+        assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb_open.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/forum/forum_mb_view_user_profile.jsp", exceptions));
+        assertTrue(DocTools.isXssStrictUrlException("/components/user/change_password.jsp", exceptions));
+    }
+
+    /** Personalized JSPs, including installation-specific copies, bypass the component output cache. */
+    @Test
+    void excludesPersonalizedJspPathsFromCacheByDefault() {
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/reservation/reservation_list.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/forum/forum_mb.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/user/forget_password.jsp"));
+        assertTrue(WriteTag.isComponentCacheExcluded("/components/customer/user/forget_password.jsp"));
+        assertFalse(WriteTag.isComponentCacheExcluded("/components/forum/forum.jsp"));
+    }
+
+    @Test
     void constantsV9DoesNotOverrideDefaultsConsolidatedInConstants() {
         Constants.clearValues();
         List<String> valuesBeforeV9Initialization = CONSOLIDATED_DEFAULT_NAMES.stream()
@@ -108,6 +142,63 @@ class ConfDBTest {
             assertEquals(1, catalogEntries.size());
             assertEquals(Constants.getString(name), catalogEntries.get(0).getValue());
         }
+    }
+
+    /** Only two unencrypted stored values may appear together in the configuration audit. */
+    @ParameterizedTest
+    @CsvSource({
+            "encrypted:old, AAA, AAA",
+            "previous, encrypted:new, encrypted:new",
+            "encrypted:old, encrypted:new, encrypted:new",
+            "previous, updated, previous -> updated",
+            "'', updated, updated",
+            ", first, first"
+    })
+    void setNameAuditsConfigurationChange(String storedValue, String newValue, String expectedValues) throws Exception {
+        PreparedStatement select = mock(PreparedStatement.class);
+        ResultSet row = mock(ResultSet.class);
+        when(select.executeQuery()).thenReturn(row);
+        when(row.next()).thenReturn(storedValue != null);
+        when(row.getString("value")).thenReturn(storedValue);
+
+        assertConfigurationAudit(select, storedValue != null, newValue, expectedValues);
+    }
+
+    /** An unavailable stored value cannot be replaced with a potentially decrypted runtime value. */
+    @Test
+    void setNameOmitsPreviousValueWhenAuditReadFails() throws Exception {
+        PreparedStatement select = mock(PreparedStatement.class);
+        when(select.executeQuery()).thenThrow(new SQLException("Read failed"));
+
+        assertConfigurationAudit(select, true, "updated", "updated");
+    }
+
+    private void assertConfigurationAudit(PreparedStatement select, boolean existingRow, String newValue, String expectedValues) throws Exception {
+        String name = "configurationAuditTest";
+        Constants.setString(name, "decrypted-runtime-value");
+        RequestBean request = new RequestBean();
+        request.setUserId(1);
+        Connection connection = mock(Connection.class);
+        String table = ConfDB.CONF_TABLE_NAME;
+        PreparedStatement update = mock(PreparedStatement.class);
+        when(connection.prepareStatement("SELECT value FROM " + table + " WHERE name=?")).thenReturn(select);
+        when(connection.prepareStatement("UPDATE " + table + " SET value=?, date_changed=? WHERE name=?")).thenReturn(update);
+        when(update.executeUpdate()).thenReturn(existingRow ? 1 : 0);
+        when(connection.prepareStatement("INSERT INTO " + table + " (name, value, date_changed) VALUES (?,?,?)")).thenReturn(mock(PreparedStatement.class));
+
+        try (var context = mockStatic(SetCharacterEncodingFilter.class);
+                var dbPool = mockStatic(DBPool.class);
+                var adminlog = mockStatic(Adminlog.class)) {
+            context.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(request);
+            dbPool.when(DBPool::getConnection).thenReturn(connection);
+
+            assertTrue(ConfDB.setName(name, newValue));
+            adminlog.verify(() -> Adminlog.add(Adminlog.TYPE_CONF_UPDATE,
+                    "Nastavena konfiguracna premenna: " + name + "\n" + expectedValues, -1, -1));
+        }
+
+        if (newValue.startsWith("encrypted:")) verify(select, never()).executeQuery();
+        else verify(select).setString(1, name);
     }
 
     @ParameterizedTest(name = "{0}")

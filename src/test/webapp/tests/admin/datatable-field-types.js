@@ -4,6 +4,8 @@ Before(({ I, login }) => {
      login('admin');
 });
 
+let modalLabel;
+
 /** Verifies single-line labels across typing, pasting, source editing and reopening editor values. */
 Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
     I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
@@ -62,6 +64,196 @@ Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
     I.assertEqual(await I.executeScript(() => formItemsDataTable.EDITOR.field('label').val()), savedValue);
     I.saveScreenshot('quill-oneline-autotest.png');
     DTE.cancel('formItemsDataTable');
+});
+
+/** Preserves inline element metadata through source editing, persistence and reopening. */
+Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
+    modalLabel = 'autotest-quill-modal-' + I.getRandomText();
+    I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
+    DT.waitForLoader('formStepsDataTable');
+    I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
+    DT.waitForLoader('formItemsDataTable');
+    I.clickCss('#formItemsDataTable_wrapper button.buttons-create');
+    DTE.waitForEditor('formItemsDataTable');
+    DTE.selectOption('fieldType', 'Popiska (info text)');
+
+    const field = '#formItemsDataTable_modal #DTE_Field_label';
+    const link = field + ' .ql-editor a.autotest-modal-link';
+    const attributes = {
+        href: 'www.google.com', class: 'autotest-modal-link',
+        'data-a11y-dialog-show': 'text', 'aria-controls': 'text', role: 'button'
+    };
+    const inlineElements = [
+        ['span', '<span data-a11y-dialog-show="span" aria-controls="text" role="button" tabindex="0">Span</span>'],
+        ['strong', '<strong data-a11y-dialog-show="strong">Bold</strong>'],
+        ['em', '<em data-a11y-dialog-show="em">Italic</em>'],
+        ['u', '<u data-a11y-dialog-show="u">Underline</u>'],
+        ['s', '<s data-a11y-dialog-show="s">Strike</s>'],
+        ['sub', '<sub data-a11y-dialog-show="sub">Subscript</sub>'],
+        ['sup', '<sup data-a11y-dialog-show="sup">Superscript</sup>']
+    ];
+    const extraHtml = inlineElements.map(([, html]) => html).join(' ') +
+        ' <strong data-a11y-dialog-hide="" aria-label="Close"><em data-custom="nested">Nested</em></strong>' +
+        ' <span data-a11y-dialog-show="styled" style="font-weight:bold">Styled</span>' +
+        ' <a data-a11y-dialog-show="nohref" role="button" tabindex="0">Without URL</a>' +
+        ' <span lang="en">Please <a href="/terms" id="autotest-quill-anchor" data-a11y-dialog-show="terms">Open <span class="highlight"><span class="inner-highlight">terms</span></span> now</a> to continue.</span>' +
+        ' <span id="autotest-quill-nested" data-a11y-dialog-show="consent" role="button" tabindex="0">Open <span class="highlight"><span class="inner-highlight" style="color: #ff0000">modal</span></span></span>' +
+        ' <span id="autotest-quill-paste" data-a11y-dialog-show="consent" role="button" tabindex="0">Open modal</span>';
+    const checkAttributes = selector => {
+        for (const [tag] of inlineElements) {
+            I.seeAttributesOnElements(selector + ' ' + tag + '[data-a11y-dialog-show="' + tag + '"]', { 'data-a11y-dialog-show': tag });
+        }
+        I.seeAttributesOnElements(selector + ' span[data-a11y-dialog-show="span"]', { 'aria-controls': 'text', role: 'button', tabindex: '0' });
+        // The helper treats empty attribute values as missing, so match the exact empty value in CSS.
+        I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-hide=""]', { 'aria-label': 'Close' });
+        I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-hide] em', { 'data-custom': 'nested' });
+        I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-show="styled"]', { 'data-a11y-dialog-show': 'styled' });
+        I.seeElement(selector + ' a[data-a11y-dialog-show="nohref"]:not([href])');
+        I.seeNumberOfElements(selector + ' [data-a11y-dialog-show="terms"]', 1);
+        I.seeTextEquals('Open terms now', selector + ' span[lang="en"] a#autotest-quill-anchor');
+        I.seeElement(selector + ' #autotest-quill-anchor .highlight .inner-highlight');
+        for (const id of ['autotest-quill-nested', 'autotest-quill-paste']) {
+            I.seeNumberOfElements(selector + ' #' + id, 1);
+            I.seeAttributesOnElements(selector + ' #' + id, { 'data-a11y-dialog-show': 'consent', role: 'button', tabindex: '0' });
+        }
+        I.seeElement(selector + ' #autotest-quill-nested span.highlight span.inner-highlight');
+    };
+    I.clickCss(field + ' button:has(.ti-code)');
+    I.waitForVisible('.ql-html-textArea', 5);
+    I.fillField('.ql-html-textArea', '<p>' + modalLabel + ' Odoslaním formulára súhlasím. <a href="www.google.com" rel="noopener noreferrer" target="_blank" class="autotest-modal-link" data-a11y-dialog-show="text" aria-controls="text" role="button">Potvrdzujem, že som používateľom uvedeného telefónneho čísla a mnou poskytnuté údaje nie sú údajmi tretích osôb</a> ' + extraHtml + '</p>');
+    I.clickCss('button.ql-html-buttonOk');
+    I.seeAttributesOnElements(link, attributes);
+    checkAttributes(field + ' .ql-editor');
+    I.assertEqual(await I.grabCssPropertyFrom(field + ' #autotest-quill-nested .inner-highlight', 'color'), 'rgb(255, 0, 0)');
+
+    I.executeScript(selector => {
+        const container = document.querySelector(selector);
+        const quill = Quill.find(container.querySelector('.editor'));
+        const anchor = Quill.find(container.querySelector('#autotest-quill-anchor'));
+        quill.setSelection(quill.getIndex(anchor) + 5, 'terms'.length, 'user');
+    }, field);
+    I.clickCss(field + ' button.ql-bold');
+    I.seeTextEquals('terms', field + ' #autotest-quill-anchor strong');
+
+    // Check the value submitted by the field before reopening can normalize fragmented triggers.
+    I.executeScript(selector => {
+        const container = document.querySelector(selector);
+        const quill = Quill.find(container.querySelector('.editor'));
+        quill.history.clear();
+        quill.setSelection(quill.getIndex(Quill.find(container.querySelector('#autotest-quill-paste'))) + 5, 0, 'user');
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', 'new ');
+        quill.root.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, field);
+    I.seeTextEquals('Open new modal', field + ' #autotest-quill-paste');
+    checkAttributes(field + ' .ql-editor');
+    const submitted = await I.executeScript(() => {
+        const html = formItemsDataTable.EDITOR.field('label').val();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return {
+            anchorCount: doc.querySelectorAll('#autotest-quill-anchor').length,
+            anchorText: doc.querySelector('#autotest-quill-anchor')?.textContent,
+            boldText: doc.querySelector('#autotest-quill-anchor strong')?.textContent,
+            triggers: doc.querySelectorAll('[data-a11y-dialog-show="consent"]').length,
+            ids: doc.querySelectorAll('#autotest-quill-paste').length,
+            nested: doc.querySelectorAll('#autotest-quill-nested span.highlight span.inner-highlight').length,
+            editorMarkers: html.includes('ql-wj-html-span-')
+        };
+    });
+    I.assertDeepEqual(submitted, { anchorCount: 1, anchorText: 'Open terms now', boldText: 'terms', triggers: 2, ids: 1, nested: 1, editorMarkers: false });
+    I.executeScript(selector => Quill.find(document.querySelector(selector + ' .editor')).history.undo(), field);
+    I.seeTextEquals('Open modal', field + ' #autotest-quill-paste');
+    checkAttributes(field + ' .ql-editor');
+    I.executeScript(selector => Quill.find(document.querySelector(selector + ' .editor')).history.redo(), field);
+    I.seeTextEquals('Open new modal', field + ' #autotest-quill-paste');
+    checkAttributes(field + ' .ql-editor');
+
+    // Select a formatted text range to exercise the toolbar's native script values.
+    I.executeScript(selector => {
+        const container = document.querySelector(selector);
+        const quill = Quill.find(container.querySelector('.editor'));
+        const element = container.querySelector('sub');
+        quill.setSelection(quill.getIndex(Quill.find(element)), element.textContent.length, 'user');
+    }, field);
+    I.seeAttributesOnElements(field + ' button.ql-script[value="sub"]', { 'aria-pressed': 'true' });
+    I.clickCss(field + ' button.ql-script[value="super"]');
+    I.seeElement(field + ' .ql-editor sup[data-a11y-dialog-show="sub"]');
+    I.clickCss(field + ' button.ql-script[value="sub"]');
+    checkAttributes(field + ' .ql-editor');
+
+    const hint = '#formItemsDataTable_modal #DTE_Field_hint';
+    I.executeScript(selector => {
+        const quill = Quill.find(document.querySelector(selector + ' .editor'));
+        quill.setSelection(0, 0, 'user');
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/html', '<span class="d-none">Visible</span> <a class="d-none" href="/terms"><strong>terms</strong></a>');
+        quill.root.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, hint);
+    I.see('Visible terms', hint + ' .ql-editor');
+    I.seeNumberOfElements(hint + ' .ql-editor .d-none', 0);
+    I.seeTextEquals('terms', hint + ' a[href="/terms"] strong');
+
+    I.clickCss(hint + ' button:has(.ti-code)');
+    I.waitForVisible('.ql-html-textArea', 5);
+    I.fillField('.ql-html-textArea', '<div data-a11y-dialog="hint"><p data-custom="paragraph"><span data-a11y-dialog-hide="">Hint autotest</span></p><p><a href="https://example.com/old" class="autotest-styled-link" target="_self" rel="nofollow">Edit link</a></p></div>');
+    I.clickCss('button.ql-html-buttonOk');
+    I.seeElement(hint + ' .ql-editor div[data-a11y-dialog="hint"] p[data-custom="paragraph"] span[data-a11y-dialog-hide=""]');
+
+    I.executeScript(selector => {
+        const container = document.querySelector(selector);
+        const quill = Quill.find(container.querySelector('.editor'));
+        const link = container.querySelector('a.autotest-styled-link');
+        quill.history.clear();
+        quill.setSelection(quill.getIndex(Quill.find(link)) + 2, 0, 'user');
+    }, hint);
+    I.clickCss(hint + ' .ql-tooltip .ql-action');
+    I.fillField(hint + ' .ql-tooltip input[data-link]', 'https://example.com/new');
+    I.clickCss(hint + ' .ql-tooltip .ql-action');
+    I.seeAttributesOnElements(hint + ' a.autotest-styled-link', { href: 'https://example.com/new', target: '_self', rel: 'nofollow' });
+    I.executeScript(selector => Quill.find(document.querySelector(selector + ' .editor')).history.undo(), hint);
+    I.seeAttributesOnElements(hint + ' a.autotest-styled-link', { href: 'https://example.com/old', target: '_self', rel: 'nofollow' });
+    I.executeScript(selector => Quill.find(document.querySelector(selector + ' .editor')).history.redo(), hint);
+    I.seeAttributesOnElements(hint + ' a.autotest-styled-link', { href: 'https://example.com/new', target: '_self', rel: 'nofollow' });
+    DTE.save();
+
+    I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
+    DT.waitForLoader('formStepsDataTable');
+    I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
+    DT.waitForLoader('formItemsDataTable');
+    I.seeAttributesOnElements('.stepPreview a.autotest-modal-link', attributes);
+    checkAttributes('.stepPreview');
+    I.seeTextEquals('Open new modal', '.stepPreview #autotest-quill-paste');
+    I.seeElement('.stepPreview .form-hint div[data-a11y-dialog="hint"] p[data-custom="paragraph"] span[data-a11y-dialog-hide=""]');
+    I.click(locate('#formItemsDataTable tbody tr').withText(modalLabel).find('td:last-child'));
+    I.clickCss('#formItemsDataTable_wrapper button.buttons-edit');
+    DTE.waitForEditor('formItemsDataTable');
+    I.seeAttributesOnElements(link, attributes);
+    checkAttributes(field + ' .ql-editor');
+    I.seeElement(hint + ' .ql-editor div[data-a11y-dialog="hint"] p[data-custom="paragraph"] span[data-a11y-dialog-hide=""]');
+    I.clickCss(field + ' button:has(.ti-code)');
+    I.waitForVisible('.ql-html-textArea', 5);
+    I.assertContain(await I.grabValueFrom('.ql-html-textArea'), 'data-a11y-dialog-show="text"');
+    I.clickCss('button.ql-html-buttonOk');
+    I.seeAttributesOnElements(link, attributes);
+    checkAttributes(field + ' .ql-editor');
+    DTE.save();
+});
+
+Scenario('type-quill-oneline-modal-link cleanup', async ({ I, DT }) => {
+    if (!modalLabel) return;
+    I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
+    DT.waitForLoader('formStepsDataTable');
+    I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
+    DT.waitForLoader('formItemsDataTable');
+    const row = locate('#formItemsDataTable tbody tr').withText(modalLabel);
+    if (await I.grabNumberOfVisibleElements(row) === 0) return;
+    I.click(row.find('td:last-child'));
+    I.clickCss('#formItemsDataTable_wrapper button.buttons-remove');
+    I.waitForVisible('div.DTE_Action_Remove', 10);
+    I.click('Zmazať', 'div.DTE_Action_Remove');
+    I.waitToHide('div.DTE_Action_Remove', 10);
+    DT.waitForLoader('formItemsDataTable');
+    I.dontSee(modalLabel, '#formItemsDataTable');
 });
 
 /** Verifies that toolbar menus remain clickable beyond a short modal body and in a short viewport. */

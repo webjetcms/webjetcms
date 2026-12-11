@@ -18,7 +18,8 @@ import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
  */
 public interface FormProcessorInterface {
     /**
-     * Validates user-submitted data for a specific step of a multistep form.
+     * Validates the current step. Normalize its values in {@code stepData}.
+     * Changing a previously confirmed answer in the HTTP session can cause WebJET to reject submission with HTTP 400.
      *
      * @param formName logical identifier of the form
      * @param formSettings settings already loaded for the current form and domain
@@ -31,8 +32,8 @@ public interface FormProcessorInterface {
     public void validateStep(String formName, FormSettingsEntity formSettings, FormStepEntity stepEntity, JSONObject stepData, HttpServletRequest request, Map<String, String> errors) throws SaveFormException;
 
     /**
-     * Executes an optional interceptor after a step is submitted, for example sending
-     * a verification code to email or SMS.
+     * Runs after validation and before WebJET confirms the current step.
+     * Keep processor state in separate request or session attributes and defer final external writes to {@link #handleFormSave}.
      *
      * @param formName logical identifier of the form
      * @param formSettings settings already loaded for the current form and domain
@@ -45,8 +46,8 @@ public interface FormProcessorInterface {
     public void runStepInterceptor(String formName, FormSettingsEntity formSettings, FormStepEntity stepEntity, JSONObject stepData, HttpServletRequest request, Map<String, String> errors) throws SaveFormException;
 
     /**
-     * Performs custom final save logic for the form. The return value controls
-     * whether the default WebJET save mechanism is executed.
+     * Runs after WebJET confirms all steps and before the default save.
+     * Format values for output and write the completed submission to external systems here.
      *
      * @param formName logical identifier of the form
      * @param formSettings configuration of the form used during saving

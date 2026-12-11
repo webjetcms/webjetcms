@@ -22,11 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
-import sk.iway.iwcm.doc.GroupDetails;
-import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.headless.dto.ErrorResponse;
 import sk.iway.iwcm.headless.dto.NavigationItem;
 import sk.iway.iwcm.headless.dto.PageResponse;
@@ -90,12 +87,6 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
             return createErrorResponse(400, "Bad Request", "Path parameter is required.");
         }
 
-        String domain = DocDB.getDomain(request);
-        int docId = DocDB.getInstance().getVirtualPathDocId(path, domain);
-        if (docId < 1) {
-            return createErrorResponse(404, "Not Found", "Page not found: " + path);
-        }
-
         boolean isPreview = "true".equalsIgnoreCase(preview);
         if (isPreview) {
             Identity user = UsersDB.getCurrentUser(request);
@@ -111,10 +102,9 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         String acceptHeader = request.getHeader("Accept");
         if (isHtmlRequest(acceptHeader)) {
-            String htmlBody = headlessPageService.renderPageBody(pageResponse.getDocId(), request, response);
             response.setContentType(MediaType.TEXT_HTML_VALUE);
             response.setCharacterEncoding("UTF-8");
-            return htmlBody;
+            return pageResponse.getBody();
         }
 
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -136,6 +126,7 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
             description = "Retrieves a page by document ID for preview (unpublished/draft content). Admin session required.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Page found"),
+                    @ApiResponse(responseCode = "401", description = "IP not allowed"),
                     @ApiResponse(responseCode = "403", description = "Admin session required"),
                     @ApiResponse(responseCode = "404", description = "Page not found")
             }
@@ -156,13 +147,11 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         // Load document with cache bypass (preview should show latest draft)
         DocDetails doc = DocDB.getInstance().getDoc(docId, -1, false);
-        if (doc == null) {
-            return createErrorResponse(404, "Not Found", "Document not found: " + docId);
-        }
-        if (HeadlessNavigationService.isGroupOnCurrentDomain(doc.getGroupId()) == false) {
+        if (!headlessPageService.canPreviewPage(doc, user)) {
             return createErrorResponse(404, "Not Found", "Document not found: " + docId);
         }
 
+        request.setAttribute("docDetails", doc);
         // Build PageResponse
         PageResponse pageResponse = new PageResponse(
                 doc.getDocId(),
@@ -176,10 +165,9 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
         String acceptHeader = request.getHeader("Accept");
         if (isHtmlRequest(acceptHeader)) {
-            String htmlBody = headlessPageService.renderPageBody(docId, request, response);
             response.setContentType(MediaType.TEXT_HTML_VALUE);
             response.setCharacterEncoding("UTF-8");
-            return htmlBody;
+            return pageResponse.getBody();
         }
 
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -224,7 +212,7 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
         int startGroupId;
 
         if (Tools.isNotEmpty(rootPath)) {
-            startGroupId = resolveRootGroupId(rootPath, request);
+            startGroupId = headlessNavigationService.resolveRootGroupId(rootPath, request);
         } else {
             try {
                 startGroupId = Integer.parseInt(rootGroupId);
@@ -266,29 +254,6 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
         return lower.contains("text/html") && !lower.contains("application/json");
     }
 
-    private int resolveRootGroupId(String rootPath, HttpServletRequest request) {
-        if (Tools.isEmpty(rootPath)) {
-            return 0;
-        }
-        String domain = DocDB.getDomain(request);
-        int docId = DocDB.getInstance().getVirtualPathDocId(rootPath, domain);
-        if (docId > 0) {
-            DocDetails doc = DocDB.getInstance().getDoc(docId);
-            if (doc != null) {
-                //find parent groups
-                List<GroupDetails> parents = GroupsDB.getInstance().getParentGroups(doc.getGroupId());
-                if (parents != null && !parents.isEmpty()) {
-                    return parents.get(parents.size() - 1).getGroupId(); // Return the top-level parent group ID
-                }
-            }
-        }
-        int domainId = CloudToolsForCore.getDomainId(); // Default to root group for the domain
-        if (domainId > 0) {
-            return domainId; // Return the domain's root group ID
-        }
-        return 0; // Default to root group
-    }
-
     private String getLanguage(DocDetails doc, String lng) {
         if (Tools.isNotEmpty(lng)) {
             return lng;
@@ -299,7 +264,7 @@ public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController
 
     private ResponseEntity<ErrorResponse> createErrorResponse(int status, String error, String message) {
         ErrorResponse errorResponse = new ErrorResponse(status, error, message);
-        return new ResponseEntity<>(errorResponse, org.springframework.http.HttpStatus.valueOf(status));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(errorResponse);
     }
 
     private ResponseEntity<List<NavigationItem>> createNavigationErrorResponse(int status, String error, String message) {

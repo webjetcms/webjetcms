@@ -13,6 +13,7 @@ import java.util.Map;
 
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
+import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
 
@@ -117,7 +118,7 @@ public class Adminlog
 	public static final int TYPE_USER_PERM_GROUP_CREATE = 830;
 	public static final int TYPE_USER_PERM_GROUP_UPDATE = 840;
 	public static final int TYPE_USER_PERM_GROUP_DELETE = 850;
-	public static final int TYPE_FORUM_DELETE = 860;
+	public static final int TYPE_FORUM_DELETE = 862;
 	public static final int TYPE_FORUM_UNDELETE = 861;
 	public static final int TYPE_FORUM_CLOSE = 860;
 	public static final int TYPE_FORUM_CREATE = 870;
@@ -380,7 +381,7 @@ public class Adminlog
 					if (parameters.length()>0) parameters.append("\n");
 					parameters.append(entry.getKey());
 					parameters.append(": ");
-					parameters.append(value);
+					parameters.append("hash".equals(entry.getKey()) ? "*****" : value);
 				}
 			}
 
@@ -428,7 +429,9 @@ public class Adminlog
 
 						ps.setTimestamp(index++, timestamp);
 
-						String descriptionLocal = DB.prepareString(description, 60000);
+						int descriptionLimit = Constants.getInt("adminlogDescriptionMaxLength");
+						if (descriptionLimit < 0) descriptionLimit = 60000;
+						String descriptionLocal = descriptionLimit == 0 ? description : DB.prepareString(description, descriptionLimit);
 
 						String nodeName = Constants.getString("clusterMyNodeName");
                         descriptionLocal += "\n";
@@ -440,12 +443,12 @@ public class Adminlog
 						{
                             descriptionLocal += "\nURI: "+requestBean.getUrl();
 							boolean isLogon = requestBean.getUrl().startsWith("/admin/logon") || requestBean.getUrl().startsWith("/login/oauth2/");
-							if (Tools.isNotEmpty(requestBean.getQueryString()) && isLogon==false) descriptionLocal += "?"+requestBean.getQueryString();
+							if (Tools.isNotEmpty(requestBean.getQueryString()) && isLogon==false) descriptionLocal += "?"+DataSanitizer.maskHashParameter(requestBean.getQueryString());
 						}
 						if (Tools.isNotEmpty(requestBean.getReferrer()))
 						{
 							//no need to escape & entities, it's auto escaped in JPA
-                            descriptionLocal += "\nReferer: "+requestBean.getReferrer();
+                            descriptionLocal += "\nReferer: "+DataSanitizer.maskHashParameter(requestBean.getReferrer());
 						}
 						if (Tools.isNotEmpty(requestBean.getDomain()))
 						{
@@ -460,7 +463,11 @@ public class Adminlog
 							descriptionLocal += "\n"+localhostAppend.toString();
 						}
 
-						DB.setClob(ps, index++, DB.prepareString(descriptionLocal, 65000));
+						if (descriptionLimit > 0) {
+							int limitWithContext = (int) Math.min((long) descriptionLimit + 5000, Integer.MAX_VALUE);
+							descriptionLocal = DB.prepareString(descriptionLocal, limitWithContext);
+						}
+						DB.setClob(ps, index++, descriptionLocal);
 
 						ps.setInt(index++, subId1);
 						ps.setInt(index++, subId2);

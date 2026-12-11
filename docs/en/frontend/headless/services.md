@@ -6,7 +6,9 @@ All services are available under the basic route:
 /rest/headless/v1/
 ```
 
-Responses are in JSON format. Error responses have the following structure:
+If the source IP address is not allowed access to the given controller, the service returns HTTP `401`. This also applies to a logged in administrator. See [setting access to public REST services](../../custom-apps/spring/public-services.md).
+
+Responses are in JSON format. The page detail also supports HTML. Error responses have the following structure:
 
 ```json
 {
@@ -23,6 +25,12 @@ Responses are in JSON format. Error responses have the following structure:
 ### GET `/rest/headless/v1/pages/by-path`
 
 Returns the content of the page according to its virtual path.
+
+The same rules apply to both JSON and HTML. If the page has **View** disabled or the visitor does not have read permission, the service returns HTTP `404`. Access is determined by the user groups set on the page. If the page does not have its own groups, the groups of its folder are used, and if both are set to empty, `passwordProtectedAutoId` is used. A public page hidden from the menu remains accessible via its path.
+
+Pages in internal folders are only accessible via the path with `webpagesAvailableInInternalFolders=true`. With `showOnlyActualPublishedDoc=true` the service returns `404` even before or after publishing has started. For example, an archive page with **Show** enabled remains accessible when date checking is disabled.
+
+A published login page can be opened by an unlogged visitor on the current domain. Select it on the folder's **Access** tab in the **Login form page** field. If you leave the field blank, the setting of the nearest parent folder that has a login page set up will be used. Other pages in the protected section still require membership in the access group.
 
 ![](gallery.png)
 
@@ -61,11 +69,17 @@ curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
 
 The `body` field contains the complete HTML body of the page, including all WebJET components (news, forms, …) as it would be displayed in classic mode. The frontend can insert it directly into the DOM or use only parts of it.
 
+With the `Accept: text/html` header, the client receives the rendered HTML directly in the response body. This also applies to the preview by ID.
+
 ---
 
 ### GET `/rest/headless/v1/preview/pages/by-id`
 
 Returns page content according to `docId` (document ID). Intended for CMS editor - preview before publishing.
+
+Both the ID view and the `preview=true` parameter when reading by path require an administration login. Without it, the service returns HTTP `403`. The administrator can also view an unpublished page of the current domain. With a regular request by path, the publishing status is also checked for the administrator.
+
+With `adminCheckUserGroups=true` both views check access groups. The page setting takes precedence, then its folder, and finally `passwordProtectedAutoId`. If the administrator does not have permission to read the page, the service returns HTTP `404`.
 
 **Parameters:**
 
@@ -80,7 +94,9 @@ Returns page content according to `docId` (document ID). Intended for CMS editor
 
 ### GET `/rest/headless/v1/navigation`
 
-Returns the navigation tree structure.
+Returns the folder tree for the current visitor. It skips internal folders, folders hidden in menus, and branches that the visitor does not have access to. If a folder has a home page set and the visitor cannot view it, the entire folder and its children are skipped. A folder without a home page set can remain in the tree as an unlinked item.
+
+When specifying `rootGroupId`, parent folders are also checked. If the selected folder is in a hidden or inaccessible branch, the service returns an empty field `[]`. For an unknown or inaccessible path `rootPath`, the default domain root and the same visibility rules are used.
 
 **Parameters:**
 
@@ -202,7 +218,11 @@ The Headless News API now only allows loading of directories configured in the `
 
 ### GET `/rest/headless/v1/actions/search`
 
-Full-text search in documents.
+Searches published pages with search enabled. Each match has the same access rights as reading the page detail. If the page does not have its own user groups, its folder groups take precedence. If both settings are empty, `passwordProtectedAutoId` is used.
+
+The number `totalElements` and the derived `totalPages` are from the database search before checking the folder permissions. If the page has ten matches and one is in an inaccessible folder, you will get nine entries in `items`. If all are inaccessible, `items` will also be empty on the page, followed by the next results. Use `page` and `totalPages` to move to the next page. With `searchActionOptimize` enabled, the total number can be estimated.
+
+If the frontend calls a service from the server, when looking for a logged-in visitor, also send their session cookie. The response contains the `Cache-Control: no-store` header.
 
 ![](search.png)
 
@@ -238,7 +258,7 @@ curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&s
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 3,
+  "totalElements": 1,
   "totalPages": 1
 }
 ```

@@ -2,11 +2,7 @@
 
 ## Vnitřní monitorování
 
-Analýza výkonu a zátěže serveru, jednotlivých aplikací, databázových dotazů a samotných stránek lze sledovat přímo v aplikaci Monitorování serveru (v administraci WebJETu v sekci Přehled).
-
-Modul poskytuje následující možnosti:
-
-- **Aktuální hodnoty** - aktuální informace o serveru a použitém softwaru, hodnoty zatížení serveru, paměti, počet databázových spojení a kódování znaků.
+V administraci otevřete **Přehled → Monitorování serveru → Aktuální hodnoty**. Využití procesoru, paměti a databázových spojení můžete sledovat i při vypnutém zaznamenávání historie a měření výkonu.
 
 ![](actual.png)
 
@@ -46,51 +42,72 @@ Pro korektní zpracování diakritiky v obsahu a názvech souborů se doporučuj
 
 Velikost písmen v označení kódování není podstatná, hodnoty `utf-8` a `UTF-8` jsou rovnocenné. Prázdné hodnoty `LC_ALL` a `LC_CTYPE` jsou korektní, pokud `LANG` obsahuje UTF-8 locale. Pokud je některá z těchto proměnných nastavena, nesmí přepisovat `LANG` locale hodnotou bez podpory UTF-8. Při diagnostice názvů souborů je důležitá zejména hodnota `sun.jnu.encoding`.
 
-- **Zaznamenané hodnoty** - výpis historických zaznamenaných hodnot využití paměti, ```sessions```, cache a spojení s databází. Pro ukládání historických hodnot je třeba nastavit konf. proměnnou ```serverMonitoringEnable``` na hodnotu ```true```.
+### Zaznamenané hodnoty
+
+Chcete-li porovnat zátěž uzlů v čase, nastavte `serverMonitoringEnable=true` (výchozí `false`). Naplánovaná úloha standardně každých 30 sekund zapíše do tabulky `monitoring` název uzlu, čas měření, využití CPU, stav paměti JVM, počet aktivních a volných databázových spojení, počet relací a položek cache. Záznamy zůstávají v databázi i po restartu uzlu. Pro jednorázový přehled můžete údaje z tabulky [exportovat do Excelu](../../redactor/datatables/export-import.md#export-dat).
 
 ![](historical.png)
 
-Po nastavení konfigurační proměnné ```serverMonitoringEnablePerformance``` na ```true``` jsou dostupné také:
+### Časy stránek, aplikací a SQL dotazů
 
-- **Aplikace** - statistika provedení jednotlivých aplikací. Zobrazuje počet provedení, průměrný čas provedení, počet provedení z cache paměti a nejpomalejší provedení.
-- **WEB stránky** - statistika zobrazení jednotlivých web stránek. Zobrazuje počet zobrazení, průměrný čas zobrazení, nejpomalejší a nejrychlejší zobrazení.
+Měření časů je ve výchozím nastavení vypnuto. V **Nastavení → Konfigurace** nastavte `serverMonitoringEnablePerformance=true`. V administraci pak můžete porovnat tyto údaje za vybraný uzel.
 
-Po nastavení konfigurační proměnné ```serverMonitoringEnableJPA``` na ```true``` je k dispozici také:
+| Karta | Co můžete sledovat |
+| --- | --- |
+| **WEB stránky** | Počet zobrazení a čas zpracování na serveru podle URL. Vidíte průměrný, nejkratší, nejdelší i celkový čas. |
+| **Aplikace** | Počet a časy provedení vložených aplikací a počet použití výsledku z cache. |
+| **SQL dotazy** | U sledovaných JDBC dotazů vidíte text SQL, počet provedení, průměrný, nejkratší, nejdelší a celkový čas. Chcete-li zahrnout i dotazy přes JPA, zapněte navíc `serverMonitoringEnableJPA=true` (výchozí `false`) a restartujte aplikační server. |
 
-- **SQL dotazy** - statistika rychlosti provádění SQL dotazů. Zobrazuje počet provedení, průměrný čas provedení, nejpomalejší a nejrychlejší provedení a samotný SQL dotaz.
+Podrobné měření zvyšuje zátěž serveru, zejména spotřebu paměti při profilování JPA. Statistiky těchto tří karet se shromažďují v paměti každého uzlu. Po restartu nebo vynulování se počítají znovu. V clusteru si můžete v administraci vyžádat i údaje z jiného uzlu. [Volba uzlu a obnovení dat](nodes-logic.md)
 
-!>**Upozornění:** aktivace monitorování má vliv na výkon serveru a jeho paměťové zatížení. Kromě možnosti zaznamenané hodnoty má zapnutí monitoringu dopad na výkon serveru. Všechny údaje kromě části zaznamenané hodnoty jsou
-drženo pouze v paměti serveru, takže po jeho restartu se začnou evidovat nově.
+## Provozní metriky pro centrální dohled
 
-!>**Upozornění:** modulové možnosti **Aplikace**, **WEB stránky** a **SQL dotazy** využívají jedinečnou společnou logiku, která je blíže popsána v [Monitorování serveru podle vybraného uzlu](nodes-logic.md)
+Externí nástroj může pravidelně číst metriky ve formátu JSON přes administrační REST API. Pro technické metriky použijte účet s oprávněním **Ovládací panel - Monitorování serveru** (`cmp_server_monitoring`). Sběrný nástroj se může přihlašovat API klíčem tohoto účtu. [Nastavení API klíče](../../custom-apps/spring/api-auth.md)
+
+| Údaje | Požadavek | Rozsah |
+| --- | --- | --- |
+| Aktuální využití prostředků | `GET /admin/rest/monitoring/actual` | Okamžitý stav osloveného uzlu včetně CPU, paměti JVM, disku a databázových spojení. |
+| Historie využití prostředků | `GET /admin/rest/monitoring/all` | Uložené vzorky jednotlivých uzlů. Nové vzorky přibývají při zapnutém `serverMonitoringEnable`. |
+| Časy stránek, aplikací a SQL | `GET /admin/rest/monitoring-node/all?showType=documents` | Parametr `showType` určuje skupinu měření. Použijte `documents` pro stránky, `components` pro aplikace nebo `sql` pro dotazy. Bez parametru `selectedNode` získáte údaje osloveného uzlu. |
+
+Obchodní ukazatele poskytují příslušné aplikace. Například v elektronickém obchodě může účet s právem `cmp_basket` přes `GET /admin/rest/eshop/stats` číst počet objednávek a tržby za zvolené období a doménu. [Statistiky elektronického obchodu](../../redactor/apps/eshop/stats/README.md)
+
+Pro centrální dohled vyberte ukazatele podle toho, co je pro službu kritické, například využití paměti, čas provedení objednávkové stránky a počet přijatých objednávek. Interval sběru, uložení časových řad a prahy upozornění nastavte v dohledovém nástroji. Pro Prometheus nebo jinou platformu, která vyžaduje vlastní formát metrik, je třeba nakonfigurovat převod z JSON nebo doplnit exportér. Samotné zapnutí měření data do externí platformy neodesílá.
+
+Ke kontrole připravenosti slouží `/components/server_monitoring/monitor.jsp`. Vrací stav uzlu a při chybě její důvod. Z povolené IP adresy lze na `/admin/mem.jsp` zobrazit také diagnostický HTML výpis paměti, relací a databázových spojení.
 
 ## Vzdálené monitorování běhu serveru
 
-Pokud potřebujete monitorovat stav WebJETu přes [Nagios](http://www.nagios.org) /[Zabbix](https://www.zabbix.com) nebo jinou službu, WebJET poskytuje na URL adrese ```/components/server_monitoring/monitor.jsp``` svůj stav. Odpovídá HTTP **stavem 200 pokud je vše v pořádku**, nebo **stavem 500** (Internal Server Error) pokud **nejsou splněny všechny kontroly**.
+Kontroly nastavte pro každý aplikační uzel samostatně. Způsob kontroly vyberte podle toho, co má sonda ověřit.
 
-Uvedenou URL adresu lze volat i v sekundových intervalech, doporučujeme ji používat i v rámci clusteru pro monitorování dostupnosti jednotlivých nodů.
+| Účel kontroly | Doporučená sonda | Což znamená úspěch |
+| --- | --- | --- |
+| Základní dostupnost aplikačního serveru (*liveness*) | TCP spojení přímo na port Tomcatu | Port Tomcatu přijímá spojení. Sonda nevyžaduje přístup k databázi. |
+| Připravenost WebJET CMS pro příjem požadavků (*readiness*) | `GET /components/server_monitoring/monitor.jsp` bez parametrů | Uplynul nastavený čas po startu a uzel prošel aplikačními kontrolami uvedenými níže. Tuto URL použijte na load balanceru. |
+| Externí aplikační dohled, například [Nagios](http://www.nagios.org) nebo [Zabbix](https://www.zabbix.com) | `GET /components/server_monitoring/monitor.jsp?nagios=1` | Uzel prošel stejnými aplikačními kontrolami. Přítomnost parametru `nagios` přeskočí pouze čekání po startu. |
 
-**Povolené IP adresy**, pro které monitor.jsp korektně odpovídá se nastavují v konfigurační proměnné ```serverMonitoringEnableIPs```.
+Při úspěchu vrací kontrolní bod v obou režimech HTTP `200` s textem `OK`. Při selhání vrátí HTTP `500` a důvod první neúspěšné kontroly. Například během údržby může Tomcat přijímat spojení a oba HTTP režimy přitom vrátí `500`. Výsledek kontroly připravenosti použijte pro [vyřazení uzlu ze směrování](../../install/architecture.md#připravenost-uzlu-a-směrování-při-výpadku). Automatický restart vážte na samostatnou kontrolu běhu procesu nebo dostupnosti portu.
 
-Součást monitoruje následující části:
+**Povolené IP adresy** v `serverMonitoringEnableIPs` platí pro `monitor.jsp` a `/admin/mem.jsp`. Povolte zdrojovou IP adresu sondy, jak ji vidí WebJET. Při zamítnutí přístupu vrátí `monitor.jsp` HTTP `403`. Ladicí URL parametry mají samostatný seznam `serverDebugEnableIPs`. Stránka `/admin/meminfo.jsp` vyžaduje přihlášení administrátora s oprávněním **Monitorování serveru**. Rozsah povolených adres ověřte podle [pokynů pro bezpečnostní testy](../pentests/README.md#přístup-k-monitorování-serveru).
 
-- **Inicializace WebJETu**, včetně jeho ```preheating``` (čekání na inicializaci cache objektů, nebo úloh na pozadí). Čas preheating se nastavuje v konf. proměnné monitoringPreheatTime (výchozí 0). WebJET odpovídá textům ```NOT INITIALISED``` pokud není korektně inicializován (např. není vůbec konektivita do databáze při jeho startu, nebo má neplatnou licenci). Textem ```TOO SHORT AFTER START``` odpovídá během přeheating času (zařazení do clusteru by mělo čekat na dokončení načtení cache objektů/úkolů na pozadí).
-- Monitorování **dostupnosti databázového spojení** - provádí se SQL select z tabulky `documents` (konkrétně ```SELECT title FROM documents WHERE doc_id=?```), přičemž v konfigurační proměnné ```monitorTestDocId``` je docid testované stránky. Pokud se SQL dotaz nepodaří odpovídá textem ```DEFAULT DOC NOT FOUND```.
-- **Dostupnost šablon** - pokud je seznam inicializovaných šablon menší než 3 odpovídá textům ```NOT ENOUGHT TEMPLATES```.
-- **Zápis údajů statistiky** - ověřuje, že v zásobníku zápisu statistik není podezřele mnoho záznamů (jejich počet se nastavuje v konfigurační proměnné ```statBufferSuspicionThreshold```, ve výchozím nastavení 1000). Pokud zásobník zápisu statistik obsahuje větší množství údajů k zápisu indikuje to buď problém s výkonem SQL serveru, nebo problém s úlohami na pozadí. V případě překročení počtu záznamů odpovídá textům ```STAT BUFFER SUSPICION```.
-- Pokud nastane **jiná chyba** odpovídá textem ```EXCEPTION: xxxx```.
+Kontrolní bod vyhodnocuje tyto podmínky v uvedeném pořadí.
 
-WebJET lze také manuálně **přepnout do servisního režimu** nastavením konfigurační proměnné ```monitorMaintenanceMode``` na true. Tehdy monitor.jsp odpovídá textům ```UNAVAILABLE```.
+- **Inicializace WebJET CMS.** Dokud WebJET CMS nedokončí inicializaci, v obou režimech vrací `NOT INITIALISED`.
+- **Čas po startu.** Například při `monitoringPreheatTime=60` dostane load balancer během první minuty po startu HTTP `500` s textem `TOO SHORT AFTER START`, pokud již WebJET CMS dokončil inicializaci. Dohled s `?nagios=1` může ve stejnou dobu dostat HTTP `200`, pokud ostatní kontroly projdou. Při výchozí hodnotě `0` se po startu dodatečně nečeká.
+- **Dostupnost databáze** – kontrola načte název stránky s ID `monitorTestDocId` z tabulky `documents`. Při hodnotě `-1` použije ID `1`, při hodnotě `0` kontrolu databáze přeskočí. Pokud stránku nenajde nebo má prázdný název, vrátí text `DEFAULT DOC NOT FOUND`.
+- **Dostupnost šablon.** Uzel musí mít alespoň tři načtené šablony. Jinak vrátí `NOT ENOUGHT TEMPLATES`.
+- **Zápis statistik.** Pokud počet záznamů čekajících na zápis překročí `statBufferSuspicionThreshold` (výchozí `1000`), uzel vrátí `STAT BUFFER SUSPICION`. Příčinou může být pomalý zápis do databáze nebo problém s úlohou na pozadí.
+- **Servisní režim.** Pokud nastavíte `monitorMaintenanceMode=true`, kontrolní bod vrátí `UNAVAILABLE`.
 
-Pokud je vše v pořádku odpovídá textem ```OK```. Pro monitorování **postačuje sledovat HTTP stav** odpovědi, text je pouze informační pro přesnější určení problému.
+Při výjimce během kontroly odpověď obsahuje `EXCEPTION:` a správu výjimky.
 
 ## Konfigurační proměnné
 
 - ```serverMonitoringEnable``` - ​​je-li nastaveno na ```true```, spouští monitorování serveru každých 30 sekund a zapisuje tyto hodnoty do tabulky `monitoring`
-- ```appendQueryStringWhenMonitoringDocuments``` - ​​zachycovat při monitorování i SQL parametry `?`
+- `appendQueryStringWhenMonitoringDocuments` - ​​při měření stránek rozlišovat URL i podle parametrů požadavku za znakem `?`.
 - ```monitorTestDocId``` - ​​ID stránky, jejíž databázové spojení (získání názvu) se testuje v komponentě `/components/server_monitoring/monitor.jsp` kterou může testovat dohledový SW (výchozí hodnota: 1)
 - ```serverMonitoringEnablePerformance``` - ​​je-li nastaveno na `true`, spouští monitorování rychlosti SQL dotazů, web stránek a aplikací (výchozí hodnota: false)
 - ```serverMonitoringEnableJPA``` - ​​pokud je nastaveno na `true`, spouští monitorování rychlosti provádění SQL dotazů pro JPA, má ale za následek zvýšení zátěže na paměť serveru (výchozí hodnota: false)
-- ```serverMonitoringEnableIPs``` - ​​Seznam IP adres ze kterých je dostupná komponenta `monitor.jsp` pro monitorování serveru (výchozí hodnota: 127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35)
-- ```monitoringPreheatTime``` - ​​Počet sekund potřebných pro zahřátí web sídla (načtení cache) po restartu, během kterého bude `monitor.jsp` komponenta vracet nedostupnost uzlu clusteru (výchozí hodnota: 0)
+- `serverMonitoringEnableIPs` - ​​Čárkou oddělené zdrojové IP adresy a prefixy pro monitorovací stránky. Úplná IPv4 nebo IPv6 adresa se porovnává přesně ve tvaru, v jakém ji vidí WebJET. Například `192.168.1.5` povoluje jeden server a `192.168.` celý tento rozsah. Výchozí seznam zahrnuje lokální a veřejné IP adresy i privátní rozsahy. Prázdný seznam zamítne všechny adresy. Při každém požadavku se používá aktuální hodnota nastavení.
+- `monitoringPreheatTime` – počet vteřin od startu WebJET CMS, během kterých má load balancer počkat se zařazením uzlu do provozu. Pokud projekt po startu načítá data do vyrovnávací paměti (cache) nebo spouští úlohy na pozadí, nastavte interval podle času, který k tomu potřebuje. Při této kontrole `monitor.jsp` sleduje pouze uplynutí intervalu. Přednačtení cache a případné ověření jeho dokončení zajišťuje aplikace nebo nasazovací postup. Výchozí hodnota je `0` sekund. Parametr `?nagios=1` přeskočí pouze tuto časovou kontrolu.
 - ```monitoringEnableCountUsersOnAllNodes``` - ​​Pokud veřejné uzly clusteru nemají možnost zapisovat do tabulky `_conf_/webjet_conf` nastavte na hodnotu `false`. Celkový počet `sessions` bude pak dostupný pouze součtem z jednotlivých záznamů v monitorování serveru.

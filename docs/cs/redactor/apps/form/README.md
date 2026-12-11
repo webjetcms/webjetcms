@@ -56,7 +56,8 @@ Formuláři lze nastavit další nepovinné parametry, které ovlivní jeho zpra
 ![](edit-tab-settings-basic.png)
 
 - **Přesměrování po vyplnění** - url adresa, na kterou se má provést přesměrování po uložení formuláře. Není-li zadáno, přesměruje se na původní stránku.
-- **Přesměrování po chybě** - url adresa, na kterou se má provést přesměrování, pokud se formulář nepodaří odeslat. Pokud není zadáno, použije se stejná hodnota jako má ```forward```.
+- **Přesměrování po chybě** - stránka, kterou návštěvník uvidí, pokud se formulář nepodaří odeslat.
+  V klasickém formuláři můžete pro obě přesměrování zadat lokální cestu, například `/dakujeme/`, nebo adresu na [povolené externí doméně](../../../install/config/README.md#povolené-domény-pro-přesměrování). Při přesměrování na externí stránku WebJET přidá k zadané adrese pouze stav odeslání. Při prázdné nebo neplatné cestě se návštěvník po běžném odeslání vrátí na původní stránku nebo na úvodní stránku webu.
 - **Zobrazit obsah bez přesměrování** - u vícekrokového formuláře zobrazí po úspěšném odeslání obsah webové stránky z pole **Přesměrování po vyplnění** nebo **Přesměrování po chybě** místo přednastavené hlášky. Návštěvník zůstane na stejné URL adrese. Pokud nemá oprávnění k zobrazení této webové stránky, formulář se odešle a zobrazí se přednastavená hláška o úspěšném odeslání. Ve výchozím nastavení je vypnuto. Při zapnutí je pole **Přesměrování po vyplnění** povinné.
 - **Ulož kopii jako PDF** - pokud je nastaveno na `true`, tak systém po uložení formuláře vygeneruje i jeho PDF verzi do adresáře ```/WEB-INF/formfiles/ID_FORMULARU_pdf.pdf```, přičemž hodnota ```ID_FORMULARU``` je ```id``` formuláře v databázi.
 - **Umožni pouze jedno odeslání** - pokud je přihlášený uživatel a toto pole je nastaveno na hodnotu ```true```, tak pokud již daný uživatel formulář odeslal, systém mu nedovolí další odeslání. Formulář se takto bude v databázi od jednoho uživatele nacházet jen jednou.
@@ -107,6 +108,10 @@ Formuláři lze nastavit další nepovinné parametry, které ovlivní jeho zpra
 - **Povolené přípony** - čárkou oddělený seznam povolených přípon nahrávaných souborů. `jpg,png,pdf,docx`.
 - **Maximální výška (pro obrázky)** - maximální výška nahrávaného obrázku v pixelech.
 - **Maximální šířka (pro obrázky)** - maximální šířka nahrávaného obrázku v pixelech.
+
+## reCAPTCHA
+
+V editoru stránky otevřete nastavení položky **CAPTCHA**. Do pole **ReCaptcha Site Key** vložte veřejný klíč pro svůj web a do pole **ReCaptcha Secret** příslušný tajný klíč. Potvrzením dialogu uložíte hodnoty do konfigurace WebJET CMS jako `reCaptchaSiteKey` a `reCaptchaSecret`. Změna ovlivní i ostatní formuláře, které používají stejnou konfiguraci.
 
 ## CSS styly pro email a PDF
 

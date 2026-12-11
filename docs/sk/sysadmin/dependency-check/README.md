@@ -1,10 +1,8 @@
 # Kontrola zraniteľností knižníc
 
-Pomocou nástroja [OWASP Dependency-Check](https://jeremylong.github.io/DependencyCheck/index.html) môžete jednoducho kontrolovať zraniteľnosti v Java a JavaScript knižniciach web aplikácie. Tie odporúčame kontrolovať na pravidelnej báze.
+Vývojový tím WebJET CMS kontroluje závislosti pri príprave nového vydania. Ak zákaznícky projekt pridáva vlastné knižnice alebo mení ich verzie, skontrolujte aj výsledný WAR archív určený na nasadenie. Kontrolu môžete zaradiť do zákazníckej CI/CD, aby ste nálezy vedeli riešiť pred nasadením danej verzie. [Postup pri vydávaní WebJET CMS](../../developer/backend/security.md#kontrola-zraniteľností-v-knižniciach)
 
-Ak máte prístup k zdrojovému kódu/gradle projektu môžete spustiť analýzu priamo pomocou [gradlew príkazu](../../developer/backend/security.md#kontrola-zraniteľností-v-knižniciach).
-
-Nástroj je ale možné spustiť aj nad vygenerovaným ```war``` archívom web aplikácie. Nainštalujte si verziu nástroja pre [príkazový riadok](https://jeremylong.github.io/DependencyCheck/dependency-check-cli/index.html).
+Na kontrolu knižníc vo WAR archíve nainštalujte [OWASP Dependency-Check pre príkazový riadok](https://dependency-check.github.io/DependencyCheck/dependency-check-cli/index.html).
 
 Následne môžete spustiť kontrolu pomocou príkazu:
 

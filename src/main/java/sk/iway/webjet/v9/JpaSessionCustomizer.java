@@ -1,16 +1,19 @@
 package sk.iway.webjet.v9;
 
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 
-import org.eclipse.persistence.sessions.SessionCustomizer;
 import org.eclipse.persistence.descriptors.ClassDescriptor;
-import org.eclipse.persistence.sessions.Session;
+import org.eclipse.persistence.mappings.DirectToFieldMapping;
 import org.eclipse.persistence.sequencing.Sequence;
+import org.eclipse.persistence.sessions.Session;
+import org.eclipse.persistence.sessions.SessionCustomizer;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.system.jpa.InstantTimestampConverter;
 import sk.iway.iwcm.system.jpa.WJGenSequence;
 
 /**
@@ -21,6 +24,10 @@ public class JpaSessionCustomizer implements SessionCustomizer {
 
     @Override
     public void customize(Session session) throws SQLException {
+        if (session.getPlatform().isSQLServer()) {
+            configureInstantMappings(session);
+        }
+
         if (Constants.DB_TYPE == Constants.DB_ORACLE) {
             Logger.println(JpaSessionCustomizer.class, "JPA customize=" + session);
 
@@ -59,4 +66,26 @@ public class JpaSessionCustomizer implements SessionCustomizer {
         }
     }
 
+    /**
+     * Registers {@link InstantTimestampConverter} as the default for directly mapped {@link Instant}
+     * attributes on SQL Server. Configuring it once per persistence unit lets entities declare plain
+     * {@code Instant} fields and consistently store them as UTC in {@code DATETIME2(3)} columns.
+     * An explicit converter on an attribute takes precedence.
+     *
+     * @param session the SQL Server session whose entity mappings are being initialized
+     */
+    private static void configureInstantMappings(Session session) {
+        for (ClassDescriptor descriptor : session.getDescriptors().values()) {
+            for (var mapping : descriptor.getMappings()) {
+                if (mapping instanceof DirectToFieldMapping direct && !direct.hasConverter()) {
+                    // The customizer runs before EclipseLink resolves the mapped field or getter.
+                    var accessor = direct.getAttributeAccessor();
+                    accessor.initializeAttributes(descriptor.getJavaClass());
+                    if (accessor.getAttributeClass() == Instant.class) {
+                        direct.setConverter(new InstantTimestampConverter());
+                    }
+                }
+            }
+        }
+    }
 }
