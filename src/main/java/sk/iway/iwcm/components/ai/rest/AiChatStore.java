@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,8 +37,11 @@ import sk.iway.iwcm.components.ai.chat.AiChatThread;
 import sk.iway.iwcm.components.ai.chat.AiChatAttachment;
 import sk.iway.iwcm.components.ai.rest.AiChatAttachments.Upload;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
+import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
 import sk.iway.iwcm.components.ai.dto.AiChatContext;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Private JSON conversations. Provider calls never hold filesystem locks. */
@@ -56,8 +61,13 @@ public class AiChatStore {
             }
         }
     }
-    public record Turn(AiChatThread thread, AiChatEntry question, AiChatEntry message, boolean duplicate) { }
+    public record Turn(AiChatThread thread, AiChatEntry question, AiChatEntry message, boolean duplicate, AiChatEntry attachmentSource) {
+        public Turn(AiChatThread thread, AiChatEntry question, AiChatEntry message, boolean duplicate) {
+            this(thread, question, message, duplicate, question);
+        }
+    }
     public record Transcript(AiChatThread thread, List<AiChatEntry> messages) { }
+    record DeletionClaim(String id, Transcript transcript) { }
     public record History(List<AiChatThread> items, boolean hasMore) { }
 
     public History list(Scope scope, int page) {
@@ -72,22 +82,29 @@ public class AiChatStore {
         String search = normalizeSearch(query).strip();
         return locked(scope, directory -> {
             List<AiChatThread> history = new ArrayList<>();
-            try (var folders = Files.newDirectoryStream(directory, path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))) {
-                for (Path folder : folders) {
-                    Path path = threadPath(directory, folder.getFileName().toString());
-                    AiChatDocument document = AiChatFiles.read(path);
-                    if (document == null) continue;
-                    AiChatThread thread = document.getThread();
-                    validateFile(path, thread);
-                    if (belongsTo(thread, scope) && Objects.equals(thread.getContext(), context)
-                        && matchesSearch(document, search)) history.add(thread);
-                }
-            }
+            forEachConversation(directory, scope, document -> {
+                AiChatThread thread = document.getThread();
+                if (Objects.equals(thread.getContext(), context) && matchesSearch(document, search)) history.add(thread);
+            });
             history.sort(Comparator.comparing(AiChatThread::getUpdated).reversed().thenComparing(AiChatThread::getId, Comparator.reverseOrder()));
             int start = (int)Math.min(history.size(), Math.max(0L, page) * 30L);
             int end = Math.min(history.size(), start + 30);
             return new History(List.copyOf(history.subList(start, end)), end < history.size());
         });
+    }
+
+    /** Visits validated transcripts one at a time under the owner lock. */
+    private static void forEachConversation(Path directory, Scope scope, Consumer<AiChatDocument> action) throws IOException {
+        try (var folders = Files.newDirectoryStream(directory, path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))) {
+            for (Path folder : folders) {
+                Path path = threadPath(directory, folder.getFileName().toString());
+                AiChatDocument document = AiChatFiles.read(path);
+                if (document == null) continue;
+                AiChatThread thread = document.getThread();
+                validateFile(path, thread);
+                if (belongsTo(thread, scope)) action.accept(document);
+            }
+        }
     }
 
     private static boolean matchesSearch(AiChatDocument document, String search) {
@@ -120,6 +137,11 @@ public class AiChatStore {
 
     public Turn begin(AiChatRequest input, Scope scope, AssistantDefinitionEntity assistant, String providerScope, List<Upload> uploads) {
         requireUuid(input.requestId());
+        try {
+            AiToolProtocol.validateResults(input.toolResults());
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalidInput");
+        }
         // A new thread uses the request ID so resending its first message finds the same conversation.
         String id = input.threadId() == null ? input.requestId() : input.threadId();
         requireUuid(id);
@@ -133,9 +155,11 @@ public class AiChatStore {
             // Check duplicate delivery before revision/busy checks: the original request already advanced them.
             Turn duplicate = duplicateTurn(document, input, uploads);
             if (duplicate != null) {
-                if (recovered) AiChatFiles.write(path, document);
-                return duplicate;
+                boolean resumed = resumeToolRound(duplicate, input, assistant, providerScope);
+                if (recovered || resumed) AiChatFiles.write(path, document);
+                return resumed ? activeTurn(document, duplicate.question(), duplicate.message()) : duplicate;
             }
+            if (!input.toolResults().isEmpty()) throw conflict("requestChanged");
             // A genuinely new attempt must still match the configuration and revision the client last read.
             if ("EXPIRED".equals(thread.getStatus())) throw conflict("expired");
             if (!"ACTIVE".equals(thread.getStatus())) throw conflict("deletePending");
@@ -144,11 +168,11 @@ public class AiChatStore {
             if (!providerScope.equals(thread.getProviderScope())) throw conflict("providerChanged");
             if (input.threadId() != null && !Objects.equals(input.revision(), thread.getRevision())) throw conflict("stale");
 
-            List<Upload> storedUploads = AiChatAttachments.numbered(path.getParent(),
+            List<Upload> storedUploads = uploads.isEmpty() ? List.of() : AiChatAttachments.numbered(path.getParent(),
                 document.getMessages().stream().flatMap(message -> message.getAttachments().stream()).toList(), uploads);
             AiChatEntry question = prepareQuestion(document, input, storedUploads);
             // Reserve the answer before provider execution so another request cannot start a competing turn.
-            AiChatEntry answer = message(document, input.requestId(), "assistant", question.getId());
+            AiChatEntry answer = document.append(input.requestId(), "assistant", question.getId());
             answer.setStatus("pending");
             thread.setRevision(thread.getRevision() + 1);
             thread.setActiveMessageId(answer.getId());
@@ -157,8 +181,13 @@ public class AiChatStore {
             thread.setUpdated(new Date());
             // Publish JSON last so a saved message only references uploads that were written successfully.
             writeTurn(directory, path, document, storedUploads);
-            return new Turn(thread, question, answer, false);
+            return activeTurn(document, question, answer);
         });
+    }
+
+    /** Selects the source for a tool follow-up from the transcript already loaded for this turn. */
+    private static Turn activeTurn(AiChatDocument document, AiChatEntry question, AiChatEntry answer) {
+        return new Turn(document.getThread(), question, answer, false, document.attachmentSource(question));
     }
 
     /** Captures the owner and configuration that subsequent turns must continue to match. */
@@ -195,11 +224,40 @@ public class AiChatStore {
             .findFirst().orElse(null);
         if (answer == null) return null;
         AiChatEntry question = entry(document, answer.getTurnId());
-        if (!Objects.equals(question.getText(), input.userPrompt())) throw conflict("requestChanged");
+        if (!Objects.equals(question.getText(), input.userPrompt()) || !Objects.equals(document.getThread().getAssistantId(), input.assistantId())) throw conflict("requestChanged");
+        int shared = Math.min(input.toolResults().size(), answer.getToolResults().size());
+        if (shared > 0 && !AiToolProtocol.sameJson(input.toolResults().subList(0, shared),
+                answer.getToolResults().subList(0, shared))) throw conflict("requestChanged");
         if (input.retryMessageId() == null && (!Objects.equals(question.getInputValue(), input.inputValue())
             || question.isInputIsSelectedTextInEditor() != input.inputIsSelectedTextInEditor()
-            || !sameAttachments(question.getAttachments(), uploads))) throw conflict("requestChanged");
+            || (input.toolResults().isEmpty() && !sameAttachments(question.getAttachments(), uploads)))) throw conflict("requestChanged");
+        if (!input.toolResults().isEmpty() && !uploads.isEmpty()) throw conflict("requestChanged");
         return new Turn(document.getThread(), question, answer, true);
+    }
+
+    /** A duplicate can replay a safe pending call, but only a new matching result starts another model round. */
+    private static boolean resumeToolRound(Turn turn, AiChatRequest input, AssistantDefinitionEntity assistant, String providerScope) {
+        AiChatEntry answer = turn.message();
+        Call pending = answer.getPendingToolCall();
+        int added = input.toolResults().size() - answer.getToolResults().size();
+        if (added <= 0 && (pending == null || answer.pendingWriteMayHaveRun())) return false;
+
+        AiChatThread thread = turn.thread();
+        if (!sameAssistant(thread, assistant) || !providerScope.equals(thread.getProviderScope())) throw conflict("assistantChanged");
+        if (added < 0 || added > 1 || pending == null || !"ACTIVE".equals(thread.getStatus()) || thread.isStopRequested()
+                || !answer.getId().equals(thread.getActiveMessageId())) throw conflict("stale");
+        if (!input.toolResults().isEmpty() && (input.threadId() == null || !Objects.equals(input.revision(), thread.getRevision()))) {
+            throw conflict("stale");
+        }
+        if (added == 0) return false;
+
+        var result = input.toolResults().get(input.toolResults().size() - 1);
+        // Older open tabs can omit the display marker. The saved call owns the plan in either case.
+        if (result.progress() != null && !result.progress().equals(pending.progress())) throw conflict("requestChanged");
+        if (!pending.name().equals(result.name()) || !AiToolProtocol.sameJson(pending.arguments(), result.arguments())) throw conflict("requestChanged");
+        answer.acceptToolResult(input.toolResults());
+        thread.setLeaseUntil(lease());
+        return true;
     }
 
     /** A retry reuses the saved field snapshot and attachments; a new prompt captures them once. */
@@ -210,11 +268,12 @@ public class AiChatStore {
             AiChatEntry last = history.isEmpty() ? null : history.get(history.size() - 1);
             if (last == null || !last.getId().equals(input.retryMessageId())
                 || !("error".equals(last.getStatus()) || "stopped".equals(last.getStatus()))) throw conflict("stale");
+            if (last.isToolWriteIssued()) throw conflict("requestChanged");
             AiChatEntry question = entry(document, last.getTurnId());
             if (!Objects.equals(question.getText(), input.userPrompt())) throw conflict("requestChanged");
             return question;
         }
-        AiChatEntry question = message(document, input.requestId(), "user", null);
+        AiChatEntry question = document.append(input.requestId(), "user", null);
         question.setTurnId(question.getId());
         question.setText(input.userPrompt());
         question.setInputValue(input.inputValue());
@@ -255,6 +314,17 @@ public class AiChatStore {
 
     public record AttachmentContent(AiChatAttachment attachment, byte[] bytes) { }
 
+    /** Caches bounded extracted text on its original user message within the authenticated conversation. */
+    void cacheAttachmentContext(Scope scope, String threadId, String questionId, String context) {
+        if (context == null || context.length() > AiChatAttachments.MAX_TEXT) throw new IllegalArgumentException("Invalid attachment context");
+        update(threadId, scope, true, document -> {
+            var question = entry(document, questionId);
+            if (!"user".equals(question.getRole()) || question.getAttachments().isEmpty()) throw conflict("invalidAttachment");
+            question.setPreparedAttachmentContext(context);
+            return null;
+        });
+    }
+
     /** Resolves attachment membership only after verifying conversation ownership and domain. */
     public AttachmentContent attachment(String id, String attachmentId, Scope scope) {
         requireUuid(id);
@@ -262,12 +332,36 @@ public class AiChatStore {
             AiChatDocument document = read(threadPath(directory, id), scope, true);
             AiChatAttachment attachment = document.getMessages().stream().flatMap(message -> message.getAttachments().stream())
                 .filter(item -> attachmentId.equals(item.id())).findFirst().orElseThrow(AiChatStore::missing);
-            try (var input = Files.newInputStream(AiChatAttachments.path(directory, id, attachmentId), LinkOption.NOFOLLOW_LINKS)) {
-                byte[] bytes = input.readNBytes(AiChatAttachments.MAX_BYTES + 1);
-                if (bytes.length != attachment.size() || bytes.length > AiChatAttachments.MAX_BYTES) throw new IOException("Invalid attachment size");
-                return new AttachmentContent(attachment, bytes);
-            }
+            return new AttachmentContent(attachment, readAttachment(directory, id, attachment, AiChatAttachments.MAX_BYTES));
         });
+    }
+
+    /** Loads one question's files in order, validating the entire batch before any provider call. */
+    List<Upload> attachments(String threadId, String questionId, Scope scope) {
+        requireUuid(threadId);
+        return locked(scope, directory -> {
+            AiChatEntry question = entry(read(threadPath(directory, threadId), scope, true), questionId);
+            if (!"user".equals(question.getRole())) throw missing();
+            if (question.getAttachments().size() > AiChatAttachments.MAX_FILES) throw new IOException("Too many attachments");
+            List<Upload> uploads = new ArrayList<>();
+            int remaining = AiChatAttachments.MAX_BYTES;
+            for (AiChatAttachment attachment : question.getAttachments()) {
+                byte[] bytes = readAttachment(directory, threadId, attachment, remaining);
+                uploads.add(new Upload(attachment, bytes));
+                remaining -= bytes.length;
+            }
+            return List.copyOf(uploads);
+        });
+    }
+
+    private static byte[] readAttachment(Path directory, String threadId, AiChatAttachment attachment, int remaining) throws IOException {
+        if (attachment.size() < 0 || attachment.size() > remaining) throw new IOException("Invalid attachment size");
+        Path path = AiChatAttachments.path(directory, threadId, attachment.id());
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes((int) attachment.size() + 1);
+            if (bytes.length != attachment.size()) throw new IOException("Invalid attachment size");
+            return bytes;
+        }
     }
 
     private static boolean sameAttachments(List<AiChatAttachment> saved, List<Upload> uploads) {
@@ -305,9 +399,7 @@ public class AiChatStore {
         if (lifecycle.state() == State.UNKNOWN || (lifecycle.state() == State.RESPONSE_OBSERVED && responseId == null)) return;
         if (responseId != null && responseId.length() > 2000) throw conflict("invalidResponse");
         update(threadId, scope, true, document -> {
-            AiChatEntry message = entry(document, messageId);
-            if (responseId != null && message.getProviderResponseId() == null) message.setProviderResponseId(responseId);
-            message.setStorageUnknown(false);
+            entry(document, messageId).recordProviderResponse(responseId);
             return null;
         });
     }
@@ -323,6 +415,33 @@ public class AiChatStore {
         });
     }
 
+    /** Releases the provider worker while the browser invokes this call through its authenticated session. */
+    public boolean awaitToolResult(Scope scope, String threadId, String messageId, Call call, int tokens) {
+        return awaitToolResult(scope, threadId, messageId, call, null, tokens, null);
+    }
+
+    /** Saves the accepted native call ID and its provider response ID in the same transcript update. */
+    public boolean awaitToolResult(Scope scope, String threadId, String messageId, Call call, String callId, int tokens, TokenBreakdown breakdown) {
+        return update(threadId, scope, true, document -> {
+            AiChatThread thread = document.getThread();
+            if (!messageId.equals(thread.getActiveMessageId()) || thread.isStopRequested()) return false;
+            entry(document, messageId).awaitToolResult(call, callId, tokens, breakdown);
+            thread.setLeaseUntil(lease());
+            return true;
+        });
+    }
+
+    /** Claims this exact write once under the same lock as Stop. */
+    public boolean claimPendingWrite(Scope scope, String threadId, String messageId, long assistantId, Call call) {
+        return update(threadId, scope, true, document -> {
+            AiChatThread thread = document.getThread();
+            recover(document);
+            if (thread.isStopRequested() || !"ACTIVE".equals(thread.getStatus()) || !messageId.equals(thread.getActiveMessageId())
+                    || !Objects.equals(assistantId, thread.getAssistantId())) return false;
+            return entry(document, messageId).claimPendingWrite(call);
+        });
+    }
+
     public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
         String category, Integer providerStatus) {
         finish(scope, threadId, messageId, text, status, tokens, category, providerStatus, null);
@@ -331,26 +450,48 @@ public class AiChatStore {
     /** Persists turn completion together with the provider's optional retry recommendation. */
     public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
         String category, Integer providerStatus, Boolean retryable) {
-        update(threadId, scope, false, document -> {
-            if (document == null) return null;
-            AiChatThread thread = document.getThread();
-            AiChatEntry message = entry(document, messageId);
-            if (!messageId.equals(thread.getActiveMessageId())) return null;
-            boolean stopped = thread.isStopRequested();
+        finish(scope, threadId, messageId, text, status, tokens, category, providerStatus, retryable, false, false, null);
+    }
+
+    public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
+        String category, Integer providerStatus, Boolean retryable, boolean noToolAction, boolean folderRequested, TokenBreakdown breakdown) {
+        finish(scope, threadId, messageId, new Completion(text, status, tokens, category, providerStatus, retryable,
+            noToolAction, folderRequested, breakdown));
+    }
+
+    /** Outcome of one provider attempt before applying a concurrent stop request. */
+    record Completion(String text, String status, int tokens, String category, Integer providerStatus, Boolean retryable,
+            boolean noToolAction, boolean folderRequested, TokenBreakdown breakdown) {
+        void applyTo(AiChatEntry message, boolean stopped) {
+            boolean complete = !stopped && "complete".equals(status);
             message.setText(text);
             message.setStatus(stopped ? "stopped" : status);
+            // A queued cancellation can finish a pending round with its previously recorded total.
+            if (breakdown != null || tokens != message.getTotalTokens()) message.setTokenBreakdown(breakdown);
             message.setTotalTokens(tokens);
             message.setErrorCategory(stopped ? "CANCELLED" : category);
             message.setProviderStatus(providerStatus);
-            message.setRetryable(retryable);
+            message.setRetryable(message.isToolWriteIssued() && !complete ? Boolean.FALSE : retryable);
+            message.setNoToolAction(complete && noToolAction);
+            message.setFolderRequested(complete && folderRequested);
+            message.setPendingToolCall(null);
             message.setUpdated(new Date());
+        }
+    }
+
+    void finish(Scope scope, String threadId, String messageId, Completion completion) {
+        updateIfChanged(threadId, scope, document -> {
+            AiChatThread thread = document.getThread();
+            AiChatEntry message = entry(document, messageId);
+            if (!messageId.equals(thread.getActiveMessageId())) return false;
+            completion.applyTo(message, thread.isStopRequested());
             // Failed/stopped attempts remain in history and cleanup tracking, but never become continuation points.
-            if (!stopped && "complete".equals(status)) thread.setLastResponseId(message.getProviderResponseId());
-            if (!stopped && "INVALID_CONTINUATION".equals(category)) thread.setStatus("EXPIRED");
+            if ("complete".equals(message.getStatus())) thread.setLastResponseId(message.getProviderResponseId());
+            if ("INVALID_CONTINUATION".equals(message.getErrorCategory())) thread.setStatus("EXPIRED");
             thread.setActiveMessageId(null);
             thread.setLeaseUntil(null);
             thread.setUpdated(new Date());
-            return null;
+            return true;
         });
     }
 
@@ -359,6 +500,11 @@ public class AiChatStore {
             recover(document);
             AiChatThread thread = document.getThread();
             thread.setStopRequested(true);
+            if (thread.getActiveMessageId() != null) {
+                // No provider worker is running while the browser handles a tool call.
+                AiChatEntry active = entry(document, thread.getActiveMessageId());
+                if (active.getPendingToolCall() != null) stopActiveTurn(thread, active);
+            }
             if (delete) {
                 thread.setStatus("DELETE_PENDING");
                 thread.setUpdated(new Date());
@@ -371,26 +517,18 @@ public class AiChatStore {
     public List<String> olderThan(Scope scope, Date cutoff) {
         return locked(scope, directory -> {
             List<String> ids = new ArrayList<>();
-            try (var folders = Files.newDirectoryStream(directory, path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))) {
-                for (Path folder : folders) {
-                    Path path = threadPath(directory, folder.getFileName().toString());
-                    AiChatDocument document = AiChatFiles.read(path);
-                    if (document == null) continue;
-                    validateFile(path, document.getThread());
-                    if (belongsTo(document.getThread(), scope) && retentionCandidate(document.getThread(), cutoff)) {
-                        ids.add(document.getThread().getId());
-                    }
-                }
-            }
+            forEachConversation(directory, scope, document -> {
+                AiChatThread thread = document.getThread();
+                if (retentionCandidate(thread, cutoff)) ids.add(thread.getId());
+            });
             return ids;
         });
     }
 
     /** Rechecks activity under the owner lock before reserving an inactive conversation for deletion. */
     public boolean stopOlderThan(String id, Scope scope, Date cutoff) {
-        requireUuid(id);
-        return update(id, scope, false, document -> {
-            if (document == null || !retentionCandidate(document.getThread(), cutoff)) return false;
+        return updateIfChanged(id, scope, document -> {
+            if (!retentionCandidate(document.getThread(), cutoff)) return false;
             recover(document);
             AiChatThread thread = document.getThread();
             if (thread.getActiveMessageId() != null) return false;
@@ -408,38 +546,55 @@ public class AiChatStore {
     }
 
     public String claimDeletion(String id, Scope scope) {
-        return update(id, scope, true, document -> {
-            recover(document);
+        DeletionClaim claim = claimDeletionWithTranscript(id, scope);
+        return claim == null ? null : claim.id();
+    }
+
+    /** Returns the transcript read under the same owner lock that reserved it for remote deletion. */
+    DeletionClaim claimDeletionWithTranscript(String id, Scope scope) {
+        requireUuid(id);
+        return locked(scope, directory -> {
+            Path path = threadPath(directory, id);
+            AiChatDocument document = read(path, scope, true);
+            boolean recovered = recover(document);
             AiChatThread thread = document.getThread();
-            if (!"DELETE_PENDING".equals(thread.getStatus()) || thread.getActiveMessageId() != null
-                || (thread.getDeletionLeaseId() != null && thread.getLeaseUntil() != null
-                    && thread.getLeaseUntil().after(new Date()))) return null;
+            boolean claimed = thread.getDeletionLeaseId() != null && thread.getLeaseUntil() != null && thread.getLeaseUntil().after(new Date());
+            if (!"DELETE_PENDING".equals(thread.getStatus()) || thread.getActiveMessageId() != null || claimed) {
+                if (recovered) AiChatFiles.write(path, document);
+                return null;
+            }
             String claim = UUID.randomUUID().toString();
             thread.setDeletionLeaseId(claim);
             thread.setLeaseUntil(lease());
             thread.setDeletionError(null);
-            return claim;
+            AiChatFiles.write(path, document);
+            return new DeletionClaim(claim, new Transcript(thread, ordered(document)));
         });
     }
 
     public void deletedResponse(Scope scope, String id, String claim, String messageId) {
+        deletedResponse(scope, id, claim, messageId, null);
+    }
+
+    public void deletedResponse(Scope scope, String id, String claim, String messageId, String responseId) {
         update(id, scope, true, document -> {
             deletionOwner(document, claim);
-            entry(document, messageId).setProviderDeleted(true);
+            AiChatEntry message = entry(document, messageId);
+            if (responseId == null || responseId.equals(message.getProviderResponseId())) message.setProviderDeleted(true);
+            else message.getEarlierProviderResponseIds().remove(responseId);
             document.getThread().setLeaseUntil(lease());
             return null;
         });
     }
 
     public void deletionFailed(Scope scope, String id, String claim, String error) {
-        update(id, scope, false, document -> {
-            if (document == null) return null;
+        updateIfChanged(id, scope, document -> {
             AiChatThread thread = document.getThread();
-            if (!Objects.equals(claim, thread.getDeletionLeaseId()) || thread.getActiveMessageId() != null) return null;
+            if (!Objects.equals(claim, thread.getDeletionLeaseId()) || thread.getActiveMessageId() != null) return false;
             thread.setDeletionError(error);
             thread.setDeletionLeaseId(null);
             thread.setLeaseUntil(null);
-            return null;
+            return true;
         });
     }
 
@@ -450,17 +605,37 @@ public class AiChatStore {
             AiChatDocument document = read(path, scope, true);
             deletionOwner(document, claim);
             for (AiChatEntry message : document.getMessages()) {
-                if (message.isStorageUnknown() || (message.getProviderResponseId() != null && !message.isProviderDeleted())) {
+                if (message.isStorageUnknown() || !message.getEarlierProviderResponseIds().isEmpty()
+                        || (message.getProviderResponseId() != null && !message.isProviderDeleted())) {
                     throw conflict("cleanupUnknown");
                 }
             }
-            try (var files = Files.newDirectoryStream(path.getParent())) {
-                for (Path file : files) if (!file.equals(path)) Files.delete(file);
-            }
-            Files.delete(path);
-            Files.delete(path.getParent());
+            deleteFiles(path);
             return null;
         });
+    }
+
+    /** Removes the owner's local files after a failed deletion and returns its recorded reason for the audit. */
+    public String removeLocalAfterFailure(Scope scope, String id) {
+        return locked(scope, directory -> {
+            Path path = threadPath(directory, id);
+            AiChatThread thread = read(path, scope, true).getThread();
+            if (!"DELETE_PENDING".equals(thread.getStatus()) || thread.getDeletionError() == null
+                    || thread.getActiveMessageId() != null || thread.getDeletionLeaseId() != null) {
+                throw conflict("localDeleteUnavailable");
+            }
+            deleteFiles(path);
+            return thread.getDeletionError();
+        });
+    }
+
+    private static void deleteFiles(Path transcript) throws IOException {
+        Path directory = transcript.getParent();
+        try (var files = Files.newDirectoryStream(directory)) {
+            for (Path file : files) if (!file.equals(transcript)) Files.delete(file);
+        }
+        Files.delete(transcript);
+        Files.delete(directory);
     }
 
     private <T> T update(String id, Scope scope, boolean required, Function<AiChatDocument, T> action) {
@@ -469,11 +644,20 @@ public class AiChatStore {
             Path path = threadPath(directory, id);
             AiChatDocument document = read(path, scope, required);
             T result = action.apply(document);
-            if (document != null) {
-                document.getMessages().sort(Comparator.comparingLong(AiChatEntry::getSortOrder));
-                AiChatFiles.write(path, document);
-            }
+            if (document != null) AiChatFiles.write(path, document);
             return result;
+        });
+    }
+
+    /** Late worker callbacks and retention checks can race with deletion or a newer turn. */
+    private boolean updateIfChanged(String id, Scope scope, Predicate<AiChatDocument> change) {
+        requireUuid(id);
+        return locked(scope, directory -> {
+            Path path = threadPath(directory, id);
+            AiChatDocument document = read(path, scope, false);
+            if (document == null || !change.test(document)) return false;
+            AiChatFiles.write(path, document);
+            return true;
         });
     }
 
@@ -530,31 +714,15 @@ public class AiChatStore {
     private static boolean recover(AiChatDocument document) {
         AiChatThread thread = document.getThread();
         if (thread.getActiveMessageId() == null || (thread.getLeaseUntil() != null && thread.getLeaseUntil().after(new Date()))) return false;
-        // A worker no longer renews this attempt. Keep its partial text and remote-resource facts for later cleanup.
-        AiChatEntry message = entry(document, thread.getActiveMessageId());
-        message.setStatus("stopped");
-        message.setErrorCategory("CANCELLED");
-        message.setUpdated(new Date());
-        thread.setActiveMessageId(null);
-        thread.setLeaseUntil(null);
-        thread.setStopRequested(true);
+        stopActiveTurn(thread, entry(document, thread.getActiveMessageId()));
         return true;
     }
 
-    private static AiChatEntry message(AiChatDocument document, String requestId, String role, String turnId) {
-        AiChatThread thread = document.getThread();
-        AiChatEntry message = new AiChatEntry();
-        message.setId(UUID.randomUUID().toString());
-        message.setRequestId(requestId);
-        message.setTurnId(turnId);
-        message.setRole(role);
-        message.setSortOrder(thread.getNextSequence());
-        thread.setNextSequence(thread.getNextSequence() + 1);
-        message.setText("");
-        message.setCreated(new Date());
-        message.setUpdated(message.getCreated());
-        document.getMessages().add(message);
-        return message;
+    private static void stopActiveTurn(AiChatThread thread, AiChatEntry active) {
+        active.stop();
+        thread.setActiveMessageId(null);
+        thread.setLeaseUntil(null);
+        thread.setStopRequested(true);
     }
 
     public static boolean sameAssistant(AiChatThread thread, AssistantDefinitionEntity assistant) {

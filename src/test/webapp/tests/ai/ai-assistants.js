@@ -104,7 +104,17 @@ Scenario('AI instructions textarea preserves shared gutter and keyboard behavior
     DT.waitForLoader();
     const textarea = "#datatableInit_modal #DTE_Field_instructions";
     const gutter = "#datatableInit_modal .DTE_Field_Name_instructions .md-textarea-editor__lines";
-    const source = "autotest instructions\nSecond instruction";
+    const highlights = "#datatableInit_modal .md-textarea-editor__highlights";
+    const references = [
+        "@group(sk.iway.iwcm.editor.rest.WebpagesRestController)",
+        "@group(sk.iway.iwcm.editor.rest.GroupsRestController)",
+        "@group(ai)", "@skill(Webpages_Management_1.0)", "@skill(PageBuilder_1.0)", "@tool(webpages_add)"
+    ];
+    const source = JSON.stringify({
+        name: "DOC-HTML-01 Website Builder", required_tools_and_skills: references,
+        example: "<b>text</b> @tool(incomplete"
+    }, null, 2);
+    const lineNumbers = source.split("\n").map((_, index) => index + 1).join("\n");
     let initialValue;
 
     for (let opening = 0; opening < 2; opening++) {
@@ -119,7 +129,9 @@ Scenario('AI instructions textarea preserves shared gutter and keyboard behavior
             else I.assertEqual(value, initialValue, "Cancelling must discard instruction changes");
 
             I.fillField(textarea, source);
-            I.assertEqual(await I.grabTextFrom(gutter), "1\n2", "Typing must update logical line numbers");
+            I.assertDeepEqual(await I.grabTextFromAll(highlights + " [data-reference]"), references);
+            I.dontSeeElementInDOM(highlights + " b");
+            I.assertEqual(await I.grabTextFrom(gutter), lineNumbers, "Typing must update logical line numbers");
             I.pressKey("End");
             I.pressKey("Tab");
             I.assertEqual(await I.grabValueFrom(textarea), source + "\t", "The AI editor must retain its Tab indentation shortcut");

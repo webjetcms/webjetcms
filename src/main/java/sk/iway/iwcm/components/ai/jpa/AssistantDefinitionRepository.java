@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.ai.jpa;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -22,8 +23,13 @@ public interface AssistantDefinitionRepository extends DomainIdRepository<Assist
 
     Optional<AssistantDefinitionEntity> findFirstByNameAndDomainIdOrderByIdAsc(String name, Integer domainId);
 
-    @Query("SELECT ade FROM AssistantDefinitionEntity ade WHERE ade.name = :name AND ade.provider = :provider AND ade.domainId = :domainId")
+    @Query("SELECT ade FROM AssistantDefinitionEntity ade WHERE lower(ade.name) = lower(:name) AND lower(ade.provider) = lower(:provider) AND ade.domainId = :domainId")
     List<AssistantDefinitionEntity> getEntitiesCount(@Param("name") String name, @Param("provider") String provider, @Param("domainId") Integer domainId);
+
+    /** Returns bounded catalog matches within one domain and provider, including legacy duplicates. */
+    @Query("select a from AssistantDefinitionEntity a where a.domainId = ?1 and lower(a.name) = lower(?2) "
+        + "and lower(a.provider) = lower(?3) order by a.id")
+    List<AssistantDefinitionEntity> findCatalogMatches(int domainId, String name, String provider, Pageable pageable);
 
     Optional<AssistantDefinitionEntity> findFirstByClassNameAndDomainIdOrderByIdAsc(String className, Integer domainId);
 

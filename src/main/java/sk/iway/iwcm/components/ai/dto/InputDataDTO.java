@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonEnumDefaultValue;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.webjetcms.ai.AiCancellationToken;
 
@@ -25,6 +26,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.SearchTools;
 import sk.iway.iwcm.components.ai.chat.AiChatPaths;
 import sk.iway.iwcm.components.ai.rest.AiChatAttachments;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 
 import org.apache.http.entity.ContentType;
@@ -34,6 +36,7 @@ import org.apache.http.entity.ContentType;
  */
 @Getter
 @Setter
+@JsonIgnoreProperties({"toolProtocol", "nativeTools", "nativeToolResult", "toolCorrection", "replayToolResults", "interactiveAssistant"})
 public class InputDataDTO {
 
     public enum InputValueType {
@@ -59,26 +62,34 @@ public class InputDataDTO {
 
     /** Session-owned continuation returned by the last successful chat turn. */
     String conversationId;
+    private String attachmentContextId;
 
     /** Validated multipart attachments, retained only for this assistant request. */
     @JsonIgnore
     List<AiChatAttachments.Upload> chatAttachments = List.of();
 
-    /** Extracted attachment content, kept separate from page context and trusted prompt macros. */
-    @JsonIgnore
-    String chatAttachmentContext;
+    private List<AiToolProtocol.Result> toolResults = List.of();
 
-    /** Server-side snapshot of the instructions prepared for this call when prompt auditing is enabled. */
+    /** Never bind execution state from either JSON transport. */
     @JsonIgnore
-    String auditFinalPrompt;
+    private final AiExecutionContext execution = new AiExecutionContext();
 
-    /** Provider continuation resolved on the server, never accepted from JSON. */
+    // Preserve the provider API used by existing CMS integrations.
     @JsonIgnore
-    String previousResponseId;
+    public AiCancellationToken getCancellationToken() { return execution.getCancellationToken(); }
+    public void setCancellationToken(AiCancellationToken token) { execution.setCancellationToken(token); }
 
-    /** Server-owned cancellation signal shared by provider calls belonging to this task. */
     @JsonIgnore
-    private AiCancellationToken cancellationToken = new AiCancellationToken();
+    public String getPreviousResponseId() { return execution.getPreviousResponseId(); }
+    public void setPreviousResponseId(String id) { execution.setPreviousResponseId(id); }
+
+    @JsonIgnore
+    public String getChatAttachmentContext() { return execution.getChatAttachmentContext(); }
+    public void setChatAttachmentContext(String context) { execution.setChatAttachmentContext(context); }
+
+    @JsonIgnore
+    public String getAuditFinalPrompt() { return execution.getAuditFinalPrompt(); }
+    public void setAuditFinalPrompt(String prompt) { execution.setAuditFinalPrompt(prompt); }
 
     String inputValue = null;
     /** Indicates that the input is a selected rich-text fragment rather than a complete page. */

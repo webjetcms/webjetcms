@@ -6,7 +6,7 @@ Integrating a new server provider into a project has three parts:
 
 - implementation of `AiProvider`, which ensures communication with the provider's API,
 - Spring bean of type `AiProvider`, through which the implementation is added to the built-in providers,
-- one CMS service that extends [LibrarySupportLogic](../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/LibrarySupportLogic.java) and implements [AiAssitantsInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiAssitantsInterface.java).
+- one CMS service that extends [LibrarySupportLogic](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/LibrarySupportLogic.java) and implements [AiAssitantsInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiAssitantsInterface.java).
 
 [AiLibraryConfiguration](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiLibraryConfiguration.java) automatically binds the built-in library providers to all project Spring beans of type `AiProvider`. Do not modify this class when adding a provider. Domain processing, configuration, auditing, statistics, persistence, prompt macros, and temporary files remain managed by WebJET CMS.
 
@@ -109,7 +109,7 @@ public final class AcmeProvider implements AiProvider {
 
 The API key, endpoint, timeouts, and trusted headers are only passed to the provider through the immutable object `AiProviderConfig`. The provider must not directly access the servlet request, Spring services, database, or CMS configuration. The instance is used concurrently and throughout the `AiClient` lifecycle, so it must be thread-safe and should reuse transport resources. Release your own resources in the `close()` method.
 
-The `embed` method has a default implementation that reports that the provider does not support embeddings. If the provider is to work with semantic search, implement `AiProvider.embed(EmbeddingRequest, AiProviderConfig)`. The response must contain exactly one `EmbeddingVector` for each input, in the same order and with the number of dimensions from `EmbeddingOptions`. [EmbeddingService](../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) checks the number and dimension of vectors.
+The `embed` method has a default implementation that reports that the provider does not support embeddings. If the provider is to work with semantic search, implement `AiProvider.embed(EmbeddingRequest, AiProviderConfig)`. The response must contain exactly one `EmbeddingVector` for each input, in the same order and with the number of dimensions from `EmbeddingOptions`. [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) checks the number and dimension of vectors.
 
 For a full description of transport, embeddings, error handling, and lifecycle, see the documentation [Implementing and using a custom AI provider](https://github.com/webjetcms/webjet-ai/blob/main/docs/custom-providers.md).
 
@@ -239,7 +239,7 @@ components.ai_assistants.provider.acme.title=Acme
 
 ## 4. Embeddings and semantic search
 
-The library defines provider-independent types `EmbeddingRequest`, `EmbeddingOptions`, `EmbeddingResponse` and `EmbeddingVector`. The RAG CMS module calls `AiClient.embed` via [EmbeddingService](../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) and does not contain a provider-specific HTTP client.
+The library defines provider-independent types `EmbeddingRequest`, `EmbeddingOptions`, `EmbeddingResponse` and `EmbeddingVector`. The RAG CMS module calls `AiClient.embed` via [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) and does not contain a provider-specific HTTP client.
 
 To use a new provider for RAG, all conditions must apply:
 
@@ -289,7 +289,7 @@ Local translation does not use a regular prompt. [LibrarySupportLogic](../../../
 
 ## Exception `AiInterface` browser only
 
-[BrowserService](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/browser/BrowserService.java) implements [AiInterface](../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiInterface.java) directly because Chrome Built-in AI runs in the browser and does not use server-side communication with the provider. This is the only way to implement it directly. New server-side providers must use `AiProvider` and `LibrarySupportLogic`.
+[BrowserService](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/browser/BrowserService.java) implements [AiInterface](../../../../../../src/main/java/sk/iway/iwcm/components/ai/providers/AiInterface.java) directly because Chrome Built-in AI runs in the browser and does not use server-side communication with the provider. This is the only way to implement it directly. New server-side providers must use `AiProvider` and `LibrarySupportLogic`.
 
 ## Local development
 
@@ -353,6 +353,7 @@ The saved chat is served by `AiChatController`, `AiChatService` and `AiChatStore
 | `POST /messages` | New message or continuation. JSON contains `assistantId`, `requestId`, `userPrompt`, `threadId` and `revision` if continuing, and `retryMessageId` if retrying a completed attempt. |
 | `POST /threads/{id}/stop` | Stopping an active request from the chat owner. |
 | `DELETE /threads/{id}` | Deleting responses from the provider and subsequently local history with attachments. |
+| `DELETE /threads/{id}/local` | After provider cleanup fails, the owner can explicitly delete the local history and attachments. The audit records `deleted_locally` and the reason cleanup failed. |
 | `GET /threads/{id}/attachments/{attachmentId}` | Authorized attachment loading; `download=true` forces download. |
 
 For attachments, `POST /messages` uses the `multipart/form-data` format: the `message` field contains the JSON request and the `files` fields are files. `AiChatAttachments` checks the format and limits: 5 files, 10 MB in total, 100,000 characters of extracted text and up to 200 PDF pages. Supported formats are listed in the [user guide](../../../../redactor/ai/chat/README.md#attachments). The text of the documents and the description of the images are used as context; the image description is created by the selected model. The common method `LibrarySupportLogic.prepareChatAttachment()` returns the text of one attachment and the token consumption for both the saved and temporary chat. The caller loads the attachments and adds up the consumption; in the case of a saved chat, the price of the already described image remains recorded even after the next attachment fails.
@@ -367,7 +368,7 @@ The task selects entire conversations by `thread.updated`, not by age of individ
 
 To clear chat history, use `AiChatCleanup` or `AiChatService.deleteOlderThan(scope, cutoff)` to preserve locks and also remove provider responses.
 
-The `webjet-ai` library since version `2.1.0` reports the ID via `AiLifecycleListener` already during response processing. The CMS stores it for later deletion even in case of error or generation stop; it postpones the continuation of the conversation only after successful completion. In case of error, it uses `AiProviderException.lifecycle()`: the `NOT_SUBMITTED` and `REJECTED` states confirm that no deletion response was generated. The `UNKNOWN` or `RESPONSE_OBSERVED` state without an available ID remains unresolved and prevents local history deletion unless the CMS has captured the ID earlier. The HTTP status itself and the possibility of repeating the request do not confirm a rejection by the provider.
+The `webjet-ai` library since version `2.1.0` reports the ID via `AiLifecycleListener` already during response processing. The CMS stores it for later deletion even in case of error or generation stop; it postpones the continuation of the conversation only after successful completion. In case of error, it uses `AiProviderException.lifecycle()`: the `NOT_SUBMITTED` and `REJECTED` states confirm that no deletion response was generated. The `UNKNOWN` or `RESPONSE_OBSERVED` state without an available ID remains unresolved and prevents confirmation of provider deletion unless the CMS has captured the ID earlier. The HTTP status itself and the possibility of repeating the request do not confirm a rejection by the provider.
 
 Field chat uses a host component `AiChatHost` with a context of `AiChatContext` for the saved record: `entityType` is the REST path of the table source without the trailing slash and query parameters, `entityId` is the ID of the edited record, and `fieldName` is the target field. `EditorAi` supplies assistants directly from the column definition, the content of the field or selected text, and the action to insert a response. The global assistant list is not loaded for the field. New records and bulk edit use `AiChat` without persistence. The editor accesses both variants via `conversation.view` with the methods `mount`, `unmount`, `destroy`, and `isPending` ; for the host, `isPending` also includes conversations running in the background after switching the assistant.
 

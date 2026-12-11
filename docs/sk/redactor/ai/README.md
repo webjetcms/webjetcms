@@ -4,7 +4,9 @@ V dnešnom svete je umelá inteligencia všade okolo nás a samozrejme, WebJET a
 
 Tieto funkcie vám zjednodušia tvorbu a úpravu obsahu – od opravy gramatiky, cez preklady textov, návrhy titulkov, generovanie ilustračných obrázkov až po kompletný návrh stránky z PageBuilder blokov.
 
-V [AI Čete](chat/README.md) môžete zadanie postupne spresňovať a pracovať s priloženými dokumentmi. Samostatný rozhovor otvoríte cez **Hľadať… → AI Čet**, pri poli alebo v editore stránky môžete odpoveď asistenta priamo pridať do obsahu alebo ňou obsah nahradiť.
+V [AI Čete](chat/README.md) môžete zadanie postupne spresňovať a pracovať s priloženými dokumentmi. Samostatný rozhovor otvoríte cez **Hľadať… → AI Čet**, pri poli alebo v editore stránky môžete odpoveď asistenta priamo pridať do obsahu alebo ňou obsah nahradiť. Ak má asistent priradené [nástroje](tools/README.md), môžete ho požiadať aj o vyhľadanie alebo uloženie záznamu, napríklad o vytvorenie pracovnej verzie stránky v zvolenom priečinku.
+
+Správca môže vytvoriť [zručnosti so spoločnými postupmi](skills/README.md), priradiť asistentovi [nástroje](settings/README.md#karta---inštrukcie) a [importovať alebo aktualizovať asistentov aj zručnosti z GitHubu](github/README.md). Návody obsahujú postupy a snímky príslušných obrazoviek.
 
 <div class="video-container">
     <iframe width="560" height="315" src="https://www.youtube.com/embed/LhXo7zx7bEc" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>

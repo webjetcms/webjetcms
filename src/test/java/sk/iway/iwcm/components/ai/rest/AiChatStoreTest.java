@@ -3,12 +3,17 @@ package sk.iway.iwcm.components.ai.rest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.webjetcms.ai.AiRequestLifecycle;
 import com.webjetcms.ai.AiRequestLifecycle.State;
 
@@ -18,9 +23,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import sk.iway.iwcm.components.ai.dto.AiChatRequest;
+import sk.iway.iwcm.components.ai.chat.AiChatAttachment;
+import sk.iway.iwcm.components.ai.chat.AiChatFiles;
 import sk.iway.iwcm.components.ai.dto.AiChatContext;
+import sk.iway.iwcm.components.ai.dto.AiChatRequest;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Covers persistent conversation lifecycle, isolation and history lookup. */
@@ -44,6 +52,62 @@ class AiChatStoreTest {
         return new AiChatRequest(id, 12L, UUID.randomUUID().toString(), revision, prompt, null);
     }
 
+    /** A saved question owns an ordered, bounded batch even if its transcript metadata is damaged. */
+    @Test
+    void loadsOnlyTheSelectedQuestionsAttachmentsWithinTheCombinedLimit() throws IOException {
+        var first = new AiChatAttachments.Upload(new AiChatAttachment(null, "first.txt", "text/plain", 1, null), new byte[] {1});
+        var second = new AiChatAttachments.Upload(new AiChatAttachment(null, "second.txt", "text/plain", 1, null), new byte[] {2});
+        var turn = store.begin(request(null, null, "Read"), scope, assistant, "config", List.of(first, second));
+        String id = turn.thread().getId(), question = turn.question().getId();
+        var uploads = store.attachments(id, question, scope);
+        assertEquals(2, uploads.size());
+        assertArrayEquals(first.bytes(), uploads.get(0).bytes());
+        assertArrayEquals(second.bytes(), uploads.get(1).bytes());
+        assertThrows(ResponseStatusException.class, () -> store.attachments(id, turn.message().getId(), scope));
+        var foreign = new AiChatStore.Scope(42, 7, "other.test", root);
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+            () -> store.attachments(id, question, foreign)).getStatusCode());
+
+        Path file = root.resolve("7/42").resolve(id).resolve("ai_chat.json");
+        var document = AiChatFiles.read(file);
+        var oversized = new AiChatAttachment("2.txt", "second.txt", "text/plain", AiChatAttachments.MAX_BYTES, null);
+        document.getMessages().get(0).setAttachments(List.of(uploads.get(0).attachment(), oversized));
+        AiChatFiles.write(file, document);
+        try (var bytes = new java.io.RandomAccessFile(file.resolveSibling("2.txt").toFile(), "rw")) {
+            bytes.setLength(AiChatAttachments.MAX_BYTES);
+        }
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+            () -> store.attachments(id, question, scope)).getStatusCode());
+    }
+
+    /** A late completion cannot overwrite a stop or rewrite a transcript reserved for deletion. */
+    @Test
+    void deletionClaimIncludesStoppedTranscriptAndIgnoresLateCallbacks() throws IOException {
+        var turn = store.begin(request(null, null, "Question"), scope, assistant, "config");
+        String id = turn.thread().getId(), message = turn.message().getId();
+        store.stop(id, scope, true);
+        assertNull(store.claimDeletionWithTranscript(id, scope));
+        var completion = new AiChatStore.Completion("Partial", "complete", 3, null, null, null, true, true, null);
+        store.finish(scope, id, message, completion);
+        var claim = store.claimDeletionWithTranscript(id, scope);
+        assertEquals(claim.id(), claim.transcript().thread().getDeletionLeaseId());
+        assertNull(claim.transcript().thread().getLastResponseId());
+        var answer = claim.transcript().messages().get(1);
+        assertEquals("Partial", answer.getText());
+        assertEquals("CANCELLED", answer.getErrorCategory());
+        assertFalse(answer.isNoToolAction());
+        assertFalse(answer.isFolderRequested());
+
+        Path file = root.resolve("7/42").resolve(id).resolve("ai_chat.json");
+        FileTime original = FileTime.fromMillis(1000);
+        Files.setLastModifiedTime(file, original);
+        store.finish(scope, id, message, completion);
+        store.deletionFailed(scope, id, "stale", "deleteFailed");
+        assertNull(store.claimDeletionWithTranscript(id, scope));
+        assertEquals(original, Files.getLastModifiedTime(file));
+        store.remove(scope, id, claim.id());
+    }
+
     /** History persists the resolved user-visible name and supports searching by the configured model. */
     @Test
     void persistsResolvedAssistantNameInHistory() {
@@ -61,7 +125,29 @@ class AiChatStoreTest {
     }
 
     @Test
-    void persistsAndContinuesConversationUntilProviderHistoryExpires() {
+    void pendingWriteFromBeforeClaimTrackingCannotBeDispatchedAgain() throws IOException {
+        var turn = store.begin(request(null, null, "Save"), scope, assistant, "config");
+        String thread = turn.thread().getId();
+        String message = turn.message().getId();
+        var call = new Call("save", Map.of("id", 42), true);
+        store.awaitToolResult(scope, thread, message, call, 0);
+
+        Path file = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
+        var document = AiChatFiles.read(file);
+        var answer = document.getMessages().get(1);
+        answer.setPendingWriteClaimed(null);
+        answer.setToolWriteIssued(true);
+        AiChatFiles.write(file, document);
+
+        assertFalse(store.claimPendingWrite(scope, thread, message, assistant.getId(), call));
+        store.stop(thread, scope, false);
+        var stopped = store.get(thread, scope).messages().get(1);
+        assertEquals("TOOL_OUTCOME_UNKNOWN", stopped.getErrorCategory());
+        assertEquals(Boolean.FALSE, stopped.getRetryable());
+    }
+
+    @Test
+    void persistsAndContinuesConversationUntilProviderHistoryExpires() throws IOException {
         var input = request(null, null, "First");
         var first = store.begin(input, scope, assistant, "config");
         String id = first.thread().getId(), message = first.message().getId();
@@ -71,6 +157,11 @@ class AiChatStoreTest {
         store.finish(scope, id, message, "Answer", "complete", 2, null, null);
         store.finish(scope, id, message, "", "stopped", 0, "CANCELLED", null);
         assertEquals("Answer", new AiChatStore().get(id, scope).messages().get(1).getText());
+        var messages = new ObjectMapper().readTree(root.resolve("7/42").resolve(id).resolve("ai_chat.json").toFile()).required("messages");
+        for (String field : List.of("pendingToolCall", "pendingWriteClaimed", "toolResults", "toolWriteIssued",
+                "noToolAction", "writeOutcomes", "earlierProviderResponseIds")) {
+            assertNull(messages.findValue(field), field);
+        }
         var next = store.begin(request(id, 1L, "Next"), scope, assistant, "config");
         assertEquals("response-one", next.thread().getLastResponseId());
         store.finish(scope, id, next.message().getId(), "", "error", 0, "INVALID_CONTINUATION", 404);
@@ -234,5 +325,25 @@ class AiChatStoreTest {
         store.remove(scope, id, claim);
         assertEquals(HttpStatus.NOT_FOUND,
             assertThrows(ResponseStatusException.class, () -> store.get(id, scope)).getStatusCode());
+    }
+
+    /** Checking for pending deletion writes the transcript only when a lease or message actually changes. */
+    @Test
+    void deletionCheckSkipsActiveTurnWritesAndPersistsLeaseRecovery() throws IOException {
+        var turn = store.begin(request(null, null, "Question"), scope, assistant, "config");
+        String id = turn.thread().getId();
+        Path path = root.resolve("7/42").resolve(id).resolve("ai_chat.json");
+        FileTime original = FileTime.fromMillis(1000);
+        Files.setLastModifiedTime(path, original);
+        assertNull(store.claimDeletion(id, scope));
+        assertEquals(original, Files.getLastModifiedTime(path));
+
+        var document = AiChatFiles.read(path);
+        document.getThread().setLeaseUntil(new Date(0));
+        AiChatFiles.write(path, document);
+        assertNull(store.claimDeletion(id, scope));
+        var recovered = AiChatFiles.read(path);
+        assertNull(recovered.getThread().getActiveMessageId());
+        assertEquals("stopped", recovered.getMessages().get(1).getStatus());
     }
 }

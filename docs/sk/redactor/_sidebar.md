@@ -44,6 +44,9 @@
   - [AI Čet](/redactor/ai/chat/README.md)
   - [Nastavenie](/redactor/ai/settings/README.md)
   - [Písanie inštrukcií](/redactor/ai/instructions/README.md)
+  - [Nástroje](/redactor/ai/tools/README.md)
+  - [Zručnosti](/redactor/ai/skills/README.md)
+  - [Import z GitHubu](/redactor/ai/github/README.md)
   - [Štatistika](/redactor/ai/stat/README.md)
 - Aplikácie
   - AB testovanie

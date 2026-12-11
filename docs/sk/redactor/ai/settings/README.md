@@ -1,6 +1,16 @@
 # Nastavenie
 
-Tento dokument popisuje správu a konfiguráciu AI asistentov vo WebJET CMS. V sekcii **AI asistenti** môžete vytvárať a upravovať jednotlivých asistentov, pričom každý záznam predstavuje konkrétny typ akcie s vybraným poskytovateľom AI služieb. Nastavenia umožňujú určiť, kde (v ktorej tabuľke) a pre ktoré pole alebo polia bude daný asistent dostupný, čiže bude vykonávať nastavenú akciu.
+V sekcii **AI nástroje** nastavíte asistentov, ich spoločné postupy a prístup k operáciám WebJET CMS:
+
+| Položka menu | Čo v nej nastavíte alebo zistíte | Príklad |
+| --- | --- | --- |
+| **Asistenti** | Poskytovateľa, model, inštrukcie a polia, pri ktorých sa asistent ponúkne. | Asistent pripraví obsah stránky podľa zadania v čete. |
+| **[Nástroje](../tools/README.md)** | Prehľad dostupných operácií, ich argumentov a odpovedí. | `webpages_add` uloží novú stránku do vybraného priečinka. |
+| **[Zručnosti](../skills/README.md)** | Opakovane použiteľný postup, ktorý priradíte jednému alebo viacerým asistentom. | Postup tvorby pracovnej verzie stránky. |
+
+Zručnosť opisuje **ako postupovať**, nástroj vykonáva **konkrétnu operáciu**. Asistent môže používať oboje podľa odkazov vo svojich inštrukciách a oprávnení prihláseného používateľa. Samotné vytvorenie zručnosti ju ešte nepriradí asistentovi.
+
+Hotových asistentov môžete [importovať alebo aktualizovať z GitHubu](../github/README.md). Na ich správu potrebujete oprávnenie **AI nástroje**. Nastavenia a import platia pre aktuálne zvolenú doménu.
 
 Stĺpec **Stav** v zozname asistentov zobrazuje možné stavy:
 
@@ -93,6 +103,39 @@ Na karte **Inštrukcie** vidíte celé aktuálne znenie promptu asistenta. S opr
 
 WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybrať a obnoviť. Predchádzajúce znenie môžete prečítať v audite, ak ho audit pri zmene zaznamenal celé. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
 
+Panel s odkazmi je dostupný pri akciách **Vygenerovať text** a **Čet**, ak ich podporuje vybraný poskytovateľ. Pri poskytovateľovi **Prehliadač**, lokálnom preklade a lokálnych embeddingoch sa odkazy nespracúvajú. Umiestnite kurzor do inštrukcií na miesto, kam chcete vložiť odkaz. Panel **Odkazy** sa otvorí na karte **Nástroje**. V poli **Vyhľadať skupinu** môžete vybrať skupinu podľa názvu a jej nástroje filtrovať podľa HTTP metódy.
+
+Ak v **čete** nepriradíte asistentovi konkrétne nástroje, skupiny ani zručnosti, môže použiť všetky nástroje dostupné prihlásenému používateľovi vrátane nástrojov na zápis. Platí to aj pre staršie inštrukcie s odkazom na `ai_tools_preview`, ak ostatné odkazy slúžia iba na prezeranie katalógov a načítanie definícií alebo zručností.
+
+Pri požiadavke na vytvorenie stránky si napríklad cez `ai_tools_preview` vyhľadá nástroj `webpages_add` a cez `ai_tools_details` načíta jeho parametre. Ak má používateľ oprávnenie `cmp_ai_tools`, asistent môže cez `ai_skill_preview` vyhľadať aj postup v aktuálnej doméne a načítať ho cez `ai_tools_load_skill`.
+
+Ak chcete asistenta obmedziť na vybrané operácie, priraďte mu konkrétny nástroj, skupinu alebo zručnosť. WebJET potom povolí len priradené operácie, na ktoré má používateľ oprávnenie. Odkazy vyhodnocuje pri každej požiadavke aj pri existujúcich asistentoch a asistentoch importovaných z GitHubu.
+
+V texte inštrukcií majú odkazy na zručnosti fialové pozadie a odkazy na skupiny svetložlté. Farba nástroja zodpovedá štítku jeho HTTP metódy v paneli **Odkazy** (zelená pre `GET`, modrá pre `POST`, červená pre `DELETE`). Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
+
+- Kliknutím na názov nástroja vložíte napríklad `@tool(configuration_get_autocomplete_detail)`.
+- Tlačidlom **Vložiť skupinu** vložíte napríklad `@group(configuration)`. Asistent pri spustení sprístupní nástroje, ktoré do skupiny práve patria a na ktoré má používateľ oprávnenie.
+
+![Priradenie nástrojov cez panel Odkazy v inštrukciách asistenta](assistant-tools.png)
+
+Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo opisu. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda. Postup vytvorenia nájdete v časti [Zručnosti](../skills/README.md).
+
+![Vyhľadanie a priradenie zručnosti asistentovi](assistant-skills.png)
+
+Pri zmene poskytovateľa na **Prehliadač** odstráňte z inštrukcií všetky odkazy `@skill(...)`, `@tool(...)` a `@group(...)`, aby sa asistent dal uložiť. V starších asistentoch s týmto poskytovateľom sa odkazy pri spustení ignorujú.
+
+Ak chcete nástroj alebo zručnosť odobrať, vymažte odkazy, ktoré ich priraďujú, a kliknite na **Uložiť**. Po odstránení posledného priradenia môže asistent v čete opäť použiť všetky nástroje dostupné používateľovi. Tlačidlom **Zrušiť** ponecháte pôvodné priradenia.
+
+Ak na tú istú zručnosť odkážete viackrát, v zozname priradených zručností sa objaví iba raz. Aj nástroj, na ktorý odkážete priamo, cez skupinu alebo cez viacero zručností, sa v zozname dostupných nástrojov objaví iba raz.
+
+Pri ručnom priradení dostane asistent na začiatku stručný zoznam pridelených nástrojov s názvom a krátkym opisom. Pri načítaní zručnosti dostane aj vstupné schémy povolených nástrojov, ktoré zručnosť uvádza cez `@tool(...)`. Chýbajúce vstupné schémy, napríklad pre nástroje priradené iba cez `@group(...)`, si vyžiada nástrojom `ai_tools_details`. Výstupnú schému dostane iba s parametrom `includeOutputSchema=true`. Tento nástroj sa sprístupní automaticky; do inštrukcií ho nemusíte pridávať. Viacero súvisiacich definícií môže načítať jedným volaním.
+
+Ak chcete zdieľať postup vytvárania stránok, vytvorte napríklad zručnosť **Webpages Management**, vložte do nej `@tool(webpages_add)` a priraďte ju asistentovi. Po výbere cieľového priečinka môže asistent rovno zavolať nástroj, napríklad s argumentmi `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET načíta šablónu a predvolené nastavenia priečinka. Povinný je názov stránky `title`. Vynechané `data` zachová predvolený obsah a pre názov v menu `navbar` sa použije názov stránky. Stránka sa uloží ako pracovná verzia. Ak používateľ požiada o zverejnenie, asistent nastaví `publish` na `true` a WebJET použije bežný postup publikovania alebo schvaľovania. ID stránky a prípadné ID verzie nájdete v odpovedi po uložení.
+
+V čete s uchovávaním konverzácie používa WebJET natívne volania funkcií, ak ich adaptér OpenAI alebo Gemini podporuje pre zvolený model. Ak v inštrukciách asistenta uvediete `@tool(...)`, asistent dostane vstupnú schému nástroja už v prvom kroku, pokiaľ má používateľ oprávnenie nástroj použiť. WebJET po načítaní zručnosti alebo definície ponúkne modelu aktuálnu schému nástroja vo všetkých ďalších krokoch tej istej otázky. Pri novej otázke sa výber začína znova. Pri textovom protokole môže asistent opätovne použiť definíciu, ktorú už má v kontexte a ktorej verzia sa nezmenila. Samostatné požiadavky bez histórie opätovne posielajú výsledky predchádzajúcich krokov.
+
+Ak chcete sprístupniť `ai_tools_preview` aj pri ručnom priradení iných nástrojov, vložte `@group(ai)` alebo `@tool(ai_tools_preview)`. V takom prípade katalóg aj detaily obsahujú iba priradené nástroje povolené prihlásenému používateľovi. Na stránke **AI nástroje → Nástroje** naďalej vidíte všetky operácie dostupné podľa svojich oprávnení. Načítanie definície nepridáva oprávnenia na vykonanie operácie.
+
 ![](datatable-instructions-tab.png)
 
 ### Karta - Pokročilé
@@ -101,7 +144,7 @@ Na tejto karte nájdete rozšírené možnosti konfigurácie asistenta, ktoré u
 
 - **Zachovať HTML kód** – ak je zapnuté, HTML značky zo zdrojového poľa sa neodstránia a odošlú sa poskytovateľovi tak, ako sú. Zapnite iba v prípade, že model potrebuje pracovať so štruktúrovaným HTML (napr. analýza alebo úprava obsahu). Inak ponechajte vypnuté kvôli čistejšiemu vstupu.
 - **Využiť postupné načítanie** – odpoveď sa bude zobrazovať po častiach (streamovanie) namiesto jedného bloku. Vhodné pri dlhších generovaných textoch, aby mal používateľ okamžitú spätnú väzbu. Funguje iba pre textové výstupy.
-- **Zapnúť dočasný čet** – vypne ukladanie rozhovoru do histórie AI Četu. Zobrazené správy zostávajú iba na aktuálnej stránke administrácie a prílohy nie sú dostupné. Pre uloženú históriu na karte AI Čet túto voľbu vypnite a použite podporovaný model OpenAI alebo Gemini. Nastavenie nenahrádza pravidlá spracovania a uchovávania údajov u poskytovateľa.
+- **Zapnúť dočasný čet** – vypne ukladanie rozhovoru do histórie AI Četu. Zobrazené správy zostávajú iba na aktuálnej stránke administrácie. V rýchlom vyhľadávaní sú prílohy dostupné iba v ukladanom čete. Pri poli alebo v editore stránky podporujú OpenAI a Gemini prílohy aj v dočasnom čete. Pre uloženú históriu na karte AI Čet túto voľbu vypnite a použite podporovaný model OpenAI alebo Gemini. Nastavenie nenahrádza pravidlá spracovania a uchovávania údajov u poskytovateľa.
 - **Požadovať vstup od používateľa** – pred spustením asistenta musí používateľ zadať vlastný vstup (napr. zadanie témy, doplňujúcej inštrukcie alebo kľúčových slov). Ak je vypnuté, asistent beží bez dodatočného vstupu.
 - **Popis požiadavky** – krátka nápoveda zobrazovaná pri poli na zadanie vstupu (uľahčuje používateľovi pochopiť, čo má napísať). Môže byť zadaný aj prekladový kľúč; jeho vyhodnotená hodnota sa zobrazí v poli pod ním.
 
@@ -232,7 +275,7 @@ V ponuke sa zobrazí názov modelu (`{model}`). Asistenti majú zapnuté postupn
 
 Vlastného četového asistenta nastavíte takto:
 
-1. V **Nastavenia → AI asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
+1. V **AI nástroje → Asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
 2. Na karte **Akcia** vyberte **Typ požiadavky → Čet**.
 3. Pre zobrazenie v rýchlom vyhľadávaní pridajte do **Cieľového poľa** hodnotu `top-search-field`. Ďalšie cieľové polia oddeľte čiarkou. Napríklad pre entitu `sk.iway.iwcm.doc.DocDetails` a cieľ `title,top-search-field` bude asistent dostupný pri názve stránky aj v rýchlom vyhľadávaní. Ak má byť dostupný iba v rýchlom vyhľadávaní, stačí nastaviť **Použiť pre Entitu** na `CHAT_SEARCH`.
 4. Na karte **Poskytovateľ** vyberte nakonfigurovaného poskytovateľa a model podporujúci požadovaný spôsob práce.
@@ -308,7 +351,7 @@ Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pr
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.0.4"
+	implementation "com.webjetcms:webjet-ai-local:2.2.0"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')

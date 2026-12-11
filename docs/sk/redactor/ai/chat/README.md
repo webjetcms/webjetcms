@@ -6,7 +6,7 @@ V AI Čete môžete postupne spresňovať zadanie, pýtať sa na obsah priložen
 
 | Umiestnenie | Na čo slúži | Práca s obsahom stránky |
 | --- | --- | --- |
-| Karta **AI Čet** v rýchlom vyhľadávaní | Samostatné rozhovory, práca s prílohami a uloženou históriou. | Obsah otvorenej stránky sa neposiela. Odpoveď môžete skopírovať. |
+| Karta **AI Čet** v rýchlom vyhľadávaní | Samostatné rozhovory, práca s prílohami a uloženou históriou. | Oznam **Bez obsahu z editora** nad poľom správy znamená, že sa obsah otvorenej stránky neposiela. Odpoveď môžete skopírovať. |
 | Tlačidlo AI pri poli alebo v paneli editora | Návrh a úprava obsahu konkrétneho poľa, textu alebo PageBuilder stránky. | Asistent dostane obsah podľa nastavenia zdrojového poľa alebo označený text. Odpoveď vložíte až vlastným potvrdením. |
 
 ## Začatie rozhovoru
@@ -16,9 +16,11 @@ V AI Čete môžete postupne spresňovať zadanie, pýtať sa na obsah priložen
 3. Napíšte požiadavku a odošlite ju tlačidlom so šípkou nahor alebo klávesom **Enter**. **Shift+Enter** vloží nový riadok.
 4. Ďalšiu požiadavku napíšte do rovnakého poľa. Napríklad po návrhu programu školenia môžete požiadať o jeho skrátenie alebo doplnenie prestávky.
 
-Ak má asistent zapnuté postupné načítanie, odpoveď pribúda po častiach. Tlačidlom **Zastaviť** so štvorcovou ikonou prerušíte generovanie. Už prijatý text zostane zobrazený. Samotné zatvorenie dialógu ani prepnutie karty generovanie nezastaví.
+Ak má asistent zapnuté postupné načítanie, pri čete bez nástrojov odpoveď pribúda po častiach. Pri práci s nástrojmi uvidíte priebeh volaní a následne hotovú odpoveď. Tlačidlom **Zastaviť** so štvorcovou ikonou prerušíte generovanie. Už prijatý text zostane zobrazený. Samotné zatvorenie dialógu ani prepnutie karty generovanie nezastaví.
 
-Odpovede zobrazujú Markdown vrátane nadpisov, zoznamov, zvýraznenia a tabuliek. Pri mene odosielateľa je čas správy, pod odpoveďou údaj **Použité tokeny**. Tlačidlo **Kopírovať** skopíruje pôvodný text aj s Markdown značkami. Názvy tlačidiel s ikonami sa zobrazia v bubline po prejdení myšou alebo zameraní klávesnicou.
+Odpovede zobrazujú Markdown vrátane nadpisov, zoznamov, zvýraznenia a tabuliek. Pri mene odosielateľa je čas správy. Vedľa tlačidla **Kopírovať** vidíte počet tokenov spotrebovaných na danú odpoveď. Ikona merača vedľa poľa správy zobrazí po prejdení myšou, zameraní klávesnicou alebo ťuknutí počet tokenov spotrebovaných v tomto čete. V prehľade sú vstupné tokeny, výstupné tokeny a celková spotreba. Ak sa v histórii uložil iba súčet, pri vstupných a výstupných tokenoch sa zobrazí pomlčka. Tlačidlo **Kopírovať** skopíruje pôvodný text aj s Markdown značkami. Názvy tlačidiel s ikonami sa zobrazia v bubline po prejdení myšou alebo zameraní klávesnicou.
+
+Ak asistent potrebuje cieľový priečinok webovej stránky, v odpovedi otvorí strom priečinkov. Vyberte priečinok, skontrolujte cestu a potvrďte ju tlačidlom **Použiť priečinok**. Čet odošle jeho ID ako ďalšiu správu.
 
 Ak asistent vráti HTML kód, napríklad pri tvorbe PageBuilder stránky, zobrazí sa karta **Návrh obsahu**. Po dokončení odpovede sa automaticky otvorí jej **Náhľad** a starší návrh sa zbalí. Vysvetlenie mimo HTML bloku zostáva viditeľné.
 
@@ -31,19 +33,71 @@ Prezeranie návrhu nemení obsah poľa ani stránky. Vložíte ho až tlačidlom
 
 ![Rozhovor s tabuľkou programu školenia a otvorenou históriou četov](chat-history.png)
 
+## Výber zručnosti, skupiny alebo nástroja
+
+Napíšte do správy znak `$`. Na karte **Všetko** sa zobrazia prvé dve položky z každej kategórie dostupné pre vybraného asistenta s vašimi oprávneniami. Celý zoznam nájdete na karte danej kategórie.
+
+1. Za znak `$` napíšte časť názvu alebo opisu. Nástroje môžete vyhľadať aj podľa HTTP metódy, napríklad `$POST`. Metódu označuje farebný štítok.
+2. Ak chcete zúžiť výber, prepnite na kartu **Zručnosti**, **Skupiny nástrojov** alebo **Nástroje**. Číslo na karte udáva počet výsledkov vyhľadávania. Pri každej skupine vidíte, koľko jej nástrojov môže asistent použiť.
+3. Kliknite na položku alebo ju vyberte šípkami **↑** a **↓** a potvrďte klávesom **Enter** alebo **Tab**. Klávesom **Esc** ponuku zatvoríte bez výberu.
+
+Na karty sa z poľa správy presuniete klávesmi **Shift+Tab**. Šípkami **←** a **→** vyberte kartu a potvrďte ju klávesom **Enter**.
+
+V rozpísanej správe sa namiesto hľadaného výrazu zobrazí farebne zvýraznený odkaz.
+
+- **Zručnosť** má fialové pozadie. Odkazom `@skill(Tvorba pracovnej verzie)` požiadate asistenta, aby použil daný postup.
+- **Skupina nástrojov** má svetložlté pozadie. Pri odkaze `@group(configuration)` vyberie asistent vhodný nástroj zo skupiny Konfigurácia.
+- **Nástroj** má rovnakú farbu ako štítok jeho HTTP metódy. Napríklad `GET` je zelený, `POST` modrý a `DELETE` červený. Odkazom `@tool(webpages_add)` vyberiete konkrétnu operáciu, v tomto prípade pridanie webovej stránky.
+
+Pri ručnom zadávaní sa odkaz zvýrazní po napísaní uzatváracej zátvorky. Samotným výberom nástroj nespustíte. Doplňte zadanie a odošlite správu. Naďalej platia vaše oprávnenia a prípadné potvrdenia.
+
+## Volania nástrojov
+
+Asistent s [priradenými nástrojmi](../settings/README.md#karta---inštrukcie) môže pracovať so záznamami, ku ktorým máte prístup. Napríklad ho môžete požiadať, aby z priloženého dokumentu vytvoril pracovnú verziu stránky vo vybranom priečinku. Takýto zápis prebehne už počas rozhovoru.
+
+Pri zložitejšom zadaní môže asistent po načítaní potrebných zručností a nástrojov zobraziť **Plán úlohy**. WebJET zvýrazní aktuálny krok a podľa výsledku volania nástroja označí jeho stav. Ak pozná počet záznamov, môže uviesť aj priebeh, napríklad 24 z 56 skontrolovaných stránok. Asistent môže plán upraviť pri ďalšom volaní nástroja. Samotné zobrazenie priebehu nevyžaduje ďalšiu požiadavku na model.
+
+Kliknutím na nadpis plán zbalíte alebo rozbalíte. Po úspešnej odpovedi sa plán so všetkými dokončenými krokmi zbalí automaticky. V uloženom čete nájdete posledný stav plánu aj po prerušení úlohy.
+
+Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hlásení o neistom výsledku skontrolujte cieľový záznam pred zopakovaním požiadavky.
+
+Ak nástroj potvrdí vytvorenie záznamu a poskytne jeho adresu, kliknite na **Otvoriť výsledok**. V novej karte sa napríklad otvorí uložená verzia stránky alebo sa v strome označí vytvorený priečinok. Odkaz nájdete aj pri odpovedi v histórii četu.
+
+Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruší aj z inej karty prehliadača. Už spustený zápis sa môže dokončiť.
+
+### Príklad: vytvorenie pracovnej verzie stránky
+
+Použite asistenta, ktorý má priradenú zručnosť pre správu stránok a nástroj `webpages_add`. Názov asistenta v ponuke závisí od jeho nastavenia. Bežný četový asistent bez priradených nástrojov môže pripraviť text, ale nevykoná uloženie stránky.
+
+1. Otvorte **Hľadať… → AI Čet**, začnite nový čet a vyberte asistenta.
+2. Napíšte napríklad: „Vytvor pracovnú verziu stránky Školenie WebJET CMS s pozvánkou na školenie pre redaktorov. Pred uložením sa ma opýtaj na priečinok.“
+
+![Výber asistenta a pripravené zadanie na vytvorenie pracovnej verzie stránky](chat-tools-start.png)
+
+3. Keď asistent požiada o cieľ, vyberte priečinok v zobrazenom strome. Skontrolujte cestu pod stromom a kliknite na **Použiť priečinok**. Výber sa odošle do rovnakého rozhovoru.
+
+![Výber cieľového priečinka pred uložením stránky](chat-folder.png)
+
+4. Počkajte na dokončenie odpovede. Rozbaľte **Volania nástrojov**: v ukážke sa najprv načíta zručnosť cez `ai_tools_load_skill` a potom sa zavolá `webpages_add`. Konkrétne poradie a počet volaní závisia od asistenta, modelu a zadania.
+5. Pod odpoveďou uvidíte **Pracovná verzia vytvorená** a ID stránky. Kliknite na **Otvoriť výsledok** a skontrolujte vytvorenú verziu v novej karte. Podľa výsledku uloženia môže čet uviesť aj to, že stránka čaká na schválenie, má naplánované zverejnenie alebo bola zverejnená. Ďalšou správou môžete požiadať o úpravu. Ak má asistent priradený nástroj na úpravu stránky, môže zmenu aj uložiť.
+
+![Vytvorená pracovná verzia s ID stránky a odkazom Otvoriť výsledok](chat-tool-calls.png)
+
+Snímky zobrazujú ukážkové zadanie a testovacie údaje. ID stránky a spotreba tokenov sa pri skutočnom použití líšia. Nástroj môže zmeniť záznam už počas rozhovoru; tlačidlá **Pridať** a **Nahradiť obsah** slúžia na vloženie textovej odpovede do poľa v editore a nie sú potvrdením zápisu nástroja. Ak chcete iba návrh bez uloženia, uveďte to priamo v zadaní.
+
 ## Nový čet a návrat k rozhovoru
 
 **Nový čet** začne samostatný rozhovor so zvoleným asistentom. Posledný výber asistenta na karte **AI Čet** sa ukladá do používateľských nastavení administrácie a obnoví sa aj po obnovení stránky alebo opätovnom prihlásení. Ak už asistent nie je dostupný, vyberie sa prvý z aktuálnej ponuky. Čet pri poli používa asistenta vybraného v editore.
 
 Ak sa ešte generuje odpoveď, **Nový čet** ju zastaví. Uložený rozhovor tým nevymažete: zostáva v histórii.
 
-Prepnutie asistenta obnoví jeho naposledy otvorený rozhovor vrátane rozpísanej správy a neodoslaných príloh. Rovnaké údaje sa zachovajú pri prepnutí karty a zatvorení a opätovnom otvorení dialógu, kým neopustíte aktuálnu stránku administrácie. Rozpísané správy a neodoslané prílohy sa na server neukladajú.
+Po odoslaní prvej správy sa výber asistenta uzamkne. Iného asistenta si vyberiete cez **Nový čet**. Rozpísaná správa a neodoslané prílohy sa zachovajú pri prepnutí karty a zatvorení a opätovnom otvorení dialógu, kým neopustíte aktuálnu stránku administrácie. Rozpísané správy a neodoslané prílohy sa na server neukladajú.
 
 ### Ukladané a dočasné rozhovory
 
 Pri asistentoch **OpenAI** a **Gemini** s vypnutou voľbou **Zapnúť dočasný čet** a modelom podporujúcim čet sa odoslané správy a odpovede ukladajú na serveri. Nájdete ich v histórii aj po obnovení stránky alebo opätovnom prihlásení. Rozhovory a prílohy sú dostupné iba ich vlastníkovi v príslušnej doméne.
 
-Pri ostatných nastaveniach rozhranie upozorní, že rozhovor sa neukladá. Takýto čet sa nepridá do histórie a nemôžete doň nahrávať prílohy. Po opustení alebo obnovení stránky sa jeho zobrazený obsah stratí. Uchovanie predchádzajúceho kontextu u poskytovateľa sa riadi nastavením asistenta; samotný zoznam správ v okne nezaručuje, že model pracuje s celým rozhovorom.
+Pri ostatných nastaveniach rozhranie upozorní, že rozhovor sa neukladá. Takýto čet sa nepridá do histórie. V rýchlom vyhľadávaní je nahrávanie príloh dostupné iba v ukladanom čete. V [čete pri poli](#čet-pri-poli-a-v-editore-stránky) podporujú OpenAI a Gemini prílohy aj pri dočasnom rozhovore. Po opustení alebo obnovení stránky sa jeho zobrazený obsah stratí. Uchovanie predchádzajúceho kontextu u poskytovateľa sa riadi nastavením asistenta; samotný zoznam správ v okne nezaručuje, že model pracuje s celým rozhovorom.
 
 ### História četov
 
@@ -59,7 +113,7 @@ Pokračovanie používa kontext uchovaný u poskytovateľa. Ak už nie je dostup
 
 Pri rozhovore kliknite na ikonu koša **Vymazať** a potvrďte vymazanie. WebJET najskôr požiada poskytovateľa o odstránenie uložených odpovedí a potom odstráni lokálnu históriu aj prílohy.
 
-Ak poskytovateľ vymazanie nepotvrdí, rozhovor zostane označený na vymazanie. Akciu môžete zopakovať tlačidlom pri rozhovore. Pri prerušenej požiadavke bez vráteného ID odpovede nemusí byť možné potvrdiť úplné vymazanie; rozhranie zobrazí príslušný stav.
+Ak poskytovateľ vymazanie nepotvrdí, môžete ho skúsiť znova alebo zvoliť **Vymazať z WebJETu**. Ak pri prerušenej požiadavke chýba ID odpovede, zvoľte **Vymazať z WebJETu**. Po potvrdení sa vymažú história aj prílohy. Odpovede môžu zostať u poskytovateľa a cez WebJET ich už nebude možné odstrániť.
 
 ## Prílohy
 
@@ -101,6 +155,8 @@ Vo videu uvidíte, ako z priloženého programu školenia v PDF pripravíte pozv
 
 Pri textovom poli alebo v paneli nástrojov editora kliknite na ikonu AI a vyberte asistenta s typom požiadavky **Čet**. Napíšte zadanie a odošlite ho. Označený text v podporovanom editore má prednosť pred obsahom nastaveného **Zdrojového poľa**. Ak text neoznačíte, použije sa zdrojové pole. Ak ani to nie je nastavené, obsah poľa ani stránky sa neposiela. Rovnaké pravidlo platí pre uložené aj nové záznamy a hromadnú úpravu.
 
+Pred odoslaním môžete rozbaliť **Zdroj** a skontrolovať, aký obsah z editora asistent dostane. Pri návrate do editora sa náhľad zavrie. Po opätovnom rozbalení zobrazí aktuálny obsah. Ak ste medzitým obsah editora upravili a výber už nie je platný, čet vás vyzve, aby ste znova označili text a otvorili asistenta. Rozpísaná správa zostane v čete. Asistent s poskytovateľom **Prehliadač** dostane iba vašu správu.
+
 Pri označenom texte v editore dostane asistent aj pokyn vrátiť iba upravený HTML fragment so zachovaním jeho štruktúry. Napríklad pri požiadavke na tučné písmo má doplniť značky `<strong>` priamo do textu bez pridania nadpisu či obalov PageBuildera. Tento pokyn má pri úprave výberu prednosť pred pravidlami asistenta pre tvorbu celej stránky a nezávisí od nastavených CSS tried obalov. Platí pre dočasné aj ukladané čety spracované serverovým poskytovateľom.
 
 Okno četu môžete presunúť ťahaním za hornú lištu, aby nezakrývalo text stránky. Po zameraní lišty klávesom **Tab** ho môžete posúvať aj šípkami; so **Shift** sa posúva väčším krokom. Obsah editora môžete upravovať aj pri otvorenom čete.
@@ -138,6 +194,6 @@ Zatvorenie okna AI zachová rozpísanú správu a neodoslané prílohy, kým zos
 - **Nie je dostupný žiadny asistent:** správca musí povoliť asistenta s typom požiadavky **Čet**, nakonfigurovať jeho poskytovateľa a pridať `top-search-field` medzi cieľové polia alebo `CHAT_SEARCH` medzi entity. Postup je v [nastavení četového asistenta](../settings/README.md#nastavenie-četového-asistenta).
 - **Tlačidlo na pridanie príloh je neaktívne:** asistent nepodporuje prílohy, čet práve spracúva požiadavku alebo je dostupný iba na čítanie. Na karte AI Čet v rýchlom vyhľadávaní musí byť navyše zapnuté ukladanie rozhovoru.
 - **Prílohu nemožno spracovať:** overte formát, veľkosť a čitateľnosť textu; pri obrázku aj podporu obrazového vstupu modelom.
-- **Odpoveď sa nepodarilo dokončiť:** čet zobrazí dôvod a podľa typu chyby ponúkne opakovanie požiadavky alebo nový čet. Požiadavky sa automaticky neopakujú.
+- **Neplatný krok pri práci s nástrojmi** znamená, že WebJET nedokázal spracovať krok navrhnutý modelom. Model dostane dôvod odmietnutia a môže krok najviac dvakrát opraviť. Ak už nástroj vyhľadal alebo uložil záznam, model pri oprave pracuje s výsledkom jeho volania. Každá oprava cez poskytovateľa spotrebúva tokeny. Ak sa odpoveď nepodarí dokončiť, čet podľa typu chyby ponúkne opakovanie požiadavky alebo nový čet. Pri opakovaní sa nová odpoveď zobrazí pod pôvodnou otázkou na mieste predošlého pokusu.
 
 Podrobnosti ukladania a REST rozhrania sú v [dokumentácii pre programátora](../../../custom-apps/apps/ai/assistants/README.md#ukladané-rozhovory).

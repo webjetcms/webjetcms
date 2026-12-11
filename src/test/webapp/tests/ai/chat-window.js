@@ -59,6 +59,17 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
     I.assertEqual(await I.grabAttributeFrom(maximize, 'aria-pressed'), 'true');
     I.clickCss(maximize);
     I.assertEqual(await I.executeScript(left), moved);
+    const sourceLabel = await I.executeScript(() => {
+        const field = window.webpagesDatatable.EDITOR.TABLE.DATA.fields.find(item => item.name === 'htmlData');
+        return WJ.htmlToText(field.label);
+    });
+    I.see(sourceLabel, `${container} .ai-chat-source summary`);
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.waitForText('Editor remains editable autotest', 5, `${container} .ai-chat-source pre`);
+    I.fillField(field, 'Updated source autotest');
+    I.dontSeeElement(`${container} .ai-chat-source[open]`);
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.waitForText('Updated source autotest', 5, `${container} .ai-chat-source pre`);
 
     I.resizeWindow(600, 700);
     I.clickCss(minimize);
@@ -66,7 +77,7 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
     I.seeInField(input, 'Draft autotest');
     I.see('program-skolenia-autotest.csv', `${container} .ai-chat-composer`);
     I.clickCss(`${container} .toast-close-button`);
-    I.seeInField(field, 'Editor remains editable autotest');
+    I.seeInField(field, 'Updated source autotest');
     DTE.cancel();
     I.wjSetDefaultWindowSize();
 });
@@ -74,6 +85,9 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
 Scenario('A pending answer completes while minimized and closing the chat removes the launcher', async ({ I, DTE }) => {
     openChat(I, DTE);
     // Hold the mocked response until the UI proves the chat is minimized; no request reaches an AI provider.
+    I.mockRoute('**/admin/rest/ai/assistant/runtime/?assistantId=-100', route => route.fulfill({
+        json: { provider: 'gemini', action: 'live_chat' }
+    }));
     I.executeScript(() => { window.autotestChatMinimized = false; });
     I.mockRoute('**/admin/rest/ai/assistant/response/', async route => {
         await route.request().frame().page().waitForFunction(() => window.autotestChatMinimized === true);

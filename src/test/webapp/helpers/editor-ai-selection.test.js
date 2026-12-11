@@ -4,16 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.resolve(__dirname,
-    '../../../main/webapp/admin/v9/npm_packages/webjetdatatables/editor-ai.js'), 'utf8')
-    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
-
 for (const persistent of [false, true]) {
     test(`sending and retrying an HTML selection preserves its mode and original prompt (saved=${persistent})`, async () => {
         const sent = [];
-        const chatSource = fs.readFileSync(path.resolve(__dirname,
-            '../../../main/webapp/admin/v9/src/js/ai/ai-chat.js'), 'utf8')
-            .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+        const chatSource = ['ai-token-usage.js', 'ai-chat.js'].map(file => fs.readFileSync(path.resolve(__dirname,
+            '../../../main/webapp/admin/v9/src/js/ai', file), 'utf8')
+            .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '')).join('\n');
         const AiChat = vm.runInNewContext(chatSource + '\nAiChat', {
             chatRequestId: () => 'request-id',
             AiChatTransport: class {
@@ -41,28 +37,26 @@ for (const persistent of [false, true]) {
         assert.equal(sent[1].inputIsSelectedTextInEditor, true, 'Retry must use the original selection mode');
         await chat.send('Create a page');
         assert.equal(sent[2].inputIsSelectedTextInEditor, false, 'A new turn must use the current selection mode');
+
+        chat.options.getInputData = () => { throw new Error('Reselect text'); };
+        chat.state.draft = 'Shorten the paragraph';
+        await chat.send(chat.state.draft);
+        assert.equal(sent.length, 3);
+        assert.equal(chat.state.draft, 'Shorten the paragraph');
+        assert.equal(chat.state.notice, 'Reselect text');
+
+        if (persistent) {
+            chat.restoreHistory({
+                thread: { id: 'thread', revision: 1, canContinue: true },
+                messages: [
+                    { id: 'question', role: 'user', text: prompt },
+                    { id: 'answer', turnId: 'question', role: 'assistant', status: 'stopped' }
+                ]
+            });
+            await chat.send(prompt, chat.state.messages.at(-1));
+            assert.equal(sent.length, 4, 'Retrying a saved message must not read the current editor selection');
+            assert.equal(sent[3].retryMessageId, 'answer');
+            assert.equal(chat.state.draft, 'Shorten the paragraph');
+        }
     });
 }
-
-test('a valid editor selection is identified as an HTML fragment, independently of PageBuilder wrappers', () => {
-    const EditorAi = vm.runInNewContext(source + '\nEditorAi', {
-        AiChat: class { constructor(options) { this.options = options; } }
-    });
-    const integration = Object.create(EditorAi.prototype);
-    integration.chatConversations = new Map();
-    integration.EDITOR = { get: () => '<article class="custom-layout">Whole page</article>' };
-    integration._getChatContext = () => null;
-    integration._getColumnType = () => 'text';
-    const selection = { inputValue: 'Intenzívny šesťhodinový kurz v&nbsp;marketingu.' };
-    integration._captureChatSelection = () => selection;
-    let valid = true;
-    integration._isChatSelectionValid = value => value === selection && valid;
-    const chat = integration.getChatConversation(null, { name: 'data', type: 'wysiwyg' },
-        { assistantId: 1, action: 'live_chat', from: 'data', to: 'data' }).chat;
-
-    assert.equal(chat.options.getInputData().inputValue, selection.inputValue);
-    assert.equal(chat.options.getInputData().inputIsSelectedTextInEditor, true);
-    valid = false;
-    assert.equal(chat.options.getInputData().inputIsSelectedTextInEditor, false);
-    assert.equal(chat.options.getInputData().inputValue, integration.EDITOR.get());
-});

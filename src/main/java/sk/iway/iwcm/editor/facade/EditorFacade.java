@@ -7,10 +7,13 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
@@ -24,6 +27,7 @@ import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.TemplatesDB;
+import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.MediaService;
@@ -75,10 +79,26 @@ public class EditorFacade {
 	 * @return
 	 */
 	public DocDetails save(DocDetails entity) {
+		return save(entity, !AiToolService.isToolRequest(request, WebpagesRestController.class));
+	}
 
-		if (entity.getSortPriority() == -1 && entity.getEditorFields() != null && entity.getEditorFields().getGroupDetails() != null) {
+	/**
+	 * Saves a page and applies its related editor updates.
+	 *
+	 * @param entity page to save, including its editor fields and destination folder
+	 * @param assignTempMedia whether to attach the current user's temporary media to a newly saved page.
+	 *        Folder creation and webpage tool requests pass {@code false} to preserve uploads for an open editor draft.
+	 * @return the saved page or revision with editor fields populated
+	 * @throws ResponseStatusException if the editor fields lack a positive destination folder ID
+	 */
+	private DocDetails save(DocDetails entity, boolean assignTempMedia) {
+		DocEditorFields fields = entity.getEditorFields();
+		if (fields == null || fields.getGroupDetails() == null || fields.getGroupDetails().getGroupId() < 1) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A positive editorFields.groupDetails.groupId is required to save a webpage.");
+		}
+		if (entity.getSortPriority() == -1) {
 			//if sort priority is 0/empty calculate new one
-			editorService.setSortPriority(entity, entity.getEditorFields().getGroupDetails());
+			editorService.setSortPriority(entity, fields.getGroupDetails());
 		}
 
 		//najskor over multigroup mapping
@@ -108,7 +128,7 @@ public class EditorFacade {
 		}
 
 		//prenesme nazad hodnoty z editorFields do DocDetails
-		entity.getEditorFields().toDocDetails(entity);
+		fields.toDocDetails(entity);
 
 		if (isIgnoreMultigroupMapping()==false) {
 			// Validate all new copy destinations before saving the master or related data.
@@ -117,6 +137,7 @@ public class EditorFacade {
 		}
 
 		int historyId = editorService.saveEditedDoc(entity);
+		if (Constants.getBoolean("editorDisableHistory")) historyId = -1;
 		Logger.debug(EditorFacade.class, "Page saved, historyId=" + historyId);
 
 		// skipApproving is set for newly created default pages for group, we dont want to create duplicate approve request for such pages (approved will be by group itself)
@@ -128,7 +149,7 @@ public class EditorFacade {
 			TemplatesDB.getInstance(true);
 
 		//ak sa jedna o novu stranku je potrebne zmenit mediam hodnotu -user_id na novo ulozene docId
-		if(docIdOriginal < 1) {
+		if (docIdOriginal < 1 && assignTempMedia) {
 			mediaService.assignDocIdToMedia(entity.getDocId());
 		}
 
@@ -219,7 +240,20 @@ public class EditorFacade {
 	 * @return
 	 */
     public DocDetails getDocForEditor(int docId, int historyId, int groupId) {
+        return getDocForEditor(docId, historyId, groupId, true);
+    }
 
+    /**
+     * Loads a page or prepares a new page using the destination folder's defaults.
+     *
+     * @param docId page ID, {@code -1} for a new page using the folder's defaults, or the negated template page ID
+     * @param historyId history record ID, or {@code -1} to load the current page or prepare a new one
+     * @param groupId folder ID used to prepare a new page. For an existing page, a non-positive value lets the editor infer its folder.
+     * @param clearTempMedia whether to delete the current user's temporary media after the page is loaded.
+     *        Folder creation passes {@code false} to preserve uploads for an open editor draft. Webpage tool requests always skip this cleanup.
+     * @return the page prepared for editing, or {@code null} if the requested page or new-page folder is unavailable
+     */
+    private DocDetails getDocForEditor(int docId, int historyId, int groupId, boolean clearTempMedia) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 		if (groupId < 1 && docId > 0) {
 			//try to autodetect current groupId
@@ -238,14 +272,18 @@ public class EditorFacade {
 
 		DocDetails editedDoc;
 
-        if (docId == -1 && group.getNewPageDocIdTemplate() > 0) {
-			//je potrebne pouzit sablonu namiesto -1
-			docId = -group.getNewPageDocIdTemplate();
-		}
+		boolean toolRequest = AiToolService.isToolRequest(request, WebpagesRestController.class);
 
         //sablona nemoze byt -1 (to je blank page)
 		if (docId < 0 && historyId < 0) {
 			editedDoc = editorService.prepareNewDocForEditor(docId, group);
+			if (toolRequest) {
+				editedDoc.setAvailable(false);
+				DocEditorFields fields = editedDoc.getEditorFields();
+				fields.setRequestPublish(false);
+				fields.setPublishAfterStart(false);
+				fields.setDisableAfterEnd(false);
+			}
 		} else {
 			editedDoc = getExistingDocForEditor(docId, historyId);
 
@@ -253,19 +291,16 @@ public class EditorFacade {
 		}
 
 		// Only clean temporary media after the requested editor content has been accepted.
-		mediaService.deleteTempMedia();
+		if (clearTempMedia && !toolRequest) mediaService.deleteTempMedia();
 
 		if (Constants.getBoolean("editorAutoFillPublishStart") && editedDoc.getPublishStartDate()==null) {
 			editedDoc.setPublishStartDate(new Date(Tools.getNow()));
 		}
 
-		if (request != null) {
-			editedDoc.setHistoryId(historyId);
-
-			String domainName = DocDB.getDomain(request);
+		if (request != null) editedDoc.setHistoryId(historyId);
+		if (request != null && !toolRequest) {
 			GroupDetails editorGroup = groupsDB.getGroup(editedDoc.getGroupId());
-
-			if (editorGroup != null && Tools.isNotEmpty(editorGroup.getDomainName())) domainName = editorGroup.getDomainName();
+			String domainName = editorGroup != null && Tools.isNotEmpty(editorGroup.getDomainName()) ? editorGroup.getDomainName() : DocDB.getDomain(request);
 			request.getSession().setAttribute("preview.editorDomainName", domainName);
 		}
 
@@ -296,9 +331,9 @@ public class EditorFacade {
 	 * @return
 	 */
 	public DocDetails createEmptyWebPage(GroupDetails group, String title) {
-		DocDetails doc;
-        if (group.getDefaultDocId()>0 && title==null) doc = getDocForEditor(group.getDefaultDocId(), -1, group.getGroupId());
-        else doc = getDocForEditor(-1, -1, group.getGroupId());
+        int docId = group.getDefaultDocId() > 0 && title == null ? group.getDefaultDocId() : -1;
+        // Temporary media belong to the page open in the editor.
+        DocDetails doc = getDocForEditor(docId, -1, group.getGroupId(), false);
 
         if (Tools.isEmpty(title)) title = group.getGroupName();
 
@@ -309,7 +344,7 @@ public class EditorFacade {
         doc.setTitle(title);
         doc.setNavbar(title);
 
-		save(doc);
+		save(doc, false);
 
         return doc;
 	}

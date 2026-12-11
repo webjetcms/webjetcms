@@ -9,9 +9,16 @@ import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import com.webjetcms.ai.AiOperation;
+import com.webjetcms.ai.AiToolStep;
+
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
+import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.users.UsersDB;
 
 /** Keeps completed provider continuations private to the authenticated CMS session. */
@@ -24,6 +31,56 @@ final class AiChatSession {
         "This chat conversation is unavailable or its assistant configuration has changed. Start a new chat.";
 
     private AiChatSession() { }
+
+    /** Validates the continuation type and restores the provider ID for this turn. */
+    static Continuation resolveTurn(
+        AiOperation operation, AssistantDefinitionEntity assistant, InputDataDTO inputData, HttpServletRequest request
+    ) {
+        inputData.setPreviousResponseId(null);
+        var protocol = inputData.getExecution().getToolProtocol();
+        if (inputData.getAttachmentContextId() != null) {
+            if (operation != AiOperation.TEXT || protocol == null || protocol.results().isEmpty()
+                    || Tools.isNotEmpty(inputData.getConversationId()) || !inputData.getChatAttachments().isEmpty()) {
+                throw new IllegalStateException("Invalid attachment continuation.");
+            }
+            var continuation = resolve(inputData.getAttachmentContextId(), assistant, request);
+            if (continuation.attachmentContext() == null) throw new IllegalStateException("Attachment context is unavailable.");
+            return continuation;
+        }
+        if (operation != AiOperation.CHAT) {
+            if (Tools.isNotEmpty(inputData.getConversationId())) {
+                throw new IllegalStateException("This assistant no longer supports this conversation. Start a new chat.");
+            }
+            if (protocol != null && !inputData.getChatAttachments().isEmpty()) {
+                return resolve(null, assistant, request);
+            }
+            return new Continuation(null, Map.of());
+        }
+        if (InputDataDTO.InputValueType.IMAGE.equals(inputData.getInputValueType())) {
+            throw new IllegalStateException("Chat accepts text input only.");
+        }
+        Continuation continuation = resolve(inputData.getConversationId(), assistant, request);
+        if (continuation.attachmentContext() != null) throw new IllegalStateException("Invalid chat continuation.");
+        inputData.setPreviousResponseId(continuation.responseId());
+        return continuation;
+    }
+
+    /** Saves only the continuation state needed by the next browser request. */
+    static void rememberTurn(AiOperation operation, AssistantDefinitionEntity assistant, InputDataDTO inputData,
+            HttpServletRequest request, AssistantResponseDTO responseDto, AiToolStep step, Map<String, String> includes) {
+        if (responseDto.getError() != null || responseDto.getErrorCategory() != null || Thread.currentThread().isInterrupted()) return;
+        if (operation == AiOperation.CHAT) {
+            var call = responseDto.getToolCall();
+            var pending = call != null && step.toolCall() != null
+                ? new Pending(step.toolCall().callId(), call.name(), call.arguments()) : null;
+            responseDto.setConversationId(remember(assistant, request,
+                new Continuation(step.response().responseId(), includes, null, pending)));
+        } else if (operation == AiOperation.TEXT && responseDto.getToolCall() != null && inputData.getChatAttachmentContext() != null) {
+            String id = inputData.getAttachmentContextId();
+            if (id == null) id = rememberAttachments(assistant, request, inputData.getChatAttachmentContext());
+            responseDto.setAttachmentContextId(id);
+        }
+    }
 
     /**
      * Resolves an opaque browser token without exposing provider response IDs to the browser.
@@ -53,27 +110,20 @@ final class AiChatSession {
         return continuation;
     }
 
-    /**
-     * Stores a completed turn as a new snapshot, preserving older tokens for concurrent branches.
-     *
-     * @param assistant assistant configuration used for the completed turn
-     * @param request authenticated request carrying the conversation's session
-     * @param responseId successful provider response ID
-     * @param includes protected INCLUDE mappings needed by subsequent turns
-     * @return opaque token for continuing from this response
-     * @throws IllegalStateException if the resolved request scope changed or the response ID is unusable
-     */
-    static String remember(AssistantDefinitionEntity assistant, HttpServletRequest request, String responseId,
-        Map<String, String> includes) {
+    static String rememberAttachments(AssistantDefinitionEntity assistant, HttpServletRequest request, String attachmentContext) {
+        return remember(assistant, request, new Continuation(null, Map.of(), attachmentContext, null));
+    }
+
+    /** Stores the completed turn under a new session token, preserving older branches. */
+    static String remember(AssistantDefinitionEntity assistant, HttpServletRequest request, Continuation continuation) {
+        if (continuation.attachmentContext() == null && (continuation.responseId() == null || continuation.responseId().isBlank())) {
+            throw new IllegalStateException("The chat provider did not return a completed response ID.");
+        }
         Object captured = request == null ? null : request.getAttribute(TURN_ATTRIBUTE);
         if (captured instanceof TurnContext == false) {
             throw new IllegalStateException("Resolve the chat conversation before storing its response.");
         }
         TurnContext context = (TurnContext) captured;
-        if (responseId == null || responseId.isBlank()) {
-            throw new IllegalStateException("The chat provider did not return a completed response ID.");
-        }
-        Continuation continuation = new Continuation(responseId, includes);
         String conversationId = UUID.randomUUID().toString();
         HttpSession session = request.getSession(false);
         if (session != context.session()) throw new IllegalStateException(UNAVAILABLE_MESSAGE);
@@ -110,9 +160,25 @@ final class AiChatSession {
     }
 
     /** A completed provider response and a defensive copy of its protected INCLUDE mappings. */
-    record Continuation(String responseId, Map<String, String> includes) implements Serializable {
+    record Continuation(String responseId, Map<String, String> includes, String attachmentContext, Pending pending) implements Serializable {
+        Continuation(String responseId, Map<String, String> includes) {
+            this(responseId, includes, null, null);
+        }
+
         Continuation {
             includes = includes == null ? Map.of() : Map.copyOf(includes);
+        }
+    }
+
+    /** Binds the provider call ID to the endpoint and arguments actually returned to this session. */
+    record Pending(String id, String name, Map<String, Object> arguments) implements Serializable {
+        String match(AiToolProtocol protocol) {
+            if (protocol == null || protocol.results().isEmpty()) throw new IllegalStateException("Missing tool result.");
+            var last = protocol.results().get(protocol.results().size() - 1);
+            if (!name.equals(last.name()) || !AiToolProtocol.sameJson(arguments, last.arguments())) {
+                throw new IllegalStateException("Tool result does not match the pending call.");
+            }
+            return id;
         }
     }
 

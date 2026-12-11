@@ -353,7 +353,10 @@ Ukladaný čet obsluhujú `AiChatController`, `AiChatService` a `AiChatStore` v 
 | `POST /messages` | Nová správa alebo pokračovanie. JSON obsahuje `assistantId`, `requestId`, `userPrompt`, pri pokračovaní aj `threadId` a `revision` a pri opakovaní dokončeného pokusu `retryMessageId`. |
 | `POST /threads/{id}/stop` | Zastavenie aktívnej požiadavky vlastníka rozhovoru. |
 | `DELETE /threads/{id}` | Odstránenie odpovedí u poskytovateľa a následne lokálnej histórie s prílohami. |
+| `DELETE /threads/{id}/local` | Po zlyhaní vymazania u poskytovateľa môže vlastník samostatne potvrdiť vymazanie lokálnej histórie a príloh. Audit zaznamená `deleted_locally` aj dôvod zlyhania. |
 | `GET /threads/{id}/attachments/{attachmentId}` | Autorizované načítanie prílohy; `download=true` vynúti stiahnutie. |
+
+Ak sa stratí odpoveď s pokynom na čítanie, klient môže zopakovať rovnakú požiadavku `POST /messages` s pôvodným `requestId` a rovnakými `toolResults`. Kým správa čaká na výsledok a používateľ má stále prístup k nástroju, server vráti uložený `toolCall` bez ďalšieho volania modelu.
 
 Pri prílohách používa `POST /messages` formát `multipart/form-data`: pole `message` obsahuje JSON požiadavky a polia `files` sú súbory. `AiChatAttachments` kontroluje formát a limity: 5 súborov, spolu 10 MB, 100 000 znakov extrahovaného textu a najviac 200 strán PDF. Podporované formáty sú uvedené v [používateľskom návode](../../../../redactor/ai/chat/README.md#prílohy). Text dokumentov a opis obrázkov sa použijú ako kontext; opis obrázka vytvára zvolený model. Spoločná metóda `LibrarySupportLogic.prepareChatAttachment()` vracia text jednej prílohy a spotrebu tokenov pre ukladaný aj dočasný čet. Volajúci načítava prílohy a sčítava spotrebu; pri ukladanom čete tak zostane zaznamenaná cena už opísaného obrázka aj po zlyhaní nasledujúcej prílohy.
 
@@ -367,7 +370,7 @@ Na pravidelné mazanie starých rozhovorov pridajte do plánovaných úloh tried
 
 Na čistenie chatovej histórie používajte `AiChatCleanup` alebo `AiChatService.deleteOlderThan(scope, cutoff)`, aby sa zachovali zámky a odstránili aj odpovede u poskytovateľa.
 
-Knižnica `webjet-ai` od verzie `2.1.0` oznamuje ID cez `AiLifecycleListener` už počas spracovania odpovede. CMS ho uloží na neskoršie odstránenie aj pri chybe alebo zastavení generovania; pokračovanie rozhovoru posunie iba po úspešnom dokončení. Pri chybe používa `AiProviderException.lifecycle()`: stavy `NOT_SUBMITTED` a `REJECTED` potvrdzujú, že nevznikla odpoveď na odstránenie. Stav `UNKNOWN` alebo `RESPONSE_OBSERVED` bez dostupného ID zostáva nevyriešený a bráni odstráneniu lokálnej histórie, pokiaľ CMS nezachytil ID skôr. Samotný HTTP stav ani možnosť opakovania požiadavky nepotvrdzujú odmietnutie poskytovateľom.
+Knižnica `webjet-ai` od verzie `2.1.0` oznamuje ID cez `AiLifecycleListener` už počas spracovania odpovede. CMS ho uloží na neskoršie odstránenie aj pri chybe alebo zastavení generovania; pokračovanie rozhovoru posunie iba po úspešnom dokončení. Pri chybe používa `AiProviderException.lifecycle()`: stavy `NOT_SUBMITTED` a `REJECTED` potvrdzujú, že nevznikla odpoveď na odstránenie. Stav `UNKNOWN` alebo `RESPONSE_OBSERVED` bez dostupného ID zostáva nevyriešený a bráni potvrdeniu vymazania u poskytovateľa, pokiaľ CMS nezachytil ID skôr. Samotný HTTP stav ani možnosť opakovania požiadavky nepotvrdzujú odmietnutie poskytovateľom.
 
 Čet pri poli používa pre uložený záznam hostiteľský komponent `AiChatHost` s kontextom `AiChatContext`: `entityType` je cesta REST zdroja tabuľky bez koncového lomítka a query parametrov, `entityId` je ID upravovaného záznamu a `fieldName` je cieľové pole. `EditorAi` dodáva asistentov priamo z definície stĺpca, obsah poľa alebo označeného textu a akcie na vloženie odpovede. Globálny zoznam asistentov sa pri poli nenačítava. Nové záznamy a hromadná úprava používajú `AiChat` bez perzistencie. Editor pristupuje k obom variantom cez `conversation.view` s metódami `mount`, `unmount`, `destroy` a `isPending`; pri hostiteľovi zahŕňa `isPending` aj rozhovory bežiace na pozadí po prepnutí asistenta.
 
@@ -379,11 +382,19 @@ História pri poli volá `GET /threads?page=0&entityType=...&entityId=...&fieldN
 
 Pre četových asistentov OpenAI a Gemini podporujú endpointy `POST /admin/rest/ai/assistant/response/` a `POST /admin/rest/ai/assistant/response-stream/` aj `multipart/form-data`. Pole `message` obsahuje JSON `InputDataDTO` vrátane kontextu poľa, `userPrompt`, `assistantId`, `timestamp` a prípadného `conversationId`; opakované polia `files` obsahujú prílohy. Bez príloh zostáva požiadavka v JSON. Server používa rovnakú validáciu a extrakciu obsahu ako ukladaný čet, ale súbory drží iba počas spracovania požiadavky. Obsah príloh doplní ku kontextu poľa. Podpora príloh pri poli nevyžaduje vypnutý dočasný čet.
 
+### Nástroje v interaktívnom asistentovi
+
+Pred spustením si klient vyžiada `GET /admin/rest/ai/assistant/runtime/?assistantId=…`. Pole `toolsEnabled` označuje dostupnosť nástrojov pre aktuálneho používateľa. Pole `toolsWrite` označuje priradenie zápisového nástroja. Editor podľa neho spracuje akciu raz aj pri stránke s viacerými blokmi PageBuildera.
+
+Pri zapnutých nástrojoch posiela `requestAiText` jednotlivé kroky ako JSON aj pri zapnutom streamovaní. Ak odpoveď obsahuje `toolCall`, klient odošle jeho argumenty na `POST /admin/rest/ai/tools/{name}/call`. Pridá CSRF token, ID asistenta v hlavičke `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotu `threadId/messageId` alebo `unsaved`. Výsledok pridá do zoznamu `toolResults` a odošle ďalší krok. Pri ukladanom čete zachová pôvodné `requestId` a použije vrátené `threadId` a `revision`. Prílohy odošle iba v prvom kroku. Na jednu požiadavku používateľa vykoná najviac 12 volaní nástrojov.
+
+Pri volaní asistenta zo serverového kódu vloží CMS inštrukcie priradených zručností priamo do zadania. Vykonávanie REST nástrojov zabezpečuje klient v administrácii. Registráciu vlastného nástroja opisuje [dokumentácia REST kontroléra](../../../../developer/datatables/restcontroller.md#ai_tools).
+
 ### Prenos priebežnej odpovede do administrácie
 
 Textové generovanie v editore aj čet používajú `requestAiText` zo súboru `ai-rest-transport.js`. Funkcia odosiela požiadavku s CSRF tokenom, kontroluje HTTP a JSON odpoveď a pri streamovaní používa `readAiStream`. Vracia text a metadáta CMS bez úpravy obsahu. Funkcia `parseAiResponse` zo súboru `ai-response-parser.js` oddeľuje HTML a vysvetlenie pre generovanie v editore aj vloženie odpovede z četu. Správu rozhovoru zabezpečuje `AiChat`. Pri HTTP chybách 401 a 403 zobrazí prenosová funkcia existujúce upozornenie na odhlásenie alebo chybu CSRF tokenu.
 
-Generovanie v editore a neukladaný čet volajú `POST /admin/rest/ai/assistant/response-stream/` s hlavičkou `Accept: application/x-ndjson`. Ukladaný čet používa `POST /admin/rest/ai/chat/messages` s rovnakou hlavičkou; pred textom odošle aj správu `metadata` s identifikátormi rozhovoru a správ a aktuálnou revíziou. Server posiela samostatné JSON správy oddelené novým riadkom:
+Pri streamovaní bez nástrojov generovanie v editore a neukladaný čet volajú `POST /admin/rest/ai/assistant/response-stream/` s hlavičkou `Accept: application/x-ndjson`. Ukladaný čet používa `POST /admin/rest/ai/chat/messages` s rovnakou hlavičkou; pred textom odošle aj správu `metadata` s identifikátormi rozhovoru a správ a aktuálnou revíziou. Server posiela samostatné JSON správy oddelené novým riadkom:
 
 ```json
 {"type":"delta","text":"Prvá časť odpovede.\n"}
@@ -391,7 +402,7 @@ Generovanie v editore a neukladaný čet volajú `POST /admin/rest/ai/assistant/
 {"type":"result","result":{"response":"Prvá časť odpovede.\nPokračovanie odpovede.","totalTokens":42,"error":null,"tempFiles":[],"generatedFileName":null}}
 ```
 
-Správy `delta` obsahujú iba generovaný text. Záverečná správa `result` obsahuje `AssistantResponseDTO` vrátane spotreby tokenov a prípadnej chyby. Klient skladá neúplné riadky medzi sieťovými blokmi a spracuje aj viac správ v jednom bloku. Odpoveď považuje za úspešnú až po prijatí záverečnej správy bez chyby a ukončení prenosu.
+Správy `delta` obsahujú iba generovaný text. Záverečná správa `result` obsahuje `AssistantResponseDTO` vrátane celkovej spotreby `totalTokens` a prípadnej chyby. Ak poskytovateľ uvádza rozpis, pole `tokenBreakdown` obsahuje `inputTokens` a `outputTokens`. Klient skladá neúplné riadky medzi sieťovými blokmi a spracuje aj viac správ v jednom bloku. Odpoveď považuje za úspešnú až po prijatí záverečnej správy bez chyby a ukončení prenosu.
 
 Bez explicitnej požiadavky na `application/x-ndjson` zostáva na endpointoch `response-stream` pre starších klientov pôvodný formát `text/plain`; endpoint `/chat/messages` vracia bežnú JSON odpoveď. CMS adaptéry naďalej zapisujú obyčajný text do `BufferedWriter`; oddelenie správ zabezpečujú controllery cez `AssistantStreamWriter`, bez zmeny rozhrania knižnice `webjet-ai`.
 

@@ -1,0 +1,46 @@
+extends ../../partials/layout
+
+block content
+    - const includeSkills = false
+    include ../../partials/ai-instructions-field
+
+    script
+        | const AiCatalogDialog = (() => {
+        include ai-catalog.js
+        include ai-catalog-dialog.js
+        | return AiCatalogDialog;
+        | })();
+
+    script.
+        window.helpLink = "/redactor/ai/skills/README";
+        var aiSkillsDataTable;
+
+        window.domReady.add(function () {
+            const columns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.skills.AiSkillEntity')})];
+            aiSkillsDataTable = WJ.DataTable({
+                id: "aiSkillsDataTable",
+                url: "/admin/rest/settings/ai-skills",
+                columns,
+                tabs: [(${layout.getDataTableTabs('sk.iway.iwcm.components.ai.skills.AiSkillEntity')})],
+                order: [ [columns.findIndex(column => column.data === "name"), "asc"] ],
+                serverSide: true,
+                fetchOnEdit: true
+            });
+            aiSkillsDataTable.EDITOR.on("open", initAiInstructionsField);
+            let catalogDialog;
+            aiSkillsDataTable.button().add(null, {
+                text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
+                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-right buttons-divider',
+                attr: {
+                    title: '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'aria-label': '[[\#{components.ai_assistants.catalog.open.js}]]',
+                    'data-toggle': 'tooltip'
+                },
+                action: function(event, dt, node) {
+                    catalogDialog ||= new AiCatalogDialog(aiSkillsDataTable, "skills");
+                    catalogDialog.open(node[0]);
+                }
+            });
+        });
+
+    table#aiSkillsDataTable.datatableInit.table(th:attr="aria-label=#{components.ai_assistants.skills.title}")

@@ -1,0 +1,1007 @@
+package sk.iway.iwcm.components.ai.tools;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.config.EnableSpringDataWebSupport;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.handler.MappedInterceptor;
+
+import jakarta.servlet.FilterRegistration;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRegistration;
+import com.webjetcms.ai.AiToolArgumentValidator;
+import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.ai.dto.AiChatRequest;
+import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
+import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
+import sk.iway.iwcm.components.ai.rest.AiChatStore;
+import sk.iway.iwcm.components.ai.rest.AssistantDefinitionRestController;
+import sk.iway.iwcm.components.ai.skills.AiSkillEntity;
+import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
+import sk.iway.iwcm.components.ai.skills.AiSkillRestController;
+import sk.iway.iwcm.components.ai.tools.advice.ConfigurationToolResponseAdvice;
+import sk.iway.iwcm.components.ai.tools.advice.WebpageCreateToolResponseAdvice;
+import sk.iway.iwcm.components.ai.tools.catalog.AiToolEntity;
+import sk.iway.iwcm.components.ai.tools.catalog.AiToolsController;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
+import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
+import sk.iway.iwcm.components.configuration.ConfigurationController;
+import sk.iway.iwcm.components.configuration.ConfigurationService;
+import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
+import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
+import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.editor.facade.EditorFacade;
+import sk.iway.iwcm.editor.rest.GroupsRestController;
+import sk.iway.iwcm.editor.rest.WebpagesRestController;
+import sk.iway.iwcm.editor.service.WebpagesService;
+import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
+import sk.iway.iwcm.system.datatable.ProcessItemAction;
+import sk.iway.iwcm.system.datatable.events.DatatableEvent;
+import sk.iway.iwcm.system.datatable.events.DatatableEventType;
+import sk.iway.iwcm.system.spring.SpringAppInitializer;
+import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
+import sk.iway.iwcm.users.UsersDB;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Exercises both discovery steps through the same named-call filter and MVC handlers used by assistants. */
+class AiToolDiscoveryTest {
+    private static final String BASE = "/admin/rest/ai/tools";
+    private final AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
+    private final MockHttpSession session = new MockHttpSession();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private MockMvc mvc;
+    private AiToolService tools;
+    private AiToolRegistry registry;
+    private AiSkillRepository skills;
+    private final int domain = CloudToolsForCore.getDomainId();
+    private WebjetSecurityService security;
+    private AssistantDefinitionEntity assistant;
+
+    @RestController
+    @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_result_probe')")
+    @AiTool(include = "createItem")
+    static class ItemProbeController {
+        record Item(@com.fasterxml.jackson.annotation.JsonProperty("id") UUID key, int revision, List<String> data) {}
+
+        @PostMapping("/admin/rest/probe/items")
+        @AiToolResultLink(value = "/custom/item.jsp#record-{id}", optionalQueryId = "revision=revision")
+        public Item createItem() {
+            return new Item(UUID.fromString("e89f5017-e970-4f97-a74d-e88d867e8921"), 3, List.of("content"));
+        }
+    }
+
+    @RestController
+    @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_quiz')")
+    @AiTool(include = "batch")
+    static class AuditProbeController {
+        @PostMapping("/admin/rest/probe/batch")
+        public ResponseEntity<Void> batch() {
+            new DatatableEvent<>(11L, DatatableEventType.BEFORE_SAVE).publishEvent();
+            Adminlog.add(Adminlog.TYPE_QUIZ, "UPDATE:\nid: 11", 11, -1);
+            new DatatableEvent<>(12L, DatatableEventType.BEFORE_DELETE).publishEvent();
+            Adminlog.add(Adminlog.TYPE_QUIZ, "DELETE:\nid: 12", 12, -1);
+            return ResponseEntity.status(207).build();
+        }
+    }
+
+    @EnableWebMvc
+    @EnableSpringDataWebSupport
+    @EnableMethodSecurity(proxyTargetClass = true, securedEnabled = true)
+    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
+    static class Config {
+        @Bean(name = "WebjetSecurityService")
+        WebjetSecurityService security() { return mock(WebjetSecurityService.class); }
+        @Bean AssistantDefinitionRepository assistants() { return mock(AssistantDefinitionRepository.class); }
+        @Bean AiSkillRepository skills() { return mock(AiSkillRepository.class); }
+        @Bean AiSkillRestController skillDefinitions(AiSkillRepository skills, AiToolService tools) {
+            return new AiSkillRestController(skills, tools);
+        }
+        @Bean AssistantDefinitionRestController assistantDefinitions(AssistantDefinitionRepository assistants,
+                AiSkillRepository skills, AiToolService tools) {
+            return new AssistantDefinitionRestController(assistants, null, null, tools, null, skills);
+        }
+        @Bean ConfigurationService configurationService() { return mock(ConfigurationService.class); }
+        @Bean EditorFacade editor() { return mock(EditorFacade.class); }
+        @Bean WebpagesRestController webpages(EditorFacade editor) { return spy(new WebpagesRestController(null, editor, null, null, null)); }
+        @Bean GroupsRestController groups() { return new GroupsRestController(null, null, null, null, null); }
+        @Bean MappedInterceptor guard(AiToolAuthorization authorization) {
+            return new MappedInterceptor(null, new AiToolInterceptor(authorization));
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        var dispatcher = mock(ServletRegistration.class);
+        when(dispatcher.getMappings()).thenReturn(List.of("/"));
+        context.setServletContext(new MockServletContext() {
+            @Override public Map<String, ? extends ServletRegistration> getServletRegistrations() {
+                return Map.of(SpringAppInitializer.DISPATCHER_NAME, dispatcher);
+            }
+            @Override public Map<String, ? extends FilterRegistration> getFilterRegistrations() { return Map.of(); }
+        });
+        context.register(Config.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context).defaultRequest(get("/").session(session))
+                .addFilters(context.getBean(AiToolCallFilter.class)).build();
+        tools = context.getBean(AiToolService.class);
+        registry = context.getBean(AiToolRegistry.class);
+        skills = context.getBean(AiSkillRepository.class);
+        var admin = new Identity();
+        admin.setAdmin(true);
+        session.setAttribute(Constants.USER_KEY, admin);
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("admin", "", List.of()));
+        security = context.getBean(WebjetSecurityService.class);
+        when(security.isAdmin()).thenReturn(true);
+        when(security.hasPermission("cmp_ai_button")).thenReturn(true);
+        when(security.hasPermission("cmp_quiz")).thenReturn(true);
+        when(security.checkAccessAllowedOnController(any())).thenReturn(true);
+        assistant = new AssistantDefinitionEntity();
+        assistant.setId(7L);
+        assistant.setName("Quiz editor");
+        assistant.setAction("live_chat");
+        assistant.setInstructions("@tool(ai_tools_preview) @tool(ai_tools_details) @tool(audit_probe_batch)");
+        when(context.getBean(AssistantDefinitionRepository.class).findByIdAndDomainId(eq(7L), anyInt()))
+                .thenReturn(Optional.of(assistant));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+        context.close();
+    }
+
+    @Test
+    void configurationPublishesOnlyImplementedOperationsAndValidFields() {
+        var names = registry.assignedEntries(Set.of(), Set.of("configuration")).stream()
+                .map(entry -> entry.definition().name()).toList();
+        assertEquals(List.of("configuration_add", "configuration_delete", "configuration_edit", "configuration_get_all",
+                "configuration_get_autocomplete", "configuration_get_autocomplete_detail", "configuration_get_one",
+                "configuration_handle_editor", "server_maintenance_restart"), names);
+
+        var schema = registry.lookup("configuration_add").definition().inputSchema();
+        AiToolArgumentValidator.validate(schema, Map.of("body", Map.of("name", "example", "encrypt", true)));
+        assertThrows(AiToolArgumentValidator.InvalidArguments.class, () ->
+                AiToolArgumentValidator.validate(schema, Map.of("body", Map.of("name", "example", "encrypted", true))));
+    }
+
+    @Test
+    void restartRequiresItsOwnPermissionForDirectAndToolCalls() throws Exception {
+        assistant.setInstructions("@group(configuration)");
+        String tool = "server_maintenance_restart";
+        String path = "/admin/rest/settings/configuration/restart";
+        try (var restart = mockStatic(InitServlet.class)) {
+            when(security.hasPermission("menuConfig")).thenReturn(true);
+            var denied = assertThrows(ServletException.class, () -> mvc.perform(post(path)));
+            assertInstanceOf(AccessDeniedException.class, denied.getCause());
+            assertTrue(tools.findVisible(tool, adminRequest(), null).isEmpty());
+            perform(toolRequest(tool, "{}"), 404);
+            restart.verify(InitServlet::restart, never());
+
+            when(security.hasPermission("menuConfig")).thenReturn(false);
+            when(security.hasPermission("modRestart")).thenReturn(true);
+            var accessibleTools = tools.list(adminRequest()).stream().map(AiToolDefinition::name).toList();
+            assertTrue(accessibleTools.contains(tool));
+            assertFalse(accessibleTools.contains("configuration_add"));
+            perform(post(path), 200);
+            var response = perform(toolRequest(tool, "{}"), 200);
+            assertEquals("empty", response.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+            restart.verify(InitServlet::restart, times(2));
+        }
+    }
+
+    @Test
+    void configurationToolRedactsSensitiveValuesAndPreservesOrdinaryRows() throws Exception {
+        assistant.setInstructions("@group(configuration)");
+        when(security.hasPermission("menuConfig")).thenReturn(true);
+        var service = context.getBean(ConfigurationService.class);
+        var password = configurationRow("smtpPassword", "private-stored", "private-display", "private-default");
+        var port = configurationRow("smtpPort", "25", "587", "2525");
+        var custom = configurationRow("tenantMailLabel", "Office", "Mail", null);
+        var encrypted = configurationRow("deliverySetting", "encrypted:private-stored", "private-display", "private-default");
+        when(service.getAutocompleteDetail(any(), eq("smtpPassword"))).thenReturn(password);
+        when(service.getAll(any(), any(), any())).thenReturn(List.of(password, port, custom, encrypted));
+
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getString("smtpPassword")).thenReturn("private-runtime");
+            var detail = configurationCall("get_autocomplete_detail", Map.of("name", "smtpPassword"));
+            assertTrue(detail.path("configured").asBoolean());
+            assertTrue(detail.path("redacted").asBoolean());
+            assertFalse(detail.has("value") || detail.has("displayValue") || detail.has("oldValue"));
+
+            var rows = configurationCall("get_all", Map.of()).path("content");
+            assertEquals(detail, rows.get(0));
+            assertEquals(json.valueToTree(port), rows.get(1));
+            assertEquals(json.valueToTree(custom), rows.get(2));
+            assertTrue(rows.get(3).required("redacted").asBoolean());
+
+            constants.when(() -> Constants.getString("smtpPassword")).thenReturn("");
+            detail = configurationCall("get_autocomplete_detail", Map.of("name", "smtpPassword"));
+            assertFalse(detail.required("configured").asBoolean());
+        }
+        var direct = perform(get("/admin/rest/settings/configuration/autocomplete/detail").param("name", "smtpPassword"), 200);
+        assertEquals(json.readTree(json.writeValueAsBytes(password)), json.readTree(direct.getContentAsByteArray()));
+    }
+
+    @Test
+    void existenceToolsReturnJsonBooleans() throws Exception {
+        useWebsiteBuilder();
+        for (String name : List.of("webpages_exists", "groups_exists")) {
+            mvc.perform(toolRequest(name, "{\"id\":-1}")).andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andExpect(content().string("false"));
+        }
+    }
+
+    @Test
+    void inheritedEndpointsForwardDeclaredQueriesAndValidateNestedFields() {
+        var get = registry.lookup("webpages_get_one").inputs();
+        assertEquals(Map.of("groupId", List.of("25")), get.bind(Map.of("id", -1, "groupId", 25)).query());
+        assertTrue(get.bind(Map.of("id", 8)).query().isEmpty());
+        var list = registry.lookup("webpages_get_all").inputs().bind(Map.of("recursive", true, "tempId", 4)).query();
+        assertEquals(List.of("true"), list.get("recursive"));
+        assertEquals(List.of("4"), list.get("tempId"));
+        assertThrows(IllegalArgumentException.class, () -> registry.lookup("groups_get_all").inputs().bind(Map.of("recursive", true)));
+        var edit = registry.lookup("webpages_edit").definition().inputSchema();
+        assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "editorFields", Map.of("groupDetails", Map.of("groupName", "Test", "navbarName", "Test")))),
+                "arguments.body.editorFields.groupDetails.groupId is required.");
+    }
+
+    @Test
+    void editorPreviewRemainsAvailableOutsideAiTools() throws Exception {
+        assertNull(registry.lookup("webpages_preview"));
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+
+        var response = perform(post("/admin/rest/web-pages/preview/").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title":"Editor preview","editorFields":{"groupDetails":{"groupId":25}}}
+                """), 200);
+        assertTrue(json.readTree(response.getContentAsByteArray()).path("ok").asBoolean());
+        var preview = assertInstanceOf(DocDetails.class, session.getAttribute("ShowdocAction.showDocData"));
+        assertEquals("Editor preview", preview.getTitle());
+    }
+
+    @Test
+    void pageCreationPublishesOnlyTheCompactSchemaUnderTheExistingToolName() throws Exception {
+        useWebsiteBuilder();
+        var create = registry.lookup("webpages_add");
+        assertNull(registry.lookup("webpages_create_from_folder"));
+        Map<String, Object> compact = Map.of("groupId", 25, "body", Map.of("title", "About"));
+        assertEquals(create, registry.validateCall(create, compact));
+        assertEquals(Map.of("groupId", List.of("25")), create.inputs().bind(compact).query());
+        var legacyBody = Map.of("title", "About", "navbar", "About", "data", "<p>Content</p>", "available", false,
+                "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
+        var legacy = Map.<String, Object>of("body", legacyBody);
+        var original = registry.validateCall(create, legacy);
+        assertEquals("/admin/rest/web-pages/add", original.path());
+        assertEquals(legacyBody, original.inputs().bind(legacy).body());
+        assertTrue(AiToolEntity.detail(original.definition(), null).getRequired().contains("body.editorFields.groupDetails.groupId"));
+
+        var saved = new DocDetails();
+        saved.setDocId(84);
+        saved.setHistoryId(38);
+        saved.setDocLink("/about/");
+        saved.setFullPath("/Site/About");
+        saved.setData("x".repeat(64 * 1024));
+        WebpagesRestController controller = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        doReturn(ResponseEntity.status(201).body(saved)).when(controller).add(any(DocDetails.class));
+        when(context.getBean(EditorFacade.class).getApprovers()).thenReturn(List.of(new Identity()));
+        var receipt = perform(toolRequest("webpages_add", json.writeValueAsString(legacy)), 201);
+        assertEquals(json.valueToTree(Map.of("id", 84, "historyId", 38, "publicationStatus", "AWAITING_APPROVAL")),
+                json.readTree(receipt.getContentAsByteArray()));
+        var link = json.readTree(receipt.getHeader(AiCreatedEntityResponseAdvice.HEADER)).path(0);
+        assertEquals("/admin/v9/webpages/web-pages-list/?docid=84&historyid=38", link.path("href").asString());
+        assertEquals("components.ai_assistants.chat.createdPage.AWAITING_APPROVAL.js", link.path("labelKey").asString());
+        var direct = post(original.path()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(legacyBody));
+        assertEquals(saved.getData(), json.readTree(perform(direct, 201).getContentAsByteArray()).path("data").asString());
+
+        var bad = perform(toolRequest("webpages_add", """
+                {"groupId":25,"body":{"title":"About","editorFields":{"plannedPublishingEnabled":true}}}
+                """), 400);
+        assertEquals("invalid-arguments", bad.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+        assertTrue(bad.getContentAsString().contains("arguments.body contains an unknown field"));
+        assertFolderAccessChecked(json.writeValueAsString(compact));
+        when(security.hasPermission("menuWebpages")).thenReturn(false);
+        for (var arguments : List.of(compact, legacy)) perform(toolRequest("webpages_add", json.writeValueAsString(arguments)), 404);
+    }
+
+    @Test
+    void registeredCreateHandlersProvideLinksForCustomIdsAndEachCreatedDatatableRow() throws Exception {
+        when(security.hasPermission("cmp_result_probe")).thenReturn(true);
+        assistant.setInstructions("@tool(item_probe_create_item)");
+        var response = perform(toolRequest("item_probe_create_item", "{}"), 200);
+        String key = "e89f5017-e970-4f97-a74d-e88d867e8921";
+        assertEquals(key, json.readTree(response.getContentAsByteArray()).path("id").asString());
+        var link = json.readTree(response.getHeader(AiCreatedEntityResponseAdvice.HEADER)).path(0);
+        assertEquals("/custom/item.jsp?revision=3#record-" + key, link.path("href").asString());
+        var opaque = new AiToolProtocol.Result("item_probe_create_item", Map.of(), 200,
+                Map.of("id", "item A&B", "data", List.of("content")), false);
+        assertEquals("/custom/item.jsp#record-item%20A%26B", tools.createdEntities(opaque).get(0).href());
+
+        var rows = Map.of("data", List.of(Map.of("groupId", 9), Map.of("groupId", 17)));
+        var create = new AiToolProtocol.Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
+        assertEquals(List.of("/admin/v9/webpages/web-pages-list/?groupid=9", "/admin/v9/webpages/web-pages-list/?groupid=17"),
+                tools.createdEntities(create).stream().map(AiCreatedEntity::href).toList());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), create.arguments(), 500, rows, true)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), create.arguments(), 200,
+                Map.of("data", rows.get("data"), "fieldErrors", List.of(Map.of("name", "title"))), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("groups_add", Map.of("body", Map.of("groupId", 9)),
+                201, Map.of("groupId", 9), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("webpages_add", Map.of(), 201,
+                Map.of("id", 1, "historyId", "not-a-number", "publicationStatus", "DRAFT"), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("configuration_add", Map.of(), 201, Map.of("id", 55), false)).isEmpty());
+    }
+
+    /** JSON instructions expose the page and folder tools and load both linked skills independently. */
+    @Test
+    void websiteBuilderJsonAssignsWebpageToolsAndSkills() throws Exception {
+        useWebsiteBuilder();
+        var runtime = resolveAssistant();
+        assertEquals("DOC-HTML-01 Website Builder", runtime.assistant().getName());
+        assertEquals(Set.of("Webpages_Management_1.0", "PageBuilder_1.0"), runtime.skills().keySet());
+        assertTrue(runtime.hasWriteTool());
+        assertFalse(runtime.assistant().getInstructions().contains("unavailable"));
+        var instructions = json.readTree(runtime.assistant().getInstructions());
+        assertEquals("DOC-HTML-01 Website Builder", instructions.path("name").asText());
+        var links = instructions.required("required_tools_and_skills");
+        assertEquals("skill PageBuilder_1.0", links.get(4).asText());
+        assertEquals(links.get(4), links.get(5));
+
+        var names = call("ai_tools_preview", "{}", 200).valueStream().map(tool -> tool.required("name").asText()).toList();
+        assertTrue(names.containsAll(List.of("webpages_add", "webpages_edit", "webpages_exists", "groups_edit", "groups_exists",
+                "ai_tools_preview", "ai_tools_details", "ai_tools_load_skill")));
+        assertFalse(names.contains("configuration_add"));
+        var management = loadSkill("Webpages_Management_1.0");
+        assertEquals("Webpages_Management_1.0", management.required("name").asText());
+        assertEquals("Create a draft with webpages_add.", management.required("instructions").asText());
+        assertEquals("webpages_add", management.at("/tools/0/name").asText());
+        var builder = loadSkill("pAgEbUiLdEr_1.0");
+        assertEquals("PageBuilder_1.0", builder.required("name").asText());
+        assertEquals("Generate Bootstrap HTML.", builder.required("instructions").asText());
+        assertTrue(tools.resolveForBackend(assistant, domain, adminRequest()).assistant().getInstructions()
+                .contains(management.required("instructions").asText()));
+        perform(toolRequest("ai_tools_load_skill", "{\"name\":\"UNASSIGNED\"}"), 404);
+    }
+
+    private void assertFolderAccessChecked(String arguments) throws Exception {
+        var user = (Identity) session.getAttribute(Constants.USER_KEY);
+        try (var pages = mockStatic(WebpagesService.class)) {
+            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+            perform(toolRequest("webpages_add", arguments), 403);
+            pages.verify(() -> WebpagesService.requireCreateFolder(user, 25));
+        }
+    }
+
+    private void useWebsiteBuilder() {
+        assistant.setName("DOC-HTML-01 Website Builder");
+        assistant.setProvider("gemini");
+        assistant.setInstructions("""
+                {
+                  "name": "DOC-HTML-01 Website Builder",
+                  "required_tools_and_skills": ["@group(sk.iway.iwcm.editor.rest.WebpagesRestController)",
+                    "@group(sk.iway.iwcm.editor.rest.GroupsRestController)", "@group(ai)",
+                    "@skill(Webpages_Management_1.0)", "@skill(pagebuilder_1.0)", "@skill(PAGEBUILDER_1.0)"],
+                  "create_page": "Use @tool(webpages_add) with groupId and body.title; put HTML in body.data."
+                }
+                """);
+        var management = skill("Webpages_Management_1.0", "Create a draft with @tool(webpages_add).");
+        var pageBuilder = skill("PageBuilder_1.0", "Generate Bootstrap HTML.");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain,
+                AiSkillRepository.nameKeys(Set.of(management.getName(), pageBuilder.getName())))).thenReturn(List.of(management, pageBuilder));
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+    }
+
+    private AiAssistantRuntime resolveAssistant() {
+        return tools.resolve(assistant, domain, adminRequest());
+    }
+
+    private static AiSkillEntity skill(String name, String instructions) {
+        var skill = new AiSkillEntity();
+        skill.setName(name);
+        skill.setInstructions(instructions);
+        return skill;
+    }
+
+    private static ConfDetailsDto configurationRow(String name, String value, String displayValue, String oldValue) {
+        var row = new ConfDetailsDto();
+        row.setName(name);
+        row.setValue(value);
+        row.setDisplayValue(displayValue);
+        row.setOldValue(oldValue);
+        return row;
+    }
+
+    private MockHttpServletResponse perform(MockHttpServletRequestBuilder request, int expectedStatus) throws Exception {
+        return mvc.perform(request).andExpect(status().is(expectedStatus)).andReturn().getResponse();
+    }
+
+    private JsonNode configurationCall(String operation, Map<String, ?> arguments) throws Exception {
+        var response = perform(toolRequest("configuration_" + operation, json.writeValueAsString(arguments)), 200);
+        assertFalse(response.getContentAsString().contains("private-"));
+        return json.readTree(response.getContentAsByteArray());
+    }
+
+    private MockHttpServletRequest adminRequest() {
+        var request = new MockHttpServletRequest(context.getServletContext());
+        request.setSession(session);
+        return request;
+    }
+
+    /** The picker needs visible context; execution must still recognize a preset with inaccessible writes. */
+    @Test
+    void serverRuntimeDistinguishesAssignedAndPermittedWrites() {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        assistant.setInstructions("@tool(audit_probe_batch)");
+        for (boolean permitted : List.of(true, false)) {
+            when(security.hasPermission("cmp_quiz")).thenReturn(permitted);
+            var request = adminRequest();
+            var runtime = tools.runtimeMetadata(7, request);
+            assertTrue(runtime.toolsWrite());
+            assertEquals(permitted, runtime.toolsEnabled());
+            assertNull(runtime.tools());
+            assertEquals(permitted, tools.hasInstructionContext(assistant, request));
+        }
+    }
+
+    @Test
+    void editorChecksSkillExistenceOnceWithoutLoadingItsInstructions() throws Exception {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        assistant.setInstructions("@skill(quiz) @skill(QUIZ)");
+        when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of("Quiz"), List.of());
+
+        var request = adminRequest();
+        assertTrue(tools.hasInstructionContext(assistant, request));
+        assertTrue(tools.hasInstructionContext(assistant, request));
+        verify(skills).findLinkedNamesIgnoreCase(domain, Set.of("quiz"));
+        assertFalse(tools.hasInstructionContext(assistant, adminRequest()));
+        assistant.setProvider("browser");
+        assertFalse(tools.hasInstructionContext(assistant, adminRequest()));
+        verify(skills, times(2)).findLinkedNamesIgnoreCase(domain, Set.of("quiz"));
+        verifyNoMoreInteractions(skills);
+    }
+
+    /** Picker entries, group counts and prompt references follow the same assignments and permissions. */
+    @Test
+    void chatReferencesRespectAssignmentsAndPermissions() {
+        assistant.setInstructions("@tool(ai_tools_preview) @tool(ai_tools_details) @skill(Quiz)");
+        var preview = new AiSkillRepository.SkillPreview("Quiz", "Create a quiz");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz")))
+                .thenReturn(List.of(skill("Quiz", "Use @tool(audit_probe_batch)")));
+        when(skills.findPreviews(domain)).thenReturn(List.of(preview, new AiSkillRepository.SkillPreview("Other", "")));
+        var references = tools.chatReferences(7, adminRequest(), null);
+        assertEquals(List.of(preview), references.skills());
+        var batch = references.tools().stream().filter(tool -> "audit_probe_batch".equals(tool.name())).findFirst().orElseThrow();
+        assertEquals("POST", batch.httpMethod());
+        assertFalse(references.tools().stream().anyMatch(tool -> "configuration_add".equals(tool.name())));
+        assertEquals(1, references.groups().size());
+        var group = references.groups().get(0);
+        assertEquals("ai", group.name());
+        assertFalse(group.description().isBlank());
+        assertEquals(references.tools().size(), group.toolCount());
+
+        var runtime = resolveAssistant();
+        assertTrue(tools.referencedGroups(runtime, "No references").isEmpty());
+        var groups = tools.referencedGroups(runtime, "@group(ai) @group(configuration) @group(ai) untrusted text");
+        assertEquals(Map.of("ai", references.tools().stream().map(AiToolService.ToolReference::name).toList()), groups);
+        var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions(), groups);
+        for (String instructions : List.of(protocol.instructions(), protocol.nativeInstructions(protocol.nativeTools()))) {
+            assertTrue(instructions.contains("@skill(name)"));
+            assertTrue(instructions.contains("@tool(name)"));
+            assertTrue(instructions.contains("@group(name)"));
+            assertTrue(instructions.contains("References grant no permissions or write confirmation"));
+            assertTrue(instructions.contains("\"ai\":["));
+            assertFalse(instructions.contains("untrusted text"));
+            assertFalse(instructions.contains("configuration_add"));
+        }
+
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        var restricted = tools.chatReferences(7, adminRequest(), null);
+        assertFalse(restricted.tools().contains(batch));
+        assertEquals(group.toolCount() - 1, restricted.groups().get(0).toolCount());
+        var updated = resolveAssistant();
+        assertFalse(tools.referencedGroups(updated, "@group(ai)").get("ai").contains("audit_probe_batch"));
+    }
+
+    /** Legacy case-only duplicates cannot silently contribute either skill's instructions or tools. */
+    @Test
+    void ambiguousSkillNamesDoNotAssignInstructionsOrTools() {
+        assistant.setInstructions("@skill(Quiz)");
+        var first = skill("Quiz", "@tool(audit_probe_batch)");
+        var second = skill("QUIZ", "Other instructions");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(first, second));
+        when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of("Quiz", "QUIZ"));
+
+        var runtime = resolveAssistant();
+        assertTrue(runtime.skills().isEmpty());
+        assertEquals(Set.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS),
+                runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
+        assertEquals("[skill unavailable]", runtime.assistant().getInstructions());
+        assertTrue(tools.hasInstructionContext(assistant, adminRequest()));
+    }
+
+    /** Discovery is authorized per chat request and leaves saved instructions unchanged. */
+    @Test
+    void chatCatalogsAreAvailableOnlyAtRuntime() throws Exception {
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        var controller = context.getBean(AssistantDefinitionRestController.class);
+        String instructions = "{\"prompt\":\"{inputText}\"}";
+        assistant.setProvider("gemini");
+        assistant.setInstructions(instructions);
+        controller.processToEntity(assistant, ProcessItemAction.CREATE);
+        assertEquals(instructions, assistant.getInstructions());
+
+        var runtime = resolveAssistant();
+        var protocol = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
+        assertEquals(Set.of("ai_tools_preview", "ai_tools_details", "ai_skill_preview", "ai_skill_get_by_name", "ai_tools_load_skill"),
+                protocol.nativeTools().stream().map(tool -> tool.name()).collect(Collectors.toSet()));
+        assertTrue(protocol.instructions().contains("ai_skill_get_by_name"));
+        assertEquals(instructions, runtime.assistant().getInstructions());
+        assertEquals(instructions, assistant.getInstructions());
+        assertTrue(tools.hasInstructionContext(assistant, adminRequest()));
+        assertTrue(tools.resolveForBackend(assistant, domain, adminRequest()).tools().isEmpty());
+
+        var preview = new AiSkillRepository.SkillPreview("Pages", "Edit pages");
+        when(skills.findPreviews(domain)).thenReturn(List.of(preview,
+                new AiSkillRepository.SkillPreview("Quiz", ""), new AiSkillRepository.SkillPreview("QUIZ", "")));
+        assertEquals(List.of(preview), tools.chatReferences(7, adminRequest(), null).skills());
+        perform(toolRequest("ai_skill_preview", "{}"), 200);
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(false);
+        perform(toolRequest("ai_skill_preview", "{}"), 404);
+        assertTrue(tools.chatReferences(7, adminRequest(), null).skills().isEmpty());
+
+        assistant.setProvider("browser");
+        assertTrue(resolveAssistant().tools().isEmpty());
+        assistant.setProvider("gemini");
+        assistant.setAction("generate_text");
+        assertTrue(resolveAssistant().tools().isEmpty());
+    }
+
+    /** A general chat can discover a page write, load its schema and reach the normal folder permission check. */
+    @Test
+    void discoversWebpageCreationWithoutExplicitAssignments() throws Exception {
+        assistant.setInstructions("Help with CMS tasks.");
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+        var runtime = resolveAssistant();
+        var initial = AiToolProtocol.prepare(runtime, List.of(), assistant.getInstructions());
+        assertTrue(runtime.hasWriteTool());
+        assertEquals(Set.of("ai_tools_preview", "ai_tools_details"),
+                initial.nativeTools().stream().map(tool -> tool.name()).collect(Collectors.toSet()));
+        assertFalse(initial.instructions().contains("webpages_add"));
+        assertFalse(initial.nativeInstructions(initial.nativeTools()).contains("webpages_add"));
+        assertTrue(call("ai_tools_preview", "{}", 200).valueStream().anyMatch(t -> "webpages_add".equals(t.path("name").asText())));
+
+        var details = perform(toolRequest("ai_tools_details", "{\"names\":[\"webpages_add\"]}"), 200);
+        var result = new AiToolProtocol.Result("ai_tools_details", Map.of("names", List.of("webpages_add")), 200,
+                json.readValue(details.getContentAsByteArray(), Object.class), false);
+        var next = AiToolProtocol.prepare(runtime, List.of(result), assistant.getInstructions());
+        assertTrue(next.nativeTools().stream().anyMatch(tool -> "webpages_add".equals(tool.name())));
+
+        String arguments = "{\"groupId\":25,\"body\":{\"title\":\"About\"}}";
+        assertFolderAccessChecked(arguments);
+        when(security.hasPermission("menuWebpages")).thenReturn(false);
+        assertTrue(call("ai_tools_details", "{\"names\":[\"webpages_add\"]}", 200).isEmpty());
+        perform(toolRequest("webpages_add", arguments), 404);
+        perform(toolRequest("ai_tools_load_skill", "{\"name\":\"Pages\"}"), 404);
+        verifyNoInteractions(skills);
+    }
+
+    /** Older assistants with only catalog links can load a domain skill and its permitted tools on demand. */
+    @Test
+    void discoversDomainSkillWithPermittedWebpageSchema() throws Exception {
+        assistant.setInstructions("@tool(ai_tools_preview) @tool(ai_skill_preview) @tool(ai_skill_get_by_name)");
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        when(security.hasPermission("menuWebpages")).thenReturn(true);
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        var runtime = resolveAssistant();
+        verifyNoInteractions(skills);
+        var skill = skill("Pages", "Use @tool(webpages_add) or @tool(audit_probe_batch).");
+        when(skills.findCatalogMatches(domain, "Pages", PageRequest.of(0, 2)))
+                .thenReturn(List.of(skill)).thenReturn(List.of(skill, skill));
+        String arguments = "{\"name\":\"Pages\"}";
+        var response = perform(toolRequest("ai_tools_load_skill", arguments), 200);
+        var loaded = json.readTree(response.getContentAsByteArray());
+        assertEquals("Use webpages_add or [tool unavailable].", loaded.required("instructions").asText());
+        assertEquals(List.of("webpages_add"), loaded.required("tools").valueStream().map(t -> t.required("name").asText()).toList());
+        var result = new AiToolProtocol.Result("ai_tools_load_skill", Map.of("name", "Pages"), 200,
+                json.readValue(response.getContentAsByteArray(), Object.class), false);
+        var next = AiToolProtocol.prepare(runtime, List.of(result), assistant.getInstructions());
+        assertTrue(next.nativeTools().stream().anyMatch(tool -> "webpages_add".equals(tool.name())));
+
+        perform(toolRequest("ai_tools_load_skill", arguments), 404);
+        assistant.setInstructions("@tool(audit_probe_batch) @tool(ai_tools_preview) @tool(ai_tools_load_skill)");
+        perform(toolRequest("ai_tools_load_skill", arguments), 404);
+        assertTrue(call("ai_tools_details", "{\"names\":[\"webpages_add\"]}", 200).isEmpty());
+        verify(skills, times(2)).findCatalogMatches(domain, "Pages", PageRequest.of(0, 2));
+    }
+
+    /** Assistant saves accept mixed-case references but reject missing or ambiguous skill identities. */
+    @Test
+    void assistantValidationUsesTheSameSkillIdentityAsRuntime() {
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        assistant.setInstructions("@skill(quiz) @skill(QUIZ)");
+        when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz")))
+                .thenReturn(List.of("Quiz"), List.of("Quiz", "QUIZ"), List.of());
+        var controller = context.getBean(AssistantDefinitionRestController.class);
+
+        assertEquals(assistant, controller.processToEntity(assistant, ProcessItemAction.EDIT));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var failure = assertThrows(RuntimeException.class, () -> controller.processToEntity(assistant, ProcessItemAction.EDIT));
+            assertEquals(controller.getProp().getText("components.ai_assistants.skills.unavailable"), failure.getMessage());
+        }
+    }
+
+    /** Only the compact catalog and single-name lookup are available to authorized assistants. */
+    @Test
+    void skillToolsExposeOnlyPreviewsAndOneUnambiguousSkill() throws Exception {
+        var names = registry.assignedEntries(Set.of(), Set.of("ai")).stream()
+                .filter(entry -> entry.controllerType() == AiSkillRestController.class)
+                .map(entry -> entry.definition().name()).toList();
+        assertEquals(List.of("ai_skill_get_by_name", "ai_skill_preview"), names);
+        assistant.setInstructions("@tool(ai_skill_preview) @tool(ai_skill_get_by_name)");
+        perform(toolRequest("ai_skill_preview", "{}"), 404);
+        verifyNoInteractions(skills);
+
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        when(skills.findPreviews(domain)).thenReturn(List.of(
+                new AiSkillRepository.SkillPreview("Quiz", "Create quizzes"), new AiSkillRepository.SkillPreview("Legacy", null)));
+        var preview = perform(toolRequest("ai_skill_preview", "{}"), 200);
+        assertEquals(json.readTree("{\"Quiz\":\"Create quizzes\",\"Legacy\":\"\"}"), json.readTree(preview.getContentAsByteArray()));
+
+        var skill = skill("Quiz", "Full instructions");
+        String arguments = "{\"name\":\"QUIZ\"}";
+        when(skills.findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2)))
+                .thenReturn(List.of(skill)).thenReturn(List.of()).thenReturn(List.of(skill, skill));
+        var details = perform(toolRequest("ai_skill_get_by_name", arguments), 200);
+        assertEquals(json.readTree("{\"name\":\"Quiz\",\"instructions\":\"Full instructions\"}"),
+                json.readTree(details.getContentAsByteArray()));
+        perform(toolRequest("ai_skill_get_by_name", arguments), 404);
+        perform(toolRequest("ai_skill_get_by_name", arguments), 409);
+    }
+
+    /** Catalog lookups require AI administration permission and use the server's domain and fixed result limit. */
+    @Test
+    void catalogMatchesArePermissionCheckedDomainScopedAndBounded() throws Exception {
+        var repository = context.getBean(AssistantDefinitionRepository.class);
+        when(repository.findCatalogMatches(domain, "QUIZ", "gemini", PageRequest.of(0, 2))).thenReturn(List.of(assistant));
+        var skill = skill("Quiz", "Create a quiz");
+        skill.setId(3L);
+        when(skills.findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2))).thenReturn(List.of(skill));
+        var assistantsRequest = get("/admin/rest/ai/assistant-definition/catalog-match")
+                .param("name", "QUIZ").param("provider", "gemini").param("domainId", "999").param("size", "1000");
+        var skillsRequest = get("/admin/rest/settings/ai-skills/catalog-match")
+                .param("name", "QUIZ").param("domainId", "999").param("size", "1000");
+
+        for (var request : List.of(assistantsRequest, skillsRequest)) {
+            var failure = assertThrows(ServletException.class, () -> mvc.perform(request));
+            assertInstanceOf(AccessDeniedException.class, failure.getCause());
+        }
+        verifyNoInteractions(repository, skills);
+        when(security.hasPermission("cmp_ai_tools")).thenReturn(true);
+        assertEquals(7, json.readTree(perform(assistantsRequest, 200).getContentAsByteArray()).get(0).path("id").asInt());
+        assertEquals(3, json.readTree(perform(skillsRequest, 200).getContentAsByteArray()).get(0).path("id").asInt());
+        verify(repository).findCatalogMatches(domain, "QUIZ", "gemini", PageRequest.of(0, 2));
+        verify(skills).findCatalogMatches(domain, "QUIZ", PageRequest.of(0, 2));
+    }
+
+    /** A linked skill advertises a short preview, while the loader returns full guidance and permitted direct tools. */
+    @Test
+    void loadsAssignedToolSchemasOnlyOnDemand() throws Exception {
+        assistant.setInstructions("@skill(Quiz) @skill(Quiz)");
+        when(security.hasPermission("menuConfig")).thenReturn(true);
+        when(security.hasPermission("modRestart")).thenReturn(true);
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        String introduction = "Quiz guidance. " + "Description. ".repeat(20);
+        var skill = skill("Quiz", introduction + "@tool(configuration_add) @tool(configuration_add) @group(configuration) @tool(audit_probe_batch)");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz"))).thenReturn(List.of(skill));
+        var runtime = resolveAssistant();
+        var groupTools = registry.assignedEntries(Set.of(), Set.of("configuration")).stream().map(entry -> entry.definition().name()).toList();
+        var assigned = new HashSet<>(groupTools);
+        assigned.addAll(List.of("ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL));
+        assertEquals(assigned, runtime.tools().stream().map(AiToolDefinition::name).collect(Collectors.toSet()));
+        assertTrue(runtime.hasWriteTool());
+        assertEquals("skill Quiz skill Quiz", runtime.assistant().getInstructions());
+
+        String prompt = AiToolProtocol.prepare(runtime, List.of()).instructions();
+        assertTrue(prompt.contains("Quiz guidance."));
+        assertFalse(prompt.contains(introduction));
+        skill.setDescription("Use for quiz setup");
+        var described = resolveAssistant();
+        String describedPrompt = AiToolProtocol.prepare(described, List.of()).instructions();
+        assertTrue(describedPrompt.contains("Use for quiz setup"));
+        assertFalse(describedPrompt.contains("Quiz guidance."));
+        var summaries = json.readTree(prompt.split("Assigned tool summaries:\n", 2)[1].split("\nLoader input schemas:", 2)[0]);
+        var loaders = json.readTree(prompt.split("Loader input schemas:\n", 2)[1].split("\nLinked skills", 2)[0]);
+        for (var summary : summaries) {
+            assertEquals(Set.of("name", "description", "httpMethod", "path", "write", "version"), summary.propertyNames());
+        }
+        assertEquals(2, loaders.size());
+        for (var loader : loaders) assertEquals(Set.of("name", "inputSchema"), loader.propertyNames());
+        assertEquals(Set.of(AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL),
+                loaders.valueStream().map(loader -> loader.required("name").asText()).collect(Collectors.toSet()));
+        assertFalse(prompt.contains("\"encrypt\"") || prompt.contains("\"outputSchema\""));
+
+        var details = call("ai_tools_details", "{\"names\":[\"configuration_add\",\"configuration_add\"]}", 200);
+        assertEquals(1, details.size());
+        var tool = runtime.tools().stream().filter(t -> t.name().equals("configuration_add")).findFirst().orElseThrow();
+        assertEquals(json.valueToTree(tool.inputSchema()), details.get(0).get("inputSchema"));
+        assertFalse(details.get(0).has("outputSchema"));
+        var withOutput = call("ai_tools_details", "{\"names\":[\"configuration_add\"],\"includeOutputSchema\":true}", 200).get(0);
+        assertEquals(json.valueToTree(tool.outputSchema()), withOutput.get("outputSchema"));
+        assertEquals(tool.preview().version(), details.get(0).path("version").asText());
+        var loaded = loadSkill("qUiZ");
+        assertEquals("Quiz", skill.getName());
+        assertEquals(Set.of("name", "version", "instructions", "tools"), loaded.propertyNames());
+        assertEquals("Quiz", loaded.required("name").asText());
+        assertEquals(introduction + "configuration_add configuration_add (choose an appropriate tool from: "
+                + String.join(", ", groupTools) + ") [tool unavailable]", loaded.required("instructions").asText());
+        String version = loaded.required("version").asText();
+        assertFalse(version.isBlank());
+        assertTrue(prompt.contains(version));
+        assertEquals(json.valueToTree(List.of(Map.of("name", tool.name(), "description", tool.description(),
+                "version", tool.version(), "write", true, "inputSchema", tool.inputSchema()))), loaded.required("tools"));
+        when(security.hasPermission("menuConfig")).thenReturn(false);
+        assertFalse(loadSkill("Quiz").has("tools"));
+
+        when(security.hasPermission("cmp_quiz")).thenReturn(true);
+        skill.setInstructions("a".repeat(1024 * 1024 - 220) + " @tool(audit_probe_batch)");
+        var large = loadSkill("Quiz");
+        assertFalse(large.has("tools"));
+        assertEquals(skill.getInstructions().replace("@tool(audit_probe_batch)", "audit_probe_batch"), large.required("instructions").asText());
+        assertFalse(version.equals(large.required("version").asText()));
+        perform(get(BASE + "/load-skill").param("name", "Unrelated").header(AiToolInputs.ASSISTANT_HEADER, "7"), 404);
+        perform(get(BASE + "/load-skill").param("name", "Quiz"), 404);
+    }
+
+    /** Assistant discovery cannot expand assignments; direct administrative browsing remains permission-based. */
+    @Test
+    void scopesDiscoveryToTheAssistantAndRechecksPermissions() throws Exception {
+        when(security.hasPermission("menuConfig")).thenReturn(true);
+        var details = call("ai_tools_details", "{\"names\":[\"audit_probe_batch\",\"configuration_add\",\"missing\"]}", 200);
+        assertEquals(List.of("audit_probe_batch"), details.valueStream().map(tool -> tool.required("name").asText()).toList());
+        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(7L, domain);
+        var preview = call("ai_tools_preview", "{}", 200);
+        var scopedRequest = adminRequest();
+        scopedRequest.addHeader(AiToolInputs.ASSISTANT_HEADER, "7");
+        var expectedNames = List.of("ai_tools_details", "ai_tools_preview", "audit_probe_batch");
+        assertEquals(expectedNames, preview.valueStream().map(tool -> tool.required("name").asText()).toList());
+        assertEquals(expectedNames, tools.preview(scopedRequest).stream().map(AiToolDefinition.Preview::name).toList());
+
+        var administrative = perform(get(BASE + "/details").param("names", "configuration_add"), 200);
+        assertEquals("configuration_add", json.readTree(administrative.getContentAsByteArray()).path("tools").get(0).path("name").asText());
+        var administrativePreview = perform(get(BASE + "/preview"), 200);
+        assertTrue(administrativePreview.getContentAsString().contains("configuration_add"));
+        call("configuration_add", "{\"body\":{\"name\":\"test\"}}", 404);
+
+        when(security.hasPermission("cmp_quiz")).thenReturn(false);
+        assertEquals(0, call("ai_tools_details", "{\"names\":[\"audit_probe_batch\"]}", 200).size());
+        assertEquals(List.of("ai_tools_details", "ai_tools_preview"),
+                tools.preview(scopedRequest).stream().map(AiToolDefinition.Preview::name).toList());
+        call("ai_tools_details", "{}", 400);
+        perform(toolRequest("ai_tools_details", "{\"names\":[],\"names\":[\"ai_tools_details\"]}"), 400);
+
+        assistant.setInstructions("@group(configuration) @tool(unknown)");
+        var runtime = context.getBean(AiToolAuthorization.class).assistant(7L, adminRequest()).orElseThrow();
+        assertTrue(runtime.tools().stream().anyMatch(tool -> "configuration_add".equals(tool.name())));
+        assertTrue(runtime.assistant().getInstructions().endsWith("[tool unavailable]"));
+        verifyNoInteractions(skills);
+    }
+
+    @Test
+    void unavailableAssistantReturnsAnEmptyCatalogWithAtMostOneLookup() {
+        for (String id : List.of("8", "invalid")) {
+            var unknown = adminRequest();
+            unknown.addHeader(AiToolInputs.ASSISTANT_HEADER, id);
+            assertTrue(tools.preview(unknown).isEmpty(), id);
+        }
+        verify(context.getBean(AssistantDefinitionRepository.class)).findByIdAndDomainId(8L, domain);
+    }
+
+    @Test
+    void browserRuntimeLeavesReferencesUnresolved() {
+        assistant.setAction("generate_text");
+        assistant.setProvider("browser");
+        assistant.setInstructions("Writer: {\"sharedContext\":\"@skill(Quiz) @tool(audit_probe_batch) @group(quiz)\"}");
+        var runtime = tools.runtimeMetadata(7, adminRequest());
+        assertEquals(assistant.getInstructions(), runtime.instructions());
+        assertEquals("", runtime.skillInstructions());
+        assertTrue(runtime.tools().isEmpty());
+        assertFalse(runtime.toolsEnabled());
+        assertFalse(runtime.toolsWrite());
+        verifyNoInteractions(skills);
+    }
+
+    private JsonNode loadSkill(String name) throws Exception {
+        byte[] bytes = perform(toolRequest(AiAssistantRuntime.LOAD_SKILL, json.writeValueAsString(Map.of("name", name))), 200).getContentAsByteArray();
+        assertTrue(bytes.length <= 1024 * 1024);
+        return json.readTree(bytes);
+    }
+
+    private MockHttpServletRequestBuilder toolRequest(String tool, String arguments) {
+        return post(BASE + "/" + tool + "/call")
+                .header(AiToolInputs.CHAT_HEADER, "unsaved")
+                .header(AiToolInputs.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content(arguments);
+    }
+
+    private JsonNode call(String tool, String arguments, int expectedStatus) throws Exception {
+        var response = perform(toolRequest(tool, arguments), expectedStatus);
+        String type = response.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER);
+        assertEquals(Map.of(200, "json", 207, "empty", 400, "invalid-arguments").get(expectedStatus), type);
+        if (expectedStatus == 400) assertEquals("arguments.names is required.", response.getContentAsString());
+        if (expectedStatus == 404) assertEquals("", response.getContentAsString());
+        return expectedStatus == 200 ? json.readTree(response.getContentAsByteArray()).get("tools") : null;
+    }
+
+    @Test
+    void savedWriteCanDispatchOnceAndOnlyBeforeStop(@TempDir Path root) throws Exception {
+        UsersDB.getCurrentUser(session).setUserId(42);
+        var chats = context.getBean(AiChatStore.class);
+        var write = new AiToolProtocol.Call("audit_probe_batch", Map.of(), true);
+        var servlet = mock(ServletContext.class);
+        when(servlet.getRealPath("/")).thenReturn(root.toString());
+        when(servlet.getAttribute("springContext")).thenReturn(context);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var audit = mockStatic(Adminlog.class)) {
+            constants.when(Constants::getServletContext).thenReturn(servlet);
+            var scope = new AiChatStore.Scope(42, domain, CloudToolsForCore.getDomainName());
+            for (boolean stopFirst : List.of(true, false)) {
+                var input = new AiChatRequest(null, assistant.getId(), UUID.randomUUID().toString(), null, "Save", null);
+                var turn = chats.begin(input, scope, assistant, "config");
+                String id = turn.thread().getId();
+                String message = turn.message().getId();
+                assertTrue(chats.awaitToolResult(scope, id, message, write, 0));
+                if (stopFirst) chats.stop(id, scope, false);
+                var post = post(BASE + "/audit_probe_batch/call")
+                        .header(AiToolInputs.ASSISTANT_HEADER, "7").contentType(MediaType.APPLICATION_JSON).content("{}");
+                assertNull(perform(post, 404).getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER)); // Older tab without a chat ID.
+                post.header(AiToolInputs.CHAT_HEADER, id + "/" + message);
+                perform(post, stopFirst ? 404 : 207);
+                assertEquals("write-claim-rejected", perform(post, 404).getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+                if (!stopFirst) chats.stop(id, scope, false);
+                var reloaded = new AiChatStore();
+                var stopped = reloaded.get(id, scope).messages().get(1);
+                assertEquals(stopFirst ? "CANCELLED" : "TOOL_OUTCOME_UNKNOWN", stopped.getErrorCategory());
+                assertEquals(stopFirst, stopped.getWriteOutcomes().isEmpty());
+                assertEquals(!stopFirst, Boolean.FALSE.equals(stopped.getRetryable()));
+                if (stopFirst) {
+                    assertNull(stopped.getPendingToolCall());
+                    assertFalse(stopped.isToolWriteIssued());
+                    assertFalse(reloaded.claimPendingWrite(scope, id, message, assistant.getId(), write));
+                    var retry = new AiChatRequest(id, assistant.getId(), UUID.randomUUID().toString(), 1L, "Save", message);
+                    assertEquals(turn.question().getId(), chats.begin(retry, scope, assistant, "config").question().getId());
+                }
+            }
+            audit.verify(() -> Adminlog.add(Adminlog.TYPE_QUIZ, "UPDATE:\nid: 11", 11, -1), times(1));
+        }
+    }
+
+    @Test
+    void auditAttributesEveryWriteAndReportsOnlyDispatchedToolCalls() throws Exception {
+        var previous = SetCharacterEncodingFilter.getCurrentRequestBean();
+        var request = new RequestBean();
+        request.setUserId(42);
+        request.setRemoteIP("127.0.0.1");
+        request.setUrl("/admin/rest/probe/batch");
+        request.setQueryString("value=private-query");
+        request.setSpringContext(context);
+        SetCharacterEncodingFilter.setCurrentRequestBean(request);
+        try (var pool = mockStatic(DBPool.class); var notifications = mockStatic(AdminlogNotifyManager.class)) {
+            var connection = mock(Connection.class);
+            var statement = mock(PreparedStatement.class);
+            pool.when(DBPool::getConnection).thenReturn(connection);
+            when(connection.prepareStatement(anyString())).thenReturn(statement);
+
+            call("audit_probe_batch", "{}", 207);
+            assertFalse(request.getAuditValues(false).containsKey("AI tool"));
+            assertEquals("value=private-query", request.getQueryString());
+            call("ai_tools_preview", "{}", 200);
+            perform(post(BASE + "/ai_tools_preview/call").contentType(MediaType.APPLICATION_JSON).content("{}"), 200);
+            perform(post("/admin/rest/probe/batch").header(AiToolInputs.ASSISTANT_HEADER, "7"), 207);
+
+            var descriptions = ArgumentCaptor.forClass(String.class);
+            verify(statement, times(7)).setString(eq(6), descriptions.capture());
+            var rows = descriptions.getAllValues();
+            String source = "AI tool: audit_probe_batch via assistant Quiz editor (#7)\nEndpoint: POST /admin/rest/probe/batch";
+            assertTrue(rows.get(0).startsWith("UPDATE:\nid: 11\n" + source));
+            assertTrue(rows.get(1).startsWith("DELETE:\nid: 12\n" + source));
+            assertTrue(rows.get(2).startsWith("Tool call (HTTP 207)\n" + source));
+            assertTrue(rows.get(3).startsWith("Tool call (HTTP 200)\nAI tool: ai_tools_preview via assistant Quiz editor (#7)"));
+            assertTrue(rows.get(4).contains("AI tool: ai_tools_preview (manual call)"));
+            assertTrue(rows.subList(2, 5).stream().noneMatch(value -> value.contains("private-query")));
+            assertFalse(rows.get(5).contains("AI tool:"));
+            assertFalse(rows.get(6).contains("AI tool:"));
+            verify(statement, times(3)).setInt(1, Adminlog.TYPE_AI);
+            verify(statement, times(4)).setInt(1, Adminlog.TYPE_QUIZ);
+            verify(statement, times(7)).setInt(2, 42);
+        } finally {
+            SetCharacterEncodingFilter.setCurrentRequestBean(previous);
+        }
+    }
+
+    private void assertFeedback(Map<String, Object> schema, Object input, String expected) {
+        assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> AiToolArgumentValidator.validate(schema, input)).getMessage());
+    }
+
+    @Test
+    void correctionsExcludeUntrustedPropertyNamesAndValues() {
+        var details = registry.lookup("ai_tools_details").definition().inputSchema();
+        assertFeedback(details, Map.of("names", List.of(), "secret", true), "arguments contains an unknown field. Allowed fields are [names, includeOutputSchema].");
+        var number = Map.of("minimum", 1);
+        var dynamic = Map.<String, Object>of("patternProperties", Map.of("^search", number), "additionalProperties", number);
+        for (String key : List.of("search secret", "secret")) assertFeedback(dynamic, Map.of(key, -12345), "arguments.* must be at least 1.");
+    }
+
+}

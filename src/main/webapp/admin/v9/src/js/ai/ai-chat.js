@@ -1,5 +1,8 @@
 import $ from 'jquery';
+import { initChatReferences } from './chat-references';
+import { emptyTokenUsage, sumTokenUsage } from './ai-token-usage';
 import { AiChatTransport } from './ai-chat-transport';
+import { createdEntityLinks, formatWriteOutcome } from './ai-tool-transport';
 import { splitChatResponse } from './ai-response-parser';
 import { HtmlPreview } from './html-preview';
 import { chatRequestId, chatAttachmentUrl, fetchChatAttachment, historyText } from './chat-history-api';
@@ -24,7 +27,7 @@ export class AiChat {
 
     _initialState() {
         return {
-            messages: [], draft: "", attachments: [], conversationId: null, pending: null, needsNewChat: false,
+            messages: [], usage: emptyTokenUsage, draft: "", attachments: [], conversationId: null, pending: null, needsNewChat: false,
             threadId: null, revision: null, serverBusy: false, readOnlyReason: null,
             scrollTop: 0, followLatest: true, notice: null, confirmation: null, disposed: false
         };
@@ -58,6 +61,8 @@ export class AiChat {
             this._resizeInput();
             this._updateSendButton();
         });
+        this.highlights = $('<div class="ai-chat-highlights" aria-hidden="true"></div>')[0];
+        this.references = initChatReferences(this.$input[0], this.highlights, $composerPanel[0], this.assistant.assistantId, this._text.bind(this));
         this.$input.on("keydown", event => {
             if (event.key === "Enter" && !event.shiftKey && !event.originalEvent?.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
@@ -83,6 +88,14 @@ export class AiChat {
                 }
             });
         }
+        this.$tokenUsage = this._iconButton(this._text("tokenUsageTitle"), "gauge", "btn-outline-secondary ai-chat-token-usage")
+            .attr("data-bs-animation", "false")
+            .on("inserted.bs.tooltip", () => this._renderTokenPreview())
+            .on("click", event => {
+                event.currentTarget.focus();
+                window.bootstrap.Tooltip.getInstance(event.currentTarget)?.show();
+            });
+        $composerActions.append(this.$tokenUsage);
         this.$composerControls = $('<div class="ai-chat-composer-controls"></div>');
         this.$send = this._iconButton(this._text("send"), "arrow-up", "btn-primary")
             .addClass("btn-ai-chat-send").on("click", () => this._sendDraft());
@@ -92,12 +105,25 @@ export class AiChat {
                 this.$input[0].focus({ preventScroll: true });
             });
         $composerActions.append(this.$composerControls, this.$stop, this.$send);
-        $composerPanel.append(this.$attachments, this.$input, $composerActions);
+        this.$input.on('scroll', () => { this.highlights.scrollTop = this.$input[0].scrollTop; });
+        const $draft = $('<div class="ai-chat-draft"></div>').append(this.highlights, this.$input);
+        $composerPanel.append(this.$attachments, $draft, $composerActions);
         if (this.options.showAttachment) {
             $composerPanel.append('<div class="ai-chat-drop-overlay" aria-hidden="true"><i class="ti ti-upload"></i></div>');
         }
-        $composer.append(this.$notice, this.$confirmation, $composerPanel);
-        this.$root.append(this.$toolbar, this.$history, $composer);
+        $composer.append(this.$notice, this.$confirmation);
+        if (this.options.getInputLabel) {
+            this.$source = $('<details class="ai-chat-source small mb-1"><summary></summary><pre></pre></details>')
+                .on('toggle', () => this._updateInputSource(true));
+            $composer.append(this.$source).on('focusout', event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) this.$source.prop('open', false);
+            });
+        }
+        this.$noSource = $('<div class="small mb-1"></div>').text(this._text("sourceNone"));
+        $composer.append(this.$noSource, $composerPanel);
+        // The transcript is aria-busy during generation. Announce the current step outside it.
+        this.$planProgress = $('<span class="visually-hidden" role="status"></span>');
+        this.$root.append(this.$toolbar, this.$history, this.$planProgress, $composer);
     }
 
     isPending() {
@@ -134,18 +160,29 @@ export class AiChat {
 
         // Saved attempts use server IDs and retry metadata; local request snapshots are no longer needed.
         const questions = new Map(detail.messages.filter(message => message.role === 'user').map(message => [message.id, message.text]));
-        state.messages = detail.messages.map(message => {
+        state.usage = detail.messages.filter(message => message.role === 'assistant').reduce(sumTokenUsage, emptyTokenUsage);
+        // Only the latest reply can be retried, so attempts for a turn are consecutive.
+        state.messages = detail.messages.filter((message, index, messages) => message.role !== 'assistant'
+            || !message.turnId || message.turnId !== messages[index + 1]?.turnId).map(message => {
             let error = null;
             if (message.status === 'error') {
                 if (message.errorCategory === 'TOKEN_LIMIT_REACHED') error = WJ.translate('components.ai_assistants.token_limit.reached.js');
+                else if (message.errorCategory === 'TOOL_LIMIT_REACHED') error = WJ.translate('components.ai.tools.limit.js');
+                else if (message.errorCategory === 'INVALID_TOOL_STEP') error = WJ.translate('components.ai.tools.invalidStep.js');
                 else if (message.errorCategory === 'PROMPT_INJECTION_BLOCKED') error = historyText('promptInjectionBlocked');
                 else error = historyText(message.errorCategory === 'ATTACHMENT_INVALID' ? 'attachmentUnreadable' : 'generationFailed');
             }
-            return { ...message, confirmed: true,
+            const restored = { ...message, confirmed: true,
+                toolWriteStatus: message.writeOutcomes?.map(formatWriteOutcome).join('\n'),
                 userPrompt: questions.get(message.turnId),
                 error,
                 retryable: message.retryable ?? (message.errorCategory === 'ATTACHMENT_INVALID' ? false : null)
             };
+            // Keep the user's tree selection if a history refresh returns the same pending folder question.
+            if (this.folderPicker?.message.id && this.folderPicker.message.id === message.id) {
+                return Object.assign(this.folderPicker.message, restored);
+            }
+            return restored;
         });
         this.refresh();
         return true;
@@ -190,11 +227,14 @@ export class AiChat {
 
     /** Removes only this component's view; an unfinished response continues into its state. */
     unmount() {
+        this.references.unmount();
         for (const view of this.messageViews.values()) view.parts.forEach(part => part.preview?.suspend());
         if (this.mounted) {
             this.state.draft = this.$input.val();
             this._saveScroll();
         }
+        this._closeFolderPicker();
+        this.$source?.prop('open', false);
         this.mounted = false;
         this.$dropTarget?.off('.aiChatAttachments');
         this.$dropTarget = null;
@@ -207,8 +247,6 @@ export class AiChat {
     refresh() {
         if (!this.mounted || this.state.disposed) return;
         const state = this.state;
-        const followLatest = state.followLatest;
-        const scrollTop = state.scrollTop;
         const lastMessage = state.messages.at(-1);
 
         const toolbarActions = this.options.getToolbarActions?.() || [];
@@ -222,6 +260,7 @@ export class AiChat {
         this.$toolbarTitle.text(title || "").prop("hidden", !title);
         setChatTooltip(this.$toolbarTitle[0], title);
         this.$empty.toggle(state.messages.length === 0);
+        if (this.folderPicker && this.folderPicker.message !== lastMessage) this._closeFolderPicker();
         for (const [message, view] of this.messageViews) {
             if (!state.messages.includes(message)) {
                 view.parts.forEach(part => part.preview?.destroy());
@@ -230,59 +269,82 @@ export class AiChat {
                 this.messageViews.delete(message);
             }
         }
+        let previousArticle = this.$empty[0];
         for (const message of state.messages) {
             let view = this.messageViews.get(message);
             if (view == null) {
                 view = this._createMessage(message);
                 this.messageViews.set(message, view);
-                this.$history.append(view.$article);
             }
+            const article = view.$article[0];
+            if (previousArticle.nextElementSibling !== article) previousArticle.after(article);
+            previousArticle = article;
             view.$label.text(message.role === "user" ? this._text("you") : this.assistant?.providerTitle || this.assistant?.description || "");
             this._updateMessageTime(message, view);
-            if (view.text !== message.text || view.status !== message.status) {
-                if (message.role === "assistant") this._renderResponse(view, message.text || "", message.status);
-                else view.$text.text(message.text || "");
-                view.text = message.text;
-                view.status = message.status;
-            }
+            this._renderMessageText(message, view);
             view.parts.forEach(part => part.preview?.resume());
             this._renderAttachments(view.$attachments, message.attachments || [], false);
             if (message.role === "assistant") this._updateAssistant(message, view, message === lastMessage);
         }
         this.$history.attr("aria-busy", state.pending != null ? "true" : "false");
+        if (!state.pending) this.$planProgress.empty();
         const notice = state.notice || state.readOnlyReason || this.options.notice;
         this.$notice.text(notice || "").toggle(Boolean(notice));
+        this._updateInputSource();
         this.$input.prop('disabled', Boolean(state.readOnlyReason));
         this._updateConfirmation();
         if (this.$input.val() !== state.draft) {
             this.$input.val(state.draft);
             this._resizeInput();
         }
+        const usage = this._text("conversationTokens", this._formatTokens(state.usage.totalTokens));
+        if (this.previewUsage !== state.usage) {
+            this.$tokenUsage.attr("aria-label", usage);
+            this.previewUsage = state.usage;
+            this._renderTokenPreview();
+        }
         this._updateSendButton();
         this._renderAttachments(this.$attachments, state.attachments, true);
         this._releaseAttachmentUrls();
         initChatTooltips(this.element);
-        if (this.element.isConnected && this.$history[0].clientHeight > 0) {
-            this.$history[0].scrollTop = followLatest ? this.$history[0].scrollHeight : scrollTop;
-            this._saveScroll();
+        this._restoreScroll();
+    }
+
+    /** Reads the editor content only when the user expands its source. */
+    _updateInputSource(readPreview = false) {
+        const label = this.options.getInputLabel?.();
+        this.$noSource.prop('hidden', Boolean(label || this.state.readOnlyReason));
+        if (!this.$source) return;
+        this.$source.prop('hidden', !label || Boolean(this.state.readOnlyReason));
+        if (!label || this.state.readOnlyReason) return;
+        this.$source.children('summary').text(label);
+        if (!readPreview || !this.$source.prop('open')) return;
+        let preview;
+        try {
+            const value = this.options.getInputData().inputValue ?? "";
+            preview = typeof value === "string" ? value : JSON.stringify(value);
+        } catch (error) {
+            preview = error.message;
         }
+        this.$source.children('pre').text(preview || this._text("sourceNone"));
     }
 
     /** Sends a new prompt, or retries the last failed/stopped answer with its original input. */
-    async send(prompt, retryMessage = null) {
+    async send(prompt, retryMessage = null, keepDraft = false) {
         const state = this.state;
         if (state.disposed || state.pending != null || state.needsNewChat || state.serverBusy || state.readOnlyReason
             || typeof prompt !== "string" || (!prompt.trim() && !state.attachments.length)) return;
+        const attachments = keepDraft ? [] : state.attachments;
         if (!prompt.trim()) prompt = this._text('attachmentPrompt');
         if (retryMessage != null && (state.messages.at(-1) !== retryMessage || !this._canRetry(retryMessage))) return;
 
         // Capture editor input once. Retrying a local attempt must reuse what was sent, even if the field changed.
         let inputData;
         try {
-            inputData = retryMessage?.inputData ? { ...retryMessage.inputData } : {
+            inputData = retryMessage ? { ...retryMessage.inputData } : {
                 inputValue: "", inputValueType: "text", outputValueType: "text",
                 ...this.options.getInputData?.(prompt), userPrompt: prompt,
-                ...(state.attachments.length ? { files: state.attachments.map(item => item.file) } : {})
+                ...(attachments.length ? { files: attachments.map(item => item.file) } : {})
             };
         } catch (error) {
             state.notice = error.message || this._text("unavailable");
@@ -300,26 +362,28 @@ export class AiChat {
                     requestId: chatRequestId(), userPrompt: prompt, retryMessageId: retryMessage?.id || null,
                     ...(this.options.context ? { context: this.options.context, inputValue: inputData.inputValue,
                         inputIsSelectedTextInEditor: inputData.inputIsSelectedTextInEditor === true } : {}),
-                    ...(retryMessage == null && state.attachments.length ? { files: state.attachments.map(item => item.file) } : {}) };
+                    ...(retryMessage == null && attachments.length ? { files: attachments.map(item => item.file) } : {}) };
             state.threadId ||= inputData.requestId;
         }
 
-        // Keep saved attempts visible; reuse the local answer placeholder only while delivery is unconfirmed.
+        // A retry has its own delivery ID but occupies the same reply in the conversation.
         let message = retryMessage;
         if (message && this.options.persistent && message.confirmed) {
-            message = { role: 'assistant', userPrompt: prompt };
-            state.messages.push(message);
+            message = { role: 'assistant', turnId: retryMessage.turnId, userPrompt: prompt };
+            state.messages[state.messages.length - 1] = message;
         }
         if (message == null) {
-            state.messages.push({ role: "user", text: prompt, created: Date.now(), attachments: [...state.attachments] });
+            state.messages.push({ role: "user", text: prompt, created: Date.now(), attachments: [...attachments] });
             message = { role: "assistant", userPrompt: prompt };
             state.messages.push(message);
         }
         Object.assign(message, {
             text: "", status: "pending", created: Date.now(), totalTokens: null, error: null,
-            errorCategory: null, providerStatusCode: null, retryable: null, inputData: { ...inputData }
+            errorCategory: null, providerStatusCode: null, retryable: null, toolWriteStatus: null, toolMayHaveSaved: false,
+            toolCalls: [], writeOutcomes: [], activeTool: null, plan: null,
+            inputData: { ...inputData }
         });
-        if (retryMessage == null) {
+        if (retryMessage == null && !keepDraft) {
             state.draft = "";
             state.attachments = [];
         }
@@ -338,12 +402,34 @@ export class AiChat {
                 onUpdate: text => {
                     if (!current()) return;
                     message.text = text;
-                    this.refresh();
+                    if (this.mounted) {
+                        this._renderMessageText(message, this.messageViews.get(message));
+                        this._restoreScroll();
+                    }
                 },
                 onStatus: text => {
                     if (!current()) return;
                     state.notice = text;
                     this._changed();
+                },
+                onWrite: (status, mayHaveSaved, outcomes) => {
+                    if (!current()) return;
+                    message.toolWriteStatus = status;
+                    message.toolMayHaveSaved = mayHaveSaved;
+                    message.writeOutcomes = outcomes;
+                    this.refresh();
+                },
+                onPlan: plan => {
+                    if (!current()) return;
+                    message.plan = plan;
+                    this.refresh();
+                },
+                onToolActivity: (name, dispatched = true, stepSucceeded = false) => {
+                    if (!current()) return;
+                    if (name === null && dispatched) message.toolCalls = [...message.toolCalls, message.activeTool];
+                    if (stepSucceeded) this._advancePlan(message);
+                    message.activeTool = name;
+                    this.refresh();
                 },
                 onMetadata: metadata => {
                     if (!current()) return;
@@ -361,21 +447,25 @@ export class AiChat {
                 onConfirm: (text, buttonText) => this._requestConfirmation(request, text, buttonText)
             });
             if (!current()) return;
+            state.usage = sumTokenUsage(state.usage, result);
             message.confirmed = result.persisted === true;
             // Only a completed reply advances session continuation. Errors and stops retain the last good response.
             state.notice = null;
             message.errorCategory = result.errorCategory;
             message.providerStatusCode = result.providerStatusCode;
-            message.retryable = result.retryable;
+            message.retryable = message.toolMayHaveSaved ? false : result.retryable;
             if (result.stopped) message.status = "stopped";
             else if (result.success) {
                 message.text = result.response ?? message.text;
                 message.status = "complete";
+                message.noToolAction = result.noToolAction;
+                message.folderRequested = result.folderRequested;
                 message.totalTokens = result.totalTokens;
                 if (Array.isArray(result.attachments)) message.attachments = result.attachments;
                 state.conversationId = result.conversationId || null;
             } else {
                 message.status = "error";
+                if (message.toolWriteStatus && !this.options.persistent) message.text = result.response || message.toolWriteStatus;
                 message.error = result.errorText || this._text("unavailable");
                 state.needsNewChat = !this.options.persistent && result.errorCategory === "INVALID_CONTINUATION";
             }
@@ -402,6 +492,10 @@ export class AiChat {
         if (request == null) return;
         this.state.pending = null;
         request.message.status = "stopped";
+        if (request.message.toolWriteStatus) {
+            if (!this.options.persistent) request.message.text = request.message.toolWriteStatus;
+            if (request.message.toolMayHaveSaved) request.message.retryable = false;
+        }
         this.state.notice = null;
         this.state.confirmation?.resolve(false);
         request.transport?.cancel();
@@ -481,7 +575,34 @@ export class AiChat {
     }
 
     _text(key, ...params) {
-        return WJ.translate("components.ai_assistants.chat." + key + ".js", params);
+        return WJ.translate("components.ai_assistants.chat." + key + ".js", ...params);
+    }
+
+    _formatTokens(tokens) {
+        return tokens.toLocaleString(window.userLng === "cz" ? "cs" : window.userLng || "sk");
+    }
+
+    _renderTokenPreview() {
+        const button = this.$tokenUsage[0];
+        const tooltip = button.ownerDocument.getElementById(button.getAttribute("aria-describedby"));
+        if (!tooltip) return;
+        const $body = $(tooltip).addClass("ai-chat-token-preview").find(".tooltip-inner").empty();
+        const { totalTokens, tokenBreakdown } = this.state.usage;
+        const $rows = $("<dl></dl>");
+        $body.append($('<div class="ai-chat-token-title"></div>').text(this._text("tokenUsageTitle")), $rows);
+        for (const [label, count] of [
+            ["tokenUsageInput", tokenBreakdown?.inputTokens],
+            ["tokenUsageOutput", tokenBreakdown?.outputTokens],
+            ["tokenUsageTotal", totalTokens]
+        ]) {
+            const $value = $("<dd></dd>");
+            if (count == null) {
+                $value.append($('<span aria-hidden="true">—</span>'),
+                    $('<span class="visually-hidden"></span>').text(this._text("tokenUsageUnavailable")));
+            } else $value.text(this._formatTokens(count));
+            $rows.append($("<div></div>").append($("<dt></dt>").text(this._text(label)), $value));
+        }
+        window.bootstrap.Tooltip.getInstance(button)?.update();
     }
 
     _button(label, icon, classes = "btn-outline-secondary btn-sm") {
@@ -506,6 +627,8 @@ export class AiChat {
         const input = this.$input[0];
         input.style.height = "auto";
         input.style.height = input.scrollHeight + "px";
+
+        this.references.highlight();
     }
 
     _updateSendButton() {
@@ -688,11 +811,26 @@ export class AiChat {
         this.$confirmation.append($("<div></div>").text(confirmation.text), $actions);
     }
 
+    _restoreScroll() {
+        const history = this.$history[0];
+        if (!this.element.isConnected || history.clientHeight === 0) return;
+        history.scrollTop = this.state.followLatest ? history.scrollHeight : this.state.scrollTop;
+        this._saveScroll();
+    }
+
     _saveScroll() {
         if (!this.mounted || !this.element.isConnected || this.$history[0].clientHeight === 0) return;
         const history = this.$history[0];
         this.state.scrollTop = history.scrollTop;
         this.state.followLatest = history.scrollHeight - history.scrollTop - history.clientHeight <= 40;
+    }
+
+    _renderMessageText(message, view) {
+        if (view.text === message.text && view.status === message.status) return;
+        if (message.role === "assistant") this._renderResponse(view, message.text || "", message.status);
+        else view.$text.text(message.text || "");
+        view.text = message.text;
+        view.status = message.status;
     }
 
     /** Separates explanations from lazy HTML previews without rebuilding their controls while streaming. */
@@ -793,15 +931,19 @@ export class AiChat {
         const $text = $('<div class="ai-chat-message-text"></div>');
         const $attachments = $('<div class="ai-chat-attachments" role="list"></div>').hide();
         const $status = $('<div class="ai-chat-message-status"></div>').hide();
-        const $usage = $('<div class="ai-chat-usage"></div>').hide();
         const $actions = $('<div class="ai-chat-message-actions"></div>').hide();
-        const $footer = $('<div class="ai-chat-message-footer"></div>').append($actions, $usage).hide();
-        if (message.role === "assistant") {
-            $article.append($('<span class="ai-chat-avatar" aria-hidden="true"><i class="ti ti-sparkles"></i></span>'));
-        }
+        const $footer = $('<div class="ai-chat-message-footer"></div>').append($actions).hide();
+        const view = { $article, $label, $time, $text, $attachments, $status, $actions, $footer, text: null, parts: [], actionKey: null, actions: [] };
         $heading.append($label, $time);
-        $article.append($heading, $attachments, $text, $status, $footer);
-        return { $article, $label, $time, $text, $attachments, $status, $usage, $actions, $footer, text: null, parts: [], actionKey: null, actions: [] };
+        $article.append($heading);
+        if (message.role === "assistant") {
+            view.$usage = $('<span class="ai-chat-usage"></span>').hide().appendTo($footer);
+            $article.prepend('<span class="ai-chat-avatar" aria-hidden="true"><i class="ti ti-sparkles"></i></span>');
+            view.$toolActivity = $('<details class="ai-chat-tool-activity"><summary></summary><ol></ol></details>').hide().appendTo($article);
+            view.$writes = $('<div class="ai-chat-message-status"></div>').hide();
+        }
+        $article.append($attachments, $text, $status, view.$writes, $footer);
+        return view;
     }
 
     /** Displays the message creation time without inventing dates for older transcripts. */
@@ -814,9 +956,110 @@ export class AiChat {
             .attr("datetime", valid ? created.toISOString() : null).toggle(valid);
     }
 
+    /** Show work between calls, such as drafting content. The next server snapshot replaces this local preview. */
+    _advancePlan(message) {
+        const steps = message.plan?.steps;
+        const index = steps?.findIndex(step => step.status === "in_progress") ?? -1;
+        if (index < 0 || steps[index].current < steps[index].total) return;
+        const next = steps.slice();
+        next[index] = { ...steps[index], status: "completed" };
+        if (next[index + 1]?.status === "pending") next[index + 1] = { ...next[index + 1], status: "in_progress" };
+        message.plan = { steps: next };
+    }
+
+    /** Keep the disclosure and keyboard focus stable while each new snapshot replaces the steps. */
+    _updatePlan(message, view) {
+        const steps = message.plan?.steps;
+        if (!steps?.length) {
+            view.$plan?.remove();
+            view.$plan = null;
+            return;
+        }
+        if (view.$plan && view.plan === message.plan && view.planStatus === message.status) return;
+
+        const completed = steps.filter(step => step.status === "completed").length;
+        const finished = message.status === "complete" && completed === steps.length;
+        if (!view.$plan) {
+            view.$plan = $('<details class="ai-chat-plan"><summary></summary><ol></ol></details>')
+                .prop("open", !finished).insertBefore(view.$toolActivity);
+        } else if (finished) {
+            view.$plan.prop("open", false);
+        }
+        view.plan = message.plan;
+        view.planStatus = message.status;
+        const summary = this._text(finished ? "plan.complete" : "plan.title", completed, steps.length);
+        view.$plan.children("summary").text(summary);
+        const icons = {
+            pending: "circle-dashed", completed: "circle-check",
+            waiting: "clock", failed: "alert-circle", skipped: "player-skip-forward", unfinished: "player-pause"
+        };
+        const $list = view.$plan.children("ol").empty();
+        for (const step of steps) {
+            const status = step.status === "in_progress" && message.status !== "pending" ? "unfinished" : step.status;
+            const $row = $("<li></li>").attr("data-status", status).appendTo($list);
+            const icon = status === "in_progress" ? "spinner-border spinner-border-sm" : "ti ti-" + icons[status];
+            $('<i aria-hidden="true"></i>').addClass(icon).appendTo($row);
+            $row.append(document.createTextNode(step.title));
+            if (Number.isInteger(step.current) && Number.isInteger(step.total)) {
+                $("<span></span>").text(" (" + step.current + "/" + step.total + ")").appendTo($row);
+            }
+            const $status = $("<span></span>").text(" · " + this._text("plan." + status)).appendTo($row);
+            if (["pending", "completed", "in_progress"].includes(status)) $status.addClass("visually-hidden");
+            if (status === "in_progress") $row.attr("aria-current", "step");
+        }
+        if (this.state.pending?.message === message) {
+            this.$planProgress.text(summary + " " + $list.children('[aria-current="step"]').text());
+        }
+    }
+
+    /** Shows the links supplied by creation tools, along with diagnostics for other writes. */
+    _renderWriteOutcomes(message, view) {
+        const showDiagnostics = this.options.persistent || message.status === "complete";
+        if (view.outcomes === message.writeOutcomes && view.showDiagnostics === showDiagnostics) return;
+        view.outcomes = message.writeOutcomes;
+        view.showDiagnostics = showDiagnostics;
+        view.$writes.empty();
+        for (const outcome of message.writeOutcomes || []) {
+            const entities = createdEntityLinks(outcome);
+            for (const entity of entities) {
+                const translated = typeof entity.labelKey === 'string' ? WJ.translate(entity.labelKey, entity.id) : null;
+                const status = translated && translated !== entity.labelKey ? translated : this._text('createdEntity', entity.id);
+                const $row = $('<div></div>').text(status).appendTo(view.$writes);
+                if (entity.permission && !WJ.hasPermission(entity.permission)) continue;
+                const label = this._text('openResult');
+                $('<a class="ms-2" target="_blank" rel="noopener"></a>')
+                    .attr({ href: entity.href, 'aria-label': label + ' · ' + status })
+                    .text(label).append(' <i class="ti ti-external-link" aria-hidden="true"></i>').appendTo($row);
+            }
+            if (entities.length || showDiagnostics) {
+                const linkedIds = new Set(entities.map(entity => String(entity.id)));
+                const ids = (outcome.ids || []).filter(id => !linkedIds.has(String(id)));
+                if (!entities.length || ids.length) $('<div></div>').text(formatWriteOutcome({ ...outcome, ids })).appendTo(view.$writes);
+            }
+        }
+        view.$writes.toggle(view.$writes.children().length > 0);
+    }
+
     _updateAssistant(message, view, isLast) {
+        this._updatePlan(message, view);
+        const totalTokens = message.status === "complete" ? message.totalTokens : null;
+        if (view.totalTokens !== totalTokens) {
+            view.totalTokens = totalTokens;
+            const hasUsage = Number.isSafeInteger(totalTokens) && totalTokens >= 0;
+            view.$usage.text(hasUsage ? this._text("tokens", this._formatTokens(totalTokens)) : "").toggle(hasUsage);
+        }
+        const activeTool = message.status === "pending" ? message.activeTool : null;
+        if (view.toolCalls !== message.toolCalls || view.activeTool !== activeTool) {
+            const completed = message.toolCalls || [];
+            const names = activeTool ? [...completed, activeTool] : completed;
+            view.$toolActivity.toggle(names.length > 0);
+            view.$toolActivity.children('summary').text(activeTool ? this._text("callingTool", activeTool) : this._text("toolCalls", names.length));
+            view.$toolActivity.children('ol').empty().append(names.map(name => $('<li></li>').text(name)));
+            view.toolCalls = message.toolCalls;
+            view.activeTool = activeTool;
+        }
         let status = "";
-        if (message.status === "pending") status = this._text("working");
+        if (message.status === "pending" && !activeTool && !message.plan?.steps?.some(step => step.status === "in_progress")) status = this._text("working");
         else if (message.status === "stopped") status = this._text("stopped");
         else if (message.status === "error") {
             const hint = message.errorCategory === "INVALID_CONTINUATION" ? "invalidContinuation"
@@ -824,13 +1067,24 @@ export class AiChat {
                 : message.retryable === false ? "changeRequest" : null;
             status = hint ? this._text(hint) + " " + (message.error || "") : message.error || this._text("unavailable");
         }
+        if (message.status === "complete" && message.noToolAction) {
+            status = WJ.translate("components.ai_assistants.tools.no_action_executed.js");
+        }
         view.$status.text(status).toggle(Boolean(status)).toggleClass("text-danger", message.status === "error");
-        const hasUsage = message.status === "complete" && message.totalTokens != null;
-        view.$usage.text(hasUsage ? this._text("tokens", message.totalTokens) : "").toggle(hasUsage);
+        this._renderWriteOutcomes(message, view);
+        const canChooseFolder = message.folderRequested && message.status === "complete" && isLast
+            && !this.state.pending && !this.state.serverBusy && !this.state.readOnlyReason && !this.state.needsNewChat;
+        if (this.folderPicker?.message === message && !canChooseFolder) this._closeFolderPicker();
 
         let actions = [];
         if (message.status === "complete") {
             actions = [
+                ...(canChooseFolder ? [{ id: "folder", label: this._text("selectFolder"), icon: "folders",
+                    run: $button => {
+                        view.folderCollapsed = Boolean(this.folderPicker);
+                        if (view.folderCollapsed) this._closeFolderPicker();
+                        else this._openFolderPicker(message, view, $button, true);
+                    } }] : []),
                 ...(this.options.getAnswerActions?.(message) || []),
                 { id: "copy", label: this._text("copy"), icon: "copy", iconOnly: true, run: $button => this._copy(message.text, $button) }
             ];
@@ -840,13 +1094,63 @@ export class AiChat {
             actions.push({ id: "retry", label: this._text("retry"), icon: "refresh", run: () => this.send(message.userPrompt, message) });
         }
         this._renderActions(view.$actions, view, actions);
+        if (canChooseFolder && !this.folderPicker && !view.folderCollapsed) {
+            this._openFolderPicker(message, view, view.$actions.find('[data-ai-action="folder"]'), false);
+        }
         view.$actions.toggle(actions.length > 0);
-        view.$footer.toggle(hasUsage || actions.length > 0);
+        view.$footer.toggle(actions.length > 0);
+    }
+
+    _openFolderPicker(message, view, $button, focusTree) {
+        const $panel = $('<div class="ai-chat-folder-picker"></div>').appendTo(view.$article);
+        const $tree = $('<div class="jsTree-wrapper"></div>').attr("id", "ai-chat-folder-" + chatRequestId())
+            .attr({ "data-rest-url": "/admin/rest/groups/tree?click=dt-tree-groupid&writableOnly=true",
+                "data-rest-param-name": "id", "data-rest-root": "-1" }).appendTo($panel);
+        const $path = $('<span class="ai-chat-folder-path" role="status"></span>');
+        const $confirm = this._button(this._text("useFolder"), "check", "btn-primary btn-sm").prop("disabled", true);
+        const tree = new window.WebjetJsTree($tree[0].id, { selectionOnly: true });
+        this.folderPicker = { message, tree, $panel, $button };
+        $button.attr({ "aria-expanded": "true", "aria-controls": $tree[0].id });
+        let selectedId;
+        $tree.on("webjet-jstree-select", event => {
+            const { node } = event.originalEvent.detail;
+            const folder = node.original.groupDetails;
+            selectedId = Number(folder?.groupId);
+            const valid = Number.isSafeInteger(selectedId) && selectedId > 0 && !node.state.disabled;
+            $path.text(valid ? (folder.fullPath || folder.groupName || String(selectedId)).replaceAll("&#47;", "/") : "");
+            $confirm.prop("disabled", !valid);
+        });
+        $confirm.on("click", () => {
+            if (this.state.messages.at(-1) !== message || $confirm.prop("disabled")) return;
+            this.send(this._text("folderReply", selectedId), null, true);
+            this.$input[0].focus({ preventScroll: true });
+        });
+        $panel.append($('<div class="ai-chat-message-actions"></div>').append($path, $confirm));
+        $panel.on("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                view.folderCollapsed = true;
+                this._closeFolderPicker();
+                $button.trigger("focus");
+            }
+        });
+        $tree.attr("aria-label", this._text("selectFolder"));
+        if (focusTree) $tree.trigger("focus");
+    }
+
+    _closeFolderPicker() {
+        if (!this.folderPicker) return;
+        const { tree, $panel, $button } = this.folderPicker;
+        tree.destroy();
+        $panel.remove();
+        $button.attr("aria-expanded", "false").removeAttr("aria-controls");
+        this.folderPicker = null;
     }
 
     _canRetry(message) {
-        if (this.state.readOnlyReason || this.state.serverBusy) return false;
-        return message.status === "stopped" || (message.status === "error" && message.retryable !== false
+        if (this.state.readOnlyReason || this.state.serverBusy || message.retryable === false) return false;
+        return message.status === "stopped" || (message.status === "error"
             && !["INVALID_CONTINUATION", "UNSUPPORTED_OPERATION"].includes(message.errorCategory));
     }
 
