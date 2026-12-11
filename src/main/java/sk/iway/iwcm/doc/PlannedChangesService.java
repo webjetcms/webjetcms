@@ -22,8 +22,6 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.RequestBean;
-import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.media.MediaRepository;
@@ -312,9 +310,7 @@ public class PlannedChangesService {
     /**
      * Rejects public destinations already used by another pending page's staged files.
      *
-     * <p>External static-file domains and multidomain S3 destinations are compared separately.
-     * Shared local destinations still conflict with another domain's S3-backed plan, whose
-     * files are read in that domain's context before restoring the caller's context.
+     * <p>With shared static files, pending pages from every domain can use the same destination.
      * This check does not lock other plans against concurrent changes.</p>
      *
      * @param docId page being checked, excluded from the comparison
@@ -327,23 +323,9 @@ public class PlannedChangesService {
         for (DocHistory pending : docHistoryRepository.findByPublicableTrue()) {
             if (pending.getDocId() == docId) continue;
             String domain = GroupsDB.getInstance().getGroup(pending.getGroupId()).getDomainName();
-            boolean foreignDomain = !domain.equalsIgnoreCase(CloudToolsForCore.getDomainName());
-            if (foreignDomain && Constants.getBoolean("enableStaticFilesExternalDir")) continue;
-            boolean separateS3Domains = foreignDomain && Constants.getBoolean("multiDomainEnabled") && Constants.getBoolean("s3Enabled");
-            if (separateS3Domains && files.values().stream().allMatch(S3Path::usesS3)) continue;
-            Map<String, String> other;
-            RequestBean previous = SetCharacterEncodingFilter.getCurrentRequestBean();
-            try {
-                if (separateS3Domains) {
-                    RequestBean comparison = new RequestBean();
-                    comparison.setDomain(domain);
-                    SetCharacterEncodingFilter.setCurrentRequestBean(comparison);
-                }
-                other = plannedFiles(pending.getDocId());
-            } finally {
-                if (separateS3Domains) SetCharacterEncodingFilter.setCurrentRequestBean(previous);
-            }
-            if (other.values().stream().anyMatch(path -> files.containsValue(path) && (!separateS3Domains || !S3Path.usesS3(path)))) {
+            if (!domain.equalsIgnoreCase(CloudToolsForCore.getDomainName()) && Constants.getBoolean("enableStaticFilesExternalDir")) continue;
+            Map<String, String> other = plannedFiles(pending.getDocId());
+            if (other.values().stream().anyMatch(files::containsValue)) {
                 throw new IllegalArgumentException("Another active planned page uses the same public asset: " + pending.getDocId());
             }
         }

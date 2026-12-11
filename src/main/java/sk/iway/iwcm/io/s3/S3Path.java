@@ -69,19 +69,23 @@ public final class S3Path {
     }
 
     /**
-     * Resolves the domain namespace, using the shared namespace for shared files and their thumbnails.
+     * Uses the default folder unless external static files are separated by domain.
+     * With domain separation, shared files and their thumbnails use the shared folder.
      * Callers retain this value so a later request-context change cannot redirect a pending write.
      *
      * @param path normalized absolute CMS path
      * @return storage namespace with forward slashes and a trailing slash
-     * @throws IllegalStateException if multidomain storage has no explicit domain context
+     * @throws IllegalStateException if a domain-specific file has no explicit domain context
      */
     public static String namespace(String path) {
+        if (!Constants.getBoolean("enableStaticFilesExternalDir") || !Constants.getBoolean("multiDomainEnabled")) {
+            return FilePathTools.DEFAULT_DOMAIN_FOLDER + "/";
+        }
         String cacheRoot = Constants.getString("thumbServletCacheDir");
         if (!cacheRoot.endsWith("/")) cacheRoot += "/";
         String domain = within(path, "/shared") || within(path, cacheRoot + "shared")
                 ? "shared" : CloudToolsForCore.getDomainName();
-        if (Constants.getBoolean("multiDomainEnabled") && (domain == null || "unknown".equals(domain))) {
+        if (domain == null || "unknown".equals(domain)) {
             throw new IllegalStateException("S3 storage requires an explicit domain context");
         }
         return FilePathTools.getDomainFolderName(domain).replace('\\', '/') + "/";

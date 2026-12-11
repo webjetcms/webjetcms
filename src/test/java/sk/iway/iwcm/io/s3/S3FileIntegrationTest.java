@@ -30,7 +30,13 @@ import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.MultipartFileSender;
+import sk.iway.iwcm.doc.DocHistory;
+import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -305,6 +311,38 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         assertArrayEquals(new byte[] {3}, read(target));
     }
 
+    /** A pending page on another domain can reserve a shared S3 destination. */
+    @Test
+    void rejectsConflictingPlansOnSharedStorage() throws Exception {
+        Constants.setBoolean("multiDomainEnabled", true);
+        int pendingId = java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000_000, Integer.MAX_VALUE);
+        IwcmFile plannedRoot = IwcmFile.fromVirtualPath(PlannedAssetPaths.ROOT + pendingId);
+        additionalDirectories.add(plannedRoot);
+        String target = directory.getVirtualPath() + "/price.pdf";
+        IwcmFile staged = new IwcmFile(plannedRoot, target.substring(1));
+        assertTrue(staged.getParentFile().mkdirs());
+        write(staged, new byte[] {1});
+
+        DocHistory pending = new DocHistory();
+        pending.setDocId(pendingId);
+        pending.setGroupId(2);
+        var history = mock(DocHistoryRepository.class);
+        when(history.findByPublicableTrue()).thenReturn(java.util.List.of(pending));
+        var service = new sk.iway.iwcm.doc.PlannedChangesService(mock(sk.iway.iwcm.doc.DocDetailsRepository.class),
+                history, mock(sk.iway.iwcm.components.media.MediaRepository.class));
+        var otherGroup = new GroupDetails();
+        otherGroup.setDomainName("b.example");
+        var groups = mock(GroupsDB.class);
+        when(groups.getGroup(2)).thenReturn(otherGroup);
+        try (var groupLookup = mockStatic(GroupsDB.class); var domains = mockStatic(CloudToolsForCore.class)) {
+            groupLookup.when(GroupsDB::getInstance).thenReturn(groups);
+            domains.when(CloudToolsForCore::getDomainName).thenReturn("a.example");
+            var conflict = assertThrows(IllegalArgumentException.class, () -> ReflectionTestUtils.invokeMethod(
+                    service, "checkConflicts", pendingId - 1, Map.of(PlannedAssetPaths.ROOT + (pendingId - 1) + target, target)));
+            assertEquals("Another active planned page uses the same public asset: " + pendingId, conflict.getMessage());
+        }
+    }
+
     /** DB files can move to S3 and back; explicit historical IDs still read the original backend. */
     @Test
     void movesBetweenDatabaseAndS3() throws Exception {
@@ -414,11 +452,13 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         assertEquals(200, serve(file, "GET", null, etag).getStatus());
     }
 
-    /** An open stream and children keep their domain even after the request context changes. */
-    @Test
-    void isolatesDomainsAndCapturesStreamNamespace() throws Exception {
+    /** Two domains share one object until external directories are enabled. Open streams retain their prefix. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mapsTheSamePathAcrossDomains(boolean externalDirs) throws Exception {
         sk.iway.iwcm.RequestBean previousRequest = sk.iway.iwcm.SetCharacterEncodingFilter.getCurrentRequestBean();
         Constants.setBoolean("multiDomainEnabled", true);
+        Constants.setBoolean("enableStaticFilesExternalDir", externalDirs);
         try {
             sk.iway.iwcm.RequestBean request = new sk.iway.iwcm.RequestBean();
             request.setDomain("www.autotest-a.example");
@@ -440,12 +480,15 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             write(new IwcmFile(second, "same.txt"), new byte[] {2});
             pending.close();
             assertArrayEquals(new byte[] {1}, read(first.listFiles()[0]));
-            assertArrayEquals(new byte[] {2}, read(new IwcmFile(second, "same.txt")));
+            assertArrayEquals(externalDirs ? new byte[] {2} : new byte[] {1}, read(new IwcmFile(second, "same.txt")));
             assertArrayEquals(new byte[] {7}, read(IwcmFile.fromVirtualPath(shared.getVirtualPath() + "/common.txt")));
-            assertFalse(Constants.getBoolean("enableStaticFilesExternalDir"));
             sk.iway.iwcm.SetCharacterEncodingFilter.setCurrentRequestBean(null);
             assertArrayEquals(new byte[] {1}, read(new IwcmFile(first, "same.txt")));
-            assertThrows(IllegalStateException.class, () -> IwcmFile.fromVirtualPath(directory.getVirtualPath()));
+            if (externalDirs) {
+                assertThrows(IllegalStateException.class, () -> IwcmFile.fromVirtualPath(original.getVirtualPath()));
+            } else {
+                assertArrayEquals(new byte[] {1}, read(IwcmFile.fromVirtualPath(original.getVirtualPath())));
+            }
         } finally {
             sk.iway.iwcm.SetCharacterEncodingFilter.setCurrentRequestBean(previousRequest);
             Constants.setBoolean("multiDomainEnabled", false);

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import sk.iway.iwcm.Constants;
@@ -20,7 +21,7 @@ class S3PathTest extends BaseWebjetTest {
 
     @BeforeEach
     void configure() {
-        for (String name : new String[] {"s3Enabled", "s3UseForDirs", "multiDomainEnabled"}) {
+        for (String name : new String[] {"s3Enabled", "s3UseForDirs", "multiDomainEnabled", "enableStaticFilesExternalDir"}) {
             previous.put(name, Constants.getString(name));
         }
         Constants.setBoolean("s3Enabled", true);
@@ -54,7 +55,14 @@ class S3PathTest extends BaseWebjetTest {
         assertFalse(S3Path.usesS3(null));
     }
 
-    /** Single-domain keys remain compatible with the supplied integration. */
-    @Test
-    void capturesDefaultNamespace() { assertEquals("defaulthost/", S3Path.namespace("/files/test")); }
+    /** All paths use the default prefix unless both domain settings are enabled. */
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false"})
+    void usesDefaultNamespace(boolean multiDomain, boolean externalDirs) {
+        Constants.setBoolean("multiDomainEnabled", multiDomain);
+        Constants.setBoolean("enableStaticFilesExternalDir", externalDirs);
+        assertEquals("defaulthost/", S3Path.namespace("/files/test"));
+        assertEquals("defaulthost/", S3Path.namespace("/shared/test"));
+        assertEquals("defaulthost/", S3Path.namespace("/WEB-INF/imgcache/shared/test"));
+    }
 }

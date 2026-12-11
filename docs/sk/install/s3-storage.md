@@ -44,17 +44,19 @@ Constants.setBoolean("s3Enabled", true);
 
 Po zmene pripojenia, prihlasovacích údajov alebo parametrov cache reštartujte WebJET. Dočasné uploady v `/WEB-INF/tmp`, administrácia a spustiteľné JSP/class súbory zostávajú lokálne. Neukladajte celé webové sídlo zadaním koreňa `/`.
 
-Zapnutie S3 nevyžaduje `enableStaticFilesExternalDir` ani zástupnú hodnotu `cloudStaticFilesDir`. Tieto existujúce premenné nemeníme: ovplyvňujú aj oddelenie databázových údajov podľa domén. Ich zmenu posudzujte samostatne, aby existujúce záznamy galérie či iných aplikácií zostali viditeľné.
+S3 funguje aj s prázdnou hodnotou `cloudStaticFilesDir`. Nastavenie `enableStaticFilesExternalDir` ovplyvňuje okrem súborov aj delenie databázových údajov galérie a ďalších aplikácií podľa domény.
 
 ### Domény a kľúče objektov
 
-Pri vypnutom `multiDomainEnabled` sa `/files/manual.pdf` uloží ako `defaulthost/files/manual.pdf`. Pri zapnutom režime viacerých domén používa WebJET existujúce pravidlo názvu doménového priečinka: malé písmená, bez úvodného `www.`; cloudová inštalácia zachováva aj delenie podľa prvých troch písmen.
+Pri `enableStaticFilesExternalDir=false` používajú všetky domény prefix `defaulthost/`. Ak dva weby odkazujú na rovnakú virtuálnu cestu `/files/manual.pdf`, čítajú aj upravujú ten istý objekt `defaulthost/files/manual.pdf`. Prefix `defaulthost/` sa používa aj pri vypnutom `multiDomainEnabled`.
 
-Pri viacerých doménach priečinok `/shared` a jeho cache náhľadov používajú spoločný priestor `shared`. Otvorený súbor a stream si zapamätajú doménu pri vytvorení. Úlohy spustené mimo HTTP požiadavky musia pri zapnutom `multiDomainEnabled` nastaviť `RequestBean` s doménou; chýbajúci kontext spôsobí chybu.
+Ak sú `multiDomainEnabled` aj `enableStaticFilesExternalDir` zapnuté, každý web má vlastný prefix. Napríklad na `www.example.org` sa súbor uloží ako `example.org/files/manual.pdf`. WebJET názov domény prevedie na malé písmená a odstráni úvodné `www.`. Cloudová inštalácia pridáva aj podpriečinky podľa prvých troch písmen. Priečinok `/shared` a jeho náhľady sú spoločné pre všetky domény. Pri práci s doménovými súbormi mimo HTTP požiadavky nastavte v `RequestBean` doménu ešte pred otvorením súboru alebo streamu.
+
+Zmenou režimu sa zmenia kľúče, pod ktorými WebJET hľadá súbory. Ak už bucket obsahuje súbory pod pôvodnými prefixmi, pred prepnutím ich treba presunúť. Pri zlúčení domén do `defaulthost/` najprv skontrolujte, či majú súbory s rovnakou cestou aj rovnaký obsah.
 
 ### Prázdny bucket
 
-Ak už bucket obsahuje objekty, priečinky sa odvodia z ich kľúčov. V úplne prázdnom buckete vytvorte základné priečinky cez WebJET API po nastavení doménového kontextu, aby ich prieskumník mohol ponúknuť:
+Ak už bucket obsahuje objekty, priečinky sa odvodia z ich kľúčov. V úplne prázdnom buckete vytvorte základné priečinky cez WebJET API, aby ich prieskumník mohol ponúknuť.
 
 ```java
 for (String path : new String[] {"/files", "/images", "/images/gallery", "/shared"}) {
@@ -63,7 +65,7 @@ for (String path : new String[] {"/files", "/images", "/images/gallery", "/share
 }
 ```
 
-Pri viacerých doménach vykonajte inicializáciu pre každú doménu. Pri vlastnom `s3UseForDirs` inicializujte iba vybrané priečinky. Súbory sa tým nekopírujú z disku.
+Pri spoločnom prefixe stačí inicializácia raz. Pri doménových prefixoch ju vykonajte v kontexte každej domény. Pri vlastnom `s3UseForDirs` inicializujte iba vybrané priečinky. Inicializácia vytvorí len prázdne priečinky.
 
 ### Prevádzka
 

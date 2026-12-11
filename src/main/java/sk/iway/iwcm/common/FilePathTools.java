@@ -25,6 +25,8 @@ import sk.iway.iwcm.io.IwcmFile;
  */
 public class FilePathTools
 {
+	public static final String DEFAULT_DOMAIN_FOLDER = "defaulthost";
+
     private static String[] CLIENT_ABORT_MESSAGES = null;
 
 	private static String normalizeVirtualPath(String virtualPath)
@@ -114,7 +116,7 @@ public class FilePathTools
 	{
 		if (Constants.getBoolean("multiDomainEnabled")==false)
 		{
-			return "defaulthost";
+			return DEFAULT_DOMAIN_FOLDER;
 		}
 
 		domain = domain.toLowerCase();
