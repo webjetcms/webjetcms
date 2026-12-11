@@ -27,6 +27,7 @@
 
 ## Bezpečnost
 
+- Jádro WebJET CMS můžete ručně zkontrolovat akcí CodeQL na GitHube nebo na macOS skriptem `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otevře lokální HTML report v prohlížeči. [Spuštění analýzy a přístup k výsledkům](developer/backend/security.md#statická-bezpečnostní-analýza-zdrojového-kódu-sast)
 - Při přihlášení přes OAuth2 se podrobnosti o účtu a synchronizaci skupin zapisují na úrovni `DEBUG`. Účet se v diagnostice iv auditu označuje přihlašovacím jménem. [Logování OAuth2](install/oauth2/oauth2.md#logování)
 - Audit při změně konfigurační proměnné vynechá původní hodnotu, pokud byla šifrována nebo pokud správce šifruje novou hodnotu. Platí to i při vypnutí šifrování. [Citlivé údaje v auditu](sysadmin/audit/README.md#citlivé-údaje-v-audite)
 - Parametry `_logLevel`, `_writePerfStat` a `_disableCache` vyžadují povolenou IP adresu a důvěryhodnou hlavičku `Referer` při zapnuté kontrole `xsrfReferers`. [Použití parametrů ladění](sysadmin/pentests/README.md#ladící-url-parametry) (#445).

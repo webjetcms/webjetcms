@@ -27,6 +27,7 @@
 
 ## Safety
 
+- You can manually check the WebJET CMS core with the CodeQL action on GitHub or with the `./ant/codeql.sh` script on macOS. The script saves the results to `build/codeql/` and opens a local HTML report in the browser. [Running the analysis and accessing the results](developer/backend/security.md#static-security-analysis-source-code-sast)
 - When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
 - Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)
 - Parameters `_logLevel`, `_writePerfStat` and `_disableCache` require an allowed IP address and a trusted header `Referer` when checking `xsrfReferers` is enabled. [Using debug parameters](sysadmin/pentests/README.md#debug-url-parameters) (#445).

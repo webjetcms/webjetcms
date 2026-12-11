@@ -17,8 +17,19 @@ Vysvětlení použitých piktogramů:
 - [ ] Refaktorovat kód na `Modulith` architekturu, umožní lépe oddělit jednotlivé sekce/moduly.
 - [ ] Analyzovat používání JS funkce `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstranit starou `PathFilter.getCustomPath()`.
-- [ ] Doplnit možnost nastavit API endpoint pro AI integrace (OpenAI, Gemini...), nyní jsou natvrdo v AI knihovně.
-- [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit uživatelům přihlášení výhradně přes firemního poskytovatele OAuth2, například Keycloak.
+- [ ] Doplnit v CMS nastavení základní URL API zvlášť pro OpenAI, Gemini a OpenRouter.
+- [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit výhradně firemní SSO přes OAuth2 iv nasazeních, kde zaměstnanci a zákazníci používají různé poskytovatele identity.
+
+## SEO a GEO – možnosti
+
+Zvažujeme rozšíření [nástrojů pro vyhledávače](redactor/apps/seo/README.md) o podporu viditelnosti webu ve výsledcích vyhledávání (SEO) i v odpovědích AI služeb (GEO).
+
+- **SEO a GEO asistent v editoru stránky.** Asistent by porovnal otázky z Google Search Console s obsahem stránky. Pokud se například lidé ptají na lhůtu vyřízení žádosti, mohl by ve schválených podkladech vyhledat lhůtu, ukázat redaktorovi její zdroj a navrhnout větu k doplnění. Pokud údaj v podkladech chybí, upozornil by na něj redaktora.
+- **Schválená fakta o značce, produktu nebo službě.** Produktový tým by při každém údaji evidoval schválený zdroj, trh a dobu platnosti. Pokud by například text kampaně sliboval víkendovou podporu u všech variant služby, asistent by označil větu a ukázal redaktorovi pasáž, podle které podpora platí pouze pro vybranou variantu. O úpravě textu by rozhodl redaktor před publikováním.
+- **Návrhy interních odkazů při psaní.** Asistent by v rozepsaném článku označil konkrétní slova a navrhl, na kterou stránku produktu, návod nebo formulář by mohly odkazovat. Redaktor by si mohl vyhledat i publikované stránky, na které dosud nevede odkaz z žádné jiné stránky webu.
+- **Od otázky návštěvníka ke správnému formuláři.** Pokud by se ve vyhledávání na webu opakovala otázka „Kde mohu doplnit přílohu k odeslané žádosti?“, asistent by redaktorovi navrhl, na kterou stránku doplnit krátkou odpověď a přímý odkaz na příslušný formulář. Po zveřejnění by redaktor mohl sledovat, kolik návštěvníků po takovém vyhledání přešlo na formulář.
+- **Veřejné stránky i ve formátu Markdown.** Na stejné URL by si AI nástroj mohl hlavičkou `Accept: text/markdown` vyžádat hlavní obsah publikované stránky včetně nadpisů, tabulek a odkazů. Redaktor by například upravil ceník jen jednou a po publikování by nové ceny byly dostupné v HTML i v Markdownu.
+- **Citace a návštěvy z AI služeb.** Marketing by při stránce viděl počet citací, které vykazují dostupné zdroje, například Bing Webmaster Tools. Ve statistice webu by mohl sledovat, kolik návštěv přišlo přes rozpoznané odkazy z AI služeb a kolik z těchto návštěv vedlo například k odeslání poptávky, pokud web tento cíl měří.
 
 ## 2026
 
