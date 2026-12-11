@@ -51,7 +51,7 @@ class HeadlessNewsRestControllerTest {
 
     @Test
     void listNewsRejectsMissingRequiredGroupIds() throws Exception {
-        mockMvc.perform(post("/rest/headless/v1/news")
+        mockMvc.perform(post("/rest/v1/headless/news")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -59,7 +59,7 @@ class HeadlessNewsRestControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/rest/v1/headless", "/rest/headless/v1"})
+    @ValueSource(strings = {"/rest/v1/headless", HeadlessPageRestController.COMPATIBILITY_PATH})
     void listNewsCapsPageSizeAndReturnsServicePaginationTotals(String base) throws Exception {
         HeadlessNewsResponse serviceResponse = new HeadlessNewsResponse();
         serviceResponse.setPage(2);
@@ -104,7 +104,7 @@ class HeadlessNewsRestControllerTest {
                         groupsDbMock.when(GroupsDB::getInstance).thenReturn(groupsDB);
                         when(groupsDB.expandGroupIdsToChilds(new int[] { 24 }, true)).thenReturn(new int[] { 24, 25 });
 
-                        mockMvc.perform(post("/rest/headless/v1/news")
+                        mockMvc.perform(post("/rest/v1/headless/news")
                                                         .contentType(MediaType.APPLICATION_JSON)
                                                         .content("{\"groupIds\":[26]}"))
                                         .andExpect(status().isBadRequest());
@@ -127,7 +127,7 @@ class HeadlessNewsRestControllerTest {
             groupsDbMock.when(GroupsDB::getInstance).thenReturn(groupsDB);
             when(groupsDB.expandGroupIdsToChilds(new int[] { 24 }, true)).thenReturn(new int[] { 24 });
 
-            mockMvc.perform(post("/rest/headless/v1/news")
+            mockMvc.perform(post("/rest/v1/headless/news")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"groupIds\":[24]}"))
                     .andExpect(status().isInternalServerError())

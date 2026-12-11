@@ -1,6 +1,6 @@
 # Headless REST služby
 
-Headless REST služby používajú základnú cestu `/rest/v1/headless/`. Existujúce integrácie môžu naďalej volať tie isté služby pod pôvodnou cestou `/rest/headless/v1/`. [Verzovanie verejného REST API](../../custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
+Headless REST služby používajú základnú cestu `/rest/v1/headless/`. [Verzovanie verejného REST API](../../custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 
 Ak zdrojová IP adresa nemá povolený prístup k danému kontroléru, služba vráti HTTP `401`. Platí to aj pre prihláseného administrátora. Pozrite si [nastavenie prístupu k verejným REST službám](../../custom-apps/spring/public-services.md).
 

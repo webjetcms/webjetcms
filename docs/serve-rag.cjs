@@ -22,7 +22,7 @@ function createPreview({ backend, docs = 'http://127.0.0.1:3000' }) {
   if (webjet.username || webjet.password || preview.username || preview.password) {
     throw new Error('Provide server URLs without credentials.');
   }
-  const searchPath = webjet.pathname.replace(/\/$/, '') + '/rest/rag/markdown/search';
+  const searchPath = webjet.pathname.replace(/\/$/, '') + '/rest/v1/rag/markdown/search';
   const config = JSON.stringify({ endpoint: searchPath }).replace(/</g, '\\u003c');
   return http.createServer((req, res) => {
     const origin = `http://${req.headers.host}`;

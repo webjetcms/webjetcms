@@ -41,7 +41,7 @@ class HeadlessPageRestControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/rest/v1/headless", "/rest/headless/v1"})
+    @ValueSource(strings = {"/rest/v1/headless", HeadlessPageRestController.COMPATIBILITY_PATH})
     void getPageByPathNormalizesPathBeforeResolvingPage(String base) throws Exception {
         PageResponse page = new PageResponse();
         page.setDocId(12);
@@ -60,7 +60,7 @@ class HeadlessPageRestControllerTest {
 
     @Test
     void getPageByPathRejectsEmptyPath() throws Exception {
-        mockMvc.perform(get("/rest/headless/v1/pages/by-path").param("path", "   "))
+        mockMvc.perform(get("/rest/v1/headless/pages/by-path").param("path", "   "))
                 .andExpect(status().isBadRequest())
             .andExpect(content().string(org.hamcrest.Matchers.containsString(
                 "Path parameter is required.")));

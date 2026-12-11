@@ -44,7 +44,7 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
 
     /** The public identifier locates the original exception, including for errors handled inside MVC. */
     @ParameterizedTest
-    @ValueSource(strings = {"/rest/v1/headless", "/rest/headless/v1"})
+    @ValueSource(strings = {"/rest/v1/headless", HeadlessPageRestController.COMPATIBILITY_PATH})
     void validationExceptionIsLoggedButNeverReturned(String base) throws Exception {
         var pages = mock(HeadlessPageService.class);
         var controller = spy(new HeadlessPageRestController(pages, mock(HeadlessNavigationService.class)));
@@ -101,7 +101,7 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
         boolean enabled = Constants.getBoolean("multistepform_validateOnBlur");
         Constants.setBoolean("multistepform_validateOnBlur", true);
         try {
-            var validate = post("/rest/multistep-form/validate-field").param("form-name", "contact")
+            var validate = post("/rest/v1/multistep-form/validate-field").param("form-name", "contact")
                     .param("step-id", "1").param("language", "en").param("field-id", "email")
                     .contentType(MediaType.APPLICATION_JSON).content("{}");
             var response = mvc.perform(validate).andReturn().getResponse();

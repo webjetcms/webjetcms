@@ -2851,9 +2851,9 @@ public class PathFilter implements Filter
 	}
 
 	private static boolean requiresCustomCsrfToken(String path) {
-		String legacyPath = PublicRestPaths.legacyPath(path);
+		String alternatePath = PublicRestPaths.alternatePath(path);
 		return DocTools.isUrlAllowed(path, "csrfRequiredUrls", false)
-				|| (!path.equals(legacyPath) && DocTools.isUrlAllowed(legacyPath, "csrfRequiredUrls", false));
+				|| (!path.equals(alternatePath) && DocTools.isUrlAllowed(alternatePath, "csrfRequiredUrls", false));
 	}
 
 	private static void setCustomPath(String path) {
@@ -2893,9 +2893,9 @@ public class PathFilter implements Filter
 				}
 			}
 
-			String legacyPath = PublicRestPaths.legacyPath(path);
+			String alternatePath = PublicRestPaths.alternatePath(path);
 			for (String blockedPath : blockedPaths) {
-				if (path.contains(blockedPath) || (!path.equals(legacyPath) && legacyPath.contains(blockedPath))) {
+				if (path.contains(blockedPath) || (!path.equals(alternatePath) && alternatePath.contains(blockedPath))) {
 					Logger.debug(PathFilter.class, "Blocked path detected, path="+path+", blocked="+blockedPath);
 					return true;
 				}

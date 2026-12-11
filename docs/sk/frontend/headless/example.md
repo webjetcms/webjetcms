@@ -34,7 +34,7 @@ Upravte `.env` podľa vašej inštalácie:
 PUBLIC_API_BASE=https://cms.example.com/rest/v1/headless
 
 #Optional variables
-#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/
+#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/
 #HEADLESS_HOST=127.0.0.1
 #HEADLESS_PORT=3000
 #HEADLESS_HTTPS=true
@@ -258,7 +258,7 @@ Konfigurácia automaticky proxy-uje požiadavky na obrázky, `/thumb`, súbory a
 
 ```txt
 // Prefixy, ktoré sa presmerujú na CMS backend
-/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/, /apps/form/mvc/
+/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/v1/, /apps/form/mvc/
 ```
 
 ![](multistep-form.png)

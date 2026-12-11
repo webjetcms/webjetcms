@@ -29,12 +29,12 @@ cp .env.example .env
 Modify `.env` according to your installation:
 
 ```bash
-# Headless CMS API endpoint (full path including /rest/headless/v1)
+# Headless CMS API endpoint (full path including /rest/v1/headless)
 # Update this to match your Headless CMS server
-PUBLIC_API_BASE=https://cms.example.com/rest/headless/v1
+PUBLIC_API_BASE=https://cms.example.com/rest/v1/headless
 
 #Optional variables
-#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/
+#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/
 #HEADLESS_HOST=127.0.0.1
 #HEADLESS_PORT=3000
 #HEADLESS_HTTPS=true
@@ -128,7 +128,7 @@ Uses API: `getNavigation()`
 Content from the CMS is served by a combination of middleware and CMS render:
 
 - **`middleware.ts`** catches every 404 response from dedicated pages and rewrites the URL to `/cms/render?path=<originálna-cesta>&query=<pôvodné-parametre>` (Astro internal `rewrite`). The path is sent to the CMS API without URL parameters to correctly find the page; the original parameters remain available to the renderer.
-- **`cms/[...slug].astro`** is a CMS renderer – it reads the parameter `path`, calls the API `GET /rest/headless/v1/pages/by-path?path=<cesta>` and displays the HTML content.
+- **`cms/[...slug].astro`** is a CMS renderer – it reads the parameter `path`, calls the API `GET /rest/v1/headless/pages/by-path?path=<cesta>` and displays the HTML content.
 
 The CMS catch-all is intentionally placed under `/cms/`, not in the root `pages/`. This way it doesn't overwrite dedicated pages (e.g. `/news`, `/search`) and Astro will correctly display the actual error when a dedicated page fails to compile (without silent fallback to the CMS).
 
@@ -156,7 +156,7 @@ Features:
 - Displays labels by `perexGroups` (e.g. `Investície`, `Podnikanie`)
 - Link to news detail
 
-Uses API: `listNews()` (POST `/rest/headless/v1/news`), `getNavigation()`
+Uses API: `listNews()` (POST `/rest/v1/headless/news`), `getNavigation()`
 
 **Example of news configuration:**
 
@@ -189,7 +189,7 @@ Features:
 - Display loading status while loading
 - Display error message on failure
 
-Uses API: `POST /rest/headless/v1/news` (called directly from the browser)
+Uses API: `POST /rest/v1/headless/news` (called directly from the browser)
 
 > Note: For client-side calls, the backend must have a CORS policy configured in the `accessControlAllowOriginValue` configuration variable. For example:
 
@@ -214,7 +214,7 @@ Features:
 - Snippet with context of the found text
 - "No results" status and empty status (no entered term)
 
-Uses API: `search()` (GET `/rest/headless/v1/actions/search`), `getNavigation()`
+Uses API: `search()` (GET `/rest/v1/headless/actions/search`), `getNavigation()`
 
 ---
 
@@ -258,7 +258,7 @@ The configuration automatically proxies requests for images, `/thumb`, files, an
 
 ```txt
 // Prefixy, ktoré sa presmerujú na CMS backend
-/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/, /apps/form/mvc/
+/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/v1/, /apps/form/mvc/
 ```
 
 ![](multistep-form.png)
@@ -290,7 +290,7 @@ Script `start` runs `node ./dist/server/entry.mjs`.
 At a minimum, set:
 
 ```bash
-PUBLIC_API_BASE=https://cms.vasadomena.sk/rest/headless/v1
+PUBLIC_API_BASE=https://cms.vasadomena.sk/rest/v1/headless
 HEADLESS_HOST=0.0.0.0
 HEADLESS_PORT=3000
 ```

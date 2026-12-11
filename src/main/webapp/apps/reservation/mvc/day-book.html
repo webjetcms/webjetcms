@@ -114,7 +114,7 @@
 
         function loadSupportData() {
             const requestId = ++latestSupportRequest;
-            let url = "/rest/reservation-app/calendar-support-values";
+            let url = "/rest/v1/reservation-app/calendar-support-values";
             url =  urlUpdateParam(url, "reservation-object-id", document.getElementById("reservationObjectId").value);
             let urlMonth = currentMonth + 1;
             if(urlMonth < 10) urlMonth = "0" + urlMonth;
@@ -328,7 +328,7 @@
             let email = document.getElementById("email").value;
             let priceInput = document.getElementById("price");
 
-            let url = "/rest/reservation-app/compute-reservation-price";
+            let url = "/rest/v1/reservation-app/compute-reservation-price";
             url =  urlUpdateParam(url, "reservation-date-from", selectedDateFrom);
             url =  urlUpdateParam(url, "reservation-date-to", selectedDateTo);
             url =  urlUpdateParam(url, "object-id", reservationObjectId);

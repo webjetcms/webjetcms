@@ -35,7 +35,7 @@ class CalendarServiceTest extends BaseWebjetTest {
     void disabledCalendarReturnsNotFound(String path) throws Exception {
         try (var modules = mockStatic(Modules.class)) {
             modules.when(Modules::getInstance).thenReturn(mock(Modules.class));
-            mvc.perform(get("/rest/events-calendar" + path).param("from", "2026-12-01").param("to", "2026-12-31"))
+            mvc.perform(get("/rest/v1/events-calendar" + path).param("from", "2026-12-01").param("to", "2026-12-31"))
                 .andExpect(status().isNotFound());
         }
     }
@@ -70,7 +70,7 @@ class CalendarServiceTest extends BaseWebjetTest {
     }
 
     private void assertTypes(String expected) throws Exception {
-        var response = mvc.perform(get("/rest/events-calendar/types"))
+        var response = mvc.perform(get("/rest/v1/events-calendar/types"))
             .andExpect(status().isOk()).andReturn().getResponse();
         var json = new ObjectMapper();
         assertEquals(json.readTree(expected), json.readTree(response.getContentAsByteArray()));

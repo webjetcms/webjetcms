@@ -101,7 +101,7 @@ import { StatsByCharts } from '/apps/_common/charts/stats-by-charts.js';
 ### 2. Creating an instance and graphs
 
 ```javascript
-fetch("/rest/multistep-form-stat/get-stat-data?form-name=" + urlFormName)
+fetch("/rest/v1/multistep-form-stat/get-stat-data?form-name=" + urlFormName)
     .then(response => response.json())
     .then(data => {
         let instance = new StatsByCharts({

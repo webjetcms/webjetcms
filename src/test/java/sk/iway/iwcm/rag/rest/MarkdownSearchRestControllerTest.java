@@ -91,7 +91,7 @@ class MarkdownSearchRestControllerTest extends BaseWebjetTest {
         when(semanticSearch.isAvailable()).thenReturn(false);
         try (var domains = mockStatic(CloudToolsForCore.class)) {
             domains.when(CloudToolsForCore::getDomainId).thenReturn(7);
-            mvc.perform(get("/rest/rag/markdown/search").param("query", "").param("language", "sk"))
+            mvc.perform(get("/rest/v1/rag/markdown/search").param("query", "").param("language", "sk"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Cache-Control", "no-store"));
             verify(semanticSearch).isAvailable();
@@ -134,7 +134,7 @@ class MarkdownSearchRestControllerTest extends BaseWebjetTest {
         Constants.setString("restAllowedIpAddresses", globalAllowedIps);
         Constants.setBoolean("ragMarkdownSearchRequireLogin", false);
         Constants.setString("ragMarkdownFolders", "/docs/public");
-        var request = get("/rest/rag/markdown/search").param("query", "users").param("language", "sk")
+        var request = get("/rest/v1/rag/markdown/search").param("query", "users").param("language", "sk")
             .with(httpRequest -> {
                 httpRequest.setRemoteAddr(remoteIp);
                 return httpRequest;
@@ -173,7 +173,7 @@ class MarkdownSearchRestControllerTest extends BaseWebjetTest {
         Constants.setString("ragMarkdownFolders", "/docs/public,/admin/docs/webjetcms,file:/docs");
         Map<String, Object> filters = Map.of("sourceRoots", List.of(
             "/docs/public/sk/admin", "/admin/docs/webjetcms/sk/admin", "file:/docs/sk/admin"));
-        MockHttpServletRequestBuilder request = get("/rest/rag/markdown/search")
+        MockHttpServletRequestBuilder request = get("/rest/v1/rag/markdown/search")
             .param("query", "users").param("language", "sk").param("directory", "/sk/admin/");
         if (loggedIn) {
             Identity user = new Identity();
@@ -206,7 +206,7 @@ class MarkdownSearchRestControllerTest extends BaseWebjetTest {
         Constants.setString("ragMarkdownFolders", "/docs/public");
         Constants.setInt("spamProtectionTimeout-search", timeout);
         Constants.setInt("spamProtectionHourlyLimit-search", hourlyLimit);
-        var request = get("/rest/rag/markdown/search").param("query", " mariadb ").param("language", "cs");
+        var request = get("/rest/v1/rag/markdown/search").param("query", " mariadb ").param("language", "cs");
 
         try (var domains = mockStatic(CloudToolsForCore.class);
                 var installation = mockStatic(InitServlet.class, CALLS_REAL_METHODS);
@@ -214,7 +214,7 @@ class MarkdownSearchRestControllerTest extends BaseWebjetTest {
             domains.when(CloudToolsForCore::getDomainId).thenReturn(7);
             installation.when(InitServlet::isTypeCloud).thenReturn(cloud);
             statTables.when(() -> StatNewDB.getTableSuffix("stat_searchengine")).thenReturn("_2026_12");
-            mvc.perform(get("/rest/rag/markdown/search").param("query", "mariadb")
+            mvc.perform(get("/rest/v1/rag/markdown/search").param("query", "mariadb")
                 .param("language", "cs").param("directory", "/en/admin/"))
                 .andExpect(status().isBadRequest());
             Constants.setBoolean("ragMarkdownSearchRequireLogin", true);

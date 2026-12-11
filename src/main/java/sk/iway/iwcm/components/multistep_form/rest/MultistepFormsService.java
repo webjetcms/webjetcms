@@ -539,7 +539,7 @@ public class MultistepFormsService {
                     fileInfo.put("size", file.length());
                     fileInfo.put("success", true);
                     if(FileTools.isImage(originalFileName) && originalFileName.toLowerCase(Locale.ROOT).endsWith(".svg") == false) {
-                        String thumbnailUrl = UriComponentsBuilder.fromPath("/rest/multistep-form/temp-file-preview")
+                        String thumbnailUrl = UriComponentsBuilder.fromPath("/rest/v1/multistep-form/temp-file-preview")
                             .queryParam("form-name", formName)
                             .queryParam("file-key", fileKey)
                             .build()

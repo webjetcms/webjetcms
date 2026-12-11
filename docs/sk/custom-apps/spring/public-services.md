@@ -23,11 +23,11 @@ Vo vlastnej REST službe, ktorá rozširuje triedu [RestController](../../../../
 
 ## Verzovanie verejného REST API
 
-Od verzie WebJET CMS `2026.0-SNAPSHOT` používajte v nových integráciách verejné REST služby jadra pod cestou `/rest/v1/`. Napríklad `GET /rest/v1/documents/50124` aj pôvodné `GET /rest/documents/50124` načítajú tú istú stránku. Obe adresy volajú priamo tú istú metódu s rovnakými parametrami a kontrolou oprávnení. Pre [headless služby](../../frontend/headless/services.md) platí dvojica `/rest/v1/headless/` a pôvodná `/rest/headless/v1/`.
+Verejné REST služby jadra používajú cestu `/rest/v1/`. Napríklad požiadavka `GET /rest/v1/documents/50124` načíta stránku s ID `50124`. [Headless služby](../../frontend/headless/services.md) sú dostupné pod `/rest/v1/headless/`.
 
 Pri spätne kompatibilnom rozšírení ponecháme službu v tej istej verzii. Ak zmena vyžaduje úpravu existujúcej integrácie (napríklad odstránenie poľa odpovede), pridáme ďalšiu verziu pod `/rest/v2/`. Integrácie môžu počas prechodu používať pôvodnú verziu. Pred ukončením jej podpory zverejníme v zozname zmien termín ukončenia a postup prechodu na novú verziu. Pevná oznamovacia lehota zatiaľ nie je stanovená.
 
-Ak v reverznom proxy alebo v nastavení CORS používate pravidlá pre konkrétne adresy služieb, pri aktualizácii ich nastavte pre obe cesty.
+Ak v reverznom proxy alebo v nastavení CORS používate pravidlá pre konkrétne adresy služieb, nastavte ich pre služby pod `/rest/v1/`, ktoré integrácia používa.
 
 ## Chybové odpovede verejného REST API
 
@@ -67,7 +67,7 @@ Pri čítaní verejnej stránky cez službu `/rest/v1/documents` dostane volajú
 Pred povolením služby skontrolujte, čo vo vašom projekte ukladáte do polí `fieldA` až `fieldT` a kto smie tieto hodnoty aj e-mail autora čítať. Ak údaje posielate priamo do mobilnej aplikácie, používateľ ich môže získať z odpovede aj vtedy, keď ich aplikácia na obrazovke nezobrazuje.
 
 ```java
-    @RequestMapping(path={"/rest/v1/documents/{param}/**", "/rest/documents/{param}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/documents/{param}/**", method=RequestMethod.GET)
 ```
 
 Vstupným parametrom je **id** alebo **virtuálna cesta** objektu, ktorý chcete získať.
@@ -111,7 +111,7 @@ Služba vráti len prekladové kľúče, ktorých začiatky sú nastavené v kon
 Na získanie prekladových textov slúži koncový bod typu `GET` :
 
 ```java
-    @RequestMapping(path={"/rest/v1/properties/{lng}/{prefix:.+}", "/rest/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/properties/{lng}/{prefix:.+}", method=RequestMethod.GET)
 ```
 
 Vstupnými parametrami sú **jazyk** (napr. `sk`, `en`), v ktorom budú preložené hodnoty kľúča a samotný začiatok/prefix prekladových kľúčov.
@@ -135,7 +135,7 @@ Príklad vrátených hodnôt:
 Na získanie prekladov podľa kľúča s hodnotou vo formáte `Entry<String, String>` slúži nasledujúci koncový bod typu `GET` :
 
 ```java
-    @RequestMapping(path={"/rest/v1/property/{lng}/{key:.+}/**", "/rest/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/property/{lng}/{key:.+}/**", method=RequestMethod.GET)
 ```
 
 Vstupnými parametrami sú **jazyk** (napr. `sk`, `en`), v ktorom bude preložená hodnota kľúča a samotný **prekladový kľúč**. Ak hodnota prekladového kľúča obsahuje premenné `{0}, {1} ...` je možné ich vyplniť ďalšími premennými z cesty (z koncového bodu).

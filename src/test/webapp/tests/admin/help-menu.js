@@ -249,7 +249,7 @@ Scenario('Configured documentation origin reaches the layout and WJ helper', asy
     I.amOnPage('/admin/v9/search/');
     I.waitForElement(`${trigger}[data-help-initialized="true"]`, 15);
     documentationSearchUrl = await I.executeScript(() => window.adminSearchContext.documentationSearchUrl);
-    Document.setConfigValue('adminDocumentationSearchUrl', 'http://manual.autotest.invalid:8081/manual/rest/rag/markdown/search', true);
+    Document.setConfigValue('adminDocumentationSearchUrl', 'http://manual.autotest.invalid:8081/manual/rest/v1/rag/markdown/search', true);
     I.amOnPage('/admin/v9/search/');
     openHelp(I);
     I.assertEqual(await I.grabAttributeFrom('[data-help-path="/"]', 'href'), 'http://manual.autotest.invalid:8081/latest/sk/');

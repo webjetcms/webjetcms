@@ -40,7 +40,7 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 	 * <br>
 	 * <br>Example:
 	 * <br>
-	 * <br>URL - /rest/properties/sk/components.abtesting
+	 * <br>URL - /rest/v1/properties/sk/components.abtesting
 	 * <br>Returned pairs:
 	 * 	<br>components.abtesting.dialog_title = AB testovanie
 	 * 	<br>components.abtesting.allowed = AB testovanie povolene
@@ -99,13 +99,13 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 	 * <br>1)
 	 * <br>Property key (in slovak) - converter.number.invalidNumber
 	 * <br>Property value - Hodnota ({1}) v poli {0} musi byt cislo
-	 * <br>URL - /rest/property/sk/converter.number.invalidNumber/4/test
+	 * <br>URL - /rest/v1/property/sk/converter.number.invalidNumber/4/test
 	 * <br>Returned property value - Hodnota (test) v poli 4 musi byt cislo
 	 * <br>
 	 * <br>2)
 	 * <br>Property key (in slovak) - calendar.invitation.saveok-A
 	 * <br>Property value - Dakujeme za akceptovanie schodzky.
-	 * <br>URL - /rest/property/sk/calendar.invitation.saveok-A
+	 * <br>URL - /rest/v1/property/sk/calendar.invitation.saveok-A
 	 * <br>Returned property value - Dakujeme za akceptovanie schodzky.
 	 *
 	 * @param request
@@ -125,7 +125,7 @@ public class PropertiesRestController extends sk.iway.iwcm.rest.RestController
 		String value = prop.getText(key);
 
 		String calledUrl = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
-		String paramsString = PublicRestPaths.legacyPath(calledUrl).substring( ("/rest/property/"+lng+"/"+key).length() );
+		String paramsString = PublicRestPaths.canonicalPath(calledUrl).substring( ("/rest/v1/property/"+lng+"/"+key).length() );
 
 		//doplnime parametre {i}, ak su zadane
 		if(Tools.isNotEmpty(paramsString) && paramsString.length()>1)

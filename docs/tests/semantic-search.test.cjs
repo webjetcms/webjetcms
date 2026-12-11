@@ -75,7 +75,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
     { title: 'External result', url: 'https://example.com/', snippet: 'Excluded' },
     { title: 'Invalid path', url: '/%00/en/', snippet: 'Excluded' }
   ], answer: 'Answer with <script> text.' } };
-  await page.route('**/rest/rag/markdown/search?**', async route => {
+  await page.route('**/rest/v1/rag/markdown/search?**', async route => {
     requestUrl = new URL(route.request().url());
     assert.equal(await page.locator('#documentation-dialog-query').isDisabled(), true);
     assert.equal(await page.locator('.documentation-search-progress').isVisible(), true);
@@ -92,7 +92,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
   await page.locator('#documentation-query').fill('Edit a page');
   await page.locator('.documentation-search button').click();
   await page.waitForFunction(() => document.querySelector('.documentation-search-results').children.length === 1);
-  assert.equal(requestUrl.pathname, '/rest/rag/markdown/search');
+  assert.equal(requestUrl.pathname, '/rest/v1/rag/markdown/search');
   assert.deepEqual(Object.fromEntries(requestUrl.searchParams), {
     query: 'Edit a page', language: 'en', directory: '/en/redactor/'
   });

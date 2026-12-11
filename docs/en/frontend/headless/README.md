@@ -15,12 +15,12 @@ flowchart TD
     C --> D[Database / file system]
 ```
 
-- [Headless REST services](services.md) are available under the path `/rest/headless/v1/`.
+- [Headless REST services](services.md) are available under the path `/rest/v1/headless/`.
 - Authentication is handled via session cookies – the frontend must push cookies from the CMS back to the browser (`Set-Cookie` headers).
 
 There are also applications implemented on the server side that can also be integrated. Typically, however, they require `jQuery/Bootstrap`, of course you can [program your own application](../../custom-apps/README.md) with the technology you use on the frontend.
 
-If the editor inserts a form into the page, the frontend receives its HTML in the body of the page. The submission is processed by the form application. For example, a multi-step form sends each step to `POST /rest/multistep-form/save-form`. The stored responses can be read by an external system via [protected REST administration interface](../../custom-apps/spring/api-auth.md#reading-submitted-forms).
+If the editor inserts a form into the page, the frontend receives its HTML in the body of the page. The submission is processed by the form application. For example, a multi-step form sends each step to `POST /rest/v1/multistep-form/save-form`. The stored responses can be read by an external system via [protected REST administration interface](../../custom-apps/spring/api-auth.md#reading-submitted-forms).
 
 ![](gallery.png)
 
@@ -30,7 +30,7 @@ Settings are configured in the WebJET CMS administration → **Settings → Conf
 
 | Variable | Description | Example value |
 | --- | --- | --- |
-| `accessControlAllowOriginUrls` | Paths (URL patterns) for which the CORS header `Access-Control-Allow-Origin` is set. Separate with a comma. | `/rest/headless/*,/rest/*` |
+| `accessControlAllowOriginUrls` | Paths (URL patterns) for which the CORS header `Access-Control-Allow-Origin` is set. Separate with a comma. | `/rest/v1/` |
 | `accessControlAllowOriginValue` | Allowed origin domains for CORS. Can contain multiple values ​​separated by commas - the backend will automatically match based on the `Referer` request header. | `https://frontend.example.com` |
 | `restAllowedIpAddresses` | Common list for [public REST services](../../custom-apps/spring/public-services.md). By default, it does not allow any IP address. | empty value |
 
@@ -47,7 +47,7 @@ restAllowedIpAddresses-HeadlessActionsRestController=127.0.0.1
 To allow the frontend application running on `https://frontend.example.com` to call the API, set:
 
 ```txt
-accessControlAllowOriginUrls=/rest/*
+accessControlAllowOriginUrls=/rest/v1/
 accessControlAllowOriginValue=https://frontend.example.com
 ```
 
@@ -75,7 +75,7 @@ Create a `.env` file in the root directory of the project:
 
 ```bash
 # .env
-PUBLIC_API_BASE=https://cms.iway.sk/rest/headless/v1
+PUBLIC_API_BASE=https://cms.iway.sk/rest/v1/headless
 ```
 
 **Note:** The prefix `PUBLIC_` is required for Astro - it means that the variable will also be available in the browser. In client code it is obtained as:
@@ -96,12 +96,12 @@ Example `.env.example`:
 
 ```bash
 # .env.example
-# Headless CMS API endpoint (full path including /rest/headless/v1)
+# Headless CMS API endpoint (full path including /rest/v1/headless)
 # Update this to match your Headless CMS server
-PUBLIC_API_BASE=https://cms.example.com/rest/headless/v1
+PUBLIC_API_BASE=https://cms.example.com/rest/v1/headless
 
 # Optional variables
-#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/
+#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/
 #HEADLESS_HOST=127.0.0.1
 #HEADLESS_PORT=3000
 #HEADLESS_HTTPS=true
@@ -122,19 +122,19 @@ The frontend application usually also needs to serve images, files and `/thumb` 
 /thumb/
 /shared/
 /components/
-/rest/
+/rest/v1/
 ```
 
 In the sample Astro application, the proxy is configured automatically in `astro.config.mjs`:
 
-- **Backend origin is calculated automatically** from `PUBLIC_API_BASE` (by removing `/rest/headless/v1`).
+- **Backend origin is calculated automatically** from `PUBLIC_API_BASE` (by removing `/rest/v1/headless`).
 
 Other available variables in the `.env` file:
 
 | variable | Description | Default value |
 | --- | --- | --- |
-| `PUBLIC_API_BASE` | Full path to Headless API | `https://cms.example.com/rest/headless/v1` |
-| `HEADLESS_PROXY_PREFIXES` | URL prefixes that are proxied to the backend | `/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/` |
+| `PUBLIC_API_BASE` | Full path to Headless API | `https://cms.example.com/rest/v1/headless` |
+| `HEADLESS_PROXY_PREFIXES` | URL prefixes that are proxied to the backend | `/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/` |
 | `HEADLESS_HOST` | The host on which the frontend server is listening. | `127.0.0.1` |
 | `HEADLESS_PORT` | Frontend port | `3000` |
 | `HEADLESS_HTTPS` | Enable HTTPS for frontend server (`true`/`false`) | `false` |

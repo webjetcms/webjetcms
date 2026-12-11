@@ -67,7 +67,7 @@ V **Nastavení → Konfigurace** nastavte `restAllowedIpAddresses-MarkdownSearch
 
 Po povolení IP adresy `ragMarkdownSearchRequireLogin` aktuální domény ve výchozím nastavení vyžaduje libovolného přihlášeného uživatele; hodnota `false` umožní také anonymní vyhledávání ve všech nakonfigurovaných kořenech včetně `/admin/` a `file:`. Blokované cesty a ochrana jednotlivých webových souborů uživatelskými skupinami se nadále respektují. Kontrola přihlášení proběhne před voláním embeddingů a generováním odpovědi AI.
 
-API `/rest/rag/markdown/search` je mimo administrátorskou cestu. Nastavení přihlášení nemění ochranu samotného prohlížeče Docsify, souborů ani zprávy indexu. Pro běžné uživatele nebo anonymní přístup nasazujte obsah na přístupnou webovou cestu, například `/docs/webjetcms/`, nebo na samostatnou dokumentační doménu s WebJET backendem na stejném originu. Soubory pod `/admin/` nadále podléhají ochraně administrace.
+API `/rest/v1/rag/markdown/search` je mimo administrátorskou cestu. Nastavení přihlášení nemění ochranu samotného prohlížeče Docsify, souborů ani zprávy indexu. Pro běžné uživatele nebo anonymní přístup nasazujte obsah na přístupnou webovou cestu, například `/docs/webjetcms/`, nebo na samostatnou dokumentační doménu s WebJET backendem na stejném originu. Soubory pod `/admin/` nadále podléhají ochraně administrace.
 
 Indexování `file:` samo nezpřístupní obsah přes HTTP. Výsledky obsahují název, úryvek a úplnou cestu `sourcePath`, ale `url` je `null`. Docsify pro `file:/docs/...` vytvoří odkaz do aktuálního prohlížeče, který musí poskytovat obsah mapované složky `/docs/`. Ostatní souborové kořeny zobrazují název bez odkazu.
 
@@ -111,7 +111,7 @@ Pro výchozí produkční REST službu `https://docs.webjetcms.sk` stačí:
 npm run docs:rag
 ```
 
-Otevřete `http://127.0.0.1:3001/sk/`. Dokumentace se načte z lokálního statického serveru a vyhledávání použije `https://docs.webjetcms.sk/rest/rag/markdown/search`. Lokální náhled nesdílí přihlašovací cookies produkční domény, proto tento způsob vyžaduje povolené anonymní vyhledávání na backendu (`ragMarkdownSearchRequireLogin=false`).
+Otevřete `http://127.0.0.1:3001/sk/`. Dokumentace se načte z lokálního statického serveru a vyhledávání použije `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. Lokální náhled nesdílí přihlašovací cookies produkční domény, proto tento způsob vyžaduje povolené anonymní vyhledávání na backendu (`ragMarkdownSearchRequireLogin=false`).
 
 Náhled můžete otevřít také prostřednictvím vlastního názvu hostitele směřujícího na `127.0.0.1`, například `http://docs.interway.sk:3001/sk/`. Cíl volání REST určuje parametr `--backend` s výchozí hodnotou `https://docs.webjetcms.sk`. Parametr `--docs` má výchozí hodnotu `http://127.0.0.1:3000` a `--port` hodnotu `3001`.
 
@@ -175,7 +175,7 @@ Při přechodu ze starší verze:
 Po IP kontrole se jako první ověří dostupnost sémantického vyhledávání. Pokud není dostupné, API vrátí HTTP `503` před validací parametrů, načtením kořenů, kontrolou cache a voláním AI. Kontrola platí i pro požadavky, jejichž výsledky jsou uloženy v cache.
 
 ```http
-GET /rest/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
+GET /rest/v1/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
 ```
 
 Parametry `query` a `language` jsou povinné. Prohledávají se všechny přístupné kořeny nakonfigurované přes `ragMarkdownFolders` ve vybraném jazyce, případně omezené parametrem `directory`. Kořen dokumentace se v požadavku neposílá. `query` může mít 1 až 2000 znaků. Generování odpovědi AI řídí automaticky konfigurační proměnná `ragAnswerAllowed` ; parametr požadavku `answer` se nepoužívá. API vrátí nejvýše 10 dokumentů:
@@ -198,7 +198,7 @@ Parametry `query` a `language` jsou povinné. Prohledávají se všechny příst
 Volitelný parametr `directory` omezuje vyhledávání na adresář aktuální stránky včetně všech podadresářů. Obsahuje jazyk a úvodní i koncový lomítko, například `/sk/admin/`:
 
 ```http
-GET /rest/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
+GET /rest/v1/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
 ```
 
 Backend přeloží adresář na cestu v každém přístupném kořeni. U kořene `file:/docs` se hledá pod `file:/docs/sk/admin/` ; u kořene `/admin/docs/webjetcms` pod `/admin/docs/webjetcms/sk/admin/`. Je-li nakonfigurován pouze hlubší kořen, například `file:/docs/sk/admin/users`, prohledává se pouze tento kořen. Sousední adresáře se nezahrnou. Filtr se aplikuje před seřazením a limitováním výsledků ve vektorovém i fulltextovém vyhledávání a omezuje i kontext odpovědi AI. Bez `directory` se adresář neomezuje. Jazyk v cestě musí odpovídat parametru `language` ; relativní cesty a segmenty `..` nejsou povoleny.

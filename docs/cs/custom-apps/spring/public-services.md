@@ -3,7 +3,7 @@
 Veřejné služby REST popsané na této stránce jsou ve výchozím nastavení zavřené i pro `127.0.0.1`. V části **Nastavení → Konfigurace** povolte pouze služby a zdrojové adresy, které vaše integrace potřebuje. Pokud například server `192.168.1.5` čte text webových stránek, ponechte globální seznam prázdný a nastavte `restAllowedIpAddresses-DocRestController=192.168.1.5`.
 
 - `restAllowedIpAddresses` - ​​společný seznam pro všechny služby používající tuto kontrolu. Použije se, když konkrétní kontrolér nemá vlastní seznam. Ve výchozím nastavení je prázdný.
-- `restAllowedIpAddresses-DocRestController` - ​​povolené IP adresy pro čtení celého objektu `DocDetails` přes `/rest/documents`
+- `restAllowedIpAddresses-DocRestController` - ​​povolené IP adresy pro čtení celého objektu `DocDetails` přes `/rest/v1/documents`
 - `restAllowedIpAddresses-PropertiesRestController` - ​​povolené IP adresy pro volání služby překladových klíčů
 - `restAllowedIpAddresses-MarkdownSearchRestController` - ​​povolené IP adresy pro [vyhledávání v Markdown dokumentaci](../apps/rag/markdown-search.md)
 
@@ -29,20 +29,20 @@ Pokud má například účet právo na aplikaci **Formuláře** a přístup ke k
 
 ## Text web stránky
 
-Při čtení veřejné stránky přes službu `/rest/documents` dostane volající z povolené IP adresy i bez přihlášení celý objekt `DocDetails` ve formátu JSON. Odpověď obsahuje také e-mail autora stránky (`authorEmail`) a hodnoty uživatelských polí `fieldA` až `fieldT`. U stránek chráněných skupinami uživatelů služba kontroluje i práva návštěvníka.
+Při čtení veřejné stránky přes službu `/rest/v1/documents` dostane volající z povolené IP adresy i bez přihlášení celý objekt `DocDetails` ve formátu JSON. Odpověď obsahuje také e-mail autora stránky (`authorEmail`) a hodnoty uživatelských polí `fieldA` až `fieldT`. U stránek chráněných skupinami uživatelů služba kontroluje i práva návštěvníka.
 
 Před povolením služby zkontrolujte, co ve vašem projektu ukládáte do polí `fieldA` až `fieldT` a kdo smí tyto hodnoty i e-mail autora číst. Pokud data posíláte přímo do mobilní aplikace, uživatel je může získat z odpovědi i tehdy, když je aplikace na obrazovce nezobrazuje.
 
 ```java
-    @RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path={"/rest/v1/documents/{param}/**"}, method=RequestMethod.GET)
 ```
 
 Vstupním parametrem je **id** nebo **virtuální cesta** objektu, který chcete získat.
 
 Příklady použití:
-- `/rest/documents/50124`
-- `/rest/documents/en/gallery/kitchen`
-- `/rest/documents/en/home-html`
+- `/rest/v1/documents/50124`
+- `/rest/v1/documents/en/gallery/kitchen`
+- `/rest/v1/documents/en/home-html`
 
 ## Vyhledávání v Markdown dokumentaci
 
@@ -51,7 +51,7 @@ Služba sémanticky vyhledává v nakonfigurovaných kořenech Markdown dokument
 Příklad volání koncového bodu typu `GET`:
 
 ```http
-GET /rest/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
+GET /rest/v1/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
 ```
 
 Parametry:
@@ -77,13 +77,13 @@ Služba vrátí pouze překladové klíče, jejichž začátky jsou nastaveny v 
 K získání překladových textů slouží koncový bod typu `GET` :
 
 ```java
-    @RequestMapping(path={"/rest/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
+    @RequestMapping(path={"/rest/v1/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
 ```
 
 Vstupními parametry jsou **jazyk** (např. `sk`, `en`), ve kterém budou přeloženy hodnoty klíče a samotný začátek/prefix překladových klíčů.
 
 Příklady použití:
-- `/rest/properties/sk/components.abtesting`
+- `/rest/v1/properties/sk/components.abtesting`
 
 Tento koncový bod vrátí seznam párů jako mapu `Map<String, String>`, kde každý pár se skládá z **klíče s prefixem** a jeho **hodnotou (překladem)**.
 
@@ -99,18 +99,18 @@ Příklad vrácených hodnot:
 K získání překladů podle klíče s hodnotou ve formátu `Entry<String, String>` slouží následující koncový bod typu `GET` :
 
 ```java
-    @RequestMapping(path={"/rest/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path={"/rest/v1/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
 ```
 
 Vstupními parametry jsou **jazyk** (např. `sk`, `en`), ve kterém bude přeložena hodnota klíče a samotný **překladový klíč**. Pokud hodnota překladového klíče obsahuje proměnné `{0}, {1} ...` je možné je vyplnit dalšími proměnnými ze silnice (z koncového bodu).
 
 #### Příklady požití a vrácených hodnot
 
-Při zadání cesty `/rest/property/sk/calendar.invitation.saveok-A` se vrátí hodnota překladového klíče `calendar.invitation.saveok-A` v českém (`sk`) jazyce jako `Dakujeme za akceptovanie schodzky.`.
+Při zadání cesty `/rest/v1/property/sk/calendar.invitation.saveok-A` se vrátí hodnota překladového klíče `calendar.invitation.saveok-A` v českém (`sk`) jazyce jako `Dakujeme za akceptovanie schodzky.`.
 
 **Složitý příklad**
 
-Při zadání cesty jako `/rest/property/sk/converter.number.invalidNumber/4/test` chceme získat překladový klíč `converter.number.invalidNumber` s hodnotou přeloženou do jazyka `sk`. Hodnota překladového klíče je `Hodnota ({1}) v poli {0} musi byt cislo`.
+Při zadání cesty jako `/rest/v1/property/sk/converter.number.invalidNumber/4/test` chceme získat překladový klíč `converter.number.invalidNumber` s hodnotou přeloženou do jazyka `sk`. Hodnota překladového klíče je `Hodnota ({1}) v poli {0} musi byt cislo`.
 
 Zadané byly 2 volitelné parametry a to `4` a `test`. Protože parametr `4` byl první, nahradí parametr `{0}` a parametr `test` nahradí `{1}`.
 

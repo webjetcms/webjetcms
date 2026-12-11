@@ -571,7 +571,7 @@ public class Sender extends TimerTask
 							//it must be httpS otherwise it will be ignored by Apple Mail and maybe other clients too
 <span class="fc" id="L572">							StringBuilder unsubscribedUrl = new StringBuilder(&quot;&lt;&quot;).append(Tools.replace(dmailListUnsubscribeBaseHref, &quot;http://&quot;, &quot;https://&quot;));</span>
 <span class="fc" id="L573">							String hash = getClickHash(emailId);</span>
-<span class="fc" id="L574">							unsubscribedUrl.append(&quot;/rest/dmail/unsubscribe?&quot;+Constants.getString(&quot;dmailStatParam&quot;)+&quot;=&quot;+hash);</span>
+<span class="fc" id="L574">							unsubscribedUrl.append(&quot;/rest/v1/dmail/unsubscribe?&quot;+Constants.getString(&quot;dmailStatParam&quot;)+&quot;=&quot;+hash);</span>
 <span class="fc" id="L575">							unsubscribedUrl.append(&quot;&gt;&quot;);</span>
 
 <span class="fc" id="L577">							Pair&lt;Boolean, Exception&gt; result = new MailHelper()</span>

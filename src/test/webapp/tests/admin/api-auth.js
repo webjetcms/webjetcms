@@ -22,7 +22,7 @@ async function isBasicAuthEnabled(I) {
         return basicAuthEnabled;
     }
 
-    let response = await I.sendGetRequest('/rest/basic-auth-enabled', {
+    let response = await I.sendGetRequest('/rest/v1/basic-auth-enabled', {
         'x-auth-token': ''
     });
     I.say("basic-auth-allowed: "+response.status+" "+response.data.result);

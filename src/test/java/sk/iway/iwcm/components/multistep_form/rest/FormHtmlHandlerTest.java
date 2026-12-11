@@ -286,7 +286,7 @@ class FormHtmlHandlerTest {
             FormHtmlHandler handler = new FormHtmlHandler("contact", 1, request);
             org.jsoup.nodes.Document page = Jsoup.parseBodyFragment(handler.getFormStepHtml(2L, request));
             assertEquals("A & B", page.selectFirst("form").attr("data-title"));
-            assertEquals("/rest/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
+            assertEquals("/rest/v1/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
             assertEquals("A & B", page.selectFirst("section").attr("data-title"));
             assertEquals("A & B", page.selectFirst(".row").attr("data-title"));
             assertEquals("A & B", page.selectFirst("i").text());

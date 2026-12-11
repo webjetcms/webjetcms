@@ -75,7 +75,7 @@ import javax.servlet.http.HttpServletRequest;
 	 * Get current basic auth status. It's used in autotests api-auth.js
 	 * @return
 	 */
-	@GetMapping(path={&quot;/rest/basic-auth-enabled&quot;})
+	@GetMapping(path={&quot;/rest/v1/basic-auth-enabled&quot;})
 	public String isBasicAuthEnabled()
 	{
 <span class="fc" id="L81">		return &quot;{ \&quot;result\&quot;: &quot; + SpringSecurityConf.isBasicAuthEnabled() + &quot; }&quot;;</span>

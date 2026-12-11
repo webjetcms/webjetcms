@@ -281,7 +281,7 @@
         WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/multistep-form-stat/get-stat-data"));
+            const response = await fetch(getStatUrl("/rest/v1/multistep-form-stat/get-stat-data"));
             const data = await response.json();
 
             updateStatCards(data);
@@ -302,7 +302,7 @@
         //WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
+            const response = await fetch(getStatUrl("/rest/v1/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
             const data = await response.json();
             await updateStatsCharts(data);
         } catch(error) {

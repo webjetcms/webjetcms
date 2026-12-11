@@ -3,7 +3,7 @@
 Všechny služby jsou dostupné pod základní cestou:
 
 ```txt
-/rest/headless/v1/
+/rest/v1/headless/
 ```
 
 Pokud zdrojová IP adresa nemá povolený přístup k danému kontroléru, služba vrátí HTTP `401`. Platí to i pro přihlášeného administrátora. Viz [nastavení přístupu k veřejným REST službám](../../custom-apps/spring/public-services.md).
@@ -22,7 +22,7 @@ Odpovědi jsou ve formátu JSON. Detail stránky podporuje také HTML. Chybové 
 
 ## Stránky
 
-### GET `/rest/headless/v1/pages/by-path`
+### GET `/rest/v1/headless/pages/by-path`
 
 Vrátí obsah stránky podle její virtuální cesty.
 
@@ -45,7 +45,7 @@ Zveřejněnou přihlašovací stránku může na aktuální doméně otevřít i
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
+curl "https://cms.example.com/rest/v1/headless/pages/by-path?path=/o-nas"
 ```
 
 **Odpověď:**
@@ -73,7 +73,7 @@ S hlavičkou `Accept: text/html` dostane klient vykreslené HTML přímo v těle
 
 ---
 
-### GET `/rest/headless/v1/preview/pages/by-id`
+### GET `/rest/v1/headless/preview/pages/by-id`
 
 Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – náhled před uveřejněním.
 
@@ -92,7 +92,7 @@ Při `adminCheckUserGroups=true` oba náhledy kontrolují přístupové skupiny.
 
 ## Navigace
 
-### GET `/rest/headless/v1/navigation`
+### GET `/rest/v1/headless/navigation`
 
 Vrátí strom složek pro aktuálního návštěvníka. Vynechá interní složky, složky skryté v menu a větve, ke kterým návštěvník nemá přístup. Má-li složku nastavenou hlavní stránku a návštěvník ji nemůže zobrazit, vynechá se celá složka is potomky. Složka bez nastavené hlavní stránky může ve stromu zůstat jako položka bez odkazu.
 
@@ -110,7 +110,7 @@ Při zadání `rootGroupId` se kontrolují i ​​nadřazené složky. Pokud je
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
+curl "https://cms.example.com/rest/v1/headless/navigation?rootPath=/&depth=2"
 ```
 
 **Odpověď:**
@@ -141,7 +141,7 @@ curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
 
 ## Novinky (News)
 
-### POST `/rest/headless/v1/news`
+### POST `/rest/v1/headless/news`
 
 Vrátí stránkovaný seznam novinek. Používá POST kvůli složitější vstupní struktuře.
 
@@ -216,7 +216,7 @@ Headless API pro novinky nyní povoluje načíst pouze adresáře nakonfigurovan
 
 ## Vyhledávání
 
-### GET `/rest/headless/v1/actions/search`
+### GET `/rest/v1/headless/actions/search`
 
 Vyhledává v publikovaných stránkách se zapnutým vyhledáváním. Pro každou shodu platí stejná přístupová práva jako při čtení detailu stránky. Pokud stránka nemá vlastní skupiny uživatelů, rozhodují skupiny její složky. Pokud jsou obě nastavení prázdná, použije se `passwordProtectedAutoId`.
 
@@ -239,7 +239,7 @@ Pokud frontend volá službu ze serveru, při vyhledávání přihlášeného n�
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&size=20"
+curl "https://cms.example.com/rest/v1/headless/actions/search?q=produkt&page=0&size=20"
 ```
 
 **Odpověď:**

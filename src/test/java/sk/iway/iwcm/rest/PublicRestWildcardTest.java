@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -20,18 +20,23 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 class PublicRestWildcardTest extends BaseWebjetTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new DocRestController(), new PropertiesRestController()).build();
 
+    static String[] apiBases() {
+        String base = "/rest/v1/";
+        return new String[]{base, PublicRestPaths.legacyPath(base)};
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"/rest", "/rest/v1"})
+    @MethodSource("apiBases")
     void resolvesDocumentIdAndNestedVirtualPath(String base) throws Exception {
         String oldIps = Constants.getString("restAllowedIpAddresses-DocRestController");
         try (var documents = mockStatic(DocDB.class)) {
             Constants.setString("restAllowedIpAddresses-DocRestController", "127.0.0.1");
             DocDB db = mock(DocDB.class);
             documents.when(DocDB::getInstance).thenReturn(db);
-            mvc.perform(get(base + "/documents/50124")).andExpect(status().isOk());
+            mvc.perform(get(base + "documents/50124")).andExpect(status().isOk());
             verify(db).getDoc(50124);
 
-            mvc.perform(get(base + "/documents/en/gallery/home-html")).andExpect(status().isOk());
+            mvc.perform(get(base + "documents/en/gallery/home-html")).andExpect(status().isOk());
             documents.verify(() -> DocDB.getDocIdFromURL("/en/gallery/home.html", null));
         } finally {
             Constants.setString("restAllowedIpAddresses-DocRestController", oldIps);
@@ -39,7 +44,7 @@ class PublicRestWildcardTest extends BaseWebjetTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/rest", "/rest/v1"})
+    @MethodSource("apiBases")
     void substitutesArgumentsFollowingTheTranslationKey(String base) throws Exception {
         String oldIps = Constants.getString("restAllowedIpAddresses-PropertiesRestController");
         String oldKeys = Constants.getString("propertiesRestControllerAllowedKeysPrefixes");
@@ -49,7 +54,7 @@ class PublicRestWildcardTest extends BaseWebjetTest {
             Prop prop = mock(Prop.class);
             translations.when(() -> Prop.getInstance("sk")).thenReturn(prop);
             when(prop.getText("test.args")).thenReturn("{1} in field {0}");
-            mvc.perform(get(base + "/property/sk/test.args/4/name"))
+            mvc.perform(get(base + "property/sk/test.args/4/name"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("name in field 4")));
         } finally {
             Constants.setString("restAllowedIpAddresses-PropertiesRestController", oldIps);

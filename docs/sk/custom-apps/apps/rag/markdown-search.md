@@ -67,7 +67,7 @@ V **Nastavenia → Konfigurácia** nastavte `restAllowedIpAddresses-MarkdownSear
 
 Po povolení IP adresy `ragMarkdownSearchRequireLogin` aktuálnej domény predvolene vyžaduje ľubovoľného prihláseného používateľa; hodnota `false` umožní aj anonymné vyhľadávanie vo všetkých nakonfigurovaných koreňoch vrátane `/admin/` a `file:`. Blokované cesty a ochrana jednotlivých webových súborov používateľskými skupinami sa naďalej rešpektujú. Kontrola prihlásenia prebehne pred volaním embeddingov a generovaním odpovede AI.
 
-API `/rest/rag/markdown/search` je mimo administrátorskej cesty. Nastavenie prihlásenia nemení ochranu samotného prehliadača Docsify, súborov ani správy indexu. Pre bežných používateľov alebo anonymný prístup nasadzujte obsah na prístupnú webovú cestu, napríklad `/docs/webjetcms/`, alebo na samostatnú dokumentačnú doménu s WebJET backendom na rovnakom origine. Súbory pod `/admin/` naďalej podliehajú ochrane administrácie.
+API `/rest/v1/rag/markdown/search` je mimo administrátorskej cesty. Nastavenie prihlásenia nemení ochranu samotného prehliadača Docsify, súborov ani správy indexu. Pre bežných používateľov alebo anonymný prístup nasadzujte obsah na prístupnú webovú cestu, napríklad `/docs/webjetcms/`, alebo na samostatnú dokumentačnú doménu s WebJET backendom na rovnakom origine. Súbory pod `/admin/` naďalej podliehajú ochrane administrácie.
 
 Indexovanie `file:` samo nesprístupní obsah cez HTTP. Výsledky obsahujú názov, úryvok a úplnú cestu `sourcePath`, ale `url` je `null`. Docsify pre `file:/docs/...` vytvorí odkaz do aktuálneho prehliadača, ktorý musí poskytovať obsah mapovaného priečinka `/docs/`. Ostatné súborové korene zobrazujú názov bez odkazu.
 
@@ -111,7 +111,7 @@ Pre predvolenú produkčnú REST službu `https://docs.webjetcms.sk` stačí:
 npm run docs:rag
 ```
 
-Otvorte `http://127.0.0.1:3001/sk/`. Dokumentácia sa načíta z lokálneho statického servera a vyhľadávanie použije `https://docs.webjetcms.sk/rest/rag/markdown/search`. Lokálny náhľad nezdieľa prihlasovacie cookies produkčnej domény, preto tento spôsob vyžaduje povolené anonymné vyhľadávanie na backende (`ragMarkdownSearchRequireLogin=false`).
+Otvorte `http://127.0.0.1:3001/sk/`. Dokumentácia sa načíta z lokálneho statického servera a vyhľadávanie použije `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. Lokálny náhľad nezdieľa prihlasovacie cookies produkčnej domény, preto tento spôsob vyžaduje povolené anonymné vyhľadávanie na backende (`ragMarkdownSearchRequireLogin=false`).
 
 Náhľad môžete otvoriť aj cez vlastný názov hostiteľa smerujúci na `127.0.0.1`, napríklad `http://docs.interway.sk:3001/sk/`. Cieľ REST volaní určuje parameter `--backend` s predvolenou hodnotou `https://docs.webjetcms.sk`. Parameter `--docs` má predvolenú hodnotu `http://127.0.0.1:3000` a `--port` hodnotu `3001`.
 

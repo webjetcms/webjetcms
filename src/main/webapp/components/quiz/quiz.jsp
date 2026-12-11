@@ -247,7 +247,7 @@ $(function() {
 		if($(this).hasClass('sendResults') == true) {
 			//console.log('sending ajax');
 			$.ajax({
-				url: '/rest/quiz/saveAnswers/' + quizStatus.getQuizId() + '/' + quizStatus.getFormId(),
+				url: '/rest/v1/quiz/saveAnswers/' + quizStatus.getQuizId() + '/' + quizStatus.getFormId(),
 				type:"POST",
 				data: quizStatus.getAnswersJSONString(),
 				contentType:"application/json; charset=utf-8",

@@ -36,7 +36,7 @@ import java.util.List;
  * Searches published pages for headless clients.
  */
 @RestController
-@RequestMapping({"/rest/v1/headless/actions", "/rest/headless/v1/actions"})
+@RequestMapping({"/rest/v1/headless/actions", HeadlessPageRestController.COMPATIBILITY_PATH + "/actions"})
 @Tag(name = "Headless Actions", description = "Search for headless clients")
 public class HeadlessActionsRestController extends sk.iway.iwcm.rest.RestController {
 

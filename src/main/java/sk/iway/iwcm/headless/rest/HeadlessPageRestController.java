@@ -37,12 +37,14 @@ import java.util.List;
 
 /**
  * REST controller for headless page retrieval and navigation with content negotiation.
- * Supports GET /rest/headless/v1/pages/by-path and GET /rest/headless/v1/navigation.
+ * Supports GET /rest/v1/headless/pages/by-path and GET /rest/v1/headless/navigation.
  */
 @RestController
-@RequestMapping({"/rest/v1/headless", "/rest/headless/v1"})
+@RequestMapping({"/rest/v1/headless", HeadlessPageRestController.COMPATIBILITY_PATH})
 @Tag(name = "Headless Pages", description = "Page retrieval endpoints for headless consumption")
 public class HeadlessPageRestController extends sk.iway.iwcm.rest.RestController {
+
+    public static final String COMPATIBILITY_PATH = "/rest/headless/v1";
 
     private final HeadlessPageService headlessPageService;
     private final HeadlessNavigationService headlessNavigationService;

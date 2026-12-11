@@ -40,10 +40,10 @@ import java.util.List;
  * Accepts POST requests with NewsActionBean-compatible JSON parameters
  * and returns a list of DocDetails items with pagination metadata.
  *
- * Endpoint: POST /rest/headless/v1/news
+ * Endpoint: POST /rest/v1/headless/news
  */
 @RestController
-@RequestMapping({"/rest/v1/headless", "/rest/headless/v1"})
+@RequestMapping({"/rest/v1/headless", HeadlessPageRestController.COMPATIBILITY_PATH})
 @Tag(name = "Headless News", description = "News listing endpoint for headless consumption")
 public class HeadlessNewsRestController extends sk.iway.iwcm.rest.RestController {
 

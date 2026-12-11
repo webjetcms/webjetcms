@@ -3,7 +3,7 @@
 All services are available under the basic route:
 
 ```txt
-/rest/headless/v1/
+/rest/v1/headless/
 ```
 
 If the source IP address is not allowed access to the given controller, the service returns HTTP `401`. This also applies to a logged in administrator. See [setting access to public REST services](../../custom-apps/spring/public-services.md).
@@ -22,7 +22,7 @@ Responses are in JSON format. The page detail also supports HTML. Error response
 
 ## Pages
 
-### GET `/rest/headless/v1/pages/by-path`
+### GET `/rest/v1/headless/pages/by-path`
 
 Returns the content of the page according to its virtual path.
 
@@ -45,7 +45,7 @@ A published login page can be opened by an unlogged visitor on the current domai
 **Example call:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
+curl "https://cms.example.com/rest/v1/headless/pages/by-path?path=/o-nas"
 ```
 
 **Answer:**
@@ -73,7 +73,7 @@ With the `Accept: text/html` header, the client receives the rendered HTML direc
 
 ---
 
-### GET `/rest/headless/v1/preview/pages/by-id`
+### GET `/rest/v1/headless/preview/pages/by-id`
 
 Returns page content according to `docId` (document ID). Intended for CMS editor - preview before publishing.
 
@@ -92,7 +92,7 @@ With `adminCheckUserGroups=true` both views check access groups. The page settin
 
 ## Navigation
 
-### GET `/rest/headless/v1/navigation`
+### GET `/rest/v1/headless/navigation`
 
 Returns the folder tree for the current visitor. It skips internal folders, folders hidden in menus, and branches that the visitor does not have access to. If a folder has a home page set and the visitor cannot view it, the entire folder and its children are skipped. A folder without a home page set can remain in the tree as an unlinked item.
 
@@ -110,7 +110,7 @@ When specifying `rootGroupId`, parent folders are also checked. If the selected 
 **Example call:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
+curl "https://cms.example.com/rest/v1/headless/navigation?rootPath=/&depth=2"
 ```
 
 **Answer:**
@@ -141,7 +141,7 @@ curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
 
 ## News
 
-### POST `/rest/headless/v1/news`
+### POST `/rest/v1/headless/news`
 
 Returns a paginated list of news items. Uses POST for a more complex input structure.
 
@@ -216,7 +216,7 @@ The Headless News API now only allows loading of directories configured in the `
 
 ## Search
 
-### GET `/rest/headless/v1/actions/search`
+### GET `/rest/v1/headless/actions/search`
 
 Searches published pages with search enabled. Each match has the same access rights as reading the page detail. If the page does not have its own user groups, its folder groups take precedence. If both settings are empty, `passwordProtectedAutoId` is used.
 
@@ -239,7 +239,7 @@ If the frontend calls a service from the server, when looking for a logged-in vi
 **Example call:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&size=20"
+curl "https://cms.example.com/rest/v1/headless/actions/search?q=produkt&page=0&size=20"
 ```
 
 **Answer:**

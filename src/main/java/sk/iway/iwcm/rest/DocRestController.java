@@ -40,11 +40,11 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	 * <br>Examples:
 	 * <br>
 	 * <br>1)
-	 * <br>URL - /rest/documents/50124
+	 * <br>URL - /rest/v1/documents/50124
 	 * <br>2)
-	 * <br>URL - /rest/documents/en/gallery/kitchen
+	 * <br>URL - /rest/v1/documents/en/gallery/kitchen
 	 * <br>3)
-	 * <br>URL - /rest/documents/en/home-html
+	 * <br>URL - /rest/v1/documents/en/home-html
 	 *
 	 * @param request - http request
 	 * @param param docId, or virtualPath
@@ -86,7 +86,7 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	private int getDocId(String param, String calledUrl, HttpServletRequest request)
 	{
 		int docId;
-		String restOfTheUrl = PublicRestPaths.legacyPath(calledUrl).substring( ("/rest/documents/"+param).length() );
+		String restOfTheUrl = PublicRestPaths.canonicalPath(calledUrl).substring( ("/rest/v1/documents/"+param).length() );
 
 		if(Tools.isEmpty(restOfTheUrl) || restOfTheUrl.equals("/"))
 		{
