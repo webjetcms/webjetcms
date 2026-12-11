@@ -27,9 +27,31 @@ Workflow `.github/workflows/gradle.yml` spúšťa testy a v samostatnej úlohe o
 
 ## Statická bezpečnostná analýza zdrojového kódu (SAST)
 
-Štandardná CI/CD nakonfigurovaná v repozitári WebJET CMS nespúšťa automatickú statickú bezpečnostnú analýzu zdrojového kódu (SAST). Neposkytuje preto výsledok SAST na vyhodnotenie pred nasadením. Na lokálnu analýzu vo VS Code projekt odporúča rozšírenie `SonarSource.sonarlint-vscode`, ktoré je uvedené aj v konfigurácii vývojového kontajnera.
+Zdrojový kód jadra WebJET CMS môžete na GitHube skontrolovať ručne pomocou akcie **CodeQL**. Analyzuje Javu a JavaScript/TypeScript vo vybranej vetve. Java sa analyzuje bez kompilácie, takže výsledok nezahŕňa triedy vytvorené až pri zostavení, napríklad implementácie generované cez MapStruct. Pri odoslaní zmien ani pri otvorení pull requestu sa táto akcia nespúšťa.
+
+1. V repozitári otvorte **Actions → CodeQL → Run workflow**. Na spustenie potrebujete právo zápisu do repozitára. Tento workflow používa režim **Advanced setup**. Režim **Default setup** spúšťa aj automatické kontroly.
+2. Na prvú kontrolu vyberte vetvu `main` a potvrďte **Run workflow**. V detaile behu uvidíte kontrolovaný commit a stav analýzy oboch jazykov.
+3. Po dokončení oboch úloh otvorte **Security and quality → Code scanning**. Vyberte kontrolovanú vetvu. Pri každom náleze môžete skontrolovať závažnosť, dotknuté miesto v kóde a stav riešenia.
+
+**Viditeľnosť výsledkov.** Zoznam nálezov v Code scanning vidia používatelia s oprávnením na bezpečnostné nálezy, štandardne od roly **Write**. História behov a ich logy sú vo verejnom repozitári verejne čitateľné. Akcia odosiela report SARIF priamo do Code scanning. Pri prvotnom vyhodnotení ponechajte diagnostické logovanie vypnuté a použite vetvu bez otvoreného pull requestu, pretože anotácie v pull requestoch sú viditeľné aj čitateľom repozitára. [Prístup k bezpečnostným nálezom](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#access-requirements-for-security-features)
+
+Na lokálnu analýzu vo VS Code projekt odporúča rozšírenie `SonarSource.sonarlint-vscode`, ktoré je uvedené aj v konfigurácii vývojového kontajnera.
 
 Ak zákazník vyžaduje SAST pred nasadením, zaraďte kontrolu do CI/CD zákazníckeho projektu. V GitHub Enterprise môžete použiť CodeQL na analýzu kódu v Jave a JavaScripte. Pre súkromný repozitár overte dostupnosť a aktiváciu GitHub Code Security. Ak zákazník používa iný schválený nástroj SAST, môžete ho spúšťať v tej istej pipeline. [Analýza kódu pomocou CodeQL](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning)
+
+### Lokálna analýza CodeQL a otvorenie výsledkov vo VS Code
+
+Stiahnite a rozbaľte **CodeQL CLI bundle** pre svoj operačný systém. Obsahuje aj pravidlá analýzy. Priečinok so spustiteľným súborom `codeql` pridajte do `PATH` a overte inštaláciu príkazom `codeql version`. [Inštalácia CodeQL CLI](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/set-up-codeql-cli)
+
+Na macOS spustite skript z koreňa repozitára. Na vytvorenie HTML reportu potrebuje Python 3.
+
+```sh
+./ant/codeql.sh
+```
+
+Skript skontroluje Javu a JavaScript/TypeScript v pracovnom strome vrátane vašich necommitnutých zmien a nových súborov, ktoré Git neignoruje. Po dokončení otvorí `report.html` v predvolenom prehliadači a vypíše jeho cestu. Každý beh má vlastný podpriečinok v `build/codeql/`, ktorý Git ignoruje. Reporty zostávajú na vašom počítači.
+
+Pre zobrazenie nálezov priamo v kóde otvorte vo VS Code priečinok repozitára a nainštalujte rozšírenie **SARIF Viewer**. Cez **File → Open File…** otvorte `java.sarif` alebo `javascript.sarif` z rovnakého priečinka ako HTML report. V paneli **SARIF Results** môžete výsledky filtrovať a kliknutím prejsť na príslušný riadok. [SARIF Viewer pre VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
 ## Nebezpečný HTML kód
 

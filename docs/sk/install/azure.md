@@ -93,6 +93,39 @@ Pri požiadavke na priame ukladanie objektov do **Azure Blob Storage** treba dop
      --name "<nazov-aplikacie>" --type system --tail 50
    ```
 
+## Centrálne logovanie a metriky v Azure Application Insights
+
+Na každom uzle WebJET CMS môžete zapnúť **Application Insights Java agent 3.x**. Agent v JVM Tomcatu zachytáva správy zo SLF4J/Logbacku, prichádzajúce HTTP požiadavky, volania cez JDBC a štandardné metriky JVM. Odosiela ich priamo do Application Insights. Pre tento zber netreba meniť WAR, pridávať Azure appender do `logback.xml` ani sprístupniť administračné REST API. [Automatický zber telemetrie pre Javu](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-collect-detect?tabs=java)
+
+- **App Service so spravovaným Tomcatom na Linuxe.** V časti **Application Insights** zapnite monitorovanie, vyberte existujúci centrálny prostriedok zákazníka a potvrďte zmenu s reštartom. App Service pripojí agenta k JVM. Pri nastavení cez premenné použite `ApplicationInsightsAgent_EXTENSION_VERSION=~3` a do `APPLICATIONINSIGHTS_CONNECTION_STRING` vložte celý pripojovací reťazec cieľového prostriedku. [Monitorovanie Javy v App Service](https://learn.microsoft.com/en-us/azure/app-service/monitor-app-service?tabs=java)
+- **Container Apps s vlastným Tomcatom.** Do obrazu pridajte JAR zvoleného vydania agenta, napríklad pod názvom `/opt/azure/applicationinsights-agent.jar`. K existujúcim voľbám Tomcatu v `CATALINA_OPTS` pridajte `-javaagent:/opt/azure/applicationinsights-agent.jar`. Nastavte rovnakú premennú `APPLICATIONINSIGHTS_CONNECTION_STRING` a nasaďte novú revíziu. [Pripojenie Java agenta k JVM](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=java)
+
+Z každej repliky povoľte odchádzajúce HTTPS spojenie na adresu príjmu telemetrie (`IngestionEndpoint`). Ak zákazník vyžaduje overenie cez Microsoft Entra ID, prideľte spravovanej identite aplikácie rolu **Monitoring Metrics Publisher** na cieľovom prostriedku a zapnite jej použitie v agentovi. [Overenie agenta cez Microsoft Entra ID](https://learn.microsoft.com/en-us/azure/azure-monitor/app/azure-ad-authentication)
+
+### Aplikačné, prevádzkové a auditné logy
+
+Agent zbiera správy, ktoré prejdú úrovňou logovania vo WebJET CMS aj v agentovi. Predvolená úroveň agenta je `INFO`. Ak požadujete aj správy `DEBUG`, povoľte ich pre príslušné balíky vo WebJET CMS a nastavte `APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL=DEBUG`. V **Application Insights → Logs** nájdete správy v `traces` a správy s objektom výnimky v `exceptions`. [Úrovne logovania WebJET CMS](config/README.md#logovanie) a [konfigurácia Java agenta](https://learn.microsoft.com/en-us/azure/azure-monitor/app/java-standalone-config)
+
+Pri požiadavke na všetky záznamy vypnite vzorkovanie, napríklad nastavením `{"sampling":{"percentage":100}}` v premennej `APPLICATIONINSIGHTS_CONFIGURATION_CONTENT`. Overte aj vzorkovanie pri príjme, filtre a denný limit dát v Azure. Po dosiahnutí limitu môže Azure prerušiť príjem logov. Lokálne logy používajte ako doplnok pri diagnostike. [Vzorkovanie v agentovi](https://learn.microsoft.com/en-us/azure/azure-monitor/app/java-standalone-config) a [denný limit príjmu](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/daily-cap)
+
+| Zdroj mimo aplikačného loggera | Ako zabezpečiť centrálny zber |
+| --- | --- |
+| Logy hostiteľskej služby | V **Diagnostic settings** App Service vyberte požadované kategórie vrátane HTTP a platformových logov. V Container Apps nastavte zber systémových a konzolových logov na úrovni prostredia. Tieto logy sa ukladajú do samostatných tabuliek v centrálnom **Log Analytics workspace** zákazníka. Pre spoločné vyhľadávanie prepojte Application Insights s týmto pracovným priestorom. [Kategórie App Service](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-logs/microsoft-web-sites-logs), [zber v Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/log-options) a [pracovný priestor pre Application Insights](https://learn.microsoft.com/en-us/azure/azure-monitor/app/create-workspace-resource) |
+| Súborové logy Tomcatu | Dodaný kontajnerový príklad zapisuje prístupový log cez `AccessLogValve` do priečinka `logs`. Ak sa vyžaduje pôvodný prístupový záznam, pripojte k súborom zberač alebo presmerujte výstup do centrálne zbieranej konzoly. Overte príjem aj po rotácii súboru alebo výmene repliky. |
+| Audit WebJET CMS | Audit sa ukladá do databázy. Ak patrí do požadovaného rozsahu, nastavte zber auditného súboru z `auditFileLocation`. Druhou možnosťou je v premennej `adminlogCustomLogger` zaregistrovať projektovú implementáciu `AdminlogCustomLogger`, ktorá dohodnuté auditné polia zapíše cez Logback a agent ich odošle. Pri požiadavke na doručenie aj po výpadku použite trvalé uloženie neodoslaných záznamov a opakovanie prenosu. [Odosielanie auditu do externej platformy](architecture.md#odosielanie-auditu-do-externej-platformy) |
+
+### Technické a obchodné metriky
+
+Bez úpravy aplikácie môžete sledovať napríklad trvanie a chybovosť HTTP požiadaviek, využitie CPU procesu a obsadenie pamäte JVM. Ďalšie hodnoty, ktoré aplikácia alebo knižnica už vystavuje cez JMX, môže agent zbierať po nastavení `jmxMetrics` v `applicationinsights.json`. [Metriky JVM a konfigurácia JMX](https://learn.microsoft.com/en-us/azure/azure-monitor/app/java-standalone-config#configure-jmx-metrics)
+
+Obchodné ukazovatele vyberte podľa procesov, ktorých výpadok potrebujete rozpoznať. Spôsob zberu závisí od toho, kde údaj vzniká.
+
+- **Udalosť už má vlastnú logovú správu.** Elektronický obchod napríklad po uložení objednávky zapíše správu `Objednavka ulozena, id=` na úrovni `INFO`. Po nastavení úplného zberu môžete v Application Insights sledovať počet takýchto správ za interval pomocou dotazu nad `traces`.
+- **Údaj poskytuje REST API.** Napríklad `GET /admin/rest/eshop/stats` vráti štatistiky objednávok. Na prenos do Azure potrebujete externý zberač, ktorý sa prihlási do API, prečíta hodnotu za zvolené obdobie a odošle ju ako vlastnú metriku. [Metriky dostupné cez REST vo WebJET CMS](../sysadmin/monitoring/README.md#prevádzkové-metriky-pre-centrálny-dohľad)
+- **Proces potrebuje vlastné počítadlo.** Ak chcete napríklad sledovať počet úspešne prijatých žiadostí, v projektovej aplikácii zvýšte počítadlo cez **OpenTelemetry API** po úspešnom uložení žiadosti. Agent odošle vlastnú metriku do Application Insights. [Vlastné metriky v Application Insights](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify?tabs=java)
+
+**Overenie v pilote.** Otvorte testovaciu stránku a vyhľadajte jej URL v `requests`. Spustite úlohu `sk.iway.iwcm.system.cron.Echo` s jedinečným testovacím textom a vyhľadajte ho v `traces`. V **Metrics** overte hodnotu `Heap Memory Used (MB)`. Pre každý požadovaný zdroj mimo JVM vyhľadajte známy záznam v cieľovom pracovnom priestore. Pri obchodnom počítadle vykonajte jednu úspešnú a jednu zamietnutú operáciu a overte prírastok o jednu. [Automatizované úlohy](../admin/settings/cronjob/README.md)
+
 ## Automatické škálovanie a úlohy na pozadí
 
 WebJET CMS v režime `clusterNames=auto` umožňuje pridávať a odoberať uzly počas prevádzky bez úprav zoznamu členov klastra. Počet replík podľa záťaže riadi Azure. Na každej replike nastavte `webjet_clusterNames=auto` a pripojenie k spoločnej databáze. Nový uzol si pri štarte odvodí meno spravidla z `HOSTNAME` a cez tabuľku `cluster_refresher` prijíma oznámenia napríklad o zmene publikovaného obsahu. [Režim auto](config/README.md#režim-auto)
