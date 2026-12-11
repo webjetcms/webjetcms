@@ -318,10 +318,19 @@ export class EditorAi {
                 showAttachment: true,
                 allowAttachments: ['openai', 'gemini'].includes(assistant.provider)
                     && this._getColumnType(column, assistant.from) === 'text',
-                getInputData: () => {
+                getInputLabel: assistant.provider === 'browser' ? undefined : () => {
+                    if (conversation.selection) return WJ.translate("components.ai_assistants.chat.sourceSelection.js");
+                    if (!assistant.from) return "";
+                    const field = this.EDITOR.TABLE?.DATA.fields.find(item => item.name === assistant.from);
+                    return WJ.translate("components.ai_assistants.chat.sourceField.js", [WJ.htmlToText(field?.label) || assistant.from]);
+                },
+                getInputData: assistant.provider === 'browser' ? undefined : () => {
                     let inputValue = "";
-                    const inputIsSelectedTextInEditor = this._isChatSelectionValid(conversation.selection) === true;
+                    const inputIsSelectedTextInEditor = conversation.selection != null;
                     if (inputIsSelectedTextInEditor) {
+                        if (!this._isChatSelectionValid(conversation.selection)) {
+                            throw new Error(WJ.translate("components.ai_assistants.chat.selectionStale.js"));
+                        }
                         inputValue = conversation.selection.inputValue;
                     } else if (assistant.from) {
                         inputValue = this.EDITOR.get(assistant.from);
@@ -376,6 +385,9 @@ export class EditorAi {
                 && this._getColumnType(column, aiCol.from) === 'text';
         }
         conversation.selection = this._captureChatSelection(column, aiCol);
+        if (conversation.chat?.state?.notice === WJ.translate("components.ai_assistants.chat.selectionStale.js")) {
+            conversation.chat.state.notice = null;
+        }
         return conversation;
     }
 

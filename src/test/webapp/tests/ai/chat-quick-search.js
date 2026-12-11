@@ -37,6 +37,7 @@ Scenario('A standalone chat can be reopened from history after a page reload', a
 
     I.amOnPage('/admin/v9/');
     openChat(I);
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.sourceNone.js')), `${chat} .ai-chat-composer`);
     I.fillField(`${chat} .ai-chat-input`, question);
     I.clickCss(`${chat} .btn-ai-chat-send`);
     I.waitForText(answer, 10, `${chat} .ai-chat-assistant`);

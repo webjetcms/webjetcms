@@ -460,6 +460,14 @@
         padding: 12px 16px 16px;
     }
 
+    .ai-chat-source pre {
+        max-height: 6rem;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin-bottom: 0;
+    }
+
     .ai-chat-composer-panel {
         position: relative;
         padding: 12px 12px 8px;

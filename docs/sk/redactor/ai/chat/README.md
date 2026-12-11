@@ -6,7 +6,7 @@ V AI Čete môžete postupne spresňovať zadanie, pýtať sa na obsah priložen
 
 | Umiestnenie | Na čo slúži | Práca s obsahom stránky |
 | --- | --- | --- |
-| Karta **AI Čet** v rýchlom vyhľadávaní | Samostatné rozhovory, práca s prílohami a uloženou históriou. | Obsah otvorenej stránky sa neposiela. Odpoveď môžete skopírovať. |
+| Karta **AI Čet** v rýchlom vyhľadávaní | Samostatné rozhovory, práca s prílohami a uloženou históriou. | Oznam **Bez obsahu z editora** nad poľom správy znamená, že sa obsah otvorenej stránky neposiela. Odpoveď môžete skopírovať. |
 | Tlačidlo AI pri poli alebo v paneli editora | Návrh a úprava obsahu konkrétneho poľa, textu alebo PageBuilder stránky. | Asistent dostane obsah podľa nastavenia zdrojového poľa alebo označený text. Odpoveď vložíte až vlastným potvrdením. |
 
 ## Začatie rozhovoru
@@ -152,6 +152,8 @@ Vo videu uvidíte, ako z priloženého programu školenia v PDF pripravíte pozv
 </div>
 
 Pri textovom poli alebo v paneli nástrojov editora kliknite na ikonu AI a vyberte asistenta s typom požiadavky **Čet**. Napíšte zadanie a odošlite ho. Označený text v podporovanom editore má prednosť pred obsahom nastaveného **Zdrojového poľa**. Ak text neoznačíte, použije sa zdrojové pole. Ak ani to nie je nastavené, obsah poľa ani stránky sa neposiela. Rovnaké pravidlo platí pre uložené aj nové záznamy a hromadnú úpravu.
+
+Pred odoslaním môžete rozbaliť **Zdroj** a skontrolovať, aký obsah z editora asistent dostane. Pri návrate do editora sa náhľad zavrie. Po opätovnom rozbalení zobrazí aktuálny obsah. Ak ste medzitým obsah editora upravili a výber už nie je platný, čet vás vyzve, aby ste znova označili text a otvorili asistenta. Rozpísaná správa zostane v čete. Asistent s poskytovateľom **Prehliadač** dostane iba vašu správu.
 
 Pri označenom texte v editore dostane asistent aj pokyn vrátiť iba upravený HTML fragment so zachovaním jeho štruktúry. Napríklad pri požiadavke na tučné písmo má doplniť značky `<strong>` priamo do textu bez pridania nadpisu či obalov PageBuildera. Tento pokyn má pri úprave výberu prednosť pred pravidlami asistenta pre tvorbu celej stránky a nezávisí od nastavených CSS tried obalov. Platí pre dočasné aj ukladané čety spracované serverovým poskytovateľom.
 

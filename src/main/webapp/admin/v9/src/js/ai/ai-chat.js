@@ -111,7 +111,16 @@ export class AiChat {
         if (this.options.showAttachment) {
             $composerPanel.append('<div class="ai-chat-drop-overlay" aria-hidden="true"><i class="ti ti-upload"></i></div>');
         }
-        $composer.append(this.$notice, this.$confirmation, $composerPanel);
+        $composer.append(this.$notice, this.$confirmation);
+        if (this.options.getInputLabel) {
+            this.$source = $('<details class="ai-chat-source small mb-1"><summary></summary><pre></pre></details>')
+                .on('toggle', () => this._updateInputSource(true));
+            $composer.append(this.$source).on('focusout', event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) this.$source.prop('open', false);
+            });
+        }
+        this.$noSource = $('<div class="small mb-1"></div>').text(this._text("sourceNone"));
+        $composer.append(this.$noSource, $composerPanel);
         // The transcript is aria-busy during generation. Announce the current step outside it.
         this.$planProgress = $('<span class="visually-hidden" role="status"></span>');
         this.$root.append(this.$toolbar, this.$history, this.$planProgress, $composer);
@@ -225,6 +234,7 @@ export class AiChat {
             this._saveScroll();
         }
         this._closeFolderPicker();
+        this.$source?.prop('open', false);
         this.mounted = false;
         this.$dropTarget?.off('.aiChatAttachments');
         this.$dropTarget = null;
@@ -280,6 +290,7 @@ export class AiChat {
         if (!state.pending) this.$planProgress.empty();
         const notice = state.notice || state.readOnlyReason || this.options.notice;
         this.$notice.text(notice || "").toggle(Boolean(notice));
+        this._updateInputSource();
         this.$input.prop('disabled', Boolean(state.readOnlyReason));
         this._updateConfirmation();
         if (this.$input.val() !== state.draft) {
@@ -299,6 +310,25 @@ export class AiChat {
         this._restoreScroll();
     }
 
+    /** Reads the editor content only when the user expands its source. */
+    _updateInputSource(readPreview = false) {
+        const label = this.options.getInputLabel?.();
+        this.$noSource.prop('hidden', Boolean(label || this.state.readOnlyReason));
+        if (!this.$source) return;
+        this.$source.prop('hidden', !label || Boolean(this.state.readOnlyReason));
+        if (!label || this.state.readOnlyReason) return;
+        this.$source.children('summary').text(label);
+        if (!readPreview || !this.$source.prop('open')) return;
+        let preview;
+        try {
+            const value = this.options.getInputData().inputValue ?? "";
+            preview = typeof value === "string" ? value : JSON.stringify(value);
+        } catch (error) {
+            preview = error.message;
+        }
+        this.$source.children('pre').text(preview || this._text("sourceNone"));
+    }
+
     /** Sends a new prompt, or retries the last failed/stopped answer with its original input. */
     async send(prompt, retryMessage = null, keepDraft = false) {
         const state = this.state;
@@ -311,7 +341,7 @@ export class AiChat {
         // Capture editor input once. Retrying a local attempt must reuse what was sent, even if the field changed.
         let inputData;
         try {
-            inputData = retryMessage?.inputData ? { ...retryMessage.inputData } : {
+            inputData = retryMessage ? { ...retryMessage.inputData } : {
                 inputValue: "", inputValueType: "text", outputValueType: "text",
                 ...this.options.getInputData?.(prompt), userPrompt: prompt,
                 ...(attachments.length ? { files: attachments.map(item => item.file) } : {})
