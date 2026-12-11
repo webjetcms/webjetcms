@@ -60,6 +60,25 @@ class VectorStoreDataSourceResolverTest {
     }
 
     @Test
+    void detectsSqlServer2025AsPrimaryOrExplicitStore() throws Exception {
+        DataSource mssql = dataSource("Microsoft SQL Server", "17.00.1000", 17, 0);
+        assertEquals(VectorStoreType.MSSQL, VectorStoreDataSourceResolver.resolve(null, mssql).backend());
+        Resolution selected = VectorStoreDataSourceResolver.resolve(mssql, mssql);
+        assertEquals(VectorStoreType.MSSQL, selected.backend());
+        assertEquals("rag_jpa", selected.dataSourceName());
+        assertTrue(selected.explicit());
+    }
+
+    @Test
+    void olderSqlServerCanUseASeparateVectorDatabase() throws Exception {
+        DataSource older = dataSource("Microsoft SQL Server", "16.00.1000", 16, 0);
+        DataSource postgres = dataSource("PostgreSQL", "18", 18, 0);
+        assertTrue(VectorStoreDataSourceResolver.resolve(null, older).reason().contains("2025"));
+        assertFalse(VectorStoreDataSourceResolver.resolve(older, postgres).isSupported());
+        assertEquals(VectorStoreType.POSTGRESQL, VectorStoreDataSourceResolver.resolve(postgres, older).backend());
+    }
+
+    @Test
     void rejectsOlderMariaDb() throws Exception {
         Resolution resolution = VectorStoreDataSourceResolver.resolve(
             null,

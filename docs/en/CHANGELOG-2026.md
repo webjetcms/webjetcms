@@ -4,6 +4,10 @@
 
 > Development version updated from the main repository.
 
+### Semantic search
+
+- If you are using **Microsoft SQL Server 2025 (17.x)** or later, you can store semantic and hybrid search vectors and RAG responses directly in the main WebJET CMS database. [Database requirements](custom-apps/apps/rag/semantic-search/README.md#supported-databases-and-versions)
+
 ## Bug fixes
 
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
@@ -18,6 +22,7 @@
 - Page Editor - after switching from Page Builder to HTML Editor, line numbers are displayed in a separate gray column and do not overlap the HTML code.
 - Semantic search - planned Markdown indexing without parameters will process all folders from `ragMarkdownFolders` even in MultiWeb/cloud mode with a single domain.
 - Semantic search - search terms from Markdown documentation are displayed in Search Engine statistics under the name WebJET.
+- Fixed loading of device dates on Microsoft SQL Server which caused an error `Device history is temporarily unavailable` when logging in. Device verification times and passkey creation and usage times are stored in UTC with millisecond accuracy. This ensures that verification links and codes expire at the correct time even when changing from daylight saving time to standard time (#431).
 - We have improved the recording of statistics in the cluster. When `deadlock` in MariaDB WebJET postpones the affected record for the next run and continues recording the others. Even with delayed recording, it counts the visit of the SEO robot, the display of the banner or the click on the banner and preserves the time of the last activity.
 
 ## Safety

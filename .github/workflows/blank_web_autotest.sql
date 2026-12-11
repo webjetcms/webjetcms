@@ -3227,6 +3227,25 @@ CREATE TABLE `quiz_results` (
 
 
 
+# Dump of table rag_index_queue
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `rag_index_queue`;
+
+CREATE TABLE `rag_index_queue` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `entity_type` varchar(100) NOT NULL,
+  `entity_id` bigint(20) NOT NULL,
+  `action` varchar(20) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 0,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `source_path` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rag_queue` (`entity_type`,`entity_id`,`action`,`domain_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+
 # Dump of table rating
 # ------------------------------------------------------------
 

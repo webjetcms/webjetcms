@@ -24,3 +24,7 @@ Dôležité je aby sme v rodičovskej triede nepoužili žiadne Lombok anotácie
 @Setter
 public class DocDetails extends DocBasic {
 ```
+
+## Polia typu Instant na Microsoft SQL Serveri
+
+V entite stačí deklarovať pole typu `java.time.Instant`, napríklad `private Instant lastSeen;`. V SQL skripte pre Microsoft SQL Server použite stĺpec `DATETIME2(3)`. WebJET pri štarte automaticky priradí konvertor, ktorý zapisuje a číta čas v UTC s presnosťou na milisekundy. Ak má pole vlastný konvertor, použije sa ten.
