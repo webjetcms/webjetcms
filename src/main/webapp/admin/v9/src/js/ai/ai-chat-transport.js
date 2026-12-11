@@ -14,6 +14,7 @@ export class AiChatTransport {
      * @param {object} inputData Current prompt, optional context and previous conversation ID.
      * @param {object} callbacks Callbacks for updates, translated statuses, download progress and confirmation.
      * @param {function(string): void} [callbacks.onUpdate] Receives the accumulated raw response.
+     * @param {function(string, boolean, object[]): void} [callbacks.onWrite] Receives the status text, whether any write may have succeeded, and the ordered write outcomes.
      * @param {function(string|null, boolean=, boolean=): void} [callbacks.onToolActivity] Receives the tool name on submission, then null. A false second argument marks a rejection before dispatch. The third flags a successful numbered step.
      * @param {function(object): void} [callbacks.onPlan] Receives the latest ordered task plan for the chat turn.
      * @param {function(string): void} [callbacks.onStatus] Receives a translated status message.

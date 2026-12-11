@@ -24,7 +24,7 @@ function loadTransport(fetch, notifications = []) {
             keepSessionShowTokenMessage: text => notifications.push(text)
         }
     });
-    return vm.runInContext(sources + '\n({ AiRestExecutor, AiChatTransport, requestAiText, runToolSteps });', context);
+    return vm.runInContext(sources + '\n({ AiRestExecutor, AiChatTransport, requestAiText, runToolSteps, createdEntityLinks });', context);
 }
 
 const toolCall = (name, args = {}) => ({ toolCall: { name, arguments: args, write: name === 'save' } });
@@ -125,6 +125,65 @@ test('a pending legacy plan in saved chat is acknowledged locally', async () => 
         endpoint: '/admin/rest/ai/chat/messages', toolsEnabled: true, onPlan: snapshot => snapshots.push(snapshot)
     });
     assert.deepEqual(snapshots, [plan]);
+});
+
+test('any tool can link created records without adding navigation to the next model request', async () => {
+    const folder = { id: 42, href: '/admin/v9/webpages/web-pages-list/?groupid=42' };
+    const custom = { id: 'item-17', href: '/apps/example/admin/items/?id=item-17' };
+    const responses = [[folder], [custom]];
+    const { runToolSteps, createdEntityLinks } = loadTransport(() => {
+        const links = responses.shift();
+        return Response.json({ id: links[0].id }, {
+            status: 201, headers: { 'X-WebJET-AI-Created-Entities': JSON.stringify(links) }
+        });
+    });
+    const updates = [];
+    await assert.rejects(runToolSteps(7, observations => {
+        for (const result of observations) {
+            assert.equal(result.createdEntities, undefined);
+            assert.deepEqual(Object.keys(result.result), ['id']);
+        }
+        if (observations.length === 2) throw new Error('Final answer interrupted');
+        return { toolCall: { name: observations.length ? 'custom_publish' : 'groups_add', write: true, arguments: {} } };
+    }, undefined, (status, mayHaveSaved, outcomes) => {
+        assert.ok(mayHaveSaved);
+        updates.push(JSON.parse(JSON.stringify(outcomes.map(createdEntityLinks))));
+    }), /Final answer interrupted/);
+    assert.deepEqual(updates, [[[]], [[folder]], [[folder], []], [[folder], [custom]]]);
+});
+
+test('missing or malformed navigation leaves the write outcome intact and failed writes never produce links', async () => {
+    const link = { id: 42, href: '/apps/example/admin/?id=42' };
+    const header = JSON.stringify([link]);
+    for (const [status, body, value] of [
+        [201, { id: 42, href: link.href, createdEntities: [link] }, null],
+        [201, { id: 42 }, '{'],
+        [201, { id: 42 }, '{}'],
+        [500, { id: 42 }, header],
+        [200, { id: 42, result: false }, header],
+        [200, { fieldErrors: [{ name: 'title' }] }, header]
+    ]) {
+        const { runToolSteps, createdEntityLinks } = loadTransport(() =>
+            Response.json(body, { status, headers: value ? { 'X-WebJET-AI-Created-Entities': value } : {} }));
+        let last;
+        await runToolSteps(7, results => results.length ? { ...done } : { toolCall: { name: 'custom_add', write: true, arguments: {} } },
+            undefined, (summary, mayHaveSaved, outcomes) => { last = outcomes[0]; });
+        assert.equal(last.status, status);
+        assert.equal(createdEntityLinks(last).length, 0);
+        if (status === 201) assert.equal(last.uncertain || last.rejected, false);
+    }
+});
+
+test('live and saved results admit only local links with an entity identifier', () => {
+    const { createdEntityLinks } = loadTransport();
+    const href = '/apps/example/admin/?id=42';
+    const valid = { id: 42, href };
+    const invalid = [null, { href }, { id: -1, href }, { id: '', href },
+        ...['//other.test', 'https://other.test', 'javascript:void(0)', '/\\other.test', '/\t/other.test'].map(href => ({ id: 42, href }))];
+    const outcome = { status: 201, createdEntities: [...invalid, valid] };
+    assert.deepEqual(Array.from(createdEntityLinks(outcome)), [valid]);
+    assert.equal(createdEntityLinks({ ...outcome, uncertain: true }).length, 0);
+    assert.equal(createdEntityLinks({ ...outcome, rejected: true }).length, 0);
 });
 
 test('changing progress cannot bypass duplicate write checks', async t => {

@@ -22,6 +22,7 @@ import sk.iway.iwcm.components.ai.tools.catalog.AiToolGroup;
 import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 import sk.iway.iwcm.components.ai.tools.runtime.AiAssistantRuntime;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.i18n.Prop;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -146,6 +147,12 @@ public class AiToolService {
     public boolean isRowReorderTool(String name) {
         var entry = registry.lookup(name);
         return entry != null && entry.definition().rowReorder();
+    }
+
+    /** Rebuilds history navigation from the registered destination and saved endpoint result. */
+    public List<AiCreatedEntity> createdEntities(AiToolProtocol.Result observation) {
+        if (observation.uncertain() || observation.status() < 200 || observation.status() >= 300) return List.of();
+        return AiCreatedEntity.resolve(registry.lookup(observation.name()), observation.arguments(), observation::result);
     }
 
     public List<AiToolDefinition> list(HttpServletRequest request, Prop language) {

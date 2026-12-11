@@ -5,10 +5,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
+import sk.iway.iwcm.components.ai.tools.AiCreatedEntity;
 import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
@@ -135,7 +137,18 @@ public class AiChatEntry {
         updated = new Date();
     }
 
-    public record WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids) {
+    /** Navigation is resolved from the current tool definition when a saved conversation is opened. */
+    @JsonIgnoreProperties(value = {"createdPage", "createdEntities"}, allowGetters = true)
+    public record WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AiCreatedEntity> createdEntities) {
+        public WriteOutcome {
+            createdEntities = createdEntities == null ? List.of() : List.copyOf(createdEntities);
+        }
+
+        public WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids) {
+            this(name, status, uncertain, rejected, ids, List.of());
+        }
+
         public static WriteOutcome pending(String name) {
             return new WriteOutcome(name, 0, true, false, List.of());
         }

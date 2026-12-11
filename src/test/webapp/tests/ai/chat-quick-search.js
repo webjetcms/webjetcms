@@ -78,6 +78,52 @@ Scenario('An owner can finish a stuck deletion from saved chat history', async (
     I.assertTrue(deleted);
 });
 
+Scenario('Saved results open the selected folder and the exact page revision', async ({ I, DTE }) => {
+    const assistant = { assistantId: 7, description: 'History autotest', provider: 'gemini', action: 'live_chat', persistentChat: true };
+    const thread = { id: 'created-entities', title: 'Created entities autotest', assistantId: 7, canContinue: true, revision: 1 };
+    const folder = { id: 67, href: '/admin/v9/webpages/web-pages-list/?groupid=67', permission: 'menuWebpages' };
+    // The page link points to the same revision fixture used by webpage-history.js.
+    const page = { id: 143, href: '/admin/v9/webpages/web-pages-list/?docid=143&historyid=687',
+        permission: 'menuWebpages', labelKey: 'components.ai_assistants.chat.createdPage.DRAFT.js' };
+    const savedFolder = { name: 'groups_add', status: 201, ids: [67], uncertain: false, rejected: false, createdEntities: [folder] };
+    const savedPage = { name: 'webpages_add', status: 201, ids: [143], uncertain: false, rejected: false, createdEntities: [page] };
+    const writeOutcomes = [savedFolder, savedPage, { ...savedFolder, uncertain: true },
+        { ...savedFolder, rejected: true }, { ...savedFolder, createdEntities: [{ ...folder, href: 'https://example.com/' }] },
+        { name: 'custom_add', status: 201, ids: [41], uncertain: false, rejected: false }];
+    I.mockRoute('**/admin/rest/admin-settings/', route => route.fulfill({ json: {} }));
+    I.mockRoute('**/admin/rest/ai/assistant/chat-assistants/', route => route.fulfill({ json: [assistant] }));
+    I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({ json: { items: [thread], hasMore: false } }));
+    I.mockRoute('**/admin/rest/ai/chat/threads/created-entities', route => route.fulfill({ json: {
+        thread, messages: [{ id: 'answer', turnId: 'question', role: 'assistant', status: 'complete',
+            text: thread.title, writeOutcomes }]
+    } }));
+    I.amOnPage('/admin/v9/');
+    openChat(I);
+    if (!await I.grabNumberOfVisibleElements(`${chat} .ai-chat-host__history`)) I.clickCss(`${chat} button[aria-controls$="-history"]`);
+    I.click(locate(`${chat} .ai-chat-host__history-select`).withText(thread.title));
+    const links = `${chat} .ai-chat-message-status a`;
+    const folderLink = `${links}[href="${folder.href}"]`;
+    const pageLink = `${links}[href="${page.href}"]`;
+    I.waitForVisible(folderLink, 10);
+    I.seeNumberOfVisibleElements(links, 2);
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.createdEntity.js', 67)), `${chat} .ai-chat-message-status`);
+    I.clickCss(folderLink);
+    I.switchToNextTab();
+    I.waitForVisible("#SomStromcek li[id='67'] > a.jstree-clicked", 15);
+    I.closeCurrentTab();
+    I.clickCss(pageLink);
+    I.switchToNextTab();
+    DTE.waitForEditor();
+    I.switchTo('.cke_wysiwyg_frame');
+    I.waitForText('Toto je testovacia stranka', 10);
+    I.dontSee('Druhy odstavec');
+    I.switchTo();
+    DTE.cancel();
+    I.closeCurrentTab();
+    I.seeElement(folderLink);
+    I.seeElement(pageLink);
+});
+
 Scenario('Folder confirmation continues the locked chat and the gauge shows recorded usage @screenshot', async ({ I, Document }) => {
     const assistant = { assistantId: 7, description: 'Tvorba webových stránok – autotest', provider: 'gemini', action: 'live_chat', toolsEnabled: true };
     const second = { ...assistant, assistantId: 8, description: 'Second autotest' };
@@ -88,7 +134,13 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
     // Sample tool responses keep documentation repeatable without creating a real web page or calling an AI provider.
     I.mockRoute('**/admin/rest/ai/tools/ai_tools_load_skill/call', route => route.fulfill({ json: { instructions: 'Vytvor pracovnú verziu vo vybranom priečinku.' } }));
-    I.mockRoute('**/admin/rest/ai/tools/webpages_add/call', route => route.fulfill({ json: { id: 12345, historyId: 67890, publicationStatus: 'draft' } }));
+    I.mockRoute('**/admin/rest/ai/tools/webpages_add/call', route => route.fulfill({
+        status: 201,
+        headers: { 'X-WebJET-AI-Created-Entities': JSON.stringify([{ id: 12345,
+            href: '/admin/v9/webpages/web-pages-list/?docid=12345&historyid=67890', permission: 'menuWebpages',
+            labelKey: 'components.ai_assistants.chat.createdPage.DRAFT.js' }]) },
+        json: { id: 12345, historyId: 67890, publicationStatus: 'draft' }
+    }));
     I.mockRoute('**/admin/rest/ai/assistant/response/', route => {
         const { userPrompt, toolResults = [] } = route.request().postDataJSON();
         if (!toolResults.length) prompts.push(userPrompt);
@@ -99,7 +151,7 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
                 : { name: 'webpages_add', arguments: { groupId: 42, body: { title: 'Školenie WebJET CMS – autotest', data: '<p>Pozvánka na školenie pre redaktorov.</p>' } }, write: true };
             return route.fulfill({ json: { toolCall, totalTokens: 0, tokenBreakdown: { inputTokens: 0, outputTokens: 0 }, conversationId: 'folder-autotest' } });
         }
-        return route.fulfill({ json: { response: first ? 'Vyberte priečinok, do ktorého mám uložiť pracovnú verziu stránky.' : 'Pracovná verzia stránky **Školenie WebJET CMS – autotest** je pripravená v priečinku **/Školenia – autotest**.\n\n- ID stránky: **12345**\n- Stav: **pracovná verzia**, nezverejnená.\n\nOtvorte stránku v zozname webových stránok a skontrolujte jej obsah.', folderRequested: first,
+        return route.fulfill({ json: { response: first ? 'Vyberte priečinok, do ktorého mám uložiť pracovnú verziu stránky.' : 'Pracovná verzia stránky **Školenie WebJET CMS – autotest** je pripravená v priečinku **/Školenia – autotest**.', folderRequested: first,
             totalTokens: first ? 17 : 25, tokenBreakdown: { inputTokens: first ? 10 : 20, outputTokens: first ? 7 : 5 }, conversationId: 'folder-autotest' } });
     });
     I.mockRoute('**/admin/rest/groups/tree/tree?*', route => route.fulfill({ json: { result: true, items: [
@@ -127,7 +179,10 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     I.see('Použité tokeny: 25', locate(`${chat} .ai-chat-assistant`).withText('Pracovná verzia stránky'));
     I.clickCss(`${chat} .ai-chat-tool-activity summary`);
     I.see('ai_tools_load_skill', `${chat} .ai-chat-tool-activity`);
-    I.see('webpages_add — HTTP 200 (ID 12345)', `${chat} .ai-chat-message-status`);
+    const pageLink = `${chat} .ai-chat-message-status a`;
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.createdPage.DRAFT.js', 12345)), `${chat} .ai-chat-message-status`);
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.openResult.js')), pageLink);
+    I.assertEqual(await I.grabAttributeFrom(pageLink, 'href'), '/admin/v9/webpages/web-pages-list/?docid=12345&historyid=67890');
     I.assertEqual(prompts.length, 2);
     I.assertContain(prompts[1], '42');
     I.seeInField(`${chat} .ai-chat-input`, 'Keep this unsent draft');

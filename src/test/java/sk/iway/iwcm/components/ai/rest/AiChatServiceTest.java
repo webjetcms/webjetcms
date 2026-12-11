@@ -41,6 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.webjetcms.ai.AiClient;
 import com.webjetcms.ai.AiErrorCategory;
@@ -57,6 +58,7 @@ import com.webjetcms.ai.provider.openai.OpenAiProvider;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.components.ai.chat.AiChatFiles;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
 import sk.iway.iwcm.components.ai.dto.AiChatContext;
@@ -77,6 +79,7 @@ import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolDefinition;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.ai.tools.AiCreatedEntity;
 import sk.iway.iwcm.i18n.Prop;
 
 /** Verifies saved chat cleanup, retry metadata and continuation from completed turns only. */
@@ -153,6 +156,88 @@ class AiChatServiceTest {
     private AssistantResponseDTO continueTools(AssistantResponseDTO step, String requestId, List<AiToolProtocol.Result> results) {
         var next = new AiChatRequest(step.getThreadId(), 12L, requestId, step.getRevision(), "Question", null, null, null, false, results);
         return execute(service.prepare(next, scope));
+    }
+
+    /** A reopened chat resolves a link from its tool definition, including for old page summaries. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void restoresCreatedEntitiesFromHistory(boolean legacy) throws Exception {
+        String thread = prepare(null, null).turn().thread().getId();
+        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
+        var document = AiChatFiles.read(path);
+        var answer = document.getMessages().get(1);
+        var call = new AiToolProtocol.Call(legacy ? "webpages_add" : "products_create", Map.of(), true);
+        answer.awaitToolResult(call, null, 0, null);
+        assertTrue(answer.claimPendingWrite(call));
+        var result = new AiToolProtocol.Result(call.name(), call.arguments(), 201,
+            legacy ? Map.of("id", 42, "historyId", 85, "publicationStatus", "DRAFT") : Map.of("id", 42), false);
+        answer.acceptToolResult(List.of(result));
+        AiChatFiles.write(path, document);
+        var json = new ObjectMapper();
+        if (legacy) {
+            var stored = json.readTree(path.toFile());
+            ((ObjectNode) stored.at("/messages/1/writeOutcomes/0")).putObject("createdPage")
+                .put("id", 42).put("historyId", 85).put("publicationStatus", "DRAFT");
+            json.writeValue(path.toFile(), stored);
+        }
+        String href = legacy ? "/admin/v9/webpages/web-pages-list/?docid=42&historyid=85" : "/admin/v9/products/?id=42";
+        var entity = new AiCreatedEntity(42, href, null, null);
+        when(toolService.createdEntities(result)).thenReturn(List.of(entity));
+        var outcome = service.detail(thread, scope).messages().get(1).writeOutcomes().get(0);
+        assertEquals(List.of(entity), outcome.createdEntities());
+        assertEquals(href, json.valueToTree(outcome).at("/createdEntities/0/href").textValue());
+    }
+
+    /** Unmatched and unsuccessful observations cannot add destinations to stored write summaries. */
+    @Test
+    void omitsLinksForUnconfirmedResults() throws Exception {
+        String thread = prepare(null, null).turn().thread().getId();
+        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
+        var document = AiChatFiles.read(path);
+        var answer = document.getMessages().get(1);
+        String name = "products_create";
+        answer.setWriteOutcomes(List.of(
+            new WriteOutcome(name, 201, false, false, List.of(41L)),
+            new WriteOutcome(name, 201, false, true, List.of(42L)),
+            new WriteOutcome(name, 201, true, false, List.of(43L)),
+            new WriteOutcome("old_tool", 201, false, false, List.of(44L),
+                List.of(new AiCreatedEntity(44, "https://example.test/unverified", null, null)))));
+        answer.setToolResults(List.of(
+            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 40), false),
+            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 42, "error", "rejected"), false),
+            new AiToolProtocol.Result(name, Map.of(), 201, Map.of("id", 43), true)));
+        AiChatFiles.write(path, document);
+        var outcomes = service.detail(thread, scope).messages().get(1).writeOutcomes();
+        assertTrue(outcomes.stream().allMatch(outcome -> outcome.createdEntities().isEmpty()));
+        verify(toolService, never()).createdEntities(any());
+        assertEquals(List.of(41L), outcomes.get(0).ids());
+        assertTrue(outcomes.get(1).rejected());
+        assertTrue(outcomes.get(2).uncertain());
+    }
+
+    /** Two calls to the same batch editor retain the links belonging to the creation action. */
+    @Test
+    void pairsBatchLinksWithTheirOriginalCall() throws Exception {
+        String thread = prepare(null, null).turn().thread().getId();
+        Path path = root.resolve("7/42").resolve(thread).resolve("ai_chat.json");
+        var document = AiChatFiles.read(path);
+        var answer = document.getMessages().get(1);
+        var rows = Map.of("data", List.of(Map.of("groupId", 42), Map.of("groupId", 43)));
+        var create = new AiToolProtocol.Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
+        var edit = new AiToolProtocol.Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false);
+        var read = new AiToolProtocol.Result("groups_get_all", Map.of(), 200, rows, false);
+        var results = List.of(create, read, edit);
+        answer.setWriteOutcomes(List.of(WriteOutcome.from(create, false), WriteOutcome.from(edit, false)));
+        answer.setToolResults(results);
+        AiChatFiles.write(path, document);
+        var entities = List.of(new AiCreatedEntity(42, "/admin/v9/webpages/web-pages-list/?groupid=42", null, null),
+            new AiCreatedEntity(43, "/admin/v9/webpages/web-pages-list/?groupid=43", null, null));
+        when(toolService.createdEntities(create)).thenReturn(entities);
+        var outcomes = service.detail(thread, scope).messages().get(1).writeOutcomes();
+        assertEquals(2, outcomes.size());
+        assertEquals(entities, outcomes.get(0).createdEntities());
+        assertTrue(outcomes.get(1).createdEntities().isEmpty());
+        verify(toolService, never()).createdEntities(read);
     }
 
     /** Two operations plus the final answer cost exactly three provider decisions, including after redelivery. */

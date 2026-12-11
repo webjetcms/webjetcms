@@ -61,6 +61,8 @@ Kliknutím na nadpis plán zbalíte alebo rozbalíte. Po úspešnej odpovedi sa 
 
 Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hlásení o neistom výsledku skontrolujte cieľový záznam pred zopakovaním požiadavky.
 
+Ak nástroj potvrdí vytvorenie záznamu a poskytne jeho adresu, kliknite na **Otvoriť výsledok**. V novej karte sa napríklad otvorí uložená verzia stránky alebo sa v strome označí vytvorený priečinok. Odkaz nájdete aj pri odpovedi v histórii četu.
+
 Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruší aj z inej karty prehliadača. Už spustený zápis sa môže dokončiť.
 
 ### Príklad: vytvorenie pracovnej verzie stránky
@@ -77,9 +79,9 @@ Použite asistenta, ktorý má priradenú zručnosť pre správu stránok a nás
 ![Výber cieľového priečinka pred uložením stránky](chat-folder.png)
 
 4. Počkajte na dokončenie odpovede. Rozbaľte **Volania nástrojov**: v ukážke sa najprv načíta zručnosť cez `ai_tools_load_skill` a potom sa zavolá `webpages_add`. Konkrétne poradie a počet volaní závisia od asistenta, modelu a zadania.
-5. Skontrolujte výsledok zápisu a ID stránky pod odpoveďou. V **Webových stránkach** otvorte cieľový priečinok a overte pracovnú verziu. Ďalšou správou môžete požiadať o úpravu; ak má asistent priradený nástroj na úpravu stránky, môže zmenu aj uložiť.
+5. Pod odpoveďou uvidíte **Pracovná verzia vytvorená** a ID stránky. Kliknite na **Otvoriť výsledok** a skontrolujte vytvorenú verziu v novej karte. Podľa výsledku uloženia môže čet uviesť aj to, že stránka čaká na schválenie, má naplánované zverejnenie alebo bola zverejnená. Ďalšou správou môžete požiadať o úpravu. Ak má asistent priradený nástroj na úpravu stránky, môže zmenu aj uložiť.
 
-![Dokončený rozhovor s volaniami nástrojov, výsledkom zápisu a ID uloženej stránky](chat-tool-calls.png)
+![Vytvorená pracovná verzia s ID stránky a odkazom Otvoriť výsledok](chat-tool-calls.png)
 
 Snímky zobrazujú ukážkové zadanie a testovacie údaje. ID stránky a spotreba tokenov sa pri skutočnom použití líšia. Nástroj môže zmeniť záznam už počas rozhovoru; tlačidlá **Pridať** a **Nahradiť obsah** slúžia na vloženie textovej odpovede do poľa v editore a nie sú potvrdením zápisu nástroja. Ak chcete iba návrh bez uloženia, uveďte to priamo v zadaní.
 

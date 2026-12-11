@@ -60,6 +60,7 @@ async function readToolResult(response, name, responseType) {
 /** Calls the registered mapping once with the same session and CSRF token as the admin UI. */
 async function callEndpoint(assistantId, call, signal) {
     const observation = { name: call.name, arguments: call.arguments, status: 0, result: null, uncertain: false };
+    let entitiesHeader;
     if (typeof call.progress === 'string') observation.progress = call.progress;
     const delivery = new AbortController();
     const abort = () => delivery.abort();
@@ -78,6 +79,7 @@ async function callEndpoint(assistantId, call, signal) {
         // Another delivery or Stop owns this saved write. Its result must not be replaced by this rejection.
         if (response.status === 404 && responseType === 'write-claim-rejected') return null;
         observation.result = await readToolResult(response, call.name, responseType);
+        entitiesHeader = response.headers.get('X-WebJET-AI-Created-Entities');
         // Only the authorized facade marks a schema rejection before invoking the registered handler.
         if (response.status === 400 && responseType === 'invalid-arguments' && typeof observation.result === 'string') {
             observation.result = { error: observation.result };
@@ -96,7 +98,7 @@ async function callEndpoint(assistantId, call, signal) {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
     }
-    return observation;
+    return { observation, outcome: call.write !== false ? writeOutcome(observation, call, entitiesHeader) : null };
 }
 
 function rejected(observation, call) {
@@ -119,10 +121,31 @@ function validCall(call) {
         typeof call.arguments === 'object' && !Array.isArray(call.arguments);
 }
 
-function writeOutcome(observation, call) {
+/** Selects confirmed, site-relative navigation supplied by the tool endpoint or saved chat service. */
+export function createdEntityLinks(outcome) {
+    if (outcome.uncertain || outcome.rejected || !(outcome.status >= 200 && outcome.status < 300)
+            || !Array.isArray(outcome.createdEntities)) return [];
+    return outcome.createdEntities.filter(entity => {
+        const id = entity?.id;
+        const href = entity?.href;
+        return ((Number.isSafeInteger(id) && id > 0) || (typeof id === 'string' && id.trim().length > 0))
+            && typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')
+            && !/[\\\x00-\x1f\x7f]/.test(href);
+    });
+}
+
+function writeOutcome(observation, call, entitiesHeader) {
     const { name, status, uncertain, result } = observation;
     const ids = (Array.isArray(result?.data) ? result.data : [result]).map(row => row?.id).filter(id => Number.isSafeInteger(id) && id > 0);
-    return { name, status, uncertain, ids, rejected: rejected(observation, call) };
+    const outcome = { name, status, uncertain, ids, rejected: rejected(observation, call) };
+    if (entitiesHeader && !uncertain && !outcome.rejected) {
+        try {
+            outcome.createdEntities = JSON.parse(entitiesHeader);
+        } catch {
+            // Optional navigation must not change the result of a completed write.
+        }
+    }
+    return outcome;
 }
 
 /** Alternates one model request with one HTTP request until the model returns its final answer. */
@@ -131,6 +154,7 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
     const writes = new Map();
     const writeStatus = () => Array.from(writes.values(), formatWriteOutcome).join('\n');
     const mayHaveSaved = () => [...writes.values()].some(outcome => outcome.uncertain || !outcome.rejected || outcome.ids.length > 0);
+    const reportWrites = () => onWrite(writeStatus(), mayHaveSaved(), [...writes.values()]);
     let previous;
     let legacyPlanAcknowledged = false;
     let endpointCalls = 0;
@@ -170,22 +194,23 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
                 const blocked = [...writes.values()].find(outcome => outcome.uncertain || (outcome.rejected && outcome.ids.length > 0));
                 if (blocked) throw new Error(WJ.translate(blocked.uncertain ? 'components.ai.tools.uncertain.js' : 'components.ai.tools.unverified.js'));
                 writes.set(key, { name: call.name, uncertain: true });
-                onWrite(writeStatus(), true);
+                reportWrites();
             }
             onToolActivity?.(call.name);
-            const observation = await callEndpoint(assistantId, call, signal);
-            if (observation === null) {
+            const delivery = await callEndpoint(assistantId, call, signal);
+            if (delivery === null) {
                 onToolActivity?.(null, false);
                 throw new Error(WJ.translate('components.ai.tools.uncertain.js'));
             }
+            const { observation, outcome } = delivery;
             const succeeded = Boolean(call.progress) && !observation.uncertain && !rejected(observation, call);
             onToolActivity?.(null, true, succeeded);
             endpointCalls++;
             previous = key;
             results.push(observation);
             if (write) {
-                writes.set(key, writeOutcome(observation, call));
-                onWrite(writeStatus(), mayHaveSaved());
+                writes.set(key, outcome);
+                reportWrites();
             }
         }
     } catch (error) {

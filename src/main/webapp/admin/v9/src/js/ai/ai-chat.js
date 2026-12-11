@@ -2,7 +2,7 @@ import $ from 'jquery';
 import { initChatReferences } from './chat-references';
 import { emptyTokenUsage, sumTokenUsage } from './ai-token-usage';
 import { AiChatTransport } from './ai-chat-transport';
-import { formatWriteOutcome } from './ai-tool-transport';
+import { createdEntityLinks, formatWriteOutcome } from './ai-tool-transport';
 import { splitChatResponse } from './ai-response-parser';
 import { HtmlPreview } from './html-preview';
 import { chatRequestId, chatAttachmentUrl, fetchChatAttachment, historyText } from './chat-history-api';
@@ -380,7 +380,7 @@ export class AiChat {
         Object.assign(message, {
             text: "", status: "pending", created: Date.now(), totalTokens: null, error: null,
             errorCategory: null, providerStatusCode: null, retryable: null, toolWriteStatus: null, toolMayHaveSaved: false,
-            toolCalls: [], activeTool: null, plan: null,
+            toolCalls: [], writeOutcomes: [], activeTool: null, plan: null,
             inputData: { ...inputData }
         });
         if (retryMessage == null && !keepDraft) {
@@ -412,11 +412,12 @@ export class AiChat {
                     state.notice = text;
                     this._changed();
                 },
-                onWrite: (status, mayHaveSaved) => {
+                onWrite: (status, mayHaveSaved, outcomes) => {
                     if (!current()) return;
                     message.toolWriteStatus = status;
                     message.toolMayHaveSaved = mayHaveSaved;
-                    if (this.options.persistent) this.refresh();
+                    message.writeOutcomes = outcomes;
+                    this.refresh();
                 },
                 onPlan: plan => {
                     if (!current()) return;
@@ -939,8 +940,9 @@ export class AiChat {
             view.$usage = $('<span class="ai-chat-usage"></span>').hide().appendTo($footer);
             $article.prepend('<span class="ai-chat-avatar" aria-hidden="true"><i class="ti ti-sparkles"></i></span>');
             view.$toolActivity = $('<details class="ai-chat-tool-activity"><summary></summary><ol></ol></details>').hide().appendTo($article);
+            view.$writes = $('<div class="ai-chat-message-status"></div>').hide();
         }
-        $article.append($attachments, $text, $status, $footer);
+        $article.append($attachments, $text, $status, view.$writes, $footer);
         return view;
     }
 
@@ -1010,6 +1012,34 @@ export class AiChat {
         }
     }
 
+    /** Shows the links supplied by creation tools, along with diagnostics for other writes. */
+    _renderWriteOutcomes(message, view) {
+        const showDiagnostics = this.options.persistent || message.status === "complete";
+        if (view.outcomes === message.writeOutcomes && view.showDiagnostics === showDiagnostics) return;
+        view.outcomes = message.writeOutcomes;
+        view.showDiagnostics = showDiagnostics;
+        view.$writes.empty();
+        for (const outcome of message.writeOutcomes || []) {
+            const entities = createdEntityLinks(outcome);
+            for (const entity of entities) {
+                const translated = typeof entity.labelKey === 'string' ? WJ.translate(entity.labelKey, entity.id) : null;
+                const status = translated && translated !== entity.labelKey ? translated : this._text('createdEntity', entity.id);
+                const $row = $('<div></div>').text(status).appendTo(view.$writes);
+                if (entity.permission && !WJ.hasPermission(entity.permission)) continue;
+                const label = this._text('openResult');
+                $('<a class="ms-2" target="_blank" rel="noopener"></a>')
+                    .attr({ href: entity.href, 'aria-label': label + ' · ' + status })
+                    .text(label).append(' <i class="ti ti-external-link" aria-hidden="true"></i>').appendTo($row);
+            }
+            if (entities.length || showDiagnostics) {
+                const linkedIds = new Set(entities.map(entity => String(entity.id)));
+                const ids = (outcome.ids || []).filter(id => !linkedIds.has(String(id)));
+                if (!entities.length || ids.length) $('<div></div>').text(formatWriteOutcome({ ...outcome, ids })).appendTo(view.$writes);
+            }
+        }
+        view.$writes.toggle(view.$writes.children().length > 0);
+    }
+
     _updateAssistant(message, view, isLast) {
         this._updatePlan(message, view);
         const totalTokens = message.status === "complete" ? message.totalTokens : null;
@@ -1039,10 +1069,9 @@ export class AiChat {
         }
         if (message.status === "complete" && message.noToolAction) {
             status = WJ.translate("components.ai_assistants.tools.no_action_executed.js");
-        } else if ((this.options.persistent || message.status === "complete") && message.toolWriteStatus) {
-            status = [status, message.toolWriteStatus].filter(Boolean).join('\n');
         }
         view.$status.text(status).toggle(Boolean(status)).toggleClass("text-danger", message.status === "error");
+        this._renderWriteOutcomes(message, view);
         const canChooseFolder = message.folderRequested && message.status === "complete" && isLast
             && !this.state.pending && !this.state.serverBusy && !this.state.readOnlyReason && !this.state.needsNewChat;
         if (this.folderPicker?.message === message && !canChooseFolder) this._closeFolderPicker();

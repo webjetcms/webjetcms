@@ -132,6 +132,19 @@ class AiToolDiscoveryTest {
     private AssistantDefinitionEntity assistant;
 
     @RestController
+    @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_result_probe')")
+    @AiTool(include = "createItem")
+    static class ItemProbeController {
+        record Item(@com.fasterxml.jackson.annotation.JsonProperty("id") UUID key, int revision, List<String> data) {}
+
+        @PostMapping("/admin/rest/probe/items")
+        @AiToolResultLink(value = "/custom/item.jsp#record-{id}", optionalQueryId = "revision=revision")
+        public Item createItem() {
+            return new Item(UUID.fromString("e89f5017-e970-4f97-a74d-e88d867e8921"), 3, List.of("content"));
+        }
+    }
+
+    @RestController
     @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_quiz')")
     @AiTool(include = "batch")
     static class AuditProbeController {
@@ -148,7 +161,7 @@ class AiToolDiscoveryTest {
     @EnableWebMvc
     @EnableSpringDataWebSupport
     @EnableMethodSecurity(proxyTargetClass = true, securedEnabled = true)
-    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class})
+    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
     static class Config {
         @Bean(name = "WebjetSecurityService")
         WebjetSecurityService security() { return mock(WebjetSecurityService.class); }
@@ -347,6 +360,9 @@ class AiToolDiscoveryTest {
         var receipt = perform(toolRequest("webpages_add", json.writeValueAsString(legacy)), 201);
         assertEquals(json.valueToTree(Map.of("id", 84, "historyId", 38, "publicationStatus", "AWAITING_APPROVAL")),
                 json.readTree(receipt.getContentAsByteArray()));
+        var link = json.readTree(receipt.getHeader(AiCreatedEntityResponseAdvice.HEADER)).path(0);
+        assertEquals("/admin/v9/webpages/web-pages-list/?docid=84&historyid=38", link.path("href").asString());
+        assertEquals("components.ai_assistants.chat.createdPage.AWAITING_APPROVAL.js", link.path("labelKey").asString());
         var direct = post(original.path()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(legacyBody));
         assertEquals(saved.getData(), json.readTree(perform(direct, 201).getContentAsByteArray()).path("data").asString());
 
@@ -363,6 +379,34 @@ class AiToolDiscoveryTest {
         }
         when(security.hasPermission("menuWebpages")).thenReturn(false);
         for (var arguments : List.of(compact, legacy)) perform(toolRequest("webpages_add", json.writeValueAsString(arguments)), 404);
+    }
+
+    @Test
+    void registeredCreateHandlersProvideLinksForCustomIdsAndEachCreatedDatatableRow() throws Exception {
+        when(security.hasPermission("cmp_result_probe")).thenReturn(true);
+        assistant.setInstructions("@tool(item_probe_create_item)");
+        var response = perform(toolRequest("item_probe_create_item", "{}"), 200);
+        String key = "e89f5017-e970-4f97-a74d-e88d867e8921";
+        assertEquals(key, json.readTree(response.getContentAsByteArray()).path("id").asString());
+        var link = json.readTree(response.getHeader(AiCreatedEntityResponseAdvice.HEADER)).path(0);
+        assertEquals("/custom/item.jsp?revision=3#record-" + key, link.path("href").asString());
+        var opaque = new AiToolProtocol.Result("item_probe_create_item", Map.of(), 200,
+                Map.of("id", "item A&B", "data", List.of("content")), false);
+        assertEquals("/custom/item.jsp#record-item%20A%26B", tools.createdEntities(opaque).get(0).href());
+
+        var rows = Map.of("data", List.of(Map.of("groupId", 9), Map.of("groupId", 17)));
+        var create = new AiToolProtocol.Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
+        assertEquals(List.of("/admin/v9/webpages/web-pages-list/?groupid=9", "/admin/v9/webpages/web-pages-list/?groupid=17"),
+                tools.createdEntities(create).stream().map(AiCreatedEntity::href).toList());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), create.arguments(), 500, rows, true)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result(create.name(), create.arguments(), 200,
+                Map.of("data", rows.get("data"), "fieldErrors", List.of(Map.of("name", "title"))), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("groups_add", Map.of("body", Map.of("groupId", 9)),
+                201, Map.of("groupId", 9), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("webpages_add", Map.of(), 201,
+                Map.of("id", 1, "historyId", "not-a-number", "publicationStatus", "DRAFT"), false)).isEmpty());
+        assertTrue(tools.createdEntities(new AiToolProtocol.Result("configuration_add", Map.of(), 201, Map.of("id", 55), false)).isEmpty());
     }
 
     /** JSON instructions expose the page and folder tools and load both linked skills independently. */

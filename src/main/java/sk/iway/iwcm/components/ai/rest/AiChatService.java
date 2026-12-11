@@ -548,7 +548,7 @@ public class AiChatService implements DisposableBean {
         List<WriteOutcome> outcomes = new ArrayList<>();
         for (var result : message.getToolResults()) {
             if (result.uncertain() || tools.isWriteTool(result.name())) {
-                outcomes.add(WriteOutcome.from(result, tools.isRowReorderTool(result.name())));
+                outcomes.add(withCreatedEntities(observedWrite(result), result));
             }
         }
         var pending = message.getPendingToolCall();
@@ -560,25 +560,35 @@ public class AiChatService implements DisposableBean {
     private List<WriteOutcome> recordedWriteOutcomes(AiChatEntry message) {
         var results = message.getToolResults();
         var recorded = message.getWriteOutcomes();
-        if (results.stream().noneMatch(result -> Boolean.FALSE.equals(result.result()))) return recorded;
+        if (results.isEmpty()) return recorded;
 
-        // Older summaries counted HTTP 200/false as success. Match from the end because a
+        // Resolve links from the original observations. Match from the end because a
         // transcript can start recording summaries after its first tool calls.
         var outcomes = new ArrayList<>(recorded);
         int nextResult = results.size();
         for (int i = outcomes.size() - 1; i >= 0; i--) {
             var outcome = outcomes.get(i);
             if (outcome.status() < 200 || outcome.status() >= 300) continue;
-            while (nextResult > 0) {
-                var result = results.get(--nextResult);
+            for (int j = nextResult - 1; j >= 0; j--) {
+                var result = results.get(j);
                 if (result.status() != outcome.status() || !outcome.name().equals(result.name())) continue;
-                if (!outcome.rejected() && Boolean.FALSE.equals(result.result()) && tools.isRowReorderTool(result.name())) {
-                    outcomes.set(i, WriteOutcome.from(result, true));
-                }
+                var restored = observedWrite(result);
+                if (!restored.ids().equals(outcome.ids())) continue;
+                nextResult = j;
+                if (!outcome.rejected() && !outcome.uncertain()) outcomes.set(i, withCreatedEntities(restored, result));
                 break;
             }
         }
         return outcomes;
+    }
+
+    private WriteOutcome observedWrite(AiToolProtocol.Result result) {
+        return WriteOutcome.from(result, Boolean.FALSE.equals(result.result()) && tools.isRowReorderTool(result.name()));
+    }
+
+    private WriteOutcome withCreatedEntities(WriteOutcome outcome, AiToolProtocol.Result result) {
+        if (outcome.uncertain() || outcome.rejected()) return outcome;
+        return new WriteOutcome(outcome.name(), outcome.status(), false, false, outcome.ids(), tools.createdEntities(result));
     }
 
     private boolean eligible(AssistantDefinitionEntity assistant, AiChatContext context) {

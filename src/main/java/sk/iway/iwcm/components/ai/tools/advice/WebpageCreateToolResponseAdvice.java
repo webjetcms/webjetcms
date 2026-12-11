@@ -1,6 +1,7 @@
 package sk.iway.iwcm.components.ai.tools.advice;
 
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
@@ -17,6 +18,7 @@ import sk.iway.iwcm.editor.rest.WebpagesRestController;
 
 /** Gives pending webpage tools using the original full-record input the same receipt as compact creates. */
 @ControllerAdvice(assignableTypes = WebpagesRestController.class)
+@Order(0)
 @RequiredArgsConstructor
 public class WebpageCreateToolResponseAdvice implements ResponseBodyAdvice<Object> {
     private final EditorFacade editor;

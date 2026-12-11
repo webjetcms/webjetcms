@@ -38,6 +38,7 @@ import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.components.ai.tools.AiTool;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyRepository;
@@ -81,6 +82,8 @@ import sk.iway.iwcm.users.UsersDB;
 @RequestMapping(value = "/admin/rest/groups")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
 @AiTool(description = "components.ai.tools.groups.context", exclude = {"findByColumns", "getSum", "rowReorder"})
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?groupid={id}", idField = "groupId",
+    excludeSubmittedIds = true, permission = "menuWebpages")
 @AiToolEndpoint(method = "getAll", query = {
     @Query(name = "groupId", description = "Parent folder to list. For template or user-group searches, supply it to search direct children or omit it to search all accessible folders."),
     @Query(name = "userGroupId", description = "List folders restricted to this user group."),

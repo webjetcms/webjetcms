@@ -37,6 +37,7 @@ import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -61,6 +62,8 @@ import sk.iway.iwcm.users.UserGroupsDB;
 @RequestMapping(value = "/admin/rest/web-pages")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
 @AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview"})
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?docid={id}", optionalQueryId = "historyid=historyId",
+    permission = "menuWebpages", labelKey = "components.ai_assistants.chat.createdPage.{status}.js", statusField = "publicationStatus")
 @AiToolEndpoint(method = "getOne", query = {
     @Query(name = "groupId", description = "Folder ID. Required with id=-1 to inspect new-page defaults."),
     @Query(name = "historyId", description = "Revision of an existing page."),

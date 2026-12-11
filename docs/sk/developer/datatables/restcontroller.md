@@ -303,6 +303,27 @@ Pri volaní cez `/call` uvádza hlavička odpovede `X-WebJET-AI-Tool-Response` t
 
 Ak projekt chráni cieľovú URL vlastným servletovým filtrom, jeho URL vzor musí pokrývať aj volanie príslušného nástroja. Spoločným vzorom môže byť napríklad `/admin/rest/*`. Ak by pri preklade požiadavky kontajner vynechal filter cieľovej URL alebo vybral iný servlet, WebJET volanie odmietne.
 
+### Odkaz na vytvorený záznam v AI čete
+
+Ak má záznam vlastnú adresu v administrácii, pridajte na DataTable kontrolér anotáciu `@AiToolResultLink` s cestou na príslušnú obrazovku. Napríklad pre aplikáciu s editorom na `/apps/catalog/admin/products/` stačí jedna anotácia.
+
+```java
+@AiToolResultLink("/apps/catalog/admin/products/?id={id}")
+```
+
+WebJET dosadí za `{id}` identifikátor z vráteného záznamu. Pri štandardnom kontroléri sa rovnaká deklarácia použije pre `add` aj pre akciu `create` v editore. Pri vlastnom REST nástroji umiestnite anotáciu priamo na metódu, ktorá vytvára záznam. Čet zobrazí **Otvoriť výsledok** aj pri návrate k uloženej odpovedi.
+
+Pre iný názov poľa použite `idField`. Napríklad priečinok vracia `groupId` a strom stránok ho otvorí cez parameter `groupid`. Pri zadaní existujúceho ID kontrolér priečinok upraví, preto `excludeSubmittedIds = true` vynechá odkaz na takýto priečinok.
+
+```java
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?groupid={id}",
+    idField = "groupId", excludeSubmittedIds = true, permission = "menuWebpages")
+```
+
+Použite identifikátor, podľa ktorého cieľová obrazovka vie vyhľadať presne daný záznam aj po obnovení stránky. Ak takú adresu nemá, anotáciu vynechajte.
+
+Pri hromadnom vytvorení sa do hlavičky odpovede nástroja zmestí najviac 6 KiB odkazov. V histórii uloženého četu sa odkazy zostavia zo všetkých potvrdených riadkov pôvodnej odpovede.
+
 ## Filtrovanie podľa domény
 
 Ak Spring DATA repozitár implementuje rozhranie `DomainIdRepository`, trieda `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Pri čítaní a vyhľadávaní existujúceho záznamu počas importu sa doménový filter použije v cloude alebo pri zapnutej konfiguračnej premennej `enableStaticFilesExternalDir`. Pri ukladaní cez `/editor` WebJET doplní doménu nového záznamu a pri aktualizácii overí zaslané `domainId`.
