@@ -31,7 +31,7 @@ public class UploadService {
     private Set<String> addedUrls;
     private String errorKey;
 
-    /** Returns an optional processing error; the uploaded original remains available. */
+    /** Returns the error key if moving or processing the upload failed. */
     public String getErrorKey() {
         return errorKey;
     }
@@ -50,12 +50,16 @@ public class UploadService {
         this(checkLastSlash(destinationFolder)+fileName, request);
 
         try {
-            AdminUploadServlet.moveAndReplaceFile(fileKey, destinationFolder, fileName);
+            if (AdminUploadServlet.moveAndReplaceFile(fileKey, destinationFolder, fileName) == null) {
+                errorKey = "multiple_files_upload.upload_error";
+                return;
+            }
 
             process();
         }
         catch (Exception ex) {
             Logger.error(UploadService.class, ex);
+            errorKey = "multiple_files_upload.upload_error";
         }
     }
 

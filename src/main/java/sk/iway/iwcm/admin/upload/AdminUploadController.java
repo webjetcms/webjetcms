@@ -194,7 +194,6 @@ public class AdminUploadController {
 
                 output.put("virtualPath", uploadService.getVirtualPath());
 
-                uploadService.process();
                 errorKey = uploadService.getErrorKey();
                 success = errorKey == null;
             }

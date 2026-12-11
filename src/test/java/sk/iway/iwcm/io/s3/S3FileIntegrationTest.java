@@ -38,6 +38,8 @@ import jakarta.mail.internet.MimeMultipart;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.SendMail;
+import sk.iway.iwcm.admin.upload.AdminUploadController;
+import sk.iway.iwcm.admin.upload.AdminUploadServlet;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.MultipartFileSender;
 import sk.iway.iwcm.components.forms.FormsService;
@@ -47,6 +49,7 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.form.FormMailAction;
+import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -688,6 +691,34 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         org.json.JSONObject denied = upload(new org.springframework.mock.web.MockHttpSession(), directory, "forbidden.pdf", new byte[] {9}, 0, 1, "overwrite", false);
         assertFalse(denied.getBoolean("success"));
         assertFalse(new IwcmFile(directory, "forbidden.pdf").exists());
+    }
+
+    /** A conflict processes the new object once on success and leaves the old one alone on write failure. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void processesConflictOnlyAfterSuccessfulMove(boolean rejectWrite) throws Exception {
+        IwcmFile file = new IwcmFile(directory, "document.txt");
+        write(file, new byte[] {1});
+        var session = adminSession();
+        var pending = upload(session, directory, file.getName(), new byte[] {2}, 0, 1, "", false);
+        assertTrue(pending.getBoolean("exists"));
+        String uploadKey = pending.getString("key");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/upload/overwrite");
+        request.setSession(session);
+        S3Storage storage = spy(S3Storage.getInstance());
+        try (var s3 = mockStatic(S3Storage.class, CALLS_REAL_METHODS); var gallery = mockStatic(GalleryDB.class)) {
+            s3.when(S3Storage::getInstance).thenReturn(storage);
+            if (rejectWrite) doThrow(new IOException("Write denied")).when(storage).upload(eq(key(file)), any(Path.class));
+
+            var result = new org.json.JSONObject(new AdminUploadController().overwrite(uploadKey,
+                    directory.getVirtualPath(), file.getName(), "file", request));
+            assertEquals(!rejectWrite, result.getBoolean("success"), result.toString());
+            if (rejectWrite) assertEquals("multiple_files_upload.upload_error", result.getString("error"));
+            gallery.verify(() -> GalleryDB.applyWatermarkOnUpload(any()), times(rejectWrite ? 0 : 1));
+            assertArrayEquals(rejectWrite ? new byte[] {1} : new byte[] {2}, read(file));
+        } finally {
+            AdminUploadServlet.deleteTempFile(uploadKey);
+        }
     }
 
     /** Image-editor saves and gallery resizing use S3 originals and thumbnails independently of database metadata and indexing. */
