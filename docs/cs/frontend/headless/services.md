@@ -1,20 +1,18 @@
 # Headless REST služby
 
-Všechny služby jsou dostupné pod základní cestou:
-
-```txt
-/rest/v1/headless/
-```
+Headless REST služby používají základní cestu `/rest/v1/headless/`. [Verzování veřejného REST API](../../custom-apps/spring/public-services.md#verzování-veřejného-rest-api)
 
 Pokud zdrojová IP adresa nemá povolený přístup k danému kontroléru, služba vrátí HTTP `401`. Platí to i pro přihlášeného administrátora. Viz [nastavení přístupu k veřejným REST službám](../../custom-apps/spring/public-services.md).
 
-Odpovědi jsou ve formátu JSON. Detail stránky podporuje také HTML. Chybové odpovědi mají strukturu:
+Odpovědi jsou ve formátu JSON. Detail stránky podporuje také HTML. Následující příklad zobrazuje odpověď HTTP `404` při čtení neexistující stránky. Stejná pole dostanete i při chybě navigace, novinek nebo vyhledávání. [Chybové odpovědi veřejného REST API](../../custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
 
 ```json
 {
   "status": 404,
   "error": "Not Found",
-  "message": "Page not found: /neexistujuca-stranka"
+  "code": "PAGE_NOT_FOUND",
+  "message": "Page not found.",
+  "correlationId": "302ff889-799a-424e-8caf-33a8d530f16c"
 }
 ```
 

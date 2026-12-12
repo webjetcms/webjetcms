@@ -34,6 +34,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 
 ## 2026
 
+- [x] Introduce [public REST API versioning](custom-apps/spring/public-services.md#public-rest-api-versioning) under `/rest/v1/` (#458).
 - [x] Semantic search - use AI to improve search with `RAG` (#211).
 - [x] AI - possibility to use small local models running directly on the CPU, at least for Semantic Search (#58561).
 - [x] `Headless` CMS - prepare REST interfaces for using WebJET CMS in `headless` mode (#58597) (#258).

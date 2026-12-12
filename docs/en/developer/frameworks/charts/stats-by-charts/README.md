@@ -100,7 +100,7 @@ import { StatsByCharts } from '/apps/_common/charts/stats-by-charts.js';
 
 ### 2. Creating an instance and graphs
 
-The administration reads form statistics under `/admin/rest/`. Its jQuery configuration adds the `X-CSRF-Token` header to `$.getJSON` requests.
+The statistics are read by the administration under `/admin/rest/`. When calling via `$.getJSON`, the administration adds the header `X-CSRF-Token` to the request.
 
 ```javascript
 $.getJSON("/admin/rest/multistep-form-stat/get-stat-data", { "form-name": urlFormName })

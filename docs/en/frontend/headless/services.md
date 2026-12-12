@@ -1,20 +1,18 @@
 # Headless REST services
 
-All services are available under the basic route:
-
-```txt
-/rest/v1/headless/
-```
+Headless REST services use the base path `/rest/v1/headless/`. [Public REST API Versioning](../../custom-apps/spring/public-services.md#public-rest-api-versioning)
 
 If the source IP address is not allowed access to the given controller, the service returns HTTP `401`. This also applies to a logged in administrator. See [setting access to public REST services](../../custom-apps/spring/public-services.md).
 
-Responses are in JSON format. The page detail also supports HTML. Error responses have the following structure:
+Responses are in JSON format. Page Detail also supports HTML. The following example shows an HTTP response of `404` when reading a non-existent page. You will also receive the same fields when there is an error in navigation, news, or search. [Public REST API Error Responses](../../custom-apps/spring/public-services.md#public-rest-api-error-responses)
 
 ```json
 {
   "status": 404,
   "error": "Not Found",
-  "message": "Page not found: /neexistujuca-stranka"
+  "code": "PAGE_NOT_FOUND",
+  "message": "Page not found.",
+  "correlationId": "302ff889-799a-424e-8caf-33a8d530f16c"
 }
 ```
 

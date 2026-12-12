@@ -100,7 +100,7 @@ import { StatsByCharts } from '/apps/_common/charts/stats-by-charts.js';
 
 ### 2. Vytvoření instance a grafů
 
-Administrace čte statistiky pod `/admin/rest/`. Při volání přes `$.getJSON` přidá do požadavku hlavičku `X-CSRF-Token`.
+Statistiky čte administrace pod `/admin/rest/`. Při volání přes `$.getJSON` přidá administrace do požadavku hlavičku `X-CSRF-Token`.
 
 ```javascript
 $.getJSON("/admin/rest/multistep-form-stat/get-stat-data", { "form-name": urlFormName })

@@ -21,6 +21,39 @@ Older partial entries are still matched as text prefixes. For example, `192.168.
 
 In your own REST service that extends the [RestController](../../../../src/main/java/sk/iway/iwcm/rest/RestController.java) class, call `isIpAddressAllowed(request)`. The class name is determined by the configuration key `restAllowedIpAddresses-<Controller>`.
 
+## Public REST API versioning
+
+Public core REST services use path `/rest/v1/`. For example, request `GET /rest/v1/documents/50124` will load page with ID `50124`. [Headless services](../../frontend/headless/services.md) are available under `/rest/v1/headless/`.
+
+For a backward compatible extension, we will keep the service at the same version. If the change requires modifying an existing integration (for example, removing a response field), we will add another version under `/rest/v2/`. Integrations can use the original version during the transition. Before ending support for it, we will publish the end date and the transition process to the new version in the changelog. A fixed notification period has not yet been set.
+
+If you use rules for specific service addresses in your reverse proxy or CORS setup, set them for the services under `/rest/v1/` that the integration uses.
+
+## Public REST API error responses
+
+When a public REST core service fails, the client receives a JSON response. The HTTP status code distinguishes, for example, a bad request (`400`), insufficient permissions (`403`), resource not found (`404`), and temporary service unavailability (`503`).
+
+| Field | Meaning |
+| --- | --- |
+| `status` | HTTP response status code. |
+| `code` | A machine-readable error code that the integration can use to decide what to do next. For example, `PAGE_NOT_FOUND` indicates a page not found, and `VALIDATION_FAILED` indicates a validation failure. For general errors, the status name is used, for example `METHOD_NOT_ALLOWED`. |
+| `message` | A brief description of the error for the client. |
+| `correlationId` | The request identifier (UUID) assigned by the server. The same value is contained in the `X-Correlation-ID` header. |
+
+When reporting an error, pass the value `correlationId` to the administrator. In the WebJET CMS application log, it will find the error code and, in the case of an exception, its text and stack trace. These technical details remain in the log. When requesting `HEAD`, you will get the identifier from the response header. [Example of a response when reading a page](../../frontend/headless/services.md)
+
+Some services also report an error with HTTP `200`. The integration recognizes it based on the `code` field.
+
+| HTTP `200` code | Meaning |
+| --- | --- |
+| `VALIDATION_FAILED` | The multi-step form contains invalid data. You can find messages for individual fields in the `fieldErrors` field. |
+| `ALREADY_VOTED` | The visitor has already voted in the poll. |
+| `QUIZ_RATE_LIMITED` | Resubmission protection rejected the quiz answers. |
+| `PRICE_UNAVAILABLE` | The service was unable to calculate the price of the reservation. The `price` field has the value `-1`. |
+| `INVALID_DATE` | The calendar could not read a date in the requested range. Please use the `yyyy-MM-dd` format. |
+
+In your own public service under `/rest/v1/`, just return an HTTP error status or call `ResponseStatusException`. The common filter will compile the response and write the identifier to the log. If the client needs to distinguish a specific cause, for example invalid form data, set a permanent code and message for the client via `PublicRestError.describe(...)`. Pass the caught exception via `PublicRestError.recordException(request, exception)`.
+
 ## Access to REST administration services
 
 An external system can use the [API key](api-auth.md) to call any existing REST administration service under the path `/admin/rest/` to which the relevant account has access. The same permissions apply to the call as when working in the administration. Therefore, the list `restAllowedIpAddresses` for public services does not need to be expanded.
@@ -34,12 +67,13 @@ When reading a public page via the `/rest/v1/documents` service, the caller rece
 Before enabling the service, check what you are storing in the fields `fieldA` to `fieldT` in your project and who is allowed to read these values ​​and the author's email. If you are sending data directly to the mobile application, the user can retrieve it from the response even if the application does not display it on the screen.
 
 ```java
-    @RequestMapping(path={"/rest/v1/documents/{param}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/documents/{param}/**", method=RequestMethod.GET)
 ```
 
 The input parameter is the **id** or **virtual path** of the object you want to get.
 
 Usage examples:
+
 - `/rest/v1/documents/50124`
 - `/rest/v1/documents/en/gallery/kitchen`
 - `/rest/v1/documents/en/home-html`
@@ -77,17 +111,19 @@ The service will only return translation keys whose beginnings are set in the co
 To obtain translation texts, an endpoint of type `GET` is used:
 
 ```java
-    @RequestMapping(path={"/rest/v1/properties/{lng}/{prefix:.+}"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/properties/{lng}/{prefix:.+}", method=RequestMethod.GET)
 ```
 
 The input parameters are the **language** (e.g. `sk`, `en`) in which the key values ​​will be translated and the very beginning/prefix of the translation keys.
 
 Usage examples:
+
 - `/rest/v1/properties/sk/components.abtesting`
 
 This endpoint returns a list of pairs as a map of `Map<String, String>`, where each pair consists of a **key with a prefix** and its **value (translation)**.
 
 Example of returned values:
+
 - `components.abtesting.dialog_title = AB testovanie`
 - `components.abtesting.allowed = AB testovanie povolene`
 - `components.abtesting.ratio = Pomer`
@@ -99,7 +135,7 @@ Example of returned values:
 To get translations by key with value in the format `Entry<String, String>`, use the following endpoint of type `GET` :
 
 ```java
-    @RequestMapping(path={"/rest/v1/property/{lng}/{key:.+}/**"}, method=RequestMethod.GET)
+    @RequestMapping(path="/rest/v1/property/{lng}/{key:.+}/**", method=RequestMethod.GET)
 ```
 
 The input parameters are the **language** (e.g. `sk`, `en`) in which the key value will be translated and the **translation key** itself. If the translation key value contains variables `{0}, {1} ...`, they can be filled with additional variables from the path (from the endpoint).
