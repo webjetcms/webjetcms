@@ -550,7 +550,16 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             assertFalse(dbFile.renameTo(remote));
             assertArrayEquals(databaseContent, read(dbFile));
             assertArrayEquals(original, read(remote));
-            assertTrue(FileTools.deleteDirTree(dbDirectory));
+
+            IwcmFile readme = new IwcmFile(dbDirectory, "README");
+            write(readme, databaseContent);
+            assertTrue(new IwcmFile(dbDirectory, "empty").mkdirs());
+            IwcmFile movedDirectory = new IwcmFile(directory, "moved");
+            assertTrue(dbDirectory.renameTo(movedDirectory));
+            assertArrayEquals(databaseContent, read(new IwcmFile(movedDirectory, "README")));
+            assertTrue(new IwcmFile(movedDirectory, "empty").isDirectory());
+            assertFalse(readme.exists());
+            assertFalse(dbDirectory.exists());
             } finally {
                 try (var statement = realConnection.createStatement()) {
                     statement.execute("DROP TEMPORARY TABLE IF EXISTS file_data");

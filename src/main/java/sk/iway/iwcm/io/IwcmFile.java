@@ -250,9 +250,16 @@ public class IwcmFile
 		}
 		if (isDBStorage)
 		{
-			if (exists() && IwcmFsDB.getModifiedTable().get(virtualPath) == 0)
+			Long lastModified = null;
+			if (exists())
 			{
-				return true;
+				lastModified = IwcmFsDB.getModifiedTable().get(virtualPath);
+			}
+			if (lastModified != null)
+			{
+				// Database storage records zero for directories and a modification timestamp for files.
+				boolean isDatabaseDirectory = lastModified == 0L;
+				return isDatabaseDirectory;
 			}
 			else
 			{
