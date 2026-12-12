@@ -4,6 +4,7 @@ import cvu.html.HTMLTokenizer;
 import cvu.html.TagToken;
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.validation.SimpleError;
+import org.apache.commons.io.output.CloseShieldOutputStream;
 import sk.iway.Password;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.CloudToolsForCore;
@@ -23,8 +24,10 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.form.validators.PhoneValidator;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmFileDataSource;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmInputStream;
+import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
 import sk.iway.iwcm.system.stripes.CSRF;
@@ -1943,7 +1946,11 @@ public class FormMailAction extends HttpServlet
 
 					FileDataSource fds = null;
 
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(formFile.getAbsolutePath())))
+					if (formFile.isS3())
+					{
+						fds = new IwcmFileDataSource(formFile);
+					}
+					else if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(formFile.getAbsolutePath())))
 					{
 						IwcmFsDB.writeFileToDisk(new File(formFile.getAbsolutePath()),new File(IwcmFsDB.getTempFilePath(formFile.getAbsolutePath())));
 						fds=new FileDataSource(IwcmFsDB.getTempFilePath(formFile.getAbsolutePath()));
@@ -2255,6 +2262,24 @@ public class FormMailAction extends HttpServlet
 		{
 			IwcmFile dir = new IwcmFile(Tools.getRealPath(FORM_FILE_DIR));
 			if (dir.exists()==false) dir.mkdirs();
+
+			IwcmFile pdfFile = new IwcmFile(dir, formId + "_pdf.pdf");
+			if (pdfFile.isRemote())
+			{
+				IwcmOutputStream output = new IwcmOutputStream(pdfFile);
+				try
+				{
+					// Publish only after rendering succeeds, even if the PDF renderer closes its stream.
+					PdfTools.renderHtmlCode(htmlData, CloseShieldOutputStream.wrap(output), request);
+				}
+				catch (Exception e)
+				{
+					output.abort();
+					throw e;
+				}
+				output.close();
+				return pdfFile.getPath();
+			}
 
 			FileOutputStream fos = new FileOutputStream(Tools.getRealPath(FORM_FILE_DIR)+File.separator+formId+"_pdf.pdf");
 

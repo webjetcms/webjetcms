@@ -13,14 +13,20 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import io.minio.GetObjectResponse;
+import okhttp3.Headers;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.io.s3.S3Path;
+import sk.iway.iwcm.io.s3.S3Storage;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 
 /**
- * IwcmFile.java
+ * Represents a CMS path across local, database, packaged JAR and S3 storage.
+ * S3 instances retain their domain namespace and client when the request context changes.
  *
  * @Title webjet4
  * @Company Interway s.r.o. (www.interway.sk)
@@ -36,18 +42,23 @@ public class IwcmFile
 	private String fileName = null;
 	private String virtualPath = null;
 	private File file = null;
+	private String s3Namespace;
+	private S3Storage s3Storage;
 	private boolean isDBStorage = false; // ak je false zapisuje sa na disk,ak
 	private boolean isJarPackaging = false; //ak je true je subor v JAR archive
 
 	// true do db storage
 	/**
-	 * filename je skutocna cesta napr. C:\foo\bar.jpg
+	 * Resolves a physical path to its configured CMS storage backend.
+	 *
+	 * @param filename physical path, for example {@code C:\foo\bar.jpg}
 	 */
 	public IwcmFile(String filename)
 	{
 		this.fileName = filename;
 		virtualPath = IwcmFsDB.getVirtualPath(filename);
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
+		initializeS3();
+		isDBStorage = !isS3() && IwcmFsDB.useDBStorage(virtualPath);
 		isJarPackaging = JarPackaging.isJarPackaging(virtualPath);
 		if (!isDBStorage)
 		{
@@ -55,11 +66,18 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Resolves a physical parent path and child name to their configured storage backend.
+	 *
+	 * @param basename physical parent directory path
+	 * @param filename child path relative to the parent
+	 */
 	public IwcmFile(String basename, String filename)
 	{
 		this.fileName = basename + File.separator + filename;
 		virtualPath = IwcmFsDB.getVirtualPath(basename + File.separator + filename);
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
+		initializeS3();
+		isDBStorage = !isS3() && IwcmFsDB.useDBStorage(virtualPath);
 		isJarPackaging = JarPackaging.isJarPackaging(virtualPath);
 		if (!isDBStorage)
 		{
@@ -67,11 +85,17 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Resolves a filesystem path to its configured CMS storage backend.
+	 *
+	 * @param file physical path used to determine the CMS path and storage
+	 */
 	public IwcmFile(File file)
 	{
 		fileName = file.getPath();
 		virtualPath = IwcmFsDB.getVirtualPath(file.getPath());
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
+		initializeS3();
+		isDBStorage = !isS3() && IwcmFsDB.useDBStorage(virtualPath);
 		isJarPackaging = JarPackaging.isJarPackaging(virtualPath);
 		if (!isDBStorage)
 		{
@@ -79,9 +103,34 @@ public class IwcmFile
 		}
 	}
 
-	public IwcmFile(IwcmFile parent,String child)
-	{
-		this(parent.getAbsolutePath(),child);
+	/**
+	 * Creates a child path, retaining the parent's S3 context when the child also routes to S3.
+	 * Paths outside S3 are resolved using the current storage configuration.
+	 *
+	 * @param parent parent directory with its captured storage context
+	 * @param child child path relative to the parent
+	 */
+	public IwcmFile(IwcmFile parent, String child) {
+		fileName = parent.getAbsolutePath() + File.separator + child;
+		file = new File(fileName);
+		if (parent.isS3() && S3Path.usesS3(parent.getVirtualPath() + "/" + child)) {
+			virtualPath = S3Path.normalize(parent.getVirtualPath() + "/" + child);
+			s3Namespace = parent.s3Namespace;
+			s3Storage = parent.s3Storage;
+		} else {
+			virtualPath = IwcmFsDB.getVirtualPath(fileName);
+			initializeS3();
+			isDBStorage = !isS3() && IwcmFsDB.useDBStorage(virtualPath);
+			isJarPackaging = !isS3() && JarPackaging.isJarPackaging(virtualPath);
+		}
+	}
+
+	private IwcmFile(String physicalPath, String virtualPath, String namespace, S3Storage storage) {
+		this.fileName = physicalPath;
+		this.file = new File(physicalPath);
+		this.virtualPath = virtualPath;
+		this.s3Namespace = namespace;
+		this.s3Storage = storage;
 	}
 
 	public IwcmFile(Path path) {
@@ -98,8 +147,71 @@ public class IwcmFile
 		return new IwcmFile(Tools.getRealPath(path), fileName);
 	}
 
+	private void initializeS3() {
+		if (S3Path.usesS3(virtualPath)) {
+			virtualPath = S3Path.normalize(virtualPath);
+			s3Namespace = S3Path.namespace(virtualPath);
+			s3Storage = S3Storage.getInstance();
+		}
+	}
+
+	/**
+	 * Identifies files routed to S3 without exposing SDK types.
+	 *
+	 * @return true if this instance has a captured S3 client
+	 */
+	@JsonIgnore
+	public boolean isS3() { return s3Storage != null; }
+
+	/**
+	 * Identifies storage that requires a local working copy for native file tools.
+	 *
+	 * @return true for S3 or database storage
+	 */
+	@JsonIgnore
+	public boolean isRemote() { return isS3() || isDBStorage; }
+
+	String s3Key() { return s3Namespace + S3Path.normalize(virtualPath).substring(1); }
+	S3Storage s3Storage() { return s3Storage; }
+
+	/** Opens this S3 object using its captured namespace and an optional ETag precondition. */
+	public GetObjectResponse openS3Object(long offset, Long length, String etag) throws IOException {
+		return s3Storage.openObject(s3Key(), offset, length, etag);
+	}
+
+	/** Reads fresh S3 headers for a HEAD or byte-range request. */
+	public Headers statS3Object() throws IOException {
+		return s3Storage.stat(s3Key());
+	}
+
+	/**
+	 * Supplies the validator used by HTTP file responses.
+	 *
+	 * @return quoted S3 ETag, an empty string for missing S3 metadata, or the filename for other backends
+	 */
+	@JsonIgnore
+	public String getETag() {
+		if (!isS3()) return getName();
+		S3Storage.Metadata metadata = s3Storage.metadata(s3Key());
+		return metadata == null ? "" : "\"" + metadata.etag() + "\"";
+	}
+
+	private IwcmFile s3Child(String virtual) {
+		String physical = Tools.getRealPath(virtual);
+		if (S3Path.usesS3(virtual)) return new IwcmFile(physical, virtual, s3Namespace, s3Storage);
+		return new IwcmFile(physical);
+	}
+
+	/**
+	 * Creates an empty file on local or S3 storage, or prepares a database placeholder.
+	 * Database storage replaces the existing entry; local and S3 storage preserve an existing target.
+	 *
+	 * @return whether the backend created or prepared the entry
+	 * @throws IOException if local or S3 creation fails
+	 */
 	public boolean createNewFile() throws IOException
 	{
+		if (isS3()) return s3Storage.create(s3Key());
 		if (isDBStorage)
 		{
 			if (isDirectory())
@@ -124,8 +236,18 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Determines whether this path represents a directory in its storage backend.
+	 * Database storage also uses the filename to infer directories without directory metadata.
+	 *
+	 * @return whether the path is treated as a directory
+	 */
 	public boolean isDirectory()
 	{
+		if (isS3()) {
+			S3Storage.Metadata metadata = s3Storage.metadata(s3Key());
+			return metadata != null && metadata.directory() == true;
+		}
 		if (isDBStorage)
 		{
 			if (exists() && IwcmFsDB.getModifiedTable().get(virtualPath) == 0)
@@ -152,8 +274,16 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Deletes this entry using the selected storage backend and its versioning rules.
+	 * Local and S3 directories must be empty; database storage also attempts to delete descendants.
+	 *
+	 * @return backend deletion result; database storage also reports success for a missing entry
+	 * @throws java.io.UncheckedIOException if an S3 lookup or deletion fails
+	 */
 	public boolean delete()
 	{
+		if (isS3()) return s3Storage.delete(s3Key());
 		if (isDBStorage)
 		{
 			if (Tools.isEmpty(fileName))
@@ -247,8 +377,15 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Checks for an entry in the selected backend, including implicit S3 directories.
+	 *
+	 * @return whether the entry exists
+	 * @throws java.io.UncheckedIOException if S3 metadata cannot be read
+	 */
 	public boolean exists()
 	{
+		if (isS3()) return s3Storage.metadata(s3Key()) != null;
 		if (isDBStorage)
 		{
 			if (IwcmFsDB.getFatIdTable().get(virtualPath) != null)
@@ -295,8 +432,25 @@ public class IwcmFile
 		this.virtualPath = virtualPath;
 	}
 
+	/**
+	 * Lists immediate children accepted by the filter, retaining captured S3 context for remote children.
+	 * Local CMS directories also expose existing configured S3 roots beneath them.
+	 *
+	 * @param filter child filter; null is supported only for S3 listings
+	 * @return matching children, an empty array for a non-directory, or null if a local listing fails
+	 * @throws java.io.UncheckedIOException if an S3 listing or metadata lookup fails
+	 */
 	public IwcmFile[] listFiles(final IwcmFileFilter filter)
 	{
+		if (isS3()) {
+			if (!isDirectory()) return new IwcmFile[0];
+			List<IwcmFile> children = new ArrayList<>();
+			for (S3Storage.Metadata metadata : s3Storage.list(s3Key()).values()) {
+				IwcmFile child = s3Child("/" + metadata.key().substring(s3Namespace.length()));
+				if (filter == null || filter.accept(child)) children.add(child);
+			}
+			return children.toArray(new IwcmFile[0]);
+		}
 		if (!this.isDirectory())
 			return new IwcmFile[0];
 		if (isDBStorage)
@@ -337,6 +491,18 @@ public class IwcmFile
 				return false;
 				}
 			});
+			if (Constants.getBoolean("s3Enabled") && getCanonicalPath().equals(new IwcmFile(Tools.getRealPath(getVirtualPath())).getCanonicalPath())) {
+				java.util.Map<String, IwcmFile> combined = new java.util.LinkedHashMap<>();
+				if (files != null) for (File child : files) combined.put(child.getName(), new IwcmFile(child));
+				for (String root : S3Path.roots()) {
+					int slash = root.lastIndexOf('/');
+					String parent = slash == 0 ? "/" : root.substring(0, slash);
+					if (!parent.equals(getVirtualPath())) continue;
+					IwcmFile child = IwcmFile.fromVirtualPath(root);
+					if (child.exists() && (filter == null || filter.accept(child))) combined.put(child.getName(), child);
+				}
+				return combined.values().toArray(new IwcmFile[0]);
+			}
 			if (files==null) return null;
 			IwcmFile[] result = new IwcmFile[files.length];
 			int i = 0;
@@ -371,8 +537,18 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Checks whether the selected backend identifies this entry as a file.
+	 *
+	 * @return true for a file entry, false for a directory or missing entry
+	 * @throws java.io.UncheckedIOException if S3 metadata cannot be read
+	 */
 	public boolean isFile()
 	{
+		if (isS3()) {
+			S3Storage.Metadata metadata = s3Storage.metadata(s3Key());
+			return metadata != null && metadata.directory() == false;
+		}
 		if (isDBStorage)
 		{
 			if (exists() && IwcmFsDB.getModifiedTable().get(virtualPath) > 0)
@@ -437,9 +613,15 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Resolves the parent while retaining captured storage context when both paths use S3.
+	 *
+	 * @return parent directory wrapper
+	 */
 	@JsonIgnore
 	public IwcmFile getParentFile()
 	{
+		if (isS3()) return s3Child(getVirtualParent());
 		if (isDBStorage)
 		{
 			return new IwcmFile(fileName.substring(0, fileName.lastIndexOf(File.separatorChar)));
@@ -450,8 +632,16 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Creates the directory and missing ancestors using the selected backend.
+	 * S3 writes directory markers so empty directories remain visible.
+	 *
+	 * @return backend creation result; local and S3 storage return false for an existing target
+	 * @throws java.io.UncheckedIOException if an S3 lookup or marker write fails
+	 */
 	public boolean mkdirs()
 	{
+		if (isS3()) return s3Storage.mkdirs(s3Key());
 		if (!isDBStorage)
 		{
 			return file.mkdirs();
@@ -493,8 +683,18 @@ public class IwcmFile
 		return length();
 	}
 
+	/**
+	 * Reads the file size from the selected backend.
+	 *
+	 * @return size in bytes, zero for missing S3 entries and S3 directories, or -1 on a database lookup failure
+	 * @throws java.io.UncheckedIOException if S3 metadata cannot be read
+	 */
 	public long length()
 	{
+		if (isS3()) {
+			S3Storage.Metadata metadata = s3Storage.metadata(s3Key());
+			return metadata == null ? 0 : metadata.size();
+		}
 		if (isDBStorage)
 		{
 			try
@@ -518,8 +718,18 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Reads the modification timestamp from the selected backend.
+	 *
+	 * @return epoch milliseconds, or zero for missing S3 metadata and S3 directories
+	 * @throws java.io.UncheckedIOException if S3 metadata cannot be read
+	 */
 	public long lastModified()
 	{
+		if (isS3()) {
+			S3Storage.Metadata metadata = s3Storage.metadata(s3Key());
+			return metadata == null ? 0 : metadata.modified();
+		}
 		if (isDBStorage)
 		{
 			if (IwcmFsDB.getModifiedTable().get(virtualPath) == null)
@@ -538,8 +748,15 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Updates the stored modification timestamp when supported by the backend.
+	 *
+	 * @param time modification time in epoch milliseconds
+	 * @return backend update result, or false for S3 where changing the timestamp is unsupported
+	 */
 	public boolean setLastModified(long time)
 	{
+		if (isS3()) return false;
 		if (isDBStorage)
 		{
 			return IwcmFsDB.updateLastModified(virtualPath, time);
@@ -550,9 +767,23 @@ public class IwcmFile
 		}
 	}
 
+	/**
+	 * Moves this entry to the destination using backend-specific rename or copy operations.
+	 * Moves involving S3 finish copying the file or tree before starting source deletion;
+	 * they are not atomic and failures can leave destination data or partially deleted sources.
+	 *
+	 * @param out destination path with its own storage context
+	 * @return true if the move completes, or false if the backend reports a failure
+	 * @throws java.io.UncheckedIOException if an S3 operation fails
+	 */
 	public boolean renameTo(IwcmFile out)
 	{
 		if ((isDBStorage || out.isDBStorage) && !exists()) return false;
+		if (isS3() || out.isS3()) {
+			if (isS3() && out.isS3() && s3Storage == out.s3Storage) return s3Storage.rename(s3Key(), out.s3Key());
+			// Cross-storage moves must finish the entire copy before deleting any source.
+			return FileTools.copyTree(this, out) && (isDirectory() ? FileTools.deleteDirTree(this) : delete());
+		}
 		if (isDBStorage)
 		{
 			if (out.isDBStorage)
@@ -704,8 +935,17 @@ public class IwcmFile
 		return ps;
 	}
 
+	/**
+	 * Checks readability using the backend's available information.
+	 * S3 and packaged resources are checked for existence; database storage always returns true.
+	 * S3 existence does not guarantee permission to download the object.
+	 *
+	 * @return local readability, S3 or packaged-resource existence, or true for database storage
+	 * @throws java.io.UncheckedIOException if S3 metadata cannot be read
+	 */
 	public boolean canRead()
 	{
+		if (isS3()) return exists();
 		if (isDBStorage)
 		{
 			return true;

@@ -37,6 +37,7 @@ class SyncExportCleanupTest {
     void cronExpiresCompletedZipsAndUnpackedImports(@TempDir Path temp) throws Exception {
         Path root = temp.resolve("private");
         Path expired = oldFile(root.resolve(UUID.randomUUID().toString()), "d1-g42-site.zip");
+        Path fileArchive = oldFile(root.resolve(UUID.randomUUID().toString()), "d2-file_archiv_export_site.zip");
         Path recent = Files.createFile(Files.createDirectories(root.resolve(UUID.randomUUID().toString())).resolve("d1-g42-new.zip"));
         Path unfinished = oldFile(root.resolve(UUID.randomUUID().toString()), "export.part");
         Path rollback = oldFile(root.resolve("rollback"), "d1-g42_01-01-2024_12-00-00.json");
@@ -73,6 +74,7 @@ class SyncExportCleanupTest {
             groups.verifyNoInteractions();
             images.verify(() -> AiTempFileStorage.removeOldTempFiles(24), times(2));
             assertFalse(Files.exists(expired.getParent()));
+            assertFalse(Files.exists(fileArchive.getParent()));
             assertFalse(Files.exists(mixed));
             assertFalse(Files.exists(expiredImport));
             assertFalse(Files.exists(expiredConfig));
