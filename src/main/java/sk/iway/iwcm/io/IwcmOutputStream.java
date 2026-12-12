@@ -35,6 +35,7 @@ public class IwcmOutputStream extends OutputStream
 	private byte[] buffer = null;
 	private int bufferStep = 0;
 	private FileOutputStream out = null;
+	private boolean localClosed = false;
 	private S3OutputStream s3Output;
 	private boolean useDBStorage = false; // ak je false zapisuje sa na disk,ak
 	private Integer pendingFatId;
@@ -221,7 +222,9 @@ public class IwcmOutputStream extends OutputStream
 		}
 		else
 		{
+			if (localClosed) return;
 			out.close();
+			localClosed = true;
 
 			//ulozim subor aj do historie
 			IwcmFsDB.saveFileHistory(file, false);

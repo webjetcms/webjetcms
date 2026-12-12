@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -16,9 +17,11 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.persistence.Column;
+import jakarta.servlet.ServletContext;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
@@ -72,6 +76,34 @@ class FileHistoryDBTest extends BaseWebjetTest {
             assertEquals(42, savedHistory.get().getDomainId());
         } finally {
             Constants.setBoolean("iwfs_useVersioning", originalVersioning);
+        }
+    }
+
+    /** Closing both the writer and its underlying local stream creates a single revision. */
+    @Test
+    void saveFileContentCreatesOneLocalRevision(@TempDir Path webroot) throws IOException {
+        ServletContext servletContext = mock(ServletContext.class);
+        when(servletContext.getRealPath("/")).thenReturn(webroot.toString());
+        AtomicInteger savedRevisions = new AtomicInteger();
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var databases = mockConstruction(FileHistoryDB.class, (database, context) ->
+                 when(database.save(any(FileHistoryBean.class))).thenAnswer(call -> {
+                     FileHistoryBean revision = call.getArgument(0);
+                     revision.setId(savedRevisions.incrementAndGet());
+                     return true;
+                 }))) {
+            config.when(Constants::getServletContext).thenReturn(servletContext);
+            config.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(false);
+            config.when(() -> Constants.getBoolean("iwfs_useVersioning")).thenReturn(true);
+            config.when(() -> Constants.getString("fileHistoryPath")).thenReturn("/history/");
+
+            assertTrue(FileTools.saveFileContent("/local/file.txt", "saved content", "UTF-8"));
+            assertEquals(1, savedRevisions.get());
+            Path historyFolder = webroot.resolve("history/local");
+            try (var copies = Files.list(historyFolder)) {
+                assertEquals(1, copies.count());
+            }
+            assertEquals("saved content", Files.readString(historyFolder.resolve("1")));
         }
     }
 
