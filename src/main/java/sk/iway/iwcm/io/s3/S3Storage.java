@@ -9,6 +9,7 @@ import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,13 +42,11 @@ public final class S3Storage {
      * @param etag provider ETag, or an empty string for directories
      */
     public record Metadata(String key, boolean directory, long size, long modified, String etag) { }
-    /**
-     * Holds an immutable directory listing and its cache insertion time.
-     *
-     * @param loadedAt insertion time in epoch milliseconds
-     * @param entries immediate children indexed by their full keys
-     */
-    private record Listing(long loadedAt, Map<String, Metadata> entries) { }
+    /** Concurrent readers of one directory share this object while its listing loads. */
+    private static final class Listing {
+        private Map<String, Metadata> entries;
+        private long loadedAt;
+    }
 
     private static volatile S3Storage instance;
     private final MinioClient client;
@@ -55,6 +54,7 @@ public final class S3Storage {
     private final long ttlMillis;
     private final int maxDirectories;
     private final Map<String, Listing> cache = new LinkedHashMap<>(64, 0.75f, true);
+    private final Map<String, Listing> loading = new HashMap<>();
 
     /**
      * Creates a storage client with bounded directory metadata caching.
@@ -124,10 +124,38 @@ public final class S3Storage {
      * @return immutable metadata map indexed by full child keys, excluding the directory itself
      * @throws UncheckedIOException if the S3 listing fails
      */
-    public synchronized Map<String, Metadata> list(String key) {
+    public Map<String, Metadata> list(String key) {
+        if (ttlMillis == 0 || maxDirectories == 0) return readListing(key);
+
+        Listing listing;
+        synchronized (this) {
+            Listing cached = cache.get(key);
+            if (cached != null && System.currentTimeMillis() - cached.loadedAt < ttlMillis) return cached.entries;
+            listing = loading.computeIfAbsent(key, ignored -> new Listing());
+        }
+        synchronized (listing) {
+            if (listing.entries == null) {
+                try {
+                    listing.entries = readListing(key);
+                } finally {
+                    finishListing(key, listing);
+                }
+            }
+            return listing.entries;
+        }
+    }
+
+    private synchronized void finishListing(String key, Listing listing) {
+        // A load started before clearCache() no longer owns this key.
+        if (loading.remove(key, listing) && listing.entries != null) {
+            listing.loadedAt = System.currentTimeMillis();
+            cache.put(key, listing);
+            if (cache.size() > maxDirectories) cache.remove(cache.keySet().iterator().next());
+        }
+    }
+
+    private Map<String, Metadata> readListing(String key) {
         String prefix = key.isEmpty() ? "" : key + "/";
-        Listing cached = cache.get(prefix);
-        if (cached != null && System.currentTimeMillis() - cached.loadedAt() < ttlMillis) return cached.entries();
         Map<String, Metadata> entries = new LinkedHashMap<>();
         try {
             for (Result<Item> result : client.listObjects(ListObjectsArgs.builder().bucket(bucket)
@@ -145,12 +173,7 @@ public final class S3Storage {
         } catch (Exception ex) {
             throw failure("list", key, ex);
         }
-        Map<String, Metadata> snapshot = Map.copyOf(entries);
-        if (ttlMillis > 0 && maxDirectories > 0) {
-            cache.put(prefix, new Listing(System.currentTimeMillis(), snapshot));
-            while (cache.size() > maxDirectories) cache.remove(cache.keySet().iterator().next());
-        }
-        return snapshot;
+        return Map.copyOf(entries);
     }
 
     public Metadata metadata(String key) {
@@ -331,8 +354,10 @@ public final class S3Storage {
         }
     }
 
+    /** Invalidates cached and in-flight listings without waiting for S3. */
     public synchronized void clearCache() {
         cache.clear();
+        loading.clear();
     }
 
     /**
