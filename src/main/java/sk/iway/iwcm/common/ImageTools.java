@@ -562,7 +562,7 @@ public class ImageTools
 				temporaryTo = java.nio.file.Files.createTempFile("webjet-image-result-", "." + outputFormat).toString();
 
 				// Stage remote input; a local PNG intermediate can be used directly.
-				if (remoteSource && !FileTools.copyFile(from, new IwcmFile(temporaryFrom))) return 2;
+					if (remoteSource && !FileTools.copyToTempFile(from, Path.of(temporaryFrom))) return 2;
 
 				if (fromIndex != -1) args.set(fromIndex, temporaryFrom);
 				if (toIndex != -1) args.set(toIndex, temporaryTo);
@@ -1020,7 +1020,7 @@ public class ImageTools
 			java.nio.file.Path temporary = null;
 			try {
 				temporary = java.nio.file.Files.createTempFile("webjet-cmyk-", "." + FileTools.getFileExtension(source.getName()));
-				if (!FileTools.copyFile(source, new IwcmFile(temporary))) return;
+				if (!FileTools.copyToTempFile(source, temporary)) return;
 				convertCmykToRgb(temporary.toString());
 				if (!FileTools.copyFile(new IwcmFile(temporary), source)) throw new IOException("Could not save CMYK conversion");
 			} catch (IOException ex) { Logger.error(ex); }

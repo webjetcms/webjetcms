@@ -10,9 +10,12 @@ import java.io.FilenameFilter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -95,6 +98,23 @@ public class FileTools
 	{
 		try {
 			return copyFile(new IwcmInputStream(src), dest);
+		} catch (Exception ex) {
+			Logger.error(ex);
+			return false;
+		}
+	}
+
+	/**
+	 * Copies a CMS file to a local working file without recording it in CMS file history.
+	 * @param src source on any CMS storage backend
+	 * @param dest temporary file in an existing directory, cleaned up by the caller
+	 * @return true if the copy and both stream closes succeed
+	 */
+	public static boolean copyToTempFile(IwcmFile src, Path dest)
+	{
+		try (IwcmInputStream input = new IwcmInputStream(src); OutputStream output = Files.newOutputStream(dest)) {
+			input.transferTo(output);
+			return true;
 		} catch (Exception ex) {
 			Logger.error(ex);
 			return false;

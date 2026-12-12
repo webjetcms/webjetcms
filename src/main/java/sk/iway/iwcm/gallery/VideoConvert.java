@@ -106,7 +106,7 @@ public class VideoConvert
 			if (s3) {
 				staging = Files.createTempDirectory("webjet-video-");
 				videoPath = staging.resolve("source." + FileTools.getFileExtension(source.getName())).toString();
-				if (!FileTools.copyFile(source, new IwcmFile(videoPath))) return false;
+				if (!FileTools.copyToTempFile(source, Path.of(videoPath))) return false;
 			}
 			int originalBitRate = bitRate;
 			for (int y = 0; y < dims.length; y++)
@@ -759,7 +759,7 @@ public class VideoConvert
             if (source.isS3()) {
                 staging = Files.createTempDirectory("webjet-video-preview-");
                 videoPath = staging.resolve(source.getName()).toString();
-                if (!FileTools.copyFile(source, new IwcmFile(videoPath))) return null;
+                if (!FileTools.copyToTempFile(source, Path.of(videoPath))) return null;
             }
             String flvFilename = videoPath;
 
