@@ -86,6 +86,14 @@ public final class SyncExportStorage {
         return Path.of(configured);
     }
 
+    /** Identifies the current File Archive domain for both export and import workspaces. */
+    static int fileArchiveDomainId() throws AccessDeniedException {
+        int domainId = Constants.getBoolean("multiDomainEnabled")
+                ? GroupsDB.getDomainId(CloudToolsForCore.getDomainName()) : CloudToolsForCore.getDomainId();
+        if (domainId < 1) throw new AccessDeniedException("Unknown File Archive domain");
+        return domainId;
+    }
+
     /**
      * Builds the ownership prefix used in archive and rollback filenames.
      * @param groupId page folder ID

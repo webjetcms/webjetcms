@@ -2,10 +2,6 @@ package sk.iway.iwcm.system;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,7 +12,6 @@ import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.HandlesEvent;
 import net.sourceforge.stripes.action.Resolution;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 
@@ -39,8 +34,7 @@ public class ConfImportAction extends WebJETActionBean
     @HandlesEvent("xmlFile")
     public Resolution saveFile()
     {
-        String archiveDir = (String) getRequest().getAttribute("writePath");
-        boolean archive = archiveDir != null;
+        boolean archive = Boolean.TRUE.equals(getRequest().getAttribute("fileArchiveImport"));
         if (!isAdminLoggedWithPerms(archive ? "menuFileArchivImportFiles" : "menuConfig"))
             return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
 
@@ -49,7 +43,7 @@ public class ConfImportAction extends WebJETActionBean
         {
             try (InputStream input = xmlFile.getInputStream())
             {
-                String name = archive ? saveArchive(archiveDir, input) : SyncImportStorage.storeConfiguration(getCurrentUser(), input);
+                String name = archive ? SyncImportStorage.unpackFileArchive(getCurrentUser(), input) : SyncImportStorage.storeConfiguration(getCurrentUser(), input);
                 getRequest().setAttribute("file_name", name);
                 getRequest().setAttribute("successful", "true");
             }
@@ -59,22 +53,6 @@ public class ConfImportAction extends WebJETActionBean
             }
         }
         return new ForwardResolution(RESOLUTION_CONTINUE);
-    }
-
-    private static String saveArchive(String archiveDir, InputStream input) throws IOException
-    {
-        Path directory = Files.createDirectories(Path.of(Tools.getRealPath(archiveDir)));
-        Path file = Files.createTempFile(directory, "import-", ".zip");
-        try (OutputStream output = Files.newOutputStream(file, LinkOption.NOFOLLOW_LINKS))
-        {
-            input.transferTo(output);
-        }
-        catch (IOException ex)
-        {
-            Files.deleteIfExists(file);
-            throw ex;
-        }
-        return file.getFileName().toString();
     }
 
     public FileBean getXmlFile()

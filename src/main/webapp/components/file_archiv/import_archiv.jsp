@@ -5,8 +5,9 @@
 <%@ page import="sk.iway.iwcm.io.IwcmFile" %>
 <%@ page import="sk.iway.iwcm.sync.ExportXmlReader" %>
 <%@ page import="sk.iway.iwcm.system.ConfDB" %>
-<%@ page import="sk.iway.iwcm.system.zip.ZipEntry" %>
-<%@ page import="sk.iway.iwcm.system.zip.ZipInputStream" %>
+<%@ page import="sk.iway.iwcm.sync.export.SyncImportStorage" %>
+<%@ page import="java.nio.file.Files,java.nio.file.Path" %>
+<%@ page import="org.springframework.util.FileSystemUtils" %>
 <%@ page import="sk.iway.iwcm.tags.support.ResponseUtils" %>
 <%@ page import="sk.iway.iwcm.users.UsersDB" %>
 <%@ page import="java.util.*" %>
@@ -30,95 +31,11 @@
     request.setAttribute("dialogDescKey", "components.file_archiv.import_main_files_desc");
 %>
 <%!
-    private static final int  BUFFER_SIZE = 4096;
-
     public static class SortByName implements Comparator<FileArchivatorBean> {
         public int compare(FileArchivatorBean fab1, FileArchivatorBean fab2) {
             return (fab1.getFilePath()+fab1.getFileName()).compareTo(fab2.getFilePath()+fab2.getFileName());
         }
     }
-    private static void extractFile(ZipInputStream in, IwcmFile outdir, String name) throws IOException
-    {
-        //System.out.println("extractFile");
-        byte[] buffer = new byte[BUFFER_SIZE];
-        IwcmFile iwcmFile = new IwcmFile(outdir,name);
-        //System.out.println(iwcmFile.getParentFile().getVirtualPath());
-        if(!iwcmFile.getParentFile().exists())
-            iwcmFile.getParentFile().mkdir();
-        BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(iwcmFile.getPath()));
-        int count;
-        while ((count = in.read(buffer)) != -1)
-            out.write(buffer, 0, count);
-        out.close();
-    }
-
-    private static void mkdirs(IwcmFile outdir,String path)
-    {
-        //System.out.println("mkdirs");
-        IwcmFile d = new IwcmFile(outdir, path);
-        if( !d.exists() )
-            d.mkdirs();
-    }
-
-    private static String dirpart(String name)
-    {
-        //System.out.println("dirpart");
-        int s = name.lastIndexOf( File.separatorChar );
-        return s == -1 ? null : name.substring( 0, s );
-    }
-
-    /***
-     * Extract zipfile to outdir with complete directory structure
-     * @param zipfile Input .zip file
-     * @param outdir Output directory
-     */
-    public static boolean extract(IwcmFile zipfile, IwcmFile outdir)
-    {
-        //System.out.println("extractFile");
-        try
-        {
-            ZipInputStream zin = new ZipInputStream(new FileInputStream(zipfile.getPath()));
-            ZipEntry entry;
-            String name, dir;
-            while ((entry = zin.getNextEntry()) != null)
-            {
-                name = entry.getName();
-                if( entry.isDirectory() )
-                {
-                    mkdirs(outdir,name);
-                    continue;
-                }
-        /* this part is necessary because file entry can come before
-         * directory entry where is file located
-         * i.e.:
-         *   /foo/foo.txt
-         *   /foo/
-         */
-                dir = dirpart(name);
-                if( dir != null )
-                    mkdirs(outdir,dir);
-
-                extractFile(zin, outdir, name);
-            }
-            zin.close();
-        }
-        catch (IOException e)
-        {
-            sk.iway.iwcm.Logger.error(e);
-            return false;
-        }
-        return true;
-    }
-
-    public static List<FileArchivatorBean> getXmlFileArchiv(String tmpArchivPath, String dirUnpack, String xmlFilename) throws IOException
-    {
-        File file = new File(Tools.getRealPath(tmpArchivPath + dirUnpack + xmlFilename));
-        try (InputStream input = new FileInputStream(file))
-        {
-            return ExportXmlReader.readList(input, FileArchivatorBean.class);
-        }
-    }
-
     private static void writeXmlReadError(JspWriter out, Prop prop, String xmlFilename, IOException error) throws IOException {
         Logger.error(error);
         if (error instanceof ExportXmlReader.SizeLimitExceededException) {
@@ -130,7 +47,7 @@
         out.print(prop.getText("components.sync.errorReadingZipFile", ""));
     }
 
-    public static Long prepareAndSaveBean(FileArchivatorBean farchBean, String tmpArchivPath, String dirUnpack, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out) throws IOException {
+    public static Long prepareAndSaveBean(FileArchivatorBean farchBean, Path workspace, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out) throws IOException {
         farchBean.setUserId((int) user.getUserId());
         //nastvime univerzalne aby bolo mozne editovat z lubovolnej domeny
 
@@ -162,10 +79,12 @@
         String fabParameter = "fab_"+farchBean.getFileArchiveId();
         //az tu musime nastavit id, pretoze v predoslom forme sa pouziva ID na odoslanie
         farchBean.setFileArchiveId(-1);
-        IwcmFile src = new IwcmFile(Tools.getRealPath(tmpArchivPath+dirUnpack+farchBean.getFilePath()+farchBean.getFileName()));
+        String entry = farchBean.getVirtualPath();
+        Path src = workspace.resolve(entry);
         //pri vytvarani archivu sme satry prefix archivu odstranili, teraz musime pridat novy prefix
-        farchBean.setFilePath(FileArchivatorKit.getArchivPath()+farchBean.getFilePath());
-        IwcmFile dest = new IwcmFile(Tools.getRealPath(/*FileArchivatorKit.getArchivPath()+*/farchBean.getFilePath()+farchBean.getFileName()));
+        String archiveRoot = FileArchivatorKit.getArchivPath();
+        farchBean.setFilePath(archiveRoot + farchBean.getFilePath());
+        IwcmFile dest = new IwcmFile(Path.of(Tools.getRealPath(archiveRoot)).resolve(entry));
 
         //Get id of same file from DB, if exist, use this id
         Long toId = (long)-1;
@@ -182,27 +101,14 @@
                 farchBean.setId(toId);
             }
         }
-        if(FileTools.isFile(dest.getVirtualPath()))
-        {
-            if(Tools.isNotEmpty(Tools.getRequestParameter(request, fabParameter)))
-            {
-                if(FileTools.copyFile(src,dest))
-                {
-                    overwrittenFiles.add(dest.getVirtualPath());
-                    return farchBean.saveAndReturnId();
-                }
-            }
+        boolean exists = dest.isFile();
+        if (exists && Tools.isEmpty(Tools.getRequestParameter(request, fabParameter))) return -1L;
+        if (Files.isRegularFile(src) && FileTools.copyFile(Files.newInputStream(src), dest)) {
+            if (exists) overwrittenFiles.add(dest.getVirtualPath());
+            else writtenFiles.add(dest.getVirtualPath());
+            return farchBean.saveAndReturnId();
         }
-        else
-        {
-            if(FileTools.copyFile(src,dest))
-            {
-                writtenFiles.add(dest.getVirtualPath());
-                return farchBean.saveAndReturnId();
-            }
-        }
-
-        return (long)-1;
+        return -1L;
     }
 %>
 <%@ include file="/admin/layout_top_dialog.jsp" %>
@@ -210,31 +116,35 @@
     <%
 
     Prop prop = Prop.getInstance(request);
-    String dirTmp = "tmp/";
-    String dirUnpack = "unpack/";
-    String tmpArchivPath =  FileArchivatorKit.getArchivPath()+dirTmp;
-    String XML_FILE_ENCODED_FILE_NAME = "file_archiv_export_objects.xml";
-    IwcmFile outDir = new IwcmFile(Tools.getRealPath(tmpArchivPath+dirUnpack));
+    Identity user = UsersDB.getCurrentUser(request);
+    boolean confirmImport = Tools.getRequestParameter(request, "send") != null;
+    boolean upload = Tools.getRequestParameter(request, "saveFile") != null;
+    if (upload && !confirmImport) {
+        request.setAttribute("fileArchiveImport", Boolean.TRUE);
+        pageContext.include("/sk/iway/iwcm/system/ConfImport.action");
+    }
 
-    String fileArchivAllowExt =  Constants.getString("fileArchivAllowExt");
-    StringBuilder suffixes = new StringBuilder();
-    if(Tools.getRequestParameter(request, "send") != null)
-    {
-        Identity user = UsersDB.getCurrentUser(request);
-        if(user == null)
-        {
-            out.println(prop.getText("user.notLoggedError"));
-            return;
-        }
-
-        List<FileArchivatorBean> fileArchivBeans;
+    String importId = confirmImport ? Tools.getRequestParameter(request, "importId") : (String) request.getAttribute("file_name");
+    Path workspace = null;
+    List<FileArchivatorBean> fileArchivBeans = null;
+    if (upload || confirmImport) {
         try {
-            fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
+            workspace = SyncImportStorage.findFileArchive(user, importId);
+            if (workspace == null) {
+                out.print(prop.getText("components.sync.errorReadingZipFile", ""));
+                return;
+            }
+            fileArchivBeans = SyncImportStorage.readFileArchive(workspace);
         } catch (IOException ex) {
-            writeXmlReadError(out, prop, XML_FILE_ENCODED_FILE_NAME, ex);
+            writeXmlReadError(out, prop, SyncImportStorage.FILE_ARCHIVE_XML, ex);
             return;
         }
+    }
 
+    if (confirmImport)
+    {
+        String fileArchivAllowExt = Constants.getString("fileArchivAllowExt");
+        StringBuilder suffixes = new StringBuilder();
         Logger.debug(null,"import_archiv.jsp Začínam import");
         List<String> writtenFiles = new ArrayList<>();
         List<String> overwrittenFiles = new ArrayList<>();
@@ -247,7 +157,7 @@
         for(FileArchivatorBean farchBean : fileArchivBeans) {
             if(farchBean.getReferenceId() < 1) {
                 Long oldId = farchBean.getId();
-                Long newId = prepareAndSaveBean(farchBean, tmpArchivPath, dirUnpack, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
+                Long newId = prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
                 if(newId != null && newId > 0) replacedIds.put(oldId, new Pair<Long, Integer>(newId, farchBean.getGlobalId()) );
             }
         }
@@ -256,7 +166,7 @@
         for(FileArchivatorBean farchBean : fileArchivBeans) {
             if(farchBean.getReferenceId() > 0) {
                 Long oldReferenceId = farchBean.getReferenceId();
-                prepareAndSaveBean(farchBean, tmpArchivPath, dirUnpack, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
+                prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
 
                 //Update reference id if found
                 Pair<Long, Integer> pairValues = replacedIds.get(oldReferenceId);
@@ -292,8 +202,7 @@
         if(Tools.isNotEmpty(suffixes.toString()))
             out.println(prop.getText("components.file_archiv.import_archiv.do_archivu_suborov_boli_pridane_nasledujuce_pripony") + suffixes);
 
-        //zmazem po importe zo zip.
-        FileTools.deleteDirTree(outDir.getParentFile());
+        FileSystemUtils.deleteRecursively(workspace);
         %>
         <script type="text/javascript">
             function Ok()
@@ -306,18 +215,9 @@
         return;
     }
 
-    if (Tools.getRequestParameter(request, "saveFile") != null)
+    if (workspace == null)
     {
-        request.setAttribute("writePath", tmpArchivPath);
-        pageContext.include("/sk/iway/iwcm/system/ConfImport.action");
-    }
-
-    if( request.getAttribute("successful") == null )
-    {
-        //zmazem pred importom novych
-        FileTools.deleteDirTree(outDir.getParentFile());
-        outDir.mkdir();
-            %>
+        %>
         <script type="text/javascript">
             function Ok() {
                 $('#saveFileForm').click();
@@ -350,20 +250,6 @@
     }
     else
     {
-        //out.print("Rozbalujem<br>");
-        IwcmFile zipFile = new IwcmFile(Tools.getRealPath(tmpArchivPath+request.getAttribute("file_name")));
-        extract(zipFile,outDir);
-        Logger.debug(null,"import_archiv.jsp unzipping "+zipFile.getVirtualPath());
-        //out.print("rozbalene<br>");
-
-        List<FileArchivatorBean> fileArchivBeans;
-        try {
-            fileArchivBeans = getXmlFileArchiv(tmpArchivPath, dirUnpack, XML_FILE_ENCODED_FILE_NAME);
-        } catch (IOException ex) {
-            writeXmlReadError(out, prop, XML_FILE_ENCODED_FILE_NAME, ex);
-            return;
-        }
-
         Map<Long, FileArchivatorBean> destinationDuplicates = new Hashtable<>();//duplikaty na novom prostredi
 
         fileArchivBeans.sort(new SortByName());
@@ -388,6 +274,7 @@
             </script>
         </iwcm:empty>
         <form name="archiv_import" method="post">
+            <input type="hidden" name="importId" value="<%=ResponseUtils.filter(importId)%>">
             <h2><iwcm:text key="components.file_archiv.import_archiv.niektore_z_importovanych_suborov_sa_uz_v_archive_nachadzaju_vyberte_ci_sa_maju_nahradit_"/></h2>
             <display:table name="uploadDuplicates" id="fab" class="sort_table table table-hover table-wj dataTable no-footer">
                 <%FileArchivatorBean faBean = (FileArchivatorBean)pageContext.getAttribute("fab");%>

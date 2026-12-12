@@ -15,17 +15,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.output.CloseShieldOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
-import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorKit;
-import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.system.zip.ZipEntry;
@@ -41,12 +37,7 @@ public final class FileArchiveExport {
         if (user == null || !user.isAdmin() || !user.isEnabledItem("menuFileArchivExportFiles")) {
             throw new AccessDeniedException("File Archive export");
         }
-        int domainId = Constants.getBoolean("multiDomainEnabled")
-                ? GroupsDB.getDomainId(CloudToolsForCore.getDomainName()) : CloudToolsForCore.getDomainId();
-        if (domainId < 1) {
-            throw new AccessDeniedException("Unknown File Archive domain");
-        }
-        return "d" + domainId + "-";
+        return "d" + SyncExportStorage.fileArchiveDomainId() + "-";
     }
 
     /** Returns the download UUID only after the entire archive has been written. */
@@ -84,7 +75,7 @@ public final class FileArchiveExport {
             records.add(record);
         }
 
-        zip.putNextEntry(new ZipEntry("file_archiv_export_objects.xml"));
+        zip.putNextEntry(new ZipEntry(SyncImportStorage.FILE_ARCHIVE_XML));
         try (XMLEncoder encoder = new XMLEncoder(CloseShieldOutputStream.wrap(zip))) {
             encoder.setExceptionListener(e -> {
                 throw new IllegalStateException("Cannot write File Archive XML", e);
@@ -95,10 +86,7 @@ public final class FileArchiveExport {
 
         Set<String> entries = new HashSet<>();
         for (FileArchivatorBean record : records) {
-            String entry = record.getVirtualPath();
-            if (FilenameUtils.getPrefixLength(entry) != 0 || !entry.equals(FilenameUtils.normalize(entry, true))) {
-                throw new IOException("Invalid File Archive entry: " + entry);
-            }
+            String entry = SyncImportStorage.fileArchiveEntry(record);
             if (!entries.add(entry)) {
                 continue;
             }

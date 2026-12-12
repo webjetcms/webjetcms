@@ -50,6 +50,10 @@ class SyncExportCleanupTest {
         oldFile(expiredImport.resolve("content/nested"), "image.png");
         Files.createSymbolicLink(expiredImport.resolve("linked"), outside.getParent());
         Files.setLastModifiedTime(expiredImport, Files.getLastModifiedTime(expired));
+        Path archiveImport = root.resolve("import-archive-d2-u41-" + UUID.randomUUID());
+        oldFile(archiveImport.resolve("manuals"), "guide.pdf");
+        Files.setLastModifiedTime(archiveImport, Files.getLastModifiedTime(expired));
+        Path recentArchiveImport = oldFile(root.resolve("import-archive-d1-u42-" + UUID.randomUUID()), "guide.pdf");
         Path recentImport = oldFile(root.resolve("import-d1-g42-" + UUID.randomUUID()), "groups.xml");
         Path manual = oldFile(root.resolve("import-d1-g42-manual"), "groups.xml");
         Files.setLastModifiedTime(manual.getParent(), Files.getLastModifiedTime(expired));
@@ -77,6 +81,8 @@ class SyncExportCleanupTest {
             assertFalse(Files.exists(fileArchive.getParent()));
             assertFalse(Files.exists(mixed));
             assertFalse(Files.exists(expiredImport));
+            assertFalse(Files.exists(archiveImport));
+            assertTrue(Files.isRegularFile(recentArchiveImport));
             assertFalse(Files.exists(expiredConfig));
             assertNull(SyncImportStorage.findConfiguration(admin, expiredId));
             for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note, recentImport, manual, recentConfig, manualConfig)) {

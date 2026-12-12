@@ -9,7 +9,6 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.zip.ZipInputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.util.FileSystemUtils;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
@@ -25,7 +25,6 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.io.s3.S3Storage;
-import sk.iway.iwcm.sync.ExportXmlReader;
 
 class FileArchiveExportTest {
     @ParameterizedTest
@@ -46,8 +45,10 @@ class FileArchiveExportTest {
         when(storage.metadata(key)).thenReturn(new S3Storage.Metadata(key, false, content.length, 0, ""));
         when(storage.open(key)).thenReturn(new ByteArrayInputStream(content));
         Identity admin = mock(Identity.class);
+        when(admin.getUserId()).thenReturn(41);
         when(admin.isAdmin()).thenReturn(true);
         when(admin.isEnabledItem("menuFileArchivExportFiles")).thenReturn(true);
+        when(admin.isEnabledItem("menuFileArchivImportFiles")).thenReturn(true);
         Path exports = temp.resolve("private");
         var web = new MockServletContext() {
             @Override
@@ -72,16 +73,15 @@ class FileArchiveExportTest {
             assertEquals(200, response.getStatus());
             assertEquals("application/zip", response.getContentType());
             assertEquals("private, no-store", response.getHeader("Cache-Control"));
-            try (var zip = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
-                assertEquals("file_archiv_export_objects.xml", zip.getNextEntry().getName());
-                var records = ExportXmlReader.readList(new ByteArrayInputStream(zip.readAllBytes()), FileArchivatorBean.class);
-                assertEquals(2, records.size());
-                assertEquals(42L, records.get(0).getId());
-                assertEquals("manuals/guide.pdf", records.get(0).getVirtualPath());
-                assertEquals("manuals/guide.pdf", zip.getNextEntry().getName());
-                assertArrayEquals(content, zip.readAllBytes());
-                assertNull(zip.getNextEntry());
-            }
+            String importId = SyncImportStorage.unpackFileArchive(admin, new ByteArrayInputStream(response.getContentAsByteArray()));
+            Path workspace = SyncImportStorage.findFileArchive(admin, importId);
+            assertEquals(exports, workspace.getParent());
+            var records = SyncImportStorage.readFileArchive(workspace);
+            assertEquals(2, records.size());
+            assertEquals(42L, records.get(0).getId());
+            assertEquals("manuals/guide.pdf", records.get(0).getVirtualPath());
+            assertArrayEquals(content, Files.readAllBytes(workspace.resolve(records.get(0).getVirtualPath())));
+            assertTrue(FileSystemUtils.deleteRecursively(workspace));
             assertEquals(path, document.getFilePath());
             if (useS3) {
                 when(storage.open(key)).thenThrow(new IOException("S3 read failed"));
