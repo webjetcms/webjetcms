@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -68,6 +70,24 @@ class FileHistoryDBTest extends BaseWebjetTest {
             assertTrue(IwcmFsDB.saveFileHistory(source, true));
             assertNotNull(savedHistory.get());
             assertEquals(42, savedHistory.get().getDomainId());
+        } finally {
+            Constants.setBoolean("iwfs_useVersioning", originalVersioning);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/WEB-INF/tmp/upload.pdf, false",
+        "/WEB-INF/tmp/fileindexer/batch/document.txt, false",
+        "/WEB-INF/tmp-archive/document.txt, true"
+    })
+    void fileHistoryExcludesFilesInTheTemporaryDirectory(String path, boolean expectedHistory) {
+        boolean originalVersioning = Constants.getBoolean("iwfs_useVersioning");
+        try (var databases = mockConstruction(FileHistoryDB.class, (db, context) ->
+                when(db.save(any(FileHistoryBean.class))).thenReturn(true))) {
+            Constants.setBoolean("iwfs_useVersioning", true);
+            assertEquals(expectedHistory, IwcmFsDB.saveFileHistory(IwcmFile.fromVirtualPath(path), true));
+            assertEquals(expectedHistory, !databases.constructed().isEmpty());
         } finally {
             Constants.setBoolean("iwfs_useVersioning", originalVersioning);
         }

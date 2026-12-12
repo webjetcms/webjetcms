@@ -1296,8 +1296,9 @@ public class IwcmFsDB
 			}
 			String virtualPath = file.getVirtualPath();
 
-			//imgcache nebudeme ukladat, nema to zmysel
+			// Skip image cache entries and temporary working files.
 			if (virtualPath.contains("/WEB-INF/imgcache")) return false;
+			if (virtualPath.startsWith("/WEB-INF/tmp/")) return false;
 
 			if (virtualPath.indexOf(fileHistory) == -1)
 			{ 	// kvoli zacykleniu - do historie neukladam subory zadresara historie
