@@ -152,7 +152,8 @@ public final class SyncExportStorage {
         boolean removedZip = false;
         try (var files = Files.newDirectoryStream(directory, "*.zip")) {
             for (Path file : files) {
-                if (!ARCHIVE_NAME.matcher(file.getFileName().toString()).matches()) continue;
+                String name = file.getFileName().toString();
+                if (!ARCHIVE_NAME.matcher(name).matches() && !FileArchiveExport.ARCHIVE_NAME.matcher(name).matches()) continue;
                 var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attributes.isRegularFile() && attributes.lastModifiedTime().toInstant().isBefore(cutoff)) {
                     Files.deleteIfExists(file);
