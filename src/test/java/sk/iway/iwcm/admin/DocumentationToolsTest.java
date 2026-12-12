@@ -16,8 +16,8 @@ class DocumentationToolsTest {
     /** Extracts the server from valid search URLs, including custom ports, local hostnames and IPv6 addresses. */
     @ParameterizedTest
     @CsvSource({
-        "https://docs.webjetcms.sk/rest/rag/markdown/search, https://docs.webjetcms.sk",
-        "https://docs.example.test/rest/search?lng=sk#result, https://docs.example.test",
+        "https://docs.webjetcms.sk/rest/v1/rag/markdown/search, https://docs.webjetcms.sk",
+        "https://docs.example.test/rest/v1/search?lng=sk#result, https://docs.example.test",
         "http://docs-intranet:8080/search/, http://docs-intranet:8080",
         "https://localhost:8443/docs/search, https://localhost:8443",
         "http://[::1]:8080/search, http://[::1]:8080"
@@ -34,8 +34,8 @@ class DocumentationToolsTest {
     void readsConfiguredEndpointOnEachCall() {
         try (MockedStatic<Constants> constants = mockStatic(Constants.class)) {
             constants.when(() -> Constants.getString("adminDocumentationSearchUrl"))
-                .thenReturn("http://manual.example.test:8081/manual/rest/rag/markdown/search",
-                    "https://new-manual.example.test/rest/rag/markdown/search");
+                .thenReturn("http://manual.example.test:8081/manual/rest/v1/rag/markdown/search",
+                    "https://new-manual.example.test/rest/v1/rag/markdown/search");
             assertEquals("http://manual.example.test:8081", DocumentationTools.getBaseUrl());
             assertEquals("https://new-manual.example.test", DocumentationTools.getBaseUrl());
         }

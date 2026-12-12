@@ -34,6 +34,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 
 ## 2026
 
+- [x] Zaviesť [verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api) pod `/rest/v1/` (#458).
 - [x] Sémantické vyhľadávanie - využiť AI na zlepšenie vyhľadávania pomocou `RAG` (#211).
 - [x] AI - možnosť použiť malé lokálne modely bežiace priamo na CPU, minimálne pre Sémantické vyhľadávanie (#58561).
 - [x] `Headless` CMS - pripraviť REST rozhrania pre použitie WebJET CMS v `headless` móde (#58597) (#258).
@@ -188,7 +189,7 @@ filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadan
 - [x] +Galéria - pridať možnosť zmeniť veľkosť obrázka.
 - [ ] ~~+Formuláre - pridať možnosť volať Java triedu pre validáciu formuláru.~~
 - [x] +Indexovanie súborov - doplniť do Perex-Začiatok publikovania dátum poslednej zmeny súboru (#57177).
-- [x] +Prekladové kľúče - do REST služby `/rest/properties/` pridať možnosť filtrovať kľúče podľa konf. premennej, aby nebolo možné verejne získať všetky kľúče z WebJET CMS (#57202).
+- [x] +Prekladové kľúče - do REST služby `/rest/v1/properties/` pridať možnosť filtrovať kľúče podľa konf. premennej, aby nebolo možné verejne získať všetky kľúče z WebJET CMS (#57202).
 - [x] +Web stránky - auditovať úspešné časové publikovanie web stránky, možnosť poslať notifikáciu autorovi web stránky (#57173).
 - [x] +Zobrazovať informáciu o platnosti licencie 2 mesiace pred jej exspiráciou na úvodnej obrazovke (#57169).
 - [ ] ~~+Značky - filtrovať podľa aktuálnej domény aby to bolo rovnaké ako v iných častiach.~~

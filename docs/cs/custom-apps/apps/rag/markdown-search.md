@@ -67,7 +67,7 @@ V **Nastavení → Konfigurace** nastavte `restAllowedIpAddresses-MarkdownSearch
 
 Po povolení IP adresy `ragMarkdownSearchRequireLogin` aktuální domény ve výchozím nastavení vyžaduje libovolného přihlášeného uživatele; hodnota `false` umožní také anonymní vyhledávání ve všech nakonfigurovaných kořenech včetně `/admin/` a `file:`. Blokované cesty a ochrana jednotlivých webových souborů uživatelskými skupinami se nadále respektují. Kontrola přihlášení proběhne před voláním embeddingů a generováním odpovědi AI.
 
-API `/rest/rag/markdown/search` je mimo administrátorskou cestu. Nastavení přihlášení nemění ochranu samotného prohlížeče Docsify, souborů ani zprávy indexu. Pro běžné uživatele nebo anonymní přístup nasazujte obsah na přístupnou webovou cestu, například `/docs/webjetcms/`, nebo na samostatnou dokumentační doménu s WebJET backendem na stejném originu. Soubory pod `/admin/` nadále podléhají ochraně administrace.
+API `/rest/v1/rag/markdown/search` je mimo administrátorskou cestu. Nastavení přihlášení nemění ochranu samotného prohlížeče Docsify, souborů ani zprávy indexu. Pro běžné uživatele nebo anonymní přístup nasazujte obsah na přístupnou webovou cestu, například `/docs/webjetcms/`, nebo na samostatnou dokumentační doménu s WebJET backendem na stejném originu. Soubory pod `/admin/` nadále podléhají ochraně administrace.
 
 Indexování `file:` samo nezpřístupní obsah přes HTTP. Výsledky obsahují název, úryvek a úplnou cestu `sourcePath`, ale `url` je `null`. Docsify pro `file:/docs/...` vytvoří odkaz do aktuálního prohlížeče, který musí poskytovat obsah mapované složky `/docs/`. Ostatní souborové kořeny zobrazují název bez odkazu.
 
@@ -111,7 +111,7 @@ Pro výchozí produkční REST službu `https://docs.webjetcms.sk` stačí:
 npm run docs:rag
 ```
 
-Otevřete `http://127.0.0.1:3001/sk/`. Dokumentace se načte z lokálního statického serveru a vyhledávání použije `https://docs.webjetcms.sk/rest/rag/markdown/search`. Lokální náhled nesdílí přihlašovací cookies produkční domény, proto tento způsob vyžaduje povolené anonymní vyhledávání na backendu (`ragMarkdownSearchRequireLogin=false`).
+Otevřete `http://127.0.0.1:3001/sk/`. Dokumentace se načte z lokálního statického serveru a vyhledávání použije `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. Lokální náhled nesdílí přihlašovací cookies produkční domény, proto tento způsob vyžaduje povolené anonymní vyhledávání na backendu (`ragMarkdownSearchRequireLogin=false`).
 
 Náhled můžete otevřít také prostřednictvím vlastního názvu hostitele směřujícího na `127.0.0.1`, například `http://docs.interway.sk:3001/sk/`. Cíl volání REST určuje parametr `--backend` s výchozí hodnotou `https://docs.webjetcms.sk`. Parametr `--docs` má výchozí hodnotu `http://127.0.0.1:3000` a `--port` hodnotu `3001`.
 
@@ -175,7 +175,7 @@ Při přechodu ze starší verze:
 Po IP kontrole se jako první ověří dostupnost sémantického vyhledávání. Pokud není dostupné, API vrátí HTTP `503` před validací parametrů, načtením kořenů, kontrolou cache a voláním AI. Kontrola platí i pro požadavky, jejichž výsledky jsou uloženy v cache.
 
 ```http
-GET /rest/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
+GET /rest/v1/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
 ```
 
 Parametry `query` a `language` jsou povinné. Prohledávají se všechny přístupné kořeny nakonfigurované přes `ragMarkdownFolders` ve vybraném jazyce, případně omezené parametrem `directory`. Kořen dokumentace se v požadavku neposílá. `query` může mít 1 až 2000 znaků. Generování odpovědi AI řídí automaticky konfigurační proměnná `ragAnswerAllowed` ; parametr požadavku `answer` se nepoužívá. API vrátí nejvýše 10 dokumentů:
@@ -198,7 +198,7 @@ Parametry `query` a `language` jsou povinné. Prohledávají se všechny příst
 Volitelný parametr `directory` omezuje vyhledávání na adresář aktuální stránky včetně všech podadresářů. Obsahuje jazyk a úvodní i koncový lomítko, například `/sk/admin/`:
 
 ```http
-GET /rest/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
+GET /rest/v1/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
 ```
 
 Backend přeloží adresář na cestu v každém přístupném kořeni. U kořene `file:/docs` se hledá pod `file:/docs/sk/admin/` ; u kořene `/admin/docs/webjetcms` pod `/admin/docs/webjetcms/sk/admin/`. Je-li nakonfigurován pouze hlubší kořen, například `file:/docs/sk/admin/users`, prohledává se pouze tento kořen. Sousední adresáře se nezahrnou. Filtr se aplikuje před seřazením a limitováním výsledků ve vektorovém i fulltextovém vyhledávání a omezuje i kontext odpovědi AI. Bez `directory` se adresář neomezuje. Jazyk v cestě musí odpovídat parametru `language` ; relativní cesty a segmenty `..` nejsou povoleny.
@@ -207,7 +207,7 @@ Backend přeloží adresář na cestu v každém přístupném kořeni. U kořen
 
 Vyhledávání používá společnou [ochranu před SPAMem](../../../install/config/spam-protection.md) aplikace vyhledávání. Proměnná `spamProtectionTimeout-search` určuje minimální odstup mezi požadavky (výchozí 10 sekund) a `spamProtectionHourlyLimit-search` počet požadavků za hodinu (výchozí 200). Limity se počítají podle IP adresy v rámci jedné instance aplikace a sdílejí se s běžným vyhledáváním. Platí i pro přihlášené uživatele. Při překročení limitu API vrátí HTTP 429 ještě před voláním embeddingů nebo generováním odpovědi AI. Docsify zobrazí zprávu o limitu; požadavek automaticky neopakuje.
 
-Docsify namísto Google Custom Search zobrazuje vlastní vyhledávací pole bez přepínače odpovědi AI. Výsledky a odpověď AI povolená přes `ragAnswerAllowed` se zobrazí v dialogu; kliknutím na název výsledku se otevře příslušná stránka v nové kartě a dialog zůstane otevřený. Pro zdroje `file:/docs/...` se úplná cesta `sourcePath` převede na odkaz do aktuálního prohlížeče dokumentace, i když je indexována pouze podsložka. Ostatní souborové kořeny bez veřejné adresy se zobrazují jako text. Dialog lze zavřít také klávesou Escape.
+Docsify namísto Google Custom Search zobrazuje vlastní vyhledávací pole bez přepínače odpovědi AI. Výsledky a odpověď AI povolená přes `ragAnswerAllowed` se zobrazí v dialogu. Klepnutím na název výsledku otevřete stránku v aktuální kartě. Pokud při klepnutí podržíte Ctrl (na macOS Cmd), stránka se otevře v nové kartě a dialog zůstane otevřený v původní kartě. Pro zdroje `file:/docs/...` se úplná cesta `sourcePath` převede na odkaz do aktuálního prohlížeče dokumentace, i když je indexována pouze podsložka. Ostatní souborové kořeny bez veřejné adresy se zobrazují jako text. Klávesa Escape zavře dialog a vrátí kurzor do vyhledávacího pole v postranním panelu.
 
 Náhled nalezené části dokumentu zachovává Markdown formátování: nadpisy, tučné písmo, kurzívu, seznamy, citace a ukázky kódu. Pole `snippet` obsahuje nejvýše 350 znaků původního Markdown textu se zachovanými zalomeními řádků a při zkrácení znak `…`. Prohlížeč jej vykreslí stávajícím parserem Docsify; nadpisy mají v náhledu kompaktní velikost. Opakovaný název na začátku náhledu se vynechá. Pokud náhled začíná názvem a cestou k sekci, cesta se zobrazí samostatně pod odkazem a shodné úvodní nadpisy se neopakují. Odkaz na příslušnou sekci zůstává zachován. HTML ze zdroje se zobrazí jako text, při odkazech a obrázcích se zachová pouze jejich textový popis. Změna zobrazení nevyžaduje opětovné indexování.
 

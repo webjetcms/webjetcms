@@ -4,7 +4,7 @@
 
 Pri príprave REST služieb prosím dodržiavajte nasledovne URL prefixy:
 
-- ```/rest``` - verejne dostupná REST služba
+- ```/rest/v1/``` - verejne dostupná REST služba
 - ```/rest/private``` alebo ```/private/rest```  - rest služba, vyžadujúca prihlásenie
 - ```/admin/rest``` - rest služba vyžadujúca prihlásenie administrátora
 

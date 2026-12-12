@@ -27,7 +27,7 @@ async function createPage(t, additionalFields = () => "") {
             return route.fulfill({ json: {
                 domIdPrefix: prefix,
                 validateOnBlur: true,
-                html: `<form action="/rest/multistep-form/save-form">
+                html: `<form action="/rest/v1/multistep-form/save-form">
                     <div class="form-group">
                         <label for="${prefix}email">Email</label>
                         <input id="${prefix}email" name="${prefix}email" aria-describedby="${prefix}help">

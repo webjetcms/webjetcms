@@ -101,7 +101,7 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
     void invalidScopeReturnsEmptyItemsAndZeroTotals() throws Exception {
         try (MockedStatic<Constants> config = mockStatic(Constants.class)) {
             config.when(() -> Constants.getString("restAllowedIpAddresses-HeadlessActionsRestController")).thenReturn("127.0.0.1");
-            String json = mvc.perform(get("/rest/headless/v1/actions/search")
+            String json = mvc.perform(get("/rest/v1/headless/actions/search")
                     .param("q", "matchingword").param("scope", "invalid"))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             JsonNode result = new ObjectMapper().readTree(json);
@@ -202,7 +202,7 @@ class HeadlessSearchAccessTest extends BaseWebjetTest {
                 assertNull(jsp.getAttribute("pages"));
             }
 
-            String json = mvc.perform(get("/rest/headless/v1/actions/search").param("scope", "1")
+            String json = mvc.perform(get("/rest/v1/headless/actions/search").param("scope", "1")
                     .param("q", "matchingword").param("size", String.valueOf(size))
                     .param("page", String.valueOf(page)).session(session))
                     .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))

@@ -10,7 +10,7 @@ Optionally, it can also display a **RAG answer** above the same index - a short 
 
 - Semantic search displays a list of relevant pages sorted by similarity in meaning to the question.
 - Hybrid search combines semantic ordering with full-text matching in indexed texts.
-- When RAG response is enabled, the **AI response from search** block will be displayed above the results.
+- When RAG response is enabled, the **Overview from AI** block will be displayed above the results.
 - If the response cannot be constructed from indexed content, no RAG response will be displayed.
 
 In the video, the guest asks the question "Can we bring our dog and leave the car at your place?" and opens the terms of stay. You can see where you turn on the **Add RAG answer** option in the **Search** app and how the result of the same question changes.
@@ -18,6 +18,14 @@ In the video, the guest asks the question "Can we bring our dog and leave the ca
 <div class="video-container">
     <iframe width="790" height="444" src="https://www.youtube.com/embed/KL28HZHyCSQ" title="Ako funguje sémantické vyhľadávanie s AI odpoveďou | WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Overseeing search responses
+
+WebJET CMS generates an answer to the visitor's question and displays it directly above the links to the found pages. No one approves each answer before displaying it. The visitor can open the source page and verify, for example, the exact wording of the terms and conditions.
+
+The website operator is responsible for supervision. The editorial team keeps the source pages up to date. In the **Search** application, you can use the **Address Book** field to limit the search to selected folders. You can continuously verify the quality of the answers by comparing the answers to the published pages on a sample of questions.
+
+If you need to pre-approve the text of each reply for a given topic, set **Add reply RAG** ​​to **No**. The visitor will be shown a list of found pages. You can also disable reply generation globally by setting `ragAnswerAllowed=false`.
 
 ## Supported databases and versions
 

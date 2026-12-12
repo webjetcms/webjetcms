@@ -21,6 +21,7 @@ import sk.iway.iwcm.doc.ninja.Ninja;
 import sk.iway.iwcm.filebrowser.EditForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.*;
+import sk.iway.iwcm.rest.PublicRestPaths;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.stat.StatDB;
@@ -2816,8 +2817,8 @@ public class PathFilter implements Filter
 	private boolean checkCSRFToken(String path, String unsafePath, HttpServletRequest request) {
 
 		//check URL against custom CSRF required URLs #57521
-		boolean isCsrfRequired = DocTools.isUrlAllowed(path, "csrfRequiredUrls", false)
-				|| (!path.equals(unsafePath) && DocTools.isUrlAllowed(unsafePath, "csrfRequiredUrls", false));
+		boolean isCsrfRequired = requiresCustomCsrfToken(path)
+				|| (!path.equals(unsafePath) && requiresCustomCsrfToken(unsafePath));
 		if (isCsrfRequired) {
 			String token = request.getParameter(CSRF.getParameterName());
             if (Tools.isEmpty(token)) token = request.getHeader("x-csrf-token");
@@ -2847,6 +2848,12 @@ public class PathFilter implements Filter
 		}
 
 		return CSRF.verifyTokenAjax(request.getSession(), header);
+	}
+
+	private static boolean requiresCustomCsrfToken(String path) {
+		String alternatePath = PublicRestPaths.alternatePath(path);
+		return DocTools.isUrlAllowed(path, "csrfRequiredUrls", false)
+				|| (!path.equals(alternatePath) && DocTools.isUrlAllowed(alternatePath, "csrfRequiredUrls", false));
 	}
 
 	private static void setCustomPath(String path) {
@@ -2886,8 +2893,9 @@ public class PathFilter implements Filter
 				}
 			}
 
+			String alternatePath = PublicRestPaths.alternatePath(path);
 			for (String blockedPath : blockedPaths) {
-				if (path.contains(blockedPath)) {
+				if (path.contains(blockedPath) || (!path.equals(alternatePath) && alternatePath.contains(blockedPath))) {
 					Logger.debug(PathFilter.class, "Blocked path detected, path="+path+", blocked="+blockedPath);
 					return true;
 				}

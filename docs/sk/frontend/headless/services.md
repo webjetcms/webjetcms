@@ -1,20 +1,18 @@
 # Headless REST služby
 
-Všetky služby sú dostupné pod základnou cestou:
-
-```txt
-/rest/headless/v1/
-```
+Headless REST služby používajú základnú cestu `/rest/v1/headless/`. [Verzovanie verejného REST API](../../custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 
 Ak zdrojová IP adresa nemá povolený prístup k danému kontroléru, služba vráti HTTP `401`. Platí to aj pre prihláseného administrátora. Pozrite si [nastavenie prístupu k verejným REST službám](../../custom-apps/spring/public-services.md).
 
-Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Chybové odpovede majú štruktúru:
+Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Nasledujúci príklad zobrazuje odpoveď HTTP `404` pri čítaní neexistujúcej stránky. Rovnaké polia dostanete aj pri chybe navigácie, noviniek alebo vyhľadávania. [Chybové odpovede verejného REST API](../../custom-apps/spring/public-services.md#chybové-odpovede-verejného-rest-api)
 
 ```json
 {
   "status": 404,
   "error": "Not Found",
-  "message": "Page not found: /neexistujuca-stranka"
+  "code": "PAGE_NOT_FOUND",
+  "message": "Page not found.",
+  "correlationId": "302ff889-799a-424e-8caf-33a8d530f16c"
 }
 ```
 
@@ -22,7 +20,7 @@ Odpovede sú vo formáte JSON. Detail stránky podporuje aj HTML. Chybové odpov
 
 ## Stránky
 
-### GET `/rest/headless/v1/pages/by-path`
+### GET `/rest/v1/headless/pages/by-path`
 
 Vráti obsah stránky podľa jej virtuálnej cesty.
 
@@ -45,7 +43,7 @@ Zverejnenú prihlasovaciu stránku môže na aktuálnej doméne otvoriť aj nepr
 **Príklad volania:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
+curl "https://cms.example.com/rest/v1/headless/pages/by-path?path=/o-nas"
 ```
 
 **Odpoveď:**
@@ -73,7 +71,7 @@ S hlavičkou `Accept: text/html` dostane klient vykreslené HTML priamo v tele o
 
 ---
 
-### GET `/rest/headless/v1/preview/pages/by-id`
+### GET `/rest/v1/headless/preview/pages/by-id`
 
 Vráti obsah stránky podľa `docId` (ID dokumentu). Určené pre CMS editor – náhľad pred uverejnením.
 
@@ -92,7 +90,7 @@ Pri `adminCheckUserGroups=true` oba náhľady kontrolujú prístupové skupiny. 
 
 ## Navigácia
 
-### GET `/rest/headless/v1/navigation`
+### GET `/rest/v1/headless/navigation`
 
 Vráti strom priečinkov pre aktuálneho návštevníka. Vynechá interné priečinky, priečinky skryté v menu a vetvy, ku ktorým návštevník nemá prístup. Ak má priečinok nastavenú hlavnú stránku a návštevník ju nemôže zobraziť, vynechá sa celý priečinok aj s potomkami. Priečinok bez nastavenej hlavnej stránky môže v strome zostať ako položka bez odkazu.
 
@@ -110,7 +108,7 @@ Pri zadaní `rootGroupId` sa kontrolujú aj nadradené priečinky. Ak je vybran�
 **Príklad volania:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
+curl "https://cms.example.com/rest/v1/headless/navigation?rootPath=/&depth=2"
 ```
 
 **Odpoveď:**
@@ -141,7 +139,7 @@ curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
 
 ## Novinky (News)
 
-### POST `/rest/headless/v1/news`
+### POST `/rest/v1/headless/news`
 
 Vráti stránkovaný zoznam noviniek. Používa POST kvôli zložitejšej vstupnej štruktúre.
 
@@ -216,7 +214,7 @@ Headless API pre novinky teraz povoľuje načítať iba adresáre nakonfigurovan
 
 ## Vyhľadávanie
 
-### GET `/rest/headless/v1/actions/search`
+### GET `/rest/v1/headless/actions/search`
 
 Vyhľadáva v publikovaných stránkach so zapnutým vyhľadávaním. Pre každú zhodu platia rovnaké prístupové práva ako pri čítaní detailu stránky. Ak stránka nemá vlastné skupiny používateľov, rozhodujú skupiny jej priečinka. Ak sú obe nastavenia prázdne, použije sa `passwordProtectedAutoId`.
 
@@ -239,7 +237,7 @@ Ak frontend volá službu zo servera, pri vyhľadávaní prihláseného návšte
 **Príklad volania:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&size=20"
+curl "https://cms.example.com/rest/v1/headless/actions/search?q=produkt&page=0&size=20"
 ```
 
 **Odpoveď:**

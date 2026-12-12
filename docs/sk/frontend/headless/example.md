@@ -29,12 +29,12 @@ cp .env.example .env
 Upravte `.env` podľa vašej inštalácie:
 
 ```bash
-# Headless CMS API endpoint (full path including /rest/headless/v1)
+# Headless CMS API endpoint (full path including /rest/v1/headless)
 # Update this to match your Headless CMS server
-PUBLIC_API_BASE=https://cms.example.com/rest/headless/v1
+PUBLIC_API_BASE=https://cms.example.com/rest/v1/headless
 
 #Optional variables
-#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/
+#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/
 #HEADLESS_HOST=127.0.0.1
 #HEADLESS_PORT=3000
 #HEADLESS_HTTPS=true
@@ -128,7 +128,7 @@ Používa API: `getNavigation()`
 Obsah z CMS je obsluhovaný kombináciou middleware a CMS render:
 
 - **`middleware.ts`** zachytí každú 404 odpoveď od dedikovaných stránok a prepisuje URL na `/cms/render?path=<originálna-cesta>&query=<pôvodné-parametre>` (interný Astro `rewrite`). Cesta sa posiela do CMS API bez URL parametrov, aby sa správne našla stránka; pôvodné parametre zostávajú dostupné rendereru.
-- **`cms/[...slug].astro`** je CMS renderer – číta parameter `path`, zavolá API `GET /rest/headless/v1/pages/by-path?path=<cesta>` a zobrazí HTML obsah.
+- **`cms/[...slug].astro`** je CMS renderer – číta parameter `path`, zavolá API `GET /rest/v1/headless/pages/by-path?path=<cesta>` a zobrazí HTML obsah.
 
 CMS catch-all je úmyselne umiestnený pod `/cms/`, nie v root `pages/`. Vďaka tomu neprepisuje dedikované stránky (napr. `/news`, `/search`) a Astro správne zobrazí skutočnú chybu pri chybe kompilovania dedikovanej stránky (bez silent fallback na CMS).
 
@@ -156,7 +156,7 @@ Vlastnosti:
 - Zobrazí štítky podľa `perexGroups` (napr. `Investície`, `Podnikanie`)
 - Odkaz na detail novinky
 
-Používa API: `listNews()` (POST `/rest/headless/v1/news`), `getNavigation()`
+Používa API: `listNews()` (POST `/rest/v1/headless/news`), `getNavigation()`
 
 **Príklad konfigurácie noviniek:**
 
@@ -189,7 +189,7 @@ Vlastnosti:
 - Zobrazenie loading stavu počas načítavania
 - Zobrazenie chybovej správy pri neúspechu
 
-Používa API: `POST /rest/headless/v1/news` (volané priamo z browsera)
+Používa API: `POST /rest/v1/headless/news` (volané priamo z browsera)
 
 > Poznámka: Pre client-side volania musí mať backend nakonfigurovanú CORS politiku v konfiguračnej premennej `accessControlAllowOriginValue`. Napríklad:
 
@@ -214,7 +214,7 @@ Vlastnosti:
 - Snippet s kontextom nájdeného textu
 - Stav „žiadne výsledky" a prázdny stav (bez zadaného výrazu)
 
-Používa API: `search()` (GET `/rest/headless/v1/actions/search`), `getNavigation()`
+Používa API: `search()` (GET `/rest/v1/headless/actions/search`), `getNavigation()`
 
 ---
 
@@ -258,7 +258,7 @@ Konfigurácia automaticky proxy-uje požiadavky na obrázky, `/thumb`, súbory a
 
 ```txt
 // Prefixy, ktoré sa presmerujú na CMS backend
-/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/, /apps/form/mvc/
+/images/, /files/, /thumb/, /shared/, /components, /FormMailAjax.action, /rest/v1/, /apps/form/mvc/
 ```
 
 ![](multistep-form.png)
@@ -290,7 +290,7 @@ Skript `start` spúšťa `node ./dist/server/entry.mjs`.
 Minimálne nastavte:
 
 ```bash
-PUBLIC_API_BASE=https://cms.vasadomena.sk/rest/headless/v1
+PUBLIC_API_BASE=https://cms.vasadomena.sk/rest/v1/headless
 HEADLESS_HOST=0.0.0.0
 HEADLESS_PORT=3000
 ```

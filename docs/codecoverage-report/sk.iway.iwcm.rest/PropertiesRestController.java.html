@@ -40,7 +40,7 @@ import sk.iway.iwcm.i18n.Prop;
 	 * &lt;br&gt;
 	 * &lt;br&gt;Example:
 	 * &lt;br&gt;
-	 * &lt;br&gt;URL - /rest/properties/sk/components.abtesting
+	 * &lt;br&gt;URL - /rest/v1/properties/sk/components.abtesting
 	 * &lt;br&gt;Returned pairs:
 	 * 	&lt;br&gt;components.abtesting.dialog_title = AB testovanie
 	 * 	&lt;br&gt;components.abtesting.allowed = AB testovanie povolene
@@ -53,7 +53,7 @@ import sk.iway.iwcm.i18n.Prop;
 	 * @param prefix starting property key string for required property
 	 * @return list of pairs: text property key and text property value
 	 */
-	@RequestMapping(path={&quot;/rest/properties/{lng}/{prefix:.+}&quot;}, method=RequestMethod.GET)
+	@RequestMapping(path={&quot;/rest/v1/properties/{lng}/{prefix:.+}&quot;}, method=RequestMethod.GET)
 	public Map&lt;String, String&gt; getKeysWithPrefix(HttpServletRequest request, @PathVariable String lng, @PathVariable String prefix)
 	{
 <span class="pc bpc" id="L59" title="1 of 2 branches missed.">		if (!isIpAddressAllowed(request)) {</span>
@@ -99,13 +99,13 @@ import sk.iway.iwcm.i18n.Prop;
 	 * &lt;br&gt;1)
 	 * &lt;br&gt;Property key (in slovak) - converter.number.invalidNumber
 	 * &lt;br&gt;Property value - Hodnota ({1}) v poli {0} musi byt cislo
-	 * &lt;br&gt;URL - /rest/property/sk/converter.number.invalidNumber/4/test
+	 * &lt;br&gt;URL - /rest/v1/property/sk/converter.number.invalidNumber/4/test
 	 * &lt;br&gt;Returned property value - Hodnota (test) v poli 4 musi byt cislo
 	 * &lt;br&gt;
 	 * &lt;br&gt;2)
 	 * &lt;br&gt;Property key (in slovak) - calendar.invitation.saveok-A
 	 * &lt;br&gt;Property value - Dakujeme za akceptovanie schodzky.
-	 * &lt;br&gt;URL - /rest/property/sk/calendar.invitation.saveok-A
+	 * &lt;br&gt;URL - /rest/v1/property/sk/calendar.invitation.saveok-A
 	 * &lt;br&gt;Returned property value - Dakujeme za akceptovanie schodzky.
 	 *
 	 * @param request
@@ -113,7 +113,7 @@ import sk.iway.iwcm.i18n.Prop;
 	 * @param lng property language
 	 * @return pair of text property key and text property value
 	 */
-	@RequestMapping(path={&quot;/rest/property/{lng}/{key:.+}/**&quot;}, method=RequestMethod.GET)
+	@RequestMapping(path={&quot;/rest/v1/property/{lng}/{key:.+}/**&quot;}, method=RequestMethod.GET)
 	public Entry&lt;String, String&gt; getKey(HttpServletRequest request,
 				@PathVariable String key,
 				@PathVariable String lng)
@@ -125,7 +125,7 @@ import sk.iway.iwcm.i18n.Prop;
 <span class="fc" id="L125">		String value = prop.getText(key);</span>
 
 <span class="fc" id="L127">		String calledUrl = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);</span>
-<span class="fc" id="L128">		String paramsString = calledUrl.substring( (&quot;/rest/property/&quot;+lng+&quot;/&quot;+key).length() );</span>
+<span class="fc" id="L128">		String paramsString = calledUrl.substring( (&quot;/rest/v1/property/&quot;+lng+&quot;/&quot;+key).length() );</span>
 
 		//doplnime parametre {i}, ak su zadane
 <span class="pc bpc" id="L131" title="1 of 4 branches missed.">		if(Tools.isNotEmpty(paramsString) &amp;&amp; paramsString.length()&gt;1)</span>

@@ -128,7 +128,7 @@
                 let email = $("#email").val();
                 if(email == undefined || email == null) email = "";
 
-                let url = "/rest/reservation-app/compute-reservation-price";
+                let url = "/rest/v1/reservation-app/compute-reservation-price";
                 url =  urlUpdateParam(url, "reservation-date", reservationDate.val());
                 url =  urlUpdateParam(url, "time-range", firstInfo[1] + "-" + (Number(lastInfo[1]) + 1) );
                 url =  urlUpdateParam(url, "object-id", reservationObjectId.val());
@@ -142,7 +142,7 @@
                         url: url,
                         success: function(response) {
                             if(response != null) {
-                                priceInput.val(response);
+                                priceInput.val(response.price ?? response);
                             }
                         }
                     });

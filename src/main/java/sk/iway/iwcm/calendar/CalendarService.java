@@ -10,8 +10,10 @@ import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.eclipse.persistence.jpa.JpaEntityManager;
+import org.json.JSONObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,13 +26,15 @@ import org.springframework.web.server.ResponseStatusException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.database.JpaDB;
+import sk.iway.iwcm.rest.PublicRestError;
 import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.jpa.JpaTools;
 
 @Tag(name="", description = "Vracia eventy z kalendaru udalosti")
 @RestController
-@RequestMapping(path = "/rest/events-calendar")
+@RequestMapping(path = {"/rest/v1/events-calendar", "/rest/events-calendar"})
 public class CalendarService {
     /** Checks module availability before Spring invokes any public calendar endpoint. */
     @ModelAttribute
@@ -48,8 +52,12 @@ public class CalendarService {
         return JpaDB.getResultList(query);
     }
 
+    public List<EventsCalendarBean> getEventsBetweenDatesByType(String from, String to, List<Integer> types) {
+        return getEventsBetweenDatesByType(from, to, types, null);
+    }
+
     @RequestMapping(path="", method={RequestMethod.GET})
-    public List<EventsCalendarBean> getEventsBetweenDatesByType(@RequestParam(required = true, name = "from") String from, @RequestParam(required = true, name = "to") String to, @RequestParam(required = false, name = "types") List<Integer> types)
+    public List<EventsCalendarBean> getEventsBetweenDatesByType(@RequestParam(required = true, name = "from") String from, @RequestParam(required = true, name = "to") String to, @RequestParam(required = false, name = "types") List<Integer> types, HttpServletRequest request)
     {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
 
@@ -75,7 +83,12 @@ public class CalendarService {
         }
         catch(ParseException e)
         {
-            sk.iway.iwcm.Logger.error(e);
+            if (request == null) {
+                Logger.error(e);
+            } else {
+                PublicRestError.recordException(request, e);
+                PublicRestError.describe(request, new JSONObject(), 200, "INVALID_DATE", "Use yyyy-MM-dd for the calendar dates.");
+            }
         }
 
         return Collections.emptyList();

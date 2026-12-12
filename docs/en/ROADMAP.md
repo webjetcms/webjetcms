@@ -34,6 +34,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 
 ## 2026
 
+- [x] Introduce [public REST API versioning](custom-apps/spring/public-services.md#public-rest-api-versioning) under `/rest/v1/` (#458).
 - [x] Semantic search - use AI to improve search with `RAG` (#211).
 - [x] AI - possibility to use small local models running directly on the CPU, at least for Semantic Search (#58561).
 - [x] `Headless` CMS - prepare REST interfaces for using WebJET CMS in `headless` mode (#58597) (#258).
@@ -188,7 +189,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [x] +Gallery - add the option to change the image size.
 - [ ] ~~+Forms - add the ability to call a Java class for form validation.~~
 - [x] +File indexing - add to Perex-Start of publication the date of the last file change (#57177).
-- [x] +Translation keys - add the ability to filter keys by conf. variable to the REST service `/rest/properties/` to prevent it from publicly obtaining all keys from WebJET CMS (#57202).
+- [x] +Translation keys - add the ability to filter keys by conf. variable to the REST service `/rest/v1/properties/` to prevent it from publicly obtaining all keys from WebJET CMS (#57202).
 - [x] +Websites - audit successful time publishing of a website, option to send notification to the website author (#57173).
 - [x] +Display license validity information 2 months before its expiration on the splash screen (#57169).
 - [ ] ~~+Tags - filter by current domain to make it the same as in other sections.~~

@@ -67,7 +67,7 @@ In **Settings → Configuration**, set `restAllowedIpAddresses-MarkdownSearchRes
 
 When enabled, the IP address `ragMarkdownSearchRequireLogin` of the current domain requires any logged in user by default; a value of `false` also allows anonymous searching in all configured roots, including `/admin/` and `file:`. Blocked paths and protection of individual web files by user groups are still respected. Login checks are performed before calling embeds and generating the AI ​​response.
 
-The `/rest/rag/markdown/search` API is outside the admin path. Setting up a login does not change the protection of the Docsify browser itself, files, or index management. For regular users or anonymous access, deploy content to an accessible web path, such as `/docs/webjetcms/`, or to a separate documentation domain with a WebJET backend on the same origin. Files under `/admin/` are still subject to admin protection.
+The `/rest/v1/rag/markdown/search` API is outside the admin path. Setting up a login does not change the protection of the Docsify browser itself, files, or index management. For regular users or anonymous access, deploy content to an accessible web path, such as `/docs/webjetcms/`, or to a separate documentation domain with a WebJET backend on the same origin. Files under `/admin/` are still subject to admin protection.
 
 Indexing `file:` itself will not make the content available over HTTP. The results contain the title, snippet, and full path of `sourcePath`, but `url` is `null`. Docsify for `file:/docs/...` creates a link to the current browser, which must serve the contents of the mapped folder `/docs/`. Other file roots display the title without a link.
 
@@ -111,7 +111,7 @@ For the default production REST service `https://docs.webjetcms.sk`, just:
 npm run docs:rag
 ```
 
-Open `http://127.0.0.1:3001/sk/`. The documentation will be loaded from a local static server and the search will use `https://docs.webjetcms.sk/rest/rag/markdown/search`. The local preview does not share the production domain's login cookies, so this method requires anonymous search to be enabled on the backend (`ragMarkdownSearchRequireLogin=false`).
+Open `http://127.0.0.1:3001/sk/`. The documentation will be loaded from a local static server and the search will use `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. The local preview does not share the production domain's login cookies, so this method requires anonymous search to be enabled on the backend (`ragMarkdownSearchRequireLogin=false`).
 
 You can also open the preview via a custom hostname pointing to `127.0.0.1`, for example `http://docs.interway.sk:3001/sk/`. The REST call destination is specified by the `--backend` parameter with a default value of `https://docs.webjetcms.sk`. The `--docs` parameter has a default value of `http://127.0.0.1:3000` and `--port` has a default value of `3001`.
 
@@ -175,7 +175,7 @@ When migrating from an older version:
 After the IP check, the availability of semantic search is checked first. If it is not available, the API returns HTTP `503` before validating parameters, loading roots, checking cache, and calling AI. The check also applies to requests whose results are cached.
 
 ```http
-GET /rest/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
+GET /rest/v1/rag/markdown/search?query=How%20to%20edit%20a%20page&language=en
 ```
 
 The `query` and `language` parameters are required. All accessible roots configured via `ragMarkdownFolders` in the selected language are searched, or limited by the `directory` parameter. The documentation root is not sent in the request. `query` can be 1 to 2000 characters. The AI ​​response generation is automatically controlled by the `ragAnswerAllowed` configuration variable; the `answer` request parameter is not used. The API returns a maximum of 10 documents:
@@ -198,7 +198,7 @@ The `query` and `language` parameters are required. All accessible roots configu
 The optional parameter `directory` limits the search to the current page directory, including all subdirectories. It contains the language and both leading and trailing slashes, for example `/sk/admin/`:
 
 ```http
-GET /rest/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
+GET /rest/v1/rag/markdown/search?query=users&language=sk&directory=%2Fsk%2Fadmin%2F
 ```
 
 The backend translates the directory into a path in each accessible root. For a root of `file:/docs`, it searches under `file:/docs/sk/admin/` ; for a root of `/admin/docs/webjetcms`, it searches under `/admin/docs/webjetcms/sk/admin/`. If only a deeper root is configured, such as `file:/docs/sk/admin/users`, only that root is searched. Neighboring directories are not included. The filter is applied before sorting and limiting results in both vector and full-text search, and also limits the context of the AI ​​response. Without `directory`, the directory is not restricted. The language in the path must match the parameter `language` ; relative paths and `..` segments are not allowed.
@@ -207,7 +207,7 @@ The backend translates the directory into a path in each accessible root. For a 
 
 Search uses the common [SPAM protection](../../../install/config/spam-protection.md) of the search application. The `spamProtectionTimeout-search` variable determines the minimum interval between requests (default 10 seconds) and `spamProtectionHourlyLimit-search` the number of requests per hour (default 200). The limits are calculated per IP address within a single application instance and are shared with regular search. They also apply to logged-in users. When the limit is exceeded, the API returns HTTP 429 before calling embeddings or generating an AI response. Docsify displays a message about the limit; it does not automatically retry the request.
 
-Docsify displays a custom search box instead of Google Custom Search without an AI answer toggle. Results and AI answer enabled via `ragAnswerAllowed` are displayed in a dialog; clicking on the result name opens the corresponding page in a new tab and keeps the dialog open. For `file:/docs/...` resources, the full path `sourcePath` is converted to a link to the current documentation browser, even if only a subfolder is indexed. Other file roots without a public address are displayed as text. The dialog can also be closed with the Escape key.
+Docsify displays a custom search box instead of Google Custom Search without an AI answer toggle. The results and AI answer enabled via `ragAnswerAllowed` are displayed in a dialog. Clicking on the result title opens the page in the current tab. If you hold Ctrl (on macOS Cmd) while clicking, the page opens in a new tab and the dialog remains open in the original tab. For `file:/docs/...` resources, the full path `sourcePath` is converted to a link to the current documentation browser, even if only a subfolder is indexed. Other file roots without a public address are displayed as text. The Escape key closes the dialog and returns the cursor to the search field in the sidebar.
 
 The preview of the found part of the document preserves Markdown formatting: headings, bold, italics, lists, quotes, and code snippets. The `snippet` field contains up to 350 characters of the original Markdown text with line breaks preserved and, when truncated, the `…` character. The browser renders it with the existing Docsify parser; the headings are compact in size in the preview. The repeated name at the beginning of the preview is omitted. If the preview begins with the name and path to the section, the path is displayed separately below the link, and the matching opening headings are not repeated. The link to the relevant section is preserved. The HTML from the source is displayed as text, and only their text description is preserved for links and images. Changing the display does not require re-indexing.
 

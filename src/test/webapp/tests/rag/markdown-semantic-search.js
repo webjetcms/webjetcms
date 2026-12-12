@@ -3,7 +3,7 @@ Feature('rag.markdown-semantic-search @singlethread').config('Playwright', { wai
 
 // The Markdown index is currently available only on tau11. All scenarios use public, read-only search.
 const documentationUrl = 'https://docs.webjetcms.sk/latest/sk/';
-const searchRoute = '**/rest/rag/markdown/search?*';
+const searchRoute = '**/rest/v1/rag/markdown/search?*';
 const input = '#documentation-query';
 const dialogInput = '#documentation-dialog-query';
 const dialog = '.documentation-search-dialog';
@@ -218,7 +218,7 @@ Scenario('Search responses respect result and snippet limits', async ({ I }) => 
     I.startRecordingTraffic();
     await search(I, userQuestion);
     await checkResults(I, userQuestion);
-    const traffic = (await I.grabRecordedNetworkTraffics()).filter(request => request.url.includes('/rest/rag/markdown/search?'));
+    const traffic = (await I.grabRecordedNetworkTraffics()).filter(request => request.url.includes('/rest/v1/rag/markdown/search?'));
     I.stopRecordingTraffic();
     I.stopMockingRoute(searchRoute);
     await I.assertEqual(traffic.length, 1, 'Submitting a question must send exactly one search request.');
