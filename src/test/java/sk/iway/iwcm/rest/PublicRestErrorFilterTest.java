@@ -160,7 +160,7 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
 
     @Test
     void preservesCommittedAuthenticationChallenge() throws Exception {
-        var request = new MockHttpServletRequest("GET", "/rest/v1/multistep-form-stat/statistics");
+        var request = new MockHttpServletRequest("GET", "/rest/v1/example");
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (req, res) -> {
             var http = (HttpServletResponse) res;

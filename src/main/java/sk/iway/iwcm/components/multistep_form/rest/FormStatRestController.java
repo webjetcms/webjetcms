@@ -13,10 +13,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
-import sk.iway.iwcm.rest.PublicRestError;
+import sk.iway.iwcm.Logger;
 
 @RestController
-@RequestMapping({"/rest/v1/multistep-form-stat", "/rest/multistep-form-stat"})
+@RequestMapping("/admin/rest/multistep-form-stat")
 @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_form')")
 public class FormStatRestController {
 
@@ -41,11 +41,10 @@ public class FormStatRestController {
             JSONObject allStatData = formStatService.getFormStatData(formName, request);
             return ResponseEntity.ok(allStatData.toString());
         } catch (AccessDeniedException e) {
-            PublicRestError.recordException(request, e);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        } catch(Exception e) {
-            PublicRestError.recordException(request, e);
-            return ResponseEntity.badRequest().body(null);
+        } catch (Exception e) {
+            Logger.error(FormStatRestController.class, "Could not load form statistics.", e);
+            return ResponseEntity.badRequest().build();
         }
     }
 
@@ -65,11 +64,10 @@ public class FormStatRestController {
             JSONArray chartData = formStatService.getFormStatChartData(formName, itemFormId, request);
             return ResponseEntity.ok(chartData.toString());
         } catch (AccessDeniedException e) {
-            PublicRestError.recordException(request, e);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        } catch(Exception e) {
-            PublicRestError.recordException(request, e);
-            return ResponseEntity.badRequest().body(null);
+        } catch (Exception e) {
+            Logger.error(FormStatRestController.class, "Could not load form chart data.", e);
+            return ResponseEntity.badRequest().build();
         }
-    };
+    }
 }

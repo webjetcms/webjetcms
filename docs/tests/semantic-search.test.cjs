@@ -17,6 +17,13 @@ async function waitForDocument(page, source) {
   await page.waitForFunction(expected => document.querySelector('.markdown-section h1')?.textContent.trim() === expected, heading);
 }
 
+/** Escape returns focus to the sidebar before the dialog's exit transition finishes. */
+async function closeSearchWithEscape(page) {
+  await page.keyboard.press('Escape');
+  await page.locator('.documentation-search-dialog').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement.id === 'documentation-query');
+}
+
 test('Docsify navigation, scoped search, safe results and request errors', async t => {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
@@ -121,13 +128,16 @@ test('Docsify navigation, scoped search, safe results and request errors', async
   assert.equal(await page.locator('.documentation-search-answer div').textContent(), 'Answer with <script> text.');
   assert.equal(await page.locator('.documentation-search-answer').isVisible(), true);
 
-  const popupEvent = page.waitForEvent('popup');
-  await result.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] });
-  const popup = await popupEvent;
-  await popup.waitForURL(base + '/en/redactor/');
-  await waitForDocument(popup, 'en/redactor/README.md');
-  assert.equal(await page.locator('dialog').isVisible(), true);
-  await popup.close();
+  // A native modified click can create a tab without assigning it an opener.
+  const [resultTab] = await Promise.all([
+    context.waitForEvent('page'),
+    result.click({ modifiers: ['ControlOrMeta'] })
+  ]);
+  await resultTab.waitForURL(base + '/en/redactor/');
+  await waitForDocument(resultTab, 'en/redactor/README.md');
+  assert.equal(page.url(), base + '/en/redactor/README');
+  assert.equal(await page.locator('.documentation-search-dialog[open]').isVisible(), true);
+  await resultTab.close();
 
   await result.click();
   await page.waitForURL(base + '/en/redactor/');
@@ -181,9 +191,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
   await page.waitForFunction(() => !document.querySelector('.documentation-search button').disabled);
   assert.equal(requestUrl.searchParams.has('directory'), false);
   assert.equal(await page.locator('.documentation-search-expand').isVisible(), false);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.activeElement.id === 'documentation-query');
-  assert.equal(await page.locator('dialog').isVisible(), false);
+  await closeSearchWithEscape(page);
 
   // New searches reset the scope; HTTP errors and static HTML fallback get distinct messages.
   for (const [failure, message] of [
@@ -200,7 +208,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
     assert.equal(await page.locator('.documentation-search button').isEnabled(), true);
     assert.equal(await dialogQuery.isEnabled(), true);
     assert.equal(await page.locator('.documentation-search-state').count(), 0);
-    await page.keyboard.press('Escape');
+    await closeSearchWithEscape(page);
   }
 
   // Language-root searches omit the directory filter and scope action.
@@ -230,7 +238,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
   // Returning to the previous route closes and relocalizes the existing search controls.
   await page.goBack();
   await waitForDocument(page, 'en/redactor/README.md');
-  assert.equal(await page.locator('dialog').isVisible(), false);
+  await page.locator('.documentation-search-dialog').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#documentation-query').getAttribute('placeholder'), 'Enter your question…');
   assert.equal(await searchForm.evaluate(form => form === document.querySelector('.documentation-search')), true);
 
@@ -242,7 +250,7 @@ test('Docsify navigation, scoped search, safe results and request errors', async
     await page.locator('.documentation-search button').click();
     await page.waitForFunction(() => !document.querySelector('.documentation-search button').disabled);
     assert.deepEqual(Object.fromEntries(requestUrl.searchParams), { query: 'Users', language: 'sk', directory: '/sk/admin/' });
-    await page.keyboard.press('Escape');
+    await closeSearchWithEscape(page);
   }
 
   // Existing root-level language URLs keep their document, root assets, and history navigation.

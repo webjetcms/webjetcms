@@ -73,6 +73,7 @@ Use an installed `wj-*` skill when it fits the task. The skill catalog and each 
 - Match the surrounding Java and JavaScript style. Write new code comments, JavaDoc/JSDoc and test descriptions in English. Preserve localized UI strings, fixtures and assertions that intentionally check translated text; documentation language follows its target folder.
 - Read runtime configuration through `Constants` and translations through `Prop`; see the system and utilities references for lifecycle and bundle selection. Do not hardcode a customer installation name or domain.
 - Check permissions on the server and preserve CSRF protection. Menu visibility and `noperms` CSS do not authorize an operation.
+- Put editor tools such as form statistics under `/admin/rest/` with permission checks and CSRF protection. Public services use `/rest/v1/` and the shared `PublicRestError` contract. For a new public endpoint, a version change or an error response, use the [wj-public-rest skill](../../.agents/skills/wj-public-rest/SKILL.md).
 - Distinguish the selected administration domain, public-request domain and MultiWeb tenant ID. A repository interface alone does not scope every query or authorize access to an ID.
 - Follow the complete save workflow. Direct entity saves can bypass permission checks, history, scheduling, related records, audit or cache invalidation.
 - Treat JSON serialization, HTML escaping, HTML sanitization and URL/path validation as separate operations. `JsonTools.prepare4Json` is not a general security boundary.

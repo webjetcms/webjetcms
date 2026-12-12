@@ -281,8 +281,7 @@
         WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/v1/multistep-form-stat/get-stat-data"));
-            const data = await response.json();
+            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-stat-data"));
 
             updateStatCards(data);
             await renderStatsCharts(data);
@@ -302,8 +301,7 @@
         //WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/v1/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
-            const data = await response.json();
+            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
             await updateStatsCharts(data);
         } catch(error) {
             console.error("Error fetching chart new data:", error);

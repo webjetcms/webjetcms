@@ -100,9 +100,10 @@ import { StatsByCharts } from '/apps/_common/charts/stats-by-charts.js';
 
 ### 2. Creating an instance and graphs
 
+The administration reads form statistics under `/admin/rest/`. Its jQuery configuration adds the `X-CSRF-Token` header to `$.getJSON` requests.
+
 ```javascript
-fetch("/rest/v1/multistep-form-stat/get-stat-data?form-name=" + urlFormName)
-    .then(response => response.json())
+$.getJSON("/admin/rest/multistep-form-stat/get-stat-data", { "form-name": urlFormName })
     .then(data => {
         let instance = new StatsByCharts({
             targetSelector: "#chartContainer",
@@ -150,8 +151,7 @@ The graph can be updated without refreshing the entire page by calling the metho
 Example of updating a chart/charts:
 
 ```javascript
-fetch("/get_new_chart_data")
-    .then(response => response.json())
+$.getJSON("/admin/rest/multistep-form-stat/get-chart-data", { "form-name": urlFormName, "item-form-id": chartId })
     .then(data => {
         instance.updateChart(data);
     })
