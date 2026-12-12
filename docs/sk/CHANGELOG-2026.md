@@ -14,6 +14,7 @@
 - Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
 - Manažér dokumentov rozbaľuje ZIP pri [importe dokumentov](redactor/files/file-archive/import-files.md) do `syncExportStorageDir`. Import tak funguje aj pri uložení dokumentov v S3 (#424).
+- Súbor uložený v S3 možno premenovať vo Vlastnostiach súboru aj v Manažéri dokumentov (#424).
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).

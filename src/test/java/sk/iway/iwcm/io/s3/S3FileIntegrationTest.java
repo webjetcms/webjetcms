@@ -11,6 +11,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,14 +38,22 @@ import io.minio.PutObjectArgs;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.admin.upload.AdminUploadController;
 import sk.iway.iwcm.admin.upload.AdminUploadServlet;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.MultipartFileSender;
+import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
+import sk.iway.iwcm.components.file_archiv.FileArchivatorEditorFields;
+import sk.iway.iwcm.components.file_archiv.FileArchiveRepository;
+import sk.iway.iwcm.components.file_archiv.FileArchiveService;
 import sk.iway.iwcm.components.forms.FormsService;
+import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
 import sk.iway.iwcm.doc.GroupDetails;
@@ -52,9 +62,12 @@ import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.form.FormMailAction;
 import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.helpers.MailHelper;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
+import sk.iway.iwcm.system.elfinder.FilePropertiesDTO;
+import sk.iway.iwcm.system.elfinder.FilePropertiesService;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies S3 uploads, history, HTTP serving and planned publication. */
@@ -179,6 +192,62 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         assertFalse(renamed.renameTo(new IwcmFile(renamed, "inside")));
         assertTrue(renamed.renameTo(new IwcmFile(local.getParent())));
         assertEquals("local data", Files.readString(local));
+    }
+
+    /** Renaming in File Properties must work even when the document exists only in S3. */
+    @Test
+    void renamesS3FileFromFileProperties() throws Exception {
+        IwcmFile source = new IwcmFile(directory, "original.pdf");
+        IwcmFile target = new IwcmFile(directory, "renamed.pdf");
+        byte[] content = {1, 2, 3};
+        write(source, content);
+        assertFalse(Files.exists(Path.of(source.getPath())));
+
+        FilePropertiesDTO properties = new FilePropertiesDTO();
+        properties.setDirPath(directory.getVirtualPath());
+        properties.setOriginalFileName(source.getName());
+        properties.setFileName(target.getName());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        try (var audit = mockStatic(Adminlog.class); var documents = mockStatic(DocDB.class);
+                var pool = mockStatic(DBPool.class)) {
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            Connection connection = mock(Connection.class);
+            pool.when(() -> DBPool.getConnection(request)).thenReturn(connection);
+            when(connection.prepareStatement(anyString())).thenReturn(mock(PreparedStatement.class));
+            FilePropertiesService.saveFile(properties, request, new Identity());
+        }
+
+        assertFalse(source.exists());
+        assertArrayEquals(content, read(target));
+    }
+
+    /** The Document Manager stores the new filename after renaming the S3 object. */
+    @Test
+    void renamesS3FileFromDocumentManager() throws Exception {
+        IwcmFile source = new IwcmFile(directory, "original.pdf");
+        IwcmFile target = new IwcmFile(directory, "renamed.pdf");
+        byte[] content = {4, 5, 6};
+        write(source, content);
+
+        FileArchivatorEditorFields fields = new FileArchivatorEditorFields();
+        fields.setRenameFile(true);
+        fields.setNewFileName("renamed");
+        FileArchivatorBean document = new FileArchivatorBean();
+        document.setId(1L);
+        document.setFilePath(directory.getVirtualPath() + "/");
+        document.setFileName(source.getName());
+        document.setUploaded(1);
+        document.setEditorFields(fields);
+        FileArchiveRepository repository = mock(FileArchiveRepository.class);
+        when(repository.findFirstByIdAndDomainId(eq(document.getId()), anyInt()))
+                .thenReturn(java.util.Optional.of(document));
+        FileArchiveService service = new FileArchiveService(new Identity(), mock(Prop.class), document, repository);
+
+        assertEquals(1, service.checkAndRenameFile());
+        assertFalse(source.exists());
+        assertArrayEquals(content, read(target));
+        assertEquals(target.getName(), document.getFileName());
+        verify(repository).save(document);
     }
 
     /** Verifies that S3 conflict backups skip occupied names and retain the original content after replacement. */
