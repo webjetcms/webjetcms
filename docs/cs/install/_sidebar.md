@@ -12,6 +12,7 @@
 - Konfigurace
   - [Základní konfigurace](/install/config/README.md)
   - [Externí konfigurace](/install/external-configuration.md)
+  - [S3 úložiště](/install/s3-storage.md)
   - [Spam ochrana](/install/config/spam-protection.md)
   - [DB s právy na čtení](/install/config/ro-user.md)
   - Autorizace

@@ -12,6 +12,7 @@
 - Configuration
   - [Basic configuration](/install/config/README.md)
   - [External Configuration](/install/external-configuration.md)
+  - [S3 storage](/install/s3-storage.md)
   - [Spam protection](/install/config/spam-protection.md)
   - [DB with read rights](/install/config/ro-user.md)
   - Authorization

@@ -4,6 +4,14 @@
 
 > Development version updated from the main repository.
 
+### S3 object storage
+
+With a new WebJET CMS deployment, you can store images and documents from selected folders in an **object storage with S3 interface**. In a **cluster**, all **application servers access the same files**. When you add another server or replace a container with a new version, the uploaded files are available even without copying them to its local disk.
+
+Editors continue to work in Explorer and Gallery. They can upload large files in parts, update them, work with version history, and back up the original file in case of name collisions. WebJET also creates previews when saving to S3, adds watermarks to images, converts videos, and supports scheduled publishing of protected files.
+
+The administrator selects the folders that WebJET should store in S3. When WebJET starts, it creates the missing folders in the prepared `bucket`. A container with SeaweedFS is available for local testing. [Setting up S3 storage](install/s3-storage.md) (#58886).
+
 ### Semantic search
 
 - If you are using **Microsoft SQL Server 2025 (17.x)** or later, you can store semantic and hybrid search vectors and RAG responses directly in the main WebJET CMS database. [Database requirements](custom-apps/apps/rag/semantic-search/README.md#supported-databases-and-versions)
