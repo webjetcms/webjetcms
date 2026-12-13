@@ -56,7 +56,6 @@ Prepísanie existujúceho súboru ovplyvní všetky stránky používajúce rovn
 
 - Pred prvým zapnutím funkcie skontrolujte existujúce časované verzie v histórii stránok. Pre každú stránku ponechajte najviac jednu čakajúcu naplánovanú verziu; ostatné naplánovania zrušte. Samotné zapnutie funkcie staršie naplánovania nezruší. Ak ich zostane viac, staršia verzia sa môže publikovať až po novšej a prepísať jej obsah.
 - Konfiguračnú premennú `plannedPublishingEnabled` nastavte pri zavedení funkcie na `true` a počas jej používania už hodnotu nemeňte. Vypínanie a opätovné zapínanie funkcie s existujúcimi plánmi nie je podporovaný prevádzkový postup.
-- Súbory môžu byť uložené lokálne alebo v [S3 úložisku](../../install/s3-storage.md). Publikovanie aj čistenie používajú úložisko nastavené pre príslušnú cestu. Podporované je aj kopírovanie medzi S3 a lokálnym úložiskom; databázové úložisko súborov nie je podporované.
 
 ## Chyby publikovania
 

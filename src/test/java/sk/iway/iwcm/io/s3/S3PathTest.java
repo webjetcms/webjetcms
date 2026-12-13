@@ -3,6 +3,8 @@ package sk.iway.iwcm.io.s3;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -82,6 +84,34 @@ class S3PathTest extends BaseWebjetTest {
             assertEquals("assets", assets[0].getName());
             assertTrue(assets[0].isS3());
         }
+    }
+
+    @Test
+    void initializesOnlyEligibleS3RootsInTheirDomainNamespaces() {
+        Constants.setString("s3UseForDirs", "/images,/shared,/admin,/WEB-INF/tmp");
+        Constants.setBoolean("multiDomainEnabled", true);
+        Constants.setBoolean("enableStaticFilesExternalDir", true);
+        var originalRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
+        GroupsDB groups = mock(GroupsDB.class);
+        when(groups.getAllDomainsList()).thenReturn(List.of("www.alpha.example", "beta.example"));
+        S3Storage storage = mock(S3Storage.class);
+        try (var groupFactory = mockStatic(GroupsDB.class); var storageFactory = mockStatic(S3Storage.class)) {
+            groupFactory.when(GroupsDB::getInstance).thenReturn(groups);
+            storageFactory.when(S3Storage::getInstance).thenReturn(storage);
+            when(storage.mkdirs(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+            Constants.setBoolean("s3Enabled", false);
+            S3Path.initializeDirectories();
+            storageFactory.verifyNoInteractions();
+            groupFactory.verifyNoInteractions();
+
+            Constants.setBoolean("s3Enabled", true);
+            S3Path.initializeDirectories();
+            verify(storage).mkdirs("alpha.example/images");
+            verify(storage).mkdirs("beta.example/images");
+            verify(storage).mkdirs("shared/shared");
+            verifyNoMoreInteractions(storage);
+        }
+        assertSame(originalRequest, SetCharacterEncodingFilter.getCurrentRequestBean());
     }
 
     @Test

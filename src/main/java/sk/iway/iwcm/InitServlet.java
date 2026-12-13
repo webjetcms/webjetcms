@@ -101,9 +101,9 @@ public class InitServlet extends HttpServlet
 
 			UpdateDatabase.updateWithSpringInitialized();
 			try {
-				S3Path.createLocalParentDirectories();
+				S3Path.initializeDirectories();
 			} catch (RuntimeException ex) {
-				Logger.error(InitServlet.class, "Cannot initialize local parents of S3 roots", ex);
+				Logger.error(InitServlet.class, "Cannot initialize configured S3 directories", ex);
 			}
 			clusterRefresher = new ClusterRefresher();
 			setWebjetInitialized();

@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -115,6 +117,30 @@ class S3FileIntegrationTest extends BaseWebjetTest {
             if (previousBase == null) System.clearProperty("webjetTestBasepath");
             else System.setProperty("webjetTestBasepath", previousBase);
         }
+    }
+
+    /** File Manager can open configured roots on first startup and existing content survives the next startup. */
+    @Test
+    void startupMakesEmptyS3RootsVisibleInFileManager() throws Exception {
+        String parent = directory.getVirtualPath();
+        Constants.setString("s3UseForDirs", parent + "/images," + parent + "/files," + parent + "/shared");
+        Path localParent = webroot.resolve(parent.substring(1));
+        Files.createDirectories(localParent.resolve("images"));
+        Files.createDirectories(localParent.resolve("files"));
+
+        S3Path.initializeDirectories();
+        IwcmFile[] folders = IwcmFile.fromVirtualPath(parent).listFiles(IwcmFile::isDirectory);
+        assertEquals(List.of("files", "images", "shared"),
+                Arrays.stream(folders).map(IwcmFile::getName).sorted().toList());
+        for (IwcmFile folder : folders) {
+            assertTrue(folder.isS3());
+            assertEquals(0, folder.listFiles().length);
+        }
+
+        IwcmFile uploaded = IwcmFile.fromVirtualPath(parent + "/images/example.png");
+        write(uploaded, new byte[] {1, 2, 3});
+        S3Path.initializeDirectories();
+        assertArrayEquals(new byte[] {1, 2, 3}, read(uploaded));
     }
 
     /** Uploads bytes, checks the actual bucket, overwrites them and verifies empty-file semantics. */

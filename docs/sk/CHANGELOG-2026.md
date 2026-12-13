@@ -4,6 +4,14 @@
 
 > Vývojová verzia aktualizovaná z main repozitára.
 
+### Objektové úložisko S3
+
+Pri novom nasadení WebJET CMS môžete obrázky a dokumenty z vybraných priečinkov ukladať do **objektového úložiska s rozhraním S3**. V **klastri** tak všetky **aplikačné servery pristupujú k tým istým súborom**. Keď pridáte ďalší server alebo nahradíte kontajner novou verziou, nahrané súbory sú dostupné aj bez kopírovania na jeho lokálny disk.
+
+Redaktori naďalej pracujú v Prieskumníku a Galérii. Môžu nahrávať veľké súbory po častiach, aktualizovať ich, pracovať s históriou verzií a pri kolízii názvov zálohovať pôvodný súbor. WebJET aj pri uložení v S3 vytvára náhľady, pridáva do obrázkov vodotlač, konvertuje videá a podporuje plánované publikovanie chránených súborov.
+
+Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJET vytvorí v pripravenom `bucket` chýbajúce priečinky. Na lokálne vyskúšanie je k dispozícii kontajner so SeaweedFS. [Nastavenie S3 úložiska](install/s3-storage.md) (#58886).
+
 ### Sémantické vyhľadávanie
 
 - Ak používate **Microsoft SQL Server 2025 (17.x)** alebo novší, vektory pre sémantické a hybridné vyhľadávanie aj odpovede RAG môžete ukladať priamo do hlavnej databázy WebJET CMS. [Databázové požiadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie)
@@ -13,8 +21,6 @@
 - Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).
 - Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
-- Manažér dokumentov rozbaľuje ZIP pri [importe dokumentov](redactor/files/file-archive/import-files.md) do `syncExportStorageDir`. Import tak funguje aj pri uložení dokumentov v S3 (#424).
-- Súbor uložený v S3 možno premenovať vo Vlastnostiach súboru aj v Manažéri dokumentov (#424).
 - Import web stránok zo ZIP archívu vyhľadáva a vytvára podpriečinky v doméne zvoleného priečinka. Pri rovnakej ceste na dvoch doménach aktualizuje stránky iba v cieľovej doméne (#435).
 - Pri importe zo ZIP archívu si prvá stránka v prázdnom priečinku zachová svoj názov. Ak za ňou nasleduje stránka s názvom priečinka, import uloží obe stránky (#435).
 - Import web stránok zo ZIP archívu vytvorí vybrané bannery v cieľovej doméne. Ak sa banner nepodarí uložiť, dialóg zobrazí jeho skupinu a názov (#435).
@@ -412,8 +418,6 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 - GDPR - opravené pridávanie a úprava cookies v ostatných doménach bez oprávnenia na úpravu všetkých prekladových kľúčov. Poskytovateľ, účel a platnosť sa ukladajú a zobrazujú pre aktuálnu doménu (#344).
 
 ### Iné menšie zmeny
-
-- Súbory a obrázky možno ukladať do [S3 úložiska](install/s3-storage.md). Integrácia podporuje upload po častiach, aktualizáciu vybraného súboru, históriu, zálohu pri kolízii názvov, galériu, vodotlač, konverziu videí, náhľady a plánované publikovanie chránených súborov; pre lokálny vývoj je pripravený Docker so SeaweedFS (#58886).
 
 - Monitorovanie servera - v aktuálnych hodnotách bola pridaná sekcia [Kódovanie znakov](sysadmin/monitoring/README.md#kódovanie-znakov), ktorá zobrazuje kódovanie HTTP odpovedí, JVM a locale prostredie bežiaceho procesu aplikačného servera (#305).
 - Konfigurácia - pridaný hierarchický strom konfiguračných premenných s pohľadmi **Zmenené**, **Zákaznícke**, **Všetky** a modulovými vetvami (#293).

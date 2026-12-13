@@ -1,4 +1,4 @@
-# Súbory v S3 úložisku
+# S3 úložisko
 
 WebJET CMS môže ukladať súbory a obrázky do úložiska s rozhraním S3. Redaktori používajú existujúci prieskumník, upload aj galériu. Aplikácia pristupuje k súborom cez `IwcmFile`, `IwcmInputStream` a `IwcmOutputStream`; URL súborov zostávajú rovnaké.
 
@@ -6,13 +6,13 @@ S3 je určené pre nové projekty, ktoré ho používajú od začiatku. Existuj�
 
 ## Lokálny server
 
-Pre vývoj je pripravený [SeaweedFS](https://github.com/seaweedfs/seaweedfs) s licenciou Apache-2.0. Ide o samostatný projekt kompatibilný s S3. Docker konfigurácia používa verziu `4.55` a vytvorí bucket `webjet-autotest`:
+Pre vývoj je pripravený [SeaweedFS](https://github.com/seaweedfs/seaweedfs) s licenciou Apache-2.0. Docker konfigurácia používa verziu `4.55`. Premenná `S3_BUCKET` určuje názov bucketu, ktorý SeaweedFS vytvorí pri štarte. Predvolený názov `webjet-autotest` používa aj profil **Debug Docker S3**.
 
 ```sh
 docker compose -f .devcontainer/s3/docker-compose-s3.yml up -d --wait
 ```
 
-API je dostupné na `http://localhost:9000`, prístupový kľúč je `webjet-local` a tajný kľúč `webjet-local-secret`. Port je publikovaný len na lokálnom rozhraní. Dáta zostávajú v pomenovanom Docker volume aj po zastavení kontajnera.
+API je dostupné na `http://localhost:9000`, prístupový kľúč je `webjet-local` a tajný kľúč `webjet-local-secret`. Nahrané súbory si môžete pozrieť v prehliadači cez [Filer UI pre predvolený bucket](http://127.0.0.1:8888/buckets/webjet-autotest/). Oba porty sú dostupné len na lokálnom rozhraní. Dáta zostávajú v pomenovanom Docker volume aj po zastavení kontajnera.
 
 Integračná vrstva používa [MinIO Java SDK](https://github.com/minio/minio-java) s licenciou Apache-2.0. Klient nevyžaduje MinIO server. MinIO server má samostatný licenčný a distribučný režim; jeho aktuálny stav je uvedený v [repozitári MinIO](https://github.com/minio/minio).
 
@@ -56,18 +56,9 @@ Zmenou režimu sa zmenia kľúče, pod ktorými WebJET hľadá súbory. Ak už b
 
 ### Prázdny bucket
 
-Pri štarte WebJET vytvorí chýbajúce lokálne priečinky vedúce k vnoreným S3 cestám. Napríklad pri `s3UseForDirs=/files/customer/assets` vytvorí na disku `/files/customer`, aby sa redaktor v prieskumníku dostal k S3 priečinku `assets`.
+Pri zapnutom S3 WebJET pri štarte vytvorí v buckete `s3BucketName` chýbajúce priečinky zo `s3UseForDirs`. Pri predvolenom nastavení tak v Prieskumníku hneď uvidíte `/files`, `/images` a `/shared`. WebJET rozpozná aj priečinky, v ktorých už sú uložené objekty. Pri doménových prefixoch pripraví priečinky každej nakonfigurovanej domény a spoločný priečinok `/shared` vytvorí raz.
 
-Ak už bucket obsahuje objekty, priečinky sa odvodia z ich kľúčov. V úplne prázdnom buckete vytvorte základné priečinky cez WebJET API, aby ich prieskumník mohol ponúknuť.
-
-```java
-for (String path : new String[] {"/files", "/images", "/images/gallery", "/shared"}) {
-    IwcmFile directory = IwcmFile.fromVirtualPath(path);
-    if (!directory.exists()) directory.mkdirs();
-}
-```
-
-Pri spoločnom prefixe stačí inicializácia raz. Pri doménových prefixoch ju vykonajte v kontexte každej domény. Pri vlastnom `s3UseForDirs` inicializujte iba vybrané priečinky. Inicializácia vytvorí len prázdne priečinky.
+Pre vnorené S3 cesty pripraví WebJET aj chýbajúce lokálne nadradené priečinky. Napríklad pri `s3UseForDirs=/files/customer/assets` vytvorí na disku `/files/customer` a v S3 priečinok `assets`. Lokálne súbory sa pri inicializácii do S3 nekopírujú.
 
 ### Prevádzka
 

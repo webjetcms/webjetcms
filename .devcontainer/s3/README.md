@@ -1,6 +1,6 @@
 # Local S3 storage
 
-SeaweedFS is an Apache-2.0 licensed S3-compatible server. This development configuration pins version 4.55, creates the `webjet-autotest` bucket and exposes only `127.0.0.1:9000`. The MinIO Java SDK is an independent Apache-2.0 client dependency; the MinIO server is not required.
+SeaweedFS is an Apache-2.0 licensed S3-compatible server. This development configuration pins version 4.55 and creates the `webjet-autotest` bucket. The S3 API listens on `127.0.0.1:9000`. To inspect uploaded files, open the [default bucket in the Filer UI](http://127.0.0.1:8888/buckets/webjet-autotest/). The MinIO Java SDK is an independent Apache-2.0 client dependency; the MinIO server is not required.
 
 ```sh
 docker compose -f .devcontainer/s3/docker-compose-s3.yml up -d --wait
@@ -15,7 +15,7 @@ WebJET configuration and migration instructions: [S3 storage](../../docs/sk/inst
 
 Select **Debug Docker S3** in Run and Debug, then press F5. Docker must be running and the local database in `poolman-local.xml` must be available. The profile starts SeaweedFS, waits for its health check and starts WebJET with S3 enabled using the development credentials above. It uses the standard HTTP/HTTPS ports 80/443 and debugger port 5005.
 
-The S3 settings are passed only to the launched process through `webjet_*` environment variables; they are not saved to the CMS configuration table. With a new bucket, initialize the base folders as described in the [S3 storage guide](../../docs/sk/install/s3-storage.md#prázdny-bucket). Existing local files are not copied automatically.
+The profile passes S3 settings to the launched process through `webjet_*` environment variables. WebJET creates the folders listed in `s3UseForDirs` on startup, including after a fresh Docker volume is created. See the [S3 storage guide](../../docs/sk/install/s3-storage.md#prázdny-bucket) for the bucket layout.
 
 Stopping the debugger stops WebJET. SeaweedFS stays running, matching the Docker DB profiles. Use **Tasks: Run Task → Docker S3 Stop** to stop the container without deleting its data. **Docker S3 Start** can also be run independently. The VS Code tasks use the fixed development credentials; if you change them, update both the Docker task and the `webjet_s3*` variables in `appStartDockerS3`.
 

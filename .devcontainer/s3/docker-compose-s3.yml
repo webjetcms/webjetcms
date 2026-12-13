@@ -8,6 +8,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:-webjet-autotest}
     ports:
       - "127.0.0.1:9000:8333"
+      - "127.0.0.1:8888:8888"
     volumes:
       - webjet-s3-data:/data
     healthcheck:

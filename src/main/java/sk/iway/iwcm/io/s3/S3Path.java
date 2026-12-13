@@ -77,6 +77,38 @@ public final class S3Path {
         return roots;
     }
 
+    /** Prepares local parent directories and creates missing S3 roots in the existing bucket at startup. */
+    public static void initializeDirectories() {
+        if (!Constants.getBoolean("s3Enabled")) return;
+        createLocalParentDirectories();
+
+        boolean perDomain = usesDomainNamespaces();
+        List<String> domains = perDomain ? GroupsDB.getInstance().getAllDomainsList() : List.of();
+        for (String root : roots()) {
+            if (!usesS3(root)) continue;
+            if (perDomain && !isShared(root)) {
+                for (String domain : domains) {
+                    try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(domain)) {
+                        createRemoteDirectory(root);
+                    }
+                }
+            } else {
+                createRemoteDirectory(root);
+            }
+        }
+    }
+
+    private static void createRemoteDirectory(String root) {
+        String key = namespace(root) + root.substring(1);
+        S3Storage storage = S3Storage.getInstance();
+        if (!storage.mkdirs(key)) {
+            S3Storage.Metadata existing = storage.metadata(key);
+            if (existing == null || !existing.directory()) {
+                Logger.error(S3Path.class, "Cannot create S3 directory because its path conflicts with a file: " + key);
+            }
+        }
+    }
+
     /** Creates missing local parents so File Manager can reach nested S3 roots after deployment. */
     public static void createLocalParentDirectories() {
         if (!Constants.getBoolean("s3Enabled")) return;
@@ -119,7 +151,7 @@ public final class S3Path {
      * @throws IllegalStateException if a domain-specific file has no explicit domain context
      */
     public static String namespace(String path) {
-        if (!Constants.getBoolean("enableStaticFilesExternalDir") || !Constants.getBoolean("multiDomainEnabled")) {
+        if (!usesDomainNamespaces()) {
             return FilePathTools.DEFAULT_DOMAIN_FOLDER + "/";
         }
         String domain;
@@ -132,6 +164,10 @@ public final class S3Path {
             throw new IllegalStateException("S3 storage requires an explicit domain context");
         }
         return FilePathTools.getDomainFolderName(domain).replace('\\', '/') + "/";
+    }
+
+    private static boolean usesDomainNamespaces() {
+        return Constants.getBoolean("enableStaticFilesExternalDir") && Constants.getBoolean("multiDomainEnabled");
     }
 
     private static boolean isShared(String path) {
