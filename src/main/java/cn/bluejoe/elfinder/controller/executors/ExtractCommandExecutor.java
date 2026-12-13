@@ -3,6 +3,7 @@ package cn.bluejoe.elfinder.controller.executors;
 import java.io.File;
 import sk.iway.iwcm.io.IwcmInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -75,7 +76,8 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 			if (makedir != null) makedir.createFolder();
 
 			List<String> skippedFiles = new ArrayList<>();
-			List<FsItemEx> added = unZipFile(zipFile, outputFolder, fsi, skippedFiles);
+			JSONArray warning = new JSONArray();
+			List<FsItemEx> added = unZipFile(zipFile, outputFolder, fsi, skippedFiles, warning);
 			if (added == null)
 			{
 				json.put("error", prop.getText("components.elfinder.commands.extract.error", zipFile));
@@ -87,12 +89,15 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 			json.put("added", files2JsonArray(request, added));
 			if (skippedFiles.isEmpty() == false)
 			{
-				JSONArray warning = new JSONArray().put(prop.getText("components.elfinder.commands.extract.skipped"));
+				warning.put(prop.getText("components.elfinder.commands.extract.skipped"));
 				for (String skippedFile : skippedFiles)
 				{
 					// Pass paths as values so elFinder does not interpret "$1" in file names as a placeholder.
 					warning.put("$1").put(skippedFile);
 				}
+			}
+			if (warning.length() > 0)
+			{
 				json.put("warning", warning);
 			}
 		}
@@ -161,6 +166,11 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 		return unZipFile(zipFile, outputFolder, fsi, new ArrayList<>());
 	}
 
+	protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles)
+	{
+		return unZipFile(zipFile, outputFolder, fsi, skippedFiles, new JSONArray());
+	}
+
 	/**
 	 * Extracts permitted entries and collects virtual destination paths of skipped entries.
 	 * A failed entry copy aborts its pending S3 write; previously extracted entries remain.
@@ -169,35 +179,40 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 	 * @param outputFolder virtual extraction directory
 	 * @param fsi archive item whose parent is the extraction directory
 	 * @param skippedFiles destination list for entries skipped because of forbidden paths
+	 * @param warning elFinder warning for an I/O failure, with the entry name or the archive path
 	 * @return added items, including partial results after an I/O error, or null if a destination is not writable
 	 */
-	protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles)
+	protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles, JSONArray warning)
 	{
 		Logger.debug(this.getClass(), "unzipFile, outputFolder="+outputFolder);
 
 		List<FsItemEx> added = new ArrayList<FsItemEx>();
 
 		byte[] buffer = new byte[64000];
+		String fileName = zipFile;
 		try (ZipInputStream zis = new ZipInputStream(new IwcmInputStream(sk.iway.iwcm.Tools.getRealPath(zipFile))))
 		{
 			IwcmFile folder = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(outputFolder));
 			if(!folder.exists()){
 				folder.mkdir();
 			}
-			ZipEntry ze = zis.getNextEntry();
-
 			Set<String> allreadyAddedFolders = new HashSet<String>();
 
-			while(ze != null)
+			while (true)
 			{
-				String fileName = IwcmFsVolume.normalizeUnicode(ze.getName());
+				fileName = zipFile;
+				ZipEntry ze = zis.getNextEntry();
+				if (ze == null)
+				{
+					break;
+				}
+				fileName = IwcmFsVolume.normalizeUnicode(ze.getName());
 				Logger.debug(this.getClass(), "ZE fileName="+fileName);
 				FsItemEx destination = new FsItemEx(fsi.getParent(), fileName);
 				if (FileBrowserTools.hasForbiddenSymbol(fileName) || destination.getPath() == null)
 				{
 					skippedFiles.add(outputFolder + (outputFolder.endsWith("/") ? "" : "/") + fileName);
 					Logger.debug(this.getClass(), "Skipping ZIP entry with forbidden path, zipFile="+zipFile+", fileName="+fileName);
-					ze = zis.getNextEntry();
 					continue;
 				}
 				if (isExtractDestinationWritable(destination) == false) return null;
@@ -241,13 +256,12 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 
 				FsItemEx addedFile = new FsItemEx(fsi.getParent(), fileName);
 				added.add(addedFile);
-
-				ze = zis.getNextEntry();
 			}
 		}
-		catch(IOException ex)
+		catch (IOException | UncheckedIOException ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
+			warning.put("errExtractExec").put(fileName);
 		}
 		return added;
 	}
