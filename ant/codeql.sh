@@ -2,6 +2,11 @@
 set -euo pipefail
 umask 077
 
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--agent" ) ]]; then
+    echo "Usage: $0 [--agent]" >&2
+    exit 2
+fi
+
 cd "$(dirname "$0")/.."
 repo_root=$(pwd -P)
 if ! command -v codeql >/dev/null; then
@@ -35,8 +40,12 @@ done
 
 python3 ant/codeql-report.py "$work_dir/reports/java.sarif" "$work_dir/reports/javascript.sarif" \
     > "$work_dir/reports/report.html"
-mkdir -p "$repo_root/build/codeql"
-report_dir=$(mktemp -d "$repo_root/build/codeql/$(date +%Y%m%d-%H%M%S)-XXXXXX")
-mv "$work_dir/reports/"* "$report_dir/"
+# Publish the HTML last so the previous report stays readable during the scan.
+report_dir="$repo_root/build/codeql"
+mkdir -p "$report_dir"
+mv -f "$work_dir/reports/"*.sarif "$report_dir/"
+mv -f "$work_dir/reports/report.html" "$report_dir/"
 echo "CodeQL report: $report_dir/report.html"
-open "$report_dir/report.html" || echo "Open the report at the path above." >&2
+if [[ $# -eq 0 ]]; then
+    open "$report_dir/report.html" || echo "Open the report at the path above." >&2
+fi

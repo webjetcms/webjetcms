@@ -8,7 +8,12 @@ from urllib.parse import unquote
 
 
 def latest_report():
-    reports = (path for path in Path("build/codeql").glob("*/report.html") if path.is_file())
+    directory = Path("build/codeql")
+    if (directory / "report.html").is_file():
+        return directory
+
+    # Older runners saved each report in a separate directory.
+    reports = (path for path in directory.glob("*/report.html") if path.is_file())
     latest = max(reports, key=lambda path: path.stat().st_mtime_ns, default=None)
     if latest is None:
         raise ValueError("No report.html in build/codeql")

@@ -68,7 +68,9 @@ Z koreňa repozitára spustite skript.
 ./ant/codeql.sh
 ```
 
-Skript skontroluje Javu a JavaScript/TypeScript v pracovnom strome vrátane vašich necommitnutých zmien a nových súborov, ktoré Git neignoruje. Po dokončení otvorí `report.html` v predvolenom prehliadači a vypíše jeho cestu. Každý beh má vlastný podpriečinok v `build/codeql/`, ktorý Git ignoruje. Reporty zostávajú na vašom počítači.
+Skript skontroluje Javu a JavaScript/TypeScript v pracovnom strome vrátane vašich necommitnutých zmien a nových súborov, ktoré Git neignoruje. Po úspešnej analýze nahradí výsledky v `build/codeql/`, vypíše cestu k `build/codeql/report.html` a otvorí ho v predvolenom prehliadači. Výsledky zostávajú na vašom počítači a Git ich ignoruje.
+
+Ak už máte report otvorený, spustite `./ant/codeql.sh --agent`. Skript neotvorí ďalšiu kartu. Po dokončení stačí obnoviť stránku. Ak máte otvorený starší report v podpriečinku s dátumom, raz prejdite na `build/codeql/report.html`.
 
 Pre zobrazenie nálezov priamo v kóde otvorte vo VS Code priečinok repozitára a nainštalujte rozšírenie **SARIF Viewer**. Cez **File → Open File…** otvorte `java.sarif` alebo `javascript.sarif` z rovnakého priečinka ako HTML report. V paneli **SARIF Results** môžete výsledky filtrovať a kliknutím prejsť na príslušný riadok. [SARIF Viewer pre VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 

@@ -68,7 +68,9 @@ Run the script from the root of the repository.
 ./ant/codeql.sh
 ```
 
-The script will check for Java and JavaScript/TypeScript in your working tree, including your uncommitted changes and new files that Git does not ignore. When finished, it will open `report.html` in your default browser and list its path. Each run has its own subfolder in `build/codeql/` that Git ignores. The reports remain on your computer.
+The script checks Java and JavaScript/TypeScript in your working tree, including uncommitted changes and new files that Git does not ignore. Each successful run replaces the results in `build/codeql/`, prints the path to `build/codeql/report.html` and opens it in your default browser. The results stay on your computer and Git ignores them.
+
+If the report is already open, run `./ant/codeql.sh --agent` to skip opening another tab. Refresh the page when the scan finishes. If your tab points to an older report in a dated folder, switch to `build/codeql/report.html` once.
 
 To view the findings directly in the code, open the repository folder in VS Code and install the **SARIF Viewer** extension. Open `java.sarif` or `javascript.sarif` from the same folder as the HTML report via **File → Open File…**. In the **SARIF Results** panel, you can filter the results and click to jump to the relevant row. [SARIF Viewer for VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
