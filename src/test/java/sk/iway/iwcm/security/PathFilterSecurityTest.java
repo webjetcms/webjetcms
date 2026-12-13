@@ -5,6 +5,8 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -21,10 +23,12 @@ import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.io.FileHistoryDB;
+import sk.iway.iwcm.rest.PublicRestPaths;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.stream.Stream;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -351,17 +355,30 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         }
     }
 
+    static Stream<Arguments> blockedUrls() {
+        Stream.Builder<Arguments> cases = Stream.builder();
+        cases.add(Arguments.of("/catalog/document.pdf", "/%63atalog/document.pdf", "/catalog/document.pdf"));
+        for (String path : List.of("/rest/v1/documents/50124", "/rest/v1/headless/navigation")) {
+            String rule = path.substring(0, path.lastIndexOf('/'));
+            String alias = PublicRestPaths.legacyPath(path);
+            cases.add(Arguments.of(PublicRestPaths.legacyPath(rule), path, path));
+            cases.add(Arguments.of(rule, alias, alias));
+        }
+        return cases.build();
+    }
+
     /** The filter matches the configured rule and keeps the requested URL for its callers. */
-    @Test
-    void appliesBlockedPathRuleWithoutChangingOriginalUrl() throws Exception {
+    @ParameterizedTest
+    @MethodSource("blockedUrls")
+    void appliesBlockedPathRuleWithoutChangingOriginalUrl(String blocked, String url, String servletPath) throws Exception {
         String configuredPaths = Constants.getString("pathFilterBlockedPaths");
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/%63atalog/document.pdf");
-        request.setServletPath("/catalog/document.pdf");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", url);
+        request.setServletPath(servletPath);
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
         try {
-            Constants.setString("pathFilterBlockedPaths", "/catalog/document.pdf");
+            Constants.setString("pathFilterBlockedPaths", blocked);
             PathFilter.resetBlockedPaths();
 
             new PathFilter().doFilter(request, response, chain);
@@ -372,6 +389,26 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         } finally {
             Constants.setString("pathFilterBlockedPaths", configuredPaths);
             PathFilter.resetBlockedPaths();
+        }
+    }
+
+    /** Both mappings enforce the same CSRF rule, whichever spelling is configured. */
+    @Test
+    void retainsConfiguredCsrfRequirement() throws Exception {
+        String path = "/rest/v1/headless/news";
+        List<String> urls = List.of(path, PublicRestPaths.legacyPath(path));
+        String oldRules = Constants.getString("csrfRequiredUrls");
+        try {
+            Method check = PathFilter.class.getDeclaredMethod("checkCSRFToken", String.class, String.class, HttpServletRequest.class);
+            check.setAccessible(true);
+            for (String rule : urls) {
+                Constants.setString("csrfRequiredUrls", rule + "!");
+                for (String url : urls) {
+                    assertFalse((Boolean) check.invoke(new PathFilter(), url, url, new MockHttpServletRequest("POST", url)));
+                }
+            }
+        } finally {
+            Constants.setString("csrfRequiredUrls", oldRules);
         }
     }
 

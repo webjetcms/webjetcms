@@ -15,12 +15,12 @@ flowchart TD
     C --> D[Database / file system]
 ```
 
-- [Headless REST služby](services.md) sú dostupné pod cestou `/rest/headless/v1/`.
+- [Headless REST služby](services.md) sú dostupné pod cestou `/rest/v1/headless/`.
 - Autentifikácia je riešená cez session cookies – frontend musí cookies zo CMS posúvať späť prehliadaču (`Set-Cookie` hlavičky).
 
 Na serverovej strane sú vykonané aj aplikácie, ktoré môžu byť tiež integrované. Typicky ale vyžadujú `jQuery/Bootstrap`, samozrejme môžete [naprogramovať vlastnú aplikáciu](../../custom-apps/README.md) s technológiou, ktoru na frontend používate.
 
-Ak redaktor do stránky vloží formulár, frontend dostane jeho HTML v tele stránky. Odoslanie spracuje formulárová aplikácia. Napríklad viackrokový formulár odosiela jednotlivé kroky na `POST /rest/multistep-form/save-form`. Uložené odpovede môže externý systém čítať cez [chránené REST rozhranie administrácie](../../custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
+Ak redaktor do stránky vloží formulár, frontend dostane jeho HTML v tele stránky. Odoslanie spracuje formulárová aplikácia. Napríklad viackrokový formulár odosiela jednotlivé kroky na `POST /rest/v1/multistep-form/save-form`. Uložené odpovede môže externý systém čítať cez [chránené REST rozhranie administrácie](../../custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
 
 ![](gallery.png)
 
@@ -30,7 +30,7 @@ Nastavenia sa konfigurujú v administrácii WebJET CMS → **Nastavenia → Konf
 
 | Premenná | Popis | Príklad hodnoty |
 | --- | --- | --- |
-| `accessControlAllowOriginUrls` | Cesty (URL vzory), pre ktoré sa nastavuje CORS hlavička `Access-Control-Allow-Origin`. Oddeľte čiarkou. | `/rest/headless/*,/rest/*` |
+| `accessControlAllowOriginUrls` | Cesty (URL vzory), pre ktoré sa nastavuje CORS hlavička `Access-Control-Allow-Origin`. Oddeľte čiarkou. | `/rest/v1/` |
 | `accessControlAllowOriginValue` | Povolené origin domény pre CORS. Môže obsahovať viac hodnôt oddelených čiarkou – backend automaticky vyberie zhodu podľa `Referer` hlavičky požiadavky. | `https://frontend.example.com` |
 | `restAllowedIpAddresses` | Spoločný zoznam pre [verejné REST služby](../../custom-apps/spring/public-services.md). Predvolene nepovoľuje žiadnu IP adresu. | prázdna hodnota |
 
@@ -47,7 +47,7 @@ restAllowedIpAddresses-HeadlessActionsRestController=127.0.0.1
 Aby frontend aplikácia bežiaca na `https://frontend.example.com` mohla volať API, nastavte:
 
 ```txt
-accessControlAllowOriginUrls=/rest/*
+accessControlAllowOriginUrls=/rest/v1/
 accessControlAllowOriginValue=https://frontend.example.com
 ```
 
@@ -75,7 +75,7 @@ Vytvorte `.env` súbor v koreňovom adresári projektu:
 
 ```bash
 # .env
-PUBLIC_API_BASE=https://cms.iway.sk/rest/headless/v1
+PUBLIC_API_BASE=https://cms.iway.sk/rest/v1/headless
 ```
 
 **Poznámka:** Prefix `PUBLIC_` je potrebný pre Astro – znamená, že premenná bude dostupná aj v prehliadači. V klientskom kóde sa získava ako:
@@ -96,12 +96,12 @@ Príklad `.env.example`:
 
 ```bash
 # .env.example
-# Headless CMS API endpoint (full path including /rest/headless/v1)
+# Headless CMS API endpoint (full path including /rest/v1/headless)
 # Update this to match your Headless CMS server
-PUBLIC_API_BASE=https://cms.example.com/rest/headless/v1
+PUBLIC_API_BASE=https://cms.example.com/rest/v1/headless
 
 # Optional variables
-#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/
+#HEADLESS_PROXY_PREFIXES=/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/
 #HEADLESS_HOST=127.0.0.1
 #HEADLESS_PORT=3000
 #HEADLESS_HTTPS=true
@@ -122,19 +122,19 @@ Frontend aplikácia zvyčajne potrebuje tiež slúžiť obrázky, súbory a `/th
 /thumb/
 /shared/
 /components/
-/rest/
+/rest/v1/
 ```
 
 V ukážkovej Astro aplikácii je proxy nakonfigurovaná automaticky v `astro.config.mjs`:
 
-- **Backend origin sa počíta automaticky** z `PUBLIC_API_BASE` (odstránením `/rest/headless/v1`).
+- **Backend origin sa počíta automaticky** z `PUBLIC_API_BASE` (odstránením `/rest/v1/headless`).
 
 Ďalšie dostupné premenné v `.env` súbore:
 
 | premenná | Popis | Predvolená hodnota |
 | --- | --- | --- |
-| `PUBLIC_API_BASE` | Úplná cesta na Headless API | `https://cms.example.com/rest/headless/v1` |
-| `HEADLESS_PROXY_PREFIXES` | Prefixy URL, ktoré sa proxy-ujú na backend | `/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/,/apps/form/mvc/` |
+| `PUBLIC_API_BASE` | Úplná cesta na Headless API | `https://cms.example.com/rest/v1/headless` |
+| `HEADLESS_PROXY_PREFIXES` | Prefixy URL, ktoré sa proxy-ujú na backend | `/images/,/files/,/thumb/,/shared/,/components,/FormMailAjax.action,/rest/v1/,/apps/form/mvc/` |
 | `HEADLESS_HOST` | Host, na ktorom počúva frontend server | `127.0.0.1` |
 | `HEADLESS_PORT` | Port frontend-u | `3000` |
 | `HEADLESS_HTTPS` | Zapne HTTPS pre frontend server (`true`/`false`) | `false` |

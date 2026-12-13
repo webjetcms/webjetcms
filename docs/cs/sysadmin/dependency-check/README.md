@@ -2,6 +2,8 @@
 
 Vývojový tým WebJET CMS kontroluje závislosti při přípravě nového vydání. Pokud zákaznický projekt přidává vlastní knihovny nebo mění jejich verze, zkontrolujte také výsledný WAR archiv určený k nasazení. Kontrolu můžete zařadit do zákaznické CI/CD, abyste nálezy uměli řešit před nasazením dané verze. [Postup při vydávání WebJET CMS](../../developer/backend/security.md#kontrola-zranitelností-v-knihovnách)
 
+Report OWASP Dependency-Check dokládá kontrolu použitých knihoven (SCA). Pokud potřebujete před nasazením vyhodnotit i bezpečnost vlastního zdrojového kódu, zařaďte do projektové CI/CD [statickou bezpečnostní analýzu zdrojového kódu (SAST)](../../developer/backend/security.md#statická-bezpečnostní-analýza-zdrojového-kódu-sast).
+
 Pro kontrolu knihoven ve WAR archivu nainstalujte [OWASP Dependency-Check pro příkazovou řádku](https://dependency-check.github.io/DependencyCheck/dependency-check-cli/index.html).
 
 Následně můžete spustit kontrolu pomocí příkazu:

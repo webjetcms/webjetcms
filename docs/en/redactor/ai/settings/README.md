@@ -191,29 +191,32 @@ The server checks the permission to use the assistant (`cmp_ai_button`) and to m
 
 ## Audit of instructions and responses
 
-In the **Audit → Search** section, select the **AI** record type. When editing an assistant, you will find the `UPDATE` record by its ID with the user and the time of modification. You can set the scope of the saved text in the [Settings → Configuration] section (../../../admin/setup/configuration/README.md).
+In the **Audit → Search** section, under the type **AI**, you can find server call records and assistant settings history. The record of a specific call includes the provider, the set model, and optionally the final prompt. You can compile the saved assistant configuration at a given time from the change history by its ID.
 
-| What do you want to search for? | Configuration variable | Default limit |
+| What do you want to search for? | Full text settings | Default behavior |
 | --- | --- | --- |
-| Original and new text of saved instructions (field `instructions`) | `auditMaxChangeLength` | 100 characters for each value separately. The setting also applies to other audited database entities. |
-| Text of successful call to the assistant on the server | `ai_auditMaxLength` | 1000 characters total for the optional recorded final prompt, input, user input, and AI response, including labels for these parts. A long prompt or input may exhaust the limit before the response. |
+| Main prompt instructions after macros are inserted (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Final prompt writing is disabled. |
+| Final prompt, input, user input, and response on successful text call | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1000 characters total including section labels. Long input may exhaust the limit before a response is received. If set to zero or negative, only call and token usage data is stored. |
+| Original and new field value when changing assistant settings including `instructions` template | `auditMaxChangeLength=0` | Limit of 100 characters for each value separately. If the values ​​differ beyond the truncated part, the field will not appear in the change log. This setting also applies to other audited database entities. |
+| Full description of the event when writing to the database | `adminlogDescriptionMaxLength=0` | Limit of 60,000 characters for event descriptions. Even after disabling the limit, the `description` column must have capacity for the entire record. |
 
-If you need to find both the original and new text of the prompt, set **`auditMaxChangeLength=0`** before editing the assistant. WebJET will then compare both values ​​in full length. If the limit is positive, it will compare the shortened values. If they differ only after the saved beginning of the text, the field `instructions` will not be displayed among the changed fields.
-
-If you want to record only call and token consumption data for successful calls, set **`ai_auditMaxLength=0`**. Any negative value works the same way. If you need the full text of the input, assignment, and response, set **`ai_auditMaxLength=2147483647`**.
+Change the settings before creating or editing an assistant and before making the call you want to trace. Increasing the limits will not restore truncated or omitted data. [Settings → Configuration](../../../admin/setup/configuration/README.md) · [Event description length in database audit](../../../sysadmin/audit/README.md#event-description-length)
 
 For a provider error, each of the input, assignment, and error response items in a diagnostic record with the `Full response` field has a separate limit. The higher of `ai_auditMaxLength` and `1000` is used. Therefore, even with a zero limit, the error record may contain part of the provider input or response.
 
-When writing to the database, the entire event description, including all fields, is also covered by `adminlogDescriptionMaxLength` (default `60000`). For longer prompts or responses, verify the column capacity and increase this limit or set it to `0`. Changes to the limits will be reflected in new records. [Event description length in database audit](../../../sysadmin/audit/README.md#event-description-length)
-
 ### How to find a prompt for a specific answer
 
-In the **Settings → Configuration** section, set **`ai_auditFinalPrompt=true`** and a positive value for `ai_auditMaxLength`. The default value for `ai_auditFinalPrompt` is `false`. The next time you call the WebJET server assistant, it will add the main request instructions to the audit in the text that it passed to the `webjet-ai` library. In the text, you will already see the substituted macro values ​​and instructions that WebJET added, for example, when editing the selected HTML. The library will add the protection rules and request format for a specific provider only later. [Expression substitution in instructions](../instructions/README.md#expression-substitution)
+1. In **Audit → Search**, select the type **AI**. Search the call record by time, user, and response content. For a saved chat, you can also search for `Thread ID` and `Message ID` in the **Description** field.
+2. In the description, you will find `Assistant ID`, the provider (`Provider`), and the model identifier set in the assistant (`Model`), if filled in. If the provider uses a continuously updated alias for the model, the identifier alone is not enough to distinguish its internal versions.
+3. If `ai_auditFinalPrompt` was enabled during the call and the content limit was positive, in the item **`Final prompt`** you will find the instructions of the main request in the wording that WebJET passed to the library `webjet-ai`. You can see the substituted macro values ​​and instructions added, for example, when editing the selected HTML, if they fit within the limit. The library only adds the protection rules and the request format for the provider later. In the case of a successful text call, `Input value` follows, possibly entering `User prompt` and the response `AI response`. [Expression substitution in instructions](../instructions/README.md#expression-substitution)
 
-1. In **Audit → Search**, select the type **AI** and open the call record. In the **Description** field, you will find `Assistant ID` and, if logging is enabled, **`Final prompt`**. For a successful text call, the original input (`Input value`), optional user input (`User prompt`) and response (`AI response`) follow. For a saved chat, the record also contains `Thread ID` and `Message ID`.
-2. If you need the full text, set `ai_auditMaxLength=2147483647` before calling and verify that the description fits in the database audit. In the case of a provider error, the prompt may be in the error log if WebJET has already prepared it. Operations without text instructions and AI in the browser do not create this entry.
+In the case of a provider error, the final prompt may be in the error log if WebJET has already prepared it. In operations without text instructions and in AI in the browser, the `Final prompt` item is not generated.
 
-If the final prompt was disabled when you called, you can look up the **template that was set at that time**. Enter `Assistant ID` in the **Entity ID** filter and look for the last change to the field `instructions` before the call. The `UPDATE` record has the current text to the right of `->`. If the instructions have not changed since they were created, you can find them in the `CREATE` record. You can also find the previous text to the left of `->` in the first subsequent change to this field. The completeness of the template depends on the audit limits at the time of the change. If the administrator changed it during the call, the completion time alone does not determine which WebJET template was used.
+### How to find your current Assistant settings
+
+Enter `Assistant ID` from the call record into the **Entity ID** filter for the **AI** type. The `CREATE` record contains the initial values. The `UPDATE` records contain the changed fields, user, and modification time. For each field you are looking for, such as `instructions`, `model`, or `use_streaming`, find its last change before the call. To the right of `->` is the value after the change. You can also find the previous value to the left of `->` at the next subsequent change of that field.
+
+The call record does not contain a separate instruction revision number or a copy of all settings. The exact wording of the saved template and the values ​​of other fields can be determined if the relevant records were preserved in full length and the fields were not hidden in the audit. If the administrator modified the assistant during the processing of the request, the completion time alone is not sufficient to uniquely assign the entire configuration. In this case, verify the model and the recorded final prompt directly in the call record.
 
 ## Chat Assistant Settings
 

@@ -12,7 +12,7 @@ Scenario("Allow all IP addresses", ({ I, Document }) => {
 });
 
 Scenario("Test retrieving document details by docId ", ({ I }) => {
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsKeys([
         'groupId', 'title', 'navbar', 'virtualPath', 'editorVirtualPath',
@@ -45,7 +45,7 @@ Scenario("Test retrieving document details by docId ", ({ I }) => {
 
 Scenario("Test retrieving AB testing translation keys with set configuration value", ({ I, Document }) => {
     Document.setConfigValue('propertiesRestControllerAllowedKeysPrefixes', 'components.abtesting\nwebpages.modal');
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({
         "components.abtesting.dialog_title": "AB testovanie",
@@ -58,7 +58,7 @@ Scenario("Test retrieving AB testing translation keys with set configuration val
         "components.abtesting.cookieName": "Názov cookie"
     });
 
-    I.sendGetRequest('/rest/properties/sk/webpages.modal');
+    I.sendGetRequest('/rest/v1/properties/sk/webpages.modal');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({
         "webpages.modal.save": "Uložiť zmeny",
@@ -70,13 +70,13 @@ Scenario("Test retrieving AB testing translation keys with set configuration val
     });
 
     Document.setConfigValue('propertiesRestControllerAllowedKeysPrefixes', "components.abtesting");
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({
         "components.abtesting.dialog_title": "AB testovanie"
     });
 
-    I.sendGetRequest('/rest/properties/sk/webpages.modal');
+    I.sendGetRequest('/rest/v1/properties/sk/webpages.modal');
     I.seeResponseContainsJson({});
     I.dontSeeResponseContainsJson({
         "webpages.modal.save": "Uložiť zmeny",
@@ -85,7 +85,7 @@ Scenario("Test retrieving AB testing translation keys with set configuration val
 
 Scenario('Test retrieving AB testing translation keys without set configuration value', ({ I, Document }) => {
     Document.setConfigValue('propertiesRestControllerAllowedKeysPrefixes', '');
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({});
     I.dontSeeResponseContainsJson({
@@ -99,7 +99,7 @@ Scenario('Test retrieving AB testing translation keys without set configuration 
         "components.abtesting.cookieName": "Názov cookie"
     });
 
-    I.sendGetRequest('/rest/properties/sk/webpages.modal');
+    I.sendGetRequest('/rest/v1/properties/sk/webpages.modal');
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({});
     I.dontSeeResponseContainsJson({
@@ -123,7 +123,7 @@ Scenario('Test retrieving translation keys for multiple languages', ({ I, Docume
     };
 
     languages.forEach(language => {
-        I.sendGetRequest(`/rest/property/${language}/components.basket.addToBasket`);
+        I.sendGetRequest(`/rest/v1/property/${language}/components.basket.addToBasket`);
         I.seeResponseCodeIs(200);
         I.seeResponseContainsJson({
             "components.basket.addToBasket": expectedTranslations[language]
@@ -139,7 +139,7 @@ Scenario('Test retrieving translation with randomly generated bonus parameters',
     const param2 = I.getRandomText();
 
     const expectedTranslation = `Hodnota (${param2}) v poli ${param1} musí byť číslo`;
-    I.sendGetRequest(`/rest/property/sk/converter.number.invalidNumber/${param1}/${param2}`)
+    I.sendGetRequest(`/rest/v1/property/sk/converter.number.invalidNumber/${param1}/${param2}`)
     I.seeResponseCodeIs(200);
     I.seeResponseContainsJson({
         "converter.number.invalidNumber": expectedTranslation
@@ -148,37 +148,37 @@ Scenario('Test retrieving translation with randomly generated bonus parameters',
 
 Scenario('Test IP address allowed for services', ({ I, Document }) => {
     Document.setConfigValue('restAllowedIpAddresses', "");
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(401);
 
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(401);
 
     //
     I.say("Allowing DocRestController");
     Document.setConfigValue('restAllowedIpAddresses-DocRestController', "*");
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(200);
 
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(401);
 
     //
     I.say("Allowing also properties");
     Document.setConfigValue('restAllowedIpAddresses-PropertiesRestController', "*");
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(200);
 
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(200);
 
     //
     I.say("Disabling documents");
     Document.setConfigValue('restAllowedIpAddresses-DocRestController', '');
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(401);
 
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(200);
 });
 
@@ -189,9 +189,9 @@ Scenario('Reset configuration value', ({ I, Document }) => {
 
     Document.setConfigValue('restAllowedIpAddresses', "");
 
-    I.sendGetRequest('/rest/documents/141');
+    I.sendGetRequest('/rest/v1/documents/141');
     I.seeResponseCodeIs(401);
 
-    I.sendGetRequest('/rest/properties/sk/components.abtesting');
+    I.sendGetRequest('/rest/v1/properties/sk/components.abtesting');
     I.seeResponseCodeIs(401);
 });

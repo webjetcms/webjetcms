@@ -634,7 +634,8 @@ class MultistepFormProgressSecurityTest {
         var result = controller.saveForm(form, step, "en", current);
         assertEquals(400, result.getStatusCode().value());
         JSONObject response = new JSONObject(result.getBody());
-        assertEquals("checkform.fail_requiredFields", response.getString("err_msg"));
+        assertEquals("FORM_STEP_UNCONFIRMED", response.getString("code"));
+        assertEquals(response.getString("message"), response.getString("err_msg"));
         assertFalse(response.getBoolean("end_try"));
         assertEquals(before, snapshot(current.getSession()));
         assertEquals(hooks, stepHooks.size());

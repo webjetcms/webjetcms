@@ -27,9 +27,50 @@ Workflow `.github/workflows/gradle.yml` runs tests and in a separate task sends 
 
 ## Static Source Code Security Analysis (SAST)
 
-Standard CI/CD configured in the WebJET CMS repository does not run automatic static source code security analysis (SAST). Therefore, it does not provide a SAST result for evaluation before deployment. For local analysis in VS Code, the project recommends the `SonarSource.sonarlint-vscode` extension, which is also specified in the development container configuration.
+You can manually inspect the WebJET CMS core source code on GitHub using the **CodeQL** action. It parses Java and JavaScript/TypeScript in the selected branch. Java is parsed without compilation, so the result does not include classes created only at build time, such as implementations generated via MapStruct. This action is not triggered when committing changes or opening a pull request.
 
-If the customer requires SAST before deployment, the CI/CD of the customer project should include automated source code analysis, including customer extensions. The project team will evaluate the results for a specific revision before deployment.
+1. In the repository, open **Actions → CodeQL → Run workflow**. You need write access to the repository to run it. This workflow uses **Advanced setup** mode. **Default setup** mode also runs automatic checks.
+2. For the first check, select branch `main` and confirm **Run workflow**. In the run details, you will see the checked commit and the analysis status of both languages.
+3. After both tasks are completed, open **Security and quality → Code scanning**. Select the branch you are scanning. For each finding, you can check the severity, the affected location in the code, and the status of the solution.
+
+**Result visibility.** The list of findings in Code scanning is visible to users with security findings permission, by default from the **Write** role. The run history and their logs are publicly readable in the public repository. The action sends the SARIF report directly to Code scanning. For initial evaluation, leave diagnostic logging disabled and use a branch without an open pull request, as annotations in pull requests are also visible to repository readers. [Access to security findings](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#access-requirements-for-security-features)
+
+For local analysis in VS Code, the project recommends the `SonarSource.sonarlint-vscode` extension, which is also listed in the development container configuration.
+
+If the customer requires SAST before deployment, include the check in the customer's CI/CD project. In GitHub Enterprise, you can use CodeQL to analyze Java and JavaScript code. For a private repository, verify that GitHub Code Security is available and enabled. If the customer uses another approved SAST tool, you can run it in the same pipeline. [Code Analysis with CodeQL](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning)
+
+### Local CodeQL analysis and opening results in VS Code
+
+#### macOS requirements
+
+- **Git** will prepare a list of files for review. If you are missing it, install the Xcode Command Line Tools with the command `xcode-select --install`. Bash, `tar` and `open` are included with macOS.
+- **CodeQL CLI bundle for macOS** includes the `codeql` command and analysis rules. Unpack the bundle and add the folder with the `codeql` executable to `PATH`. The script uses `--build-mode=none` mode, which runs natively on Apple Silicon. [Installing CodeQL CLI](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/set-up-codeql-cli) · [CodeQL System Requirements](https://codeql.github.com/docs/codeql-overview/system-requirements/)
+- Use **JDK 17** as you did when developing the WebJET CMS core. Set `JAVA_HOME` to the JDK directory and add `$JAVA_HOME/bin` to `PATH` so that CodeQL finds the `java` command when parsing Java.
+- **Node.js** needs CodeQL to parse TypeScript. Use the project version from `.nvmrc` (Node.js 22). If you are using `nvm`, run `nvm install` and `nvm use` from the root of the repository.
+- **Python 3** must be available as `python3`. The HTML report generator uses the Python standard library.
+
+You can check the availability of tools in the same terminal from which you run the scan.
+
+```sh
+git --version
+codeql version
+java -version
+"$JAVA_HOME/bin/javac" -version
+node --version
+python3 --version
+```
+
+#### Starting a scan
+
+Run the script from the root of the repository.
+
+```sh
+./ant/codeql.sh
+```
+
+The script will check for Java and JavaScript/TypeScript in your working tree, including your uncommitted changes and new files that Git does not ignore. When finished, it will open `report.html` in your default browser and list its path. Each run has its own subfolder in `build/codeql/` that Git ignores. The reports remain on your computer.
+
+To view the findings directly in the code, open the repository folder in VS Code and install the **SARIF Viewer** extension. Open `java.sarif` or `javascript.sarif` from the same folder as the HTML report via **File → Open File…**. In the **SARIF Results** panel, you can filter the results and click to jump to the relevant row. [SARIF Viewer for VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
 ## Dangerous HTML code
 

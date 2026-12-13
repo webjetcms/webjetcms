@@ -22,10 +22,11 @@ import sk.iway.iwcm.components.reservation.jpa.ReservationObjectPriceRepository;
 import sk.iway.iwcm.components.reservation.jpa.ReservationObjectRepository;
 import sk.iway.iwcm.components.reservation.jpa.ReservationRepository;
 import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
+import sk.iway.iwcm.rest.PublicRestError;
 
 
 @RestController
-@RequestMapping("/rest/reservation-app")
+@RequestMapping({"/rest/v1/reservation-app", "/rest/reservation-app"})
 public class ReservationAppRestController {
 
     private final ReservationRepository rr;
@@ -48,7 +49,7 @@ public class ReservationAppRestController {
         HttpServletRequest request) {
 
             if(reservationDateString.matches(ReservationService.REGEX_YYYY_MM_DD) == false)
-                return new BigDecimal(-1);
+                return unavailablePrice(request);
 
             Date reservationDate = Tools.getDateFromString(reservationDateString, ReservationService.FE_DATEPICKER_FORMAT);
             String[] timeRange = timeRangeString.split("-");
@@ -58,7 +59,8 @@ public class ReservationAppRestController {
             //Its CREATE, reservationId is by default -1
             int userId = ReservationService.getUserToPay(email, Long.valueOf(-1), rr, request);
 
-            return ReservationService.calculateReservationPrice(reservationDate, reservationDate, timeFrom, timeTo, Long.valueOf(objectId), userId, ror, ropr);
+            BigDecimal price = ReservationService.calculateReservationPrice(reservationDate, reservationDate, timeFrom, timeTo, Long.valueOf(objectId), userId, ror, ropr);
+            return price.compareTo(BigDecimal.valueOf(-1)) == 0 ? unavailablePrice(request) : price;
     }
 
     @GetMapping(value="/compute-reservation-price", params={"reservation-date-from", "reservation-date-to", "object-id", "email"})
@@ -70,7 +72,7 @@ public class ReservationAppRestController {
         HttpServletRequest request) {
 
             if(!reservationDateFromString.matches(ReservationService.REGEX_YYYY_MM_DD) || !reservationDateToString.matches(ReservationService.REGEX_YYYY_MM_DD))
-                return new BigDecimal(-1);
+                return unavailablePrice(request);
 
             Date reservationDateFrom = Tools.getDateFromString(reservationDateFromString, ReservationService.FE_DATEPICKER_FORMAT);
             Date reservationDateTo = Tools.getDateFromString(reservationDateToString, ReservationService.FE_DATEPICKER_FORMAT);
@@ -78,7 +80,14 @@ public class ReservationAppRestController {
             //Its CREATE, reservationId is by default -1
             int userId = ReservationService.getUserToPay(email, Long.valueOf(-1), rr, request);
 
-            return ReservationService.calculateReservationPrice(reservationDateFrom.getTime(), reservationDateTo.getTime(), null, null, Long.valueOf(objectId), userId, ror, ropr);
+            BigDecimal price = ReservationService.calculateReservationPrice(reservationDateFrom.getTime(), reservationDateTo.getTime(), null, null, Long.valueOf(objectId), userId, ror, ropr);
+            return price.compareTo(BigDecimal.valueOf(-1)) == 0 ? unavailablePrice(request) : price;
+    }
+
+    private static BigDecimal unavailablePrice(HttpServletRequest request) {
+        PublicRestError.describe(request, new JSONObject().put("price", -1), 200,
+                "PRICE_UNAVAILABLE", "The reservation price could not be calculated.");
+        return BigDecimal.valueOf(-1);
     }
 
     @GetMapping(value="/calendar-support-values", params={"reservation-object-id", "reservation-date", "email"})

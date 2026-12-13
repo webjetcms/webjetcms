@@ -14,9 +14,17 @@ K vyzkoušení můžete použít [AI v prohlížeči](settings/README.md#prohlí
 
 Jako serveroví asistenti zpracují podezřelý vstup a kde správce najde záznam o detekci, popisuje [Ochrana proti zneužití AI](settings/README.md#ochrana-proti-zneužití-ai).
 
+## Lidský dohled nad AI
+
+AI asistenti a vyhledávání ve standardním WebJET CMS samostatně nepřijímají rozhodnutí s významným obchodním nebo právním dopadem. Provozovatel určuje rozsah lidské kontroly podle rizika použití. AI může například shrnout reklamační podmínky. O konkrétní reklamaci rozhodne pověřená osoba po ověření platných podmínek a údajů o reklamaci.
+
+- **Obsah v editoru.** Odpověď z AI Četu vloží redaktor tlačítkem **Přidat** nebo **Nahradit obsah**. Při jednorázové úpravě textu může asistent vyplnit pole přímo. Před uložením může redaktor text upravit nebo vrátit původní hodnotu tlačítkem **Zrušit změnu**. U obrázku si prohlédne náhled a vybraný výsledek uloží tlačítkem **Uložit obrázek**. Podléhá-li publikování stránky schvalování, o zveřejnění rozhodne schvalovatel. [Schvalování změn](../webpages/approve/README.md)
+- **Vyhledávání pro návštěvníky.** Je-li zapnuta odpověď RAG, návštěvník obdrží informativní odpověď sestavenou z nalezených stránek, aniž by ji před zobrazením četl nebo schvaloval redaktor. Provozovatel určuje, ze kterých stránek může AI čerpat a kde odpovědi povolí. [Dohled nad odpověďmi ve vyhledávání](../apps/semantic-search/README.md#dohled-nad-odpověďmi-ve-vyhľadávaní)
+- **Připravované nástroje a dovednosti v AI Čete.** Dovednost popisuje postup pro asistenta. Nástroj může na pokyn uživatele provést operaci v rozsahu jeho oprávnění, například uložit pracovní verzi stránky již během rozhovoru. Uživatel vidí volání nástroje a jeho výsledek. Takový zápis může proběhnout bez dalšího potvrzení. Při požadavku na publikování platí pravidla schvalování pro danou složku a uživatele. [Připravované rozšíření AI Četu (PR 401)](https://github.com/webjetcms/webjetcms/pull/401)
+
 ## Vyloučení odpovědnosti
 
-AI nástroje v WebJET CMS jsou navrženy jako užiteční pomocníci, kteří urychlují tvorbu a úpravu obsahu. Nicméně, vždy pamatujte: výstupy umělé inteligence mohou obsahovat chyby, nepřesnosti nebo nevhodný obsah. Proto je nezbytné, aby každý uživatel vždy zkontroloval a ověřil výsledky před jejich publikací.
+Výstupy AI mohou obsahovat chyby, nepřesnosti nebo nevhodný obsah. Před publikováním stránky ověřte údaje, které do ní stahujete od asistenta.
 
 Dále, jako tvůrci WebJET CMS, se zříkáme odpovědnosti za případné problémy způsobené změnami v API poskytovatelů AI služeb, jako například OpenAI. Vývoj v oblasti AI je extrémně dynamický – co funguje dnes, může být za půl roku nedostupné nebo změněno. Abyste se vyhnuli problémům, doporučujeme pravidelně aktualizovat WebJET CMS na nejnovější verze, kde budeme tyto změny promptně reflektovat a zajišťovat kompatibilitu.
 

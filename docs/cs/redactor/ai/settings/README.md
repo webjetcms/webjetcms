@@ -191,29 +191,32 @@ Server kontroluje oprávnění k použití asistenta (`cmp_ai_button`) a ke spr�
 
 ## Audit instrukcí a odpovědí
 
-V části **Audit → Vyhledávání** vyberte typ záznamu **AI**. Při úpravě asistenta naleznete podle jeho ID záznam `UPDATE` s uživatelem a časem změny. Rozsah uloženého textu nastavíte v části [Nastavení → Konfigurace](../../../admin/setup/configuration/README.md).
+V části **Audit → Vyhledávání** pod typem **AI** naleznete záznamy serverových volání i historii nastavení asistenta. V záznamu konkrétního volání jsou poskytovatel, nastavený model a volitelně i finální prompt. Uloženou konfiguraci asistenta v daném čase můžete sestavit z historie změn podle jeho ID.
 
-| Co chcete dohledat | Konfigurační proměnná | Výchozí limit |
+| Co chcete dohledat | Nastavení pro úplný text | Výchozí chování |
 | --- | --- | --- |
-| Původní a nové znění uložených instrukcí (pole `instructions`) | `auditMaxChangeLength` | 100 znaků pro každou hodnotu zvlášť. Nastavení platí i pro ostatní auditované databázové entity. |
-| Text úspěšného volání asistenta na serveru | `ai_auditMaxLength` | 1 000 znaků spolu pro volitelně zaznamenaný finální prompt, vstup, zadání uživatele a odpověď AI včetně označení těchto částí. Dlouhý prompt nebo vstup může vyčerpat limit ještě před odpovědí. |
+| Instrukce hlavního požadavku po dosazení maker (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Zápis finálního promptu je vypnut. |
+| Finální prompt, vstup, zadání uživatele a odpověď při úspěšném textovém volání | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1 000 znaků celkem včetně označení částí. Dlouhý vstup může vyčerpat limit ještě před odpovědí. Při nulové nebo záporné hodnotě se uloží pouze údaje o volání a spotřebě tokenů. |
+| Původní a nová hodnota pole při změně nastavení asistenta včetně šablony `instructions` | `auditMaxChangeLength=0` | Limit 100 znaků pro každou hodnotu zvlášť. Pokud se hodnoty liší až za zkrácenou částí, pole se v záznamu o změně neobjeví. Toto nastavení platí i pro ostatní auditované databázové entity. |
+| Celý popis události při zápisu do databáze | `adminlogDescriptionMaxLength=0` | Limit 60 000 znaků pro popis události. I po vypnutí limitu musí mít sloupec `description` kapacitu na celý záznam. |
 
-Pokud potřebujete dohledat celé původní i nové znění promptu, nastavte **`auditMaxChangeLength=0`** ještě před úpravou asistenta. WebJET pak porovná obě hodnoty v plné délce. Při kladném limitu porovnává již zkrácené hodnoty. Pokud se liší až za uloženým začátkem textu, pole `instructions` se mezi změněnými poli nezobrazí.
-
-Chcete-li při úspěšných voláních evidovat pouze údaje o volání a spotřebě tokenů, nastavte **`ai_auditMaxLength=0`**. Rovněž funguje každá záporná hodnota. Pokud potřebujete celý text vstupu, zadání a odpovědi, nastavte **`ai_auditMaxLength=2147483647`**.
+Nastavení změňte ještě před vytvořením nebo úpravou asistenta a před voláním, které chcete dohledat. Zvýšení limitů zpětně nedoplní zkrácené ani vynechané údaje. [Nastavení → Konfigurace](../../../admin/setup/configuration/README.md) · [Délka popisu události v databázovém auditu](../../../sysadmin/audit/README.md#délka-opisu-události)
 
 Při chybě poskytovatele má v diagnostickém záznamu s polem `Full response` každá z položek pro vstup, zadání a chybovou odpověď samostatný limit. Použije se vyšší z hodnot `ai_auditMaxLength` a `1000`. I při nulovém limitu tedy může chybový záznam obsahovat část vstupu nebo odpovědi poskytovatele.
 
-Při zápisu do databáze se na celý popis události včetně všech polí vztahuje také `adminlogDescriptionMaxLength` (výchozí `60000`). Při delších promptech nebo odpovědích ověřte kapacitu sloupce a tento limit zvyšte nebo nastavte na `0`. Změny limitů se projeví u nových záznamů. [Délka popisu události v databázovém auditu](../../../sysadmin/audit/README.md#délka-opisu-události)
-
 ### Jak dohledat prompt pro konkrétní odpověď
 
-V části **Nastavení → Konfigurace** nastavte **`ai_auditFinalPrompt=true`** a kladnou hodnotu `ai_auditMaxLength`. Výchozí hodnota `ai_auditFinalPrompt` je `false`. Při dalším volání serverového asistenta WebJET do auditu přidá instrukce hlavního požadavku ve znění, které předal knihovně `webjet-ai`. V textu již uvidíte dosazené hodnoty maker i pokyny, které WebJET doplnil například při úpravě vybraného HTML. Ochranná pravidla a formát požadavku pro konkrétního poskytovatele doplňuje knihovna až poté. [Náhrada výrazů v instrukcích](../instructions/README.md#náhrada-výrazů)
+1. V části **Audit → Vyhledávání** vyberte typ **AI**. Podle času, uživatele a obsahu odpovědi vyhledejte záznam volání. Při uloženém čte můžete v poli **Opis** vyhledat také `Thread ID` a `Message ID`.
+2. V popisu naleznete `Assistant ID`, poskytovatele (`Provider`) a identifikátor modelu nastavený v asistentovi (`Model`), pokud jsou vyplněny. Pokud poskytovatel používá pro model průběžně aktualizovaný alias, samotný identifikátor nestačí k rozlišení jeho interních verzí.
+3. Pokud byl při volání zapnut `ai_auditFinalPrompt` a limit obsahu byl kladný, v položce **`Final prompt`** najdete instrukce hlavního požadavku ve znění, které WebJET předal knihovně `webjet-ai`. Vidíte v nich dosazené hodnoty maker a pokyny doplněné například při úpravě vybraného HTML, pokud se vešly do limitu. Ochranná pravidla a formát požadavky pro poskytovatele doplňuje knihovna až poté. Při úspěšném textovém volání následuje `Input value`, případné zadání `User prompt` a odpověď `AI response`. [Náhrada výrazů v instrukcích](../instructions/README.md#náhrada-výrazů)
 
-1. V části **Audit → Vyhledávání** vyberte typ **AI** a otevřete záznam volání. V poli **Opis** najdete `Assistant ID` a při zapnutém zápisu také **`Final prompt`**. Při úspěšném textovém volání následuje původní vstup (`Input value`), volitelné zadání uživatele (`User prompt`) a odpověď (`AI response`). Při uloženém četě záznam obsahuje také `Thread ID` a `Message ID`.
-2. Potřebujete-li celé znění, nastavte před voláním `ai_auditMaxLength=2147483647` a ověřte, že se popis vejde do databázového auditu. Při chybě poskytovatele může být prompt v chybovém záznamu, pokud jej WebJET již připravil. Operace bez textových instrukcí a AI v prohlížeči tuto položku nevytvářejí.
+Při chybě poskytovatele může být finální prompt v chybovém záznamu, pokud jej WebJET již připravil. Při operacích bez textových instrukcí a při AI v prohlížeči položka `Final prompt` nevzniká.
 
-Pokud byl zápis finálního promptu při volání vypnutý, můžete dohledat **tehdy nastavenou šablonu**. Zadejte `Assistant ID` do filtru **Entity ID** a vyhledejte poslední změnu pole `instructions` před voláním. V záznamu `UPDATE` je tehdejší znění napravo od `->`. Pokud se instrukce od vytvoření nezměnily, najdete je v záznamu `CREATE`. Předchozí znění naleznete také nalevo od `->` v první následující změně tohoto pole. Úplnost šablony závisí na limitech auditu v době změny. Pokud ji správce změnil během volání, samotný čas dokončení neurčuje, kterou šablonu WebJET použil.
+### Jak dohledat tehdejší nastavení asistenta
+
+Zadejte `Assistant ID` ze záznamu volání do filtru **Entity ID** u typu **AI**. Záznam `CREATE` obsahuje počáteční hodnoty. V záznamech `UPDATE` naleznete změněná pole, uživatele a čas úpravy. Pro každé hledané pole, například `instructions`, `model` nebo `use_streaming`, vyhledejte jeho poslední změnu před voláním. Napravo od `->` je hodnota po změně. Předchozí hodnotu naleznete také nalevo od `->` při nejbližší následující změně daného pole.
+
+Záznam volání neobsahuje samostatné číslo revize instrukcí ani kopii všech nastavení. Přesné znění uložené šablony a hodnoty ostatních polí lze určit, pokud se příslušné záznamy zachovaly v plné délce a pole nebyla v auditu skryta. Pokud správce upravil asistenta během zpracování požadavku, samotný čas dokončení nestačí na jednoznačné přiřazení celé konfigurace. Model a zaznamenaný finální prompt tehdy ověřte přímo v záznamu volání.
 
 ## Nastavení četového asistenta
 

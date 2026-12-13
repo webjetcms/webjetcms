@@ -7,6 +7,7 @@
   - [Predpoklady a verzie](/install/versions.md)
   - [Zriadenie novej inštalácie](/install/setup/README.md)
   - [Spustenie v kontajneroch](/install/containers.md)
+  - [Spustenie v Azure](/install/azure.md)
   - [Nastavenie licenčného čísla](/install/license/README.md)
 - Konfigurácia
   - [Základná konfigurácia](/install/config/README.md)

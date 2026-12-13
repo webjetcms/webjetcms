@@ -24,6 +24,7 @@ import org.springframework.http.converter.ResourceHttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.config.annotation.DefaultServletHandlerConfigurer;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -40,6 +41,7 @@ import sk.iway.iwcm.FreemarkerHelpers;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.rest.PublicRestError;
 
 @Configuration
 @EnableWebMvc
@@ -136,6 +138,16 @@ public class BaseSpringConfig implements WebMvcConfigurer, ConfigurableSecurity
             for (MediaType mediaType : jacksonConverter.getSupportedMediaTypes()) {
                 registrations.put(mediaType, mapper);
             }
+        });
+    }
+
+    @Override
+    public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers) {
+        resolvers.add(0, (request, response, handler, exception) -> {
+            if (PublicRestError.isPublicRequest(request)) {
+                PublicRestError.recordException(request, exception);
+            }
+            return null; // Let the existing resolver select the HTTP status and protocol headers.
         });
     }
 

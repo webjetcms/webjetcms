@@ -143,10 +143,10 @@ public class SaveFormService {
         try {
             saveFormAnswers(formName, formSettings, docId, subject, request);
         } catch (SaveFormException sfe) {
-            if(Tools.isNotEmpty(forwardFail)) throw new SaveFormException(sfe.getMessage(), false, forwardFail);
+            if(Tools.isNotEmpty(forwardFail)) throw new SaveFormException(sfe.getMessage(), sfe, false, forwardFail);
             else throw sfe;
         } catch (Exception ex) {
-            if(Tools.isNotEmpty(forwardFail)) throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), ex.getCause(), false, forwardFail);
+            if(Tools.isNotEmpty(forwardFail)) throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), ex, false, forwardFail);
             else throw ex;
         }
     }
