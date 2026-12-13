@@ -56,6 +56,8 @@ Zmenou režimu sa zmenia kľúče, pod ktorými WebJET hľadá súbory. Ak už b
 
 ### Prázdny bucket
 
+Pri štarte WebJET vytvorí chýbajúce lokálne priečinky vedúce k vnoreným S3 cestám. Napríklad pri `s3UseForDirs=/files/customer/assets` vytvorí na disku `/files/customer`, aby sa redaktor v prieskumníku dostal k S3 priečinku `assets`.
+
 Ak už bucket obsahuje objekty, priečinky sa odvodia z ich kľúčov. V úplne prázdnom buckete vytvorte základné priečinky cez WebJET API, aby ich prieskumník mohol ponúknuť.
 
 ```java

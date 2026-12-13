@@ -1,12 +1,21 @@
 package sk.iway.iwcm.io.s3;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.io.JarPackaging;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /** Maps CMS paths to S3 keys without depending on a physical external directory. */
 public final class S3Path {
@@ -68,6 +77,38 @@ public final class S3Path {
         return roots;
     }
 
+    /** Creates missing local parents so File Manager can reach nested S3 roots after deployment. */
+    public static void createLocalParentDirectories() {
+        if (!Constants.getBoolean("s3Enabled")) return;
+        for (String root : roots()) {
+            int slash = root.lastIndexOf('/');
+            if (slash == 0 || !usesS3(root)) continue;
+            String parent = root.substring(0, slash);
+            if (usesS3(parent) || IwcmFsDB.useDBStorage(parent) || JarPackaging.isJarPackaging(parent)) continue;
+
+            if (FilePathTools.isExternalDir(parent) && Constants.getBoolean("multiDomainEnabled") && !isShared(parent)) {
+                for (String domain : GroupsDB.getInstance().getAllDomainsList()) {
+                    try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(domain)) {
+                        createLocalDirectory(parent);
+                    }
+                }
+            } else {
+                createLocalDirectory(parent);
+            }
+        }
+    }
+
+    private static void createLocalDirectory(String parent) {
+        Path directory = Path.of(Tools.getRealPath(parent));
+        try {
+            if (!Files.isDirectory(directory)) {
+                Files.createDirectories(directory);
+            }
+        } catch (IOException ex) {
+            Logger.error(S3Path.class, "Cannot create local parent of an S3 root: " + directory, ex);
+        }
+    }
+
     /**
      * Uses the default folder unless external static files are separated by domain.
      * With domain separation, shared files and their thumbnails use the shared folder.
@@ -81,14 +122,22 @@ public final class S3Path {
         if (!Constants.getBoolean("enableStaticFilesExternalDir") || !Constants.getBoolean("multiDomainEnabled")) {
             return FilePathTools.DEFAULT_DOMAIN_FOLDER + "/";
         }
-        String cacheRoot = Constants.getString("thumbServletCacheDir");
-        if (!cacheRoot.endsWith("/")) cacheRoot += "/";
-        String domain = within(path, "/shared") || within(path, cacheRoot + "shared")
-                ? "shared" : CloudToolsForCore.getDomainName();
+        String domain;
+        if (isShared(path)) {
+            domain = "shared";
+        } else {
+            domain = CloudToolsForCore.getDomainName();
+        }
         if (domain == null || "unknown".equals(domain)) {
             throw new IllegalStateException("S3 storage requires an explicit domain context");
         }
         return FilePathTools.getDomainFolderName(domain).replace('\\', '/') + "/";
+    }
+
+    private static boolean isShared(String path) {
+        String cacheRoot = Constants.getString("thumbServletCacheDir");
+        if (!cacheRoot.endsWith("/")) cacheRoot += "/";
+        return within(path, "/shared") || within(path, cacheRoot + "shared");
     }
 
     /**
