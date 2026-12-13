@@ -2760,6 +2760,7 @@ public class GalleryDB
 				watermarkPath = temporaryWatermark.getAbsolutePath();
 			}
 
+			ImageTools.validateImageMagickPath(watermarkPath);
 			List<String> args = new ArrayList<>(List.of("from", "null:", "(", "-background", "none", watermarkPath));
 			if (svg)
 			{

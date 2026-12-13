@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -58,6 +59,8 @@ import sk.iway.iwcm.io.IwcmOutputStream;
  */
 public class ImageTools
 {
+	private static final Pattern IMAGE_MAGICK_PATH = Pattern.compile("(?:[A-Za-z]:)?[\\p{L}\\p{M}\\p{N} /\\\\._()+@#~-]+");
+
 	/** Image formats recognized by WebJET and their processing capabilities. */
 	private record ImageFormat(String extension, boolean transparency, boolean resizable) {}
 
@@ -545,10 +548,6 @@ public class ImageTools
 	 */
 	private static int executeImageMagick(IwcmFile from, IwcmFile to, List<String> args, String outputFormat) {
 		boolean avif = "avif".equalsIgnoreCase(outputFormat);
-		args = new ArrayList<>(args);
-		//args can contains placeholders for from and to file paths because of IwcmFSDB storage, so we need to find out where they are
-		int fromIndex = args.indexOf("from");
-		int toIndex = args.indexOf("to");
 
 		boolean remoteSource = from.isRemote();
 		// AVIF pixel encoding starts with a local PNG, including remote destinations.
@@ -564,10 +563,7 @@ public class ImageTools
 				// Stage remote input; a local PNG intermediate can be used directly.
 					if (remoteSource && !FileTools.copyToTempFile(from, Path.of(temporaryFrom))) return 2;
 
-				if (fromIndex != -1) args.set(fromIndex, temporaryFrom);
-				if (toIndex != -1) args.set(toIndex, temporaryTo);
-
-				int result = executeImageMagickCommand(args, outputFormat);
+				int result = executeImageMagickCommand(args, outputFormat, temporaryFrom, temporaryTo);
 				if (result == 0)
 				{
 					// Publish the completed conversion through the destination storage.
@@ -592,9 +588,7 @@ public class ImageTools
 			try
 			{
 				if (!toTemp.getParentFile().exists() && !toTemp.getParentFile().mkdirs()) return 2;
-				if (fromIndex != -1) args.set(fromIndex, from.getAbsolutePath());
-				if (toIndex != -1) args.set(toIndex, toTemp.getAbsolutePath());
-				int result = executeImageMagickCommand(args, outputFormat);
+				int result = executeImageMagickCommand(args, outputFormat, from.getAbsolutePath(), toTemp.getAbsolutePath());
 				if (result == 0)
 				{
 					if (!FileTools.copyFile(toTemp, to)) return 2;
@@ -651,18 +645,59 @@ public class ImageTools
 	}
 
 	/**
+	 * Checks a literal local file path before ImageMagick format prefixes or frame selectors are added.
+	 * @param path absolute path to the input, output or watermark file
+	 * @throws IllegalArgumentException if the path contains ImageMagick syntax or parent references
+	 */
+	public static void validateImageMagickPath(String path)
+	{
+		if (path == null || !IMAGE_MAGICK_PATH.matcher(path).matches() || !new File(path).isAbsolute())
+		{
+			throw new IllegalArgumentException("Invalid ImageMagick file path");
+		}
+		for (Path part : Path.of(path))
+		{
+			if ("..".equals(part.toString()))
+			{
+				throw new IllegalArgumentException("Invalid ImageMagick parent directory");
+			}
+		}
+	}
+
+	/**
 	 * Prepares and runs ImageMagick with stdout and stderr inherited from the server process.
-	 * @param args input, operations and output paths
+	 * @param operations command arguments with from/to placeholders
 	 * @param outputFormat requested output format; AVIF uses a 60-second timeout
+	 * @param inputPath local source file
+	 * @param outputPath local staging file
 	 * @return 0 on success, 2 on an AVIF failure, 3 for another nonzero exit code, or -1 on another execution failure
 	 */
-	private static int executeImageMagickCommand(List<String> args, String outputFormat)
+	private static int executeImageMagickCommand(List<String> operations, String outputFormat, String inputPath, String outputPath)
 	{
-		args.add(0, getImageMagickCommand());
 		boolean avif = "avif".equalsIgnoreCase(outputFormat);
 		Process process = null;
 		try
 		{
+			validateImageMagickPath(inputPath);
+			validateImageMagickPath(outputPath);
+			List<String> args = new ArrayList<>(operations.size() + 1);
+			args.add(getImageMagickCommand());
+			for (String operation : operations)
+			{
+				if ("from".equals(operation))
+				{
+					args.add(inputPath);
+				}
+				else if ("to".equals(operation))
+				{
+					args.add(outputPath);
+				}
+				else
+				{
+					args.add(operation);
+				}
+			}
+
 			// Use AVIF output settings even when the input is the lossless PNG from writeImage().
 			addImageMagickCustomParams(args, avif ? "avif" : null);
 			if (avif) addAvifImageMagickParams(args);
