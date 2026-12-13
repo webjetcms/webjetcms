@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -59,8 +58,6 @@ import sk.iway.iwcm.io.IwcmOutputStream;
  */
 public class ImageTools
 {
-	private static final Pattern IMAGE_MAGICK_PATH = Pattern.compile("(?:[A-Za-z]:)?[\\p{L}\\p{M}\\p{N} /\\\\._()+@#~-]+");
-
 	/** Image formats recognized by WebJET and their processing capabilities. */
 	private record ImageFormat(String extension, boolean transparency, boolean resizable) {}
 
@@ -651,17 +648,7 @@ public class ImageTools
 	 */
 	public static void validateImageMagickPath(String path)
 	{
-		if (path == null || !IMAGE_MAGICK_PATH.matcher(path).matches() || !new File(path).isAbsolute())
-		{
-			throw new IllegalArgumentException("Invalid ImageMagick file path");
-		}
-		for (Path part : Path.of(path))
-		{
-			if ("..".equals(part.toString()))
-			{
-				throw new IllegalArgumentException("Invalid ImageMagick parent directory");
-			}
-		}
+		FileTools.validateCommandPath(path);
 	}
 
 	/**
