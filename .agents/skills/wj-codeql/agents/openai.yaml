@@ -1,4 +1,4 @@
 interface:
   display_name: "WJ CodeQL"
-  short_description: "Propose and verify a focused fix for a WebJET CodeQL finding"
+  short_description: "Open the latest WebJET CodeQL report or review a finding"
   default_prompt: "Use $wj-codeql to explain this CodeQL report row or file:line and propose a minimal fix for my approval before editing."

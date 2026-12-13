@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read WebJET CodeQL results for a reported location or a file and rule."""
+"""Locate the latest WebJET CodeQL report or read results for a reported location."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from urllib.parse import unquote
 
 
 def latest_report():
-    reports = Path("build/codeql").glob("*/report.html")
+    reports = (path for path in Path("build/codeql").glob("*/report.html") if path.is_file())
     latest = max(reports, key=lambda path: path.stat().st_mtime_ns, default=None)
     if latest is None:
         raise ValueError("No report.html in build/codeql")
@@ -76,10 +76,21 @@ def read_findings(directory, source, line, rule):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", help="File name or project-relative path, optionally followed by :line")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("source", nargs="?", help="File name or project-relative path, optionally followed by :line")
+    target.add_argument("--latest-url", action="store_true", help="Print the latest HTML report's file URL")
     parser.add_argument("--report", type=Path, help="Run directory, defaults to the latest HTML report")
     parser.add_argument("--rule", help="Compare this rule across the entire exact project-relative path")
     args = parser.parse_args()
+    if args.latest_url:
+        if args.report or args.rule:
+            parser.error("--latest-url cannot be combined with --report or --rule")
+        try:
+            print((latest_report() / "report.html").resolve().as_uri())
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return
+
     source = args.source
     line = None
     if ":" in source:
