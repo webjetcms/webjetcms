@@ -47,7 +47,7 @@
         out.print(prop.getText("components.sync.errorReadingZipFile", ""));
     }
 
-    public static Long prepareAndSaveBean(FileArchivatorBean farchBean, Path workspace, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out) throws IOException {
+    public static Long prepareAndSaveBean(FileArchivatorBean farchBean, Path workspace, String fileArchivAllowExt, StringBuilder suffixes, List<String> writtenFiles, List<String> overwrittenFiles, Identity user, HttpServletRequest request, FileArchiveRepository far, JspWriter out, Pair<Long, Integer> mainFile) throws IOException {
         farchBean.setUserId((int) user.getUserId());
         //nastvime univerzalne aby bolo mozne editovat z lubovolnej domeny
 
@@ -102,13 +102,25 @@
             }
         }
         boolean exists = dest.isFile();
-        if (exists && Tools.isEmpty(Tools.getRequestParameter(request, fabParameter))) return -1L;
-        if (Files.isRegularFile(src) && FileTools.copyFile(Files.newInputStream(src), dest)) {
-            if (exists) overwrittenFiles.add(dest.getVirtualPath());
-            else writtenFiles.add(dest.getVirtualPath());
-            return farchBean.saveAndReturnId();
+        if (exists && Tools.isEmpty(Tools.getRequestParameter(request, fabParameter))) {
+            return -1L;
         }
-        return -1L;
+        if (!Files.isRegularFile(src) || !FileTools.copyFile(Files.newInputStream(src), dest)) {
+            throw new IOException("Could not copy archive file: " + entry);
+        }
+        if (mainFile != null) {
+            farchBean.setReferenceId(mainFile.getFirst());
+            farchBean.setGlobalId(mainFile.getSecond());
+        }
+        if (!farchBean.save()) {
+            throw new IOException("Could not save archive record: " + entry);
+        }
+        if (exists) {
+            overwrittenFiles.add(dest.getVirtualPath());
+        } else {
+            writtenFiles.add(dest.getVirtualPath());
+        }
+        return farchBean.getId();
     }
 %>
 <%@ include file="/admin/layout_top_dialog.jsp" %>
@@ -153,29 +165,33 @@
 
         FileArchiveRepository far = Tools.getSpringBean("fileArchiveRepository", FileArchiveRepository.class);
 
-        //First only main files
-        for(FileArchivatorBean farchBean : fileArchivBeans) {
-            if(farchBean.getReferenceId() < 1) {
-                Long oldId = farchBean.getId();
-                Long newId = prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
-                if(newId != null && newId > 0) replacedIds.put(oldId, new Pair<Long, Integer>(newId, farchBean.getGlobalId()) );
-            }
-        }
-
-        //Now only history files
-        for(FileArchivatorBean farchBean : fileArchivBeans) {
-            if(farchBean.getReferenceId() > 0) {
-                Long oldReferenceId = farchBean.getReferenceId();
-                prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out);
-
-                //Update reference id if found
-                Pair<Long, Integer> pairValues = replacedIds.get(oldReferenceId);
-                if(pairValues != null) {
-                    farchBean.setReferenceId(pairValues.getFirst());
-                    farchBean.setGlobalId(pairValues.getSecond());
-                    farchBean.save();
+        String currentFile = null;
+        boolean importCompleted = false;
+        try {
+            //First only main files
+            for(FileArchivatorBean farchBean : fileArchivBeans) {
+                if(farchBean.getReferenceId() < 1) {
+                    currentFile = farchBean.getVirtualPath();
+                    Long oldId = farchBean.getId();
+                    Long newId = prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out, null);
+                    if(newId != null && newId > 0) {
+                        replacedIds.put(oldId, new Pair<Long, Integer>(newId, farchBean.getGlobalId()));
+                    }
                 }
             }
+
+            //Now only history files
+            for(FileArchivatorBean farchBean : fileArchivBeans) {
+                if(farchBean.getReferenceId() > 0) {
+                    currentFile = farchBean.getVirtualPath();
+                    Pair<Long, Integer> mainFile = replacedIds.get(farchBean.getReferenceId());
+                    prepareAndSaveBean(farchBean, workspace, fileArchivAllowExt, suffixes, writtenFiles, overwrittenFiles, user, request, far, out, mainFile);
+                }
+            }
+            importCompleted = true;
+        } catch (IOException | RuntimeException ex) {
+            Logger.error(ex);
+            out.println(prop.getText("components.file_archiv.import_archiv.failed_file", ResponseUtils.filter(currentFile)));
         }
 
         if(!Tools.isEmpty(writtenFiles))
@@ -196,13 +212,15 @@
             }
         }
 
-        %><br><iwcm:text key="components.file_archiv.import_archiv.import_ukonceny"/><%
-        Logger.debug(null,"import_archiv.jsp ImportImpl ukončený zapísaných "+(overwrittenFiles.size()+writtenFiles.size())+" súborov.");
+        if (importCompleted) {
+            %><br><iwcm:text key="components.file_archiv.import_archiv.import_ukonceny"/><%
+            Logger.debug(null,"import_archiv.jsp ImportImpl ukončený zapísaných "+(overwrittenFiles.size()+writtenFiles.size())+" súborov.");
+            FileSystemUtils.deleteRecursively(workspace);
+        }
 
         if(Tools.isNotEmpty(suffixes.toString()))
             out.println(prop.getText("components.file_archiv.import_archiv.do_archivu_suborov_boli_pridane_nasledujuce_pripony") + suffixes);
 
-        FileSystemUtils.deleteRecursively(workspace);
         %>
         <script type="text/javascript">
             function Ok()
