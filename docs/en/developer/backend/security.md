@@ -72,6 +72,8 @@ The script checks Java and JavaScript/TypeScript in your working tree, including
 
 If the report is already open, run `./ant/codeql.sh --agent` to skip opening another tab. Refresh the page when the scan finishes. If your tab points to an older report in a dated folder, switch to `build/codeql/report.html` once.
 
+After reviewing a finding, you can add `// codeql[rule-id] reason for the exception` on its own line immediately above the reported line. Copy the ID from the expanded rule and explain when the exception is justified. The next local scan lists the finding and its reason in the collapsed **Výnimky v zdrojovom kóde** (in-source exceptions) section and excludes it from the active count. The finding remains in the SARIF file and its status on GitHub stays unchanged.
+
 To view the findings directly in the code, open the repository folder in VS Code and install the **SARIF Viewer** extension. Open `java.sarif` or `javascript.sarif` from the same folder as the HTML report via **File → Open File…**. In the **SARIF Results** panel, you can filter the results and click to jump to the relevant row. [SARIF Viewer for VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
 ## Dangerous HTML code

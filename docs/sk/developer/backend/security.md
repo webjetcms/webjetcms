@@ -72,6 +72,8 @@ Skript skontroluje Javu a JavaScript/TypeScript v pracovnom strome vrátane vaš
 
 Ak už máte report otvorený, spustite `./ant/codeql.sh --agent`. Skript neotvorí ďalšiu kartu. Po dokončení stačí obnoviť stránku. Ak máte otvorený starší report v podpriečinku s dátumom, raz prejdite na `build/codeql/report.html`.
 
+Po preverení nálezu môžete priamo nad hlásený riadok vložiť samostatný komentár `// codeql[ID-pravidla] dôvod výnimky`. ID skopírujte z rozbaleného pravidla a vysvetlite, za akých podmienok je výnimka opodstatnená. Pri ďalšej analýze sa nález s vysvetlením zobrazí v zbalenej časti **Výnimky v zdrojovom kóde**. Do počtu aktívnych nálezov sa nezapočíta. V súbore SARIF zostane zachovaný a stav nálezu na GitHube sa nezmení.
+
 Pre zobrazenie nálezov priamo v kóde otvorte vo VS Code priečinok repozitára a nainštalujte rozšírenie **SARIF Viewer**. Cez **File → Open File…** otvorte `java.sarif` alebo `javascript.sarif` z rovnakého priečinka ako HTML report. V paneli **SARIF Results** môžete výsledky filtrovať a kliknutím prejsť na príslušný riadok. [SARIF Viewer pre VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
 ## Nebezpečný HTML kód

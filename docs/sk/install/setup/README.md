@@ -326,8 +326,47 @@ V karte **Práva** povoľte potrebné práva. Minimálne pridajte práva:
 
 Po nastavení práv sa odhláste pre aplikovanie nových práv a znova sa prihláste. Po prihlásení prejdite do sekcie [Nastavenia/Konfigurácia](http://localhost/admin/v9/settings/configuration/) a nastavte nasledovné konf. premenné:
 
-- Ak je server v prostredí InterWay, alebo je umiestnený za proxy serverom/load balancerom nastavte premennú `serverBeyoundProxy` na hodnotu `true`. WebJET v tomto režime očakáva IP adresu návštevníka v HTTP hlavičke `x-forwarded-for` a použitý protokol v `x-forwarded-proto`.
 - Môžete nastaviť premennú `logLevel` na hodnotu `debug` pre podrobnejšie logovanie.
 - Odporúčame nastaviť premennú `webEnableIPs` na zoznam prefixov IP adries, z ktorých budete na web pred spustením pristupovať (napr. 127.0.0.1,10.,192.168.,195.168.35.4,195.168.35.5).
+
+## Reverzná proxy a load balancer
+
+Pri priamom prístupe na Tomcat ponechajte predvolenú hodnotu `serverBeyoundProxy=false`. Ak používate reverznú proxy alebo load balancer (LB), vyberte, kde sa spracujú HTTP hlavičky.
+
+- **Tomcat s `RemoteIpValve`** – ponechajte `serverBeyoundProxy=false`. V Tomcate nastavte adresy dôveryhodných proxy. Tento režim použite aj vtedy, keď sa klienti môžu pripojiť na Tomcat priamo z internej siete alebo VPN.
+- **WebJET CMS** – nastavte `serverBeyoundProxy=true` až po obmedzení prístupu na konektor Tomcatu výhradne na dôveryhodné proxy. V tomto režime nepoužívajte `RemoteIpValve`.
+
+!> **Dôležité** – WebJET CMS pri `serverBeyoundProxy=true` sám neoveruje odosielateľa hlavičiek. Na vstupnom LB odmietnite požiadavky s neznámou doménou v hlavičke `Host` a prepíšte hodnoty `X-Forwarded-*` dodané klientom. Inak môže klient ovplyvniť IP obmedzenia, záznamy v audite aj doménu použitú pri sťahovaní obrázkov do e-mailov.
+
+Tabuľka uvádza hodnoty pre jeden LB, na ktorý sa návštevník pripája priamo.
+
+| HTTP hlavička | Hodnota odovzdaná aplikačnému serveru |
+| --- | --- |
+| `Host` | Ak to smerovanie na uzol umožňuje, zachovajte overenú doménu webu. |
+| `X-Forwarded-Host` | Pôvodná overená doména webu, aj keď LB v hlavičke `Host` posiela internú adresu uzla. |
+| `X-Forwarded-For` | Zdrojová IP adresa spojenia návštevníka s LB. Vo WebJET CMS názov hlavičky určuje `xForwardedForHeader`. |
+| `X-Forwarded-Proto` | Protokol medzi návštevníkom a LB (`http` alebo `https`), aj keď LB komunikuje s Tomcatom cez HTTP. Vo WebJET CMS názov hlavičky určuje `requestIsSecureHeaderName`. |
+
+### Nastavenie RemoteIpValve v Tomcate
+
+Ak hlavičky spracúva Tomcat, vo WebJET CMS ponechajte `serverBeyoundProxy=false`. V súbore `conf/server.xml` vložte do elementu `<Host>` pre daný web nasledujúci `<Valve>`. Príklad pre Tomcat 11.0.13 a novší predpokladá, že LB posiela v hlavičke `Host` internú adresu uzla.
+
+```xml
+<Valve className="org.apache.catalina.valves.RemoteIpValve"
+       internalProxies="192.0.2.10/32"
+       remoteIpHeader="X-Forwarded-For"
+       protocolHeader="X-Forwarded-Proto"
+       hostHeader="X-Forwarded-Host" />
+```
+
+- V `internalProxies` nahraďte `192.0.2.10` zdrojovou IP adresou LB, ktorú vidí Tomcat. Prípona `/32` označuje jedinú adresu IPv4. Ak atribút vynecháte, [Tomcat predvolene dôveruje aj privátnym sieťam](https://tomcat.apache.org/tomcat-11.0-doc/config/valve.html#Remote_IP_Valve).
+- Ak LB v hlavičke `Host` zachováva overenú doménu webu, atribút `hostHeader` vynechajte.
+- V starších verziách radu 11.0 použite namiesto zápisu CIDR regulárny výraz `internalProxies="192\.0\.2\.10"`. Celý príklad s elementom `<Host>` nájdete v [externej konfigurácii](../external-configuration.md#context-parameter).
+
+Po zmene `server.xml` reštartujte Tomcat.
+
+### Overenie nastavenia
+
+V oboch režimoch overte IP adresu návštevníka v audite a v odkazoch generovaných WebJET CMS skontrolujte doménu aj protokol. Príklad konfigurácie NGINX a podrobný postup overenia nájdete v časti [Nastavenie Load Balancera](../../sysadmin/pentests/README.md#nastavenie-load-balancera).
 
 Ďalej pokračujte podľa návodu pre [nastavenie šablón](../../frontend/setup/README.md).

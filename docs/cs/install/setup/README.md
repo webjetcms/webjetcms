@@ -326,8 +326,27 @@ V kartě **Práva** povolte potřebná práva. Minimálně přidejte práva:
 
 Po nastavení práv se odhlaste pro aplikování nových práv a znovu se přihlaste. Po přihlášení přejděte do sekce [Nastavení/Konfigurace](http://localhost/admin/v9/settings/configuration/) a nastavte následující konf. proměnné:
 
-- Pokud je server v prostředí InterWay, nebo je umístěn za proxy serverem/load balancerem nastavte proměnnou `serverBeyoundProxy` na hodnotu `true`. WebJET v tomto režimu očekává IP adresu návštěvníka v HTTP hlavičce `x-forwarded-for` a použitý protokol v `x-forwarded-proto`.
 - Můžete nastavit proměnnou `logLevel` na hodnotu `debug` pro podrobnější logování.
 - Doporučujeme nastavit proměnnou `webEnableIPs` na seznam prefixů IP adres, ze kterých budete na web před spuštěním přistupovat (např. 127.0.0.1,10.,192.168.,195.168.35.4,195.168.35.5).
+
+## Reverzní proxy a load balancer
+
+Při přímém přístupu k Tomcatu ponechte výchozí hodnotu `serverBeyoundProxy=false`. Pokud používáte reverzní proxy nebo load balancer (LB), zvolte, kde se budou zpracovávat HTTP hlavičky.
+
+- **Tomcat s `RemoteIpValve`** – ponechte `serverBeyoundProxy=false`. V Tomcatu nastavte adresy důvěryhodných proxy. Tento režim použijte i v případě, že se klienti mohou připojit k Tomcatu přímo z interní sítě nebo VPN.
+- **WebJET CMS** – nastavte `serverBeyoundProxy=true` až po omezení přístupu ke konektoru Tomcatu výhradně na důvěryhodné proxy. V tomto režimu nepoužívejte `RemoteIpValve`.
+
+!> **Důležité** – WebJET CMS při `serverBeyoundProxy=true` sám neověřuje odesílatele hlaviček. Na vstupním LB odmítněte požadavky s neznámou doménou v hlavičce `Host` a přepište hodnoty `X-Forwarded-*` dodané klientem. Jinak může klient ovlivnit IP omezení, záznamy v auditu i doménu použitou při stahování obrázků do e-mailů.
+
+Tabulka uvádí hodnoty pro jeden LB, ke kterému se návštěvník připojuje přímo.
+
+| HTTP hlavička | Hodnota předaná aplikačnímu serveru |
+| --- | --- |
+| `Host` | Pokud to směrování na uzel umožňuje, zachovejte ověřenou doménu webu. |
+| `X-Forwarded-Host` | Původní ověřená doména webu. Pokud LB v `Host` posílá interní adresu uzlu, při zpracování v Tomcatu nastavte v `RemoteIpValve` také `hostHeader="X-Forwarded-Host"`. |
+| `X-Forwarded-For` | Zdrojová IP adresa spojení návštěvníka s LB. Ve WebJET CMS název hlavičky určuje `xForwardedForHeader`. |
+| `X-Forwarded-Proto` | Protokol mezi návštěvníkem a LB (`http` nebo `https`), i když LB komunikuje s Tomcatem přes HTTP. Ve WebJET CMS název hlavičky určuje `requestIsSecureHeaderName`. |
+
+Po nasazení ověřte IP adresu návštěvníka v auditu a doménu i protokol v odkazech generovaných WebJET CMS. Příklad konfigurace NGINX a Tomcatu i postup ověření najdete v části [Nastavení Load Balanceru](../../sysadmin/pentests/README.md#nastavení-load-balanceru).
 
 Dále pokračujte podle návodu pro [nastavení šablon](../../frontend/setup/README.md).
