@@ -846,7 +846,13 @@ public class IwcmFsDB
 		copyFileToDB(src, outFile);
 	}
 
-	static boolean copyFileToDB(File src, File outFile)
+	/**
+	 * Replaces a database file with the contents of a local file in one transaction.
+	 * @param src local source file
+	 * @param outFile physical path used to resolve the database destination
+	 * @return true if the replacement succeeded
+	 */
+	public static boolean copyFileToDB(File src, File outFile)
 	{
 			Logger.debug(IwcmFsDB.class, "writeFileToDB2:" + outFile.getPath());
 			Connection db_conn = null;

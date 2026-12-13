@@ -1006,33 +1006,40 @@ public class ImageTools
 
 	/**
 	 * Converts a CMYK image to RGB when conversion, ImageMagick and color profiles are configured.
-	 * S3 images are processed through a temporary local copy and then written back.
+	 * S3 images are processed through a temporary local copy and written back only after a successful conversion.
 	 *
 	 * @param filePath physical path used to resolve the image and its storage backend
+	 * @return true if the converted image was saved, false if conversion was skipped or failed
 	 */
-	public static void convertCmykToRgb(String filePath)
+	public static boolean convertCmykToRgb(String filePath)
 	{
 		if (Constants.getBoolean("galleryConvertCmykToRgb") == false)
-			return;
+			return false;
 
 		IwcmFile source = new IwcmFile(filePath);
 		if (source.isS3()) {
 			java.nio.file.Path temporary = null;
 			try {
 				temporary = java.nio.file.Files.createTempFile("webjet-cmyk-", "." + FileTools.getFileExtension(source.getName()));
-				if (!FileTools.copyToTempFile(source, temporary)) return;
-				convertCmykToRgb(temporary.toString());
-				if (!FileTools.copyFile(new IwcmFile(temporary), source)) throw new IOException("Could not save CMYK conversion");
+				if (!FileTools.copyToTempFile(source, temporary)) return false;
+				if (!convertCmykToRgb(temporary.toString(), false)) return false;
+				return FileTools.copyFile(Files.newInputStream(temporary), source);
 			} catch (IOException ex) { Logger.error(ex); }
 			finally { if (temporary != null) deleteImageMagickTemporaryFile(temporary.toString()); }
-			return;
+			return false;
 		}
+		return convertCmykToRgb(filePath, IwcmFsDB.useDBStorage(source.getVirtualPath()));
+	}
+
+	private static boolean convertCmykToRgb(String filePath, boolean databaseFile)
+	{
 		String imageMagickDir = getImageMagicDir();
 		boolean isCmyk = false;
 		boolean identifyExist = false;
 		boolean convertExists = false;
 		String identifyFile = getIdentifyRuntimeFile();
 		String runtimeFile = getMogrifyRuntimeFile();
+		Path databaseCopy = null;
 
 		try
 		{
@@ -1054,35 +1061,38 @@ public class ImageTools
 			if (Tools.isNotEmpty(imageMagickDir) && convertExists && identifyExist && Tools.isNotEmpty(Constants.getString("galleryConvertCmykToRgbInputProfilePath")) && Tools.isNotEmpty(Constants.getString("galleryConvertCmykToRgbOutputProfilePath")))
 			{
 				Logger.debug(ImageTools.class, "executing image magick: " + imageMagickDir + File.separatorChar + identifyFile);
-				Runtime rt = Runtime.getRuntime();
 
 				String[] args = new String[3];
 				args[0] = imageMagickDir + File.separatorChar + identifyFile;
 				args[1] = "-verbose";
 				args[2] = filePath;
+				if (databaseFile)
+				{
+					databaseCopy = Files.createTempFile("webjet-cmyk-", "." + FileTools.getFileExtension(new File(filePath).getName()));
+					if (!FileTools.copyToTempFile(new IwcmFile(filePath), databaseCopy)) return false;
+					args[2] = databaseCopy.toString();
+				}
 
-				Process proc = rt.exec(args);
+				Process proc = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.INHERIT).start();
 				InputStream stderr = proc.getInputStream();//getErrorStream();
 				BufferedReader br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
 				String line = null;
 				while ((line = br.readLine()) != null)
 				{
-					if (line.indexOf("CMYK")>-1)
+					if ("Colorspace: CMYK".equalsIgnoreCase(line.trim()))
 					{
 						isCmyk = true;
-						break;
 					}
 				}
 				br.close();
 
 				//ak uploadovany obrazok je v CMYKu, skonvertujeme ho...
-				if (isCmyk)
+				if (proc.waitFor() == 0 && isCmyk)
 				{
 					args = new String[11];
 
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(filePath)))
+					if (databaseFile)
 					{
-						IwcmFsDB.writeFileToDisk(new File(filePath),new File(IwcmFsDB.getTempFilePath(filePath)));
 						args[0] = imageMagickDir + File.separatorChar + runtimeFile;
 						args[1] = "-profile";
 						args[2] = Constants.getString("galleryConvertCmykToRgbInputProfilePath");
@@ -1093,7 +1103,7 @@ public class ImageTools
 						args[7] = "sRGB";
 						args[8] = "-quality";
 						args[9] = "85";
-						args[10] = IwcmFsDB.getTempFilePath(filePath);
+						args[10] = databaseCopy.toString();
 					}
 					else
 					{
@@ -1116,7 +1126,7 @@ public class ImageTools
 						params.append(' ').append(args[i]);
 					}
 					Logger.debug(ImageTools.class, "LONGCMD:\n" + params);
-					proc = rt.exec(args);
+					proc = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.INHERIT).start();
 					stderr = proc.getInputStream();
 					br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
 					while ((line = br.readLine()) != null)
@@ -1125,20 +1135,31 @@ public class ImageTools
 					}
 					br.close();
 					int exitValue = proc.waitFor();
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(filePath)))
-					{
-						IwcmFsDB.writeFileToDB(new File(IwcmFsDB.getTempFilePath(IwcmFsDB.getVirtualPath(filePath))), new File(IwcmFsDB.getVirtualPath(filePath)));
-						new File(IwcmFsDB.getTempFilePath(IwcmFsDB.getVirtualPath(filePath))).delete();
-					}
 					Logger.debug(ImageTools.class, "ExitValue: " + exitValue);
+					if (exitValue != 0) return false;
+					if (databaseFile)
+					{
+						return IwcmFsDB.copyFileToDB(databaseCopy.toFile(), new File(filePath));
+					}
+					return true;
 				}
 			}
 
+		}
+		catch (InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			sk.iway.iwcm.Logger.error(ex);
 		}
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
 		}
+		finally
+		{
+			if (databaseCopy != null) deleteImageMagickTemporaryFile(databaseCopy.toString());
+		}
+		return false;
 	}
 
 	/**
