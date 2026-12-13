@@ -32,7 +32,7 @@ import net.sourceforge.stripes.action.ErrorResolution;
 import net.sourceforge.stripes.action.FileBean;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
-import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.sync.export.SyncImportStorage;
 
@@ -122,20 +122,30 @@ class ConfImportActionTest
     }
 
     @Test
-    void archiveAcceptsZipWithArchivePermission()
+    void archiveUnpacksLegacyZipForItsUploaderAndDomain() throws IOException
     {
-        String directory = "/files/archiv/tmp/";
-        request.setAttribute("writePath", directory);
+        request.setAttribute("fileArchiveImport", Boolean.TRUE);
         when(user.isEnabledItem("menuFileArchivImportFiles")).thenReturn(true);
-        try (MockedStatic<Tools> tools = mockStatic(Tools.class))
+        try (var domains = mockStatic(CloudToolsForCore.class))
         {
-            tools.when(() -> Tools.getRealPath(directory)).thenReturn(temp.resolve("archive").toString());
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(1);
             assertNull(save("settings.xml"));
-            String name = save("Export.ZIP");
-            assertNotNull(name);
-            assertTrue(name.endsWith(".zip"));
-            assertTrue(Files.isRegularFile(temp.resolve("archive").resolve(name)));
-            assertFalse(Files.exists(temp.resolve("staging")));
+            assertNull(save("invalid.zip"));
+            try (var directories = Files.list(temp.resolve("staging"))) {
+                assertEquals(0, directories.count());
+            }
+            upload = Files.copy(Path.of("src/test/webapp/tests/apps/file-archive/docs/rollback_import.zip"), temp.resolve("legacy.zip"));
+            String id = save("Export.ZIP");
+            Path workspace = SyncImportStorage.findFileArchive(user, id);
+            assertNotNull(workspace);
+            assertEquals(temp.resolve("staging"), workspace.getParent());
+            assertTrue(Files.isRegularFile(workspace.resolve("archive_file_test_fourth.pdf")));
+            assertNotEquals(id, save("Export.ZIP"));
+            when(user.getUserId()).thenReturn(42);
+            assertNull(SyncImportStorage.findFileArchive(user, id));
+            when(user.getUserId()).thenReturn(41);
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(2);
+            assertNull(SyncImportStorage.findFileArchive(user, id));
         }
     }
 
@@ -151,7 +161,7 @@ class ConfImportActionTest
     @ValueSource(booleans = {false, true})
     void actionChecksThePermissionOfTheSelectedImport(boolean archive)
     {
-        if (archive) request.setAttribute("writePath", "/files/archiv/tmp/");
+        if (archive) request.setAttribute("fileArchiveImport", Boolean.TRUE);
         when(user.isEnabledItem(archive ? "menuConfig" : "menuFileArchivImportFiles")).thenReturn(true);
         action.setXmlFile(new FileBean(upload.toFile(), "application/octet-stream", archive ? "export.zip" : "export.xml"));
         try (MockedStatic<Prop> props = mockStatic(Prop.class))

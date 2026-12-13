@@ -81,13 +81,14 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 
 	protected void createAndCopyFile(FsItemEx src, FsItemEx dst) throws IOException
 	{
-		dst.createFile();
-		InputStream is = src.openInputStream();
-		OutputStream os = dst.openOutputStream();
-		IOUtils.copy(is, os);
-		is.close();
-		os.close();
-
+		if (!dst.copyToS3IfApplicable(src)) {
+			dst.createFile();
+			InputStream is = src.openInputStream();
+			OutputStream os = dst.openOutputStream();
+			IOUtils.copy(is, os);
+			is.close();
+			os.close();
+		}
 		GalleryService.createOrUpdateGalleryEntity(src, dst);
 	}
 

@@ -4,6 +4,14 @@
 
 > Vývojová verzia aktualizovaná z main repozitára.
 
+### Objektové úložisko S3
+
+Pri novom nasadení WebJET CMS môžete obrázky a dokumenty z vybraných priečinkov ukladať do **objektového úložiska s rozhraním S3**. V **klastri** tak všetky **aplikačné servery pristupujú k tým istým súborom**. Keď pridáte ďalší server alebo nahradíte kontajner novou verziou, nahrané súbory sú dostupné aj bez kopírovania na jeho lokálny disk.
+
+Redaktori naďalej pracujú v Prieskumníku a Galérii. Môžu nahrávať veľké súbory po častiach, aktualizovať ich, pracovať s históriou verzií a pri kolízii názvov zálohovať pôvodný súbor. WebJET aj pri uložení v S3 vytvára náhľady, pridáva do obrázkov vodotlač, konvertuje videá a podporuje plánované publikovanie chránených súborov.
+
+Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJET vytvorí v pripravenom `bucket` chýbajúce priečinky. Na lokálne vyskúšanie je k dispozícii kontajner so SeaweedFS. [Nastavenie S3 úložiska](install/s3-storage.md) (#58886).
+
 ### Sémantické vyhľadávanie
 
 - Ak používate **Microsoft SQL Server 2025 (17.x)** alebo novší, vektory pre sémantické a hybridné vyhľadávanie aj odpovede RAG môžete ukladať priamo do hlavnej databázy WebJET CMS. [Databázové požiadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie)

@@ -7,10 +7,14 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.FilePathTools;
+import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.context.ContextFilter;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  *  Servlet na ziskanie suboru z /files/protected, ktore su chranene heslom
@@ -41,6 +45,19 @@ public class GetProtectedFileServlet extends HttpServlet
             return;
         }
         if (!ProtectedFileAccess.isAccessible(path, request, response)) return;
+
+        String historyId = request.getParameter("fHistoryId");
+        if (historyId != null) {
+            Identity user = UsersDB.getCurrentUser(request.getSession(false));
+            if (user != null && user.isAdmin()) {
+                int id = Tools.getIntValue(historyId, -1);
+                PathFilter.setDownloadHeaders(path, request, response);
+                if (!FileHistoryDB.sendFileFromHistory(path, id, user, response)) {
+                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                }
+                return;
+            }
+        }
 
         boolean planned = PlannedAssetPaths.containsPlannedPath(policyPath);
         if (!planned) request.getSession().setAttribute("afterLogonRedirect", url);
