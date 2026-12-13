@@ -365,8 +365,30 @@ Ak hlavičky spracúva Tomcat, vo WebJET CMS ponechajte `serverBeyoundProxy=fals
 
 Po zmene `server.xml` reštartujte Tomcat.
 
+### Interné HTTP spojenia a baseHrefLoopback
+
+Pri vkladaní detailu objednávky do e-mailu si WebJET CMS načíta obsah z vlastného webu cez HTTP. V časti **Nastavenia → Konfigurácia** môžete pre tieto spojenia nastaviť základnú adresu `baseHrefLoopback`.
+
+Pri exporte cez `/topdf/` alebo `/to.pdf/` sa stránka vykreslí interne v aktuálnej relácii návštevníka. Pre samotné HTML stránky sa `baseHrefLoopback` nepoužíva. Pri vytváraní PDF sa cez túto adresu môžu naďalej načítavať dynamické obrázky, napríklad grafy alebo náhľady.
+
+Ak je web dostupný priamo na danom uzle cez `http://127.0.0.1:8080`, nastavte túto adresu ako pevnú. WebJET CMS sa potom pripojí priamo k lokálnemu Tomcatu bez prechodu cez LB.
+
+```properties
+baseHrefLoopback=http://127.0.0.1:8080
+```
+
+Uveďte protokol, adresu a prípadný port bez koncovej lomky. Ak je aplikácia nasadená pod cestou `/webjet`, použite napríklad `http://127.0.0.1:8080/webjet`.
+
+- Ak je `baseHrefLoopback` prázdne, WebJET CMS použije `httpServerName`. Ak sú obe hodnoty prázdne, doménu odvodí z aktuálnej HTTP požiadavky.
+- Pri viacerých doménach môžete použiť napríklad `http://SERVER_NAME:8080`. WebJET CMS nahradí `SERVER_NAME` názvom servera z aktuálnej požiadavky. Pre úlohy na pozadí bez HTTP požiadavky použite pevnú adresu.
+- Ak používate aj `natUrlTranslate`, skontrolujte, či pravidlá pre preklad adries nemenia cieľ interného spojenia.
+
+!> **Dôležité** – Ak sa doména odvodzuje z požiadavky, povoľte na vstupe iba domény obsluhované daným webom. Pri použití LB overte `Host` a prepíšte `X-Forwarded-Host` overenou hodnotou. Inak môže návštevník ovplyvniť, na ktorý server sa WebJET CMS pripojí.
+
 ### Overenie nastavenia
 
 V oboch režimoch overte IP adresu návštevníka v audite a v odkazoch generovaných WebJET CMS skontrolujte doménu aj protokol. Príklad konfigurácie NGINX a podrobný postup overenia nájdete v časti [Nastavenie Load Balancera](../../sysadmin/pentests/README.md#nastavenie-load-balancera).
+
+Po nastavení `baseHrefLoopback` skontrolujte napríklad detail objednávky v testovacom e-maile alebo zobrazenie dynamického grafu v PDF. Pri viacerých doménach overte pre každú z nich, že sa načítal obsah správneho webu.
 
 Ďalej pokračujte podľa návodu pre [nastavenie šablón](../../frontend/setup/README.md).
