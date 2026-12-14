@@ -132,7 +132,7 @@ class DocHistoryUrlTest extends BaseWebjetTest {
              var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             initialization.when(InitServlet::isWebjetInitialized).thenReturn(true);
             groupAccess.when(GroupsDB::getInstance).thenReturn(mock(GroupsDB.class));
-            docAccess.when(DocDB::getInstance).thenReturn(documents);
+            DocDBForTest.stubInstances(docAccess, documents);
             docAccess.when(() -> DocDB.getRootGroupL(anyInt(), any(), anyInt())).thenReturn(new int[] { 0, 0, 0 });
             notes.when(DocNoteDB::getInstance).thenReturn(mock(DocNoteDB.class));
             constants.when(() -> Constants.getBoolean("webpagesNotifyAutorOnPublish")).thenReturn(false);
