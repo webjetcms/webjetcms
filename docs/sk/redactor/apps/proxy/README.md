@@ -12,9 +12,9 @@ Po vytvorení stránky je potrebné nastaviť parametre mapovania adries. Prejdi
 
 - Názov - váš identifikačný názov proxy (ľubovoľný text)
 - Lokálna URL adresa - adresa mapovania na vašom web sídle, napríklad ```/cobrand/poistenie/``` (bez koncovej ```*```). Vo web stránkach vytvorte web stránku s takouto URL adresou, môžete použiť znak `*` v URL adrese, napr. `/cobrand/poistenie/*` pre vytvorenie web stránky, ktorá bude akceptovať všetky URL začínajúce na zadanú hodnotu.
-- Vzdialený server - adresa vzdialeného servera (bez http prefixu), napríklad ```reservations.bookhostels.com```
-- Vzdialená URL adresa - URL adresa vzdialeného servera, napríklad ```/custom/index.php```
-- Vzdialený port - port na ktorom beží vzdialený server, štandardne ```80```
+- Vzdialený server - názov servera alebo IP adresa bez portu, cesty a prihlasovacích údajov, napríklad `partner.example.com` alebo `192.168.1.10`. Pri type `ProxyByHttpClient4` môžete uviesť aj protokol, napríklad `https://partner.example.com`.
+- Vzdialená URL adresa - cesta začínajúca znakom `/`, napríklad `/custom/index.php` alebo `/web/kalkulacka/`. Zadajte ju bez parametrov a fragmentu. Pri mapovaní adresára ukončite lokálnu aj vzdialenú cestu znakom `/`.
+- Vzdialený port - číslo od `1` do `65535`. Ak pri type `ProxyByHttpClient4` neuvediete protokol, pre port `443` sa použije HTTPS a pre ostatné porty HTTP.
 - Kódovanie znakov - kódovanie znakov vzdialeného servera (napr. ```windows-1250``` alebo ```utf-8```)
 - Typ proxy - zvoľte možnosť `ProxyByHttpClient4`, staršia verzia `ProxyBySocket` nepodporuje všetky možnosti (napr. autorizáciu).
 - Prípony vložené do stránky - zoznam prípon, ktoré budú vkladané do web stránky (napr. ```.htm,.html,.php,.asp,.aspx,.jsp,.do,.action```), ostatné súbory (obrázky, PDF...) budú priamo poslané na výstup. Ak proxy používate pre volanie REST služby zadajte prázdnu hodnotu, pre takto zadanú hodnotu sa odpoveď nikdy nebude vkladať do web stránky, odpoveď sa prepošle priamo na klienta.
@@ -27,9 +27,13 @@ Do poľa Lokálna URL adresa je možné zadať viacero URL adries (každá na no
 
 - `/url-adresa/` - použije sa pre stránky začínajúce na uvedenú URL adresu, napr. aj pre `/url-adresa/25/`.
 - `^/url-adresa/$` - použije sa pre stránky s presne zadanou URL adresu, čiže len pre URL adresu `/url-adresa/`.
-- `/url-adresa/$` - použije sa pre stránky s adresou končiacou na zadanú hodnotu, napr. pre `/nieco/ine//url-adresa/`.
+- `/url-adresa/$` - použije sa pre stránky s adresou končiacou na zadanú hodnotu, napr. pre `/nieco/ine/url-adresa/`.
 
 ## Zabezpečenie
+
+Pri type `ProxyByHttpClient4` môže návštevník cez mapovanie adresára vybrať cestu v danom adresári a odoslať parametre. Ak napríklad mapujete `/poistenie/` na `/web/kalkulacka/`, požiadavka `/poistenie/auto/?rok=2025` sa na nakonfigurovanom serveri spracuje ako `/web/kalkulacka/auto/?rok=2025`. Ak chcete sprístupniť jedinú stránku, použite presnú zhodu, napríklad `^/poistenie/$`.
+
+WebJET pri tomto type proxy automaticky nenasleduje presmerovania. Ak vzdialená aplikácia presmeruje na inú adresu v rovnakom mapovaní, WebJET preloží adresu späť na lokálnu cestu a odovzdá presmerovanie prehliadaču. Pri zmene protokolu, servera, portu alebo prechode mimo mapovania vráti chybu `502`. Neplatnú cestu v požiadavke návštevníka odmietne s chybou `400`.
 
 V karte zabezpečenie je možné aktivovať autorizáciu voči vzdialenému serveru. Pri volaní REST služby sa v HTTP hlavičke `AUTH_USER_CMS` posiela prihlasovacie meno aktuálne prihláseného používateľa (ak je prihlásený).
 

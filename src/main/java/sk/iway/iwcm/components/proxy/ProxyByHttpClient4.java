@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.net.URL;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -68,61 +67,28 @@ public class ProxyByHttpClient4
 		Logger.debug(ProxyByHttpClient4.class, "ProxyByHttpClient - service");
 		String path = null;
 		String data = null;
-		try (CloseableHttpClient client = HttpClients.createSystem())
+		try (CloseableHttpClient client = HttpClients.custom().useSystemProperties().disableRedirectHandling().build())
 		{
 			String originalURI = req.getRequestURI();
 			if (ContextFilter.isRunning(req)) originalURI = ContextFilter.removeContextPath(req.getContextPath(), originalURI);
 
 			req.setAttribute("path_filter_orig_path", originalURI);
 
-			String localUrl = ProxyDB.getLocalUrl(proxy, originalURI);
-			path = proxy.getRemoteUrl() + originalURI.substring(localUrl.length());
-
-			//path = Tools.replace(path, ".wsp", ".asp");
-			Logger.debug(ProxyByHttpClient4.class, "path:"+path);
-
+			ProxyTarget target;
+			try {
+				target = new ProxyTarget(proxy, originalURI, req.getQueryString());
+			} catch (IllegalArgumentException ex) {
+				response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
+			path = target.requestUri().getRawPath();
 			req.setAttribute("path_filter_proxy_path", path);
-
 			boolean includeIntoPage = Proxy.isIncludeIntoPage(proxy, path);
 
-			String fullPath = null;
-			if (proxy.getRemoteServer().startsWith("http")==false)
-			{
-				fullPath = "http";
-				if (443==proxy.getRemotePort()) {
-					fullPath += "s";
-				}
-				fullPath += "://"+proxy.getRemoteServer() + ":" + proxy.getRemotePort() + path;
-			}
-			else
-			{
-				fullPath = proxy.getRemoteServer() + ":" + proxy.getRemotePort() + path;
-			}
-
-			//prekoduj na cielove kodovanie
-	      	String pathIncludingQuery = fullPath;
-			if (req.getQueryString()!=null && req.getQueryString().length()>1)
-			{
-				pathIncludingQuery = fullPath + "?" + req.getQueryString();
-				pathIncludingQuery = Tools.replace(pathIncludingQuery, "{", "%7B");
-				pathIncludingQuery = Tools.replace(pathIncludingQuery, "}", "%7D");
-			}
-
-			Logger.debug(ProxyByHttpClient4.class, "fullPath:"+fullPath);
-
 			HttpClientContext context = HttpClientContext.create();
-
-			if (proxy.getRemoteServer().startsWith("https"))
-			{
-				//Protocol.registerProtocol("https", new Protocol("https", new EasySSLProtocolSocketFactory(), 443));
-			}
-
 			if ("ntlm".equalsIgnoreCase(proxy.getAuthMethod()) || "basic".equalsIgnoreCase(proxy.getAuthMethod()))
 			{
-				URL remoteUrl = new URL(fullPath);
-				int remotePort = remoteUrl.getPort();
-				if (remotePort == -1) remotePort = remoteUrl.getDefaultPort();
-				AuthScope authScope = new AuthScope(remoteUrl.getHost(), remotePort);
+				AuthScope authScope = new AuthScope(target.host());
 				// Keep target credentials separate from the system proxy credentials.
 				CredentialsProvider credsProvider = new SystemDefaultCredentialsProvider();
 				if ("ntlm".equalsIgnoreCase(proxy.getAuthMethod()))
@@ -149,14 +115,7 @@ public class ProxyByHttpClient4
 			if ("GET".equalsIgnoreCase(req.getMethod()))
 			{
 
-				Logger.debug(ProxyByHttpClient4.class,"JE TO GET: " + pathIncludingQuery);
-
-				//method = (GetMethod)req.getSession().getAttribute("proxyHttpClientMethod");
-				if (method == null)
-				{
-					method = new HttpGet(pathIncludingQuery);
-					//req.getSession().setAttribute("proxyHttpClientMethod", method);
-				}
+				method = new HttpGet(target.requestUri());
 			}
 			else
 			{
@@ -212,9 +171,7 @@ public class ProxyByHttpClient4
 				}
 				else
 				{
-					Logger.debug(ProxyByHttpClient4.class,"JE TO POST: " + pathIncludingQuery);
-
-					HttpPost pmethod = new HttpPost(pathIncludingQuery);
+					HttpPost pmethod = new HttpPost(target.requestUri());
 					pmethod.setHeader("Content-type", "application/x-www-form-urlencoded; charset="+proxy.getEncoding());
 
 				   Enumeration<String> params = req.getParameterNames();
@@ -247,17 +204,8 @@ public class ProxyByHttpClient4
 				{
 					String key = en.nextElement();
 					// Filter incoming headers:
-					if ("Host".equalsIgnoreCase(key))
-					{
-						String value = proxy.getRemoteServer();
-						//remove http/s prefix
-						if (value.startsWith("http")) {
-							value = value.substring(value.indexOf("://")+3);
-						}
-						Logger.debug(ProxyByHttpClient4.class, "header: " + key + ": " + value);
-						method.addHeader(key, value);
-					}
-					else if ("Connection".equalsIgnoreCase(key) || "If-Modified-Since".equalsIgnoreCase(key) ||
+					// HttpClient derives Host from the configured destination, including a non-default port.
+					if ("Host".equalsIgnoreCase(key) || "Connection".equalsIgnoreCase(key) || "If-Modified-Since".equalsIgnoreCase(key) ||
 								"If-None-Match".equalsIgnoreCase(key) || "Accept-Encoding".equalsIgnoreCase(key) ||
 								"Cookie".equalsIgnoreCase(key) || "content-type".equalsIgnoreCase(key) || "content-length".equalsIgnoreCase(key))
 					{
@@ -318,71 +266,26 @@ public class ProxyByHttpClient4
 			*/
 
 
-			//String responseBody = null;
-			CloseableHttpResponse hcResponse = null;
-			try{
-				//
-				hcResponse = client.execute(method, context);
-				//responseBody = method.getResponseBodyAsString();
-			} catch (IOException ioe){
-				Logger.error(ProxyByHttpClient4.class,"Unable to connect to '" + path + "'");
-				Logger.error(ProxyByHttpClient4.class,ioe.getMessage());
-				sk.iway.iwcm.Logger.error(ioe);
+			if (method == null) {
+				response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+				return;
 			}
 
-			/**
-			Cookie[] cookies = state.getCookies();
-	      // Display the cookies
-			Logger.debug(ProxyByHttpClient4.class, "STATE Present cookies: ");
-	      for (int i = 0; i < cookies.length; i++)
-	      {
-	      	Logger.debug(ProxyByHttpClient4.class, " - " + cookies[i].toExternalForm());
-	      }
-	      */
-
-			if (hcResponse != null) {
-				Logger.debug(ProxyByHttpClient4.class,"*** Response ***");
-				Logger.debug(ProxyByHttpClient4.class,"Status Line: " + hcResponse.getStatusLine());
-				Header[] responseHeaders = hcResponse.getAllHeaders();
-				Header h;
-
-				for (int i=0; i<responseHeaders.length; i++)
-				{
-					h = responseHeaders[i];
-					//Logger.debug(this,responseHeaders[i]);
-					if (h.getName()!=null && h.getValue() != null)
-					{
-						Logger.debug(ProxyByHttpClient4.class,h.getName()+": "+h.getValue());
+			try (CloseableHttpResponse hcResponse = client.execute(target.host(), method, context)) {
+				int status = hcResponse.getStatusLine().getStatusCode();
+				if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+					Header[] locations = hcResponse.getHeaders("Location");
+					String local = null;
+					if (locations.length == 1 && Tools.isNotEmpty(locations[0].getValue())) {
+						local = target.localRedirect(locations[0].getValue(), req.getContextPath());
 					}
-					/*
-					if (h.getName().indexOf("Authenticate")!=-1)
-					{
-						response.setStatus(401);
-						response.setHeader(h.getName(), h.getValue());
-						req.getSession().setAttribute(AUTH_STATE_KEY, h.getValue());
-						includeIntoPage = false;
+					if (local == null) {
+						response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
+						return;
 					}
-					*/
-					if (h.getName().equalsIgnoreCase("Location"))
-					{
-						String value = h.getValue();
-						Logger.debug(ProxyByHttpClient4.class, "Original location: " + value);
-
-						if (value.startsWith("http"))
-						{
-							value = value.substring(value.indexOf('/', 10));
-						}
-						//urci nove URL
-						if (value.startsWith(proxy.getRemoteUrl())) value = localUrl + value.substring(proxy.getRemoteUrl().length());
-
-						//dopln nasu cestu
-						if (value.charAt(0)!='/') value = localUrl + value;
-
-						Logger.debug(ProxyByHttpClient4.class, "Redirecting to: " + value);
-
-						response.setStatus(HttpServletResponse.SC_MOVED_TEMPORARILY);
-						response.setHeader(h.getName(), value);
-					}
+					response.setStatus(status);
+					response.setHeader("Location", local);
+					return;
 				}
 
 				HttpEntity entity = hcResponse.getEntity();
@@ -479,16 +382,15 @@ public class ProxyByHttpClient4
 					copyStream(entity.getContent(), response.getOutputStream());
 				}
 
-				/*
-				*
-				state = client.getState();
-				req.getSession().setAttribute(STATE_KEY, state);
-				*/
-
-				//clean up the connection resources
-				hcResponse.close();
+			} catch (IOException ioe) {
+				Logger.error(ProxyByHttpClient4.class, "Unable to proxy request", ioe);
+				if (!response.isCommitted()) {
+					response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
+				}
+				return;
+			} finally {
+				method.releaseConnection();
 			}
-			if (method != null) method.releaseConnection();
 
 			req.setAttribute("proxyOutputData", data);
 		}

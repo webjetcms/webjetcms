@@ -1,0 +1,146 @@
+package sk.iway.iwcm.components.proxy;
+
+import java.net.URI;
+
+import org.apache.http.HttpHost;
+import org.apache.http.client.utils.URIUtils;
+
+import sk.iway.iwcm.common.RedirectUrlTools;
+import sk.iway.iwcm.components.proxy.jpa.ProxyBean;
+
+/** Keeps the configured HTTP server separate from the visitor's path and query. */
+public final class ProxyTarget {
+    private final HttpHost host;
+    private final String remotePath;
+    private final String localPath;
+    private final boolean exact;
+    private final URI requestUri;
+
+    ProxyTarget(ProxyBean proxy, String originalUri, String query) {
+        host = configuredHost(proxy);
+        remotePath = proxy.getRemoteUrl();
+        String rule = ProxyDB.matchLocalUrl(proxy, originalUri);
+        if (rule == null || !validPath(remotePath) || !validPath(originalUri)) {
+            throw new IllegalArgumentException("Invalid proxy path");
+        }
+
+        // Exact and suffix rules match the entire resource. Only a prefix has a trailing path.
+        exact = rule.endsWith("$");
+        if (exact) {
+            localPath = originalUri;
+        } else {
+            localPath = rule;
+        }
+        String path = remotePath + originalUri.substring(localPath.length());
+        if (!containsPath(path)) {
+            throw new IllegalArgumentException("Path outside proxy mapping");
+        }
+        if (query != null) {
+            path += "?" + query.replace("{", "%7B").replace("}", "%7D");
+        }
+        requestUri = URI.create(path);
+        if (requestUri.isAbsolute() || requestUri.getRawAuthority() != null || requestUri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Expected an origin-form request URI");
+        }
+    }
+
+    HttpHost host() {
+        return host;
+    }
+
+    URI requestUri() {
+        return requestUri;
+    }
+
+    /** Returns the first invalid configuration field for the administration editor. */
+    public static String invalidField(ProxyBean proxy) {
+        if (proxy.getRemotePort() < 1 || proxy.getRemotePort() > 65535) {
+            return "remotePort";
+        }
+        try {
+            configuredHost(proxy);
+        } catch (IllegalArgumentException ex) {
+            return "remoteServer";
+        }
+        if (!validPath(proxy.getRemoteUrl())) {
+            return "remoteUrl";
+        }
+        return null;
+    }
+
+    private static HttpHost configuredHost(ProxyBean proxy) {
+        String server = proxy.getRemoteServer();
+        int port = proxy.getRemotePort();
+        if (server == null || port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Invalid proxy server or port");
+        }
+        if (!server.contains("://")) {
+            String scheme = "http";
+            if (port == 443) {
+                scheme = "https";
+            }
+            server = scheme + "://" + server;
+        }
+        URI uri = URI.create(server);
+        if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                || uri.getHost() == null || !uri.getHost().equals(uri.getRawAuthority())
+                || !uri.getRawPath().isEmpty() || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Expected an HTTP(S) host without a port or path");
+        }
+        return new HttpHost(uri.getHost(), port, uri.getScheme());
+    }
+
+    private static boolean validPath(String path) {
+        if (path == null || !path.startsWith("/") || path.contains("?") || path.contains("#")
+                || !path.equals(RedirectUrlTools.getPath(path, ""))) {
+            return false;
+        }
+        // Servlet containers may strip path parameters before normalizing dot segments.
+        String decoded = URI.create(path).getPath();
+        return !decoded.contains("/..;") && !decoded.contains("/.;");
+    }
+
+    private boolean containsPath(String path) {
+        if (!validPath(path)) {
+            return false;
+        }
+        if (path.equals(remotePath)) {
+            return true;
+        }
+        return !exact && path.startsWith(remotePath)
+                && (remotePath.endsWith("/") || path.charAt(remotePath.length()) == '/');
+    }
+
+    /** Only redirects within the original mapping can be returned to the browser. */
+    String localRedirect(String location, String contextPath) {
+        try {
+            URI current = URI.create(host.toURI()).resolve(requestUri);
+            URI target = URIUtils.resolve(current, URI.create(location));
+            int port = target.getPort();
+            if (port == -1) {
+                port = 80;
+                if ("https".equalsIgnoreCase(target.getScheme())) {
+                    port = 443;
+                }
+            }
+            if (!host.getSchemeName().equalsIgnoreCase(target.getScheme())
+                    || !host.getHostName().equalsIgnoreCase(target.getHost()) || host.getPort() != port
+                    || target.getRawUserInfo() != null || !containsPath(target.getRawPath())) {
+                return null;
+            }
+            String local = contextPath + localPath + target.getRawPath().substring(remotePath.length());
+            if (!validPath(local)) {
+                return null;
+            }
+            if (target.getRawQuery() != null) {
+                local += "?" + target.getRawQuery();
+            }
+            if (target.getRawFragment() != null) {
+                local += "#" + target.getRawFragment();
+            }
+            return URI.create(local).toASCIIString();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+}

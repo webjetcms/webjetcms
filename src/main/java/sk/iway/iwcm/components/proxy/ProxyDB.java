@@ -70,53 +70,51 @@ public class ProxyDB
 	public ProxyBean getProxy(String url)
 	{
 		for (ProxyBean proxy : data) {
-			String[] urls;
-			int i = proxy.getLocalUrl().trim().indexOf("\n");
-			if (i > 0) {
-				urls = Tools.getTokens(proxy.getLocalUrl(), "\n", true);
-			} else {
-				urls = new String[1];
-				urls[0] = proxy.getLocalUrl();
-			}
-			for (String proxyUrl : urls) {
-				if (proxyUrl.startsWith("^") && proxyUrl.endsWith("$")) {
-					if (url.equals(proxyUrl.substring(1, proxyUrl.length()-1))) return proxy;
-				} else if (proxyUrl.endsWith("$")) {
-					if (url.endsWith(proxyUrl.substring(0, proxyUrl.length()-1))) return proxy;
-				} else if (url.startsWith(proxyUrl)) {
-					return proxy;
-				}
+			if (matchLocalUrl(proxy, url) != null) {
+				return proxy;
 			}
 		}
 		return null;
 	}
 
-	/**
-	 * Return matched localUrl by url from web prowser
-	 * @param proxy
-	 * @param url
-	 * @return
-	 */
-	public static String getLocalUrl(ProxyBean proxy, String url) {
-		String[] urls;
-		int i = proxy.getLocalUrl().trim().indexOf("\n");
-		if (i > 0) {
+	/** Returns the matching rule including its exact or suffix markers. */
+	static String matchLocalUrl(ProxyBean proxy, String url) {
+		String[] urls = {proxy.getLocalUrl()};
+		if (proxy.getLocalUrl().trim().indexOf('\n') > 0) {
 			urls = Tools.getTokens(proxy.getLocalUrl(), "\n", true);
-		} else {
-			urls = new String[1];
-			urls[0] = proxy.getLocalUrl();
 		}
-		for (String proxyUrl : urls) {
-			if (proxyUrl.startsWith("^") && proxyUrl.endsWith("$")) {
-				if (url.equals(proxyUrl.substring(1, proxyUrl.length()-1))) return proxyUrl.substring(1, proxyUrl.length()-1);
-			} else if (proxyUrl.endsWith("$")) {
-				if (url.endsWith(proxyUrl.substring(0, proxyUrl.length()-1))) return proxyUrl.substring(0, proxyUrl.length()-1);
-			} else if (url.startsWith(proxyUrl)) {
-				return proxyUrl;
+		for (String rule : urls) {
+			if (rule.isBlank() || "$".equals(rule)) {
+				continue;
+			}
+			if (rule.startsWith("^") && rule.endsWith("$")) {
+				if (url.equals(rule.substring(1, rule.length() - 1))) {
+					return rule;
+				}
+			} else if (rule.endsWith("$")) {
+				if (url.endsWith(rule.substring(0, rule.length() - 1))) {
+					return rule;
+				}
+			} else if (url.startsWith(rule)) {
+				return rule;
 			}
 		}
-		//failsafe
-		return proxy.getLocalUrl();
+		return null;
+	}
+
+	/** Returns the local URL without matching markers for the legacy socket proxy. */
+	public static String getLocalUrl(ProxyBean proxy, String url) {
+		String rule = matchLocalUrl(proxy, url);
+		if (rule == null) {
+			return proxy.getLocalUrl();
+		}
+		if (rule.endsWith("$")) {
+			rule = rule.substring(0, rule.length() - 1);
+			if (rule.startsWith("^")) {
+				rule = rule.substring(1);
+			}
+		}
+		return rule;
 	}
 
 	/**
