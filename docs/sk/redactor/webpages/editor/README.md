@@ -122,7 +122,7 @@ Ak má web samostatné koreňové priečinky pre viaceré jazyky, zapnite **Zmen
 
 Ak web používa externý adresár pre statické súbory, pri hromadnom premenovaní sa presunie aj s obrázkami a súbormi na stiahnutie bez ohľadu na voľbu pre presmerovania. Ak už obe domény majú vlastné adresáre, editor zmenu odmietne, aby sa ich obsah nezmiešal.
 
-Na hromadnú zmenu potrebujete právo priamo uložiť všetky dotknuté priečinky. Ak cieľová aj pôvodná doména majú vlastný priečinok `System`, editor zmenu odmietne a obsah oboch priečinkov zostane zachovaný.
+Na hromadnú zmenu potrebujete oprávnenie `multiDomain` a právo upravovať všetky dotknuté priečinky bez ďalšieho schvaľovania. Ochrana priečinka `System` pred priamou úpravou nebráni hromadnému premenovaniu domény. Ak cieľová aj pôvodná doména majú vlastný priečinok `System`, editor zmenu odmietne a obsah oboch priečinkov zostane zachovaný.
 
 Ak by naplánovaná zmena alebo zmena čakajúca na schválenie neskôr obnovila pôvodnú doménu, editor zobrazí ID priečinka. Po vyriešení tejto zmeny môžete doménu premenovať.
 

@@ -778,13 +778,12 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     private Set<Integer> getDomainGroupsToRename(GroupsDB groupsDB, String oldDomain, Identity user) {
         if (user.isDisabledItem("multiDomain")) throwError("admin.editor_dir.dontHavePermsForThisDir");
         Set<Integer> ids = new HashSet<>();
-        GroupDetails localSystem = groupsDB.getLocalSystemGroup(oldDomain);
         for (GroupDetails group : groupsDB.getGroupsAll()) {
             int id = group.getGroupId();
             // Inherited domains change with their parent even when the folder's own row is unchanged.
             if (!oldDomain.equals(group.getDomainName()) && !oldDomain.equals(groupsDB.getDomain(id))) continue;
+            // System follows the domain rename. The user ID restriction applies only to direct edits in canModifyThisGroup.
             if (!GroupsDB.isGroupEditable(user, id)) throwError("admin.editor_dir.dontHavePermsForThisDir");
-            if (isSystemFolderProtected(id, user, localSystem)) throwError("grouptree.this_folder_cant_be_changed", group.getGroupName());
             ids.add(id);
         }
 

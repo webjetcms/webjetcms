@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Adminlog;
@@ -126,6 +127,31 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             assertEquals(topLevelSystem ? 0 : cz, GroupsDB.getInstance().getGroup(system).getParentGroupId());
             assertEquals(target, domain(header));
             assertEquals(header, query.forInt("SELECT group_id FROM documents WHERE title=?", prefix));
+        }
+    }
+
+    /** A domain rename can include System even when the administrator cannot edit System directly. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void distinguishesDomainRenameFromDirectSystemEdit(boolean topLevelSystem) {
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
+             var history = mockStatic(GroupPublisher.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS);
+             var events = mockStatic(WebjetEventPublisher.class)) {
+            when(user.getUserId()).thenReturn(42);
+            when(user.isAdmin()).thenReturn(true);
+            int en = folder("EN", 0, source);
+            int cz = folder("CZ", 0, source);
+            int system = folder("System", topLevelSystem ? 0 : cz, source);
+            GroupsDB.getInstance(true);
+
+            String expected = controller.getProp().getText("grouptree.this_folder_cant_be_changed", "System");
+            assertEquals(expected, assertThrows(RuntimeException.class, () -> rename(system, false, false)).getMessage());
+            assertEquals(source, domain(system));
+
+            rename(en, true, false);
+            assertEquals(target, domain(cz));
+            assertEquals(target, domain(system));
+            assertEquals(system, GroupsService.getSystemGroupDetails().getGroupId());
         }
     }
 
