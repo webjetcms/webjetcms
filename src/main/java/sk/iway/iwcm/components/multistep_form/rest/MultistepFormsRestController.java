@@ -76,7 +76,7 @@ public class MultistepFormsRestController {
         catch (SaveFormException sfe) {
             if(sfe.isEndUserTry()) multistepFormsService.endFormAttempt(formName, request);
             Logger.error(MultistepFormsRestController.class, "saveForm() failed. " + sfe.getLocalizedMessage(), sfe);
-            describeError(request, response, "FORM_SAVE_FAILED", "datatable.error.unknown", sfe);
+            describeError(request, response, "FORM_SAVE_FAILED", sfe.getPublicMessageKey(), sfe);
             response.put("end_try", sfe.isEndUserTry());
 
             multistepFormsService.addErrorForward(formName, sfe.getErrorRedirect(), request, response);

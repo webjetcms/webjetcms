@@ -11,14 +11,15 @@ Before(({ I, login }) => {
     login('admin');
 });
 
-Scenario("filter podla datumu", async ({ I, DT }) => {
+Scenario("filter podla datumu", async ({ I }) => {
   I.amOnPage("/admin/v9/apps/audit-search/");
   I.fillField({css: "input.dt-filter-from-createDate"}, "01. 01. 2020");
   I.fillField({css: "input.dt-filter-to-createDate"}, "31. 01. 2020");
   I.click({css: "div.dt-scroll-headInner button.dt-filtrujem-createDate"});
-  I.wait(0.5);
-  DT.waitForLoader();
-  const value = await I.grabTextFrom({css: '#datatableInit > tbody > tr:nth-child(1) > td.dt-style-date > div'});
+  // The January 2020 request took almost 45 seconds on demo. Wait for the filtered row.
+  const firstDate = '#datatableInit > tbody > tr:nth-child(1) > td.dt-style-date > div';
+  I.waitForVisible(`${firstDate}:has-text(".01.2020")`, 60);
+  const value = await I.grabTextFrom(firstDate);
   const regex = /\d\d\.01\.2020\s\d\d\:\d\d/g
   const ok = regex.test(value);
   var assert = require('assert');

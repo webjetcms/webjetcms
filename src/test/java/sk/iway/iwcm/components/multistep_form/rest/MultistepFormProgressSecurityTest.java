@@ -35,6 +35,7 @@ import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
 import sk.iway.iwcm.components.forms.FormsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.*;
 import sk.iway.iwcm.components.multistep_form.mvc.MultistepFormApp;
+import sk.iway.iwcm.components.multistep_form.support.FormEmailVerificationProcessor;
 import sk.iway.iwcm.components.multistep_form.support.FormProcessorInterface;
 import sk.iway.iwcm.components.multistep_form.support.SaveFormException;
 import sk.iway.iwcm.components.upload.XhrFileUploadServlet;
@@ -144,6 +145,7 @@ class MultistepFormProgressSecurityTest {
         Prop prop = Mockito.mock(Prop.class, call -> {
             if (call.getMethod().getName().equals("getText")) {
                 String key = call.getArgument(0);
+                if (key.equals("components.formsimple.input.verify_code")) return "<input class='verify-code-single'>";
                 if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox'>";
                 return key;
             }
@@ -560,6 +562,31 @@ class MultistepFormProgressSecurityTest {
         spamProtection.verify(() -> SpamProtection.cancelPost("form", request));
     }
 
+    /** Two incorrect codes give a field error. The third invalidates the code and ends this attempt. */
+    @Test
+    void verificationLimitClearsTheCodeAndExplainsWhyTheAttemptEnded() throws Exception {
+        field(2, "code", "verify_code", true);
+        String prefix = key(FORM, request) + "_";
+        String codeKey = prefix + FormEmailVerificationProcessor.SESSION_VERIFY_CODE_KEY;
+        String attemptsKey = prefix + FormEmailVerificationProcessor.SESSION_VERIFY_CODE_ATTEMPTS_KEY;
+        request.getSession().setAttribute(codeKey, "12345");
+        request.getSession().setAttribute(attemptsKey, 0);
+        var processor = new FormEmailVerificationProcessor();
+        JSONObject wrongCode = new JSONObject().put("code", "00000");
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            Map<String, String> errors = new HashMap<>();
+            processor.validateStep(FORM, settings, sequence.get(2L), wrongCode, request, errors);
+            assertEquals("form_email_verification_processor.verify_code_invalid", errors.get("code"));
+            assertEquals(attempt, request.getSession().getAttribute(attemptsKey));
+        }
+        SaveFormException limit = assertThrows(SaveFormException.class, () ->
+                processor.validateStep(FORM, settings, sequence.get(2L), wrongCode, request, new HashMap<>()));
+        assertEquals("form_email_verification_processor.verify_code_max_attempts", limit.getPublicMessageKey());
+        assertTrue(limit.isEndUserTry());
+        assertNull(request.getSession().getAttribute(codeKey));
+        assertNull(request.getSession().getAttribute(attemptsKey));
+    }
+
     /** A temporary rate limit preserves earlier answers and permits exactly one successful final submission. */
     @ParameterizedTest
     @ValueSource(strings = {"standard", "processor-and-standard", "processor-only"})
@@ -575,6 +602,7 @@ class MultistepFormProgressSecurityTest {
 
         SaveFormException limit = assertThrows(SaveFormException.class, () -> submit(2, lastStep));
         assertEquals("checkform.fail_probablySpamBot", limit.getMessage());
+        assertEquals("checkform.fail_probablySpamBot", limit.getPublicMessageKey());
         assertFalse(limit.isEndUserTry());
         assertTrue(finalEffects.isEmpty());
         assertTrue(stepHooks.isEmpty());
