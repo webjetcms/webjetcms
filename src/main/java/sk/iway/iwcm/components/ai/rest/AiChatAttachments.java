@@ -8,14 +8,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.extractor.ExtractorFactory;
@@ -23,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.chat.AiChatAttachment;
 
 /** Validates bounded chat uploads and extracts document content without publishing files. */
@@ -74,8 +73,8 @@ public final class AiChatAttachments {
                 validateSignature(mediaType, bytes);
                 if ("text/plain".equals(mediaType)) text(bytes);
                 uploads.add(new Upload(new AiChatAttachment(null, name, mediaType, bytes.length,
-                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))), bytes));
-            } catch (IOException | NoSuchAlgorithmException exception) {
+                    DigestUtils.sha256Hex(bytes)), bytes));
+            } catch (IOException exception) {
                 throw invalid("attachmentInvalid");
             }
         }
@@ -116,11 +115,7 @@ public final class AiChatAttachments {
         int dot = id.indexOf('.');
         String extension = id.substring(dot + 1);
         if (!MEDIA_TYPES.containsKey(extension) && !TEXT_TYPES.contains(extension)) return 0;
-        try {
-            return Long.parseLong(id.substring(0, dot));
-        } catch (NumberFormatException exception) {
-            return 0;
-        }
+        return Tools.getLongValue(id.substring(0, dot), 0L);
     }
 
     public static String documentText(AiChatAttachment attachment, byte[] bytes) throws IOException {

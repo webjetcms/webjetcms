@@ -77,22 +77,6 @@ for (const persistentChat of [false, true]) {
     }
 }
 
-test('a pending legacy plan in saved chat is acknowledged locally', async () => {
-    const plan = { steps: [{ title: 'Verify pages', status: 'in_progress' }] };
-    const snapshots = [];
-    const { requestAiText } = loadTransport((url, options) => {
-        assert.equal(url, '/admin/rest/ai/chat/messages');
-        const { toolResults } = JSON.parse(options.body);
-        if (!toolResults.length) return Response.json({ threadId: 'thread', messageId: 'answer', ...toolCall('ai_plan_update', plan) });
-        assert.deepEqual(toolResults, [{ name: 'ai_plan_update', arguments: plan, status: 200, result: { accepted: true }, uncertain: false }]);
-        return Response.json({ ...done, totalTokens: 10 });
-    });
-    await requestAiText({ assistantId: 7 }, {
-        endpoint: '/admin/rest/ai/chat/messages', toolsEnabled: true, onPlan: snapshot => snapshots.push(snapshot)
-    });
-    assert.deepEqual(snapshots, [plan]);
-});
-
 test('any tool can link created records without adding navigation to the next model request', async () => {
     const folder = { id: 42, href: '/admin/v9/webpages/web-pages-list/?groupid=42' };
     const custom = { id: 'item-17', href: '/apps/example/admin/items/?id=item-17' };

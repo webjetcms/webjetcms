@@ -82,6 +82,7 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
@@ -403,6 +404,22 @@ class AiToolDiscoveryTest {
         assertTrue(tools.createdEntities(new AiToolProtocol.Result("webpages_add", Map.of(), 201,
                 Map.of("id", 1, "historyId", "not-a-number", "publicationStatus", "DRAFT"), false)).isEmpty());
         assertTrue(tools.createdEntities(new AiToolProtocol.Result("configuration_add", Map.of(), 201, Map.of("id", 55), false)).isEmpty());
+    }
+
+    /** A partially saved batch retains its numeric IDs for the write summary and omits navigation links. */
+    @Test
+    void partialWritesReportIdsAndSuppressLinksForEveryDatatableError() {
+        var rows = List.of(Map.of("id", 42), Map.of("id", 1.5), Map.of("id", "opaque"), Map.of("id", 9_007_199_254_740_992L));
+        var errors = Map.of("error", "Failed", "result", false, "fieldErrors", List.of(Map.of("name", "title")),
+                "notify", List.of(Map.of("type", "error")));
+        for (var error : errors.entrySet()) {
+            var body = Map.of("data", rows, error.getKey(), error.getValue());
+            var observed = new AiToolProtocol.Result("item_probe_create_item", Map.of(), 200, body, false);
+            var outcome = WriteOutcome.from(observed, false);
+            assertTrue(outcome.rejected(), error.getKey());
+            assertEquals(List.of(42L), outcome.ids());
+            assertTrue(tools.createdEntities(observed).isEmpty(), error.getKey());
+        }
     }
 
     /** JSON instructions expose the page and folder tools and load both linked skills independently. */

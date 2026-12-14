@@ -109,6 +109,7 @@ function fixture(t, denied = [], options = {}) {
     vm.runInContext(`${readAdmin('documentation-links.js')}\nWJ.getDocumentationUrl = getDocumentationUrl;`, context);
     vm.runInContext(`{ ${readAdmin('dashboard/widget-utils.js')}; Object.assign(this, { node, icon, localUrl, containNativeScroll, fetchJson }); }`, context);
     vm.runInContext(readAdmin('admin-menu.js'), context);
+    vm.runInContext(readAdmin('inert-markdown.js'), context);
     vm.runInContext(`{ ${readAdmin('documentation-search.js')}; Object.assign(this, { documentationUrl, documentationMarkdown }); }`, context);
     if (options.aiChat) {
         vm.runInContext(`${readAdmin('select-picker.js')}\nWJ.initSelectPicker = initSelectPicker;`, context);

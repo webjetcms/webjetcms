@@ -155,18 +155,14 @@ public class AiChatEntry {
 
         public static WriteOutcome from(Result observation, boolean rowReorder) {
             Map<?, ?> body = observation.result() instanceof Map<?, ?> map ? map : Map.of();
-            boolean rejected = observation.status() < 200 || observation.status() >= 300 ||
-                (body.get("error") instanceof String error && !error.isEmpty()) ||
-                (body.get("fieldErrors") instanceof List<?> errors && !errors.isEmpty()) ||
-                (rowReorder && Boolean.FALSE.equals(observation.result())) || Boolean.FALSE.equals(body.get("result")) ||
-                (body.get("notify") instanceof List<?> notices && notices.stream()
-                    .anyMatch(notice -> notice instanceof Map<?, ?> item && "error".equals(item.get("type"))));
+            boolean rejected = observation.status() < 200 || observation.status() >= 300 || Result.hasErrors(body)
+                    || (rowReorder && Boolean.FALSE.equals(observation.result()));
             List<?> rows = body.get("data") instanceof List<?> data ? data : List.of(body);
             List<Long> ids = new ArrayList<>();
             for (Object row : rows) {
-                if (row instanceof Map<?, ?> record && record.get("id") instanceof Number id && id.longValue() > 0
-                        && id.longValue() <= 9_007_199_254_740_991L && id.doubleValue() == id.longValue()) {
-                    ids.add(id.longValue());
+                if (row instanceof Map<?, ?> record) {
+                    Long id = Result.numericId(record.get("id"));
+                    if (id != null) ids.add(id);
                 }
             }
             boolean uncertain = observation.uncertain() || observation.status() == 0 || observation.status() >= 500;

@@ -1,4 +1,5 @@
 import $ from 'jquery';
+import { inertMarkdown } from '../inert-markdown';
 import { initChatReferences } from './chat-references';
 import { emptyTokenUsage, sumTokenUsage } from './ai-token-usage';
 import { AiChatTransport } from './ai-chat-transport';
@@ -872,55 +873,24 @@ export class AiChat {
 
     /** Renders assistant Markdown with inert formatting and validated links only. */
     _renderMarkdown($container, text) {
-        const template = document.createElement('template');
-        template.innerHTML = WJ.parseMarkdown(`\n${text}\n\n`, { imgSrcPrefix: null, removeLastBr: true });
-        const content = document.createDocumentFragment();
-        // Rebuild allowed formatting from scratch instead of copying provider-controlled elements or attributes.
-        const tags = new Set(['B', 'I', 'BR', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'UL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A']);
-        const append = (parent, source) => {
-            if (source.nodeType === 3) { parent.append(document.createTextNode(source.textContent)); return; }
-            if (source.nodeType !== 1 || source.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
-            if (source.tagName === 'IMG') { parent.append(document.createTextNode(source.getAttribute('alt') || '')); return; }
-            // WebJET Markdown represents code with DIV/SPAN classes; convert it to inert PRE/CODE text.
-            if (['DIV', 'SPAN'].includes(source.tagName) && (source.classList.contains('code') || source.classList.contains('code-inline'))) {
-                source.querySelectorAll('br').forEach(lineBreak => lineBreak.replaceWith('\n'));
-                const code = document.createElement('code');
-                code.textContent = source.textContent;
-                if (source.tagName === 'DIV') {
-                    const pre = document.createElement('pre');
-                    pre.append(code);
-                    parent.append(pre);
-                } else parent.append(code);
-                return;
-            }
-            if (!tags.has(source.tagName)) return;
-            const target = document.createElement(source.tagName.toLowerCase());
-            if (source.tagName === 'A') {
-                let url;
-                try { url = new URL(source.getAttribute('href'), window.location.href); } catch (error) { /* Retain the label of an invalid link. */ }
-                if (!url || !['http:', 'https:', 'mailto:'].includes(url.protocol) || url.username || url.password) {
-                    source.childNodes.forEach(child => append(parent, child));
-                    return;
-                }
-                target.href = url.href;
-                target.target = '_blank';
-                target.rel = 'noopener noreferrer';
-            }
-            if (['TH', 'TD'].includes(source.tagName)) {
+        const fragment = inertMarkdown(text, {
+            linkUrl(href) {
+                try {
+                    const url = new URL(href, window.location.href);
+                    if (['http:', 'https:', 'mailto:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+                } catch { /* Keep the label when the Markdown link is malformed. */ }
+                return null;
+            },
+            formatCell(cell, source) {
                 for (const alignment of ['text-start', 'text-center', 'text-end']) {
-                    if (source.classList.contains(alignment)) target.classList.add(alignment);
+                    if (source.classList.contains(alignment)) cell.classList.add(alignment);
+                }
+                if (cell.tagName === 'TD' && /^[+\-−]?\d[\d\s.,]*(?:[%×x])?$/.test(cell.textContent.trim())) {
+                    cell.classList.add('ai-chat-number');
                 }
             }
-            source.childNodes.forEach(child => append(target, child));
-            if (source.tagName === 'TD' && /^[+\-−]?\d[\d\s.,]*(?:[%×x])?$/.test(target.textContent.trim())) {
-                target.classList.add('ai-chat-number');
-            }
-            parent.append(target);
-        };
-        template.content.childNodes.forEach(child => append(content, child));
-        while (content.firstChild?.nodeName === 'BR') content.firstChild.remove();
-        while (content.lastChild?.nodeName === 'BR') content.lastChild.remove();
-        $container.empty().append(content);
+        });
+        $container.empty().append(fragment);
     }
 
     _createMessage(message) {

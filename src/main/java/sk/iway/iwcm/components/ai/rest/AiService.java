@@ -6,7 +6,6 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -20,9 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Cache;
@@ -327,47 +325,27 @@ public class AiService {
     }
 
     public String checkExistance(String fileLocation, String currentName, String generatedName) throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
-        ArrayNode response = mapper.createArrayNode();
-
-        if (Tools.isEmpty(fileLocation) == true) throw new IOException("XX");
-
-        Path location = Paths.get(Tools.getRealPath(fileLocation));
-
-        if (Files.notExists(location)) {
-            //In this scenario ... location does not exist YET, so no re-write can happen
-            putAnswer(response, currentName, false);
-            putAnswer(response, generatedName, false);
-            return response.toString();
+        if (Tools.isEmpty(fileLocation)) throw new IOException(Prop.getInstance().getText("components.ai_assistants.temp_file_storage.file_location_empty_err"));
+        Path location = Path.of(Tools.getRealPath(fileLocation));
+        boolean currentExists = false;
+        boolean generatedExists = false;
+        if (!Files.notExists(location)) {
+            if (!Files.isDirectory(location)) throw new IOException(Prop.getInstance().getText("editor.folderid.cantload.js"));
+            String currentBase = FileTools.getFileNameWithoutExtension(AiTempFileStorage.normalizeImageName(currentName));
+            String generatedBase = FileTools.getFileNameWithoutExtension(AiTempFileStorage.normalizeImageName(generatedName));
+            try (var files = Files.newDirectoryStream(location, Files::isRegularFile)) {
+                for (Path file : files) {
+                    String base = FileTools.getFilePathWithoutExtension(file.getFileName().toString());
+                    if (base.equalsIgnoreCase(currentBase)) currentExists = true;
+                    if (base.equalsIgnoreCase(generatedBase)) generatedExists = true;
+                    if (currentExists && generatedExists) break;
+                }
+            }
         }
-
-        if (Files.isDirectory(location) == false) throw new IOException("Location is not a dicrectory");
-
-        putAnswer(response, currentName, containFileName(location, currentName));
-        putAnswer(response, generatedName, containFileName(location, generatedName));
-
+        ArrayNode response = JsonNodeFactory.instance.arrayNode();
+        response.addObject().put("name", currentName).put("doExist", currentExists);
+        response.addObject().put("name", generatedName).put("doExist", generatedExists);
         return response.toString();
-    }
-
-    private void putAnswer(ArrayNode response, String name, boolean doExist) {
-        ObjectNode newObject = response.addObject();
-        newObject.put("name", name);
-        newObject.put("doExist", doExist);
-    }
-
-    private boolean containFileName(Path location, String targetName) throws IOException {
-        //compare only names without extension
-        final String targetNameNoExt = FileTools.getFileNameWithoutExtension(targetName);
-        try (var stream = Files.list(location)) {
-            return stream
-                .filter(Files::isRegularFile)
-                .map(path -> path.getFileName().toString())
-                .map(name -> {
-                    int dotIndex = name.lastIndexOf('.');
-                    return (dotIndex == -1) ? name : name.substring(0, dotIndex);
-                })
-                .anyMatch(baseName -> baseName.equalsIgnoreCase(targetNameNoExt));
-        }
     }
 
     /**

@@ -1,8 +1,22 @@
 # List of changes version 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Development version updated from the main repository.
+
+### AI assistant tools
+
+- For multi-step requests, [AI Chat](redactor/ai/chat/README.md#tool-calls) can show a task plan and progress for each step. You can reopen the plan in a saved conversation (#401).
+- [AI Chat](redactor/ai/chat/README.md#tool-calls) can find and change records using your permissions. It shows tool calls and write results. Choose **Open result** to open the created record, such as a page version or folder (#401).
+- In [AI Chat](redactor/ai/chat/README.md#selecting-a-skill-group-or-tool), type `$` to select a skill, a tool group or a tool. Each tab shows the number of matches. A colored badge identifies each tool’s HTTP method (#401).
+- You can assign tools, groups and shared [skills](redactor/ai/skills/README.md) to [assistants](redactor/ai/settings/README.md#card-instructions). [Tools](redactor/ai/tools/README.md) lists the available operations, inputs and responses (#401).
+- The [audit log](sysadmin/audit/README.md) records tool calls, the assistant, the REST operation, the HTTP status and related record changes (#401).
+- You can [import and update assistants and skills from GitHub](redactor/ai/github/README.md). Select and preview the files before importing (#401).
+- In [field chat](redactor/ai/chat/README.md#chat-in-the-field-and-in-the-page-editor), expand **Source** to check the selected text or field content before sending. When a tool saves a page, the editor retains the preview and temporary media for the page you are editing (#401).
+- When you [save an assistant-generated image](redactor/ai/datatables/README.md#image-fields), WebJET checks both the entered and suggested filenames in the selected folder. After you return from the dialog, it uses the current image, filename and location (#401).
+- In [AI statistics](redactor/ai/stat/README.md), the provider, request type and group filters also apply to the pie and daily charts. The top ten and the user table use the same totals for the selected period (#401).
+- Links in [documentation quick search](redactor/admin/search/README.md#quick-search-in-the-header) excerpts and answers open the manual in the selected language and go directly to the linked heading when specified (#401).
+- The [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) annotation exposes custom REST operations to assistants. Mark tables that use browser-side paging with `@Datatable(clientSidePaging = true)` so the tool offers the supported parameters. The integration uses `webjet-ai` version `2.2.0` (#401).
 
 ### Semantic search
 
@@ -10,6 +24,7 @@
 
 ## Bug fixes
 
+- When [moving a folder](redactor/webpages/group.md), WebJET checks the entire path to its new parent. It rejects the move if an ancestor is missing or the move would create a cycle (#401).
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
 - Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
 - Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.

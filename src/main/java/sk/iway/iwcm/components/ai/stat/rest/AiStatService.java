@@ -1,7 +1,5 @@
 package sk.iway.iwcm.components.ai.stat.rest;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -14,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DateTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
@@ -37,7 +35,6 @@ import sk.iway.iwcm.components.ai.stat.dto.TokenUsersDTO;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatEntity;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.database.ComplexQuery;
-import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.rest.StatService;
 import sk.iway.iwcm.system.datatable.SpecSearch;
@@ -191,53 +188,33 @@ public class AiStatService {
         return data;
     }
 
-    public static final List<LabelValueInteger> getBarChartDataTop10Users(AiStatRepository statRepo, String created, Prop prop) {
-        Date[] dateRangeArr = StatService.processDateRangeString(created);
-
-        StringBuilder query = new StringBuilder("SELECT ");
-        if (Constants.DB_TYPE == Constants.DB_MSSQL) query.append("TOP 10 ");
-        query.append("user_id, SUM(used_tokens) AS used_tokens FROM ai_stats WHERE created >= ? AND created <= ?");
-        if(Constants.DB_TYPE == Constants.DB_ORACLE) query.append(" AND ROWNUM <= 10");
-        query.append(CloudToolsForCore.getDomainIdSqlWhere(true));
-        query.append(" GROUP BY user_id ORDER BY used_tokens DESC");
-        if (Constants.DB_TYPE == Constants.DB_MYSQL || Constants.DB_TYPE == Constants.DB_PGSQL) query.append(" LIMIT 10");
-
-        List<LabelValueInteger> values = new ArrayList<>();
-        new ComplexQuery().setSql(query.toString()).setParams( new Timestamp(dateRangeArr[0].getTime()), new Timestamp(dateRangeArr[1].getTime()) ).list(new Mapper<LabelValueInteger>() {
-			@Override
-			public LabelValueInteger map(ResultSet rs) throws SQLException {
-                UserDetails user = UsersDB.getUserCached(rs.getInt("user_id"));
-				values.add(new LabelValueInteger((user == null) ? prop.getText("calendar.neznamy") : user.getFullName(), rs.getInt("used_tokens")));
-                return null;
-			}
-		});
-
-        return values;
+    public static List<LabelValueInteger> getBarChartDataTop10Users(AiStatRepository statRepo, String created, Prop prop) {
+        return userTokenTotals(created, prop, true, LabelValueInteger::new);
     }
 
-    public static final List<TokenUsersDTO> getTokenUsersTableList(String created, Prop prop) {
-        Date[] dateRangeArr = StatService.processDateRangeString(created);
+    public static List<TokenUsersDTO> getTokenUsersTableList(String created, Prop prop) {
+        return userTokenTotals(created, prop, false, TokenUsersDTO::new);
+    }
 
-        StringBuilder query = new StringBuilder("SELECT user_id, SUM(used_tokens) AS used_tokens FROM ai_stats WHERE created >= ? AND created <= ? ");
-        query.append(CloudToolsForCore.getDomainIdSqlWhere(true)).append("GROUP BY user_id ORDER BY used_tokens DESC");
-
-        List<TokenUsersDTO> values = new ArrayList<>();
-        new ComplexQuery().setSql(query.toString()).setParams( new Timestamp(dateRangeArr[0].getTime()), new Timestamp(dateRangeArr[1].getTime()) ).list(new Mapper<TokenUsersDTO>() {
-            @Override
-			public TokenUsersDTO map(ResultSet rs) throws SQLException {
+    private static <T> List<T> userTokenTotals(String created, Prop prop, boolean topTen, BiFunction<String, Integer, T> row) {
+        Date[] range = StatService.processDateRangeString(created);
+        return new ComplexQuery().setSql(userTokenTotalsSql(topTen))
+            .setParams(new Timestamp(range[0].getTime()), new Timestamp(range[1].getTime()))
+            .list(rs -> {
                 UserDetails user = UsersDB.getUserCached(rs.getInt("user_id"));
-                values.add(
-                    new TokenUsersDTO(
-                        (user == null) ? prop.getText("calendar.neznamy") : user.getFullName(),
-                        rs.getInt("used_tokens")
-                    )
-                );
+                return row.apply(user == null ? prop.getText("calendar.neznamy") : user.getFullName(), rs.getInt("used_tokens"));
+            });
+    }
 
-                return null;
-            }
-        });
-
-        return values;
+    static String userTokenTotalsSql(boolean topTen) {
+        return """
+            SELECT user_id, used_tokens FROM (
+                SELECT user_id, SUM(used_tokens) AS used_tokens,
+                    ROW_NUMBER() OVER (ORDER BY SUM(used_tokens) DESC, user_id) AS user_rank
+                FROM ai_stats WHERE created >= ? AND created <= ? %s
+                GROUP BY user_id
+            ) ranked %s ORDER BY user_rank
+            """.formatted(CloudToolsForCore.getDomainIdSqlWhere(true), topTen ? "WHERE user_rank <= 10" : "");
     }
 
     private static final List<LabelValueInteger> processMapToList(Map<Long, Integer> mappedValues, AssistantDefinitionRepository assistantsRepo, Prop prop) {

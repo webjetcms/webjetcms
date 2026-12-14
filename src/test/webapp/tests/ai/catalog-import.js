@@ -32,9 +32,9 @@ function open(I, DT, kind) {
 
 function row(filename) { return modal + ' [data-catalog-file="' + filename + '"]'; }
 
-function save(I, success = 1, failed = 0) {
+function save(I, i18n, success = 1, failed = 0) {
     I.clickCss(modal + ' .ai-catalog-save');
-    I.waitForText(`Uložené: ${success}. Neúspešné: ${failed}.`, 20, modal + ' .ai-catalog-status');
+    I.waitForText(i18n.get("Saved: {1}. Failed: {2}.").replace('{1}', success).replace('{2}', failed), 20, modal + ' .ai-catalog-status');
 }
 
 async function find(I, endpoint, name) {
@@ -51,7 +51,7 @@ function assistantFile(name, instructions, extra = {}) {
         className: 'sk.iway.iwcm.doc.DocDetails', fieldFrom: 'data', fieldTo: 'data', active: true, ...extra }) + '\n---\n\n' + instructions;
 }
 
-Scenario('selected skills are created and updated without duplicates and previews cannot execute HTML @screenshot', async ({ I, DT, DTE, Document }) => {
+Scenario('selected skills are created and updated without duplicates and previews cannot execute HTML @screenshot', async ({ I, DT, DTE, Document, i18n }) => {
     const name = prefix + '-skill';
     const filename = name + '.md';
     const omitted = prefix + '-unselected.md';
@@ -61,7 +61,7 @@ Scenario('selected skills are created and updated without duplicates and preview
     open(I, DT, 'skills');
     I.verifyDisabled(modal + ' .ai-catalog-save');
     I.see('2', modal + ' .ai-catalog-count');
-    I.see('Importovať vybrané (0)', modal + ' .ai-catalog-save');
+    I.see(i18n.get("Import selected") + ' (0)', modal + ' .ai-catalog-save');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
     I.see('<img src=x', row(filename) + ' pre');
     I.dontSeeElementInDOM(row(filename) + ' pre img');
@@ -70,24 +70,24 @@ Scenario('selected skills are created and updated without duplicates and preview
     I.clickCss(row(filename) + ' .ai-catalog-preview');
     I.dontSeeElement(row(filename) + ' pre');
     I.checkOption(modal + ' #ai-catalog-all');
-    I.see('Importovať vybrané (2)', modal + ' .ai-catalog-save');
+    I.see(i18n.get("Import selected") + ' (2)', modal + ' .ai-catalog-save');
     I.uncheckOption(row(omitted) + ' input');
-    I.see('Importovať vybrané (1)', modal + ' .ai-catalog-save');
+    I.see(i18n.get("Import selected") + ' (1)', modal + ' .ai-catalog-save');
     I.seeElement(modal + ' #ai-catalog-all:indeterminate');
-    save(I);
+    save(I, i18n);
     const created = await find(I, skillsEndpoint, name);
     I.assertEqual(created.length, 1);
     I.assertEqual(created[0].instructions, body);
     I.assertEqual((await find(I, skillsEndpoint, prefix + '-unselected')).length, 0);
 
-    files[filename] = 'Pomáhaj redaktorovi vytvoriť webovú stránku.\n\n1. Vyžiadaj si cieľový priečinok.\n2. Priprav názov a obsah podľa zadania.\n3. Pomocou @tool(webpages_add) ulož pracovnú verziu.\n4. Oznám používateľovi ID a výsledok uloženia.\n\nĎalšie operácie so stránkami: @group(sk.iway.iwcm.editor.rest.WebpagesRestController).';
+    files[filename] = i18n.get("Help the editor create a web page.\n\n1. Ask for the destination folder.\n2. Prepare the title and content from the request.\n3. Save a draft using @tool(webpages_add).\n4. Report the page ID and save result.\n\nOther page operations: @group(sk.iway.iwcm.editor.rest.WebpagesRestController).");
     I.clickCss(modal + ' .ai-catalog-reload');
-    I.waitForText('Aktualizácia', 15, row(filename) + ' .ai-catalog-result');
+    I.waitForText(i18n.get("Update::catalog"), 15, row(filename) + ' .ai-catalog-result');
     I.checkOption(row(filename) + ' input');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
     Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/github/github-skills-update.png');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
-    save(I);
+    save(I, i18n);
     Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/github/github-skills-result.png');
     const updated = await find(I, skillsEndpoint, name);
     I.assertEqual(updated.length, 1);
@@ -99,7 +99,7 @@ Scenario('selected skills are created and updated without duplicates and preview
     I.seeElement(modal + ' .show-help');
     I.seeElement(modal + ' .modal-header .close');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
-    I.see('Pomáhaj redaktorovi', row(filename) + ' pre');
+    I.see(files[filename].split('\n')[0], row(filename) + ' pre');
     const preview = await I.grabElementBoundingRect(row(filename) + ' pre');
     const dialog = await I.grabElementBoundingRect(modal + ' .modal-content');
     I.assertTrue(preview.x >= dialog.x && preview.x + preview.width <= dialog.x + dialog.width, 'Preview must fit within the dialog width');
@@ -122,15 +122,15 @@ Scenario('selected skills are created and updated without duplicates and preview
     DTE.cancel('aiSkillsDataTable');
 });
 
-Scenario('assistant imports update declared settings and preserve local token limits and notifications @screenshot', async ({ I, DT, DTE, Document }) => {
+Scenario('assistant imports update declared settings and preserve local token limits and notifications @screenshot', async ({ I, DT, DTE, Document, i18n }) => {
     const name = prefix + '-assistant';
     const filename = name + '.md';
-    const instructions = 'Pomáhaj redaktorovi so správou webových stránok (autotest).\nPostup tvorby pracovnej verzie: @skill(' + prefix + '-skill)\nDostupné nástroje: @tool(webpages_add)';
+    const instructions = i18n.get("Help the editor manage web pages (autotest).\nDraft workflow: @skill({skill})\nAvailable tools: @tool(webpages_add)").replace('{skill}', prefix + '-skill');
     const files = { [filename]: assistantFile(name, instructions), [prefix + '-ignored.md']: assistantFile(prefix + '-ignored', 'Ignored') };
     mockCatalog(I, files);
     open(I, DT, 'assistants');
     I.checkOption(row(filename) + ' input');
-    save(I);
+    save(I, i18n);
     const created = await find(I, assistantsEndpoint, name);
     I.assertEqual(created.length, 1);
     // Set installation-specific fixture settings through the same session-protected Editor API.
@@ -141,21 +141,21 @@ Scenario('assistant imports update declared settings and preserve local token li
             body: JSON.stringify({ action: 'edit', data: { [id]: current } }) })).json();
     }, { endpoint: assistantsEndpoint, id: created[0].id });
     I.assertTrue(Array.isArray(setup.data) && setup.data.length === 1);
-    files[filename] = assistantFile(name, instructions + '\nPo uložení oznám ID stránky a stav publikovania.', { model: 'gemini-flash-latest', active: false, description: 'Updated description' });
+    files[filename] = assistantFile(name, instructions + '\n' + i18n.get("After saving, report the page ID and publication status."), { model: 'gemini-flash-latest', active: false, description: i18n.get("Updated description") });
     I.clickCss(modal + ' .ai-catalog-reload');
-    I.waitForText('Aktualizácia', 15, row(filename) + ' .ai-catalog-result');
+    I.waitForText(i18n.get("Update::catalog"), 15, row(filename) + ' .ai-catalog-result');
     I.checkOption(row(filename) + ' input');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
     Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/github/github-assistants-update.png');
     I.clickCss(row(filename) + ' .ai-catalog-preview');
-    save(I);
+    save(I, i18n);
     DT.waitForLoader();
     await I.clickIfVisible('div.toast-container .toast-close-button');
     Document.screenshotElement(modal + ' .modal-content', '/redactor/ai/github/github-assistants-result.png');
     const updated = await find(I, assistantsEndpoint, name);
     I.assertEqual(updated.length, 1);
     I.assertEqual(updated[0].id, created[0].id);
-    I.assertEqual(updated[0].instructions, instructions + '\nPo uložení oznám ID stránky a stav publikovania.');
+    I.assertEqual(updated[0].instructions, instructions + '\n' + i18n.get("After saving, report the page ID and publication status."));
     I.assertEqual(updated[0].model, 'gemini-flash-latest');
     I.assertEqual(updated[0].active, false);
     I.assertEqual(updated[0].tokenLimit, 123);
@@ -180,12 +180,12 @@ Scenario('assistant imports update declared settings and preserve local token li
     DTE.cancel();
 });
 
-Scenario('missing skills and malformed assistant metadata are visible and cannot be selected @screenshot', async ({ I, DT, Document }) => {
+Scenario('missing skills and malformed assistant metadata are visible and cannot be selected @screenshot', async ({ I, DT, Document, i18n }) => {
     const missing = prefix + '-missing.md';
     const malformed = prefix + '-malformed.md';
     mockCatalog(I, { [missing]: assistantFile(prefix + '-missing', '@skill(' + prefix + '-absent)'), [malformed]: '{"instructions":"no header"}' });
     open(I, DT, 'assistants');
-    I.see('Najprv importujte chýbajúce zručnosti', row(missing));
+    I.see(i18n.get("First import the missing skills"), row(missing));
     I.verifyDisabled(row(missing) + ' input');
     I.verifyDisabled(row(malformed) + ' input');
     I.verifyDisabled(modal + ' .ai-catalog-save');
@@ -193,7 +193,7 @@ Scenario('missing skills and malformed assistant metadata are visible and cannot
     I.stopMockingRoute(github);
 });
 
-Scenario('partial saves report HTTP 200 validation failures and keep successful rows from being resubmitted', async ({ I, DT }) => {
+Scenario('partial saves report HTTP 200 validation failures and keep successful rows from being resubmitted', async ({ I, DT, i18n }) => {
     const good = prefix + '-partial-good.md';
     const bad = prefix + '-partial-bad.md';
     mockCatalog(I, { [good]: 'Good skill', [bad]: 'Bad skill' });
@@ -206,12 +206,12 @@ Scenario('partial saves report HTTP 200 validation failures and keep successful 
     });
     open(I, DT, 'skills');
     I.checkOption(modal + ' #ai-catalog-all');
-    save(I, 1, 1);
+    save(I, i18n, 1, 1);
     I.see('Validation autotest', row(bad));
     I.verifyDisabled(row(good) + ' input');
     await I.dontSeeCheckboxIsChecked(row(bad) + ' input');
-    I.assertDeepEqual(saveLabels, ['Importovať vybrané (2)', 'Importovať vybrané (1)']);
-    I.see('Importovať vybrané (0)', modal + ' .ai-catalog-save');
+    I.assertDeepEqual(saveLabels, [i18n.get("Import selected") + ' (2)', i18n.get("Import selected") + ' (1)']);
+    I.see(i18n.get("Import selected") + ' (0)', modal + ' .ai-catalog-save');
     I.stopMockingRoute('**/admin/rest/settings/ai-skills/editor');
     I.stopMockingRoute(github);
 });
@@ -246,4 +246,3 @@ Scenario('remove catalog import fixtures @screenshot', async ({ I, DT }) => {
     DT.filterContains('name', prefix, '#aiSkillsDataTable_wrapper');
     if (await I.grabNumberOfVisibleElements(locate('#aiSkillsDataTable tbody td.dt-row-edit').withText(prefix)) > 0) DT.deleteAll('aiSkillsDataTable');
 });
-

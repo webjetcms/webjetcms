@@ -98,6 +98,21 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         public Result {
             progress = AiTaskPlan.sanitize(progress);
         }
+
+        /** A DataTable may report a failed write in a successful HTTP response. */
+        public static boolean hasErrors(Map<?, ?> body) {
+            return (body.get("error") instanceof String error && !error.isEmpty()) || Boolean.FALSE.equals(body.get("result"))
+                    || (body.get("fieldErrors") instanceof List<?> errors && !errors.isEmpty())
+                    || (body.get("notify") instanceof List<?> notices && notices.stream()
+                        .anyMatch(notice -> notice instanceof Map<?, ?> item && "error".equals(item.get("type"))));
+        }
+
+        /** Returns a positive numeric record ID representable as a JavaScript integer. */
+        public static Long numericId(Object value) {
+            if (value instanceof Number n && n.longValue() > 0 && n.longValue() <= 9_007_199_254_740_991L
+                    && n.doubleValue() == n.longValue()) return n.longValue();
+            return null;
+        }
     }
 
     /** Prepares the tool protocol before the provider task moves to its worker thread. */
@@ -142,7 +157,6 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         var protocol = new AiToolProtocol(definitions, names, values, guidance, runtime.discoversCatalog(), chatProgress);
         // Past arguments are observations, including requests rejected for invalid arguments; only a new call is schema-validated.
         for (Result result : values) {
-            if (chatProgress && AiTaskPlan.LEGACY_TOOL.equals(result.name())) continue;
             protocol.definition(result.name());
         }
         return protocol;
@@ -150,20 +164,13 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
 
     public static void validateResults(List<Result> values) {
         if (values == null || values.isEmpty()) return;
-        // Saved turns may contain up to twelve separate progress acknowledgements from older clients.
-        int legacyUpdates = 0;
+        if (values.size() > MAX_CALLS) throw new IllegalArgumentException("Too many tool results.");
         for (Result result : values) {
             if (result == null || result.name() == null || !result.name().matches("[A-Za-z0-9_-]{1,64}")
                     || result.arguments() == null || (result.status() != 0 && (result.status() < 100 || result.status() > 599))) {
                 throw new IllegalArgumentException("Invalid tool result.");
             }
-            if (AiTaskPlan.LEGACY_TOOL.equals(result.name())) {
-                if (++legacyUpdates > 12 || result.status() != 200 || result.uncertain() || !Map.of("accepted", true).equals(result.result())) {
-                    throw new IllegalArgumentException("Invalid legacy plan acknowledgement.");
-                }
-            }
         }
-        if (values.size() - legacyUpdates > MAX_CALLS) throw new IllegalArgumentException("Too many tool results.");
         try {
             if (JSON.writeValueAsBytes(values).length > 2 * MAX_ARGUMENT_BYTES) throw new IllegalArgumentException("Tool results are too large.");
         } catch (JsonProcessingException e) {
@@ -320,9 +327,6 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
 
     /** Describes what the backend actually returned without asking another model to interpret success. */
     private Map<String, Object> observation(Result result, boolean includeArguments) {
-        if (AiTaskPlan.LEGACY_TOOL.equals(result.name())) {
-            return Map.of("name", result.name(), "result", result.result());
-        }
         AiToolDefinition tool = definition(result.name());
         var observation = new LinkedHashMap<String, Object>();
         observation.put("name", result.name());
@@ -387,7 +391,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     }
 
     private void applyCall(String name, Map<String, Object> args, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
-        if (results.stream().filter(result -> !AiTaskPlan.LEGACY_TOOL.equals(result.name())).count() >= MAX_CALLS) {
+        if (results.size() >= MAX_CALLS) {
             reportToolLimit(target, prop);
             return;
         }
@@ -418,18 +422,13 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     private String repeatedCallError(AiToolDefinition tool, Map<String, Object> args) {
         if (results.isEmpty()) return null;
         if (!tool.writes()) {
-            for (int i = results.size() - 1; i >= 0; i--) {
-                Result last = results.get(i);
-                if (AiTaskPlan.LEGACY_TOOL.equals(last.name())) continue;
-                return last.name().equals(tool.name()) && sameJson(last.arguments(), args)
-                        ? "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched."
-                        : null;
-            }
-            return null;
+            Result last = results.get(results.size() - 1);
+            return last.name().equals(tool.name()) && sameJson(last.arguments(), args)
+                    ? "The same read was already performed. Use its result or change the lookup arguments; this duplicate was not dispatched."
+                    : null;
         }
         String duplicateOutcome = null;
         for (Result previous : results) {
-            if (AiTaskPlan.LEGACY_TOOL.equals(previous.name())) continue;
             String state = outcome(previous);
             if ("unknown".equals(state) || "partial".equals(state)) {
                 return "A previous write has an unknown or partial outcome. This write was not dispatched. Use a targeted read to establish what changed, then report the confirmed and uncertain parts.";

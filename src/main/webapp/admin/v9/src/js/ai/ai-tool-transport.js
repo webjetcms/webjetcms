@@ -156,8 +156,6 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
     const mayHaveSaved = () => [...writes.values()].some(outcome => outcome.uncertain || !outcome.rejected || outcome.ids.length > 0);
     const reportWrites = () => onWrite(writeStatus(), mayHaveSaved(), [...writes.values()]);
     let previous;
-    let legacyPlanAcknowledged = false;
-    let endpointCalls = 0;
     try {
         for (;;) {
             signal?.throwIfAborted();
@@ -177,18 +175,8 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
             if (!validCall(call)) {
                 throw new Error(WJ.translate('components.ai.tools.invalidStep.js'));
             }
-            if (call.name === 'ai_plan_update') {
-                // A saved turn started on an older server may still have one pending plan acknowledgement.
-                if (!call.chat || legacyPlanAcknowledged || call.write !== false || !Array.isArray(call.arguments.steps)) {
-                    throw new Error(WJ.translate('components.ai.tools.invalidStep.js'));
-                }
-                if (!answer.plan) onPlan?.(call.arguments);
-                results.push({ name: call.name, arguments: call.arguments, status: 200, result: { accepted: true }, uncertain: false });
-                legacyPlanAcknowledged = true;
-                continue;
-            }
             const key = call.name + JSON.stringify(canonicalArguments(call.arguments));
-            if (endpointCalls >= maxCalls || key === previous || writes.has(key)) throw new Error(WJ.translate('components.ai.tools.limit.js'));
+            if (results.length >= maxCalls || key === previous || writes.has(key)) throw new Error(WJ.translate('components.ai.tools.limit.js'));
             const write = call.write !== false;
             if (write) {
                 const blocked = [...writes.values()].find(outcome => outcome.uncertain || (outcome.rejected && outcome.ids.length > 0));
@@ -205,7 +193,6 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
             const { observation, outcome } = delivery;
             const succeeded = Boolean(call.progress) && !observation.uncertain && !rejected(observation, call);
             onToolActivity?.(null, true, succeeded);
-            endpointCalls++;
             previous = key;
             results.push(observation);
             if (write) {

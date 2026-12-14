@@ -14,7 +14,7 @@ Po kliknutí na složku ve stromové struktuře se zobrazí web stránky ve vybr
   - Aplikovat na všechny existující podsložky a podstránky - pokud zaškrtnete a složku uložíte, vygeneruje se nová URL adresa všem podstránkám té složky a podsložek.
 - Doména - pokud používáte Multi Domain WebJET a upravujete kořenový adresář sem zadáváte doménu pro kterou se zobrazují stránky v tomto adresáři (a podadresářích).
   - Změnit přesměrování domény, konfigurační proměnné a překladové texty s prefixem domény - pokud změníte doménu a zvolíte tuto možnost doméně se změní i ve stávajících přesměrování, konfiguračních proměnných a překladových klíčích s prefixem původní domény.
-- Nadřazená složka - složka, která je rodičem této složky. Určuje, kde se bude tato složka nacházet ve stromové struktuře.
+- Nadřazená složka určuje umístění ve stromu. Při přesunu vyberte existující složku, kterou smíte upravovat. Pokud vyberete přesouvanou složku nebo některou z jejích podsložek, WebJET přesun odmítne.
 - Hlavní stránka složky - web stránka, která bude použita jako hlavní web stránka složky po kliknutí na název složky v menu.
 - Dostupnost složky pro veřejnost - určuje zda se jedná o veřejnou, nebo neveřejnou (interní) složku. Neveřejná složka se běžným návštěvníkům nezobrazuje ve stromové struktuře navigace (zobrazuje se pouze v admin části). Stránky v neveřejné složce nelze vyhledat a nezobrazují se v menu.
 

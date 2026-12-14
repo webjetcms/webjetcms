@@ -320,50 +320,37 @@ public class AiAssistantsService {
     }
 
     private Map<String, List<String>> getClassFieldMap() {
-        Cache c = Cache.getInstance();
-        Object mapObject = c.getObject(CLASS_FIELD_MAP_KEY);
-
-        if(mapObject == null) {
-            Map<String, List<String>> classFieldsMap = new HashMap<>();
-            classFieldsMap = findClassesWithAnnotation(classFieldsMap, Entity.class);
-            classFieldsMap = findClassesWithAnnotation(classFieldsMap, WebjetAppStore.class);
-            c.setObject(CLASS_FIELD_MAP_KEY, classFieldsMap, 60);
-            return classFieldsMap;
-        } else {
-            @SuppressWarnings("unchecked")
-            Map<String, List<String>> classFieldsMap = (Map<String, List<String>>) mapObject;
-            return classFieldsMap;
+        Cache cache = Cache.getInstance();
+        @SuppressWarnings("unchecked")
+        Map<String, List<String>> fields = cache.getObject(CLASS_FIELD_MAP_KEY, Map.class);
+        if (fields == null) {
+            fields = discoverClassFields();
+            cache.setObject(CLASS_FIELD_MAP_KEY, fields, 60);
         }
+        return fields;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private Map<String, List<String>> findClassesWithAnnotation(Map<String, List<String>> classFieldsMap, Class foundClass) {
+    private Map<String, List<String>> discoverClassFields() {
+        Map<String, List<String>> classFields = new HashMap<>();
         ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
-        provider.addIncludeFilter(new AnnotationTypeFilter(foundClass));
+        provider.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
+        provider.addIncludeFilter(new AnnotationTypeFilter(WebjetAppStore.class));
 
         for (String packageName : AppManager.getPackageNames()) {
-			for (BeanDefinition beanDef : provider.findCandidateComponents(packageName)) {
+            for (BeanDefinition bean : provider.findCandidateComponents(packageName)) {
+                String className = bean.getBeanClassName();
+                if (className == null || classFields.containsKey(className)) continue;
                 try {
-
-                    String fqdn = beanDef.getBeanClassName();
-					if (fqdn == null || classFieldsMap.get(fqdn) != null) { continue; }
-
-                    List<String> fieldsNames = new ArrayList<>();
-                    for (Field field : AuditEntityListener.getDeclaredFieldsTwoLevels( Class.forName(fqdn) )) {
-                        if (field.isAnnotationPresent(DataTableColumn.class)) {
-                            fieldsNames.add( field.getName() );
-                        }
-                    }
-
-                    classFieldsMap.put(fqdn, fieldsNames);
-
+                    List<String> names = Arrays.stream(AuditEntityListener.getDeclaredFieldsTwoLevels(Class.forName(className)))
+                        .filter(field -> field.isAnnotationPresent(DataTableColumn.class))
+                        .map(Field::getName).toList();
+                    classFields.put(className, names);
                 } catch (Exception e) {
-					Logger.error(AppManager.class, "Got exception: " + e.getMessage());
-				}
+                    Logger.error(AiAssistantsService.class, "Unable to discover assistant fields for " + className, e);
+                }
             }
         }
-
-        return classFieldsMap;
+        return classFields;
     }
 
     /**

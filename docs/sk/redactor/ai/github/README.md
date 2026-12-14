@@ -4,6 +4,8 @@ Import prenesie vybrané definície [asistentov](../settings/README.md) a [zruč
 
 ## Prvé pridanie zručností a asistenta
 
+Ak chcete v editore vytvárať stránky s asistentom **DOC-HTML-01 Website Builder**, vyberte najprv obe jeho zručnosti. `PageBuilder_1.0` opisuje štruktúru HTML blokov a `Webpages_Management_1.0` postup pri čítaní a ukladaní stránok a priečinkov. Po ich importe vyberte v katalógu asistenta.
+
 1. Otvorte **AI nástroje → Zručnosti** a kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu** vpravo v nástrojovej lište.
 2. V dialógu skontrolujte dostupné položky. Kliknutím na **Náhľad** rozbalíte obsah súboru pod riadkom; náhľad môžete otvoriť aj bez označenia položky.
 3. Označte požadované zručnosti a kliknite na **Importovať vybrané**. Číslo v zátvorke udáva počet označených položiek. **Vybrať všetky** označí všetky položky, ktoré možno importovať.
@@ -45,7 +47,7 @@ Ak asistent odkazuje na neexistujúcu zručnosť, import najprv vypíše jej ná
 
 | Problém | Ako pokračovať |
 | --- | --- |
-| Neplatný súbor alebo hlavička asistenta | Opravte súbor v katalógu podľa jeho [formátu](../../../../../.wj-assistants/README.md) a po sprístupnení na GitHube katalóg znova načítajte. |
+| Neplatný súbor alebo hlavička asistenta | Opravte súbor podľa [príkladu definície asistenta](#pridanie-a-úprava-súborov-v-githube) a po sprístupnení na GitHube katalóg znova načítajte. |
 | Viac záznamov s rovnakou identitou | Skontrolujte duplicity v aktuálnej doméne a upravte ich názvy alebo odstráňte nepotrebné záznamy. |
 | Priečinok alebo súbor nie je na GitHube dostupný | Overte, či bol katalóg publikovaný na nastavenej vetve a či je dostupné spojenie s GitHubom. |
 | Chyba uloženia alebo neistý výsledok | Skontrolujte príslušný záznam v tabuľke. Neúspešné uloženia sa automaticky neopakujú; pred ďalším pokusom použite **Znova načítať**. |
@@ -77,9 +79,27 @@ Nové súbory ukladajte priamo do príslušného priečinka katalógu v repozit�
 ```
 
 - **Zručnosť:** vytvorte `.wj-assistants/skills/<názov zručnosti>.md`. Názov súboru bez `.md` sa použije ako názov zručnosti vo WebJET CMS a celý obsah súboru ako jej inštrukcie. Ak do úvodnej hlavičky medzi riadkami `---` pridáte jednoriadkový údaj `description`, import ním vyplní prázdne pole **Opis**. Existujúci opis zostane zachovaný.
-- **Asistent:** vytvorte `.wj-assistants/assistants/<názov súboru>.md`. Súbor začína konfiguráciou vo formáte JSON medzi riadkami `---`, po ktorej nasleduje prázdny riadok a inštrukcie. Názov a poskytovateľa asistenta určujú položky `name` a `provider` v tejto hlavičke. Povinné polia a vzor sú v [opise formátu katalógu](../../../../../.wj-assistants/README.md).
+- **Asistent:** vytvorte `.wj-assistants/assistants/<názov súboru>.md`. Súbor začína konfiguráciou vo formáte JSON medzi riadkami `---`, po ktorej nasleduje prázdny riadok a inštrukcie. Povinné sú neprázdne textové hodnoty `name`, `provider`, `action`, `className` a `fieldTo`. Názov a poskytovateľa pri aktualizácii zachovajte.
 
-Import načítava iba súbory `.md` priamo v priečinkoch `skills` a `assistants`; vnorené priečinky neprehľadáva.
+Napríklad tento súbor pridá četového asistenta do rýchleho vyhľadávania. Pred importom pridajte zručnosť `Webpages_Management_1.0`, na ktorú odkazuje.
+
+```markdown
+---
+{
+  "name": "Správa stránok",
+  "provider": "gemini",
+  "model": "gemini-pro-latest",
+  "active": true,
+  "action": "live_chat",
+  "className": "CHAT_SEARCH",
+  "fieldTo": "top-search-field"
+}
+---
+
+Pri úprave stránok postupuj podľa @skill(Webpages_Management_1.0).
+```
+
+Pri importe sa načítavajú súbory `.md` priamo v príslušnom priečinku. Ak zoznam z GitHubu obsahuje 1 000 alebo viac položiek, import ho odmietne ako neúplný. Počet zahŕňa aj položky, ktoré nie sú definíciami.
 
 Pri úprave existujúcej definície zmeňte jej pôvodný súbor. Ak má import aktualizovať rovnaký záznam, zachovajte názov súboru zručnosti, pri asistentovi hodnoty `name` a `provider` v hlavičke.
 

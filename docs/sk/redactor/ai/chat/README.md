@@ -20,7 +20,7 @@ Ak má asistent zapnuté postupné načítanie, pri čete bez nástrojov odpove�
 
 Odpovede zobrazujú Markdown vrátane nadpisov, zoznamov, zvýraznenia a tabuliek. Pri mene odosielateľa je čas správy. Vedľa tlačidla **Kopírovať** vidíte počet tokenov spotrebovaných na danú odpoveď. Ikona merača vedľa poľa správy zobrazí po prejdení myšou, zameraní klávesnicou alebo ťuknutí počet tokenov spotrebovaných v tomto čete. V prehľade sú vstupné tokeny, výstupné tokeny a celková spotreba. Ak sa v histórii uložil iba súčet, pri vstupných a výstupných tokenoch sa zobrazí pomlčka. Tlačidlo **Kopírovať** skopíruje pôvodný text aj s Markdown značkami. Názvy tlačidiel s ikonami sa zobrazia v bubline po prejdení myšou alebo zameraní klávesnicou.
 
-Ak asistent potrebuje cieľový priečinok webovej stránky, v odpovedi otvorí strom priečinkov. Vyberte priečinok, skontrolujte cestu a potvrďte ju tlačidlom **Použiť priečinok**. Čet odošle jeho ID ako ďalšiu správu.
+Ak asistent potrebuje cieľový priečinok webovej stránky, v odpovedi otvorí strom priečinkov. Vybrať môžete priečinok, ktorý máte právo upravovať. Skontrolujte cestu a potvrďte ju tlačidlom **Použiť priečinok**. Čet odošle jeho ID ako ďalšiu správu. Výber v čete nemení naposledy otvorený priečinok v sekcii **Web stránky**.
 
 Ak asistent vráti HTML kód, napríklad pri tvorbe PageBuilder stránky, zobrazí sa karta **Návrh obsahu**. Po dokončení odpovede sa automaticky otvorí jej **Náhľad** a starší návrh sa zbalí. Vysvetlenie mimo HTML bloku zostáva viditeľné.
 
@@ -36,6 +36,8 @@ Prezeranie návrhu nemení obsah poľa ani stránky. Vložíte ho až tlačidlom
 ## Výber zručnosti, skupiny alebo nástroja
 
 Napíšte do správy znak `$`. Na karte **Všetko** sa zobrazia prvé dve položky z každej kategórie dostupné pre vybraného asistenta s vašimi oprávneniami. Celý zoznam nájdete na karte danej kategórie.
+
+![Ponuka zručností, skupín a nástrojov po zadaní znaku $](chat-references.png)
 
 1. Za znak `$` napíšte časť názvu alebo opisu. Nástroje môžete vyhľadať aj podľa HTTP metódy, napríklad `$POST`. Metódu označuje farebný štítok.
 2. Ak chcete zúžiť výber, prepnite na kartu **Zručnosti**, **Skupiny nástrojov** alebo **Nástroje**. Číslo na karte udáva počet výsledkov vyhľadávania. Pri každej skupine vidíte, koľko jej nástrojov môže asistent použiť.
@@ -53,13 +55,15 @@ Pri ručnom zadávaní sa odkaz zvýrazní po napísaní uzatváracej zátvorky.
 
 ## Volania nástrojov
 
-Asistent s [priradenými nástrojmi](../settings/README.md#karta---inštrukcie) môže pracovať so záznamami, ku ktorým máte prístup. Napríklad ho môžete požiadať, aby z priloženého dokumentu vytvoril pracovnú verziu stránky vo vybranom priečinku. Takýto zápis prebehne už počas rozhovoru.
+Ak poskytovateľ podporuje nástroje, četový asistent bez výslovne priradených nástrojov, skupín či zručností môže sám vyhľadať a použiť nástroje dostupné prihlásenému používateľovi vrátane zápisu. Správca môže výber obmedziť v [inštrukciách asistenta](../settings/README.md#karta---inštrukcie). Ak napríklad požiadate asistenta o vytvorenie pracovnej verzie stránky z prílohy, môže ju uložiť už počas rozhovoru.
 
 Pri zložitejšom zadaní môže asistent po načítaní potrebných zručností a nástrojov zobraziť **Plán úlohy**. WebJET zvýrazní aktuálny krok a podľa výsledku volania nástroja označí jeho stav. Ak pozná počet záznamov, môže uviesť aj priebeh, napríklad 24 z 56 skontrolovaných stránok. Asistent môže plán upraviť pri ďalšom volaní nástroja. Samotné zobrazenie priebehu nevyžaduje ďalšiu požiadavku na model.
 
 Kliknutím na nadpis plán zbalíte alebo rozbalíte. Po úspešnej odpovedi sa plán so všetkými dokončenými krokmi zbalí automaticky. V uloženom čete nájdete posledný stav plánu aj po prerušení úlohy.
 
-Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hlásení o neistom výsledku skontrolujte cieľový záznam pred zopakovaním požiadavky.
+![Rozbalený plán s dokončenými krokmi](chat-plan.png)
+
+Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hromadnom zápise sa môžu niektoré riadky uložiť, aj keď nástroj ohlási chybu. Pri čiastočnom alebo neistom výsledku čet vynechá odkazy na otvorenie záznamov. Pred opakovaním požiadavky skontrolujte v cieľovej tabuľke vrátené ID aj ostatné riadky dávky.
 
 Ak nástroj potvrdí vytvorenie záznamu a poskytne jeho adresu, kliknite na **Otvoriť výsledok**. V novej karte sa napríklad otvorí uložená verzia stránky alebo sa v strome označí vytvorený priečinok. Odkaz nájdete aj pri odpovedi v histórii četu.
 
@@ -67,7 +71,7 @@ Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruš
 
 ### Príklad: vytvorenie pracovnej verzie stránky
 
-Použite asistenta, ktorý má priradenú zručnosť pre správu stránok a nástroj `webpages_add`. Názov asistenta v ponuke závisí od jeho nastavenia. Bežný četový asistent bez priradených nástrojov môže pripraviť text, ale nevykoná uloženie stránky.
+V tomto príklade má asistent priradenú zručnosť pre správu stránok s nástrojom `webpages_add`. Na vytvorenie stránky potrebujete právo pridávať stránky a prístup k cieľovému priečinku v aktuálnej doméne.
 
 1. Otvorte **Hľadať… → AI Čet**, začnite nový čet a vyberte asistenta.
 2. Napíšte napríklad: „Vytvor pracovnú verziu stránky Školenie WebJET CMS s pozvánkou na školenie pre redaktorov. Pred uložením sa ma opýtaj na priečinok.“
@@ -145,6 +149,8 @@ Ikona **Súbory v čete** vpravo v hlavičke otvorí panel so súbormi zo všetk
 
 Prílohu stiahnete aj kliknutím na jej názov alebo ikonu sťahovania priamo pri správe. Súbor sa stiahne pod pôvodným názvom. Prílohy zostávajú dostupné aj po obnovení stránky, kým rozhovor nevymažete. Na úzkej obrazovke sa panely histórie a súborov zobrazujú ponad rozhovor vždy po jednom.
 
+<a id="čet-pri-poli-a-v-editore-stránky"></a>
+
 ## Čet pri poli a v editore stránky
 
 Vo videu uvidíte, ako z priloženého programu školenia v PDF pripravíte pozvánku, spresníte ju v tom istom rozhovore a vložíte do stránky. Po opätovnom otvorení editora nájdete rozhovor v histórii pri obsahu stránky.
@@ -156,6 +162,8 @@ Vo videu uvidíte, ako z priloženého programu školenia v PDF pripravíte pozv
 Pri textovom poli alebo v paneli nástrojov editora kliknite na ikonu AI a vyberte asistenta s typom požiadavky **Čet**. Napíšte zadanie a odošlite ho. Označený text v podporovanom editore má prednosť pred obsahom nastaveného **Zdrojového poľa**. Ak text neoznačíte, použije sa zdrojové pole. Ak ani to nie je nastavené, obsah poľa ani stránky sa neposiela. Rovnaké pravidlo platí pre uložené aj nové záznamy a hromadnú úpravu.
 
 Pred odoslaním môžete rozbaliť **Zdroj** a skontrolovať, aký obsah z editora asistent dostane. Pri návrate do editora sa náhľad zavrie. Po opätovnom rozbalení zobrazí aktuálny obsah. Ak ste medzitým obsah editora upravili a výber už nie je platný, čet vás vyzve, aby ste znova označili text a otvorili asistenta. Rozpísaná správa zostane v čete. Asistent s poskytovateľom **Prehliadač** dostane iba vašu správu.
+
+![Náhľad obsahu zdrojového poľa v čete](chat-source.png)
 
 Pri označenom texte v editore dostane asistent aj pokyn vrátiť iba upravený HTML fragment so zachovaním jeho štruktúry. Napríklad pri požiadavke na tučné písmo má doplniť značky `<strong>` priamo do textu bez pridania nadpisu či obalov PageBuildera. Tento pokyn má pri úprave výberu prednosť pred pravidlami asistenta pre tvorbu celej stránky a nezávisí od nastavených CSS tried obalov. Platí pre dočasné aj ukladané čety spracované serverovým poskytovateľom.
 

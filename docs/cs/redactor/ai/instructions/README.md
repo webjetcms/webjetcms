@@ -26,6 +26,14 @@ Při psaní instrukcí pro OpenAI response API dodržujte tato doporučení:
 
 Dodržováním těchto zásad zajistíte, že odpovědi budou relevantní a použitelné.
 
+## Instrukce s nástroji
+
+Má-li asistent ověřit dostupnost stránky podle ID, použijte například následující instrukci.
+
+> Když uživatel zadá ID stránky, ověř její dostupnost pomocí `@tool(webpages_exists)`. Pokud ID chybí, vyžádej si ho.
+
+Pokud postup používá více asistentů, uložte jej jako [dovednost](../skills/README.md) a odkažte na ni v jejich instrukcích. Značky jako `{userPrompt}` nebo `{inputText}` ponechte v hlavních instrukcích, má-li za ně WebJET dosadit údaje z aktuálního požadavku.
+
 ## Obrázky
 
 Při instrukcích pro generování a úpravu obrázků je třeba do instrukcí vložit značku `{userPrompt}` pro vložení zadaného požadavku uživatele. Tato značka je nahrazena zadaným textem. Příklady instrukcí:

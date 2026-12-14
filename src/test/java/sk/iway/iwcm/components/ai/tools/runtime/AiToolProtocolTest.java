@@ -68,10 +68,9 @@ class AiToolProtocolTest {
         var ordinary = AiToolProtocol.prepare(runtime, List.of());
         assertFalse(ordinary.nativeTools().get(0).inputSchema().contains("_progress"));
         assertFalse(ordinary.instructions().contains("_progress"));
-        assertFalse(chat.instructions().contains(AiTaskPlan.LEGACY_TOOL));
     }
 
-    /** Ignore malformed display hints and compare only endpoint arguments, including across old progress acknowledgements. */
+    /** Ignore malformed display hints and compare only endpoint arguments when a chat resumes. */
     @Test
     void stripsTextProgressBeforeValidationAndDuplicateChecks() {
         var read = new AiToolDefinition("read", "Read", Map.of("type", "object", "additionalProperties", false), "/records", "GET", Map.of());
@@ -85,13 +84,11 @@ class AiToolProtocolTest {
         assertEquals(new AiToolProtocol.Call("read", Map.of(), false, false, "1|Read|Check"), first);
 
         var lookup = new AiToolProtocol.Result(first.name(), first.arguments(), 200, Map.of(), false, first.progress());
-        var legacy = new AiToolProtocol.Result(AiTaskPlan.LEGACY_TOOL, Map.of("steps", List.of()), 200, Map.of("accepted", true), false);
-        var resumed = AiToolProtocol.prepareForChat(runtime, List.of(lookup, legacy), "", Map.of());
+        var resumed = AiToolProtocol.prepareForChat(runtime, List.of(lookup), "", Map.of());
         assertTrue(resumed.observations(false).contains("1|Read|Check"));
-        assertTrue(resumed.nativeResult("id").output().contains("accepted"));
+        assertTrue(resumed.nativeResult("id").output().contains("success"));
         assertCorrection(decide(resumed, call.formatted("\"2\"")), "same read");
         var results = new ArrayList<>(Collections.nCopies(AiToolProtocol.MAX_CALLS, lookup));
-        results.add(legacy);
         AiToolProtocol.validateResults(results);
         results.add(lookup);
         assertThrows(IllegalArgumentException.class, () -> AiToolProtocol.validateResults(results));

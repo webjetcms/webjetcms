@@ -5,19 +5,26 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockMultipartFile;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
@@ -29,6 +36,32 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.json.DataTableAi;
 
 class AiServiceTest {
+
+    /** Name checks preserve request order and use the same filename stems as the image save dialog. */
+    @Test
+    void checksBothImageNamesInTheDestination(@TempDir Path directory) throws Exception {
+        Files.createFile(directory.resolve("Photo.JPG"));
+        Files.createFile(directory.resolve("cover.v2.png"));
+        AiService service = new AiService(List.of(), null, null);
+        ObjectMapper json = new ObjectMapper();
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getRealPath("/images")).thenReturn(directory.toString());
+            tools.when(() -> Tools.getRealPath("/images/new")).thenReturn(directory.resolve("new").toString());
+            assertEquals(json.readTree("""
+                [{"name":"photo.extra.png","doExist":false},{"name":"cover.v2.jpeg","doExist":false}]
+                """), json.readTree(service.checkExistance("/images", "photo.extra.png", "cover.v2.jpeg")));
+            assertEquals(json.readTree("""
+                [{"name":"photo.png","doExist":true},{"name":"photo.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "photo.png", "photo.png")));
+            Files.createFile(directory.resolve("photo-extra.png"));
+            assertEquals(json.readTree("""
+                [{"name":"photo.extra.png","doExist":true},{"name":"photo.extra.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "photo.extra.png", "photo.extra.png")));
+            assertEquals(json.readTree("""
+                [{"name":"photo.png","doExist":false},{"name":"cover.jpg","doExist":false}]
+                """), json.readTree(service.checkExistance("/images/new", "photo.png", "cover.jpg")));
+        }
+    }
 
     @Test
     void backendStructuredInputBypassesHtmlRemoval() {

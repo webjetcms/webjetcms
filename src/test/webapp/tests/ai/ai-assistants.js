@@ -411,6 +411,52 @@ Scenario('Image HTTP errors leave the working state and allow another request', 
     }
 });
 
+Scenario('Reopening a generated image filename conflict saves the current selection once', async ({I, DTE}) => {
+    const saved = [];
+    const base = '**/admin/rest/ai/assistant/';
+    const generatedName = 'alternative-autotest.png';
+    const tempFileName = 'image-picker-autotest.png';
+    const imageName = 'current-autotest.png';
+    const imageLocation = '/images/autotest/';
+    const routes = {
+        'response-image/': route => route.fulfill({
+            json: { tempFiles: [tempFileName], generatedFileName: generatedName, totalTokens: 7 }
+        }),
+        'file/binary/?*': route => route.fulfill({
+            contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+        }),
+        'check-name-location/?*': route => {
+            const name = new URL(route.request().url()).searchParams.get('currentName');
+            return route.fulfill({ json: { response: JSON.stringify([{ name, doExist: true }, { name: generatedName, doExist: false }]) } });
+        },
+        'save-temp-file/': route => {
+            saved.push(route.request().postDataJSON());
+            return route.fulfill({ json: { response: imageLocation + imageName } });
+        }
+    };
+    try {
+        for (const [path, handler] of Object.entries(routes)) await I.mockRoute(base + path, handler);
+        openPageAndPerexTab(I, DTE);
+        startAssistant(I, 'perexImage', 'Vytvoriť nový obrázok', geminiId);
+        I.fillField('#ai-user-prompt', 'Image picker autotest');
+        I.click(locate(containerAiContent + ' button').withText('Generovať'));
+        I.waitForVisible('button.select-image', 10);
+        checkImageInfo(I);
+        I.clickCss('button.select-image');
+        I.clickCss('#toast-ai-name-selection #back');
+        I.fillField('#generated-image-name', imageName);
+        I.fillField('#editorAppimageLocation input', imageLocation);
+        I.clickCss('button.select-image');
+        I.clickCss('#toast-ai-name-selection #rewrite');
+        I.waitForText('Obrázok bol úspešne uložený', 10, containerAiContent);
+        I.assertDeepEqual(saved, [{ tempFileName, imageName, imageLocation }]);
+        await I.waitForInvisible('#toast-container-ai', 10);
+        DTE.cancel();
+    } finally {
+        for (const path of Object.keys(routes)) await I.stopMockingRoute(base + path);
+    }
+});
+
 Scenario('test Gemini AI image answers - WITH user input', async ({I, DTE}) => {
     loginAsRandomTestUser(I);
 

@@ -17,6 +17,7 @@ import org.springframework.web.util.UriUtils;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
+import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Result;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 
 /** Destination built from a registered handler's route and the identifiers it actually returned. */
@@ -35,7 +36,7 @@ public record AiCreatedEntity(Object id, String href, String permission, String 
         }
         if (route == null || !validRoute(route.value())) return List.of();
         Object body = result.get();
-        if (body == null || body instanceof Map<?, ?> map && hasErrors(map)) return List.of();
+        if (body == null || body instanceof Map<?, ?> map && Result.hasErrors(map)) return List.of();
         List<?> rows;
         if (body instanceof List<?> list) rows = list;
         else if (body instanceof Map<?, ?> map && !map.containsKey(route.idField()) && map.get("data") instanceof List<?> list) rows = list;
@@ -62,13 +63,6 @@ public record AiCreatedEntity(Object id, String href, String permission, String 
         return path.startsWith("/") && !path.startsWith("//") && route.contains("{id}")
                 && Arrays.stream(path.split("/")).noneMatch(p -> ".".equals(p) || "..".equals(p))
                 && !route.contains("\\") && !path.contains("%") && route.chars().noneMatch(Character::isISOControl);
-    }
-
-    private static boolean hasErrors(Map<?, ?> body) {
-        return (body.get("error") instanceof String error && !error.isEmpty()) || Boolean.FALSE.equals(body.get("result"))
-                || (body.get("fieldErrors") instanceof List<?> errors && !errors.isEmpty())
-                || (body.get("notify") instanceof List<?> notices && notices.stream()
-                    .anyMatch(notice -> notice instanceof Map<?, ?> item && "error".equals(item.get("type"))));
     }
 
     private static boolean isDatatableCreate(AiToolRegistry.Entry entry, Map<String, Object> arguments) {
@@ -108,10 +102,8 @@ public record AiCreatedEntity(Object id, String href, String permission, String 
     }
 
     private static Object identifier(Object value) {
-        if (value instanceof Number n && n.longValue() > 0 && n.longValue() <= 9_007_199_254_740_991L
-                && n.doubleValue() == n.longValue()) return n.longValue();
         if (value instanceof String text && !text.isBlank() && text.length() <= 255 && !text.equals(".") && !text.equals("..")
                 && text.chars().noneMatch(c -> Character.isISOControl(c) || c == '/' || c == '\\' || c == '%')) return text;
-        return null;
+        return Result.numericId(value);
     }
 }

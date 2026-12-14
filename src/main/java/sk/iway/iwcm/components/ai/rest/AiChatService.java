@@ -525,9 +525,9 @@ public class AiChatService implements DisposableBean {
 
     private MessageView view(String threadId, AiChatEntry message) {
         var pending = message.getPendingToolCall();
-        String activeTool = pending == null || AiTaskPlan.LEGACY_TOOL.equals(pending.name()) ? null : pending.name();
+        String activeTool = pending == null ? null : pending.name();
         AiTaskPlan plan = message.getPlan();
-        // Repair gaps in older numbered plans when reopening history. Legacy snapshots have explicit statuses.
+        // Repair gaps in older numbered plans when reopening history.
         if (plan != null && message.getToolResults().stream().anyMatch(result -> result.progress() != null)) {
             plan = plan.withIntermediateSteps();
         }
@@ -536,8 +536,7 @@ public class AiChatService implements DisposableBean {
             message.getRetryable(),
             message.getAttachments().stream().map(attachment -> new AttachmentView(attachment.id(), attachment.name(), attachment.mediaType(),
                 attachment.size(), "/admin/rest/ai/chat/threads/" + threadId + "/attachments/" + attachment.id())).toList(),
-            writeOutcomes(message), message.getToolResults().stream().map(AiToolProtocol.Result::name)
-                .filter(name -> !AiTaskPlan.LEGACY_TOOL.equals(name)).toList(),
+            writeOutcomes(message), message.getToolResults().stream().map(AiToolProtocol.Result::name).toList(),
             activeTool, plan, message.isNoToolAction(), message.isFolderRequested());
     }
 
@@ -613,9 +612,7 @@ public class AiChatService implements DisposableBean {
                 return failure("TOOL_OUTCOME_UNKNOWN", null, false, request);
             }
             var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);
-            boolean permitted = AiTaskPlan.LEGACY_TOOL.equals(pending.name())
-                ? !pending.write() && !runtime.tools().isEmpty() && message.getPlan() != null
-                : runtime.tools().stream().anyMatch(tool -> tool.name().equals(pending.name()) && tool.writes() == pending.write());
+            boolean permitted = runtime.tools().stream().anyMatch(tool -> tool.name().equals(pending.name()) && tool.writes() == pending.write());
             if (!permitted) {
                 return failure(AiToolProtocol.INVALID_TOOL_STEP, null, false, request);
             }

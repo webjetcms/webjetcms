@@ -64,19 +64,19 @@ Ak pole obsahuje obrázok, spustí sa spracovanie a zobrazí sa indikácia prieb
 
 Po dokončení sa zobrazí potvrdenie, informácia o spotrebe tokenov a náhľad výsledku. Pomocou tlačidla <a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> si môžete obrázok otvoriť v plnej veľkosti na novej karte.
 
-Obrázok sa neukladá automaticky. Najprv vyplňte alebo upravte polia **Názov obrázka** a **Umiestnenie**. Hodnoty sa vyplnia podľa pôvodného obrázka, ale môžete ich zmeniť. Pole **Umiestnenie** umožňuje výber priečinka cez stromovú štruktúru.
+Po výbere obrázka skontrolujte **Názov obrázka** a **Umiestnenie**. Pri úprave vlastného obrázka sa polia predvyplnia podľa pôvodného súboru. V strome môžete vybrať iný priečinok, do ktorého máte právo zapisovať. Ukladať môžete do `/images`, `/files`, `/shared` a ich podpriečinkov.
 
 Na uloženie stlačte **Uložiť obrázok**.
 
 ![](image-done.png)
 
-Ak ste názov ani umiestnenie nezmenili alebo kombinácia už existuje, zobrazí sa dialóg s možnosťami:
+WebJET v cieľovom priečinku skontroluje zadaný aj navrhnutý názov v tvare, v akom by ho uložil. Pri porovnaní vynechá príponu a nerozlišuje veľké a malé písmená. Napríklad pri existujúcom súbore `Foto.jpg` si názov `foto.png` vyžiada potvrdenie. Pri konflikte máte tieto možnosti.
 
-- **Prepísať súbor** – pôvodný súbor sa nahradí novým
-- **Premenovať súbor** – systém ponúkne odporúčaný (AI generovaný) nový názov
-- **Zrušiť uloženie** – návrat späť bez uloženia
+- **Prepísať súbor** uloží obrázok pod zadaným názvom.
+- **Premenovať súbor na** uloží obrázok pod navrhnutým názvom. Táto možnosť sa zobrazí, ak je navrhnutý názov voľný.
+- **Zrušiť** vás vráti k výberu. Môžete zmeniť obrázok, názov aj priečinok a znova kliknúť na **Uložiť obrázok**.
 
-Pri voľbe **Prepísať súbor** alebo **Premenovať súbor** sa obrázok v poli okamžite aktualizuje.
+Ak kontrola názvu zlyhá, zostanete pri výbere obrázka a zobrazí sa chyba. Po úspešnom uložení sa do poľa vloží cesta k uloženému obrázku.
 
 ![](image-name-select.png)
 
@@ -199,8 +199,10 @@ Po kliknutí sa otvorí okno so všetkými dostupnými asistentmi, s ktorými sa
 
 ## Prázdne pole
 
-Asistenti používajú často ako vstupnú hodnotu obsah daného poľa, ak je pole prázdne, nezobrazia sa. Napríklad Preložiť do angličtiny nemá zmysel zobraziť, ak je pole prázdne. Môže nastať situácia, že pre prázdne pole nie je dostupný žiaden asistent, vtedy sa zobrazí chybová správa. Do poľa je potrebné najskôr zadať text, až potom zobraziť asistentov.
+Pri prázdnom poli môžete otvoriť **Čet** alebo spustiť textového asistenta, ktorému podklady poskytne vaša požiadavka, priradená zručnosť alebo dostupný nástroj. Asistenti, ktorí potrebujú existujúci obsah, sa zobrazia až po jeho doplnení. Napríklad asistent na preklad potrebuje text a asistent na úpravu obrázka potrebuje obrázok.
 
 Nie vždy sa ale používa rovnaké pole pre vstupnú hodnotu. Napríklad v editácii webovej stránky je asistent na generovanie Názvu webovej stránky z jej textu. Ak text web stránky je zatiaľ prázdny nemusí sa táto možnosť zobraziť.
 
-![](no-assistants-available.png)
+![Upozornenie pri prázdnom poli s názvom skupiny](no-assistants-available.png)
+
+*Ak všetci asistenti pre toto pole potrebujú vstupný text, WebJET zobrazí toto upozornenie. Po zadaní textu znova otvorte ponuku asistentov.*

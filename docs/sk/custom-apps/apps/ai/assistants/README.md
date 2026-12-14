@@ -21,7 +21,7 @@ Pri zjednodušovaní adaptérov zachovajte nasledujúce úlohy v CMS:
 | Oprávnenia, výber asistenta a kontrola povolenej akcie | `AssistantController`, `AiService` |
 | Konfigurácia poskytovateľa a doménový kontext | `WebjetAiConfigurationService`; `AiTaskRegistry` prenáša kontext do pracovného vlákna |
 | Príprava CMS vstupov a makier, ochrana a obnovenie príkazov `INCLUDE` | `LibrarySupportLogic`, `IncludesHandler` |
-| Audit a evidencia spotreby tokenov podľa používateľa a domény | `LibrarySupportLogic`, `AiStatService` |
+| Audit a evidencia spotreby tokenov podľa používateľa a domény | `AiAuditLog` zapisuje audit, `AiUsage` sčítava spotrebu a `AiStatService` ukladá štatistiky |
 | Ukladanie a odstránenie dočasných obrázkov, kontrola cieľového priečinka | `AiTempFileStorage`, `AiTempFileRemover` |
 | Väzba pokračovania četu na session, používateľa, doménu a asistenta | `AiChatSession`; prehliadač dostáva nepriehľadný token namiesto ID odpovede poskytovateľa |
 | Evidencia a zastavenie úloh používateľa | `AiTaskRegistry`; knižnici odovzdáva `AiCancellationToken` |
@@ -161,8 +161,6 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.providers.AiAssitantsInterface;
 import sk.iway.iwcm.components.ai.providers.LibrarySupportLogic;
 import sk.iway.iwcm.components.ai.providers.WebjetAiConfigurationService;
-import sk.iway.iwcm.i18n.Prop;
-import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 
 @Service
 public class AcmeService extends LibrarySupportLogic implements AiAssitantsInterface {
@@ -215,14 +213,6 @@ public class AcmeService extends LibrarySupportLogic implements AiAssitantsInter
         if (Tools.isEmpty(assistant.getModel())) {
             assistant.setModel("acme-text-1");
         }
-    }
-
-    @Override
-    public void setProviderSpecificOptions(
-        DatatablePageImpl<AssistantDefinitionEntity> page,
-        Prop prop
-    ) {
-        // Add provider-specific editor options when needed.
     }
 }
 ```
@@ -303,13 +293,13 @@ Rovnakú voľbu `--include-build ../webjet-ai` použite pri každej lokálnej zo
 
 ## `AiAssistantsService`
 
-`AiAssistantsService` spracováva požiadavky súvisiace s dátovou tabuľkou [Asistenti](../../../../redactor/ai/settings/README.md). Pomocou dependency injection získava všetky implementácie `AiAssitantsInterface` a vyberá ich podľa identifikátora poskytovateľa.
+`AiAssistantsService` spracováva požiadavky súvisiace s dátovou tabuľkou [Asistenti](../../../../redactor/ai/settings/README.md). Pomocou dependency injection získava všetky implementácie `AiAssitantsInterface` a vyberá ich podľa identifikátora poskytovateľa. Adaptér prepíše `prepareBeforeSave`, ak potrebuje nastaviť predvolené hodnoty, a `setProviderSpecificOptions`, ak pridáva vlastné možnosti výberu v editore. Obe metódy majú prázdnu predvolenú implementáciu.
 
 Dôležité metódy:
 
 - `getAssistantAndFieldFrom` – vráti asistentov, ktorí spĺňajú podmienky zobrazenia vo vybranom poli
-- `getClassOptions` – vráti triedy, na ktoré môže byť asistent naviazaný
-- `getFieldOptions` – vráti polia vybranej triedy
+- `getClassOptions` – ponúkne JPA entity aj komponenty s anotáciou `@WebjetAppStore` z balíkov registrovaných v `AppManager`
+- `getFieldOptions` – pre vybranú triedu ponúkne polia s anotáciou `@DataTableColumn`
 - `prepareBeforeSave` – pred uložením vyvolá zmeny špecifické pre poskytovateľa
 - `getProviderSpecificOptions` – pridá do `DatatablePageImpl` možnosti špecifické pre poskytovateľa
 - `getProviderFields` – vráti dodatočné polia zobrazené v editore tabuľky
@@ -356,7 +346,9 @@ Ukladaný čet obsluhujú `AiChatController`, `AiChatService` a `AiChatStore` v 
 | `DELETE /threads/{id}/local` | Po zlyhaní vymazania u poskytovateľa môže vlastník samostatne potvrdiť vymazanie lokálnej histórie a príloh. Audit zaznamená `deleted_locally` aj dôvod zlyhania. |
 | `GET /threads/{id}/attachments/{attachmentId}` | Autorizované načítanie prílohy; `download=true` vynúti stiahnutie. |
 
-Ak sa stratí odpoveď s pokynom na čítanie, klient môže zopakovať rovnakú požiadavku `POST /messages` s pôvodným `requestId` a rovnakými `toolResults`. Kým správa čaká na výsledok a používateľ má stále prístup k nástroju, server vráti uložený `toolCall` bez ďalšieho volania modelu.
+V detaile správy obsahuje `toolCalls` názvy vykonaných nástrojov, `activeTool` práve očakávané volanie, `writeOutcomes` výsledky zápisov a `plan` posledný stav krokov. Rozhovor uložený pred zavedením nástrojov môžete otvoriť aj bez týchto polí. Ak je pokračovanie u poskytovateľa stále platné a asistent dostupný, ďalšia správa nadviaže na pôvodnú odpoveď.
+
+Ak sa pri práci s nástrojmi preruší prenos alebo klient nedokáže spracovať JSON odpovede, môže raz zopakovať rovnaký `POST /messages` s pôvodným `requestId` a rovnakými `toolResults`. Server znova overí prístup k čakajúcemu nástroju a môže vrátiť pôvodný `toolCall` bez ďalšieho volania modelu. Čakajúci zápis si môže na vykonanie prevziať len jedna požiadavka. Ak už zápis mohol prebehnúť, server vráti `TOOL_OUTCOME_UNKNOWN` a `retryable=false`.
 
 Pri prílohách používa `POST /messages` formát `multipart/form-data`: pole `message` obsahuje JSON požiadavky a polia `files` sú súbory. `AiChatAttachments` kontroluje formát a limity: 5 súborov, spolu 10 MB, 100 000 znakov extrahovaného textu a najviac 200 strán PDF. Podporované formáty sú uvedené v [používateľskom návode](../../../../redactor/ai/chat/README.md#prílohy). Text dokumentov a opis obrázkov sa použijú ako kontext; opis obrázka vytvára zvolený model. Spoločná metóda `LibrarySupportLogic.prepareChatAttachment()` vracia text jednej prílohy a spotrebu tokenov pre ukladaný aj dočasný čet. Volajúci načítava prílohy a sčítava spotrebu; pri ukladanom čete tak zostane zaznamenaná cena už opísaného obrázka aj po zlyhaní nasledujúcej prílohy.
 
@@ -384,9 +376,17 @@ Pre četových asistentov OpenAI a Gemini podporujú endpointy `POST /admin/rest
 
 ### Nástroje v interaktívnom asistentovi
 
+Zdieľané zručnosti ukladá CMS do tabuľky `ai_skills` podľa domény. Tabuľku vytvorí databázová aktualizácia v `autoupdate-webjet9.xml`. Väzby asistenta na zručnosti a nástroje sa ukladajú ako odkazy v poli `instructions`. Pri [importe z GitHubu](../../../../redactor/ai/github/README.md) klient vyhľadá existujúci záznam cez `GET /admin/rest/settings/ai-skills/catalog-match?name=…` alebo `GET /admin/rest/ai/assistant-definition/catalog-match?name=…&provider=…`. Dve zhody znamenajú nejednoznačný výber. Pred zápisom cez príslušný endpoint `/editor` klient zhodu overí znova.
+
 Pred spustením si klient vyžiada `GET /admin/rest/ai/assistant/runtime/?assistantId=…`. Pole `toolsEnabled` označuje dostupnosť nástrojov pre aktuálneho používateľa. Pole `toolsWrite` označuje priradenie zápisového nástroja. Editor podľa neho spracuje akciu raz aj pri stránke s viacerými blokmi PageBuildera.
 
-Pri zapnutých nástrojoch posiela `requestAiText` jednotlivé kroky ako JSON aj pri zapnutom streamovaní. Ak odpoveď obsahuje `toolCall`, klient odošle jeho argumenty na `POST /admin/rest/ai/tools/{name}/call`. Pridá CSRF token, ID asistenta v hlavičke `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotu `threadId/messageId` alebo `unsaved`. Výsledok pridá do zoznamu `toolResults` a odošle ďalší krok. Pri ukladanom čete zachová pôvodné `requestId` a použije vrátené `threadId` a `revision`. Prílohy odošle iba v prvom kroku. Na jednu požiadavku používateľa vykoná najviac 12 volaní nástrojov.
+Pre ponuku po napísaní znaku `$` použite `GET /admin/rest/ai/assistant/references/?assistantId=…`. Pre daného asistenta a používateľa vráti zoznamy `skills`, `groups` a `tools` s názvami a opismi. Skupina obsahuje počet dostupných nástrojov v poli `toolCount`, nástroj uvádza `httpMethod`.
+
+Pri zapnutých nástrojoch dostáva `requestAiText` odpoveď každého kroku ako JSON aj pri zapnutom streamovaní. Ak odpoveď obsahuje `toolCall`, klient odošle jeho argumenty na `POST /admin/rest/ai/tools/{name}/call`. Pridá CSRF token, ID asistenta v hlavičke `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotu `threadId/messageId` alebo `unsaved`. Výsledok pridá do zoznamu `toolResults` a odošle ďalší krok. Pri ukladanom čete zachová pôvodné `requestId` a použije vrátené `threadId` a `revision`. Prílohy odošle iba v prvom kroku. Na jednu požiadavku používateľa môže vykonať spolu 12 volaní vrátane načítania zručností a schém. Serializované `toolResults` majú spoločný limit 2 MiB.
+
+CMS používa knižnicu `webjet-ai` vo verzii `2.2.0`. Pri čete s kontextom u poskytovateľa overí podporu natívnych volaní cez `AiClient.supportsToolCalling`. Ak ich model podporuje, `executeToolStep` vráti `AiToolStep` a CMS priradí výsledok k identifikátoru volania. Pri textovom protokole WebJET pred overením argumentov obnoví chránené príkazy `!INCLUDE(...)!` aj vo vnorených poliach a zoznamoch.
+
+Pri operácii `TEXT` s prílohami môže odpoveď s volaním nástroja obsahovať `attachmentContextId`. V ďalšom kroku ho odošlite spolu s `toolResults`. Server tým získa už spracovaný obsah príloh z rovnakej relácie. Pokračovanie operácie `CHAT` používa `conversationId`.
 
 Pri volaní asistenta zo serverového kódu vloží CMS inštrukcie priradených zručností priamo do zadania. Vykonávanie REST nástrojov zabezpečuje klient v administrácii. Registráciu vlastného nástroja opisuje [dokumentácia REST kontroléra](../../../../developer/datatables/restcontroller.md#ai_tools).
 
@@ -408,7 +408,7 @@ Bez explicitnej požiadavky na `application/x-ndjson` zostáva na endpointoch `r
 
 ### Chyby poskytovateľa
 
-Chybová odpoveď zachováva textové pole `error` a môže obsahovať aj `errorCategory`, `providerStatusCode` a `retryable`. Rovnaké polia sú v bežnej JSON odpovedi aj v záverečnej správe `result` streamu. `providerStatusCode` je kladný HTTP stav externej služby, nie CMS endpointu; pri neznámej hodnote sa neposiela. `retryable` je odporúčanie poskytovateľa (`true` alebo `false`), pri chýbajúcej informácii sa neposiela. Pri hodnote `false` čet neponúkne opakovanie rovnakej požiadavky; zastavenú odpoveď môže používateľ zopakovať. Úplná odpoveď poskytovateľa ani príčina výnimky sa do prehliadača neposielajú.
+Chybová odpoveď zachováva textové pole `error` a môže obsahovať aj `errorCategory`, `providerStatusCode` a `retryable`. Rovnaké polia sú v bežnej JSON odpovedi aj v záverečnej správe `result` streamu. `providerStatusCode` obsahuje kladný HTTP stav externej služby, ak ho poskytovateľ oznámil. Príznak `retryable` zohľadňuje odporúčanie poskytovateľa aj stav zápisu. Hodnota `false` skryje možnosť zopakovať požiadavku aj pri zastavenej odpovedi. Pri chýbajúcej informácii sa príznak neposiela. Úplná odpoveď poskytovateľa ani príčina výnimky sa do prehliadača neposielajú.
 
 | `errorCategory` | Správanie četu |
 | --- | --- |
@@ -417,7 +417,7 @@ Chybová odpoveď zachováva textové pole `error` a môže obsahovať aj `error
 | `UNSUPPORTED_OPERATION` | Vysvetlí potrebu zmeniť asistenta alebo model namiesto opakovania rovnakej požiadavky. |
 | `UNKNOWN` | Použije bežné spracovanie chyby; rovnako spracuje neznámu budúcu kategóriu. |
 
-Čet požiadavky automaticky neopakuje ani nezačína nový rozhovor. Kategórie určuje knižnica podľa spoľahlivých údajov poskytovateľa, nie podľa textu chybovej správy. Vzdialené chyby pokračovania Gemini preto zatiaľ zostávajú `UNKNOWN`. Rovnako sa spracujú existujúce validačné chyby CMS, napríklad expirovaný alebo neplatný token rozhovoru v CMS session.
+Po chybe poskytovateľa rozhoduje o opakovaní otázky alebo začatí nového rozhovoru používateľ. Kategórie určuje knižnica podľa údajov poskytovateľa. Vzdialené chyby pokračovania Gemini preto zatiaľ zostávajú `UNKNOWN`. Rovnako sa spracujú existujúce validačné chyby CMS, napríklad expirovaný alebo neplatný token rozhovoru v CMS session.
 
 ### Zastavenie požiadavky
 

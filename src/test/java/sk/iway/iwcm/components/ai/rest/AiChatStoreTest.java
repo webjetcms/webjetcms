@@ -146,6 +146,28 @@ class AiChatStoreTest {
         assertEquals(Boolean.FALSE, stopped.getRetryable());
     }
 
+    /** Transcripts written before tool support can still be opened and continued with their provider response. */
+    @Test
+    void opensAndContinuesChatWithoutToolFields() throws IOException {
+        String id = UUID.randomUUID().toString();
+        Path directory = Files.createDirectories(root.resolve("7/42").resolve(id));
+        Files.writeString(directory.resolve("ai_chat.json"), """
+            {"schemaVersion":1,"thread":{"id":"%s","userId":42,"domainId":7,"domainName":"example.test",
+             "assistantId":12,"provider":"openai","assistantVersion":1000,"providerScope":"config",
+             "created":"2026-03-01T10:00:00Z","updated":"2026-03-01T10:00:01Z","status":"ACTIVE",
+             "revision":1,"nextSequence":2,"lastResponseId":"original-response"},
+             "messages":[{"id":"question","turnId":"question","role":"user","sortOrder":1,"text":"First"},
+                         {"id":"answer","turnId":"question","role":"assistant","sortOrder":2,"text":"Answer",
+                          "status":"complete","providerResponseId":"original-response"}]}
+            """.formatted(id));
+        var saved = store.get(id, scope).messages().get(1);
+        assertEquals("Answer", saved.getText());
+        assertNull(saved.getPlan());
+        assertTrue(saved.getToolResults().isEmpty());
+        var next = store.begin(request(id, 1L, "Next"), scope, assistant, "config");
+        assertEquals("original-response", next.thread().getLastResponseId());
+    }
+
     @Test
     void persistsAndContinuesConversationUntilProviderHistoryExpires() throws IOException {
         var input = request(null, null, "First");

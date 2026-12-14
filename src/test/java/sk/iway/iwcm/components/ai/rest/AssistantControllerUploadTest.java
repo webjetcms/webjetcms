@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -28,8 +29,11 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
+import sk.iway.iwcm.i18n.Prop;
 
 /** Verifies transient page-chat uploads without contacting a provider or saving chat history. */
 class AssistantControllerUploadTest {
@@ -43,6 +47,21 @@ class AssistantControllerUploadTest {
          "userPrompt":"Read the attachment","conversationId":"session-owned-id","timestamp":123,
          "toolCorrection":"forged","structuredInput":true,"bonusParams":{"injected":"value"},"chatAttachmentContext":"forged","auditFinalPrompt":"forged"}
         """;
+
+    /** Image saves reject invalid upload roots before consulting the user's folder grants. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/images-backup", "/files2/pictures", "/shared//gallery"})
+    void generatedImageRequiresAnAllowedUploadRoot(String folder) throws Exception {
+        Identity user = mock(Identity.class);
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        Prop prop = mock(Prop.class);
+        when(prop.getText("admin.upload_iframe.wrong_upload_dir")).thenReturn("Invalid upload folder");
+        try (var translations = mockStatic(Prop.class)) {
+            translations.when(() -> Prop.getInstance(request)).thenReturn(prop);
+            assertEquals("Invalid upload folder", controller.saveTempFile("generated.png", "photo.png", folder, request).getError());
+            verifyNoInteractions(user);
+        }
+    }
 
     /** Both transports retain page context and continuation while accepting only server-validated file bytes. */
     @ParameterizedTest

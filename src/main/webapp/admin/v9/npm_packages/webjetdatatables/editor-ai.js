@@ -207,7 +207,6 @@ export class EditorAi {
         const button = $(buttonHTML);
         button.on('click', () => {
             this.aiUserInterface.generateOtherAssistentOptions(inputField);
-            this.aiUserInterface.getPathForNewImage();
         });
         return button;
     }

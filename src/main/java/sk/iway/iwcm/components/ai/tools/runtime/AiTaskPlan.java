@@ -9,8 +9,6 @@ import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
 
 /** Display state derived from ordinary tool calls. Only the compact step marker travels with a result. */
 public record AiTaskPlan(List<Step> steps) {
-    public static final String LEGACY_TOOL = "ai_plan_update";
-
     private static final Pattern MARKER = Pattern.compile("([1-9]|1[0-2])(?::([0-9]{1,9})/([0-9]{1,9}))?");
 
     public record Step(String title, String status, Integer current, Integer total) {}

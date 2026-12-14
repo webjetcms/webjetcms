@@ -12,7 +12,11 @@
 - [Asistentom](redactor/ai/settings/README.md#karta---inštrukcie) môžete priradiť nástroje, skupiny a spoločné [zručnosti](redactor/ai/skills/README.md). [Nástroje](redactor/ai/tools/README.md) zobrazujú operácie, vstupy a odpovede (#401).
 - [Audit](sysadmin/audit/README.md) zaznamenáva volania nástrojov, asistenta, REST operáciu, HTTP stav a súvisiace zmeny záznamov (#401).
 - Asistentov a zručnosti môžete [importovať a aktualizovať z GitHubu](redactor/ai/github/README.md). Pred importom vyberiete súbory a skontrolujete ich náhľad (#401).
-- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Stránkovanie v prehliadači nastavíte cez `@Datatable(clientSidePaging = true)` (#401).
+- V [čete pri poli](redactor/ai/chat/README.md#čet-pri-poli-a-v-editore-stránky) môžete pred odoslaním rozbaliť **Zdroj** a skontrolovať vybraný text alebo obsah poľa. Pri uložení stránky nástrojom zostanú náhľad a dočasné médiá rozpracovanej stránky k dispozícii v editore (#401).
+- Pri [ukladaní obrázka od asistenta](redactor/ai/datatables/README.md#obrázkové-polia) WebJET overí zadaný aj navrhnutý názov vo vybranom priečinku. Po návrate z dialógu použije aktuálny výber obrázka, názvu a umiestnenia (#401).
+- V [štatistike AI](redactor/ai/stat/README.md) sa filtre poskytovateľa, typu požiadavky a skupiny uplatnia aj na koláčové a denné grafy. Rebríček TOP 10 a tabuľka používateľov vychádzajú z rovnakých súčtov za zvolené obdobie (#401).
+- Odkazy v ukážkach a odpovediach [rýchleho vyhľadávania v dokumentácii](redactor/admin/search/README.md#rýchle-vyhľadávanie-v-hlavičke) otvoria príslušnú stránku príručky vrátane odkazovaného nadpisu (#401).
+- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Integrácia používa `webjet-ai` vo verzii `2.2.0` (#401).
 
 ### Sémantické vyhľadávanie
 
@@ -20,6 +24,7 @@
 
 ## Oprava chýb
 
+- Pri [presune priečinka](redactor/webpages/group.md) WebJET overí celú cestu k nadradenému priečinku. Presun odmietne aj vtedy, keď niektorý priečinok v ceste chýba alebo by presun vytvoril cyklus (#401).
 - Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).
 - Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.

@@ -124,8 +124,9 @@ Scenario('Saved results open the selected folder and the exact page revision', a
     I.seeElement(pageLink);
 });
 
-Scenario('Folder confirmation continues the locked chat and the gauge shows recorded usage @screenshot', async ({ I, Document }) => {
-    const assistant = { assistantId: 7, description: 'Tvorba webových stránok – autotest', provider: 'gemini', action: 'live_chat', toolsEnabled: true };
+Scenario('Folder confirmation continues the locked chat and the gauge shows recorded usage @screenshot', async ({ I, Document, i18n }) => {
+    const folder = i18n.get("Training – autotest");
+    const assistant = { assistantId: 7, description: i18n.get("Web page creation – autotest"), provider: 'gemini', action: 'live_chat', toolsEnabled: true };
     const second = { ...assistant, assistantId: 8, description: 'Second autotest' };
     const prompts = [];
     I.mockRoute('**/admin/rest/admin-settings/', route => route.fulfill({ json: {} }));
@@ -133,7 +134,7 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     I.mockRoute('**/admin/rest/ai/assistant/runtime/?*', route => route.fulfill({ json: assistant }));
     I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
     // Sample tool responses keep documentation repeatable without creating a real web page or calling an AI provider.
-    I.mockRoute('**/admin/rest/ai/tools/ai_tools_load_skill/call', route => route.fulfill({ json: { instructions: 'Vytvor pracovnú verziu vo vybranom priečinku.' } }));
+    I.mockRoute('**/admin/rest/ai/tools/ai_tools_load_skill/call', route => route.fulfill({ json: { instructions: i18n.get("Create a draft in the selected folder.") } }));
     I.mockRoute('**/admin/rest/ai/tools/webpages_add/call', route => route.fulfill({
         status: 201,
         headers: { 'X-WebJET-AI-Created-Entities': JSON.stringify([{ id: 12345,
@@ -148,20 +149,35 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
         if (!first && toolResults.length < 2) {
             const toolCall = toolResults.length === 0
                 ? { name: 'ai_tools_load_skill', arguments: { name: 'Webpages_Management_1.0' }, write: false }
-                : { name: 'webpages_add', arguments: { groupId: 42, body: { title: 'Školenie WebJET CMS – autotest', data: '<p>Pozvánka na školenie pre redaktorov.</p>' } }, write: true };
+                : { name: 'webpages_add', arguments: { groupId: 42, body: { title: i18n.get("WebJET CMS training – autotest"), data: '<p>' + i18n.get("Training invitation for editors.") + '</p>' } }, write: true };
             return route.fulfill({ json: { toolCall, totalTokens: 0, tokenBreakdown: { inputTokens: 0, outputTokens: 0 }, conversationId: 'folder-autotest' } });
         }
-        return route.fulfill({ json: { response: first ? 'Vyberte priečinok, do ktorého mám uložiť pracovnú verziu stránky.' : 'Pracovná verzia stránky **Školenie WebJET CMS – autotest** je pripravená v priečinku **/Školenia – autotest**.', folderRequested: first,
+        return route.fulfill({ json: { response: first ? i18n.get("Select the folder where I should save the draft.") : i18n.get("The draft **WebJET CMS training – autotest** is ready in **/Training – autotest**."), folderRequested: first,
+            plan: first ? undefined : { steps: [
+                { title: i18n.get("Prepare the invitation"), status: 'completed' },
+                { title: i18n.get("Save the draft"), status: 'completed' }
+            ] },
             totalTokens: first ? 17 : 25, tokenBreakdown: { inputTokens: first ? 10 : 20, outputTokens: first ? 7 : 5 }, conversationId: 'folder-autotest' } });
     });
     I.mockRoute('**/admin/rest/groups/tree/tree?*', route => route.fulfill({ json: { result: true, items: [
-        { id: '42', text: '<span class="jstree-text-icon ti ti-lock-filled"></span> Školenia – autotest', icon: 'ti ti-folder-filled', children: false,
-            groupDetails: { groupId: 42, fullPath: '/Školenia – autotest' } }
+        { id: '42', text: '<span class="jstree-text-icon ti ti-lock-filled"></span> ' + folder, icon: 'ti ti-folder-filled', children: false,
+            groupDetails: { groupId: 42, fullPath: '/' + folder } }
     ] } }));
     I.amOnPage('/admin/v9/');
     I.resizeWindow(1440, 1000);
     openChat(I);
-    I.fillField(`${chat} .ai-chat-input`, 'Vytvor pracovnú verziu stránky Školenie WebJET CMS – autotest s pozvánkou na školenie pre redaktorov. Pred uložením sa ma opýtaj na priečinok.');
+    if (Document.isScreenshotsEnabled()) {
+        I.mockRoute('**/admin/rest/ai/assistant/references/?*', route => route.fulfill({ json: {
+            skills: [{ name: 'Webpages_Management_1.0', description: assistant.description }],
+            groups: [{ name: 'webpages', description: assistant.description, toolCount: 2 }],
+            tools: [{ name: 'webpages_add', httpMethod: 'POST' }, { name: 'webpages_get_one', httpMethod: 'GET' }]
+        } }));
+        I.fillField(`${chat} .ai-chat-input`, '$');
+        I.waitForVisible(`${chat} .ai-chat-references [role="option"]`, 10);
+        Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-references.png');
+        I.pressKey('Escape');
+    }
+    I.fillField(`${chat} .ai-chat-input`, i18n.get("Draft a page called WebJET CMS training – autotest inviting editors to a training session. Ask me for the destination folder before saving."));
     Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-tools-start.png');
     I.clickCss(`${chat} .btn-ai-chat-send`);
     I.waitForVisible(`${chat} .ai-chat-host__locked-assistant`, 10);
@@ -169,14 +185,14 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     const tree = `${chat} .ai-chat-folder-picker`;
     I.waitForVisible(`${tree} .jstree-anchor`, 10);
     I.seeElement(`${tree} .jstree-anchor .ti-lock-filled`);
-    I.click(locate(`${tree} .jstree-anchor`).withText('Školenia – autotest'));
-    I.waitForText('/Školenia – autotest', 5, `${tree} .ai-chat-folder-path`);
+    I.click(locate(`${tree} .jstree-anchor`).withText(folder));
+    I.waitForText('/' + folder, 5, `${tree} .ai-chat-folder-path`);
     Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-folder.png');
     I.fillField(`${chat} .ai-chat-input`, 'Keep this unsent draft');
     I.clickCss(`${tree} .btn-primary`);
-    await I.waitForText('Pracovná verzia stránky', 10, chat);
-    I.see('Použité tokeny: 17', locate(`${chat} .ai-chat-assistant`).withText('Vyberte priečinok'));
-    I.see('Použité tokeny: 25', locate(`${chat} .ai-chat-assistant`).withText('Pracovná verzia stránky'));
+    await I.waitForText(i18n.get("The draft"), 10, chat);
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.tokens.js', 17)), locate(`${chat} .ai-chat-assistant`).withText(i18n.get("Select the folder")));
+    I.see(await I.executeScript(() => WJ.translate('components.ai_assistants.chat.tokens.js', 25)), locate(`${chat} .ai-chat-assistant`).withText(i18n.get("The draft")));
     I.clickCss(`${chat} .ai-chat-tool-activity summary`);
     I.see('ai_tools_load_skill', `${chat} .ai-chat-tool-activity`);
     const pageLink = `${chat} .ai-chat-message-status a`;
@@ -192,9 +208,12 @@ Scenario('Folder confirmation continues the locked chat and the gauge shows reco
     I.see('12', '.tooltip.show dd');
     I.see('42', '.tooltip.show dd');
     if (Document.isScreenshotsEnabled()) {
-        I.fillField(`${chat} .ai-chat-input`, 'Doplň do pozvánky, že školenie začína o 9:00.');
+        I.fillField(`${chat} .ai-chat-input`, i18n.get("Add the 9:00 start time to the invitation."));
         I.moveCursorTo(`${modal} .md-quick-search__input-row`);
         I.waitForInvisible('.tooltip.show', 5);
+        I.clickCss(`${chat} .ai-chat-plan summary`);
+        Document.screenshotElement(`${chat} .ai-chat-plan`, '/redactor/ai/chat/chat-plan.png');
+        I.clickCss(`${chat} .ai-chat-plan summary`);
         I.scrollTo(locate(`${chat} .ai-chat-assistant .ai-chat-message-actions`).last());
         Document.screenshotElement(`${modal} .modal-content`, '/redactor/ai/chat/chat-tool-calls.png');
     }

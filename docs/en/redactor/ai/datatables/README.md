@@ -16,9 +16,13 @@ Clicking on the assistant will start its execution. If it has progressive loadin
 
 ![](textarea-waiting.png)
 
-Upon successful completion, the resulting text will be automatically inserted into the field. A confirmation window will appear with information about token consumption. If the result is not satisfactory, use the button<button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i>Cancel the change</button> to return to the original value.
+For ordinary text generation the completed result is inserted into the field. The window shows confirmation and token usage. Choose <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Undo change</button> to restore the previous value.
 
 ![](textarea-done.png)
+
+### Assistants with write tools
+
+A text assistant with a [write tool](../settings/README.md#card-instructions) can create a page from selected text, for example. Its reply appears in the assistant window and the field retains its content. A write shows the tool name, outcome and any returned record ID. If the outcome is uncertain, check the record in its table before trying again. **No changes were made.** means the assistant performed no write for this request.
 
 ### User input
 
@@ -60,19 +64,19 @@ If the field contains an image, processing will begin and a progress indication 
 
 Once completed, a confirmation, token consumption information, and a preview of the result will be displayed. Use the button<a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> you can open the image in full size in a new tab.
 
-The image is not saved automatically. First, fill in or edit the **Image Name** and **Location** fields. The values ​​are filled in according to the original image, but you can change them. The **Location** field allows you to select a folder via a tree structure.
+After selecting an image, check **Image name** and **Location**. When editing an existing image these fields start with the original file’s values. Use the tree to choose any folder you can write to under `/images`, `/files` or `/shared`, including their subfolders.
 
 Press **Save image** to save.
 
 ![](image-done.png)
 
-If you have not changed the name or location or the combination already exists, a dialog with options will appear:
+WebJET checks both the entered and suggested names as they would be saved in the destination folder. It compares names without their extensions and ignores case. For example, if `Foto.jpg` exists, saving `foto.png` requires confirmation. The conflict dialog offers the following choices.
 
-- **Overwrite file** – the original file will be replaced with the new one
-- **Rename file** – the system will offer a recommended (AI generated) new name
-- **Cancel Save** – go back without saving
+- **Overwrite file** saves the image under the entered name.
+- **Rename file to** uses the suggested name. It appears when that name is available.
+- **Cancel** returns to the selection. Change the image, name or folder and choose **Save image** again.
 
-When you select **Overwrite file** or **Rename file**, the image in the field is updated immediately.
+If the name check fails, the selection stays open and shows an error. After a successful save, the field receives the path to the saved image.
 
 ![](image-name-select.png)
 
@@ -139,7 +143,7 @@ Clicking on it will open a window with all available assistants for the given fi
 
 ![](page_builder-assistants.png)
 
-Clicking on the assistant will start its execution. Each block is considered a separate text/content and is processed separately. The window will gradually update the status of how many blocks out of the total number have already been processed.
+Click an assistant to start it. Ordinary text editing processes each block separately. An assistant with a write tool runs once for the entire selection or source field. The window shows the number of blocks processed out of the total.
 
 ![](page_builder-loading.png)
 
@@ -181,7 +185,7 @@ Under the new answer, click **Replace content** and check the result in PageBuil
 
 With a saved page and OpenAI or Gemini assistant with temporary chat disabled, you can find messages and attachments via **Chat History** in the same field of the page. You can also open the conversation after closing and reopening the editor. When you no longer need it, click the trash icon next to its name and confirm deletion.
 
-The same mode is supported by text fields and the page editor, depending on the assistant settings. Working with text selection, attachments, and history is described in the chapter [Chat in a field and in the page editor](../chat/README.md#chat-in-a-field-and-in-the-page-editor).
+Depending on the assistant settings, you can also use chat in text fields and in the page editor. For text selection, attachments and chat history, see [Chat in the field and in the page editor](../chat/README.md#chat-in-the-field-and-in-the-page-editor).
 
 ## Images on the page
 
@@ -195,8 +199,10 @@ After clicking, a window will open with all available assistants, which are work
 
 ## Empty field
 
-Assistants often use the contents of a given field as an input value, if the field is empty, they will not be displayed. For example, Translate to English does not make sense to display if the field is empty. It may happen that no assistant is available for an empty field, in which case an error message will be displayed. You must first enter text into the field before displaying assistants.
+In an empty field you can open **Chat** or run a text assistant that takes input from your request, an assigned skill or an available tool. Assistants that need existing content appear once you provide it. For example, a translator needs text and an image editor needs an image.
 
 However, the same field is not always used for the input value. For example, in editing a web page, there is an assistant for generating the Web page name from its text. If the web page text is currently empty, this option may not be displayed.
 
-![](no-assistants-available.png)
+![Message shown for an empty group name field](no-assistants-available.png)
+
+*When every assistant available for this field needs input text, WebJET displays this message. Enter some text and open the assistant menu again.*
