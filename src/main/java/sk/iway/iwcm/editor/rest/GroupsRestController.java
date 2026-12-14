@@ -286,7 +286,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             groupDetails = new GroupDetails();
         }
 
-        // With neither checkbox selected, only the edited folder gets the new domain.
+        // With neither checkbox selected, only the edited folder's stored domain changes.
         // "Change domain redirects" also applies the domain to its subtree and migrates domain settings.
         // "All folders" includes all language roots on the old domain. The redirects choice stays independent.
         boolean changeDomainSettings = entity.getEditorFields().isForceDomainNameChange();
@@ -300,18 +300,21 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
         boolean renameAll = !allDomainGroupIds.isEmpty();
 
-        // Resolve System before saving the root, while its children still inherit the original domain.
+        // Renaming a root can change the domain inherited by System even with both checkboxes off.
         String systemGroupIds = null;
-        if ((changeDomainSettings || renameAll) && namedDomainChanged && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
+        if (namedDomainChanged && (entity.getParentGroupId() == 0 || changeDomainSettings)
+                && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
             GroupDetails sourceSystem = groupsDB.getLocalSystemGroup(oldGroupDetails.getDomainName());
             if (sourceSystem != null) {
                 GroupDetails targetSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
                 if (targetSystem != null && targetSystem.getGroupId() != sourceSystem.getGroupId()) {
-                    // Reject a collision only if this rename would bring the source System to the target domain.
-                    if (renameAll || sourceSystem.getParentGroupId() == entity.getGroupId() || sourceSystem.getGroupId() == entity.getGroupId()) {
+                    // An explicit nested domain stays in place unless we also update the subtree.
+                    boolean followsParent = sourceSystem.getParentGroupId() == entity.getGroupId()
+                        && (changeDomainSettings || !Constants.getBoolean("multiDomainEnableNested") || Tools.isEmpty(sourceSystem.getDomainName()));
+                    if (renameAll || followsParent || sourceSystem.getGroupId() == entity.getGroupId()) {
                         throwError("groupedit.domainSystemConflict");
                     }
-                } else if (!renameAll && sourceSystem.getParentGroupId() == 0) {
+                } else if (changeDomainSettings && !renameAll && sourceSystem.getParentGroupId() == 0) {
                     // A top-level System needs a separate update. Nested folders follow their language root.
                     systemGroupIds = groupsDB.getSubgroupsIds(sourceSystem.getGroupId());
                 }

@@ -48,13 +48,14 @@ class GroupDomainRenameTest extends BaseWebjetTest {
     private RequestBean savedRequest;
     @TempDir Path storage;
     private String staticFilesDir;
-    private boolean multiDomain, localSystem, createPage, externalFiles;
+    private boolean multiDomain, nestedDomains, localSystem, createPage, externalFiles;
 
     @BeforeEach
     void setup() {
         savedGroups = Constants.getServletContext().getAttribute(Constants.A_GROUPS_DB);
         savedRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
         multiDomain = Constants.getBoolean("multiDomainEnabled");
+        nestedDomains = Constants.getBoolean("multiDomainEnableNested");
         localSystem = Constants.getBoolean("templatesUseDomainLocalSystemFolder");
         createPage = Constants.getBoolean("groupCreateBlankWebpageAfterCreate");
         externalFiles = Constants.getBoolean("enableStaticFilesExternalDir");
@@ -78,6 +79,7 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         query.execute("DELETE FROM url_redirect WHERE old_url=?", "/" + prefix);
         query.execute("DELETE FROM groups WHERE domain_name IN (?, ?, ?)", source, target, other);
         Constants.setBoolean("multiDomainEnabled", multiDomain);
+        Constants.setBoolean("multiDomainEnableNested", nestedDomains);
         Constants.setBoolean("templatesUseDomainLocalSystemFolder", localSystem);
         Constants.setBoolean("groupCreateBlankWebpageAfterCreate", createPage);
         Constants.setBoolean("enableStaticFilesExternalDir", externalFiles);
@@ -182,9 +184,11 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         }
     }
 
-    /** Splitting off a language root leaves the legacy System with the source language and creates one for the new domain. */
-    @Test
-    void createsSystemOnlyForTheNewDomain() {
+    /** After EN gets a new System, CZ can join it only if its own System keeps its explicit nested domain. */
+    @ParameterizedTest
+    @CsvSource({"false,false,true", "true,false,false", "true,true,true"})
+    void checksSystemWhenRenamingRootsSeparately(boolean nested, boolean settingsOnCz, boolean expectConflict) {
+        Constants.setBoolean("multiDomainEnableNested", nested);
         try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
              var history = mockStatic(GroupPublisher.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS);
              var events = mockStatic(WebjetEventPublisher.class)) {
@@ -199,6 +203,19 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             assertNotEquals(system, created.getGroupId());
             assertEquals(0, created.getParentGroupId());
             assertEquals(target, domain(created.getGroupId()));
+
+            requestBean.setDomain(source);
+            if (expectConflict) {
+                String expected = controller.getProp().getText("groupedit.domainSystemConflict");
+                assertEquals(expected, assertThrows(RuntimeException.class, () -> rename(cz, false, settingsOnCz)).getMessage());
+                assertEquals(source, domain(cz));
+                assertEquals(system, GroupsService.getSystemGroupDetails().getGroupId());
+            } else {
+                rename(cz, false, settingsOnCz);
+                assertEquals(target, domain(cz));
+            }
+            assertEquals(source, GroupsDB.getInstance(true).getDomain(system));
+            assertEquals(created.getGroupId(), GroupsDB.getInstance().getLocalSystemGroup(target).getGroupId());
         }
     }
 
