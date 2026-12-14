@@ -1,6 +1,6 @@
 # Zriadenie novej inštalácie
 
-Návod na zriadenie novej inštalácie/čistej databázy pre nový projekt vo WebJETe. Inštalácia je z bezpečnostných dôvodov povolená len na doméne `localhost`, po inštalácii môžete používať štandardné doménové meno.
+Pri novej inštalácii WebJET CMS môžete prázdnu databázu naplniť cez inštalačný formulár. Setup môžete spustiť lokálne aj vzdialene. Pred štartom ho musíte výslovne povoliť a nastaviť prihlasovací token.
 
 ## Predpoklady
 
@@ -143,47 +143,42 @@ Príklad nastavenia špecifických vlastností:
 </poolman>
 ```
 
-## Naplnenie DB schémy
+## Aktivácia režimu setup
 
-WebJET obsahuje vstavanú konfiguráciu, ktorá vie naplniť prázdnu DB schému.
+Pri bežnom štarte je setup vypnutý. Ak sa WebJET nedokáže pripojiť k databáze, inštalačný formulár sa automaticky nesprístupní. Na úspešne inicializovanom WebJETe zostáva setup vypnutý aj pri nastavenom prepínači. Obnova licencie má vlastný postup a nevyžaduje zapnutie setupu.
 
-- spustite WebJET / Tomcat
-- pri štarte WebJET zahlási chybu (viacero chýb)
+Pred inštaláciou vygenerujte náhodný token s dĺžkou aspoň 16 znakov. V prostredí, v ktorom spúšťate Tomcat, môžete použiť napríklad tento príkaz na vygenerovanie a nastavenie tokenu bez jeho vypísania do konzoly.
 
-```log
-[27.11 8:32:49 {webjet} {InitServlet}] -----------------------------------------------
-[27.11 8:32:49 {webjet} {InitServlet}] WebJET initializing, root: ...
-[27.11 8:32:49 {webjet} {InitServlet}]
-[27.11 8:32:49 {webjet} {InitServlet}] Checking database connection:
-[27.11 8:32:49 {webjet} {InitServlet}]    Database connection: [OK]
-java.sql.SQLSyntaxErrorException: Table 'MENO-SCHEMY._conf_' doesn't exist
-...
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-...
+```sh
+export WEBJET_SETUP_ENABLED=true
+export WEBJET_SETUP_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Pri pokuse o prihlásenie alebo prístup k web stránke WebJET-u zobrazí chybové hlásenie:
+Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo má menej ako 16 znakov, aktivovaný setup sa nespustí.
 
-![](./error.png)
+!> **Dôležité** – Pri vzdialenej inštalácii povoľte prístup iba cez HTTPS a obmedzte ho na správcov. Token nevkladajte do URL adresy, repozitára ani logov. V klastri spustite počas inštalácie iba jeden uzol.
 
-- V prehliadači otvorte URL adresu [inštalácie](http://localhost/wjerrorpages/setup/setup).
+## Naplnenie DB schémy
 
-> WebJET všetko čo začína na `/wjerrorpages/` spracuje aj keď nie je naštartovaný. Automaticky poskytuje statický súbor [/wjerrorpages/dberror.html](http://localhost/wjerrorpages/dberror.html) pri akejkoľvek GET požiadavke. V adresári `/wjerrorpages/` je možné mať aj obrázky, odporúčame ich ale radšej vložiť cez `data:` zápis priamo do `dberror.html`.
-
-- Vyššie uvedená URL má výnimku a je povolené jej použitie aj pri nekorektne naštartovanom WebJETe (ale len na doméne `localhost` alebo `iwcm.interway.sk`).
-- Zobrazí sa vám dialóg inštalácie WebJETu:
+1. Spustite Tomcat s nastavenými premennými pre setup.
+2. V prehliadači otvorte `https://MENO-SERVERA/wjerrorpages/setup/setup`. Pri lokálnej inštalácii môžete použiť [localhost](http://localhost/wjerrorpages/setup/setup).
+3. Na prihlasovacej stránke zadajte používateľské meno `setup` a ako heslo použite hodnotu `WEBJET_SETUP_TOKEN`. Tento účet platí iba pre inštaláciu.
+4. Po prihlásení sa zobrazí inštalačný formulár.
 
 ![](./setup.png)
 
-- Skontrolujte/zadajte údaje pre nastavenie databázového pripojenia (predvolia sa hodnoty zo súboru poolman.xml). Inštalácia vytvára spojenie priamo na uvedené hodnoty (ignoruje hodnoty v poolman.xml), preto ich potrebuje. Ak ale súbor `poolman.xml` už existuje, neprepíše ho, čiže pre ďalší štart sa už použijú hodnoty v `poolman.xml`. Ak súbor neexistuje, vytvorí sa podľa zadaných hodnôt.
-- Zadajte unikátny názov inštalácie (bez medzier a diakritiky, napr. `interway2023`) a licenčné číslo (ak nepoužívate Open Sorce verziu) a skontrolujte ostatné hodnoty.
-- Kliknite na OK pre spustenie inštalácie. Ak validácia zadaných hodnôt prebehne úspešne, uvidíte nasledujúce hlásenie:
+- Skontrolujte databázový server, port, názov databázy a používateľa. WebJET ich môže predvyplniť zo súboru `poolman.xml`. Zadajte heslo a skontrolujte doplnkové parametre JDBC. Heslá sa nepredvypĺňajú ani po chybe. Z parametrov sa predvyplní len `currentSchema` pre PostgreSQL alebo `encoding` pre Microsoft SQL Server.
+- WebJET overí pripojenie podľa údajov vo formulári. Ak súbor `poolman.xml` existuje, neprepíše ho a pri ďalšom štarte použije jeho hodnoty. Ak chýba, vytvorí ho podľa zadaných údajov.
+- Zadajte jedinečný názov inštalácie bez medzier a diakritiky, napríklad `interway2023`. Pri komerčnej verzii zadajte aj licenčné číslo.
+- Kliknite na **OK**. WebJET naplní databázu podľa `/WEB-INF/sql/blank_web_DBTYPE.sql` a zobrazí potvrdenie.
 
 ![](./setup-saved.png)
 
-Na pozadí WebJET naplní iniciálne dáta (podľa `/WEB-INF/sql/blank_web_DBTYPE.sql`) a následne vykoná reštart. Ak sa reštart nevykoná automaticky (server nemá nastavené automatické reštartovanie) reštartnite aplikačný server manuálne.
+Po úspešnej inštalácii WebJET ukončí prihlasovaciu reláciu a zablokuje ďalšie spustenie setupu až do reštartu. Pri chybe môžete údaje opraviť a uloženie zopakovať.
+
+1. Zastavte aplikačný server.
+2. Odstráňte `WEBJET_SETUP_ENABLED` a `WEBJET_SETUP_TOKEN` z prostredia servera alebo odstráňte zodpovedajúce vlastnosti JVM.
+3. Znova spustite aplikačný server v bežnom režime.
 
 V logu by ste mali vidieť niečo ako:
 

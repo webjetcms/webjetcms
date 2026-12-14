@@ -12,6 +12,7 @@ import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -43,11 +44,6 @@ public class SetupActionsService {
 		// Private constructor to hide the implicit public one.
 	}
 
-	private static boolean isHostAllowed(String serverName) {
-		if ("iwcm.interway.sk".equals(serverName) || "localhost".equals(serverName)) return true;
-		return false;
-	}
-
 	private static String readPoolman() {
 		// nacitaj DB konfiguraciu (ak existuje)
 		String systemIwcmDBName = InitServlet.getContextDbName();
@@ -67,16 +63,11 @@ public class SetupActionsService {
 
 	public static String setupAction(Model model, HttpServletRequest request, HttpServletResponse response, String lng) throws IOException {
 
-		if (InitServlet.isWebjetInitialized() || isHostAllowed(request.getServerName()) == false) {
+		if (InitServlet.isWebjetInitialized()) {
 			return null;
 		}
 
 		String data = readPoolman();
-
-		if ((data != null && data.length()>30) && isHostAllowed(request.getServerName()) == false) {
-			System.out.println("poolman allready exists");
-			return null;
-		}
 
 		SetupFormBean sForm = new SetupFormBean();
 
@@ -92,7 +83,6 @@ public class SetupActionsService {
 					Node n = XmlUtils.getFirstChild(doc.getDocumentElement(), "datasource");
 					if (n != null) {
 						sForm.setDbUsername(XmlUtils.getFirstChildValue(n, "username"));
-						sForm.setDbPassword(XmlUtils.getFirstChildValue(n, "password"));
 
 						try {
 							String driver = XmlUtils.getFirstChildValue(n, "driver");
@@ -132,7 +122,7 @@ public class SetupActionsService {
 
 										if (i > 0) {
 											sForm.setDbName(schemaName.substring(0, i));
-											sForm.setDbParameters(schemaName.substring(i + 1));
+											sForm.setDbParameters(getSafeDbParameters(driver, schemaName.substring(i + 1)));
 										} else {
 											sForm.setDbName(schemaName);
 										}
@@ -235,16 +225,12 @@ public class SetupActionsService {
 	}
 
 	public static String setupSaveAction(SetupFormBean setupForm, Model model, HttpServletRequest request, HttpServletResponse response) {
-		if (InitServlet.isWebjetInitialized() || isHostAllowed(request.getServerName()) == false){
+		if (InitServlet.isWebjetInitialized()) {
 			System.out.println("WebJET is allready initialized");
 			return SAVED;
 		}
 
 		String data = readPoolman();
-		if ((data != null && data.length() > 30) && isHostAllowed(request.getServerName()) == false) {
-			System.out.println("poolman allready exists");
-			return null;
-		}
 
 		//uloz DB konfiguraciu
 		if (data == null || data.length() < 30)
@@ -291,38 +277,6 @@ public class SetupActionsService {
 
 				try {
 					if (setupForm.isDbUseSuperuser()) {
-						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbSuperuserUsername(), getEnvPassword(setupForm.getDbSuperuserPassword()));
-					} else {
-						if (con != null) con.close();
-						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
-					}
-
-					PreparedStatement ps = con.prepareStatement("CREATE DATABASE " + origDBName);
-					ps.execute();
-					ps.close();
-
-					con.close();
-
-					setupForm.setDbName(origDBName);
-
-					con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
-					con.close();
-
-					dbConnectOK = true;
-				} catch (Exception e) {
-					connErrMsg += msg;
-					sk.iway.iwcm.Logger.error(e);
-				}
-				setupForm.setDbName(origDBName);
-			} else if (msg.indexOf("Cannot open database requested") != -1) {
-				//DB nie je vytvorena, pokus sa vytvorit (ak mas prava)
-
-				String origDBName = setupForm.getDbName();
-				setupForm.setDbName("master");
-
-				try {
-					if (setupForm.isDbUseSuperuser()) {
-						if (con != null) con.close();
 						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbSuperuserUsername(), getEnvPassword(setupForm.getDbSuperuserPassword()));
 					} else {
 						if (con != null) con.close();
@@ -407,7 +361,9 @@ public class SetupActionsService {
 					}
 				}
 			} catch (Exception ex) {
-				ex.printStackTrace(System.err);
+				sk.iway.iwcm.Logger.error(ex);
+				setModelWithErr(model, setupForm, false, null, "Unable to save WebJET configuration. Check the server log and retry setup.");
+				return FORWARD;
 			} finally {
 				try {
 					if (db_conn != null) db_conn.close();
@@ -426,12 +382,12 @@ public class SetupActionsService {
 				FileTools.saveFileContent("/WEB-INF/web.xml", webXML);
 			}
 
-			//restartni server
-			InitServlet.restart();
-
-			//setModelForSave(model, setupForm);
-
 			setModel(model, null, true, true);
+			SetupCompletionState.markCompleted(request);
+			HttpSession session = request.getSession(false);
+			if (session != null) {
+				session.invalidate();
+			}
 
 			return SAVED;
 		} else {
@@ -525,6 +481,34 @@ public class SetupActionsService {
 		ps.close();
 	}
 
+	// Only prefill non-secret connection options from the existing JDBC URL.
+	static String getSafeDbParameters(String dbDriver, String parameters) {
+		String allowedParameter;
+		if ("org.postgresql.Driver".equals(dbDriver)) {
+			allowedParameter = "currentSchema";
+		} else if ("net.sourceforge.jtds.jdbc.Driver".equals(dbDriver)) {
+			allowedParameter = "encoding";
+		} else {
+			return "";
+		}
+
+		if (Tools.isEmpty(parameters)) {
+			return "";
+		}
+		for (String parameter : parameters.split("[&;]")) {
+			int delimiter = parameter.indexOf('=');
+			if (delimiter < 1) {
+				continue;
+			}
+			String name = parameter.substring(0, delimiter).trim();
+			String value = parameter.substring(delimiter + 1).trim();
+			if (allowedParameter.equalsIgnoreCase(name) && Tools.isNotEmpty(value)) {
+				return allowedParameter + "=" + value.replace("\r", "").replace("\n", "");
+			}
+		}
+		return "";
+	}
+
 	private static void setModel(Model model, SetupFormBean setupForm, Boolean disableLanguageSelect, boolean isSave) {
 		//Informing FE what key to use, when creating page
 		if(isSave)
@@ -543,6 +527,8 @@ public class SetupActionsService {
 	}
 
 	private static void setModelWithErr(Model model, SetupFormBean setupForm, Boolean conErr, String conErrMsg, String createErrMsg) {
+		setupForm.setDbPassword("");
+		setupForm.setDbSuperuserPassword("");
 		setModel(model, setupForm, true, false);
 
 		//Will show con error msg in page
