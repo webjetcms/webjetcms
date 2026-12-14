@@ -372,7 +372,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
     I.say("Check admin email with filled answers email CANNOT contain hidden fields by condition");
 
     const expectedHtml = `
-        <form action="/rest/multistep-form/save-form?form-name=multistep_condition_test&amp;step-id=-1" method="post" name="formMailForm-multistep_condition_test"><div><div><p>This is step one.</p></div><div>
+        <form action="/rest/v1/multistep-form/save-form?form-name=multistep_condition_test&amp;step-id=-1" method="post" name="formMailForm-multistep_condition_test"><div><div><p>This is step one.</p></div><div>
         <label for="radiogroup-1">Radiogroup</label>
         <div>
         <span>[X]</span> <label for="radiogroup-1-0">valA</label>

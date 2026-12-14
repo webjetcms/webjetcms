@@ -9,6 +9,7 @@ import java.util.List;
 import cn.bluejoe.elfinder.service.FsItem;
 import cn.bluejoe.elfinder.service.FsService;
 import cn.bluejoe.elfinder.service.FsVolume;
+import sk.iway.iwcm.system.elfinder.IwcmFsVolume;
 
 public class FsItemEx
 {
@@ -59,6 +60,11 @@ public class FsItemEx
 	public void createFile() throws IOException
 	{
 		_v.createFile(_f);
+	}
+
+	boolean copyToS3IfApplicable(FsItemEx source) throws IOException
+	{
+		return _v instanceof IwcmFsVolume volume && volume.copyToS3IfApplicable(source, _f);
 	}
 
 	public void createFolder() throws IOException

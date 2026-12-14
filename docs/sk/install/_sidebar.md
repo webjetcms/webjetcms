@@ -7,10 +7,12 @@
   - [Predpoklady a verzie](/install/versions.md)
   - [Zriadenie novej inštalácie](/install/setup/README.md)
   - [Spustenie v kontajneroch](/install/containers.md)
+  - [Spustenie v Azure](/install/azure.md)
   - [Nastavenie licenčného čísla](/install/license/README.md)
 - Konfigurácia
   - [Základná konfigurácia](/install/config/README.md)
   - [Externá konfigurácia](/install/external-configuration.md)
+  - [S3 úložisko](/install/s3-storage.md)
   - [Spam ochrana](/install/config/spam-protection.md)
   - [DB s právami na čítanie](/install/config/ro-user.md)
   - Autorizácia

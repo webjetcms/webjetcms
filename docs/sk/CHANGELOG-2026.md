@@ -18,6 +18,14 @@
 - Odkazy v ukážkach a odpovediach [rýchleho vyhľadávania v dokumentácii](redactor/admin/search/README.md#rýchle-vyhľadávanie-v-hlavičke) otvoria príslušnú stránku príručky vrátane odkazovaného nadpisu (#401).
 - Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Integrácia používa `webjet-ai` vo verzii `2.2.0` (#401).
 
+### Objektové úložisko S3
+
+Pri novom nasadení WebJET CMS môžete obrázky a dokumenty z vybraných priečinkov ukladať do **objektového úložiska s rozhraním S3**. V **klastri** tak všetky **aplikačné servery pristupujú k tým istým súborom**. Keď pridáte ďalší server alebo nahradíte kontajner novou verziou, nahrané súbory sú dostupné aj bez kopírovania na jeho lokálny disk.
+
+Redaktori naďalej pracujú v Prieskumníku a Galérii. Môžu nahrávať veľké súbory po častiach, aktualizovať ich, pracovať s históriou verzií a pri kolízii názvov zálohovať pôvodný súbor. WebJET aj pri uložení v S3 vytvára náhľady, pridáva do obrázkov vodotlač, konvertuje videá a podporuje plánované publikovanie chránených súborov.
+
+Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJET vytvorí v pripravenom `bucket` chýbajúce priečinky. Na lokálne vyskúšanie je k dispozícii kontajner so SeaweedFS. [Nastavenie S3 úložiska](install/s3-storage.md) (#58886).
+
 ### Sémantické vyhľadávanie
 
 - Ak používate **Microsoft SQL Server 2025 (17.x)** alebo novší, vektory pre sémantické a hybridné vyhľadávanie aj odpovede RAG môžete ukladať priamo do hlavnej databázy WebJET CMS. [Databázové požiadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie)
@@ -42,10 +50,11 @@
 
 ## Bezpečnosť
 
+- Jadro WebJET CMS môžete ručne skontrolovať akciou CodeQL na GitHube alebo na macOS skriptom `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otvorí lokálny HTML report v prehliadači. [Spustenie analýzy a prístup k výsledkom](developer/backend/security.md#statická-bezpečnostná-analýza-zdrojového-kódu-sast)
 - Pri prihlásení cez OAuth2 sa podrobnosti o účte a synchronizácii skupín zapisujú na úrovni `DEBUG`. Účet sa v diagnostike aj v audite označuje prihlasovacím menom. [Logovanie OAuth2](install/oauth2/oauth2.md#logovanie)
 - Audit pri zmene konfiguračnej premennej vynechá pôvodnú hodnotu, ak bola šifrovaná alebo ak správca šifruje novú hodnotu. Platí to aj pri vypnutí šifrovania. [Citlivé údaje v audite](sysadmin/audit/README.md#citlivé-údaje-v-audite)
 - Parametre `_logLevel`, `_writePerfStat` a `_disableCache` vyžadujú povolenú IP adresu a dôveryhodnú hlavičku `Referer` pri zapnutej kontrole `xsrfReferers`. [Použitie ladiacich parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#445).
-- Kalendár udalostí - vypnutie modulu `cmp_calendar` vypne aj jeho verejné REST služby. Číselník `/rest/events-calendar/types` pri zapnutom module vracia iba ID a názov typov dostupných na danej doméne (#444).
+- Kalendár udalostí - vypnutie modulu `cmp_calendar` vypne aj jeho verejné REST služby. Číselník `/rest/v1/events-calendar/types` pri zapnutom module vracia iba ID a názov typov dostupných na danej doméne (#444).
 - Parameter `v` v adresách CSS a JavaScript súborov používa deväťmiestnu číselnú verziu. Reštart servera alebo vymazanie cache obnoví verziu bez zverejnenia času štartu (#444).
 - Ladiace URL parametre sú predvolene vypnuté. Na ich použitie povoľte zdrojovú IP adresu pracoviska v novej premennej `serverDebugEnableIPs`. Prístup k monitorovacím stránkam naďalej riadi `serverMonitoringEnableIPs`. [Prehľad parametrov](sysadmin/pentests/README.md#ladiace-url-parametre) (#444).
 - Formulár na obnovu hesla v administrácii odosiela žiadosť cez POST. Pre známy aj neznámy účet zobrazí rovnaké potvrdenie aj pri nastavení `formLoginProtect=false` (#442).
@@ -79,6 +88,8 @@
 
 ## Pre programátora
 
+- Verejné REST služby pri chybe vracajú JSON s poľami `code`, `message` a `correlationId`. Podľa identifikátora nájdete podrobnosti chyby v aplikačnom logu. Pri aktualizácii upravte integrácie, ktoré pri chybe očakávali prázdne telo, pole navigácie alebo samotnú hodnotu `-1` pri výpočte ceny rezervácie. Stavové kódy HTTP sa zachovávajú. [Chybové odpovede verejného REST API](custom-apps/spring/public-services.md#chybové-odpovede-verejného-rest-api)
+- Verejné REST služby jadra používajú cestu `/rest/v1/`, headless služby používajú `/rest/v1/headless/`. Pri aktualizácii skontrolujte pravidlá reverzného proxy a CORS pre služby, ktoré voláte. [Verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 - V dokumentácii REST služieb pribudol [príklad čítania odoslaných formulárov cez API kľúč](custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
 - Ak vlastné rozšírenie používalo metódy `ReservationManager.acceptReservation`, `getHashValue` alebo `sendApprovalStatusChangedEmail`, nahraďte toto volanie odkazom na `ReservationService.getAdminReservationPath(id)`. Vráti cestu k rezervácii v administrácii, kde schvaľovateľ rozhodne a WebJET odošle výsledok žiadateľovi (#442).
 - **Otázky a odpovede** – pri aktualizácii na `2026.0-SNAPSHOT` upravte vlastné formuláre modulu (#443).

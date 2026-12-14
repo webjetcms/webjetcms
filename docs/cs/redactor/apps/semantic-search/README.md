@@ -10,7 +10,7 @@ Volitelně může nad stejným indexem zobrazit také **RAG odpověď** - krátk
 
 - Při sémantickém vyhledávání se zobrazí seznam relevantních stránek seřazený podle podobnosti významu otázky.
 - Při hybridním vyhledávání se kombinuje sémantické pořadí s fulltextovou shodou v indexovaných textech.
-- Při povolené RAG odpovědi se nad výsledky zobrazí blok **Odpověď AI z vyhledávání**.
+- Při povolené RAG odpovědi se nad výsledky zobrazí blok **Přehled od AI**.
 - Pokud odpověď nelze sestavit z indexovaného obsahu, nezobrazí se žádná RAG odpověď.
 
 Host ve videu zadá otázku „Můžeme přijít se psem a nechat auto u vás?“ a otevře si podmínky pobytu. Uvidíte, kde v aplikaci **Vyhledávání** zapnete volbu **Přidat odpověď RAG** ​​a jak se pak změní výsledek téže otázky.
@@ -18,6 +18,14 @@ Host ve videu zadá otázku „Můžeme přijít se psem a nechat auto u vás?�
 <div class="video-container">
     <iframe width="790" height="444" src="https://www.youtube.com/embed/KL28HZHyCSQ" title="Ako funguje sémantické vyhľadávanie s AI odpoveďou | WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Dohled nad odpověďmi ve vyhledávání
+
+WebJET CMS vygeneruje odpověď na otázku návštěvníka a zobrazí ji přímo nad odkazy na nalezené stránky. Jednotlivou odpověď před zobrazením nikdo neschvaluje. Návštěvník si může otevřít zdrojovou stránku a ověřit například přesné znění podmínek.
+
+Za dohled odpovídá provozovatel webu. Redakce udržuje zdrojové stránky aktuální. V aplikaci **Vyhledávání** můžete polem **Adresář** omezit vyhledávání na vybrané složky. Kvalitu odpovědí můžete průběžně ověřovat tak, že na vzorku otázek porovnáte odpovědi s publikovanými stránkami.
+
+Pokud pro dané téma potřebujete předem schválit znění každé odpovědi, nastavte **Přidat odpověď RAG** ​​na **Ne**. Návštěvníkovi se zobrazí seznam nalezených stránek. Generování odpovědí můžete také vypnout globálně nastavením `ragAnswerAllowed=false`.
 
 ## Podporované databáze a verze
 

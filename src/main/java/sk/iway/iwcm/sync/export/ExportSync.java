@@ -49,13 +49,18 @@ public class ExportSync extends HttpServlet
 	public static void getExportZip(String path, HttpServletRequest request, HttpServletResponse response) throws IOException
 	{
 		String exportId = request.getParameter("exportId");
+		String fileArchiveId = request.getParameter("fileArchiveId");
 		SyncExportStorage.Archive archive;
 		try {
-			if (exportId == null) {
+			if (exportId == null && fileArchiveId == null) {
 				int groupId = Tools.getIntValue(request.getParameter("remoteGroupId"), -1);
 				archive = ExportManager.create(request, request.getSession()).createArchive(groupId);
 			} else {
-				archive = SyncExportStorage.findArchive(UsersDB.getCurrentUser(request), exportId);
+				if (fileArchiveId != null) {
+					archive = FileArchiveExport.find(UsersDB.getCurrentUser(request), fileArchiveId);
+				} else {
+					archive = SyncExportStorage.findArchive(UsersDB.getCurrentUser(request), exportId);
+				}
 				if (archive == null) {
 					response.sendError(HttpServletResponse.SC_NOT_FOUND);
 					return;

@@ -44,13 +44,13 @@ Podrobný postup, rozdiel medzi ukladanými a dočasnými rozhovormi, podporovan
 
 ### Nastavenie vyhľadávania v dokumentácii
 
-V **Nastavenia → Konfigurácia** nastavte premennú `adminDocumentationSearchUrl` na platnú celú URL vyhľadávacej služby vrátane cesty. Predvolená hodnota je `https://docs.webjetcms.sk/rest/rag/markdown/search`. Pri zmene domény alebo cesty stačí upraviť túto premennú a obnoviť administráciu.
+V **Nastavenia → Konfigurácia** nastavte premennú `adminDocumentationSearchUrl` na platnú celú URL vyhľadávacej služby vrátane cesty. Predvolená hodnota je `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. Pri zmene domény alebo cesty stačí upraviť túto premennú a obnoviť administráciu.
 
 Prázdna hodnota `adminDocumentationSearchUrl` vypne vyhľadávanie v dokumentácii a skryje jeho kartu aj tlačidlo vo výsledkoch.
 
 Premenná `adminDocumentationAlwaysSearch` má predvolenú hodnotu `false`. Nastavenie `true` zapne automatické vyhľadávanie v rozsahoch **Všetko** a **Dokumentácia** po dvoj sekundovej pauze pri aspoň 8 znakoch po odstránení okrajových medzier. Enter v týchto rozsahoch vyhľadá aj kratší neprázdny výraz. Zapnite ho iba v nasadení, kde dokumentačná služba môže prijímať interné dotazy, napríklad na schválenom vlastnom serveri. Prázdna URL vypne dokumentáciu aj pri hodnote `true`. Po zmene konfigurácie obnovte administráciu.
 
-Premenná `adminDocumentationSearchUrl` zároveň určuje server pre odkazy v menu **Pomocník**, `WJ.showHelpWindow` a changelog. Z URL sa pre tieto odkazy použije iba protokol, doména a port; cesta vyhľadávacej služby sa ignoruje. Napríklad `https://manual.example:8443/rest/rag/markdown/search` otvorí dokumentáciu na `https://manual.example:8443/latest/sk/`. Dokumentácia je dostupná po slovensky, česky a anglicky; pre ostatné jazyky administrácie sa otvorí anglická verzia.
+Premenná `adminDocumentationSearchUrl` zároveň určuje server pre odkazy v menu **Pomocník**, `WJ.showHelpWindow` a changelog. Z URL sa pre tieto odkazy použije iba protokol, doména a port; cesta vyhľadávacej služby sa ignoruje. Napríklad `https://manual.example:8443/rest/v1/rag/markdown/search` otvorí dokumentáciu na `https://manual.example:8443/latest/sk/`. Dokumentácia je dostupná po slovensky, česky a anglicky; pre ostatné jazyky administrácie sa otvorí anglická verzia.
 
 Administrácia doplní parameter `query` s hľadaným výrazom a podľa jazyka rozhrania odošle `language` a `directory`:
 
@@ -66,7 +66,7 @@ Na serveri dokumentácie nastavte `restAllowedIpAddresses-MarkdownSearchRestCont
 
 Ak dokumentácia beží na inej doméne, jej server musí povoliť CORS. Nastavenie patrí **na server dokumentácie**. Pre administráciu otvorenú na `http://iwcm.interway.sk` nastavte:
 
-- `accessControlAllowOriginUrls` musí obsahovať `/rest/rag/markdown/search`. Predvolený zoznam `/rest/,/private/rest/,/admin/rest/` už túto cestu pokrýva, zachovajte ostatné potrebné cesty.
+- `accessControlAllowOriginUrls` musí obsahovať `/rest/v1/rag/markdown/search`. Predvolený zoznam `/rest/,/private/rest/,/admin/rest/` už túto cestu pokrýva, zachovajte ostatné potrebné cesty.
 - `accessControlAllowOriginValue` nastavte na potrebnú doménu alebo `*`. Ide o adresu administrácie, nie dokumentácie. Pri inom protokole alebo porte použite presnú hodnotu z hlavičky `Origin` požiadavky.
 - `accessControlAllowMethods` musí povoľovať `GET`, predvolená hodnota ho obsahuje.
 - Ak používate obmedzenie `accessControlAllowedOrigins`, pridajte doň rovnaký origin administrácie.

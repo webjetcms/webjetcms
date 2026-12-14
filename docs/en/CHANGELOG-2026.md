@@ -18,6 +18,14 @@
 - Links in [documentation quick search](redactor/admin/search/README.md#quick-search-in-the-header) excerpts and answers open the manual in the selected language and go directly to the linked heading when specified (#401).
 - The [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) annotation exposes custom REST operations to assistants. Mark tables that use browser-side paging with `@Datatable(clientSidePaging = true)` so the tool offers the supported parameters. The integration uses `webjet-ai` version `2.2.0` (#401).
 
+### S3 object storage
+
+With a new WebJET CMS deployment, you can store images and documents from selected folders in an **object storage with S3 interface**. In a **cluster**, all **application servers access the same files**. When you add another server or replace a container with a new version, the uploaded files are available even without copying them to its local disk.
+
+Editors continue to work in Explorer and Gallery. They can upload large files in parts, update them, work with version history, and back up the original file in case of name collisions. WebJET also creates previews when saving to S3, adds watermarks to images, converts videos, and supports scheduled publishing of protected files.
+
+The administrator selects the folders that WebJET should store in S3. When WebJET starts, it creates the missing folders in the prepared `bucket`. A container with SeaweedFS is available for local testing. [Setting up S3 storage](install/s3-storage.md) (#58886).
+
 ### Semantic search
 
 - If you are using **Microsoft SQL Server 2025 (17.x)** or later, you can store semantic and hybrid search vectors and RAG responses directly in the main WebJET CMS database. [Database requirements](custom-apps/apps/rag/semantic-search/README.md#supported-databases-and-versions)
@@ -42,10 +50,11 @@
 
 ## Safety
 
+- You can manually check the WebJET CMS core with the CodeQL action on GitHub or with the `./ant/codeql.sh` script on macOS. The script saves the results to `build/codeql/` and opens a local HTML report in the browser. [Running the analysis and accessing the results](developer/backend/security.md#static-security-analysis-source-code-sast)
 - When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
 - Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)
 - Parameters `_logLevel`, `_writePerfStat` and `_disableCache` require an allowed IP address and a trusted header `Referer` when checking `xsrfReferers` is enabled. [Using debug parameters](sysadmin/pentests/README.md#debug-url-parameters) (#445).
-- Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
+- Event calendar - disabling the `cmp_calendar` module also disables its public REST services. The `/rest/v1/events-calendar/types` code, when the module is enabled, returns only the ID and name of the types available on the given domain (#444).
 - The `v` parameter in CSS and JavaScript file addresses uses a nine-digit numeric version. Restarting the server or clearing the cache will restore the version without disclosing the start time (#444).
 - Debug URL parameters are disabled by default. To use them, enable the source IP address of the workstation in the new variable `serverDebugEnableIPs`. Access to monitoring pages is still controlled by `serverMonitoringEnableIPs`. [Parameter overview](sysadmin/pentests/README.md#debug-url-parameters) (#444).
 - The password recovery form in the administration sends the request via POST. It displays the same confirmation for both known and unknown accounts even when set to `formLoginProtect=false` (#442).
@@ -79,6 +88,8 @@
 
 ## For the programmer
 
+- Public REST services return JSON with the fields `code`, `message` and `correlationId` upon error. You can find the error details in the application log by using the identifier. When updating, modify integrations that expected an empty body, navigation field, or the value `-1` when calculating the booking price. HTTP status codes are preserved. [Public REST API Error Responses](custom-apps/spring/public-services.md#public-rest-api-error-responses)
+- Public core REST services use the `/rest/v1/` path, headless services use `/rest/v1/headless/`. When upgrading, check the reverse proxy and CORS rules for the services you are calling. [Public REST API Versioning](custom-apps/spring/public-services.md#public-rest-api-versioning)
 - [An example of reading submitted forms via API key] has been added to the REST services documentation (custom-apps/spring/api-auth.md#reading-submitted-forms).
 - If your custom extension used the `ReservationManager.acceptReservation`, `getHashValue` or `sendApprovalStatusChangedEmail` methods, replace this call with a reference to `ReservationService.getAdminReservationPath(id)`. It returns the path to the reservation in the administration, where the approver makes a decision and WebJET sends the result to the requester (#442).
 - **Questions and Answers** – when updating to `2026.0-SNAPSHOT`, edit the module's custom forms (#443).

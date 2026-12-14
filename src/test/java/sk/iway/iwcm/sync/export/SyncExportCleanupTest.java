@@ -37,6 +37,7 @@ class SyncExportCleanupTest {
     void cronExpiresCompletedZipsAndUnpackedImports(@TempDir Path temp) throws Exception {
         Path root = temp.resolve("private");
         Path expired = oldFile(root.resolve(UUID.randomUUID().toString()), "d1-g42-site.zip");
+        Path fileArchive = oldFile(root.resolve(UUID.randomUUID().toString()), "d2-file_archiv_export_site.zip");
         Path recent = Files.createFile(Files.createDirectories(root.resolve(UUID.randomUUID().toString())).resolve("d1-g42-new.zip"));
         Path unfinished = oldFile(root.resolve(UUID.randomUUID().toString()), "export.part");
         Path rollback = oldFile(root.resolve("rollback"), "d1-g42_01-01-2024_12-00-00.json");
@@ -49,6 +50,10 @@ class SyncExportCleanupTest {
         oldFile(expiredImport.resolve("content/nested"), "image.png");
         Files.createSymbolicLink(expiredImport.resolve("linked"), outside.getParent());
         Files.setLastModifiedTime(expiredImport, Files.getLastModifiedTime(expired));
+        Path archiveImport = root.resolve("import-archive-d2-u41-" + UUID.randomUUID());
+        oldFile(archiveImport.resolve("manuals"), "guide.pdf");
+        Files.setLastModifiedTime(archiveImport, Files.getLastModifiedTime(expired));
+        Path recentArchiveImport = oldFile(root.resolve("import-archive-d1-u42-" + UUID.randomUUID()), "guide.pdf");
         Path recentImport = oldFile(root.resolve("import-d1-g42-" + UUID.randomUUID()), "groups.xml");
         Path manual = oldFile(root.resolve("import-d1-g42-manual"), "groups.xml");
         Files.setLastModifiedTime(manual.getParent(), Files.getLastModifiedTime(expired));
@@ -73,8 +78,11 @@ class SyncExportCleanupTest {
             groups.verifyNoInteractions();
             images.verify(() -> AiTempFileStorage.removeOldTempFiles(24), times(2));
             assertFalse(Files.exists(expired.getParent()));
+            assertFalse(Files.exists(fileArchive.getParent()));
             assertFalse(Files.exists(mixed));
             assertFalse(Files.exists(expiredImport));
+            assertFalse(Files.exists(archiveImport));
+            assertTrue(Files.isRegularFile(recentArchiveImport));
             assertFalse(Files.exists(expiredConfig));
             assertNull(SyncImportStorage.findConfiguration(admin, expiredId));
             for (Path retained : List.of(recent, unfinished, rollback, unrelated, outside, note, recentImport, manual, recentConfig, manualConfig)) {

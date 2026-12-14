@@ -8,19 +8,26 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.apache.commons.io.FilenameUtils;
 import org.springframework.util.FileSystemUtils;
 
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
+import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipInputStream;
 
-/** Page and configuration import workspaces in the private storage shared by the cluster. */
+/** Page, configuration and File Archive import workspaces in the private storage shared by the cluster. */
 public final class SyncImportStorage {
     private static final String CONFIG_PREFIX = "import-config-";
-    static final Pattern DIRECTORY_NAME = Pattern.compile("(?:import-d[0-9]+-g[0-9]+-|" + CONFIG_PREFIX + ")" + SyncExportStorage.UUID_PATTERN.pattern());
+    private static final String ARCHIVE_PREFIX = "import-archive-d";
+    public static final String FILE_ARCHIVE_XML = "file_archiv_export_objects.xml";
+    static final Pattern DIRECTORY_NAME = Pattern.compile("(?:import-d[0-9]+-g[0-9]+-|" + CONFIG_PREFIX + "|"
+            + ARCHIVE_PREFIX + "[0-9]+-u[0-9]+-)" + SyncExportStorage.UUID_PATTERN.pattern());
 
     private SyncImportStorage() {}
 
@@ -72,13 +79,59 @@ public final class SyncImportStorage {
     public static String unpack(Identity user, int groupId, InputStream input) throws IOException {
         if (!SyncExportStorage.canAccess(user, groupId)) throw new AccessDeniedException("Page import");
         String importId = UUID.randomUUID().toString();
-        Path workspace = createWorkspace(directory(groupId, importId));
+        unpack(directory(groupId, importId), input, "groups.xml");
+        return importId;
+    }
+
+    private static Path fileArchiveDirectory(Identity user, String importId) throws IOException {
+        if (user == null || user.getUserId() < 1 || !user.isAdmin() || !user.isEnabledItem("menuFileArchivImportFiles")) {
+            throw new AccessDeniedException("File Archive import");
+        }
+        return SyncExportStorage.storageRoot().resolve(ARCHIVE_PREFIX + SyncExportStorage.fileArchiveDomainId()
+                + "-u" + user.getUserId() + "-" + importId);
+    }
+
+    /** Unpacks a File Archive upload directly into its owner's private workspace. */
+    public static String unpackFileArchive(Identity user, InputStream input) throws IOException {
+        String importId = UUID.randomUUID().toString();
+        unpack(fileArchiveDirectory(user, importId), input, FILE_ARCHIVE_XML);
+        return importId;
+    }
+
+    /** Resolves a File Archive import for the uploading administrator in the original domain. */
+    public static Path findFileArchive(Identity user, String importId) throws IOException {
+        if (importId == null || !SyncExportStorage.UUID_PATTERN.matcher(importId).matches()) return null;
+        Path workspace = fileArchiveDirectory(user, importId);
+        return Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS) ? workspace : null;
+    }
+
+    /** Reads the manifest and checks its document paths before using them for either source or destination. */
+    public static List<FileArchivatorBean> readFileArchive(Path workspace) throws IOException {
+        try (InputStream input = Files.newInputStream(workspace.resolve(FILE_ARCHIVE_XML))) {
+            List<FileArchivatorBean> records = ExportXmlReader.readList(input, FileArchivatorBean.class);
+            for (FileArchivatorBean record : records) {
+                fileArchiveEntry(record);
+            }
+            return records;
+        }
+    }
+
+    static String fileArchiveEntry(FileArchivatorBean record) throws IOException {
+        String path = record.getVirtualPath();
+        if (FilenameUtils.getPrefixLength(path) != 0 || !path.equals(FilenameUtils.normalize(path, true))) {
+            throw new IOException("Invalid File Archive entry: " + path);
+        }
+        return path;
+    }
+
+    private static void unpack(Path directory, InputStream input, String manifest) throws IOException {
+        Path workspace = createWorkspace(directory);
         try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 Path relative = Path.of(entry.getName()).normalize();
                 if (relative.getRoot() != null || relative.startsWith("..")) {
-                    throw new IOException("Invalid path in page import");
+                    throw new IOException("Invalid path in ZIP import");
                 }
                 Path target = workspace.resolve(relative);
                 if (entry.isDirectory()) {
@@ -88,13 +141,12 @@ public final class SyncImportStorage {
                     Files.copy(zip, target);
                 }
             }
-            if (!Files.isRegularFile(workspace.resolve("groups.xml"))) throw new IOException("Missing groups.xml in page import");
+            if (!Files.isRegularFile(workspace.resolve(manifest))) throw new IOException("Missing " + manifest + " in ZIP import");
             Files.setLastModifiedTime(workspace, FileTime.from(Instant.now()));
         } catch (IOException | RuntimeException e) {
             discardFailedImport(workspace, e);
             throw e;
         }
-        return importId;
     }
 
     private static void discardFailedImport(Path workspace, Exception failure) {

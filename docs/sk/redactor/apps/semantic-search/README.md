@@ -10,7 +10,7 @@ Voliteľne môže nad rovnakým indexom zobraziť aj **RAG odpoveď** - krátku 
 
 - Pri sémantickom vyhľadávaní sa zobrazí zoznam relevantných stránok zoradený podľa podobnosti významu otázky.
 - Pri hybridnom vyhľadávaní sa kombinuje sémantické poradie s fulltextovou zhodou v indexovaných textoch.
-- Pri povolenej RAG odpovedi sa nad výsledkami zobrazí blok **Odpoveď AI z vyhľadávania**.
+- Pri povolenej RAG odpovedi sa nad výsledkami zobrazí blok **Prehľad od AI**.
 - Ak odpoveď nie je možné zostaviť z indexovaného obsahu, nezobrazí sa žiadna RAG odpoveď.
 
 Hosť vo videu zadá otázku „Môžeme prísť so psom a nechať auto u vás?“ a otvorí si podmienky pobytu. Uvidíte, kde v aplikácii **Vyhľadávanie** zapnete voľbu **Pridať odpoveď RAG** a ako sa potom zmení výsledok tej istej otázky.
@@ -18,6 +18,14 @@ Hosť vo videu zadá otázku „Môžeme prísť so psom a nechať auto u vás?�
 <div class="video-container">
     <iframe width="790" height="444" src="https://www.youtube.com/embed/KL28HZHyCSQ" title="Ako funguje sémantické vyhľadávanie s AI odpoveďou | WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Dohľad nad odpoveďami vo vyhľadávaní
+
+WebJET CMS vygeneruje odpoveď na otázku návštevníka a zobrazí ju priamo nad odkazmi na nájdené stránky. Jednotlivú odpoveď pred zobrazením nikto neschvaľuje. Návštevník si môže otvoriť zdrojovú stránku a overiť napríklad presné znenie podmienok.
+
+Za dohľad zodpovedá prevádzkovateľ webu. Redakcia udržiava zdrojové stránky aktuálne. V aplikácii **Vyhľadávanie** môžete poľom **Adresár** obmedziť vyhľadávanie na vybrané priečinky. Kvalitu odpovedí môžete priebežne overovať tak, že na vzorke otázok porovnáte odpovede s publikovanými stránkami.
+
+Ak pre danú tému potrebujete vopred schváliť znenie každej odpovede, nastavte **Pridať odpoveď RAG** na **Nie**. Návštevníkovi sa zobrazí zoznam nájdených stránok. Generovanie odpovedí môžete vypnúť aj globálne nastavením `ragAnswerAllowed=false`.
 
 ## Podporované databázy a verzie
 
