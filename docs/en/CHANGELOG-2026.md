@@ -18,6 +18,8 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- Web pages - when changing the domain of language folders, the original folder `System` will be preserved even under a different language branch. The editor checks for folder conflicts `System` even when changing the domain without checking other options. In the root folder editor, you can rename the domain of all its folders at once. An external directory with static files will be moved even without changing redirects (#455) when renaming in bulk.
+
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
 - Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
 - Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.

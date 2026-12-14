@@ -24,6 +24,8 @@ The multi-step form processor implements the [`FormProcessorInterface`](#formpro
 
 In the settings for a specific form, select the Java class implementing this interface in the **Form Handler** field.
 
+The exception text `SaveFormException` remains in the server record. Submit instructions for correcting a specific field in the `errors` map. When the submission limit is exceeded or the attempts to enter the verification code are exhausted, the `POST /rest/v1/multistep-form/save-form` service returns a translated explanation in the `message` and `err_msg` fields. In the case of a temporary limit, the visitor can resubmit (`end_try=false`). After the verification attempts are exhausted, the filling is terminated (`end_try=true`).
+
 ## Adding a new form handler
 
 To add a new form handler, we need to create a new class that meets the following conditions:
