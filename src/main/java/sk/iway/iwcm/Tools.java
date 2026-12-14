@@ -29,7 +29,6 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.form.FormDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
@@ -177,9 +176,11 @@ public class Tools
 	 */
 	public static boolean renameFile(String oldFilePath, String newFilePath)
 	{
-		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)) || IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(newFilePath)))
+		IwcmFile source = new IwcmFile(oldFilePath);
+		IwcmFile target = new IwcmFile(newFilePath);
+		if (source.isRemote() || target.isRemote())
 		{
-			return new IwcmFile(oldFilePath).renameTo(new IwcmFile(newFilePath));
+			return source.renameTo(target);
 		}
 		boolean renamed = false;
 

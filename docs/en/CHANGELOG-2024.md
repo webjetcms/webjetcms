@@ -88,7 +88,7 @@
 
 - Modified log at startup - sensitive information such as passwords, tokens, certificates from configuration variables are replaced with the expression `********` (#MR643).
 - [For public REST services](custom-apps/spring/public-services.md) added the ability to set allowed IP addresses for each service separately (#57202).
-- Translation keys - added the ability to filter keys in the REST service [/rest/properties/](custom-apps/spring/public-services.md) by the conf. variable `propertiesRestControllerAllowedKeysPrefixes`, so that it is not possible to publicly obtain all keys from WebJET CMS (#57202).
+- Translation keys - added the ability to filter keys in the REST service [/rest/v1/properties/](custom-apps/spring/public-services.md) by the conf. variable `propertiesRestControllerAllowedKeysPrefixes`, so that it is not possible to publicly obtain all keys from WebJET CMS (#57202).
 - Added HTTP header `Referer` to audit (#57565).
 
 ### Bug fixes

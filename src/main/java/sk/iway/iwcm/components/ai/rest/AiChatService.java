@@ -36,6 +36,7 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.providers.*;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Scope;
 import sk.iway.iwcm.components.ai.rest.AiChatStore.Turn;
+import sk.iway.iwcm.components.ai.security.PromptInjectionDefense.BlockedException;
 import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.stat.rest.AiStatService;
 import sk.iway.iwcm.i18n.Prop;
@@ -195,6 +196,12 @@ public class AiChatService implements DisposableBean {
             category = null;
             result = completedResponse(text.toString(), tokens);
             return result;
+        } catch (BlockedException exception) {
+            category = BlockedException.CATEGORY;
+            retryable = false;
+            lifecycle = new AiRequestLifecycle(State.NOT_SUBMITTED, null);
+            result = failure(category, null, retryable, request);
+            return result;
         } catch (AiChatAttachments.UnreadableException exception) {
             category = "ATTACHMENT_INVALID";
             result = failure(category, null, request);
@@ -223,7 +230,7 @@ public class AiChatService implements DisposableBean {
             try {
                 // Account for completed calls even if a later attachment or the main generation failed.
                 if ("complete".equals(status) || tokens > 0) recordUsage(prepared, tokens, request);
-                auditResponse(prepared, inputPair, streaming, result, text.toString(), usage);
+                auditResponse(prepared, inputPair, input.getAuditFinalPrompt(), streaming, result, text.toString(), usage);
                 try {
                     // Remote cleanup facts and successful continuation are separate: finish advances only the latter.
                     store.lifecycle(prepared.scope(), threadId, messageId, lifecycle);
@@ -291,7 +298,7 @@ public class AiChatService implements DisposableBean {
     }
 
     /** Uses the assistant audit format while retaining saved-conversation identifiers and failure details. */
-    private void auditResponse(Prepared prepared, Pair<String, String> input, boolean streaming,
+    private void auditResponse(Prepared prepared, Pair<String, String> input, String finalPrompt, boolean streaming,
         AssistantResponseDTO result, String text, TokenUsage usage) {
         try {
             String status = result.getError() == null ? "SUCCESS" : "ERROR";
@@ -305,7 +312,7 @@ public class AiChatService implements DisposableBean {
             if (result.getError() != null) audit.append("\nError message:\n").append(result.getError());
             if (result.getErrorCategory() != null) audit.append("\nError category: ").append(result.getErrorCategory());
             if (result.getProviderStatusCode() != null) audit.append("\nProvider status: ").append(result.getProviderStatusCode());
-            AiAuditLog.appendResponse(audit, input, text, configuration.auditMaxLength());
+            AiAuditLog.appendResponse(audit, input, text, finalPrompt, configuration.auditMaxLength());
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
         } catch (RuntimeException exception) {
             Logger.error(AiChatService.class, "Chat " + prepared.turn().thread().getId() + ": audit failed", exception);
@@ -431,6 +438,7 @@ public class AiChatService implements DisposableBean {
     }
 
     private static AssistantResponseDTO failure(String category, Integer status, Boolean retryable, HttpServletRequest request) {
+        if (BlockedException.CATEGORY.equals(category)) return AssistantResponseDTO.promptInjectionBlocked(Prop.getInstance(request));
         AssistantResponseDTO result = new AssistantResponseDTO();
         String messageKey = switch (category) {
             case "TOKEN_LIMIT_REACHED" -> "components.ai_assistants.token_limit.reached.js";

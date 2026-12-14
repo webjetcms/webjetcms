@@ -429,7 +429,9 @@ public class Adminlog
 
 						ps.setTimestamp(index++, timestamp);
 
-						String descriptionLocal = DB.prepareString(description, 60000);
+						int descriptionLimit = Constants.getInt("adminlogDescriptionMaxLength");
+						if (descriptionLimit < 0) descriptionLimit = 60000;
+						String descriptionLocal = descriptionLimit == 0 ? description : DB.prepareString(description, descriptionLimit);
 
 						String nodeName = Constants.getString("clusterMyNodeName");
                         descriptionLocal += "\n";
@@ -461,7 +463,11 @@ public class Adminlog
 							descriptionLocal += "\n"+localhostAppend.toString();
 						}
 
-						DB.setClob(ps, index++, DB.prepareString(descriptionLocal, 65000));
+						if (descriptionLimit > 0) {
+							int limitWithContext = (int) Math.min((long) descriptionLimit + 5000, Integer.MAX_VALUE);
+							descriptionLocal = DB.prepareString(descriptionLocal, limitWithContext);
+						}
+						DB.setClob(ps, index++, descriptionLocal);
 
 						ps.setInt(index++, subId1);
 						ps.setInt(index++, subId2);

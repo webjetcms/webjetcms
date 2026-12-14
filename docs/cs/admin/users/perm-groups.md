@@ -6,6 +6,8 @@ Ve skupinách práv můžete definovat skupinová oprávnění. Pomocí tlačít
 
 Uživateli jsou při přihlášení nastavena všechna práva ze skupin práv, která má zvolena a přidána jsou i jeho individuálně nastavená práva.
 
+Pokud používáte centrální IAM, členství ve skupině práv může při přihlášení do administrace určit role nebo skupina z Keycloaku se stejným názvem. Oprávnění pro aplikace, stránky a složky pro tuto skupinu nastavujete ve WebJET CMS. [Mapování skupin při přihlášení přes OAuth2](../../install/oauth2/oauth2.md#mapování-skupin)
+
 Můžete tedy vytvořit skupinu práv s názvem "Redaktor" kterému definujete práva na web stránky a nejčastěji používané aplikace (novinky, fotogalerie). Nemusíte tak jednotlivě nastavovat práva. Při vytváření a duplikování skupiny práv je jediný povinný parametr "Jméno skupiny". Důležitá je karta Přístupová práva kde nastavujete práva na aplikace/moduly, které daná skupina bude obsahovat.
 
 Povinné je zadat jméno skupiny:

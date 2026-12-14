@@ -187,9 +187,9 @@ public class DocDB extends DB
 	}
 
 	/**
-	 * Returns document caches for navbar link generation without checking scheduled publication.
-	 * Called by GroupDetails while GroupsDB is being constructed; a publication check could
-	 * re-enter GroupsDB initialization before its instance is stored in the servlet context.
+	 * Resolves links without starting scheduled publication. GroupDetails builds navbar links
+	 * during GroupsDB initialization and DocBasic exposes links to the JPA audit listener.
+	 * A publication query could re-enter cache initialization or an in-progress flush.
 	 *
 	 * @return the cached or newly initialized DocDB instance
 	 */
@@ -3725,6 +3725,27 @@ public class DocDB extends DB
 			}
 		}
 		return(new PerexGroupBean());
+	}
+
+	/**
+	 * Resolves a tag for JPA audit without starting publication or querying a cold cache.
+	 * A query from a persistence callback could flush the entity being audited again.
+	 *
+	 * @param groupId tag ID in the current domain
+	 * @return the cached display name, or the ID when the tag is not cached
+	 */
+	public static String getCachedPerexGroupNameId(int groupId)
+	{
+		DocDB db = (DocDB) Constants.getServletContext().getAttribute(Constants.A_DOC_DB);
+		if (db == null || db.perexGroupsByDomainIdMap == null) return Integer.toString(groupId);
+
+		List<PerexGroupBean> groups = db.perexGroupsByDomainIdMap.get(CloudToolsForCore.getDomainId());
+		if (groups != null) {
+			for (PerexGroupBean group : groups) {
+				if (group.getPerexGroupId() == groupId) return group.getPerexGroupNameId();
+			}
+		}
+		return Integer.toString(groupId);
 	}
 
 	/**

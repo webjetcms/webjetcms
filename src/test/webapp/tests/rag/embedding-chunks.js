@@ -438,14 +438,17 @@ function selectTree(I, buttonSelector, nodesArr) {
     I.clickCss(buttonSelector);
     I.waitForVisible(WebjetDteJsTree.tree, 10);
 
-    for(let i = 0; i < nodesArr.length; i++) {
-        if(i == nodesArr.length - 1) {
-            I.click(locate(WebjetDteJsTree.anchors).withText(nodesArr[i]));
-        } else {
-            I.click(locate(WebjetDteJsTree.tree + ' .jstree-node.jstree-closed').withText(nodesArr[i]).find('.jstree-icon.jstree-ocl'));
-        }
+    // Each expansion loads its children from the server.
+    for (const name of nodesArr.slice(0, -1)) {
+        const anchor = locate('a.jstree-anchor').withTextEquals(name);
+        const folder = locate(WebjetDteJsTree.tree + ' li.jstree-closed').withChild(anchor);
+        I.waitForVisible(folder, 10);
+        I.click(folder.find('.jstree-ocl'));
+        I.waitForVisible(locate(WebjetDteJsTree.tree + ' li.jstree-open').withChild(anchor), 10);
     }
-
+    const target = locate(WebjetDteJsTree.anchors).withTextEquals(nodesArr.at(-1));
+    I.waitForVisible(target, 10);
+    I.click(target);
     I.waitForInvisible(WebjetDteJsTree.tree, 10);
 }
 

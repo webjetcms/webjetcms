@@ -15,7 +15,7 @@ import sk.iway.iwcm.rag.search.MarkdownSearchService.SearchResponse;
 
 /** Read-only search API shared by public and authenticated Docsify documentation. */
 @RestController
-@RequestMapping("/rest/rag/markdown")
+@RequestMapping({"/rest/v1/rag/markdown", "/rest/rag/markdown"})
 public class MarkdownSearchRestController extends sk.iway.iwcm.rest.RestController {
 
     private final MarkdownSearchService searchService;

@@ -32,10 +32,10 @@ To export all documents, you must select both **Include pending documents in exp
 
 ## Download file
 
-You can download the file by clicking on the attached link, which may look like `/files/archiv/file_archiv_export_aceintegration_2025.2.27_14.39.zip`.
+You can download the finished ZIP by clicking on the link in the export result. You can use the link repeatedly. With each download, WebJET will verify whether you have the right to export documents and whether you are in the domain where the export was created. The ZIP is saved in the private directory set in `syncExportStorageDir`.
 
 ## Deleting a file
 
-Since the created `ZIP` download file is created in the main location where the archive files begin, you have the option to delete this created file by clicking on the button called **Delete ZIP archive**. After successful deletion, a message will be displayed.
+You can delete the ZIP immediately by clicking the **Delete ZIP archive** button. The daily task `AiTempFileRemover` will automatically delete completed ZIP files that are older than 24 hours.
 
 ![](export_removed.png)

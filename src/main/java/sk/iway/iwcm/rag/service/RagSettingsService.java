@@ -13,6 +13,11 @@ public class RagSettingsService {
 
     private RagSettingsService() {}
 
+    /** Returns the configured vector dimension, which must be the same for all domains. */
+    public static int getGlobalEmbeddingDimensions() {
+        return Constants.getInt("ragEmbeddingDimensions");
+    }
+
     /* RAG - SEMANTIC SEARCH */
 
     public static double getSemanticMinimumSimilarity(PageParams pageParams) {

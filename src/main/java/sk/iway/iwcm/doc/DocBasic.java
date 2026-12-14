@@ -1231,9 +1231,8 @@ public class DocBasic implements DocGroupInterface, Serializable
 		String link = this.docLink;
 		if (link==null)
 		{
-			DocDB docDB = DocDB.getInstance();
-			link = docDB.getDocLink(getDocId(), getExternalLink(), null);
-			//docLink = "/showdoc.do?docid="+docId;
+			// JPA audit reads this property during PostPersist. A publication query can flush the INSERT again.
+			link = DocDB.getInstanceWithoutPublishCheck().getDocLink(getDocId(), getExternalLink(), null);
 		}
 		//odstan zapis s * na konci (nieco/*)
 		if (link.indexOf('*')!=-1)

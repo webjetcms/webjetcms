@@ -1,0 +1,16 @@
+services:
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  webjet:
+    environment:
+      REDIS_HOST: redis
+      CATALINA_OPTS: -Dredis.key.prefix=${PROJECT_NAME}
+    depends_on:
+      redis:
+        condition: service_healthy

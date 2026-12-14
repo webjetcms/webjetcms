@@ -20,12 +20,14 @@ public class VectorStoreRouter implements VectorStore {
 
     private final PgVectorStore pgVectorStore;
     private final MariaDbVectorStore mariaDbVectorStore;
+    private final MsSqlVectorStore msSqlVectorStore;
 
     private volatile String lastLoggedUnavailableReason;
 
-    public VectorStoreRouter(PgVectorStore pgVectorStore, MariaDbVectorStore mariaDbVectorStore) {
+    public VectorStoreRouter(PgVectorStore pgVectorStore, MariaDbVectorStore mariaDbVectorStore, MsSqlVectorStore msSqlVectorStore) {
         this.pgVectorStore = pgVectorStore;
         this.mariaDbVectorStore = mariaDbVectorStore;
+        this.msSqlVectorStore = msSqlVectorStore;
     }
 
     @Override
@@ -108,6 +110,7 @@ public class VectorStoreRouter implements VectorStore {
         return switch (resolution.backend()) {
             case POSTGRESQL -> pgVectorStore;
             case MARIADB -> mariaDbVectorStore;
+            case MSSQL -> msSqlVectorStore;
             case UNSUPPORTED -> {
                 logUnavailable(resolution.reason());
                 yield null;

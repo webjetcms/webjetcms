@@ -1,6 +1,6 @@
 # Sémantické vyhľadávanie (RAG)
 
-Sémantické vyhľadávanie umožňuje návštevníkom nájsť relevantné stránky na základe **významu otázky**, nielen zhody kľúčových slov. Vektory ukladá do PostgreSQL s [pgvector](https://github.com/pgvector/pgvector) alebo do vstavaného vektorového úložiska MariaDB 11.8 a novšej. Vektory generuje nastavený AI poskytovateľ.
+Sémantické vyhľadávanie umožňuje návštevníkom nájsť relevantné stránky na základe **významu otázky**, nielen zhody kľúčových slov. WebJET ukladá embeddingy do PostgreSQL s rozšírením [pgvector](https://github.com/pgvector/pgvector), MariaDB Vector alebo Microsoft SQL Servera od verzie 2025. Vektory generuje nastavený AI poskytovateľ.
 
 Voliteľne môže nad rovnakým indexom zobraziť aj **RAG odpoveď** - krátku odpoveď vygenerovanú AI iba z nájdeného obsahu webu. Odpoveď sa zobrazí nad klasickým zoznamom výsledkov vyhľadávania.
 
@@ -10,7 +10,7 @@ Voliteľne môže nad rovnakým indexom zobraziť aj **RAG odpoveď** - krátku 
 
 - Pri sémantickom vyhľadávaní sa zobrazí zoznam relevantných stránok zoradený podľa podobnosti významu otázky.
 - Pri hybridnom vyhľadávaní sa kombinuje sémantické poradie s fulltextovou zhodou v indexovaných textoch.
-- Pri povolenej RAG odpovedi sa nad výsledkami zobrazí blok **Odpoveď AI z vyhľadávania**.
+- Pri povolenej RAG odpovedi sa nad výsledkami zobrazí blok **Prehľad od AI**.
 - Ak odpoveď nie je možné zostaviť z indexovaného obsahu, nezobrazí sa žiadna RAG odpoveď.
 
 Hosť vo videu zadá otázku „Môžeme prísť so psom a nechať auto u vás?“ a otvorí si podmienky pobytu. Uvidíte, kde v aplikácii **Vyhľadávanie** zapnete voľbu **Pridať odpoveď RAG** a ako sa potom zmení výsledok tej istej otázky.
@@ -18,6 +18,14 @@ Hosť vo videu zadá otázku „Môžeme prísť so psom a nechať auto u vás?�
 <div class="video-container">
     <iframe width="790" height="444" src="https://www.youtube.com/embed/KL28HZHyCSQ" title="Ako funguje sémantické vyhľadávanie s AI odpoveďou | WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
+
+## Dohľad nad odpoveďami vo vyhľadávaní
+
+WebJET CMS vygeneruje odpoveď na otázku návštevníka a zobrazí ju priamo nad odkazmi na nájdené stránky. Jednotlivú odpoveď pred zobrazením nikto neschvaľuje. Návštevník si môže otvoriť zdrojovú stránku a overiť napríklad presné znenie podmienok.
+
+Za dohľad zodpovedá prevádzkovateľ webu. Redakcia udržiava zdrojové stránky aktuálne. V aplikácii **Vyhľadávanie** môžete poľom **Adresár** obmedziť vyhľadávanie na vybrané priečinky. Kvalitu odpovedí môžete priebežne overovať tak, že na vzorke otázok porovnáte odpovede s publikovanými stránkami.
+
+Ak pre danú tému potrebujete vopred schváliť znenie každej odpovede, nastavte **Pridať odpoveď RAG** na **Nie**. Návštevníkovi sa zobrazí zoznam nájdených stránok. Generovanie odpovedí môžete vypnúť aj globálne nastavením `ragAnswerAllowed=false`.
 
 ## Podporované databázy a verzie
 
@@ -27,10 +35,11 @@ Na ukladanie a vyhľadávanie vektorov stačí jedna z nasledujúcich databáz:
 | --- | --- | --- |
 | **PostgreSQL + pgvector** | **PostgreSQL 16+** a kompatibilné rozšírenie **pgvector s HNSW** (od **0.5.0**). | Pre nové nasadenia odporúčame **PostgreSQL 18** s aktuálnou opravnou verziou **pgvector 0.8.x** (pri príprave dokumentácie **0.8.6**). WebJET podporuje metriky `cosine`, `l2` aj `inner_product`. Vhodné aj pri existujúcej PostgreSQL databáze. |
 | **MariaDB Vector** | **MariaDB 11.8 LTS alebo novšia**. | V rade 11.8 odporúčame **11.8.9 alebo novšiu opravnú verziu**. Vektorové úložisko je vstavané, nevyžaduje rozšírenie. Pri existujúcej podporovanej MariaDB môžete použiť rovnaký server aj pre sémantické vyhľadávanie. Podporované metriky sú `cosine` a `l2`. |
+| **Microsoft SQL Server** | **SQL Server 2025 (17.x)+** | Presné vyhľadávanie podľa metrík `cosine`, `l2` a `inner_product`. Podporuje 1 až 1 998 dimenzií. |
 
 **MariaDB 12.3 LTS** je voliteľná voľba pre vyšší výkon. Obsahuje optimalizáciu z verzie 12.1, ktorá automaticky zrýchľuje vyhľadávanie pri vhodných embeddingoch, napríklad Matryoshka. Nevyžaduje zmenu dotazov ani schémy; základná funkčnosť zostáva dostupná aj na 11.8. Konkrétny prínos závisí od dát a modelu. Podrobnosti a zdroje sú v [technickom porovnaní verzií](../../../custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie).
 
-Ak primárna databáza WebJET CMS tieto požiadavky nespĺňa, napríklad používate staršiu MariaDB, MySQL, Microsoft SQL Server alebo Oracle, správca môže pripojiť samostatnú podporovanú PostgreSQL alebo MariaDB databázu cez datasource `rag_jpa`. Primárnu databázu CMS preto nie je potrebné meniť.
+Ak primárna databáza WebJET CMS tieto požiadavky nespĺňa, napríklad používate staršiu MariaDB, MySQL, SQL Server starší ako 2025 alebo Oracle, správca môže pripojiť samostatnú podporovanú PostgreSQL, MariaDB alebo SQL Server 2025+ databázu cez datasource `rag_jpa`. Primárnu databázu CMS preto nie je potrebné meniť.
 
 ## Nastavenie sémantického vyhľadávania
 
@@ -84,7 +93,7 @@ Umožňuje nastaviť, kedy sa má k vektorovému vyhľadávaniu pridať fulltext
 - **Prahová podobnosť pre fallback** - hranica pre režim `fallback_on_low_vector`.
 - **Váhy vektorovej a fulltextovej vetvy** - určujú výsledné poradie pri kombinovaní cez RRF.
 - **Koeficient načítania blokov** - koľko textových častí sa načíta pred agregáciou na dokumenty.
-- **Použiť `ILIKE` fallback pre fulltext** - použije `ILIKE` v PostgreSQL alebo `LIKE` bez rozlišovania veľkosti písmen v MariaDB, ak databázový fulltext nič nenájde.
+- **Použiť `ILIKE` fallback pre fulltext** - Ak fulltext nič nenájde, vyhľadá zadaný podreťazec bez rozlišovania veľkosti písmen.
 
 ### Karta RAG nastavenia
 

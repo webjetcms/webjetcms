@@ -13,7 +13,7 @@ Instructions for setting up a new installation/clean database for a new project 
 
 - Server with at least 8 GB of memory (at least 12 GB for applications with a higher load), processor at least `Dual Core 2 GHz` (for servers with a higher load Quad core), disk space at least 40 GB.
 - Database `MariaDB 10.11+` or `MySQL 8.4+` (with UTF-8 encoding), or database `Microsoft SQL 2012+` or database `Oracle 11g+` or `PostgreSQL 16+`.
-- [Open JDK](https://adoptium.net/temurin/releases/) version 17 and [Tomcat](https://tomcat.apache.org/download-90.cgi) application server 9.
+- The current version of WebJET CMS requires [OpenJDK 17](https://adoptium.net/temurin/releases/) and the application server [Apache Tomcat 11](https://tomcat.apache.org/download-11.cgi). For requirements for older releases, see [versions overview](../versions.md).
 - Connection to SMTP server for sending emails.
 - A functional DNS server.
 - To speed up the generation of preview images, we recommend installing the [ImageMagick](https://imagemagick.org/script/download.php) library.

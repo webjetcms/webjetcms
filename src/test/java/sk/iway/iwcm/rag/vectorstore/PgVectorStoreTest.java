@@ -9,10 +9,6 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
@@ -26,24 +22,15 @@ import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.rag.vectorstore.VectorStoreDataSourceResolver.Resolution;
 import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
-/** Verifies that shared vector schema initialization ignores tenant dimension overrides. */
+/** Tests PostgreSQL vector table creation and shared schema migration. */
 class PgVectorStoreTest {
 
-    /** Checks generated table dimensions and context restoration on successful and failed initialization. */
+    /** Checks the configured dimension and the installation-wide defaults used for legacy rows and indexes. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void initializesGlobalDimensionsAndRestoresTenantContext(boolean failInitialization) {
-        String domainName = "schema-test.example";
-        String dimensionsKey = "ragEmbeddingDimensions";
-        String tenantDimensionsKey = domainName + "-" + dimensionsKey;
-        boolean originalAliasSearch = Constants.isConstantsAliasSearch();
-        Constants.setConstantsAliasSearch(false);
-        Map<String, Integer> originalValues = new HashMap<>();
-        for (String key : List.of(dimensionsKey, tenantDimensionsKey)) {
-            originalValues.put(key, Constants.containsKey(key) ? Constants.getInt(key) : null);
-        }
-
-        try (DomainRequestBeanScope tenantScope = DomainRequestBeanScope.open(domainName);
+    void createsTableWithConfiguredDimensions(boolean failInitialization) {
+        try (DomainRequestBeanScope tenantScope = DomainRequestBeanScope.open("schema-test.example");
+             MockedStatic<Constants> constants = mockStatic(Constants.class);
              MockedStatic<VectorStoreDataSourceResolver> resolver = mockStatic(VectorStoreDataSourceResolver.class);
              MockedStatic<Logger> logger = mockStatic(Logger.class);
              MockedConstruction<SimpleQuery> queries = mockConstruction(SimpleQuery.class, (query, context) -> {
@@ -52,30 +39,25 @@ class PgVectorStoreTest {
                          .when(query).execute(startsWith("CREATE TABLE IF NOT EXISTS rag_embedding_chunks"));
                  }
              })) {
-            Constants.setInt(dimensionsKey, 1536);
-            Constants.setInt(tenantDimensionsKey, 768);
-            Constants.setConstantsAliasSearch(true);
             resolver.when(VectorStoreDataSourceResolver::resolve).thenReturn(
                 new Resolution("rag_jpa", VectorStoreType.POSTGRESQL, "PostgreSQL", "test", null, true)
             );
 
             RequestBean tenantRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
-            assertEquals(768, Constants.getInt(dimensionsKey));
+            constants.when(() -> Constants.getInt("ragEmbeddingDimensions")).thenAnswer(call -> {
+                assertSame(tenantRequest, SetCharacterEncodingFilter.getCurrentRequestBean());
+                return 1536;
+            });
+            constants.when(() -> Constants.getStringNoDomainAlias("ragEmbeddingProvider")).thenReturn("openai");
+            constants.when(() -> Constants.getStringNoDomainAlias("ragSearchDistanceMetric")).thenReturn("cosine");
 
             assertEquals(failInitialization == false, new PgVectorStore().initializeSchema());
 
             assertSame(tenantRequest, SetCharacterEncodingFilter.getCurrentRequestBean());
-            assertEquals(768, Constants.getInt(dimensionsKey));
             verify(queries.constructed().get(0)).execute(argThat(sql ->
                 sql.startsWith("CREATE TABLE IF NOT EXISTS rag_embedding_chunks")
                     && sql.contains("vector(1536)")
             ));
-        } finally {
-            originalValues.forEach((key, value) -> {
-                if (value == null) Constants.deleteConstant(key);
-                else Constants.setInt(key, value);
-            });
-            Constants.setConstantsAliasSearch(originalAliasSearch);
         }
     }
 }

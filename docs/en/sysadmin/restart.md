@@ -2,7 +2,7 @@
 
 By clicking on the **Restart** option in the Settings section, you will see a confirmation of the WebJET restart. The restart is performed by the system on the server, but it depends on the server settings whether the restart from the web application is allowed. If not, the restart will not be performed.
 
-In the `server.xml` configuration of the [Tomcat](https://tomcat.apache.org/tomcat-9.0-doc/config/context.html) application server, restart must be enabled using the `reloadable="true"` attribute in the `Context` element:
+In the `server.xml` configuration of the [Tomcat](https://tomcat.apache.org/tomcat-11.0-doc/config/context.html) application server, restart must be enabled using the `reloadable="true"` attribute in the `Context` element:
 
 ```xml
     <Host name="...">

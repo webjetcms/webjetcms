@@ -236,7 +236,7 @@ public class FormHtmlHandler {
         for(String css : Tools.getTokens(this.formCss, "\n", true))
             formStartHtml.append("<link rel='stylesheet' type='text/css' href='").append(css).append("' />");
 
-        String newPath = "/rest/multistep-form/save-form?form-name=" + this.formName + "&step-id=" + stepId;
+        String newPath = "/rest/v1/multistep-form/save-form?form-name=" + this.formName + "&step-id=" + stepId;
         formStartHtml.append(renderTemplate(FORM_START_KEY, Map.of(
             "formActionSrc", newPath,
             "formAddClasses", Tools.getStringValue(this.formAddClasses, "")

@@ -4,6 +4,20 @@ This section contains descriptions of the features and **functionalities of WebJ
 
 ---
 
+## Shared S3 storage for documents and images
+
+When deploying WebJET CMS, the administrator can select folders from which documents and images are saved to **object storage with S3 interface**. If the website is served by multiple servers, they all read price lists or product photos from one place.
+
+The editor works in **Explorer and Gallery** as he is used to. When he updates the price list in Explorer, customers download the new version via the original link. When he uploads photos to the Gallery, WebJET creates previews for them.
+
+**Main benefits**
+
+- **Easier server addition or replacement** – the new server connects to the shared storage without copying documents and images to its disk.
+- **Storage selection** – the organization can use its own storage or a provider that supports the S3 interface.
+- **Multiple Brand File Management** – By separating files by domain, each brand has its own price list folder. Brands can share common materials in one place.
+
+[Setting up S3 object storage](../../install/s3-storage.md)
+
 ## Custom editor tabs and fields for individual brands
 
 A company manages two brands in one WebJET CMS, each on a domain with separate data. For a brand with a product catalog, the administrator adds the **Product Data** tab to the website editor. The **Catalog Number** field is placed first, followed by **Material**. Thus, when preparing a product page, the editor fills in both data on one tab.
