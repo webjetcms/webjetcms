@@ -120,6 +120,8 @@ Premenovanie domény vykonáte v editačnom okne priečinka. V poli doména zada
 
 Ak má web samostatné koreňové priečinky pre viaceré jazyky, zapnite **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. Stačí uložiť jeden koreňový priečinok. Doména sa zmení aj ostatným priečinkom pôvodnej domény a ich stránkam. Priečinok `System` zostane na svojom mieste aj s pôvodnými stránkami. Presmerovania a nastavenia domény sa zmenia len vtedy, ak zapnete aj voľbu pre presmerovania.
 
+Ak web používa externý adresár pre statické súbory, pri hromadnom premenovaní sa presunie aj s obrázkami a súbormi na stiahnutie bez ohľadu na voľbu pre presmerovania. Ak už obe domény majú vlastné adresáre, editor zmenu odmietne, aby sa ich obsah nezmiešal.
+
 Na hromadnú zmenu potrebujete právo priamo uložiť všetky dotknuté priečinky. Ak cieľová aj pôvodná doména majú vlastný priečinok `System`, editor zmenu odmietne a obsah oboch priečinkov zostane zachovaný.
 
 Ak by naplánovaná zmena alebo zmena čakajúca na schválenie neskôr obnovila pôvodnú doménu, editor zobrazí ID priečinka. Po vyriešení tejto zmeny môžete doménu premenovať.

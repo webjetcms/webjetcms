@@ -3,11 +3,16 @@ package sk.iway.iwcm.editor.rest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -18,6 +23,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupPublisher;
@@ -40,7 +46,9 @@ class GroupDomainRenameTest extends BaseWebjetTest {
     private final GroupsRestController controller = new GroupsRestController(null, null, null, approval, null);
     private Object savedGroups;
     private RequestBean savedRequest;
-    private boolean multiDomain, localSystem, createPage;
+    @TempDir Path storage;
+    private String staticFilesDir;
+    private boolean multiDomain, localSystem, createPage, externalFiles;
 
     @BeforeEach
     void setup() {
@@ -49,9 +57,13 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         multiDomain = Constants.getBoolean("multiDomainEnabled");
         localSystem = Constants.getBoolean("templatesUseDomainLocalSystemFolder");
         createPage = Constants.getBoolean("groupCreateBlankWebpageAfterCreate");
+        externalFiles = Constants.getBoolean("enableStaticFilesExternalDir");
+        staticFilesDir = Constants.getString("cloudStaticFilesDir");
         Constants.setBoolean("multiDomainEnabled", true);
         Constants.setBoolean("templatesUseDomainLocalSystemFolder", true);
         Constants.setBoolean("groupCreateBlankWebpageAfterCreate", false);
+        Constants.setBoolean("enableStaticFilesExternalDir", true);
+        Constants.setString("cloudStaticFilesDir", storage + File.separator);
         requestBean.setDomain(source);
         SetCharacterEncodingFilter.setCurrentRequestBean(requestBean);
         var request = new MockHttpServletRequest();
@@ -68,6 +80,8 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         Constants.setBoolean("multiDomainEnabled", multiDomain);
         Constants.setBoolean("templatesUseDomainLocalSystemFolder", localSystem);
         Constants.setBoolean("groupCreateBlankWebpageAfterCreate", createPage);
+        Constants.setBoolean("enableStaticFilesExternalDir", externalFiles);
+        Constants.setString("cloudStaticFilesDir", staticFilesDir);
         SetCharacterEncodingFilter.setCurrentRequestBean(savedRequest);
         Constants.getServletContext().setAttribute(Constants.A_GROUPS_DB, savedGroups);
     }
@@ -75,7 +89,7 @@ class GroupDomainRenameTest extends BaseWebjetTest {
     /** The System tab keeps its original page whether both roots move together or CZ is followed by the lower-ID EN. */
     @ParameterizedTest
     @CsvSource({"false,true,false", "true,false,false", "true,true,false", "true,false,true"})
-    void preservesSystemPage(boolean all, boolean settings, boolean topLevelSystem) {
+    void preservesSystemPage(boolean all, boolean settings, boolean topLevelSystem) throws IOException {
         try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
              var history = mockStatic(GroupPublisher.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS);
              var events = mockStatic(WebjetEventPublisher.class)) {
@@ -88,7 +102,13 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             query.execute("INSERT INTO url_redirect (url_redirect_id, old_url, new_url, domain_name, redirect_code, insert_date) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 PkeyGenerator.getNextValue("url_redirect"), "/" + prefix, "/", source, 301);
             GroupsDB.getInstance(true);
+            Path logo = storage.resolve(source).resolve("images/logo.png");
+            Files.createDirectories(logo.getParent());
+            Files.writeString(logo, prefix);
             rename(cz, all, settings);
+            // Files follow the new domain even when redirects stay on the original domain.
+            assertEquals(prefix, Files.readString(Path.of(Tools.getRealPath("/images/logo.png"))));
+            assertFalse(Files.exists(logo));
             assertEquals(all ? target : source, domain(en));
             if (!all) {
                 // Opening the old domain can create a temporary System folder for its Trash.
@@ -104,6 +124,23 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             assertEquals(topLevelSystem ? 0 : cz, GroupsDB.getInstance().getGroup(system).getParentGroupId());
             assertEquals(target, domain(header));
             assertEquals(header, query.forInt("SELECT group_id FROM documents WHERE title=?", prefix));
+        }
+    }
+
+    /** A bulk rename must not merge two domains' files or save the new domain on conflict. */
+    @Test
+    void rejectsExistingStorageBeforeSaving() throws IOException {
+        try (var cluster = mockStatic(ClusterDB.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS)) {
+            int cz = folder("CZ", 0, source);
+            GroupsDB.getInstance(true);
+            Path oldFile = Files.createDirectory(storage.resolve(source)).resolve("logo.png");
+            Path newFile = Files.createDirectory(storage.resolve(target)).resolve("logo.png");
+            Files.writeString(oldFile, "original");
+            Files.writeString(newFile, "existing");
+            assertRejected(cz, "java.GalleryTreeRestController.directory_already_exists", target);
+            assertEquals(source, domain(cz));
+            assertEquals("original", Files.readString(oldFile));
+            assertEquals("existing", Files.readString(newFile));
         }
     }
 
@@ -165,8 +202,8 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         }
     }
 
-    private void assertRejected(int id, String errorKey) {
-        String expected = controller.getProp().getText(errorKey);
+    private void assertRejected(int id, String errorKey, String... params) {
+        String expected = controller.getProp().getTextWithParams(errorKey, params);
         assertEquals(expected, assertThrows(RuntimeException.class, () -> rename(id, true, false)).getMessage());
     }
 

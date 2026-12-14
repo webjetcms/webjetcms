@@ -286,7 +286,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             groupDetails = new GroupDetails();
         }
 
+        // With neither checkbox selected, only the edited folder gets the new domain.
+        // "Change domain redirects" also applies the domain to its subtree and migrates domain settings.
+        // "All folders" includes all language roots on the old domain. The redirects choice stays independent.
         boolean changeDomainSettings = entity.getEditorFields().isForceDomainNameChange();
+        // Creating a folder or assigning its first domain leaves no previous domain to migrate.
         boolean namedDomainChanged = oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())
             && Tools.isNotEmpty(entity.getDomainName()) && !oldGroupDetails.getDomainName().equalsIgnoreCase(entity.getDomainName());
         Set<Integer> allDomainGroupIds = Set.of();
@@ -296,12 +300,14 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
         boolean renameAll = !allDomainGroupIds.isEmpty();
 
+        // Resolve System before saving the root, while its children still inherit the original domain.
         String systemGroupIds = null;
         if ((changeDomainSettings || renameAll) && namedDomainChanged && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
             GroupDetails sourceSystem = groupsDB.getLocalSystemGroup(oldGroupDetails.getDomainName());
             if (sourceSystem != null) {
                 GroupDetails targetSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
                 if (targetSystem != null && targetSystem.getGroupId() != sourceSystem.getGroupId()) {
+                    // Reject a collision only if this rename would bring the source System to the target domain.
                     if (renameAll || sourceSystem.getParentGroupId() == entity.getGroupId() || sourceSystem.getGroupId() == entity.getGroupId()) {
                         throwError("groupedit.domainSystemConflict");
                     }
@@ -383,6 +389,22 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         if (renameAll && (needApproval || isScheduledForPublication)) {
             // Scheduled and pending edits store one folder and cannot replay a domain-wide rename.
             throwError("groupedit.domainRenameImmediate");
+        }
+
+        // External /images and /files follow the domain name even when redirects stay unchanged.
+        // Check for a collision before updating the cached folder or saving it to the database.
+        IwcmFile oldDir = null;
+        IwcmFile newDir = null;
+        boolean moveStaticFiles = false;
+        if ((changeDomainSettings || renameAll) && namedDomainChanged
+                && Constants.getBoolean("enableStaticFilesExternalDir") && FilePathTools.isExternalDirs()) {
+            oldDir = new IwcmFile(FilePathTools.getDomainBaseFolder(oldGroupDetails.getDomainName()));
+            newDir = new IwcmFile(FilePathTools.getDomainBaseFolder(entity.getDomainName()));
+            // Adding or removing "www." can leave both domains in the same directory.
+            moveStaticFiles = !oldDir.getAbsolutePath().equals(newDir.getAbsolutePath()) && oldDir.exists();
+            if (renameAll && moveStaticFiles && newDir.exists()) {
+                throwError("java.GalleryTreeRestController.directory_already_exists", newDir.getName());
+            }
         }
 
         //aby sa nam do entity dokopirovali chybajuce property
@@ -554,13 +576,16 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             forceReloadNewDomainName = true;
 
             if (renameAll) {
+                // Update only explicit matches. Children inherit the rename and nested domains keep their own names.
                 Adminlog.add(Adminlog.TYPE_GROUP, "Rename domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE LOWER(domain_name)=? AND " + DB.getInCondition("group_id", allDomainGroupIds),
                     entity.getDomainName(), oldGroupDetails.getDomainName());
             } else if (InitServlet.isTypeCloud() && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())) {
+                // MultiWeb always renames the entire domain.
                 Adminlog.add(Adminlog.TYPE_GROUP, "Rename MultiWeb domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE domain_name=?", entity.getDomainName(), oldGroupDetails.getDomainName());
             } else {
+                // A single-branch rename also includes a top-level System if the target has none.
                 String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
                 Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", groupIds),entity.getDomainName());
@@ -568,50 +593,31 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 if (systemGroupIds!=null) {
                     Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to system subgroups: " + systemGroupIds, -1, -1);
 
-                    //updatni groups
                     new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", systemGroupIds), entity.getDomainName());
                 }
             }
 
-            //aktualizuj presmerovania
+            // Only the redirects checkbox migrates redirects, dictionary entries and domain-prefixed settings.
             if (changeDomainSettings && namedDomainChanged)
             {
                 new SimpleQuery().execute("UPDATE url_redirect SET domain_name=? WHERE domain_name=?",entity.getDomainName(), oldGroupDetails.getDomainName());
-                //toto sa vykona pri zmene domeny, treba spravit update aj tooltipov
                 new SimpleQuery().execute("UPDATE dictionary SET domain=? WHERE domain=?",entity.getDomainName(),oldGroupDetails.getDomainName());
             }
 
-            if (changeDomainSettings && namedDomainChanged && Constants.getBoolean("enableStaticFilesExternalDir") && Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir")))
-            {
-                //premenuj adresar s domenovymi subormi (statickymi)
-                IwcmFile oldDir = new IwcmFile(FilePathTools.getDomainBaseFolder(oldGroupDetails.getDomainName()));
-                if (oldDir.exists()) {
-                    IwcmFile newDir = new IwcmFile(FilePathTools.getDomainBaseFolder(entity.getDomainName()));
-
-                    if (!oldDir.getAbsolutePath().equals(newDir.getAbsolutePath()))
-                    {
-                        Adminlog.add(Adminlog.TYPE_GROUP, "Changed domain, old domain: '"+oldGroupDetails.getDomainName()+"', new domain: '"+entity.getDomainName()+"', files from "+oldDir.getAbsolutePath()+" to "+newDir.getAbsolutePath(), 0, 0);
-
-                        //toto mozno nezbehne, kedze je to v roznych adresaroch, bude potrebne spravit move
-                        boolean renamed = oldDir.renameTo(newDir);
-                        if (!renamed) {
-                            boolean created = newDir.mkdirs();
-                            if (!created) {
-                                Logger.debug(GroupsRestController.class, "Can't create direcotry "+newDir.getAbsolutePath());
-                            }
-
-                            try {
-                                FileTools.copyDirectory(oldDir, newDir);
-                                FileTools.deleteDirTree(oldDir);
-                            } catch (Exception e) {
-                                Logger.error(GroupsRestController.class, e);
-                            }
-                        }
+            if (moveStaticFiles) {
+                Adminlog.add(Adminlog.TYPE_GROUP, "Changed domain, old domain: '"+oldGroupDetails.getDomainName()+"', new domain: '"+entity.getDomainName()+"', files from "+oldDir.getAbsolutePath()+" to "+newDir.getAbsolutePath(), 0, 0);
+                // Across filesystems, keep the source until every file has been copied.
+                if (!oldDir.renameTo(newDir)) {
+                    // A bulk rename must not merge into a directory created during the save.
+                    if ((!renameAll || newDir.mkdirs()) && FileTools.copyTree(oldDir, newDir)) {
+                        FileTools.deleteDirTree(oldDir);
+                    } else {
+                        addNotify(new NotifyBean(getProp().getText("java.GroupsTreeRestController.move.renamed_failed"), newDir.getName(), NotifyBean.NotifyType.ERROR));
                     }
                 }
             }
 
-            //mame zmeny v domene, je najlepsie refreshnut celu GroupsDB
+            // Reload after the SQL updates so the System lookup below sees the renamed folders.
             groupsDB = GroupsDB.getInstance(true);
 
             if (changeDomainSettings && namedDomainChanged && Constants.isConstantsAliasSearch()) {
@@ -644,7 +650,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         boolean restoreControllerDomain = false;
-        //ak sa jedna o korenovy adresar a je zapnuty local system group a este neexistuje System adresar, tak ho vytvor
+        // Reuse an existing System even when it lives under a language root. Create one only for a domain without it.
         if (entity.getParentGroupId()<1 && Tools.isNotEmpty(entity.getDomainName()) && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
             GroupDetails localSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
             if (localSystem == null) {
@@ -750,8 +756,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 entity = entityReload;
             }
 
-            //novo vytvorena domena, potrebujeme vyvolat reload stranky
-            //fejkneme to cez atribut forceDomainNameChange, na ktory uz pocuvame v pug subore
+            // In the response this flag tells the editor to reload, even when only "all folders" was selected.
             entity.getEditorFields().setForceDomainNameChange(true);
             setForceReload(true);
         }
