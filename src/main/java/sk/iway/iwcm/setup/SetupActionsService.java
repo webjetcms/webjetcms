@@ -254,6 +254,7 @@ public class SetupActionsService {
 			if (Tools.isEmpty(userName)) userName = null;
 			if (Tools.isEmpty(password)) password = null;
 
+			// codeql[java/ssrf] Only the token-authenticated installer can select and test the database server in explicitly enabled setup mode.
 			con = DriverManager.getConnection(getDBURLString(setupForm), userName, password);
 			con.close();
 			dbConnectOK = true;
@@ -277,9 +278,11 @@ public class SetupActionsService {
 
 				try {
 					if (setupForm.isDbUseSuperuser()) {
+						// codeql[java/ssrf] The authenticated installer chose this server and supplied superuser credentials to create the missing database.
 						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbSuperuserUsername(), getEnvPassword(setupForm.getDbSuperuserPassword()));
 					} else {
 						if (con != null) con.close();
+						// codeql[java/ssrf] The authenticated installer chose this server and authorized database creation with the regular database account.
 						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
 					}
 
@@ -291,6 +294,7 @@ public class SetupActionsService {
 
 					setupForm.setDbName(origDBName);
 
+					// codeql[java/ssrf] Setup verifies the new database on the same server selected by the token-authenticated installer.
 					con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
 					con.close();
 
