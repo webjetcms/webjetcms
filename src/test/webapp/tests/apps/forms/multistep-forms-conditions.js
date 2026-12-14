@@ -271,7 +271,7 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.clickCss("input#f1-radiogroup-1-2[value='valC']"); // show field
         waitForVisible(I, "#f1-meno-1", 5);
 
-    I.clickCss("button[type='submit']");
+    submitForValidation(I);
         I.see("Meno - povinné pole");
         I.see("Poznamka - povinné pole");
         I.dontSee("Email - povinné pole");
@@ -286,7 +286,7 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.clickCss("#f1-pohlavie-false-ine");
         waitForVisible(I, "label[for='f1-email-1'] span.requirement-mark", 5);
 
-    I.clickCss("button[type='submit']");
+    submitForValidation(I);
         I.dontSee("Meno - povinné pole"); // this is hidden so no more required
         I.see("Poznamka - povinné pole"); // this is allways required (not through condition)
         I.see("Email - povinné pole");    // this is required through condition and now condition is met so it is required
@@ -337,24 +337,24 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         waitForVisible(I, "input#f1-telefon-1", 5);
         // Empty optional values are valid; use a non-empty value that fails the phone regex.
         I.fillField("input#f1-telefon-1", "invalid");
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.dontSee("Adresa - povinné pole");
 
         I.fillField("input#f1-menopriezvisko-1", "Tester_1");
         waitForVisible(I, "input#f1-adresa-1", 5);
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.dontSee("Adresa - povinné pole");
 
         I.fillField("input#f1-menopriezvisko-1", "Tester_2");
         waitForVisible(I, "input#f1-adresa-1", 5);
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.waitForText("Adresa - povinné pole", 5);
 
         I.fillField("input#f1-telefon-1", "0123456789");
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Adresa - povinné pole", 5);
         I.dontSee("Hodnota (invalid) pre pole Telefónne číslo je neplatná");
 
@@ -364,6 +364,13 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.clickCss("button[type='submit']");
         I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 });
+
+function submitForValidation(I) {
+    // The previous error stays visible until the response moves focus to the first invalid field.
+    const submit = ".multistep-form-app button[type='submit']";
+    I.clickCss(submit);
+    I.waitForEnabled(submit, 10);
+}
 
 Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
     await TempMail.login(baseAdminMail);

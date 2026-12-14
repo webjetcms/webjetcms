@@ -114,7 +114,7 @@ public class SaveFormService {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             String forwardFail = formSettings.getForwardFail();
             if (Tools.isEmpty(forwardFail)) forwardFail = null;
-            throw new SaveFormException(prop.getText("checkform.fail_probablySpamBot"), "probablySpamBot", false, forwardFail);
+            throw SaveFormException.submissionRateExceeded(prop, forwardFail);
         }
     }
 
