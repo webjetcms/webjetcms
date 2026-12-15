@@ -30,6 +30,8 @@ With each deletion, an optimization of the given database table is also performe
 
 ## Persistent cache objects
 
-Management and deletion of objects stored in a persistent cache that retains data even after a server restart (data is stored in the database). The [PersistentCacheDB](../../../../src/main/java/sk/iway/iwcm/system/cache/PersistentCacheDB.java) object is used for work. Only text data can be stored in this cache, typically the `downloadUrl(String url, int cacheInMinutes)` method is used, which downloads data from the specified URL in the background and updates it at a set time. The application uses this method and immediately retrieves data from the cache.
+In this section you can view and delete text data stored in the Persistent Cache. The data remains in the database even after a server restart. The application can retrieve it from an external URL using the `downloadUrl(String url, int cacheInMinutes)` method. [PersistentCacheDB](../../../../src/main/java/sk/iway/iwcm/system/cache/PersistentCacheDB.java)
+
+The first time a URL is called without a cached entry, the method downloads the content in the same thread. The calling application waits for a response from the external service. Subsequent calls can use the stored text even after the `cacheInMinutes` interval has elapsed. Background refresh is handled by a scheduled task `sk.iway.iwcm.system.cache.PersistentCacheDB`, which updates entries with an expired refresh date when it runs. Its schedule and launch node can be found in [automated tasks](../../admin/settings/cronjob/README.md).
 
 ![](persistent-cache-objects.png)

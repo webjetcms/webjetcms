@@ -14,6 +14,7 @@ After clicking on a folder in the tree structure, the web pages in the selected 
   - Apply to all existing subfolders and subpages - if you check this box and save the folder, a new URL will be generated for all subpages of that folder and subfolders.
 - Domain - if you are using Multi Domain WebJET and editing the root directory, enter here the domain for which pages are displayed in this directory (and subdirectories).
   - Change domain redirects, configuration variables and translation texts with domain prefix - if you change the domain and select this option, the domain will also be changed in existing redirects, configuration variables and translation keys with the prefix of the original domain.
+  - Change domain in all folders of the original domain - when renaming the root folder domain, it will also include other language branches and the system folder. The pages will get a new domain according to their folder.
 - Parent folder - the folder that is the parent of this folder. It determines where this folder will be located in the tree structure.
 - Folder main page - the web page that will be used as the folder's main web page when you click on the folder name in the menu.
 - Public folder availability - determines whether it is a public or private (internal) folder. A private folder is not displayed in the navigation tree structure to regular visitors (it is displayed only in the admin section). Pages in a private folder cannot be searched and are not displayed in the menu.

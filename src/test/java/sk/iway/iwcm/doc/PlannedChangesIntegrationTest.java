@@ -108,7 +108,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         group.setDomainName("planned-autotest.example.com");
         docsCache = mock(DocDB.class);
         when(docsCache.getDocLink(anyInt(), anyString(), isNull())).thenReturn("/autotest-planned");
-        docCache.when(DocDB::getInstance).thenReturn(docsCache);
+        DocDBForTest.stubInstances(docCache, docsCache);
         docCache.when(() -> DocDB.getRootGroupL(anyInt(), any(), anyInt())).thenReturn(new int[] {1, 0, 0});
         notes.when(DocNoteDB::getInstance).thenReturn(mock(DocNoteDB.class));
         constants.when(() -> Constants.getBoolean("webpagesNotifyAutorOnPublish")).thenReturn(false);
@@ -579,7 +579,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             workerUsers.when(() -> UsersDB.getUser(anyInt())).thenReturn(user);
             workerDomains.when(CloudToolsForCore::getDomainId).thenReturn(1);
             workerDomains.when(CloudToolsForCore::getDomainName).thenReturn(group.getDomainName());
-            workerDocs.when(DocDB::getInstance).thenReturn(docsCache);
+            DocDBForTest.stubInstances(workerDocs, docsCache);
             return publish(worker, service, historyId);
         }
     }

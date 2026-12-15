@@ -2,7 +2,7 @@
 
 Klepnutím na možnost **Restartovat** v sekci Nastavení se vám zobrazí potvrzení restartu WebJETu. Restart se systémově provede na serveru, avšak záleží na nastavení serveru, zda je restart z web aplikace povolen. Pokud ne, restart se neprovede.
 
-V konfiguraci `server.xml` aplikačního serveru [Tomcat](https://tomcat.apache.org/tomcat-9.0-doc/config/context.html) je třeba mít povolen restart pomocí atributu `reloadable="true"` v elementu `Context`:
+V konfiguraci `server.xml` aplikačního serveru [Tomcat](https://tomcat.apache.org/tomcat-11.0-doc/config/context.html) je třeba mít povolen restart pomocí atributu `reloadable="true"` v elementu `Context`:
 
 ```xml
     <Host name="...">

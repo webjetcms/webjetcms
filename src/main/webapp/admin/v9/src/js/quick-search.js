@@ -56,7 +56,7 @@ class QuickSearch {
         if (WJ.hasPermission('cmp_ai_button')) this.scopes.push('aiChat');
         if (WJ.hasPermission('menuWebpages')) this.scopes.push('docs', 'files');
         this.scopes.push('admin');
-        if (WJ.hasPermission('users_edit_admins') || WJ.hasPermission('users_edit_public_users')) this.scopes.push('users');
+        if (WJ.hasPermission('users.edit_admins') || WJ.hasPermission('users.edit_public_users')) this.scopes.push('users');
         if (WJ.hasPermission('edit_text')) this.scopes.push('translationKeys');
         if (window.adminSearchContext?.documentationSearchUrl?.trim()) this.scopes.push('documentation');
         this.documentationAlwaysSearch = window.adminSearchContext?.documentationAlwaysSearch === true;

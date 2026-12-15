@@ -1,22 +1,25 @@
 package sk.iway.iwcm.io;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Objects;
 
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Tools;
 
 /**
- * IwcmInputStream.java
+ * Reads CMS files from local, database, packaged JAR or S3 storage.
+ * S3 streams use the namespace captured by their {@link IwcmFile}.
  *
  * @Title webjet4
  * @Company Interway s.r.o. (www.interway.sk)
@@ -29,89 +32,98 @@ import sk.iway.iwcm.Tools;
 public class IwcmInputStream extends InputStream
 {
 	private File file;
+	private boolean s3;
 	private boolean isDBStorage = false;
 	private boolean isJarPackaging = false;
 	private FileInputStream in = null;
 	private InputStream is = null;
-	private int step = 0;
-	private int readedBlockCount = 0;
+	private ByteArrayInputStream databaseBlock;
+	private int nextBlockIndex;
 	private ArrayList<Integer> nodeIds;
 	private int fatId=-1;
 
-	public IwcmInputStream(File f) throws FileNotFoundException
-	{
-		String virtualPath = IwcmFsDB.getVirtualPath(f.getPath());
+	public IwcmInputStream(File f) throws FileNotFoundException {
+		this(new IwcmFile(f));
+	}
 
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
-		isJarPackaging = JarPackaging.isJarPackaging(virtualPath);
-		file = f;
-		if (isJarPackaging)
-		{
-			is = JarPackaging.getInputStream(virtualPath);
+	/**
+	 * Opens the file using its selected storage backend.
+	 *
+	 * @param f source file with its captured storage context
+	 * @throws FileNotFoundException if a local file cannot be opened or S3 reports a missing object
+	 * @throws UncheckedIOException if opening the S3 object fails for another reason
+	 */
+	public IwcmInputStream(IwcmFile f) throws FileNotFoundException {
+		file = new File(f.getPath());
+		String virtualPath = f.getVirtualPath();
+		s3 = f.isS3();
+		isDBStorage = !s3 && IwcmFsDB.useDBStorage(virtualPath);
+		isJarPackaging = !s3 && JarPackaging.isJarPackaging(virtualPath);
+		if (s3) {
+			try {
+				is = f.s3Storage().open(f.s3Key());
+			} catch (FileNotFoundException ex) {
+				throw ex;
+			} catch (IOException ex) {
+				throw new UncheckedIOException(ex);
+			}
+		} else if (isJarPackaging) is = JarPackaging.getInputStream(virtualPath);
+		else if (!isDBStorage) in = new FileInputStream(file);
+	}
+
+	/**
+	 * Opens an independent stream positioned at the requested offset.
+	 * S3 limits the response to the requested length; other backends only skip the offset,
+	 * so callers must limit their reads to {@code length} bytes themselves.
+	 *
+	 * @param f source file
+	 * @param offset nonnegative zero-based byte offset
+	 * @param length requested range length in bytes; applied by S3 only
+	 * @throws IOException if opening the stream or skipping to the offset fails
+	 */
+	public IwcmInputStream(IwcmFile f, long offset, long length) throws IOException {
+		if (f.isS3()) {
+			s3 = true;
+			is = f.s3Storage().open(f.s3Key(), offset, length);
+		} else {
+			isJarPackaging = true;
+			is = new IwcmInputStream(f);
+			try { is.skipNBytes(offset); }
+			catch (IOException ex) { is.close(); throw ex; }
 		}
-		else if (!isDBStorage)
-		{
-			in = new FileInputStream(f);
+	}
+
+	public IwcmInputStream(File f, int fatId) {
+		this(IwcmFsDB.getVirtualPath(f.getPath()), fatId);
+	}
+
+	/**
+	 * Selects a database version by its ID, or opens the currently configured storage when no ID is supplied.
+	 * A positive ID keeps database history accessible even when the path now routes to S3.
+	 *
+	 * @param virtualPath absolute CMS path
+	 * @param fatId positive database file ID, or a nonpositive value to select the current file
+	 * @throws UncheckedIOException if opening the current file fails
+	 */
+	public IwcmInputStream(String virtualPath, int fatId) {
+		this.fatId = fatId;
+		file = new File(Tools.getRealPath(virtualPath));
+		isDBStorage = fatId > 0 || IwcmFsDB.useDBStorage(virtualPath);
+		if (fatId <= 0) {
+			try {
+				is = new IwcmInputStream(new IwcmFile(file));
+				isDBStorage = false;
+				isJarPackaging = true;
+			} catch (FileNotFoundException ex) { throw new UncheckedIOException(ex); }
 		}
 	}
 
-	public IwcmInputStream(IwcmFile f) throws FileNotFoundException
-	{
-		this(new File(f.getPath()));
-	}
-
-	public IwcmInputStream(File f,int fatId)
-	{
-		String virtualPath = IwcmFsDB.getVirtualPath(f.getPath());
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
-		file=new File(Tools.getRealPath(virtualPath));
-		if (fatId > 0) this.fatId=fatId;
-	}
-
-	public IwcmInputStream(String virtualPath,int fatId)
-	{
-		this.fatId=fatId;
-		isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
-		file=new File(Tools.getRealPath(virtualPath));
-	}
-
-	public IwcmInputStream(String filename) throws FileNotFoundException
-	{
+	public IwcmInputStream(String filename) throws FileNotFoundException {
 		this(filename, false);
 	}
 
-	public IwcmInputStream(String virtualPath, boolean isVirtualPath) throws FileNotFoundException
-	{
-		if (isVirtualPath)
-		{
-			isDBStorage = IwcmFsDB.useDBStorage(virtualPath);
-		}
-		else
-		{
-			isDBStorage = IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(virtualPath));
-		}
-		if (!isDBStorage)
-		{
-			if (!isVirtualPath)
-			{
-				in = new FileInputStream(new File(virtualPath));
-			}
-			else
-			{
-				in = new FileInputStream(new File(Tools.getRealPath(virtualPath)));
-			}
-		}
-		else
-		{
-			if (!isVirtualPath)
-			{
-				file = new File(virtualPath);
-			}
-			else
-			{
-				file = new File(Tools.getRealPath(virtualPath));
-			}
-		}
+	public IwcmInputStream(String path, boolean isVirtualPath) throws FileNotFoundException {
+		this(new IwcmFile(isVirtualPath ? Tools.getRealPath(path) : path));
 	}
 
 	@Override
@@ -123,10 +135,9 @@ public class IwcmInputStream extends InputStream
 			{
 				return -1;
 			}
-			step++;
-			return is.read();
+			return databaseBlock.read();
 		}
-		else if (isJarPackaging)
+		else if (isJarPackaging || s3)
 		{
 			return is.read();
 		}
@@ -141,15 +152,9 @@ public class IwcmInputStream extends InputStream
 	{
 		if (isDBStorage)
 		{
-			if (!loadFile())
-			{
-				return -1;
-			}
-			int bytesRead = is.read(result);
-			step += bytesRead;
-			return bytesRead;
+			return read(result, 0, result.length);
 		}
-		else if (isJarPackaging)
+		else if (isJarPackaging || s3)
 		{
 			return is.read(result);
 		}
@@ -164,16 +169,15 @@ public class IwcmInputStream extends InputStream
 	{
 		if (isDBStorage)
 		{
+			Objects.checkFromIndexSize(off, len, b.length);
+			if (len == 0) return 0;
 			if (!loadFile())
 			{
 				return -1;
 			}
-			int bytesRead = is.read(b, off, len);
-			step += bytesRead;
-			//Logger.debug(IwcmInputStream.class, "read step="+step+" bytesRead="+bytesRead);
-			return bytesRead;
+			return databaseBlock.read(b, off, len);
 		}
-		else if (isJarPackaging)
+		else if (isJarPackaging || s3)
 		{
 			return is.read(b, off, len);
 		}
@@ -190,14 +194,14 @@ public class IwcmInputStream extends InputStream
 		{
 			try
 			{
-				if (is!=null) is.close();
+				if (databaseBlock != null) databaseBlock.close();
 			}
 			catch (Exception e)
 			{
 				sk.iway.iwcm.Logger.error(e);
 			}
 		}
-		else if (isJarPackaging)
+		else if (isJarPackaging || s3)
 		{
 			is.close();
 		}
@@ -207,126 +211,72 @@ public class IwcmInputStream extends InputStream
 		}
 	}
 
-	private boolean loadFile() throws IOException //TODO:dynamicka velkost blokov
+	private boolean loadFile() throws IOException
 	{
 		return loadFile(true);
 	}
 
 	private boolean loadFile(boolean allowRefresh) throws IOException
 	{
-		if (step >= IwcmFsDB.getBlockSize() || is == null)// uz sme precitali cely blok alebo este ziaden
+		if (databaseBlock != null && databaseBlock.available() > 0) return true;
+		if (nodeIds != null && nextBlockIndex == nodeIds.size()) return false;
+
+		String virtualPath = IwcmFsDB.getVirtualPath(file.getPath());
+		Integer currentId = IwcmFsDB.getFatIdTable().get(virtualPath);
+		if (currentId == null) throw new FileNotFoundException(virtualPath);
+		try (Connection connection = DBPool.getConnection())
 		{
-			String virtualPath = IwcmFsDB.getVirtualPath(file.getPath());
-			if (IwcmFsDB.getFatIdTable().get(virtualPath) == null)
-				throw new FileNotFoundException(virtualPath);
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
+			if (connection == null) throw new IOException("Cannot connect to database to read " + virtualPath);
+			if (nodeIds == null)
 			{
-				db_conn = DBPool.getConnection();
-
-				if (nodeIds == null)
+				ArrayList<Integer> ids = new ArrayList<>();
+				try (PreparedStatement query = connection.prepareStatement("select node_id from file_data where file_fat_id = ? order by node_id asc"))
 				{
-					nodeIds = new ArrayList<Integer>();
-					ps = db_conn.prepareStatement("select node_id from file_data where file_fat_id = ? order by node_id asc");
-					if (fatId>0)
+					query.setInt(1, fatId > 0 ? fatId : currentId);
+					try (ResultSet rows = query.executeQuery())
 					{
-						ps.setInt(1, fatId);
+						while (rows.next()) ids.add(rows.getInt("node_id"));
 					}
-					else
-					{
-						ps.setInt(1, IwcmFsDB.getFatIdTable().get(virtualPath));
-					}
-					rs = ps.executeQuery();
-					while (rs.next())
-					{
-						nodeIds.add(rs.getInt("node_id"));//precitame a ulozime do listu node_id vsetkych blokov daneho suboru
-					}
-					rs.close();
-					rs = null;
-					ps.close();
-					ps = null;
 				}
-
-				if (nodeIds.size()==0) //prazdny subor.
-				{
-					if (!existsInDb(IwcmFsDB.getFatIdTable().get(virtualPath)))
-					{
-						if (!allowRefresh) throw new FileNotFoundException(virtualPath);
-						db_conn.close();
-						db_conn = null;
-
-						IwcmFsDB.loadHashTables(true);
-						nodeIds=null;
-						return loadFile(false);
-					}
-					return false;
-				}
-
-				if (readedBlockCount>=nodeIds.size())
-				{
-					db_conn.close();
-					db_conn = null;
-
-					throw new Exception("Nesúhlasi počet blokov, a velkosť suboru.");
-				}
-				//Logger.debug(IwcmInputStream.class, "Reading block "+readedBlockCount);
-
-				ps = db_conn.prepareStatement("select data from file_data where node_id = ? ");
-				ps.setInt(1, nodeIds.get(readedBlockCount));//vyberieme nasleduci blok
-				rs = ps.executeQuery();
-				if (rs.next())
-				{
-					InputStream dbis = rs.getBinaryStream("data");
-					//precitaj data do buffera a prehod na IS, aby sme mohli zavret DB spojenie
-					ByteArrayOutputStream baos = new ByteArrayOutputStream(IwcmFsDB.getBlockSize());
-					//nacitaj
-					byte buff[] = new byte[64000];
-					int readed;
-					while ((readed = dbis.read(buff))!=-1)
-					{
-						baos.write(buff, 0, readed);
-					}
-					is = new ByteArrayInputStream(baos.toByteArray());
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-
-				step = 0;
-
-				rs = null;
-				ps = null;
-				db_conn = null;
+				if (!ids.isEmpty() || existsInDb(currentId)) nodeIds = ids;
 			}
-			catch (Exception ex)
+			if (nodeIds != null)
 			{
-				sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
+				while (nextBlockIndex < nodeIds.size())
 				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
+					databaseBlock = readBlock(connection, nodeIds.get(nextBlockIndex));
+					nextBlockIndex++;
+					if (databaseBlock.available() > 0) return true;
 				}
-				catch (Exception ex2)
-				{
-				}
-			}
-
-			readedBlockCount++;
-			if (is == null)
-			{
-				throw new FileNotFoundException(file.getPath());
+				return false;
 			}
 		}
-		return true;
+		catch (SQLException ex)
+		{
+			throw new IOException("Cannot read database file " + virtualPath, ex);
+		}
+
+		// An empty block list for an unknown file can come from a stale file ID.
+		if (!allowRefresh) throw new FileNotFoundException(virtualPath);
+		IwcmFsDB.loadHashTables(true);
+		return loadFile(false);
+	}
+
+	private ByteArrayInputStream readBlock(Connection connection, int nodeId) throws SQLException, IOException
+	{
+		try (PreparedStatement query = connection.prepareStatement("select data from file_data where node_id = ? "))
+		{
+			query.setInt(1, nodeId);
+			try (ResultSet row = query.executeQuery())
+			{
+				if (!row.next()) throw new IOException("Missing database block " + nodeId + " for " + file);
+				try (InputStream data = row.getBinaryStream("data"))
+				{
+					if (data == null) throw new IOException("Missing data in database block " + nodeId + " for " + file);
+					return new ByteArrayInputStream(data.readAllBytes());
+				}
+			}
+		}
 	}
 
 	public boolean existsInDb(int fatId)

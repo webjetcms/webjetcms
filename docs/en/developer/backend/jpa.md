@@ -24,3 +24,7 @@ It is important that we do not use any Lombok annotations like ```@Getter / @Set
 @Setter
 public class DocDetails extends DocBasic {
 ```
+
+## Instant fields in Microsoft SQL Server
+
+In the entity, it is enough to declare a field of type `java.time.Instant`, for example `private Instant lastSeen;`. In the SQL script for Microsoft SQL Server, use the column `DATETIME2(3)`. At startup, WebJET automatically assigns a converter that writes and reads time in UTC with millisecond precision. If the field has its own converter, that one will be used.

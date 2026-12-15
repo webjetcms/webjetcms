@@ -396,13 +396,18 @@ function checkCheckOutOnly(I, year, month, day) {
     I.see('Check-out ONLY', '.vc-date__popup.custom-popup[data-vc-date-popup]');
 }
 
+function waitForCalendarUpdate(I) {
+    // The calendar already shows the new dates while the occupancy request can still redraw it and close the picker.
+    I.waitForFunction(() => window.jQuery.active === 0, [], 20);
+}
+
 /**
  * Set Date
  * @param {number} year
  * @param {number} month - starts from 1
  */
 async function setDate(I, year, month) {
-    I.wait(2);
+    waitForCalendarUpdate(I);
     I.clickCss("button.vc-year");
     I.waitForVisible(".vc-years");
 
@@ -417,10 +422,12 @@ async function setDate(I, year, month) {
     await I.wait(0.5);
     }
 
+    waitForCalendarUpdate(I);
     I.clickCss("button.vc-month");
     I.waitForVisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
     I.clickCss("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
     I.waitForInvisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
+    waitForCalendarUpdate(I);
 
     const monthId = month < 10 ? "0" + month : "" + month;
     I.waitForVisible("div.vc-date[data-vc-date='" + year + "-" + monthId + "-01']");

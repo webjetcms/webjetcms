@@ -1,14 +1,13 @@
 # Automatizované úlohy
 
-Automatizované úlohy umožňujú zadefinovať úlohy, ktoré sa vykonávajú automatizovane na serveri.
-Položku nájdete v sekcii **Nastavenia** pod položkou **Automatizované úlohy**.
+V časti **Nastavenia → Automatizované úlohy** môžete naplánovať vstavanú úlohu WebJET CMS aj vlastnú dávkovú operáciu zákazníckeho projektu. Plánovač spustí úlohu na serveri v určenom čase bez toho, aby používateľ musel mať otvorenú stránku.
 
 ![](dataTable.png)
 
 V okne editora záznamu je možné nastaviť:
 
 - **Názov úlohy** - Zadajte názov úlohy, ktorý bude popisovať, čo úloha robí (váš vlastný názov).
-- **Úloha** - odkaz na Java triedu implementujúcu metódu `main`, ktorá sa vykoná. Pripravená je napr. úloha na sťahovanie dát [sk.iway.iwcm.system.cron.DownloadURL](../../../../../src/main/java/sk/iway/iwcm/system/cron/DownloadURL.java)
+- **Úloha** - zadajte úplný názov Java triedy vrátane balíka. Plánovač zavolá jej metódu `public static void main(String[] args)`. Vlastnú triedu nasaďte ako súčasť aplikácie na uzly, na ktorých má bežať. Príkladom vstavanej úlohy je [sk.iway.iwcm.system.cron.DownloadURL](../../../../../src/main/java/sk/iway/iwcm/system/cron/DownloadURL.java).
 - **Parametre úlohy** - parametre predané pre zadanú úlohu oddelené znakom `|`. V prípade úlohy `DownloadURL` sú parametre:
   - `URL-adresa|[fromEmail]|[toEmail]|[subject]`
   - Povinný parameter **URL-adresa** musí byť kompletná adresa vrátane `http://`.

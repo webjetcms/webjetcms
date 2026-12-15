@@ -29,8 +29,9 @@ public class OAuth2DynamicErrorHandler implements AuthenticationFailureHandler {
         // Get error code from exception
         String errorCode = getErrorCodeFromException(exception);
 
-        Logger.error(OAuth2DynamicErrorHandler.class, "OAuth2 authentication failed - isAdminLogin: " + isAdminLogin + ", error: " + errorCode + ", exception: " + exception.getMessage());
-        Adminlog.add(Adminlog.TYPE_USER_LOGON, "OAuth2 authentication failed - isAdminLogin: " + isAdminLogin + ", error: " + errorCode + ", exception: " + exception.getMessage(), -1, -1);
+        String description = "OAuth2 authentication failed - isAdminLogin: " + isAdminLogin + ", error: " + errorCode;
+        Logger.error(OAuth2DynamicErrorHandler.class, description);
+        Adminlog.add(Adminlog.TYPE_USER_LOGON, description, -1, -1);
 
         // Set error and redirect
         OAuth2LoginHelper.handleError(request, response, errorCode, isAdminLogin);
@@ -50,7 +51,7 @@ public class OAuth2DynamicErrorHandler implements AuthenticationFailureHandler {
         String message = exception.getMessage();
         String exceptionClass = exception.getClass().getSimpleName();
 
-        Logger.debug(OAuth2DynamicErrorHandler.class, "Processing exception: " + exceptionClass + " - " + message);
+        Logger.debug(OAuth2DynamicErrorHandler.class, "Processing exception: " + exceptionClass);
 
         // Mapping specific errors to codes
         if (exceptionClass.contains("OAuth2AuthorizationCodeRequestTypeNotSupported")) {

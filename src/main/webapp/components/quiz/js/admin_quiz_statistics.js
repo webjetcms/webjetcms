@@ -15,7 +15,7 @@ function setActiveSidebarLink(element) {
 function loadProperties(language, quizId) {
     $.ajax({
         type: 'GET',
-        url: '/rest/properties/' + language + '/components.quiz.statistics.table.info',
+        url: '/rest/v1/properties/' + language + '/components.quiz.statistics.table.info',
         success: function(data) {
             loadStatisticsTable(data, quizId);
         }

@@ -83,7 +83,9 @@ class MarkdownIndexServiceTest {
                 MockedStatic<Tools> tools = mockStatic(Tools.class);
                 MockedStatic<GroupsDB> domains = mockStatic(GroupsDB.class)) {
             constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(multiWeb);
-            constants.when(() -> Constants.getString("ragMarkdownFolders")).thenReturn("/latest/sk,/latest/en, /latest/cs");
+            constants.when(() -> Constants.getStringNoDomainAlias("ragMarkdownFolders")).thenReturn("/latest/sk,/latest/en, /latest/cs");
+            constants.when(() -> Constants.getStringNoDomainAlias("languages")).thenReturn("");
+            tools.when(() -> Tools.getTokens("", ",\n")).thenReturn(new String[0]);
             tools.when(() -> Tools.isEmpty("")).thenReturn(true);
             tools.when(() -> Tools.isNotEmpty(domain)).thenReturn(true);
             tools.when(() -> Tools.getRealPath("/")).thenReturn(webRoot.toString());

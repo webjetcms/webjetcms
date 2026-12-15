@@ -80,7 +80,7 @@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %><%
 
             $.ajax({
                 type: "POST",
-                url: '/rest/inquirySimple/saveAnswer/',
+                url: '/rest/v1/inquirySimple/saveAnswer/',
                 data: JSON.stringify({formId: formId, answers: answers}),
                 contentType: 'application/json',
                 dataType: 'json',

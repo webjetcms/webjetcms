@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -26,18 +27,17 @@ import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.headless.dto.SearchResultItem;
 import sk.iway.iwcm.headless.dto.SearchResults;
 import sk.iway.iwcm.headless.service.HeadlessSearchService;
+import sk.iway.iwcm.rest.PublicRestError;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * REST controller for headless actions (forms submit and search).
- * Supports POST /rest/headless/v1/actions/forms/submit
- * and GET /rest/headless/v1/actions/search.
+ * Searches published pages for headless clients.
  */
 @RestController
-@RequestMapping("/rest/headless/v1/actions")
-@Tag(name = "Headless Actions", description = "Form submission and search endpoints for headless consumption")
+@RequestMapping({"/rest/v1/headless/actions", HeadlessPageRestController.COMPATIBILITY_PATH + "/actions"})
+@Tag(name = "Headless Actions", description = "Search for headless clients")
 public class HeadlessActionsRestController extends sk.iway.iwcm.rest.RestController {
 
     private final HeadlessSearchService headlessSearchService;
@@ -82,7 +82,7 @@ public class HeadlessActionsRestController extends sk.iway.iwcm.rest.RestControl
         isIpAddressAllowed(httpRequest);
         // Validate query
         if (Tools.isEmpty(q)) {
-            return createSearchErrorResponse(400, "Bad Request", "Search query 'q' is required.");
+            return createSearchErrorResponse(httpRequest, "Search query 'q' is required.");
         }
 
         // Validate page size
@@ -166,9 +166,10 @@ public class HeadlessActionsRestController extends sk.iway.iwcm.rest.RestControl
         return snippet;
     }
 
-    private ResponseEntity<SearchResults> createSearchErrorResponse(int status, String error, String message) {
+    private ResponseEntity<SearchResults> createSearchErrorResponse(HttpServletRequest request, String message) {
         SearchResults results = new SearchResults();
         results.setItems(new ArrayList<>());
-        return new ResponseEntity<>(results, org.springframework.http.HttpStatus.valueOf(status));
+        PublicRestError.describe(request, new JSONObject(results), 400, "SEARCH_QUERY_REQUIRED", message);
+        return ResponseEntity.badRequest().body(results);
     }
 }

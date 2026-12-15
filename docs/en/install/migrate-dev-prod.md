@@ -21,8 +21,11 @@ Review all other config variables and consider their impact on the project and t
 
 ## Domain addresses
 
-If the website uses `multidomain`, you need to set up domains correctly. When migrating between environments, check all root directories and set up the correct domain names.
-Also check the Change domain redirects option, but if the domain is set up in multiple root folders (e.g. in sk and en), check it only the first time you change the domain.
+If the site uses `multidomain`, check the domains of all root folders. In the root folder editor, enter the new domain and enable **Change domain redirects, configuration variables, and translation texts with domain prefix**.
+
+If multiple language folders use the same domain (e.g. `SK` and `EN`), also enable **Change domain in all folders of the original domain**. You only need to save one root folder. When [bulk renaming](../redactor/webpages/editor/README.md#renaming-domains) the original folder `System` will be preserved, including its content.
+
+If you change the domain for each language branch, a new folder `System` may be created when you save the first branch. If the original `System` also moves to the same domain, the editor will reject the change to the next branch, even if both options are disabled.
 
 ## Users (when migrating to DEV environment)
 

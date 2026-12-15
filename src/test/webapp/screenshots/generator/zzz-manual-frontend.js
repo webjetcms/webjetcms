@@ -44,30 +44,31 @@ Scenario('templates-bare', async({ I, DT, DTE, Document }) => {
     I.clickCss("#pills-system-tab");
     DT.waitForLoader();
     I.jstreeClick("Hlavičky");
+    // Use Page Builder for this page without saving a preference for the test user.
+    I.executeScript(() => { window.currentUser.adminSettings.editorTypeForced = 'pageBuilder'; });
     I.click("Default Hlavička");
     DTE.waitForEditor();
-    I.wait(10);
 
-    //Need to switch to page builder
-    I.clickCss("#DTE_Field_data-editorTypeSelector > div > button.dropdown-toggle");
-    I.waitForElement("div.dropdown-menu");
-    I.click( locate("a.dropdown-item > span").withText("Page Builder") );
-    I.wait(2);
+    // Hide the demo's duplicate text link below the logo without changing editable content.
+    const hideDuplicateBrand = () => {
+        const style = document.createElement('style');
+        style.textContent = 'p:has(> a.navbar-brand img) + p:has(> a.navbar-brand) { display: none; }';
+        document.head.append(style);
+    };
+    const frame = '#DTE_Field_data-pageBuilderIframe';
+    I.waitForVisible(frame, 20);
+    I.waitForFunction(([selector]) => document.querySelector(selector)?.contentWindow.pageBuilderReady === true, [frame], 20);
+    I.switchTo(frame);
+    I.waitForVisible('a.navbar-brand img', 10);
+    I.executeScript(hideDuplicateBrand);
 
-    I.switchTo('#DTE_Field_data-pageBuilderIframe');
+    const button = '.pb-workbench [data-pb-action=guides]';
+    //change to data-pb-guides="all"
+    I.click(button);
+    I.click(button);
 
-    I.say("Presun kurzor nad logo a drz focus");
-    I.say("Presun kurzor nad logo a drz focus");
-    I.say("Presun kurzor nad logo a drz focus");
-    I.say("Presun kurzor nad logo a drz focus");
-    I.say("Presun kurzor nad logo a drz focus");
-    pause();
-    I.say("Presun kurzor nad logo a drz focus");
-
-    I.wait(10);
-
-    //toto nepomaha, treba manualne dat kurzor ponad obrazovku
-    I.moveCursorTo("a.navbar-brand");
+    I.moveCursorTo('a.navbar-brand img');
+    I.waitForVisible('.pb-outline.is-hover[data-type=column]:not([hidden])', 10);
 
     Document.screenshot("/frontend/examples/template-bare/header-editor.png");
 
@@ -89,6 +90,15 @@ Scenario('templates-bare', async({ I, DT, DTE, Document }) => {
     DT.filterContains("tempName", "Bare");
     I.click("Bare - Hlavná šablóna");
     DTE.waitForEditor();
+    await I.usePlaywrightTo('dismiss delayed template field warnings', async ({ page }) => {
+        const closeButtons = page.locator('#toast-container-webjet .toast-warning')
+            .filter({ hasText: 'DocId' }).locator('.toast-close-button');
+        await closeButtons.first().waitFor({ timeout: 2000 }).catch(error => {
+            if (error.name !== 'TimeoutError') throw error;
+        });
+        await closeButtons.evaluateAll(buttons => buttons.forEach(button => button.click()));
+    });
+    I.waitForInvisible('#toast-container-webjet .toast-warning', 20);
 
     Document.screenshot("/frontend/examples/template-bare/temp-editor.png");
     I.clickCss("#pills-dt-datatableInit-style-tab");
@@ -103,6 +113,8 @@ Scenario('templates-bare', async({ I, DT, DTE, Document }) => {
         //TODO prepare CS version
         I.amOnPage("/sk/?NO_WJTOOLBAR=true");
     }
+    I.waitForVisible('header a.navbar-brand img', 10);
+    I.executeScript(hideDuplicateBrand);
     Document.screenshot("/frontend/examples/template-bare/barepage.png", 1000, 1190);
 
 });

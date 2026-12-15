@@ -496,7 +496,6 @@ public class SemanticSearchService {
 
     /**
      * Checks search availability and upgrades the shared schema on first use when necessary.
-     * Migration uses global configuration and always restores the requesting domain's context.
      *
      * @return whether search can safely access the current vector schema
      */
@@ -504,9 +503,7 @@ public class SemanticSearchService {
         try {
             if (vectorStore.isAvailableAndInitialized()) return true;
             if (vectorStore.isAvailable() == false) return false;
-            try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
-                return vectorStore.initializeSchema();
-            }
+            return vectorStore.initializeSchema();
         } catch (RuntimeException exception) {
             Logger.error(SemanticSearchService.class, "Cannot initialize vector store for search", exception);
             return false;

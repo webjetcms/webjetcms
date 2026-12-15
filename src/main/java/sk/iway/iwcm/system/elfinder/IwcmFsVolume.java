@@ -3,6 +3,7 @@ package sk.iway.iwcm.system.elfinder;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,19 @@ public class IwcmFsVolume implements FsVolume
 	protected IwcmFile asFile(FsItem fsi)
 	{
 		return ((IwcmFsItem) fsi).getFile();
+	}
+
+	/** Publishes the complete S3 copy, or returns false if the destination uses another backend. */
+	public boolean copyToS3IfApplicable(FsItemEx source, FsItem destination) throws IOException
+	{
+		IwcmFile file = asFile(destination);
+		if (!file.isS3()) return false;
+		if (!canWrite(file.getParentFile())) throw new AccessDeniedException(file.getVirtualPath());
+		if (!FileTools.copyFile(source.openInputStream(), file)) throw new IOException("Cannot copy file to " + file.getVirtualPath());
+
+		Adminlog.add(Adminlog.TYPE_FILE_CREATE, "elfinder createFile, path=" + file.getVirtualPath(), -1, -1);
+		Adminlog.add(Adminlog.TYPE_FILE_SAVE, "elfinder saveFile, path=" + file.getVirtualPath(), -1, -1);
+		return true;
 	}
 
 	@Override

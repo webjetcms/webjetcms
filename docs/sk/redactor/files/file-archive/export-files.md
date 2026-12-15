@@ -32,10 +32,10 @@ Pre exportovanie všetkých dokumentov musíte zvoliť obe možnosti **Zahrnúť
 
 ## Stiahnutie súboru
 
-Súbor stiahnete kliknutím na priloženú linku, ktorá môže vyzerať ako `/files/archiv/file_archiv_export_aceintegration_2025.2.27_14.39.zip`.
+Hotový ZIP stiahnete kliknutím na odkaz vo výsledku exportu. Odkaz môžete použiť opakovane. Pri každom stiahnutí WebJET overí, či máte právo na export dokumentov a či ste v doméne, v ktorej export vznikol. ZIP sa ukladá do súkromného adresára nastaveného v `syncExportStorageDir`.
 
 ## Vymazanie súboru
 
-Nakoľko sa vytvorený `ZIP` súbor k stiahnutiu vytvára v hlavnej lokácií kde začínajú archívne súbory, máte možnosť tento vytvorený súbor vymazať a to kliknutím na tlačidlo s názvom **Vymazať ZIP archív**. Po úspešnom zmazaní sa zobrazí hláška.
+ZIP môžete hneď odstrániť tlačidlom **Vymazať ZIP archív**. Denná úloha `AiTempFileRemover` automaticky odstráni hotové ZIP súbory staršie ako 24 hodín.
 
 ![](export_removed.png)

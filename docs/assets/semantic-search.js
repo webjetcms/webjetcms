@@ -140,7 +140,7 @@
     const contextPath = (config.contextPath !== undefined ? config.contextPath :
       adminPath < 0 ? '' : basePath.substring(0, adminPath)).replace(/\/$/, '');
     const collectionPath = contextPath && basePath.startsWith(contextPath + '/') ? basePath.substring(contextPath.length) : basePath;
-    const endpoint = config.endpoint || contextPath + '/rest/rag/markdown/search';
+    const endpoint = config.endpoint || contextPath + '/rest/v1/rag/markdown/search';
     let language = 'en';
     let labels = translations.en;
     let form, dialog, input, submit, dialogInput, dialogSubmit, status, answer, results, scopeLink;
