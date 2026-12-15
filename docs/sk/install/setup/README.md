@@ -147,14 +147,14 @@ Príklad nastavenia špecifických vlastností:
 
 Pri bežnom štarte je setup vypnutý. Ak sa WebJET nedokáže pripojiť k databáze, inštalačný formulár sa automaticky nesprístupní. Na úspešne inicializovanom WebJETe zostáva setup vypnutý aj pri nastavenom prepínači. Obnova licencie má vlastný postup a nevyžaduje zapnutie setupu.
 
-Pred inštaláciou vygenerujte náhodný token s dĺžkou aspoň 16 znakov. V prostredí, v ktorom spúšťate Tomcat, môžete použiť napríklad tento príkaz na vygenerovanie a nastavenie tokenu bez jeho vypísania do konzoly.
+Token musí mať **aspoň 16 znakov a najviac 72 bajtov v kódovaní UTF-8**. Znak s diakritikou môže zaberať viac bajtov. Odporúčame náhodný token so 64 hexadecimálnymi znakmi. V prostredí, v ktorom spúšťate Tomcat, ho vygenerujete a nastavíte bez vypísania do konzoly nasledujúcimi príkazmi.
 
 ```sh
 export WEBJET_SETUP_ENABLED=true
 export WEBJET_SETUP_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo má menej ako 16 znakov, aktivovaný setup sa nespustí.
+Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo nespĺňa požiadavky na dĺžku, inštalátor sa nespustí.
 
 !> **Dôležité** – Pri vzdialenej inštalácii povoľte prístup iba cez HTTPS a obmedzte ho na správcov. Token nevkladajte do URL adresy, repozitára ani logov. V klastri spustite počas inštalácie iba jeden uzol.
 

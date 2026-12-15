@@ -820,7 +820,7 @@
         {
             "id": "webjetSetupToken",
             "type": "promptString",
-            "description": "WebJET setup token (at least 16 characters, used as the password for setup)",
+            "description": "WebJET setup token (min. 16 characters, max. 72 UTF-8 bytes, 64 hex characters recommended)",
             "password": true
         }
     ]

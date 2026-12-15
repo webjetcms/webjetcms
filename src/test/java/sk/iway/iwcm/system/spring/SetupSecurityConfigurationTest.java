@@ -1,5 +1,7 @@
 package sk.iway.iwcm.system.spring;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
@@ -14,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
@@ -42,6 +46,22 @@ class SetupSecurityConfigurationTest {
         assertTokenConfigurationFailure("too-short");
         assertTokenConfigurationFailure("x".repeat(WebjetSetupProperties.MINIMUM_TOKEN_LENGTH - 1));
         assertTokenConfigurationFailure(" ".repeat(WebjetSetupProperties.MINIMUM_TOKEN_LENGTH));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"x, 72", "á, 36"})
+    void setupAccepts72Utf8BytesAndRejects73(String character, int count) throws Exception {
+        String token = character.repeat(count);
+        try (AnnotationConfigWebApplicationContext applicationContext = createContext(token)) {
+            MockMvcBuilders.webAppContextSetup(applicationContext)
+                .apply(springSecurity())
+                .build()
+                .perform(formLogin().user("setup").password(token))
+                .andExpect(redirectedUrl("/wjerrorpages/setup/setup"));
+        }
+
+        assertEquals("webjet.setup.token must not exceed 72 bytes in UTF-8",
+            assertTokenConfigurationFailure(token + "x"));
     }
 
     @Test
@@ -75,14 +95,15 @@ class SetupSecurityConfigurationTest {
         }
     }
 
-    private void assertTokenConfigurationFailure(String token) {
+    private String assertTokenConfigurationFailure(String token) {
         RuntimeException exception = assertThrows(RuntimeException.class, () -> createContext(token));
         Throwable cause = exception;
         while (cause.getCause() != null) {
             cause = cause.getCause();
         }
-        assertTrue(cause instanceof IllegalStateException);
+        assertInstanceOf(IllegalStateException.class, cause);
         assertTrue(cause.getMessage().contains(WebjetSetupProperties.TOKEN_PROPERTY));
+        return cause.getMessage();
     }
 
     @Test
