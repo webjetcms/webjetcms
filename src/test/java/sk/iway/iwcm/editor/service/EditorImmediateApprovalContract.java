@@ -99,7 +99,7 @@ abstract class EditorImmediateApprovalContract {
         cache = mock(DocDB.class);
         when(cache.getDocLink(anyInt(), nullable(String.class), isNull())).thenReturn("/dummy.html");
         groups = mock(GroupsDB.class);
-        docStatics.when(DocDB::getInstance).thenReturn(cache);
+        DocDBForTest.stubInstances(docStatics, cache);
         groupStatics.when(GroupsDB::getInstance).thenReturn(groups);
         groupStatics.when(() -> GroupsDB.isGroupEditable(any(), anyInt())).thenCallRealMethod();
         users.when(() -> UsersDB.checkUserPerms(any(), anyString())).thenCallRealMethod();

@@ -24,6 +24,8 @@ Zpracovatel vícekrokového formuláře implementuje rozhraní [`FormProcessorIn
 
 V nastavení konkrétního formuláře vyberte Java třídu implementující toto rozhraní v poli **Zpracovatel formulářů**.
 
+Text výjimky `SaveFormException` zůstává v záznamu na serveru. Pokyny pro opravu konkrétního pole odevzdejte v mapě `errors`. Při překročení limitu odeslání nebo vyčerpání pokusů na zadání ověřovacího kódu vrátí služba `POST /rest/v1/multistep-form/save-form` v polích `message` a `err_msg` přeložené vysvětlení. Při dočasném limitu může návštěvník odeslání zopakovat (`end_try=false`). Po vyčerpání pokusů o ověření se vyplňování ukončí (`end_try=true`).
+
 ## Přidání nového zpracovatele formuláře
 
 Pro přidání nového zpracovatele formuláře musíme vytvořit novou třídu, která splňuje následující podmínky:
