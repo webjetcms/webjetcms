@@ -43,10 +43,11 @@ public class CloneStructureService {
      * @param srcGroupId
      * @param destGroupId
      * @param domainName - name of current domain
-     * @return current configuration with the requested mapping included
+     * @param keepMirroring whether to include existing mappings
+     * @return the mapping for this clone
      */
-	private static String getMirroringConfig(int srcGroupId, int destGroupId, String domainName) {
-		String mirroringConfig = MirroringService.getConfiguredMapping();
+	private static String getMirroringConfig(int srcGroupId, int destGroupId, String domainName, boolean keepMirroring) {
+		String mirroringConfig = keepMirroring ? MirroringService.getConfiguredMapping() : "";
 
 		if(mirroringConfig.isEmpty()==false) {
 			String[] lines = Tools.getTokens(mirroringConfig, "\n");
@@ -78,7 +79,7 @@ public class CloneStructureService {
 
     private static synchronized void saveMirroringConfig(int srcGroupId, int destGroupId, String domainName) {
         // Merge with the latest shared configuration so concurrent clones retain each other's mappings.
-        ConfDB.setName(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName));
+        ConfDB.setName(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, true));
     }
 
     /**
@@ -211,7 +212,7 @@ public class CloneStructureService {
 
         // Scope the temporary mapping and clone behavior to this request while mirroring events run.
         Object originalConfig = RequestBean.getAttribute(CONFIG_KEY);
-        RequestBean.setAttribute(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName));
+        RequestBean.setAttribute(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, keepMirroring));
         try {
             //Get all group's that belongs under source group (even with source group)
             List<GroupDetails> groups = groupsDB.getGroupsTree(srcGroupId, true, true);

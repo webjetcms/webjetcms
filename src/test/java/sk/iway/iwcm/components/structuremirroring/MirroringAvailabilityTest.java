@@ -94,7 +94,7 @@ class MirroringAvailabilityTest {
             Modules modules = mock(Modules.class);
             registry.when(Modules::getInstance).thenReturn(modules);
             when(modules.isAvailable("cmp_mirroring")).thenReturn(licensed);
-            constants.when(() -> Constants.getString("structureMirroringConfig")).thenReturn(licensed ? "" : "10,30:old");
+            constants.when(() -> Constants.getString("structureMirroringConfig")).thenReturn("10,30:old");
             domain.when(CloudToolsForCore::getDomainName).thenReturn("example.test");
             users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
             Prop prop = mock(Prop.class);
@@ -131,7 +131,8 @@ class MirroringAvailabilityTest {
             when(groups.getGroupsTree(10, true, true)).thenAnswer(call -> {
                 assertTrue(MirroringService.isCloneAction());
                 assertArrayEquals(new int[]{10, 20}, MirroringService.getRootIds(10));
-                assertEquals("10,20:example.test", RequestBean.getAttribute("structureMirroringConfig"));
+                assertEquals(keepMirroring ? "10,30,20:old" : "10,20:example.test", RequestBean.getAttribute("structureMirroringConfig"));
+                if (!keepMirroring) assertNull(MirroringService.getRootIds(30));
                 return List.of(child);
             }).thenReturn(List.of());
 
@@ -151,11 +152,11 @@ class MirroringAvailabilityTest {
             assertEquals(child.getSyncId(), copy.getSyncId());
             assertFalse(MirroringService.isCloneAction());
             if (keepMirroring) {
-                config.verify(() -> ConfDB.setName("structureMirroringConfig", "10,20:example.test"));
+                config.verify(() -> ConfDB.setName("structureMirroringConfig", "10,30,20:old"));
             } else {
                 verify(groups, times(2)).getGroupsTree(10, true, true);
                 verify(groups).getGroupsTree(20, true, true);
-                assertNull(MirroringService.getRootIds(10));
+                assertNull(MirroringService.getRootIds(20));
                 config.verifyNoInteractions();
             }
         }
