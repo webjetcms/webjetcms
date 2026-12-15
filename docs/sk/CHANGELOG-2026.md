@@ -35,6 +35,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Bezpečnosť
 
+- **Proxy** – pred aktualizáciou skontrolujte [mapovania adresárov](redactor/apps/proxy/README.md#kontrola-mapovaní-pred-aktualizáciou) typu `ProxyByHttpClient4` aj `ProxyByHttpClient`. Koncovú lomku uveďte na oboch cestách alebo ju na oboch vynechajte. WebJET existujúce záznamy automaticky neupraví. Pri mapovaní `/local/` → `/remote` skončí požiadavka na `/local/item` chybou HTTP 400 (#459).
 - Jadro WebJET CMS môžete ručne skontrolovať akciou CodeQL na GitHube alebo na macOS skriptom `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otvorí lokálny HTML report v prehliadači. [Spustenie analýzy a prístup k výsledkom](developer/backend/security.md#statická-bezpečnostná-analýza-zdrojového-kódu-sast)
 - Pri prihlásení cez OAuth2 sa podrobnosti o účte a synchronizácii skupín zapisujú na úrovni `DEBUG`. Účet sa v diagnostike aj v audite označuje prihlasovacím menom. [Logovanie OAuth2](install/oauth2/oauth2.md#logovanie)
 - Audit pri zmene konfiguračnej premennej vynechá pôvodnú hodnotu, ak bola šifrovaná alebo ak správca šifruje novú hodnotu. Platí to aj pri vypnutí šifrovania. [Citlivé údaje v audite](sysadmin/audit/README.md#citlivé-údaje-v-audite)

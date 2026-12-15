@@ -29,6 +29,14 @@ Do poľa Lokálna URL adresa je možné zadať viacero URL adries (každá na no
 - `^/url-adresa/$` - použije sa pre stránky s presne zadanou URL adresu, čiže len pre URL adresu `/url-adresa/`.
 - `/url-adresa/$` - použije sa pre stránky s adresou končiacou na zadanú hodnotu, napr. pre `/nieco/ine/url-adresa/`.
 
+## Kontrola mapovaní pred aktualizáciou
+
+V časti **Aplikácie → Proxy** skontrolujte mapovania typu `ProxyByHttpClient4` (aj staršie `ProxyByHttpClient`). Pri ukladaní WebJET kontroluje každý lokálny prefix. Koncovú lomku `/` uveďte na oboch cestách alebo ju na oboch vynechajte. Aktualizácia existujúce záznamy automaticky nezmení.
+
+- Pri mapovaní adresára použite napríklad `/local/` → `/remote/`. Požiadavka na `/local/item` sa odošle na `/remote/item`. Funguje aj dvojica `/local` → `/remote`.
+- Ak máte pre `/local/` nastavenú cestu `/remote` alebo `/remote/report-`, požiadavka na `/local/item` skončí chybou HTTP 400. Proxy už nepripája názov položky priamo k názvu vzdialeného súboru. Ak potrebujete konkrétny súbor, zadajte presnú zhodu, napríklad `^/local/item$` → `/remote/report-item`.
+- Pravidlá s presnou zhodou a zhodou podľa konca adresy (zakončené znakom `$`) smerujú priamo na zadanú vzdialenú cestu. Kontrola koncovej lomky sa na ne nevzťahuje.
+
 ## Zabezpečenie
 
 Pri type `ProxyByHttpClient4` môže návštevník cez mapovanie adresára vybrať cestu v danom adresári a odoslať parametre. Ak napríklad mapujete `/poistenie/` na `/web/kalkulacka/`, požiadavka `/poistenie/auto/?rok=2025` sa na nakonfigurovanom serveri spracuje ako `/web/kalkulacka/auto/?rok=2025`. Ak chcete sprístupniť jedinú stránku, použite presnú zhodu, napríklad `^/poistenie/$`.

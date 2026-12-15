@@ -77,13 +77,41 @@ public class ProxyDB
 		return null;
 	}
 
+	/** Use the same rule boundaries for configuration checks and request matching. */
+	private static String[] localRules(ProxyBean proxy) {
+		String localUrl = proxy.getLocalUrl();
+		if (localUrl == null || localUrl.isBlank()) {
+			return new String[0];
+		}
+		if (localUrl.indexOf('\n') >= 0) {
+			return Tools.getTokens(localUrl, "\n", true);
+		}
+		return new String[] {localUrl};
+	}
+
+	/** HTTP prefix replacement must leave exactly one slash before a child path. */
+	static boolean hasCompatiblePrefixes(ProxyBean proxy) {
+		if ("ProxyBySocket".equals(proxy.getProxyMethod())) {
+			return true;
+		}
+		if (proxy.getRemoteUrl() == null) {
+			return false;
+		}
+		boolean remoteEndsWithSlash = proxy.getRemoteUrl().endsWith("/");
+		for (String rule : localRules(proxy)) {
+			if (rule.isBlank() || rule.endsWith("$")) {
+				continue;
+			}
+			if (rule.endsWith("/") != remoteEndsWithSlash) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Returns the matching rule including its exact or suffix markers. */
 	static String matchLocalUrl(ProxyBean proxy, String url) {
-		String[] urls = {proxy.getLocalUrl()};
-		if (proxy.getLocalUrl().trim().indexOf('\n') > 0) {
-			urls = Tools.getTokens(proxy.getLocalUrl(), "\n", true);
-		}
-		for (String rule : urls) {
+		for (String rule : localRules(proxy)) {
 			if (rule.isBlank() || "$".equals(rule)) {
 				continue;
 			}
@@ -243,6 +271,9 @@ public class ProxyDB
 	 */
 	public boolean saveProxy(ProxyBean proxy)
 	{
+		if (!hasCompatiblePrefixes(proxy)) {
+			return false;
+		}
 		boolean saveOK = false;
 
 		Connection db_conn = null;

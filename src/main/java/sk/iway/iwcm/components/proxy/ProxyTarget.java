@@ -65,6 +65,9 @@ public final class ProxyTarget {
         if (!validPath(proxy.getRemoteUrl())) {
             return "remoteUrl";
         }
+        if (!ProxyDB.hasCompatiblePrefixes(proxy)) {
+            return "localUrl";
+        }
         return null;
     }
 
