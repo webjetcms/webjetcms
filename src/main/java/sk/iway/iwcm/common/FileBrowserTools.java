@@ -3,10 +3,18 @@ package sk.iway.iwcm.common;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.input.CloseShieldInputStream;
+
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
@@ -100,28 +108,120 @@ public class FileBrowserTools {
         return null;
     }
 
-    public static IwcmFile cleanMetadata(InputStream is, int length , String filename, boolean closeIs)
+    /**
+     * Cleans matching uploads before replacing the destination or recording its file history.
+     * The gallery can rename a .jpeg upload to .jpg, so check both names.
+     * Closes the input stream and returns false if the required cleaning fails.
+     */
+    public static boolean saveUpload(InputStream input, File target, long size, String originalName)
     {
-
-
-        String metadataRemoverCommand = Constants.getString("metadataRemoverCommand");
-        if (Tools.isNotEmpty(metadataRemoverCommand))
+        String filename = target.getName();
+        if (!filename.equals(originalName) && requiresCleaning(originalName.trim(), size))
         {
+            filename = originalName.trim();
+        }
+        if (!requiresCleaning(filename, size))
+        {
+            IwcmFsDB.writeFiletoDest(input, target, (int)size, true);
+            return true;
+        }
 
-            try
+        Path directory = null;
+        try
+        {
+            Path staged;
+            try (input)
             {
-                File tempFile = File.createTempFile("dragDropUpload", filename);
-                IwcmFile tempIwcm = new IwcmFile(tempFile);
-                IwcmFsDB.writeFiletoDest(is, tempFile, length, closeIs);
-                MetadataCleaner.removeMetadata(tempIwcm);
-                return tempIwcm;
-
-            } catch (IOException e)
+                directory = Files.createTempDirectory("webjet-metadata-");
+                staged = stageUpload(input, directory, filename, size, true);
+            }
+            try (InputStream cleaned = Files.newInputStream(staged))
             {
-                sk.iway.iwcm.Logger.error(e);
+                IwcmFsDB.writeFiletoDest(cleaned, target, (int)Files.size(staged), false);
+            }
+            return true;
+        }
+        catch (IOException | UncheckedIOException ex)
+        {
+            Logger.error(ex);
+            return false;
+        }
+        finally
+        {
+            // Some cleaners leave a backup next to the processed file.
+            if (directory != null)
+            {
+                FileUtils.deleteQuietly(directory.toFile());
             }
         }
-        return null;
+    }
+
+    private static boolean requiresCleaning(String filename, long size)
+    {
+        return Tools.isNotEmpty(Constants.getString("metadataRemoverCommand"))
+                && size >= Constants.getLong("metadataRemoveMinFileSize") && MetadataCleaner.matchesExtension(filename);
+    }
+
+    /** Keep only the format extension in the temporary path passed to the external command. */
+    private static Path stageUpload(InputStream input, Path directory, String filename, long size, boolean clean) throws IOException
+    {
+        String extension = FileTools.getFileExtension(filename);
+        if (!extension.matches("[a-z0-9]+"))
+        {
+            if (clean)
+            {
+                throw new IOException("Invalid metadata cleaner file extension");
+            }
+            extension = "tmp";
+        }
+        Path staged = Files.createTempFile(directory, "upload-", "." + extension);
+        try (var output = Files.newOutputStream(staged))
+        {
+            long copied = input.transferTo(output);
+            if (size > 0 && copied != size)
+            {
+                throw new IOException("Incomplete upload for metadata cleaning");
+            }
+        }
+        if (clean && (!MetadataCleaner.removeMetadata(new IwcmFile(staged.toFile())) || !Files.isRegularFile(staged)
+                || (size > 0 && Files.size(staged) == 0)))
+        {
+            throw new IOException("Metadata cleaning failed");
+        }
+        return staged;
+    }
+
+    /** Returns a temporary copy owned by the caller, or null when cleaning is disabled or fails. */
+    public static IwcmFile cleanMetadata(InputStream is, int length, String filename, boolean closeIs)
+    {
+        if (Tools.isEmpty(Constants.getString("metadataRemoverCommand")))
+        {
+            return null;
+        }
+        Path directory = null;
+        try
+        {
+            Path staged;
+            try (InputStream input = closeIs ? is : CloseShieldInputStream.wrap(is))
+            {
+                directory = Files.createTempDirectory("webjet-metadata-");
+                staged = stageUpload(input, directory, filename.trim(), length, requiresCleaning(filename.trim(), length));
+            }
+            // The caller only owns the result, not the cleaner's backup files.
+            return new IwcmFile(Files.move(staged, directory.resolveSibling(staged.getFileName())).toFile());
+        }
+        catch (IOException | UncheckedIOException ex)
+        {
+            Logger.error(ex);
+            return null;
+        }
+        finally
+        {
+            if (directory != null)
+            {
+                FileUtils.deleteQuietly(directory.toFile());
+            }
+        }
     }
 
     /**

@@ -6,7 +6,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
@@ -24,7 +23,6 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.fileupload2.core.FileItem;
-import org.apache.commons.io.FileUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -51,9 +49,7 @@ import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.elfinder.IwcmFsVolume;
-import sk.iway.iwcm.system.metadata.MetadataCleaner;
 import sk.iway.iwcm.users.UsersDB;
 
 /** Handles elFinder file and chunk uploads, including permission checks and conflict backups. */
@@ -573,9 +569,6 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 					//kvoli chunked uploadu musime zrekonstruovat nanovo
 					newFileIwcm = updatingFile ? new IwcmFile(newFile) : new IwcmFile(Tools.getRealPath(dir.getPath()+directory+"/"+fileName));
 
-					//vycisti metadata
-					if (!newFileIwcm.isS3()) MetadataCleaner.removeMetadata(newFileIwcm);
-
 					//ak je treba, aplikujem vodotlac na obrazky
 					GalleryDB.applyWatermarkOnUpload(newFileIwcm);
 
@@ -668,32 +661,10 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 		}
 	}
 
-	/** Cleans matching S3 uploads locally before publishing the replacement. */
+	/** Collect cleaning failures for the per-file upload response. */
 	private boolean saveUpload(InputStream input, File target, long size, List<String> metadataFailures) {
-		if (Tools.isEmpty(Constants.getString("metadataRemoverCommand")) || !new IwcmFile(target).isS3()
-				|| size < Constants.getLong("metadataRemoveMinFileSize") || !MetadataCleaner.matchesExtension(target.getName())) {
-			IwcmFsDB.writeFiletoDest(input, target, (int)size, true);
+		if (FileBrowserTools.saveUpload(input, target, size, target.getName())) {
 			return true;
-		}
-
-		Path directory = null;
-		try {
-			Path staged;
-			try (input) {
-				directory = Files.createTempDirectory("webjet-metadata-");
-				staged = directory.resolve(target.getName());
-				Files.copy(input, staged);
-			}
-			if (MetadataCleaner.removeMetadata(new IwcmFile(staged.toFile()))) {
-				try (InputStream cleaned = Files.newInputStream(staged)) {
-					IwcmFsDB.writeFiletoDest(cleaned, target, (int)Files.size(staged), false);
-				}
-				return true;
-			}
-		} catch (IOException | UncheckedIOException ex) {
-			Logger.error(ex);
-		} finally {
-			if (directory != null) FileUtils.deleteQuietly(directory.toFile());
 		}
 		metadataFailures.add(target.getName());
 		return false;
