@@ -134,7 +134,9 @@ Pri ručnom priradení dostane asistent na začiatku stručný zoznam pridelený
 
 Ak chcete zdieľať postup vytvárania stránok, vytvorte napríklad zručnosť **Webpages Management**, vložte do nej `@tool(webpages_add)` a priraďte ju asistentovi. Po výbere cieľového priečinka môže asistent rovno zavolať nástroj, napríklad s argumentmi `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET načíta šablónu a predvolené nastavenia priečinka. Povinný je názov stránky `title`. Vynechané `data` zachová predvolený obsah a pre názov v menu `navbar` sa použije názov stránky. Stránka sa uloží ako pracovná verzia. Ak používateľ požiada o zverejnenie, asistent nastaví `publish` na `true` a WebJET použije bežný postup publikovania alebo schvaľovania. ID stránky a prípadné ID verzie nájdete v odpovedi po uložení.
 
-V čete s uchovávaním konverzácie používa WebJET natívne volania funkcií, ak ich adaptér OpenAI alebo Gemini podporuje pre zvolený model. Ak v inštrukciách asistenta uvediete `@tool(...)`, asistent dostane vstupnú schému nástroja už v prvom kroku, pokiaľ má používateľ oprávnenie nástroj použiť. WebJET po načítaní zručnosti alebo definície ponúkne modelu aktuálnu schému nástroja vo všetkých ďalších krokoch tej istej otázky. Pri novej otázke sa výber začína znova. Pri textovom protokole môže asistent opätovne použiť definíciu, ktorú už má v kontexte a ktorej verzia sa nezmenila. Samostatné požiadavky bez histórie opätovne posielajú výsledky predchádzajúcich krokov.
+V čete s uchovávaním konverzácie používa WebJET pre OpenAI natívne volania funkcií, ak ich zvolený model podporuje. Pri natívnom volaní dostane asistent vstupnú schému nástroja uvedeného priamo v inštrukciách cez `@tool(...)` už v prvom kroku, pokiaľ má používateľ oprávnenie nástroj použiť. WebJET po načítaní zručnosti alebo definície ponúkne modelu aktuálnu schému nástroja vo všetkých ďalších krokoch tej istej otázky. Pri novej otázke sa výber začína znova.
+
+Gemini pri nových otázkach používa textový protokol WebJETu. Pri tomto protokole môže asistent opätovne použiť definíciu, ktorú už má v kontexte a ktorej verzia sa nezmenila. Samostatné požiadavky bez histórie opätovne posielajú výsledky predchádzajúcich krokov.
 
 Ak chcete sprístupniť `ai_tools_preview` aj pri ručnom priradení iných nástrojov, vložte `@group(ai)` alebo `@tool(ai_tools_preview)`. V takom prípade katalóg aj detaily obsahujú iba priradené nástroje povolené prihlásenému používateľovi. Na stránke **AI nástroje → Nástroje** naďalej vidíte všetky operácie dostupné podľa svojich oprávnení. Načítanie definície nepridáva oprávnenia na vykonanie operácie.
 
@@ -351,7 +353,7 @@ Dostupné sú tri samostatné typy poskytovateľov:
 - **Lokálny prekladový model** - používa model `facebook/m2m100_418M` na preklad čistého textu. Nepodporuje HTML kód, `INCLUDE` príkazy, štruktúrovaný vstup ani doplňujúci vstup používateľa.
 - **Lokálny embeddingový model** - používa model `intfloat/multilingual-e5-base` na [sémantické indexovanie a vyhľadávanie](../../apps/semantic-search/README.md). Model generuje vektory s `768` dimenziami.
 
-Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pre WebJET CMS. Najskôr je potrebné vo vašom `build.gradle` súbore pridať závislosť a task na vytvorenie súborov (verziu `com.webjetcms:webjet-ai-local` nastavte zhodnú s verziou vo WebJET CMS):
+Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pre WebJET CMS. V súbore `build.gradle` pridajte závislosť a úlohu na vytvorenie balíkov. Pre `com.webjetcms:webjet-ai-local` použite hodnotu premennej `webjetAiVersion` z príslušnej verzie WebJET CMS.
 
 ```gradle
 dependencies {

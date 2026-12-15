@@ -25,6 +25,7 @@ import com.webjetcms.ai.AiToolStep;
 import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
+import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
 import sk.iway.iwcm.i18n.Prop;
 
 /** One assistant decision using the current user's assigned tools and the browser's endpoint observations. */
@@ -53,9 +54,10 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         this(definitions, results, "");
     }
 
+    private static final Set<String> LOADER_NAMES = Set.of(AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL);
     private static final String PROGRESS = "_progress";
     private static final String PROGRESS_RULES = """
-            For multi-step work add _progress to tool arguments: "1|Find pages|Save draft" (short actions in the user's language), then the step number "2". Advancing confirms prior pending steps. Repeat titles only to revise. Optional "2:4/8" reports observed counts. Never call just for progress or re-read confirmed writes without need.
+            For multi-step work add _progress to the first planned tool call: "1|Find pages|Save draft" (short actions in the user's language). On each subsequent planned call include its step number, e.g. "2". The final reply has no tool call, so include presenting the result in the last tool step. Advancing confirms prior pending steps. Repeat titles only to revise. Use a count such as "2:4/8" only for a measured batch of items. Never call just for progress or re-read confirmed writes without need.
             """;
     public static final int MAX_CALLS = 12;
     public static final int MAX_DECISION_ATTEMPTS = 3;
@@ -235,16 +237,17 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
 
     /** Offers loaders, directly linked tools and tools discovered during this turn. */
     public List<AiTool> nativeTools() {
-        boolean lazy = definitions.stream().anyMatch(tool -> AiAssistantRuntime.LOAD_TOOLS.equals(tool.name()));
-        var available = new HashSet<>(directToolNames);
-        for (Result result : results) {
-            if (isLoader(result.name()) && "success".equals(outcome(result))) {
-                for (JsonNode tool : JSON.valueToTree(result.result()).path("tools")) available.add(tool.path("name").asText());
+        var offered = definitions;
+        if (definitions.stream().anyMatch(tool -> AiAssistantRuntime.LOAD_TOOLS.equals(tool.name()))) {
+            var discoveryNames = new HashSet<>(LOADER_NAMES);
+            for (Result result : results) {
+                if (isLoader(result.name()) && "success".equals(outcome(result))) {
+                    for (JsonNode tool : JSON.valueToTree(result.result()).path("tools")) discoveryNames.add(tool.path("name").asText());
+                }
             }
+            offered = AiTool.selectOffered(definitions, AiToolDefinition::name, directToolNames, discoveryNames);
         }
-        return definitions.stream()
-            .filter(tool -> !lazy || isLoader(tool.name()) || available.contains(tool.name()))
-            .map(tool -> new AiTool(tool.name(), tool.description(), nativeSchema(tool))).toList();
+        return offered.stream().map(tool -> new AiTool(tool.name(), tool.description(), nativeSchema(tool))).toList();
     }
 
     /** Preserve endpoint fields and schemas whose root constraints cannot safely be extended. */
@@ -267,7 +270,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     }
 
     private static boolean isLoader(String name) {
-        return AiAssistantRuntime.LOAD_TOOLS.equals(name) || AiAssistantRuntime.LOAD_SKILL.equals(name);
+        return name != null && LOADER_NAMES.contains(name);
     }
 
     public String nativeInstructions(List<AiTool> offered) {
@@ -296,19 +299,22 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             }
             value.put("result", body);
         }
-        return new AiToolResult(callId, json(value));
+        return new AiToolResult(callId, last.name(), json(value));
     }
 
     /** Decodes text envelopes only for the legacy protocol. A native final answer can contain arbitrary JSON. */
     public static void applyStep(AiToolStep step, InputDataDTO input, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
         AiToolCall call = step.toolCall();
-        var protocol = input.getExecution().getToolProtocol();
+        var execution = input.getExecution();
+        var protocol = execution.getToolProtocol();
         if (step.rejectedCall() != null) {
-            invalidDecision(target, prop, step.rejectedCall().reason());
+            String reason = step.rejectedCall().reason();
+            if (!execution.hasNativeToolDeclarations()) reason += " Return a single valid JSON decision in the requested text format.";
+            invalidDecision(target, prop, reason);
         } else if (call != null) {
             try {
                 checkArgumentSize(call.arguments());
-                protocol.applyCall(call.name(), JSON.readValue(call.arguments(), ARGUMENTS), target, prop, includes);
+                protocol.applyCall(call.name(), JSON.readValue(call.arguments(), ARGUMENTS), target, prop, includes, input.getWebpageEditor());
             } catch (JsonProcessingException invalid) {
                 invalidDecision(target, prop, "Invalid function arguments.");
             } catch (IllegalArgumentException invalid) {
@@ -316,8 +322,8 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             }
         } else {
             String text = step.response().text();
-            if (protocol == null || input.getExecution().getNativeTools() != null) target.setResponse(text);
-            else protocol.apply(text, target, prop, includes);
+            if (protocol == null || execution.hasNativeToolDeclarations()) target.setResponse(text);
+            else protocol.apply(text, target, prop, includes, input.getWebpageEditor());
             return;
         }
         if (target.getToolCorrection() != null) {
@@ -369,7 +375,18 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
 
     /** Restores the provider's protected INCLUDE tokens before validating and comparing tool calls. */
     public void apply(String modelResponse, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
-        applyDecision(modelResponse, target, prop, includes);
+        apply(modelResponse, target, prop, includes, null);
+    }
+
+    private void apply(String modelResponse, AssistantResponseDTO target, Prop prop, Map<String, String> includes, WebpageEditorContext editor) {
+        var decision = AiTextToolProtocol.parse(modelResponse, MAX_ARGUMENT_BYTES);
+        if (decision instanceof AiTextToolProtocol.Answer answer) {
+            target.setResponse(answer.text());
+        } else if (decision instanceof AiTextToolProtocol.Call call) {
+            applyCall(call.name(), new LinkedHashMap<>(call.arguments()), target, prop, includes, editor);
+        } else if (decision instanceof AiTextToolProtocol.Invalid invalid) {
+            invalidDecision(target, prop, invalid.reason());
+        }
         if (target.getToolCorrection() != null) {
             String rejected = modelResponse == null ? "" : modelResponse;
             int limit = 32_768;
@@ -379,18 +396,8 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         }
     }
 
-    private void applyDecision(String modelResponse, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
-        var decision = AiTextToolProtocol.parse(modelResponse, MAX_ARGUMENT_BYTES);
-        if (decision instanceof AiTextToolProtocol.Answer answer) {
-            target.setResponse(answer.text());
-        } else if (decision instanceof AiTextToolProtocol.Call call) {
-            applyCall(call.name(), new LinkedHashMap<>(call.arguments()), target, prop, includes);
-        } else if (decision instanceof AiTextToolProtocol.Invalid invalid) {
-            invalidDecision(target, prop, invalid.reason());
-        }
-    }
-
-    private void applyCall(String name, Map<String, Object> args, AssistantResponseDTO target, Prop prop, Map<String, String> includes) {
+    private void applyCall(String name, Map<String, Object> args, AssistantResponseDTO target, Prop prop, Map<String, String> includes,
+            WebpageEditorContext editor) {
         if (results.size() >= MAX_CALLS) {
             reportToolLimit(target, prop);
             return;
@@ -403,6 +410,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             if (!includes.isEmpty()) {
                 args.replaceAll((key, value) -> restoreArgument(value, includes));
             }
+            if (editor != null) editor.bindLibraryTarget(name, args);
             checkArgumentSize(json(args));
             validateCall(tool, args);
         } catch (IllegalArgumentException invalid) {

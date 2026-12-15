@@ -12,11 +12,12 @@
 - [Asistentom](redactor/ai/settings/README.md#karta---inštrukcie) môžete priradiť nástroje, skupiny a spoločné [zručnosti](redactor/ai/skills/README.md). [Nástroje](redactor/ai/tools/README.md) zobrazujú operácie, vstupy a odpovede (#401).
 - [Audit](sysadmin/audit/README.md) zaznamenáva volania nástrojov, asistenta, REST operáciu, HTTP stav a súvisiace zmeny záznamov (#401).
 - Asistentov a zručnosti môžete [importovať a aktualizovať z GitHubu](redactor/ai/github/README.md). Pred importom vyberiete súbory a skontrolujete ich náhľad (#401).
+- Website Builder vyberá sekcie z knižnice šablóny stránky a dopĺňa text do ich editovateľných stĺpcov. Pri vytvorení stránky zachová šablónu zvolenú v editore. Ak priečinok vynucuje vlastnú šablónu, použije ju pri príprave aj uložení stránky. Rovnaký postup môžu použiť aj [externí klienti cez REST API](frontend/page-builder/blocks.md#tvorba-stránky-z-blokov-cez-rest-api) (#401).
 - V [čete pri poli](redactor/ai/chat/README.md#čet-pri-poli-a-v-editore-stránky) môžete pred odoslaním rozbaliť **Zdroj** a skontrolovať vybraný text alebo obsah poľa. Pri uložení stránky nástrojom zostanú náhľad a dočasné médiá rozpracovanej stránky k dispozícii v editore (#401).
 - Pri [ukladaní obrázka od asistenta](redactor/ai/datatables/README.md#obrázkové-polia) WebJET overí zadaný aj navrhnutý názov vo vybranom priečinku. Po návrate z dialógu použije aktuálny výber obrázka, názvu a umiestnenia (#401).
 - V [štatistike AI](redactor/ai/stat/README.md) sa filtre poskytovateľa, typu požiadavky a skupiny uplatnia aj na koláčové a denné grafy. Rebríček TOP 10 a tabuľka používateľov vychádzajú z rovnakých súčtov za zvolené obdobie (#401).
 - Odkazy v ukážkach a odpovediach [rýchleho vyhľadávania v dokumentácii](redactor/admin/search/README.md#rýchle-vyhľadávanie-v-hlavičke) otvoria príslušnú stránku príručky vrátane odkazovaného nadpisu (#401).
-- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Integrácia používa `webjet-ai` vo verzii `2.2.0` (#401).
+- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Vývojová verzia CMS používa `webjet-ai` vo verzii `2.2.1-SNAPSHOT` (#401).
 
 ### Objektové úložisko S3
 

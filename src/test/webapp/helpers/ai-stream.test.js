@@ -24,7 +24,7 @@ function loadTransport(fetch, notifications = []) {
             keepSessionShowTokenMessage: text => notifications.push(text)
         }
     });
-    return vm.runInContext(sources + '\n({ AiRestExecutor, AiChatTransport, requestAiText, runToolSteps, createdEntityLinks });', context);
+    return vm.runInContext(sources + '\n({ AiRestExecutor, AiChatTransport, requestAiText, runToolSteps, createdEntityLinks, chatAnswerHtml });', context);
 }
 
 const toolCall = (name, args = {}) => ({ toolCall: { name, arguments: args, write: name === 'save' } });
@@ -169,21 +169,23 @@ test('a rejected saved-write claim leaves the outcome to the delivery that claim
     assert.equal(next.mock.callCount(), 1);
 });
 
+// Return the exact observation that the next model turn receives.
+function runSingleTool(name, response, write) {
+    const { runToolSteps } = loadTransport(() => response);
+    return runToolSteps(7, ([observation]) => observation ? { observation } : { toolCall: { name, arguments: {}, write } });
+}
+
 test('tool calls distinguish declared empty results from unreadable JSON', async () => {
     for (const [type, body, expected] of [['empty', null, null], ['empty', '', null], ['text', null, ''], ['text', '', ''],
         ['json', null, /empty/i], ['json', '', /empty/i], ['json', 'bad JSON', /.+/]]) {
-        const { runToolSteps } = loadTransport(() => new Response(body, { headers: {
-            'Content-Type': 'application/json', 'X-WebJET-AI-Tool-Response': type } }));
-        const result = await runToolSteps(7, observations => {
-            if (!observations.length) return toolCall(type === 'json' ? 'find' : 'save');
-            const [observation] = observations;
-            assert.equal(observation.status, 200);
-            assert.equal(observation.uncertain, false);
-            if (type === 'json') assert.match(observation.result.error, expected);
-            else assert.equal(observation.result, expected);
-            return { ...done };
-        });
-        if (type !== 'json') assert.equal(result.toolStatus, 'save — HTTP 200');
+        const response = new Response(body, { headers: { 'Content-Type': 'application/json', 'X-WebJET-AI-Tool-Response': type } });
+        const write = type !== 'json';
+        const { observation, toolStatus } = await runSingleTool(write ? 'save' : 'find', response, write);
+        assert.equal(observation.status, 200);
+        assert.equal(observation.uncertain, false);
+        if (type === 'json') assert.match(observation.result.error, expected);
+        else assert.equal(observation.result, expected);
+        if (write) assert.equal(toolStatus, 'save — HTTP 200');
     }
 });
 
@@ -211,22 +213,18 @@ test('a title edit preserves large HTML in both webpage tool responses', async (
 
 for (const [name, limitKiB] of [
     ['webpages_get_one', 512], ['webpages_edit', 512],
+    ['page_builder_library_prepare', 512], ['page_builder_library_describe', 512],
     ['webpages_get_all', 32], ['groups_get_one', 32], ['ai_tools_details', 1024]
 ]) {
     test(name + ' accepts responses up to ' + limitKiB + ' KiB in UTF-8', async () => {
         const limit = limitKiB * 1024;
         const data = 'ž' + 'x'.repeat(limit - Buffer.byteLength(JSON.stringify({ data: 'ž' })));
         for (const extra of ['', 'x']) {
-            const { runToolSteps } = loadTransport(() => Response.json({ data: data + extra }));
             const write = name === 'webpages_edit';
-            await runToolSteps(7, observations => {
-                if (!observations.length) return { toolCall: { name, arguments: {}, write } };
-                const [observation] = observations;
-                if (extra) assert.equal(observation.result.error, 'Endpoint response exceeded ' + limitKiB + ' KiB.');
-                else assert.ok(observation.result.data === data);
-                assert.equal(observation.uncertain, write && extra.length > 0);
-                return { ...done };
-            });
+            const { observation } = await runSingleTool(name, Response.json({ data: data + extra }), write);
+            if (extra) assert.equal(observation.result.error, 'Endpoint response exceeded ' + limitKiB + ' KiB.');
+            else assert.ok(observation.result.data === data);
+            assert.equal(observation.uncertain, write && extra.length > 0);
         }
     });
 }
@@ -342,6 +340,13 @@ test('shared requests keep raw chat text while ordinary JSON generation formats 
     assert.equal(chat.response, text);
     assert.equal(chat.conversationId, 'next-turn');
     assert.equal(sent.conversationId, 'previous-turn');
+});
+
+test('a positional insertion preserves Markdown examples inside the complete page', () => {
+    const { chatAnswerHtml } = loadTransport();
+    const page = '<section><h2>New</h2></section>\n<section><pre>```html\nExample\n```\n</pre></section>';
+    assert.equal(chatAnswerHtml(['````html', page, '````', 'Use Replace content.'].join('\n')), page);
+    assert.equal(chatAnswerHtml(page), page, 'The same raw fragment is used for preview');
 });
 
 test('streaming failures preserve structured errors and partial chat text', async () => {

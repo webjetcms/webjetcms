@@ -324,7 +324,7 @@ class AiChatServiceTest {
     @ParameterizedTest
     @CsvSource({"openai,true,none", "gemini,true,none", "openai,false,schema", "gemini,false,schema",
         "openai,false,malformedJson", "openai,false,duplicateField", "openai,false,missingCallId",
-        "gemini,false,nonObject", "gemini,false,missingCallId"})
+        "gemini,false,nonObject", "gemini,false,missingCallId", "gemini,false,malformed_tool_call"})
     void continuesNativeToolsFromSavedChat(String providerId, boolean direct, String rejection) throws Exception {
         boolean gemini = "gemini".equals(providerId);
         int skippedReplies = direct ? 2 : 0; // The scripted replies end with a valid lookup and its final answer.
@@ -400,7 +400,7 @@ class AiChatServiceTest {
             for (int i = 1; i < requests.size(); i++) {
                 int n = i + skippedReplies;
                 var wire = requests.get(i);
-                if (n == 2 && "missingCallId".equals(rejection)) {
+                if (n == 2 && List.of("missingCallId", "malformed_tool_call").contains(rejection)) {
                     // Resubmit the last skill result to the provider without dispatching the skill again.
                     assertEquals(requests.get(i - 1), wire);
                     continue;
@@ -409,7 +409,8 @@ class AiChatServiceTest {
                 assertEquals(1, wire.required("input").size());
                 assertEquals("call-" + n, wire.at("/input/0/call_id").textValue());
                 assertEquals(gemini ? "function_result" : "function_call_output", wire.at("/input/0/type").textValue());
-                String data = wire.at("/input/0/" + (gemini ? "result" : "output")).textValue();
+                if (gemini) assertEquals(n == 1 ? skill.name() : "lookup", wire.at("/input/0/name").textValue());
+                String data = wire.at(gemini ? "/input/0/result/0/text" : "/input/0/output").textValue();
                 assertTrue(data.contains(List.of("Load the record", "decision_validation", "Welcome").get(n - 1)));
                 var payload = JSON.readTree(data);
                 assertFalse(payload.has("arguments"));
@@ -426,6 +427,10 @@ class AiChatServiceTest {
     private static byte[] nativeReply(boolean gemini, int n, String rejection) throws java.io.IOException {
         var reply = JSON.createObjectNode().put("id", "turn-" + n).put("status", gemini && n < 4 ? "requires_action" : "completed");
         var usage = reply.putObject("usage").put("total_tokens", 5);
+        if (n == 2 && "malformed_tool_call".equals(rejection)) {
+            reply.put("object", "interaction").put("status", "failed").putArray("errors").addObject().put("code", rejection);
+            return JSON.writeValueAsBytes(reply);
+        }
         if (n >= 3) usage.put(gemini ? "total_input_tokens" : "input_tokens", 4).put(gemini ? "total_output_tokens" : "output_tokens", 1);
         var step = reply.putArray(gemini ? "steps" : "output").addObject();
         if (n < 4) {

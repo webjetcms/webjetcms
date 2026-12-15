@@ -55,7 +55,7 @@ public class AiToolRegistry {
         public AiToolDefinition definition(Prop language) {
             if (language == null) return definition;
             return new AiToolDefinition(definition.name(), operationDescription(handler, language, inputs), definition.inputSchema(),
-                    path, method.name(), definition.conditions(), definition.responseType(), definition.outputSchema());
+                    path, method.name(), definition.conditions(), definition.responseType(), definition.outputSchema(), definition.readOnlyPost());
         }
     }
 
@@ -77,8 +77,10 @@ public class AiToolRegistry {
                 Logger.warn(AiToolRegistry.class, "Cannot describe the response for AI tool {}", name, unsupportedModel);
                 output = new AiToolOutput("dynamic", null);
             }
+            var description = handler.getMethodAnnotation(AiToolDescription.class);
+            boolean readOnlyPost = verb == RequestMethod.POST && description != null && description.readOnly();
             var definition = new AiToolDefinition(name, operationDescription(handler, null, inputs), inputs.schema(), path,
-                    verb.name(), conditions(mapping, true), output.responseType(), output.schema());
+                    verb.name(), conditions(mapping, true), output.responseType(), output.schema(), readOnlyPost);
             return new Entry(handler, mapping, verb, path, definition, inputs);
         }
 

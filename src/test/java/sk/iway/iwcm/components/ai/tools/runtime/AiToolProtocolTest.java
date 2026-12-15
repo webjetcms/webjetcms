@@ -15,10 +15,18 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.webjetcms.ai.AiResponse;
+import com.webjetcms.ai.AiToolCall;
+import com.webjetcms.ai.AiToolStep;
+import com.webjetcms.ai.TokenUsage;
 
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
+import sk.iway.iwcm.components.ai.dto.InputDataDTO;
+import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.i18n.Prop;
 
@@ -39,6 +47,42 @@ class AiToolProtocolTest {
     private static void assertCorrection(AssistantResponseDTO response, String reason) {
         assertNull(response.getToolCall());
         assertTrue(response.getToolCorrection().contains(reason), response::getToolCorrection);
+    }
+
+    /** Native and text decisions must dispatch the same target through the ordinary endpoint validation. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void bindsLibraryCallsOnlyForAnImplicitEditorTarget(boolean nativeCall) {
+        var saved = new WebpageEditorContext(42, 3, 7, true, null);
+        var draft = new WebpageEditorContext(null, 3, 7, true, null);
+        for (String action : List.of("list", "describe", "prepare")) {
+            String name = "page_builder_library_" + action;
+            assertEquals(Map.of("docId", 42, "groupId", 3, "tempId", 7), libraryDecision(nativeCall, name, "{}", saved).getToolCall().arguments());
+            assertEquals(Map.of("groupId", 3, "tempId", 7), libraryDecision(nativeCall, name, "{}", draft).getToolCall().arguments());
+        }
+        String name = "page_builder_library_list";
+        assertTrue(AiToolProtocol.sameJson(Map.of("groupId", 99),
+            libraryDecision(nativeCall, name, "{\"groupId\":99}", saved).getToolCall().arguments()));
+        assertCorrection(libraryDecision(nativeCall, name, "{\"docId\":\"wrong\"}", saved), "must have type integer");
+        assertEquals(Map.of(), libraryDecision(nativeCall, name, "{}", null).getToolCall().arguments());
+        assertEquals(Map.of(), libraryDecision(nativeCall, "other_tool", "{}", saved).getToolCall().arguments());
+    }
+
+    private static AssistantResponseDTO libraryDecision(boolean nativeCall, String name, String args, WebpageEditorContext editor) {
+        var id = Map.of("type", "integer");
+        var schema = Map.<String, Object>of("type", "object", "properties", Map.of("docId", id, "groupId", id, "tempId", id));
+        var tool = new AiToolDefinition(name, "Read", schema, "/library", "GET", Map.of());
+        var protocol = new AiToolProtocol(List.of(tool), List.of());
+        var input = new InputDataDTO();
+        input.setWebpageEditor(editor);
+        input.getExecution().setToolProtocol(protocol);
+        if (nativeCall) input.getExecution().setNativeTools(protocol.nativeTools());
+        String text = nativeCall ? null : "{\"type\":\"call\",\"name\":\"" + name + "\",\"arguments\":" + args + "}";
+        var step = new AiToolStep(new AiResponse(text, List.of(), TokenUsage.EMPTY, "completed", "turn"),
+            nativeCall ? new AiToolCall("call", name, args) : null);
+        var result = new AssistantResponseDTO();
+        AiToolProtocol.applyStep(step, input, result, null, Map.of());
+        return result;
     }
 
     @Test

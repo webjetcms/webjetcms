@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
+import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
 import sk.iway.iwcm.components.ai.tools.AiCreatedEntity;
 import sk.iway.iwcm.components.ai.tools.runtime.AiTaskPlan;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
@@ -29,6 +30,8 @@ public class AiChatEntry {
     private String inputValue;
     /** Indicates that the input is a selected rich-text fragment rather than a complete page. */
     private boolean inputIsSelectedTextInEditor;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private WebpageEditorContext webpageEditor;
     private String status;
     private Date created;
     private Date updated;

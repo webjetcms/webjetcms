@@ -14,4 +14,7 @@ public @interface AiToolDescription {
 
     /** Publish this handler under an existing handler's tool name on the same controller and HTTP verb. */
     String replaces() default "";
+
+    /** A POST that accepts structured input but does not change application state. */
+    boolean readOnly() default false;
 }

@@ -94,6 +94,7 @@ public class InputDataDTO {
     String inputValue = null;
     /** Indicates that the input is a selected rich-text fragment rather than a complete page. */
     boolean inputIsSelectedTextInEditor;
+    WebpageEditorContext webpageEditor;
     InputValueType inputValueType;
     InputValueType outputValueType;
 

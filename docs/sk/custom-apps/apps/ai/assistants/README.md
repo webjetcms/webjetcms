@@ -289,7 +289,9 @@ Pri súbežnom lokálnom vývoji CMS a susedného repozitára `webjet-ai` použi
 ./gradlew --include-build ../webjet-ai compileJava test
 ```
 
-Rovnakú voľbu `--include-build ../webjet-ai` použite pri každej lokálnej zostavovacej a testovacej úlohe, ktorá má používať nezverejnené zmeny knižnice. Inak sa použije verzia `com.webjetcms:webjet-ai-local` určená premennou `webjetAiVersion` v `build.gradle`.
+Voľbu `--include-build ../webjet-ai` pridajte ku každému príkazu Gradle, pri ktorom chcete použiť lokálne zmeny knižnice.
+
+Pre vývoj natívnych volaní nástrojov je v adresári `libs/` pribalený súbor `webjet-ai-2.2.1-SNAPSHOT.jar`. Pre modul `webjet-ai-local` určuje premenná `webjetAiVersion` v `build.gradle` publikovanú verziu `2.2.0`. Pred vydaním CMS pre zákaznícke projekty treba prejsť na publikovanú verziu SDK s podporou týchto volaní, aby závislosť z POM súboru CMS mohli načítať z Maven Central.
 
 ## `AiAssistantsService`
 
@@ -370,6 +372,10 @@ Požiadavka `POST /messages` pri poli obsahuje aj objekt `context` s týmito tro
 
 Pri platnom výbere v CKEditore alebo textovom editore PageBuildera posiela `EditorAi` aj `inputIsSelectedTextInEditor=true`. `LibrarySupportLogic` pri akcii `live_chat` doplní k inštrukciám pokyn na úpravu samotného HTML fragmentu bez nových obalov či nevyžiadaných nadpisov. Pokyn má prednosť pred pravidlami na generovanie celej stránky, takže funguje aj s existujúcou definíciou Website Buildera a nevyžaduje rozpoznávanie konfigurovateľných obalov. Príznak sa prenáša aj cez `InputDataDTO` pri dočasnom čete a ukladá sa pri otázke v `ai_chat.json`; opakovanie používa pôvodnú hodnotu. Chýbajúci príznak znamená `false`.
 
+Pri obsahu webovej stránky posiela editor s každou otázkou aj `webpageEditor` s hodnotami `docId`, `groupId`, `tempId` a režimom `pageBuilder`. Asistent tak môže pri [výbere sekcií z knižnice](../../../../frontend/page-builder/blocks.md#tvorba-stránky-z-blokov-cez-rest-api) použiť aj šablónu zvolenú v rozpracovanom editore. Pri označení textu v Page Builderi hodnota `selectedInColumn` určuje, či výber patrí do editovateľného stĺpca. Website Builder môže upraviť len takýto výber.
+
+Pri volaní nástrojov `page_builder_library_list`, `page_builder_library_describe` a `page_builder_library_prepare` pre otvorenú stránku vynechajte všetky tri parametre `docId`, `groupId` a `tempId`. CMS doplní ID otvorenej stránky, aktuálne zvolený priečinok a šablónu z editora. Pri rozpracovanom presune tak použije knižnicu cieľového priečinka. V globálnom čete alebo pri práci s iným cieľom zadajte `docId` existujúcej stránky alebo `groupId` cieľového priečinka.
+
 História pri poli volá `GET /threads?page=0&entityType=...&entityId=...&fieldName=...`, prípadne s `query`. Server vyžaduje všetky tri filtre a porovnáva ich presne ešte pred stránkovaním. Bez filtrov vráti iba samostatné rozhovory bez kontextu. Kontext slúži na triedenie súkromnej histórie, neposkytuje prístup k samotnej entite; kontrola vlastníka a domény rozhovoru zostáva zachovaná. Pri zatvorení editora sa bežiace požiadavky zrušia a rozpísané správy zahodia, uložené rozhovory a prílohy zostanú dostupné.
 
 Pre četových asistentov OpenAI a Gemini podporujú endpointy `POST /admin/rest/ai/assistant/response/` a `POST /admin/rest/ai/assistant/response-stream/` aj `multipart/form-data`. Pole `message` obsahuje JSON `InputDataDTO` vrátane kontextu poľa, `userPrompt`, `assistantId`, `timestamp` a prípadného `conversationId`; opakované polia `files` obsahujú prílohy. Bez príloh zostáva požiadavka v JSON. Server používa rovnakú validáciu a extrakciu obsahu ako ukladaný čet, ale súbory drží iba počas spracovania požiadavky. Obsah príloh doplní ku kontextu poľa. Podpora príloh pri poli nevyžaduje vypnutý dočasný čet.
@@ -384,7 +390,9 @@ Pre ponuku po napísaní znaku `$` použite `GET /admin/rest/ai/assistant/refere
 
 Pri zapnutých nástrojoch dostáva `requestAiText` odpoveď každého kroku ako JSON aj pri zapnutom streamovaní. Ak odpoveď obsahuje `toolCall`, klient odošle jeho argumenty na `POST /admin/rest/ai/tools/{name}/call`. Pridá CSRF token, ID asistenta v hlavičke `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotu `threadId/messageId` alebo `unsaved`. Výsledok pridá do zoznamu `toolResults` a odošle ďalší krok. Pri ukladanom čete zachová pôvodné `requestId` a použije vrátené `threadId` a `revision`. Prílohy odošle iba v prvom kroku. Na jednu požiadavku používateľa môže vykonať spolu 12 volaní vrátane načítania zručností a schém. Serializované `toolResults` majú spoločný limit 2 MiB.
 
-CMS používa knižnicu `webjet-ai` vo verzii `2.2.0`. Pri čete s kontextom u poskytovateľa overí podporu natívnych volaní cez `AiClient.supportsToolCalling`. Ak ich model podporuje, `executeToolStep` vráti `AiToolStep` a CMS priradí výsledok k identifikátoru volania. Pri textovom protokole WebJET pred overením argumentov obnoví chránené príkazy `!INCLUDE(...)!` aj vo vnorených poliach a zoznamoch.
+V čete s kontextom u poskytovateľa používa CMS pre OpenAI a Gemini natívne volania nástrojov, ak ich zvolený model podporuje. Pri odoslaní výsledku nástroja do Gemini sa použije identifikátor volania aj pôvodný názov funkcie. Rozpracovaná otázka zo staršej verzie dokončí volania v pôvodnom textovom protokole.
+
+Pri natívnom volaní vráti `executeToolStep` objekt `AiToolStep`. Pri textovom protokole WebJET pred overením argumentov obnoví chránené príkazy `!INCLUDE(...)!` aj vo vnorených poliach a zoznamoch.
 
 Pri operácii `TEXT` s prílohami môže odpoveď s volaním nástroja obsahovať `attachmentContextId`. V ďalšom kroku ho odošlite spolu s `toolResults`. Server tým získa už spracovaný obsah príloh z rovnakej relácie. Pokračovanie operácie `CHAT` používa `conversationId`.
 

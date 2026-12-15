@@ -98,7 +98,11 @@ public class WebpagesRestController extends WebpagesDatatable {
         this.editorService = editorService;
     }
 
-    public record NewPage(@NotBlank String title, String data, String navbar, Boolean publish) {}
+    public record NewPage(@NotBlank String title, String data, String navbar, Boolean publish, Integer tempId) {
+        public NewPage(String title, String data, String navbar, Boolean publish) {
+            this(title, data, navbar, publish, null);
+        }
+    }
 
     public enum PublicationStatus { DRAFT, AWAITING_APPROVAL, SCHEDULED, PUBLISHED }
 
@@ -124,6 +128,13 @@ public class WebpagesRestController extends WebpagesDatatable {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         startCreateRequest();
         DocDetails page = getOneItem(-1);
+        if (changes.tempId() != null) {
+            GroupDetails folder = page.getEditorFields().getGroupDetails();
+            int templateId = WebpagesService.requirePageTemplate(folder, page.getTempId(), changes.tempId()).getTempId();
+            if (templateId != page.getTempId() && getNonEditableProperties(page).contains("tempId"))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The page template is read-only.");
+            page.setTempId(templateId);
+        }
         page.setTitle(changes.title());
         page.setNavbar(Tools.isEmpty(changes.navbar()) ? changes.title() : changes.navbar());
         if (changes.data() != null) page.setData(changes.data().isBlank() ? "<p>&nbsp;</p>" : changes.data());

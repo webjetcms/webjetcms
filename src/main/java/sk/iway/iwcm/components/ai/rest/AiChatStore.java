@@ -230,6 +230,7 @@ public class AiChatStore {
                 answer.getToolResults().subList(0, shared))) throw conflict("requestChanged");
         if (input.retryMessageId() == null && (!Objects.equals(question.getInputValue(), input.inputValue())
             || question.isInputIsSelectedTextInEditor() != input.inputIsSelectedTextInEditor()
+            || !Objects.equals(question.getWebpageEditor(), input.webpageEditor())
             || (input.toolResults().isEmpty() && !sameAttachments(question.getAttachments(), uploads)))) throw conflict("requestChanged");
         if (!input.toolResults().isEmpty() && !uploads.isEmpty()) throw conflict("requestChanged");
         return new Turn(document.getThread(), question, answer, true);
@@ -278,6 +279,7 @@ public class AiChatStore {
         question.setText(input.userPrompt());
         question.setInputValue(input.inputValue());
         question.setInputIsSelectedTextInEditor(input.inputIsSelectedTextInEditor());
+        question.setWebpageEditor(input.webpageEditor());
         question.setStatus("complete");
         question.setAttachments(uploads.stream().map(Upload::attachment).toList());
         return question;

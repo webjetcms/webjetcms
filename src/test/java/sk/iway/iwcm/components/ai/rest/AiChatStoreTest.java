@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 import sk.iway.iwcm.components.ai.chat.AiChatAttachment;
 import sk.iway.iwcm.components.ai.chat.AiChatFiles;
 import sk.iway.iwcm.components.ai.dto.AiChatContext;
+import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
 import sk.iway.iwcm.components.ai.dto.AiChatRequest;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol.Call;
@@ -297,7 +298,8 @@ class AiChatStoreTest {
     @Test
     void rejectsChangingThreadContextAndReusesOriginalInputForRetry() {
         var context = new AiChatContext("/admin/rest/web-pages", "42", "data");
-        var input = new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Question", null, context, "Original HTML", true);
+        var webpage = new WebpageEditorContext(42, 3, 5, true, true);
+        var input = new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Question", null, context, "Original HTML", true, List.of(), webpage);
         var turn = store.begin(input, scope, assistant, "config");
         String id = turn.thread().getId();
         store.finish(scope, id, turn.message().getId(), "", "error", 0, "UNKNOWN", null);
@@ -309,9 +311,12 @@ class AiChatStoreTest {
             new AiChatRequest(id, 12L, input.requestId(), 1L, "Question", null, context, "Changed HTML"), scope, assistant, "config")).getReason());
         assertEquals("requestChanged", assertThrows(ResponseStatusException.class, () -> store.begin(
             new AiChatRequest(id, 12L, input.requestId(), 1L, "Question", null, context, "Original HTML", false), scope, assistant, "config")).getReason());
+        assertEquals("requestChanged", assertThrows(ResponseStatusException.class, () -> store.begin(
+            new AiChatRequest(id, 12L, input.requestId(), 1L, "Question", null, context, "Original HTML", true), scope, assistant, "config")).getReason());
         var retry = store.begin(new AiChatRequest(id, 12L, UUID.randomUUID().toString(), 1L, "Question", turn.message().getId(),
             context, "Changed HTML"), scope, assistant, "config");
         assertEquals("Original HTML", retry.question().getInputValue());
+        assertEquals(webpage, retry.question().getWebpageEditor());
         assertTrue(retry.question().isInputIsSelectedTextInEditor());
         assertThrows(ResponseStatusException.class, () -> AiChatContext.from(context.entityType(), null, context.fieldName()));
     }

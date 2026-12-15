@@ -332,12 +332,14 @@ public abstract class LibrarySupportLogic implements AiInterface {
     /** A pending turn from an older CMS keeps its text protocol until the next user turn. */
     public void prepareNativeTools(AssistantDefinitionEntity assistant, InputDataDTO input, String callId) {
         var protocol = input.getExecution().getToolProtocol();
-        if (protocol == null || (callId == null && !protocol.results().isEmpty())) return;
+        if (protocol == null) return;
         if (!aiClient.supportsToolCalling(getProviderId(), assistant.getModel())) {
             if (callId != null) throw new IllegalStateException("The provider can no longer continue its tool call.");
             return;
         }
-        input.getExecution().setNativeTools(protocol.nativeTools());
+        // A text-protocol continuation still uses the SDK's rejection reporting, with no native declarations.
+        boolean continuingTextCall = callId == null && !protocol.results().isEmpty();
+        input.getExecution().setNativeTools(continuingTextCall ? List.of() : protocol.nativeTools());
         if (callId != null) input.getExecution().setNativeToolResult(protocol.nativeResult(callId));
     }
 
@@ -706,20 +708,8 @@ public abstract class LibrarySupportLogic implements AiInterface {
         }
         ImageOptions imageOptions = isImageOperation(operation) ? imageOptions(assistant, operation).fromInput(inputData) : null;
         String instructions = expansion.instructions();
-        if (inputData.isInputIsSelectedTextInEditor() && SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) {
-            instructions += """
-
-                [HTML_SELECTION_EDIT]
-                The editor field snapshot is only the selected HTML fragment, not a complete page.
-                For this turn, these fragment-editing rules take precedence over the page-generation and layout rules and examples above.
-                Apply the user's requested change only to the selected fragment. Return only its replacement HTML, without Markdown or explanations.
-                Preserve the fragment's existing structure, attributes, language and content except where the requested change requires editing them.
-                Do not add PageBuilder or other layout wrappers (sections, containers, rows or columns), regardless of their tag names or CSS classes.
-                If the selection is inline text, return inline HTML only; do not add a paragraph or any block container.
-                Do not invent headings or other content that the user did not request.
-                [/HTML_SELECTION_EDIT]
-                """;
-        }
+        boolean liveChat = SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction());
+        if (liveChat) instructions = appendEditorInstructions(instructions, inputData);
         if (includesHandler != null && includesHandler.hasIncludes()) {
             instructions = instructions + "\n" + includesHandler.preservationInstructions();
         }
@@ -739,10 +729,10 @@ public abstract class LibrarySupportLogic implements AiInterface {
         var execution = inputData.getExecution();
         var protocol = execution.getToolProtocol();
         if (protocol != null) {
-            boolean nativeTools = execution.getNativeTools() != null;
+            boolean nativeTools = execution.hasNativeToolDeclarations();
             instructions = (instructions == null ? "" : instructions) + "\n\n"
                 + (nativeTools ? protocol.nativeInstructions(execution.getNativeTools()) : protocol.instructions());
-            if (SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) instructions += AiToolProtocol.FOLDER_REQUEST_INSTRUCTION;
+            if (liveChat) instructions += AiToolProtocol.FOLDER_REQUEST_INSTRUCTION;
             if (!nativeTools) {
                 boolean continuing = operation == AiOperation.CHAT && Tools.isNotEmpty(inputData.getPreviousResponseId()) && !execution.isReplayToolResults();
                 String feedback = protocol.observations(continuing);
@@ -758,6 +748,44 @@ public abstract class LibrarySupportLogic implements AiInterface {
         auditPreparedRequest(request, expansion, assistant.getId());
         if (configurationService.auditFinalPrompt()) inputData.setAuditFinalPrompt(request.instructions());
         return request;
+    }
+
+    private static String appendEditorInstructions(String instructions, InputDataDTO inputData) {
+        var webpage = inputData.getWebpageEditor();
+        if (webpage != null) {
+            instructions += "\nCurrent webpage editor (values for this turn): docId=" + webpage.docId()
+                + ", groupId=" + webpage.groupId() + ", tempId=" + webpage.tempId() + ", pageBuilder=" + webpage.pageBuilder()
+                + ". For PageBuilder library operations on this page, omit docId, groupId and tempId. WebJET supplies the editor target and selected template."
+                + " When creating this new page with webpages_add, pass the same selected template as body.tempId."
+                + " For a different destination, pass its docId or groupId explicitly and use that destination's template defaults.";
+            if (!inputData.isInputIsSelectedTextInEditor()) {
+                instructions += " When the user asks to add sections in the open editor, use Add for an append or unspecified position:"
+                    + " return only the prepared sections. For a specific position at the start, before or after a named section, or between sections, use Replace content:"
+                    + " return the entire current editor HTML with the prepared sections inserted at that position, preserving all other content."
+                    + " For these insertion replies put the HTML in one fenced html block, followed by a short sentence in the user's language"
+                    + " naming the button to use. If the page contains fenced code examples, use a longer outer fence.";
+            }
+        }
+        if (!inputData.isInputIsSelectedTextInEditor()) return instructions;
+
+        instructions += """
+
+            [HTML_SELECTION_EDIT]
+            The editor field snapshot is only the selected HTML fragment, not a complete page.
+            For this turn, these fragment-editing rules take precedence over the page-generation and layout rules and examples above.
+            Apply the user's requested change only to the selected fragment. Return only its replacement HTML, without Markdown or explanations.
+            Preserve the fragment's existing structure, attributes, language and content except where the requested change requires editing them.
+            Do not add PageBuilder or other layout wrappers (sections, containers, rows or columns), regardless of their tag names or CSS classes.
+            If the selection is inline text, return inline HTML only; do not add a paragraph or any block container.
+            Do not invent headings or other content that the user did not request.
+            [/HTML_SELECTION_EDIT]
+            """;
+        if (webpage != null && Boolean.FALSE.equals(webpage.selectedInColumn())) {
+            instructions += "\nThe selected text is outside an editable PageBuilder COLUMN. "
+                + "If the assigned skill restricts edits to columns, explain where the user can select editable text "
+                + "and do not propose replacement HTML.";
+        }
+        return instructions;
     }
 
     private AiRequest auditPreparedRequest(

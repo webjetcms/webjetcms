@@ -4,7 +4,7 @@ Import prenesie vybrané definície [asistentov](../settings/README.md) a [zruč
 
 ## Prvé pridanie zručností a asistenta
 
-Ak chcete v editore vytvárať stránky s asistentom **DOC-HTML-01 Website Builder**, vyberte najprv obe jeho zručnosti. `PageBuilder_1.0` opisuje štruktúru HTML blokov a `Webpages_Management_1.0` postup pri čítaní a ukladaní stránok a priečinkov. Po ich importe vyberte v katalógu asistenta.
+Ak chcete v editore vytvárať stránky s asistentom **DOC-HTML-01 Website Builder**, vyberte najprv obe jeho zručnosti. Podľa `PageBuilder_1.0` si asistent načíta knižnicu blokov pre šablónu stránky, vyberie sekcie podľa zadania a doplní text do ich editovateľných stĺpcov. Zručnosť `Webpages_Management_1.0` opisuje postup pri čítaní a ukladaní stránok a priečinkov. Po importe oboch zručností vyberte v katalógu asistenta. Rovnaký postup použite pri aktualizácii zo staršej verzie s pevne zadanými blokmi.
 
 1. Otvorte **AI nástroje → Zručnosti** a kliknite na tlačidlo s ikonou GitHub **Importovať z GitHubu** vpravo v nástrojovej lište.
 2. V dialógu skontrolujte dostupné položky. Kliknutím na **Náhľad** rozbalíte obsah súboru pod riadkom; náhľad môžete otvoriť aj bez označenia položky.
@@ -12,6 +12,8 @@ Ak chcete v editore vytvárať stránky s asistentom **DOC-HTML-01 Website Build
 4. Skontrolujte výsledok pri každej položke a dialóg zatvorte.
 5. Rovnaký postup zopakujte v **AI nástroje → Asistenti**. Najprv musia existovať zručnosti, na ktoré asistent odkazuje.
 6. Importovaného asistenta otvorte a overte poskytovateľa, model, **Povoliť používanie** a cieľové polia. Import nenastavuje API kľúč poskytovateľa. Asistent sa používateľovi ponúkne až po splnení bežných podmienok jeho dostupnosti.
+
+V čete pri rozpracovanej stránke môžete napríklad zadať „Pridaj sekciu s dvoma službami, školenie a podpora.“ Website Builder vyberie vhodnú sekciu z knižnice vybranej šablóny a pripraví obsah pre náhľad. Ak v knižnici chýba vhodný blok, asistent vám to oznámi. Ak chcete opraviť iba nadpis, označte ho v editovateľnom stĺpci a zadajte nový text.
 
 ## Aktualizácia existujúcich definícií
 

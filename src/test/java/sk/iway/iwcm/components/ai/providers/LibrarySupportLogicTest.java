@@ -59,6 +59,7 @@ import com.webjetcms.ai.AiProviderConfig;
 import com.webjetcms.ai.AiProviderException;
 import com.webjetcms.ai.AiRequest;
 import com.webjetcms.ai.AiResponse;
+import com.webjetcms.ai.AiTool;
 import com.webjetcms.ai.AiToolCall;
 import com.webjetcms.ai.AiToolStep;
 import com.webjetcms.ai.AiStreamListener;
@@ -74,6 +75,7 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
+import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
 import sk.iway.iwcm.components.ai.dto.TokenBreakdown;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
@@ -116,12 +118,19 @@ class LibrarySupportLogicTest {
             + "Titles: exactly one <h1> per page. Source: {inputText}. Request: {userPrompt}");
         InputDataDTO input = textInput("Intenzívny šesťhodinový kurz v&nbsp;marketingu.", "Daj na hlavné výrazy tučné písmo.");
         AiOperation operation = persistent ? AiOperation.CHAT : AiOperation.TEXT;
+        input.setWebpageEditor(new WebpageEditorContext(42, 4, 17, true, null));
         AiRequest wholePage = logic.prepareProviderRequest(operation, assistant, input, null);
+        assertTrue(wholePage.instructions().contains("use Add for an append or unspecified position"));
+        assertTrue(wholePage.instructions().contains("use Replace content: return the entire current editor HTML"));
         assertFalse(wholePage.instructions().contains("[HTML_SELECTION_EDIT]"));
 
         input.setInputIsSelectedTextInEditor(true);
+        input.setWebpageEditor(new WebpageEditorContext(42, 4, 17, true, false));
         AiRequest selection = logic.prepareProviderRequest(operation, assistant, input, null);
+        assertTrue(selection.instructions().contains("tempId=17"));
+        assertTrue(selection.instructions().contains("outside an editable PageBuilder COLUMN"));
         assertTrue(selection.instructions().contains("[HTML_SELECTION_EDIT]"));
+        assertFalse(selection.instructions().contains("use Replace content: return the entire current editor HTML"));
         assertTrue(selection.instructions().contains("Do not add PageBuilder or other layout wrappers"));
         assertTrue(selection.instructions().contains("Do not invent headings"));
         assertTrue(selection.instructions().indexOf("[HTML_SELECTION_EDIT]")
@@ -652,6 +661,28 @@ class LibrarySupportLogicTest {
         when(configuration.resolve(any(), any())).thenReturn(AiProviderConfig.empty());
     }
 
+    @Test
+    void geminiOffersNativeToolsAndResumesOlderTextCalls() throws Exception {
+        LibrarySupportLogic gemini = new GeminiService(client, configuration);
+        when(client.supportsToolCalling("gemini", chat.getModel())).thenReturn(true);
+        var tool = new AiToolDefinition("lookup", "Find a record", Map.of(), "/lookup", "GET", Map.of());
+        input.getExecution().setToolProtocol(new AiToolProtocol(List.of(tool), List.of()));
+        gemini.prepareNativeTools(chat, input, null);
+        var first = gemini.prepareProviderRequest(AiOperation.CHAT, chat, input, null);
+        assertEquals(List.of(tool.name()), first.tools().stream().map(AiTool::name).toList());
+
+        var observation = new AiToolProtocol.Result(tool.name(), Map.of(), 200, "Lookup result", false);
+        input.getExecution().setToolProtocol(new AiToolProtocol(List.of(tool), List.of(observation)));
+        input.setPreviousResponseId("first-turn");
+        gemini.prepareNativeTools(chat, input, null);
+        var next = gemini.prepareProviderRequest(AiOperation.CHAT, chat, input, null);
+        assertTrue(next.tools().isEmpty());
+        assertTrue(next.reportRejectedToolCalls());
+        assertEquals("first-turn", next.previousResponseId());
+        assertTrue(next.inputText().contains("Lookup result"));
+        assertNull(next.toolResult());
+    }
+
     /** Deferred schemas enter provider input only after discovery and remain available through replay or chat history. */
     @ParameterizedTest
     @CsvSource({"false,false", "true,false", "true,true"})
@@ -697,6 +728,31 @@ class LibrarySupportLogicTest {
 
         AiResponse reply(String text, String id) {
             return new AiResponse(text, List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", id);
+        }
+
+        @Test
+        void retriesRejectedGeminiDecisionAndCountsBothAttempts() throws Exception {
+            var gemini = new GeminiService(client, configuration);
+            assistant.setProvider("gemini");
+            assistant.setUseTemporal(false);
+            when(client.capabilities("gemini", assistant.getModel())).thenReturn(chatCapabilities(Support.SUPPORTED));
+            var request = new MockHttpServletRequest();
+            var user = new Identity();
+            user.setUserId(42);
+            request.getSession().setAttribute(Constants.USER_KEY, user);
+            when(client.supportsToolCalling("gemini", assistant.getModel())).thenReturn(true);
+            var failure = new AiResponse(null, List.of(), new TokenUsage(4, 2, 6, Map.of()), "malformed_tool_call", "failed");
+            when(client.executeToolStep(eq("gemini"), any(), any(), any(), any())).thenReturn(
+                new AiToolStep(failure, null, new AiToolStep.RejectedCall(null)),
+                new AiToolStep(reply("Prepared section", "complete"), null));
+
+            var answer = gemini.getAiResponse(assistant, input, mock(Prop.class), null, request);
+            assertEquals("Prepared section", answer.getResponse());
+            assertEquals(9, answer.getTotalTokens());
+            assertEquals(new TokenBreakdown(5, 4), answer.getTokenBreakdown());
+            var requests = ArgumentCaptor.forClass(AiRequest.class);
+            verify(client, times(2)).executeToolStep(eq("gemini"), requests.capture(), any(), any(), any());
+            assertTrue(requests.getValue().inputText().contains("single valid JSON decision"));
         }
 
         /** Backend field errors reach the model, which can correct a rejected write without repeating it. */

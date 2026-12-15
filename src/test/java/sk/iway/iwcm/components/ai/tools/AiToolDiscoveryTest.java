@@ -342,6 +342,9 @@ class AiToolDiscoveryTest {
         Map<String, Object> compact = Map.of("groupId", 25, "body", Map.of("title", "About"));
         assertEquals(create, registry.validateCall(create, compact));
         assertEquals(Map.of("groupId", List.of("25")), create.inputs().bind(compact).query());
+        var selectedTemplate = Map.<String, Object>of("groupId", 25, "body", Map.of("title", "About", "tempId", 17));
+        assertEquals(create, registry.validateCall(create, selectedTemplate));
+        assertEquals(selectedTemplate.get("body"), create.inputs().bind(selectedTemplate).body());
         var legacyBody = Map.of("title", "About", "navbar", "About", "data", "<p>Content</p>", "available", false,
                 "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
         var legacy = Map.<String, Object>of("body", legacyBody);

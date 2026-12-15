@@ -52,7 +52,7 @@ Scenario('web page tool preview shows folder defaults are loaded by WebJET @scre
     const schema = JSON.parse(await I.grabValueFrom(modal + ' #DTE_Field_inputSchema'));
     I.assertDeepEqual(schema.required, ['body', 'groupId']);
     I.assertDeepEqual(schema.properties.body.required, ['title']);
-    I.assertDeepEqual(Object.keys(schema.properties.body.properties).sort(), ['data', 'navbar', 'publish', 'title']);
+    I.assertDeepEqual(Object.keys(schema.properties.body.properties).sort(), ['data', 'navbar', 'publish', 'tempId', 'title']);
 
     I.clickCss('label[for="ai-tool-input-view-example"]');
     I.assertDeepEqual(JSON.parse(await I.grabValueFrom(modal + ' #DTE_Field_inputSchema')), example);

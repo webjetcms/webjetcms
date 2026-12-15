@@ -165,7 +165,7 @@ Kontroléry `WebpagesRestController` a `GroupsRestController` sprístupňujú sp
 
 Ak stačí overiť existenciu stránky alebo priečinka, priraďte asistentovi `@tool(webpages_exists)` alebo `@tool(groups_exists)`. Oba nástroje sú aj súčasťou príslušnej skupiny kontroléra. Volanie s argumentom `{"id":42}` vráti iba `true`, ak má používateľ k záznamu prístup. Pri chýbajúcom či neprístupnom zázname alebo nekladnom ID vráti `false`.
 
-Pri vytváraní stránky nástroj `webpages_add` vyžaduje iba cieľový `groupId` a `body.title`. WebJET načíta predvolené nastavenia priečinka, doplní voliteľné `body.data`, `body.navbar` a `body.publish` podľa požiadavky a uloží stránku cez editor. Odpoveď obsahuje ID stránky (`id`), stav publikovania (`publicationStatus`) a pri uložení verzie do histórie aj `historyId`.
+Pri vytváraní stránky nástroj `webpages_add` vyžaduje iba cieľový `groupId` a `body.title`. WebJET načíta predvolené nastavenia priečinka, doplní voliteľné `body.data`, `body.navbar`, `body.tempId` a `body.publish` podľa požiadavky a uloží stránku cez editor. Odpoveď obsahuje ID stránky (`id`), stav publikovania (`publicationStatus`) a pri uložení verzie do histórie aj `historyId`.
 
 Pri vyhľadávaní podľa šablóny (`tempId`) alebo skupiny používateľov (`userGroupId`) vráti `groups_get_all` iba priečinky, ktoré môže používateľ upravovať v aktuálnej doméne. Ak zadáte aj `groupId`, zoznam obsahuje len priame podpriečinky vybraného priečinka.
 
@@ -198,6 +198,8 @@ Editor asistenta zoskupuje nástroje podľa názvu Java balíka za `.components.
 Ak nástroj potrebuje jednoduchší vstup ako existujúca REST metóda, na tom istom kontroléri môžete sprístupniť vlastný handler s rovnakou HTTP metódou. Napríklad `@AiToolDescription(value = "components.ai.tools.webpages_add.description", replaces = "add")` priradí názov `webpages_add` operácii `POST /admin/rest/web-pages/add-from-folder`. Tento handler je dostupný cez rozhranie nástroja. Ak starší klient pošle nástroju argumenty, ktoré vyhovujú iba pôvodnej schéme, WebJET zavolá pôvodný handler. V oboch prípadoch dostane klient stručnú odpoveď o vytvorení stránky. Pri priamom volaní pôvodného `/add` klient naďalej posiela a dostáva úplný záznam editora. Pri vytvorení stránky obsahuje `publicationStatus` jednu z hodnôt `DRAFT`, `AWAITING_APPROVAL`, `SCHEDULED` alebo `PUBLISHED`.
 
 Vlastný endpoint môžete opísať anotáciou `@AiToolDescription` na mapovanej metóde. Ako hodnotu zadajte anglický text alebo prekladový kľúč. Napríklad opis metódy `getAutocompleteDetail` vysvetľuje, ako interpretovať bežné a skryté konfiguračné hodnoty.
+
+Pre metódu POST, ktorá prijíma štruktúrované telo a iba počíta odpoveď, môžete v `@AiToolDescription` nastaviť `readOnly = true`. Napríklad nástroj `page_builder_library_prepare` prijíma výber blokov s textami a vracia pripravené HTML. Čet takéto volanie eviduje ako čítanie. Uloženie stránky je samostatný zápis.
 
 ```java
 import sk.iway.iwcm.components.ai.tools.AiToolDescription;
@@ -285,7 +287,7 @@ Povinnosť polí sa odvodzuje z anotácií `@NotBlank`, `@NotEmpty` a `@NotNull`
 
 Prehliadač vykoná volanie nástroja a odošle WebJETu jeho názov, argumenty, HTTP stav a odpoveď backendu. WebJET určí výsledok `success`, `validation_error`, `rejected`, `unknown` alebo `partial`. Argumenty overuje pred každým novým volaním. Asistent tak dostane aj chybu už vykonaného pokusu.
 
-Pri natívnom volaní v trvalom čete WebJET uloží identifikátor odpovede a identifikátor volania OpenAI alebo Gemini. Výsledok priradí k volaniu podľa identifikátora. Poskytovateľ už má pôvodné argumenty v histórii, takže ich WebJET pri odoslaní výsledku vynechá. Pri chybe validácie odošle dôvod odmietnutia a `executed=false`. Záverečná textová odpoveď môže obsahovať JSON.
+Pri natívnom volaní v trvalom čete WebJET uloží identifikátor odpovede a identifikátor volania poskytovateľa. Výsledok priradí k volaniu podľa identifikátora. Poskytovateľ už má pôvodné argumenty v histórii, takže ich WebJET pri odoslaní výsledku vynechá. Pri chybe validácie odošle dôvod odmietnutia a `executed=false`. Záverečná textová odpoveď môže obsahovať JSON.
 
 Ak OpenAI vráti neplatný JSON v argumentoch ponúknutej funkcie, WebJET požiada model o opravu ešte pred spustením nástroja. Ak vo volaní chýba identifikátor, WebJET zopakuje poslednú požiadavku na model vrátane už získaného výsledku nástroja. Na jedno rozhodnutie pripadajú najviac dve opravy. Spotreba tokenov sa započíta za každý pokus.
 

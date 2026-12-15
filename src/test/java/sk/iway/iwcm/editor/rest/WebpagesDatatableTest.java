@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -35,6 +37,8 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.WebpagesService;
@@ -143,6 +147,8 @@ class WebpagesDatatableTest {
             draft.getEditorFields().setRequestPublish(false);
             dispatch.when(() -> AiToolService.isToolRequest(request, WebpagesRestController.class)).thenReturn(true);
             pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenReturn(folder);
+            pages.when(() -> WebpagesService.getOneItem(eq(-1L), eq(25), eq(-1), eq(facade), any(), anyList(), eq(request)))
+                    .thenReturn(draft);
             when(settings.getFieldsSettings(DocEditorFields.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[0]);
             doReturn(page("Folder default")).when(facade).getDocForEditor(-1, -1, 25);
         }
@@ -168,8 +174,6 @@ class WebpagesDatatableTest {
             draft.setTempId(17);
             draft.setSortPriority(80);
             draft.setData("<p>Folder template</p>");
-            pages.when(() -> WebpagesService.getOneItem(eq(-1L), eq(25), eq(-1), eq(facade), any(), anyList(), eq(request)))
-                    .thenReturn(draft);
             DatatableRestControllerV2.addNotify(new NotifyBean("Previous request", "Old message", NotifyBean.NotifyType.WARNING));
             when(facade.save(draft)).thenReturn(published);
             var response = controller.createFromFolder(new WebpagesRestController.NewPage("About", html, navbar, publish));
@@ -187,6 +191,48 @@ class WebpagesDatatableTest {
             assertEquals(80, draft.getSortPriority());
             assertEquals("Inherited value", draft.getFieldA());
             verify(facade).save(draft);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void compactCreateSavesTheEffectiveTemplateWithTheDefaultPublicationState(boolean forceFolderTemplate) {
+            folder.setTempId(8);
+            folder.setForceTheUseOfGroupTemplate(forceFolderTemplate);
+            draft.setTempId(8);
+            pages.when(() -> WebpagesService.requirePageTemplate(folder, 8, 15)).thenCallRealMethod();
+            var folderTemplate = new TemplateDetails();
+            folderTemplate.setTempId(8);
+            var selected = new TemplateDetails();
+            selected.setTempName("Landing page");
+            selected.setTempId(15);
+            var templates = mock(TemplatesDB.class);
+            when(templates.getTemplate(8)).thenReturn(folderTemplate);
+            when(templates.getTemplates(25)).thenReturn(List.of(selected));
+            when(facade.save(draft)).thenReturn(published);
+            try (var db = mockStatic(TemplatesDB.class)) {
+                db.when(TemplatesDB::getInstance).thenReturn(templates);
+                db.when(() -> TemplatesDB.filterDeviceTemplates(anyList())).thenCallRealMethod();
+                var response = controller.createFromFolder(new WebpagesRestController.NewPage("About", "<p>Library</p>", null, null, 15));
+                assertEquals(201, response.getStatusCode().value());
+                assertEquals(forceFolderTemplate ? 8 : 15, draft.getTempId());
+                assertFalse(draft.getEditorFields().isRequestPublish());
+                verify(facade).save(draft);
+            }
+        }
+
+        @Test
+        void rejectsAnExplicitChangeToAProtectedTemplateBeforeSaving() {
+            draft.setTempId(8);
+            var selected = new TemplateDetails();
+            selected.setTempId(15);
+            pages.when(() -> WebpagesService.requirePageTemplate(folder, 8, 15)).thenReturn(selected);
+            var field = new FieldsSettingsEntity();
+            field.setFieldName("tempId");
+            field.setDisabled(true);
+            when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {field});
+            var change = new WebpagesRestController.NewPage("About", null, null, null, 15);
+            assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.createFromFolder(change)).getStatusCode().value());
+            verify(facade, never()).save(any());
         }
 
         @Test

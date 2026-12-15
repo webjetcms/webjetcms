@@ -21,24 +21,26 @@ public final class AiExecutionContext {
     private String previousResponseId;
     private boolean interactiveAssistant;
     private AiToolProtocol toolProtocol;
-    /** A null list selects the text protocol. */
+    /** Null uses ordinary generation. An empty list continues a text-protocol turn through the SDK tool-step API. */
     private List<AiTool> nativeTools;
     private AiToolResult nativeToolResult;
     private String toolCorrection;
     /** Older transcripts need all observations replayed when no provider continuation was saved. */
     private boolean replayToolResults;
 
+    public boolean hasNativeToolDeclarations() {
+        return nativeTools != null && !nativeTools.isEmpty();
+    }
+
     /** Returns rejected native calls to the provider as unexecuted results on the same branch. */
     public void prepareToolCorrection(String feedback, AiToolStep step) {
-        if (step == null || (step.toolCall() == null && step.rejectedCall() == null)) {
+        if (!hasNativeToolDeclarations() || step == null || (step.toolCall() == null && step.rejectedCall() == null)) {
             toolCorrection = feedback;
             return;
         }
-        String callId = step.toolCall() == null ? step.rejectedCall().callId() : step.toolCall().callId();
-        // With no call ID the provider cannot accept feedback. Retry the exact previous input.
-        if (callId != null) {
-            previousResponseId = step.response().responseId();
-            nativeToolResult = new AiToolResult(callId, feedback);
+        if (step.correction(feedback) instanceof AiToolStep.ContinueWithResult continuation) {
+            previousResponseId = continuation.previousResponseId();
+            nativeToolResult = continuation.result();
         }
     }
 }

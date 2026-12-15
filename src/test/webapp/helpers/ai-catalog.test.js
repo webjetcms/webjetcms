@@ -18,6 +18,11 @@ function load(fetch = async () => { throw new Error('Unexpected request'); }) {
 }
 
 const { parseCatalogMarkdown, catalogPayload } = load();
+const catalogRoot = path.resolve(__dirname, '../../../../.wj-assistants');
+
+function readEntry(kind, filename) {
+    return parseCatalogMarkdown(kind, filename, fs.readFileSync(path.join(catalogRoot, kind, filename), 'utf8'));
+}
 
 test('assistant metadata is separate from unchanged JSON instructions and accepts CRLF headers', () => {
     const body = '{\n  "name": "Instruction role", "sample": "<img onerror=alert(1)>"\n}\n';
@@ -36,10 +41,9 @@ test('skills retain their full Markdown and derive their database name from the 
 });
 
 test('every shipped skill has an importable catalog description within the field limit', () => {
-    const directory = path.resolve(__dirname, '../../../../.wj-assistants/skills');
-    for (const filename of fs.readdirSync(directory).filter(name => /\.md$/i.test(name))) {
-        const markdown = fs.readFileSync(path.join(directory, filename), 'utf8');
-        const skill = parseCatalogMarkdown('skills', filename, markdown);
+    for (const filename of fs.readdirSync(path.join(catalogRoot, 'skills')).filter(name => /\.md$/i.test(name))) {
+        const skill = readEntry('skills', filename);
+        assert.equal(skill.name, path.parse(filename).name);
         assert.ok(skill.description?.trim(), filename + ' needs a description');
         assert.ok(skill.description.length <= 512, filename + ' description exceeds 512 characters');
     }
@@ -63,15 +67,15 @@ test('malformed metadata, empty instructions, invalid types, and installation pr
     }
 });
 
-test('the shipped Website Builder document is importable and retains its JSON body and skill references', () => {
-    const file = path.resolve(__dirname, '../../../../.wj-assistants/assistants/DOC-HTML-01 Website Builder.md');
-    const row = parseCatalogMarkdown('assistants', path.basename(file), fs.readFileSync(file, 'utf8'));
-    assert.equal(row.name, 'DOC-HTML-01 Website Builder');
-    assert.equal(row.provider, 'gemini');
-    assert.equal(row.fieldTo, 'data');
-    const body = JSON.parse(row.instructions);
-    assert.match(body.skill_loading, /strictly sequentially/);
-    assert.match(row.instructions, /@skill\(PageBuilder_1\.0\)/);
+test('the shipped Website Builder imports with the skills and tools for the template block library', () => {
+    const row = readEntry('assistants', 'DOC-HTML-01 Website Builder.md');
+    assert.deepEqual([row.name, row.provider, row.fieldTo], ['DOC-HTML-01 Website Builder', 'gemini', 'data']);
+    assert.match(JSON.parse(row.instructions).skill_loading, /strictly sequentially/);
+    const skills = Array.from(row.instructions.matchAll(/@skill\(([^)]+)\)/g), match => match[1]).sort();
+    assert.deepEqual(skills, ['PageBuilder_1.0', 'Webpages_Management_1.0']);
+    const instructions = skills.map(name => readEntry('skills', name + '.md').instructions).join('\n');
+    for (const action of ['list', 'describe', 'prepare']) assert.ok(instructions.includes(`@tool(page_builder_library_${action})`), action);
+    assert.doesNotMatch(row.instructions, /section_blueprints_optional|<section\b/i);
 });
 
 test('updates retain local limits and undeclared settings but exclude usage counters and response-only fields', () => {

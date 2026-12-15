@@ -147,6 +147,13 @@ public class WebpagesService {
                 || folder.getDomainName().equalsIgnoreCase(CloudToolsForCore.getDomainName()));
     }
 
+    /** Resolves a destination folder that the editor can use in the current domain. */
+    public static GroupDetails requireEditableFolder(Identity user, int groupId) {
+        GroupDetails folder = groupId > 0 ? GroupsDB.getInstance().getGroup(groupId) : null;
+        if (!isInCurrentDomain(folder) || !GroupsDB.isGroupEditable(user, groupId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return folder;
+    }
+
     /**
      * Resolves the stored destination before returning its new-page defaults or creating a page there.
      * The destination must be editable, in the current domain and outside the Trash.
@@ -158,11 +165,27 @@ public class WebpagesService {
      *         inaccessible, 403 if the user lacks {@code addPage}, or 400 if the folder is in the Trash
      */
     public static GroupDetails requireCreateFolder(Identity user, int groupId) {
-        GroupDetails folder = groupId > 0 ? GroupsDB.getInstance().getGroup(groupId) : null;
-        if (!isInCurrentDomain(folder) || !GroupsDB.isGroupEditable(user, groupId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        GroupDetails folder = requireEditableFolder(user, groupId);
         if (user.isDisabledItem("addPage")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (GroupsDB.getInstance().isInTrash(groupId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a destination outside the Trash.");
         return folder;
+    }
+
+    /** Resolves the template for a page in the destination folder, including its display override. */
+    public static TemplateDetails requirePageTemplate(GroupDetails folder, int currentTemplateId, Integer selectedTemplateId) {
+        TemplatesDB templates = TemplatesDB.getInstance();
+        TemplateDetails template;
+        if (folder.isForceTheUseOfGroupTemplate()) {
+            template = templates.getTemplate(folder.getTempId());
+        } else if (selectedTemplateId == null || selectedTemplateId == currentTemplateId) {
+            template = templates.getTemplate(currentTemplateId);
+        } else {
+            template = TemplatesDB.filterDeviceTemplates(templates.getTemplates(folder.getGroupId())).stream()
+                    .filter(option -> option.getTempId() == selectedTemplateId)
+                    .findFirst().orElse(null);
+        }
+        if (template == null || template.getTempId() < 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Template unavailable.");
+        return template;
     }
 
 	/**

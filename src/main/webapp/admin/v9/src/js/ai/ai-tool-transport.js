@@ -6,6 +6,8 @@ const maxCatalogBytes = 1024 * 1024;
 const toolResultLimits = new Map([
     ['webpages_get_one', maxWebpageBytes],
     ['webpages_edit', maxWebpageBytes],
+    ['page_builder_library_prepare', maxWebpageBytes],
+    ['page_builder_library_describe', maxWebpageBytes],
     ['ai_tools_preview', maxCatalogBytes],
     ['ai_tools_details', maxCatalogBytes],
     ['ai_tools_load_skill', maxCatalogBytes]

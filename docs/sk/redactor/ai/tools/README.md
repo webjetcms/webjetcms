@@ -20,7 +20,7 @@ Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobraz
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)
 
-Pri `webpages_add` sú povinné `groupId` a `body.title`. Polia `data`, `navbar` a `publish` sú voliteľné. WebJET prevezme predvolené nastavenia cieľového priečinka; bez požiadavky na publikovanie vytvorí pracovnú verziu. Odpoveď obsahuje identifikátory a stav uloženia.
+Pri `webpages_add` sú povinné `groupId` a `body.title`. Polia `data`, `navbar`, `tempId` a `publish` sú voliteľné. Cez `body.tempId` môžete vybrať šablónu dostupnú v cieľovom priečinku. Ak priečinok vynucuje svoju šablónu, WebJET použije túto šablónu. Bez požiadavky na publikovanie vytvorí pracovnú verziu. Odpoveď obsahuje identifikátory a stav uloženia.
 
 ![Schéma odpovede s ID stránky, ID verzie a stavom publikovania](tool-output-schema.png)
 

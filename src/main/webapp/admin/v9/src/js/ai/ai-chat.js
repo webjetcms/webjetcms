@@ -362,6 +362,7 @@ export class AiChat {
                 : { persistentChat: true, threadId: state.threadId, revision: state.revision,
                     requestId: chatRequestId(), userPrompt: prompt, retryMessageId: retryMessage?.id || null,
                     ...(this.options.context ? { context: this.options.context, inputValue: inputData.inputValue,
+                        webpageEditor: inputData.webpageEditor,
                         inputIsSelectedTextInEditor: inputData.inputIsSelectedTextInEditor === true } : {}),
                     ...(retryMessage == null && attachments.length ? { files: attachments.map(item => item.file) } : {}) };
             state.threadId ||= inputData.requestId;

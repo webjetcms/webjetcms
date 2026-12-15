@@ -21,6 +21,7 @@ function fixture(t, idAttribute) {
     window.eval(source);
     window.eval(fs.readFileSync(path.join(directory, 'pagesupport.js'), 'utf8'));
     const builder = Object.create(window.PageBuilderPlugin.prototype);
+    builder.options = { prefix: 'pb' };
     let counter = 0;
     builder.user_style = { counter: () => 'autotest-' + ++counter };
     return { window, $, builder };

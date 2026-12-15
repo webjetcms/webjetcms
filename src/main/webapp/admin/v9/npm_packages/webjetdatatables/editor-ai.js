@@ -4,7 +4,7 @@ import { AiUserInterface } from "./ai/ai-ui";
 import { AiExecutionResult } from "./ai/ai-execution-result";
 import { AiChat } from "../../src/js/ai/ai-chat";
 import { AiChatHost } from "../../src/js/ai/ai-chat-host";
-import { parseAiResponse } from "../../src/js/ai/ai-response-parser";
+import { chatAnswerHtml } from "../../src/js/ai/ai-response-parser";
 import { refreshAssistantRuntime } from "../../src/js/ai/ai-rest-transport";
 import { editorPreviewContext } from "../../src/js/ai/html-preview";
 
@@ -302,9 +302,10 @@ export class EditorAi {
 
     /** Returns a reusable chat with editor-specific insertion callbacks for this field. */
     getChatConversation(button, column, aiCol) {
-        const context = this._getChatContext(aiCol.to || column.name);
+        const fieldName = aiCol.to || column.name;
+        const context = this._getChatContext(fieldName);
         // A saved field shares one host across assistants; an unsaved field keeps a separate transient chat per assistant.
-        const key = JSON.stringify([context, aiCol.to || column.name, context ? null : aiCol.assistantId]);
+        const key = JSON.stringify([context, fieldName, context ? null : aiCol.assistantId]);
         let conversation = this.chatConversations.get(key);
         if (conversation == null) {
             conversation = { key, button, column, aiCol, selection: null, undo: null, applying: false, revision: 0 };
@@ -337,6 +338,7 @@ export class EditorAi {
                     return {
                         inputValue,
                         inputIsSelectedTextInEditor,
+                        webpageEditor: this._getWebpageEditor(fieldName, conversation.selection),
                         inputValueType: this._getColumnType(conversation.column, assistant.from),
                         outputValueType: "text"
                     };
@@ -390,15 +392,59 @@ export class EditorAi {
         return conversation;
     }
 
+    _getEditorResourcePath() {
+        const url = this.EDITOR.TABLE?.DATA?.url;
+        return url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : null;
+    }
+
     /** Uses the REST resource and saved record ID so identical fields in different editors cannot share history. */
     _getChatContext(fieldName) {
-        const data = this.EDITOR.TABLE?.DATA;
         const ids = this.EDITOR.ids?.();
-        if (!data?.url || this.EDITOR.mode?.() !== 'edit' || ids?.length !== 1) return null;
+        if (this.EDITOR.mode?.() !== 'edit' || ids?.length !== 1) return null;
         const id = ids[0];
         if (id == null || String(id).trim() === '' || Number(id) <= 0) return null;
-        return { entityType: new URL(data.url, window.location.href).pathname.replace(/\/$/, ''),
-            entityId: String(id), fieldName };
+        const entityType = this._getEditorResourcePath();
+        return entityType == null ? null : { entityType, entityId: String(id), fieldName };
+    }
+
+    /** Read current form values for each new turn, including a template chosen since the last save. */
+    _getWebpageEditor(fieldName, selection) {
+        const editor = this.EDITOR;
+        if (fieldName !== "data" || !this._getEditorResourcePath()?.endsWith('/admin/rest/web-pages')) return;
+        let docId = null;
+        if (editor.mode() === "edit") {
+            const ids = editor.ids();
+            if (ids.length !== 1) return;
+            docId = Number(ids[0]);
+        }
+        const fields = editor.fields?.() ?? [];
+        const pageBuilder = editor.field(fieldName)?.s?.opts?.wjeditor?.editingMode === "pageBuilder";
+        const groupId = Number(fields.includes('editorFields.groupDetails')
+            ? editor.get('editorFields.groupDetails')?.groupId : editor.currentJson?.groupId);
+        const tempId = Number(fields.includes('tempId') ? editor.get('tempId') : editor.currentJson?.tempId);
+        return {
+            docId,
+            groupId: groupId > 0 ? groupId : null,
+            tempId: tempId > 0 ? tempId : null,
+            pageBuilder,
+            selectedInColumn: pageBuilder && selection ? this._isChatSelectionInColumn(selection) : null
+        };
+    }
+
+    _isChatSelectionInColumn(selection) {
+        const selectors = selection.editor.editable()?.$.ownerDocument.defaultView.pageBuilder?.tagc;
+        if (!selectors?.column_content || !selection.ranges.length) return false;
+        const protectedContent = [selectors.not_editable_element, '[contenteditable="false"]', '[data-iwcm-write]'].filter(Boolean).join(', ');
+        let selectedColumn;
+        return selection.ranges.every(range => {
+            // An inline editor can own the whole tab pane, with the column content nested inside it.
+            const element = range.getCommonAncestor(true, true).$;
+            const column = element.closest(selectors.column_content);
+            if (!column || (selectedColumn && selectedColumn !== column)) return false;
+            selectedColumn = column;
+            return !column.contains(element.closest(protectedContent))
+                && !range.cloneContents().$.querySelector(protectedContent + ', ' + selectors.column_content);
+        });
     }
 
     _getChatAnswerActions(conversation, message) {
@@ -475,7 +521,7 @@ export class EditorAi {
                 conversation.chat.state.notice = WJ.translate("components.ai_assistants.chat.selectionStale.js");
                 return;
             }
-            const content = parseAiResponse(message.text).html;
+            const content = chatAnswerHtml(message.text);
             if (typeof content !== "string" || !content.trim()) return;
             const wjeditor = fieldOptions?.wjeditor;
             // Capture undo at insertion time, then use the selected editor, PageBuilder or ordinary field write path.

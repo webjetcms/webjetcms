@@ -171,7 +171,9 @@ Po odoslaní správy asistent pripraví HTML bloky. Keď odpoveď dokončí, na 
 
 ![Návrh stránky salónu s prepínačmi zariadení a tlačidlami na vloženie blokov](pb-chat-preview.png)
 
-Keď vám návrh vyhovuje, kliknite pod odpoveďou na **Nahradiť obsah**. Až týmto krokom vložíte navrhnuté bloky do stránky. Ak chcete pôvodné bloky ponechať a nové pripojiť na koniec, použite **Pridať**. Tlačidlom **Minimalizovať čet** (mínus vpravo hore) minimalizujete okno četu do malej ikony vpravo dole a môžete pokračovať v práci priamo v stránke.
+Keď vám návrh celej stránky vyhovuje, kliknite pod odpoveďou na **Nahradiť obsah**. Ak požiadate o pridanie sekcie na koniec stránky alebo polohu neuvediete, Website Builder vráti iba nové bloky. Tlačidlom **Pridať** ich pripojíte na koniec. Pri zadaní „Vlož sekciu s cenníkom pred kontakt“ obsahuje návrh aj pôvodné sekcie vrátane rozpracovaných zmien. Skontrolujte ich poradie v náhľade a kliknite na **Nahradiť obsah**. Asistent pod návrhom uvedie, ktoré tlačidlo máte použiť.
+
+Tlačidlom **Minimalizovať čet** (mínus vpravo hore) minimalizujete okno četu do malej ikony vpravo dole a môžete pokračovať v práci priamo v stránke.
 
 ![Stránka salónu vytvorená z PDF a ikona minimalizovaného četu](pb-chat-success.png)
 
