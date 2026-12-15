@@ -35,6 +35,7 @@ def matching_locations(run, files, line, rule):
             region = physical["region"]
             if name not in files or (line and region["startLine"] != line):
                 continue
+            suppressions = result.get("suppressions", [])
             yield {
                 "result": index,
                 "file": name,
@@ -42,6 +43,11 @@ def matching_locations(run, files, line, rule):
                 "rule": result["ruleId"],
                 "message": result["message"]["text"],
                 "fingerprints": result.get("partialFingerprints", {}),
+                "suppressed": any(
+                    s.get("kind") == "inSource" and s.get("status", "accepted") == "accepted"
+                    for s in suppressions
+                ),
+                "suppressions": suppressions,
             }
 
 

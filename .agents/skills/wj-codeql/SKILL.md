@@ -43,6 +43,8 @@ Run the [read-only helper](scripts/findings.py) from the project root. Pass the 
 python3 "$SKILL_DIR/scripts/findings.py" 'DocDB.java:1250'
 ```
 
+Each match includes the original SARIF `suppressions` array (empty if absent). As in the HTML report, `suppressed` is true if any `inSource` entry has status `accepted` or omits `status`. List these exceptions separately, exclude them from active finding counts and propose fixes for them only if the user explicitly asks.
+
 1. Match the decoded project path, line and supplied message, allowing for whitespace introduced by copying. Check the current source. If the line has moved, repeat the lookup with just the file and compare the message, rule and surrounding method. Never pick the nearest line by distance alone.
 2. Keep the original report directory, full path, rule ID, region, message, fingerprints and relevant code context for verification. The helper's zero-based `run` and `result` locate `runs[run].results[result]` in the named SARIF file. Check its `codeFlows` and `relatedLocations` when needed. These indexes are local to that report.
 3. If a single row or location still matches different files or independent causes, present short choices with paths, rules and distinguishing context. Wait for the user to select one. A new scan cannot resolve a choice between valid matches.
