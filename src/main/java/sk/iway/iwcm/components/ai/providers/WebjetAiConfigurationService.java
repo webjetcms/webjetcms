@@ -68,6 +68,10 @@ public class WebjetAiConfigurationService {
         return Constants.getInt(AUDIT_MAX_LENGTH);
     }
 
+    public boolean auditFinalPrompt() {
+        return Constants.getBoolean("ai_auditFinalPrompt");
+    }
+
     /**
      * Returns a non-secret cache scope that changes when the effective provider
      * configuration changes for the current WebJET domain.

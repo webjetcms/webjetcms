@@ -3,7 +3,6 @@ extends ../../partials/dialog
 block content
 
     script.
-        window.helpLink = "/redactor/admin/logon";
         var passkeyDataTable;
         let url = "/admin/rest/passkey";
         let columns = [(${layout.getDataTableColumns('sk.iway.iwcm.system.spring.passkey.PasskeyCredentialEntity')})];
@@ -23,6 +22,12 @@ block content
             passkeyDataTable.hideButton("duplicate");
             passkeyDataTable.hideButton("import");
             passkeyDataTable.hideButton("export");
+
+            // This dialog shares the host page's window. Bind help only to its editor.
+            passkeyDataTable.EDITOR.on("open", function () {
+                const helpButton = document.querySelector("#passkeyDataTable_modal .show-help");
+                if (helpButton) helpButton.onclick = () => WJ.showHelpWindow("/redactor/admin/logon");
+            });
 
             passkeyDataTable.EDITOR.on("initSubmit", function( e, action ) {
                 if ("create" === action) {

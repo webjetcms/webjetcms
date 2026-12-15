@@ -17,12 +17,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 
 /**
- * Sluzby potrebne pre upload suborov, po volani .process() sa vykonaju vsetky WJ operacie typu
- * - generovania obrazkov galerie
- * - full text index
- * - watermarking obrazku
- * - konverzia CMYK na RGB
- * - video konverzia
+ * Processes uploaded files, including gallery variants, indexing, watermarks and media conversion.
+ * Tracks created and removed URLs for the upload response.
  */
 public class UploadService {
 
@@ -35,7 +31,7 @@ public class UploadService {
     private Set<String> addedUrls;
     private String errorKey;
 
-    /** Returns an optional processing error; the uploaded original remains available. */
+    /** Returns the error key if moving or processing the upload failed. */
     public String getErrorKey() {
         return errorKey;
     }
@@ -54,12 +50,16 @@ public class UploadService {
         this(checkLastSlash(destinationFolder)+fileName, request);
 
         try {
-            AdminUploadServlet.moveAndReplaceFile(fileKey, destinationFolder, fileName);
+            if (AdminUploadServlet.moveAndReplaceFile(fileKey, destinationFolder, fileName) == null) {
+                errorKey = "multiple_files_upload.upload_error";
+                return;
+            }
 
             process();
         }
         catch (Exception ex) {
             Logger.error(UploadService.class, ex);
+            errorKey = "multiple_files_upload.upload_error";
         }
     }
 
@@ -70,9 +70,8 @@ public class UploadService {
     }
 
     /**
-     * vykonaj vsetky potrebne operacie po uploade suborov
-     * - full text index
-     * - galeria
+     * Applies configured media processing, updates the gallery and indexes the uploaded file.
+     * Failed video conversion retains the original in the upload response.
      */
     public void process()
     {
@@ -116,12 +115,11 @@ public class UploadService {
                 }
                 */
 
-                removedUrls.add(virtualPath);
-
                 String fileURL = VideoConvert.convert(my_form, virtualPath, request);
                 Logger.debug(UploadService.class, "Converted video: "+fileURL);
                 if (Tools.isNotEmpty(fileURL) && fileURL.lastIndexOf("/")>1)
                 {
+                    removedUrls.add(virtualPath);
                     String videoFileName = fileURL.substring(fileURL.lastIndexOf("/") + 1);
 
                     addedUrls.add(videoFileName);

@@ -69,6 +69,7 @@
         searchEnginesQueryDataTable.hideButton("celledit");
         searchEnginesQueryDataTable.hideButton("remove");
 
+        const chartsReady = window.initAmcharts();
         searchEnginesDataTable = WJ.DataTable({
             url: searchEnginesUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -80,6 +81,16 @@
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchDayDate = ChartTools.getDateRange(null),
                 data.fixed_searchRootDir = $('#rootDir').val();
+            },
+            onXhr: async function(TABLE, e, settings, json) {
+                await chartsReady;
+                if (pieChartEngines) {
+                    pieChartEngines.chartData = json.data;
+                    await ChartTools.updateChart(pieChartEngines);
+                } else {
+                    pieChartEngines = new ChartTools.PieChartForm("accesCount", "serverName", '[[#{stat_searchengines.searchEnginesCount}]]', "searchEngines-pieEngines", json.data);
+                    await ChartTools.createAmchart(pieChartEngines);
+                }
             }
         });
 
@@ -90,8 +101,8 @@
         searchEnginesDataTable.hideButton("celledit");
         searchEnginesDataTable.hideButton("remove");
 
-        //Create and set amcharts
-        createAmcharts();
+        let latestQueryRequest;
+        searchEnginesQueryDataTable.ready(updateQueryCharts);
 
         //Onchange events
         $("#searchEnginesQueryDataTable_extfilter").on("click", "button.filtrujem", function() {
@@ -110,73 +121,66 @@
             updateTablesAndCharts("webPageSelect");
         });
 
-        async function createAmcharts() {
-            window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                    const barConfig = {
-                        yAxeName: "queryName",
-                        xAxeName: "queryCount",
-                        chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
-                        chartDivId: "searchEngines-barQueries",
-                        chartData: result['content']
-                    }
+        async function updateQueryCharts() {
+            const request = $.getJSON(getUrl(ChartTools.ChartType.Bar_Horizontal));
+            latestQueryRequest = request;
+            WJ.showLoader();
+            try {
+                const [result] = await Promise.all([request, chartsReady]);
+                if (request !== latestQueryRequest) return;
+                if (barChartQueries) {
+                    barChartQueries.chartData = result.content;
+                    wordCloudChartQueries.chartData = result.content;
+                    await ChartTools.updateChart(barChartQueries);
+                    await ChartTools.updateChart(wordCloudChartQueries);
+                    return;
+                }
 
-                    barChartQueries = new ChartTools.BarChartForm(barConfig);
-                    ChartTools.createAmchart(barChartQueries);
+                const barConfig = {
+                    yAxeName: "queryName",
+                    xAxeName: "queryCount",
+                    chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
+                    chartDivId: "searchEngines-barQueries",
+                    chartData: result.content
+                };
 
-                    const wordCloudConfig = {
-                        chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
-                        chartDivId: "searchEngines-wordCloudQueries",
-                        chartData: result['content'],
-                        yAxeName: "queryCount",
-                        xAxeName: "queryName",
-                        mode: "line"
-                    }
+                barChartQueries = new ChartTools.BarChartForm(barConfig);
 
-                    wordCloudChartQueries = new ChartTools.WordCloudChartForm(wordCloudConfig);
-                    ChartTools.createAmchart(wordCloudChartQueries);
+                const wordCloudConfig = {
+                    chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
+                    chartDivId: "searchEngines-wordCloudQueries",
+                    chartData: result.content,
+                    yAxeName: "queryCount",
+                    xAxeName: "queryName",
+                    mode: "line"
+                };
 
-                    let pieChartData = searchEnginesDataTable.DATA.json.data;
-                    pieChartEngines = new ChartTools.PieChartForm("accesCount", "serverName", '[[#{stat_searchengines.searchEnginesCount}]]', "searchEngines-pieEngines", pieChartData);
-                    ChartTools.createAmchart(pieChartEngines);
-
-                    WJ.hideLoader();
-                }});
-            });
+                wordCloudChartQueries = new ChartTools.WordCloudChartForm(wordCloudConfig);
+                await Promise.all([ChartTools.createAmchart(barChartQueries), ChartTools.createAmchart(wordCloudChartQueries)]);
+            } finally {
+                if (request === latestQueryRequest) WJ.hideLoader();
+            }
         }
 
         async function updateTablesAndCharts(refreshType) {
+            // Persist the selection even if the user leaves while the report is loading.
+            if (refreshType === "rootDir") $("#webPageSelect").val("-1");
+            if (refreshType !== "searchEngineSelect") $("#searchEngineSelect").val("");
+            ChartTools.saveSearchCriteria(searchEnginesQueryDataTable.DATA);
+
             if(refreshType == "rootDir")
                 await ChartTools.setWebPagesSelect(getUrl("webPageSelect"), null);
 
             if(refreshType != "searchEngineSelect")
                 await ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), null);
 
-            //Firts we need refresh tables, because PIE chart is using table data (one less request to BE)
-            await reloadQueryTable();
+            reloadQueryTable();
 
             //Search engine section should not be influenced by webPageSelect and searchEngineSelect
             if(refreshType != "webPageSelect" && refreshType != "searchEngineSelect")
-                await reloadSearchEngineTable();
+                reloadSearchEngineTable();
 
-            //Reload chart's data
-            WJ.showLoader();
-            await $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                barChartQueries.chartData = result['content'];
-                ChartTools.updateChart(barChartQueries);
-
-                wordCloudChartQueries.chartData = result['content'];
-                ChartTools.updateChart(wordCloudChartQueries);
-            }});
-
-            //Search engine section should not be influenced by webPageSelect and searchEngineSelect
-            if(refreshType != "webPageSelect" && refreshType != "searchEngineSelect") {
-                pieChartEngines.chartData = searchEnginesDataTable.DATA.json.data;
-                ChartTools.updateChart(pieChartEngines);
-            }
-            WJ.hideLoader();
-
-            ChartTools.saveSearchCriteria(searchEnginesQueryDataTable.DATA);
+            await updateQueryCharts();
         }
 
         function reloadSearchEngineTable() {

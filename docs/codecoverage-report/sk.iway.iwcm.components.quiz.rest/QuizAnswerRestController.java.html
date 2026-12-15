@@ -17,7 +17,7 @@ import sk.iway.iwcm.components.quiz.jpa.QuizAnswerEntity;
 @RestController
 <span class="fc" id="L18">public class QuizAnswerRestController {</span>
 
-    @PostMapping(path = &quot;/rest/quiz/saveAnswers/{quizId}/{formId}&quot;)
+    @PostMapping(path = &quot;/rest/v1/quiz/saveAnswers/{quizId}/{formId}&quot;)
     public Collection&lt;QuizAnswerEntity&gt; saveAnswersAndGetResult(@PathVariable int quizId, @PathVariable String formId, @RequestBody List&lt;NameValueBean&gt; answers, HttpServletRequest request) {
 <span class="pc bpc" id="L22" title="1 of 2 branches missed.">        if (SpamProtection.canPost(&quot;quiz&quot;, formId, request)) {</span>
 <span class="fc" id="L23">            return QuizService.saveAnswersAndGetResult(quizId, formId, answers);</span>

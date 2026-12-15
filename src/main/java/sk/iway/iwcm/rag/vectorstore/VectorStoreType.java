@@ -6,5 +6,6 @@ package sk.iway.iwcm.rag.vectorstore;
 public enum VectorStoreType {
     POSTGRESQL,
     MARIADB,
+    MSSQL,
     UNSUPPORTED
 }

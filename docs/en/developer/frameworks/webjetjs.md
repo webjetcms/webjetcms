@@ -461,9 +461,7 @@ $('#pills-linkcheck a[data-wj-toggle="tab"]').on('click', function (e) {
 
 ## Rights check
 
-When a web page is displayed, an object ```window.nopermsJavascript``` is generated with a list of rights that the user does not have. Never use this field directly, use the API call to check rights:
-
-- ```WJ.hasPermission(permission)``` - ​​returns ```true``` if the currently logged in user has the ```permission``` right enabled. Otherwise, returns false.
+`WJ.hasPermission(permission)` returns `true` if the logged in user has the specified right. Use the same right name as on the server, for example `WJ.hasPermission('users.edit_admins')`. When searching in the list of denied rights `window.nopermsJavascript`, the function automatically replaces the dots with underscores. The call with the notation `users_edit_admins` also works, but we recommend using the exact form as in the Java code.
 
 ## Markdown parser
 
@@ -601,7 +599,7 @@ If you need to hide a specific block during recording, you can set it to the CSS
 
 ## Other features
 
-- ```WJ.showHelpWindow(link)``` - ​​Call causes a help window to be displayed. The value of the open link is obtained from the `link` or `window.helpLink` parameter.
+- `WJ.showHelpWindow(link)` opens the specified documentation chapter in a new tab. Calling `WJ.showHelpWindow()` uses the path from `window.helpLink`, or the initial page of the documentation. The same variable is used by the **Help → Help for this page** item. [Setting context help for a custom screen](../../custom-apps/admin-menu-item/README.md#context-help-for-a-screen).
 - ```WJ.changeDomain(select)``` - ​​Invokes the action of changing the selected domain. It is used in the window header during multidomain installation with external files. In this mode, files and also application data (e.g. banners, scripts) are bound to the selected domain.
 - ```WJ.translate(key, ...params)``` - ​​Function to [translate key to text](jstranslate.md).
 - ```WJ.openPopupDialog(url, width, height)``` - ​​Opens a popup window with the specified URL and the specified window size, but we recommend using `WJ.openIframeModal` if possible

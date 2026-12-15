@@ -74,6 +74,27 @@ class AdminUploadControllerTest {
         }
     }
 
+    /** A staged file can disappear between conflict validation and the move. */
+    @Test
+    void overwriteReportsMissingStagedFile() throws Exception {
+        Identity user = mock(Identity.class);
+        when(user.isAdmin()).thenReturn(true);
+        when(user.isFolderWritable("/files/")).thenReturn(true);
+        when(user.isEnabledItem("editor_unlimited_upload")).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/upload/overwrite");
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        try (var uploads = mockStatic(AdminUploadServlet.class)) {
+            uploads.when(() -> AdminUploadServlet.getTempFileSize("key")).thenReturn(1L);
+            uploads.when(() -> AdminUploadServlet.moveAndReplaceFile("key", "/files/", "test.txt")).thenReturn(null);
+
+            JSONObject response = new JSONObject(new AdminUploadController().overwrite("key", "/files/",
+                    "test.txt", "file", request));
+            uploads.verify(() -> AdminUploadServlet.moveAndReplaceFile("key", "/files/", "test.txt"));
+            assertFalse(response.getBoolean("success"));
+            assertEquals("multiple_files_upload.upload_error", response.getString("error"));
+        }
+    }
+
     private void assertInvalidFolder(String json) {
         JSONObject response = new JSONObject(json);
         assertFalse(response.getBoolean("success"));

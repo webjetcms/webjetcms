@@ -40,17 +40,17 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	 * <br>Examples:
 	 * <br>
 	 * <br>1)
-	 * <br>URL - /rest/documents/50124
+	 * <br>URL - /rest/v1/documents/50124
 	 * <br>2)
-	 * <br>URL - /rest/documents/en/gallery/kitchen
+	 * <br>URL - /rest/v1/documents/en/gallery/kitchen
 	 * <br>3)
-	 * <br>URL - /rest/documents/en/home-html
+	 * <br>URL - /rest/v1/documents/en/home-html
 	 *
 	 * @param request - http request
 	 * @param param docId, or virtualPath
 	 * @return DocDetails object
 	 */
-	@RequestMapping(path={"/rest/documents/{param}/**"}, method=RequestMethod.GET)
+	@RequestMapping(path={"/rest/v1/documents/{param}/**", "/rest/documents/{param}/**"}, method=RequestMethod.GET)
 	public DocDetails getDoc(HttpServletRequest request, @PathVariable String param)
 	{
 		if(!isIpAddressAllowed(request))
@@ -86,8 +86,7 @@ public class DocRestController extends sk.iway.iwcm.rest.RestController
 	private int getDocId(String param, String calledUrl, HttpServletRequest request)
 	{
 		int docId;
-		String restOfTheUrl = calledUrl.substring( ("/rest/documents/"+param).length() );
-		//String restOfTheUrl = calledUrl.replace("/rest/documents/"+param, "");
+		String restOfTheUrl = PublicRestPaths.canonicalPath(calledUrl).substring( ("/rest/v1/documents/"+param).length() );
 
 		if(Tools.isEmpty(restOfTheUrl) || restOfTheUrl.equals("/"))
 		{

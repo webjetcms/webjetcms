@@ -2,7 +2,6 @@ package sk.iway.iwcm.rag.service;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -276,7 +275,7 @@ class SemanticIndexServiceTest {
             return false;
         });
         when(context.vectorStore.initializeSchema()).thenAnswer(invocation -> {
-            assertNull(SetCharacterEncodingFilter.getCurrentRequestBean().getDomain());
+            assertEquals(domainName, SetCharacterEncodingFilter.getCurrentRequestBean().getDomain());
             return true;
         });
 

@@ -10,27 +10,29 @@ Jako první je třeba identifikovat místa, kde dochází ke zpomalení. Pokud u
 
 ### URL parametrem
 
-Pomocí URL parametru `?_writePerfStat=true` lze získat výpis aplikací vložených ve web stránce s časem jejich provedení. Například stránku `/sk/` zobrazíte jako `/sk/?_writePerfStat=true`.
+V **Nastavení → Konfigurace** přidejte zdrojovou IP adresu diagnostického pracoviště do `serverDebugEnableIPs`. Výchozí hodnota je prázdná a WebJET tehdy ladící URL parametry ignoruje. Více adresy nebo prefixy oddělte čárkami. [Přehled ladících parametrů](../pentests/README.md#ladící-url-parametry)
 
-Při takovém zobrazení web stránky se do HTML kódu vloží po každé aplikaci výraz typu `PerfStat: 3 ms (+3) !INCLUDE(...)`. Ve standardně zobrazené webové stránce nemusí být dobře dohledatelný, proto doporučujeme zobrazit zdrojový kód stránky - v Chrome menu Zobrazit-Vývojář-Zobrazit zdrojový kód. Následně použijte vyhledávání v prohlížeči výrazu `PerfStat:`.
+Parametr `_writePerfStat=true` zobrazí čas provedení aplikací na stránce, pokud je kontrola `xsrfReferers` zapnuta a požadavek obsahuje důvěryhodný `Referer`. Otevřete stránku `/sk/` a v konzole prohlížeče spusťte následující příkaz.
+
+```javascript
+window.location.href = "/sk/?_writePerfStat=true";
+```
+
+WebJET vloží za každou aplikaci do HTML údaj jako `PerfStat: 3 ms (+3) !INCLUDE(...)`. V nástrojích pro vývojáře otevřete kartu **Síť (Network)**, vyberte požadavek dokumentu s `_writePerfStat=true` a na kartě **Odpověď (Response)** vyhledejte `PerfStat:`.
 
 Tento výraz je ve formátu `PerfStat: 3 ms (+3)` kde první číslo znamená celkový čas provedení jednoho `iwcm:write` výrazu a číslo v závorce je čas provedení této aplikace. Následně následuje cesta k aplikaci a její parametry. Vás tedy zajímá primární číslo v závorce.
 
-Pomocí URL parametru `_disableCache=true` lze vypnout vyrovnávací paměť aplikací.
+Parametr `_disableCache=true` obejde vyrovnávací paměť aplikací pro jeden požadavek. Platí stejná kontrola IP adresy a hlavičky `Referer` jako při měření výkonu. Spusťte jej v konzole otevřené stránky.
+
+```javascript
+window.location.href = "/sk/?_disableCache=true";
+```
 
 ### Monitorování serveru
 
-Pro komplexní pohled můžete zapnout funkci [monitorování serveru](../monitoring/README.md) nastavením následujících konfiguračních proměnných:
+Hledáte-li příčinu pomalé odezvy, nastavte `serverMonitoringEnablePerformance=true`. V části **Monitorování serveru** pak porovnejte počet provedení a časy na kartách **Aplikace**, **WEB stránky** a **SQL dotazy**. Chcete-li měřit i SQL dotazy přes JPA, nastavte navíc `serverMonitoringEnableJPA=true` a restartujte aplikační server. Podrobné měření zatěžuje server, zejména při profilování JPA. [Časy stránek, aplikací a SQL dotazů](../monitoring/README.md#časy-stránek-aplikací-a-sql-dotazů)
 
-- `serverMonitoringEnable` - ​​zapne funkci monitorování serveru a zaznamenávání hodnot
-- `serverMonitoringEnablePerformance` - ​​zapne funkci monitorování výkonu aplikací a web stránek
-- `serverMonitoringEnableJPA` - ​​zapne funkci monitorování SQL požadavků
-
-!>**Upozornění:** monitorování výkonu aplikací a SQL požadavků zatěžuje server, nedoporučujeme mít tuto funkci permanentně zapnutou.
-
-Po nastavení konfiguračních proměnných je třeba provést **restart aplikačního serveru**, aby se při inicializaci aktivovalo sledování výkonu.
-
-Následně v sekci Monitorování serveru - Aplikace/WEB stránky/SQL dotazy umíte identifikovat části, které se dlouho provádějí. Zaměřte se na nejčastěji prováděné aplikace/SQL dotazy a jejich optimalizaci.
+Pro sledování vývoje zátěže v čase zapněte samostatně `serverMonitoringEnable=true`. Paměť, využití CPU a databázová spojení pak můžete porovnat v kartě **Zaznamenané hodnoty**. [Provozní metriky pro centrální dohled](../monitoring/README.md#provozní-metriky-pro-centrální-dohled)
 
 ### Celkový čas generování web stránky
 

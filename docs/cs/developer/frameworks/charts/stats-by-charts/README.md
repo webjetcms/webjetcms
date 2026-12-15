@@ -100,9 +100,10 @@ import { StatsByCharts } from '/apps/_common/charts/stats-by-charts.js';
 
 ### 2. Vytvoření instance a grafů
 
+Statistiky čte administrace pod `/admin/rest/`. Při volání přes `$.getJSON` přidá administrace do požadavku hlavičku `X-CSRF-Token`.
+
 ```javascript
-fetch("/rest/multistep-form-stat/get-stat-data?form-name=" + urlFormName)
-    .then(response => response.json())
+$.getJSON("/admin/rest/multistep-form-stat/get-stat-data", { "form-name": urlFormName })
     .then(data => {
         let instance = new StatsByCharts({
             targetSelector: "#chartContainer",
@@ -150,8 +151,7 @@ Graf lze aktualizovat bez obnovy celé stránky voláním metody `updateChart(da
 Příklad aktualizace grafu/grafů:
 
 ```javascript
-fetch("/get_new_chart_data")
-    .then(response => response.json())
+$.getJSON("/admin/rest/multistep-form-stat/get-chart-data", { "form-name": urlFormName, "item-form-id": chartId })
     .then(data => {
         instance.updateChart(data);
     })

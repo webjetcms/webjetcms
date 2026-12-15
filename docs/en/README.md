@@ -10,7 +10,7 @@ Welcome to the documentation for WebJET CMS version 2026. We recommend reading t
 >
 > You can customize the [**New home screen**](#home-screen) by selecting widgets, their size and order. This way you have the necessary data in one place. [**Quick search**](#home-screen) available throughout the administration via Ctrl+K / ⌘K will help you find pages, files and settings.
 >
-> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes content, navigation, search, and forms accessible via REST APIs for web applications with their own frontend.
+> [**Semantic Search**](#semantic-search) allows visitors to find pages based on the meaning of a question and optionally display an AI answer compiled from the content of the site. The new [**headless mode**](#headless-mode) makes site content, navigation, news and search results available via a REST API for web applications with their own frontend.
 
 !>**Before updating:** Review [breaking changes](#breaking-changes) and requirements for modifying the environment, configuration, or custom extensions.
 
@@ -148,7 +148,7 @@ Device tracking can be disabled by setting the configuration variable `adminNewD
 
 ### Headless mode
 
-Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Content, navigation, search and forms are accessible via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) will download the data and display it according to its own templates (#258).
+Added [headless mode support](frontend/headless/README.md), in which WebJET CMS serves purely as a `backend` CMS. Page content, navigation, news and search results are available via REST API. Frontend application (e.g. Astro, Next.js, Vue, React or any HTTP client) downloads the data and displays it according to its own templates (#258).
 
 ![](frontend/headless/home.png)
 

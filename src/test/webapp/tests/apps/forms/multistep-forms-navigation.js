@@ -25,7 +25,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
     const submissions = [];
     const instances = new Map();
     const asArray = value => value == null ? [] : (Array.isArray(value) ? value : [value]);
-    const firstStep = `<form action="/rest/multistep-form/save-form?step-id=1">
+    const firstStep = `<form action="/rest/v1/multistep-form/save-form?step-id=1">
         <div class="form-group"><label><input id="f1-subscribe" name="f1-subscribe" type="checkbox" value="yes">Subscribe</label></div>
         <div class="form-group">
             <label><input id="f1-departments-0" name="f1-departments" type="checkbox" value="Sales, Europe">Sales, Europe</label>
@@ -33,7 +33,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
         </div>
         <button type="submit">Next</button>
     </form>`;
-    const secondStep = `<form action="/rest/multistep-form/save-form?step-id=2">
+    const secondStep = `<form action="/rest/v1/multistep-form/save-form?step-id=2">
         <div class="form-group"><label for="f1-details">Details</label><input id="f1-details" name="f1-details"><div class="cs-error-f1-details"></div></div>
         <button type="button" data-multistep-back-step="1">Back</button>
         ${threeSteps ? `<div class="form-group"><input id="f1-clear" value="autotest default"></div>
@@ -45,7 +45,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
             <label><input type="radio" id="f1-radio-empty" name="f1-radio" value="">No option selected</label></div>` : ''}
         <button type="submit">${threeSteps ? 'Next' : 'Submit'}</button>
     </form>`;
-    const thirdStep = `<form action="/rest/multistep-form/save-form?step-id=3">
+    const thirdStep = `<form action="/rest/v1/multistep-form/save-form?step-id=3">
         <div class="form-group"><input id="f1-email"><div class="cs-error-f1-email"></div></div>
         <div class="form-group"><textarea id="f1-comment"></textarea></div>
         <button type="button" data-multistep-back-step="2">Back</button>
@@ -72,11 +72,11 @@ async function openForm(I, terminalError = false, threeSteps = false) {
         if (!instances.has(token)) instances.set(token, { saved: {}, drafts: {} });
         const { saved, drafts } = instances.get(token);
         const stepId = url.searchParams.get('step-id');
-        if (url.pathname === '/rest/multistep-form/save-draft') {
+        if (url.pathname === '/rest/v1/multistep-form/save-draft') {
             drafts[stepId] = route.request().postDataJSON();
             return route.fulfill({ json: { success: true } });
         }
-        if (url.pathname === '/rest/multistep-form/get-step') {
+        if (url.pathname === '/rest/v1/multistep-form/get-step') {
             const isFirstStep = url.searchParams.get('step-id') === '1';
             const subscribed = (saved[1]?.subscribe || []).length > 0;
             const conditions = [{ fieldId: 'subscribe', operator: 'empty', value: '' }];
@@ -89,7 +89,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
                 requirementConditions: stepId !== '2' ? {} : { details: { conditions, required: !subscribed } }
             } });
         }
-        if (url.pathname === '/rest/multistep-form/save-form') {
+        if (url.pathname === '/rest/v1/multistep-form/save-form') {
             const values = route.request().postDataJSON();
             submissions.push({ stepId, values });
             if (stepId === '1') {
@@ -153,7 +153,7 @@ Scenario('Restore multiple selections containing commas', async ({ I }) => {
 Scenario('Skip draft saving for Next and final Submit', async ({ I }) => {
     await openForm(I);
     let draftRequests = 0;
-    await I.mockRoute('**/rest/multistep-form/save-draft?*', route => {
+    await I.mockRoute('**/rest/v1/multistep-form/save-draft?*', route => {
         draftRequests++;
         return route.abort();
     });
@@ -215,7 +215,7 @@ Scenario('Keep navigation blocked through CAPTCHA, submission and the next step 
     await I.click('Next');
     await I.waitForVisible('[data-multistep-back-step]');
     await I.fillField('#f1-details', 'autotest details');
-    await I.mockRoute('**/rest/multistep-form/save-form?*', route => route.fulfill({ json: { 'form-name': formName, 'step-id': 1 } }));
+    await I.mockRoute('**/rest/v1/multistep-form/save-form?*', route => route.fulfill({ json: { 'form-name': formName, 'step-id': 1 } }));
     await pauseRequests(I);
     await I.executeScript(() => {
         document.querySelector('form').insertAdjacentHTML('beforeend', '<input type="hidden" name="g-recaptcha-response" data-type="V3">');
@@ -252,7 +252,7 @@ for (const [action, endpoint] of [['Back', 'get-step'], ['Submit', 'save-form'],
         await I.fillField('#f1-details', 'autotest details');
         await I.executeScript(() => document.querySelector('form').insertAdjacentHTML('beforeend', '<button type="submit" disabled>Disabled autotest action</button>'));
         let requestFailed = false;
-        await I.mockRoute(`**/rest/multistep-form/${endpoint}?*`, route => {
+        await I.mockRoute(`**/rest/v1/multistep-form/${endpoint}?*`, route => {
             if (requestFailed) return route.fallback();
             requestFailed = true;
             return route.fulfill({ status: 500, json: { err_msg: 'autotest temporary error' } });
@@ -390,7 +390,7 @@ Scenario('Keep input and allow retry after a draft network failure', async ({ I 
     await I.waitForVisible('#f1-details');
     await I.fillField('#f1-details', 'autotest network retry');
     let requestFailed = false;
-    await I.mockRoute('**/rest/multistep-form/save-draft?*', route => {
+    await I.mockRoute('**/rest/v1/multistep-form/save-draft?*', route => {
         if (requestFailed) return route.fallback();
         requestFailed = true;
         return route.abort();

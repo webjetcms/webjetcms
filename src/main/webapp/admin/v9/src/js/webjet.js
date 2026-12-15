@@ -1332,13 +1332,12 @@ const WJ = (() => {
 
 
     /**
-     * Overi, ci aktualne prihlaseny pouzivatel ma uvedene pravo
-     * @param {String} permission
-     * @returns
+     * @param {string} permission Permission key as defined on the server, e.g. users.edit_admins.
+     * @returns {boolean} Whether the current user has this permission.
      */
     function hasPermission(permission) {
-        if (window.nopermsJavascript[permission] === true) return false;
-        return true;
+        const key = String(permission).replaceAll(".", "_");
+        return window.nopermsJavascript[key] !== true;
     }
 
     /**

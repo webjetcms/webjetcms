@@ -15,7 +15,6 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.database.DataSource;
 import sk.iway.iwcm.doc.DocDB;
-import sk.iway.iwcm.doc.PerexGroupBean;
 
 import jakarta.persistence.*;
 
@@ -288,11 +287,8 @@ public class AuditEntityListener {
                 for (Object o : array) {
                     if (builder.isEmpty()==false) builder.append(",");
 
-                    if (name.equals("perexGroups") && o instanceof Integer) {
-                        Integer i = (Integer) o;
-                        PerexGroupBean pgb = DocDB.getInstance().getPerexGroup(i, null);
-                        if (pgb.getPerexGroupId()>0) builder.append(pgb.getPerexGroupNameId());
-                        else builder.append(i);
+                    if (name.equals("perexGroups") && o instanceof Integer groupId) {
+                        builder.append(DocDB.getCachedPerexGroupNameId(groupId));
                     } else {
                         builder.append(String.valueOf(o));
                     }
@@ -317,6 +313,7 @@ public class AuditEntityListener {
     private String shrinkValue(String value) {
         if (value == null || "null".equals(value)) return "null";
         int maxLength = Constants.getInt("auditMaxChangeLength", 100);
+        if (maxLength == 0) return value;
         if (value.length()>maxLength) value = value.substring(0, maxLength-1)+"...";
         return value;
     }

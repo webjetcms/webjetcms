@@ -115,10 +115,16 @@ Note: in addition to adding a domain in WebJET CMS, it is necessary to set it up
 To rename a domain, use the folder's edit window. In the domain field, enter a new value and select the **Change domain redirects, configuration variables, and translation texts with the domain prefix** option. Checking this option will make the following changes:
 
 - The specified domain will also be set to all subfolders.
-- The domain will also be set for the folder `Systém`.
+- If the domain folder `System` is directly in the root and the target domain does not yet have its own `System`, its domain will also change. If it is under a language folder, it will move to the new domain along with this language branch.
 - The domain will change from the old value to the new one in path redirects, configuration variables, and translation texts.
 
-If you have multiple root folders in your domain (e.g. by language), change the domain one by one on all folders.
+If your website has separate root folders for multiple languages, enable **Change domain in all folders of the original domain**. You only need to save one root folder. The domain will also change for the other folders of the original domain and their pages. The `System` folder will remain in place with the original pages. Redirects and domain settings will only change if you also enable the option for redirects.
+
+If the website uses an external directory for static files, the bulk rename will move it along with images and downloads regardless of the redirection option. If both domains already have their own directories, the editor will reject the change to avoid mixing their contents.
+
+To make a bulk change, you need the `multiDomain` permission and the right to edit all affected folders without further approval. Protecting the `System` folder from direct editing does not prevent a bulk domain rename. If both the target and original domains have their own `System` folder, the editor will reject the change and the contents of both folders will be preserved.
+
+If a scheduled or pending change later restores the original domain, the editor will display the folder ID. You can rename the domain after the change is resolved.
 
 ## Template tab
 

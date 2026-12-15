@@ -230,11 +230,11 @@ class ExportXmlReaderTest {
 
     @Test
     void readsConfigurationAndFileArchiveExports() throws IOException {
-        try (InputStream input = Files.newInputStream(FIXTURES.resolve("admin/conf.xml"))) {
+        try (InputStream input = Files.newInputStream(FIXTURES.resolve("admin/autotest-configuration.XML"))) {
             var settings = ExportXmlReader.readList(input, ConfDetails.class);
             assertEquals(1, settings.size());
-            assertEquals("24payEshopId", settings.get(0).getName());
-            assertEquals("HAHA", settings.get(0).getValue());
+            assertEquals("autotestConfigImport", settings.get(0).getName());
+            assertEquals("autotest preview value", settings.get(0).getValue());
             assertEquals(1714045334000L, settings.get(0).getDateChanged().getTime());
         }
         try (ZipFile zip = new ZipFile(FIXTURES.resolve("apps/file-archive/docs/rollback_import.zip").toFile())) {

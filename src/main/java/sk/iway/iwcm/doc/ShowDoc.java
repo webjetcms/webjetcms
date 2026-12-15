@@ -37,6 +37,7 @@ import sk.iway.iwcm.common.BlogTools;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.components.response_header.rest.ResponseHeaderService;
 import sk.iway.iwcm.doc.ninja.Amp;
 import sk.iway.iwcm.doc.ninja.Ninja;
@@ -1024,7 +1025,7 @@ private static String combineCss(String cssStyle)
             Logger.error(ShowDoc.class, ex);
         }
 
-        if (request.getAttribute("isPreview") != null) {
+        if (request.getAttribute("isPreview") != null || MonitoringManager.isWritePerfStatEnabled(request)) {
             PathFilter.setNoCacheHeaders(response);
         } else if (Constants.getBoolean("nginxProxyMode"))
         {

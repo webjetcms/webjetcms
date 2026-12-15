@@ -529,7 +529,8 @@ export const dataTableInit = options => {
                     WJ.notifyError(json.error);
                     return;
                 }
-                TABLE.row("#" + json[DATA.editorId]).data(json);
+                const row = TABLE.row("#" + json[DATA.editorId]);
+                if (row.any()) row.data(json);
 
                 try {
                     if (typeof json.editorFields != "undefined" && json.editorFields!=null && typeof json.editorFields.notify != "undefined" && json.editorFields.notify!=null) {
@@ -3984,19 +3985,22 @@ export const dataTableInit = options => {
     }
 
     TABLE.wjEditFetch = function (row) {
-        //console.log("wjEditFetch, EDITING ROW, row=", row, "id=", row[0].id);
-        let dataBeforeFetch = null;
-        if (typeof row[0].id != "undefined" && row[0].id!="") dataBeforeFetch = TABLE.row("#"+row[0].id).data();
+        const rowId = row[0]?.id;
+        const dataBeforeFetch = rowId ? TABLE.row("#" + rowId).data() : null;
         if (DATA.fetchOnEdit) {
+            if (!rowId) return;
             TABLE.buttons(".buttons-edit").processing(true);
-            refreshRow(row[0].id, function (json) {
+            refreshRow(rowId, function () {
                 TABLE.buttons(".buttons-edit").processing(false);
-                let dataAfterFetch = TABLE.row("#"+row[0].id).data();
-                if (DATA.onEdit!=null && typeof DATA.onEdit == "function") DATA.onEdit(TABLE, row, dataAfterFetch, dataBeforeFetch);
-                else TABLE.wjEdit(row);
+                // An Ajax draw can replace or remove the clicked row while its detail is loading.
+                const currentRow = TABLE.row("#" + rowId);
+                const node = currentRow.node();
+                if (!node) return;
+                if (typeof DATA.onEdit === "function") DATA.onEdit(TABLE, $(node), currentRow.data(), dataBeforeFetch);
+                else TABLE.wjEdit($(node));
             });
         } else {
-            if (DATA.onEdit!=null && typeof DATA.onEdit == "function") DATA.onEdit(TABLE, row, dataBeforeFetch, dataBeforeFetch);
+            if (typeof DATA.onEdit === "function") DATA.onEdit(TABLE, row, dataBeforeFetch, dataBeforeFetch);
             else TABLE.wjEdit(row);
         }
     }

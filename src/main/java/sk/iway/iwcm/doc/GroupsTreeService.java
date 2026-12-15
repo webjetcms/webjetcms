@@ -551,7 +551,8 @@ public class GroupsTreeService {
 		int domainId = GroupsDB.getDomainId(domain);
 
         List<GroupDetails> filtered = filteredByPath.stream().filter(g->{
-            if ("System".equals(g.getGroupName()) && g.getParentGroupId()==domainId) return false;
+            if ("System".equalsIgnoreCase(g.getGroupName()) && (g.getParentGroupId()==domainId ||
+                    (Constants.getBoolean("templatesUseDomainLocalSystemFolder") && g.getGroupId()==GroupsDB.getInstance().getLocalSystemGroupId()))) return false;
             return true;
         }).collect(Collectors.toList());
 

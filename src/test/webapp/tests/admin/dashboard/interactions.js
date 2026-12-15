@@ -1,4 +1,4 @@
-const { waitForWidgets, mockDashboardBootstrap, dashboardPageRoute, readDashboardBootstrap } = require('../../../helpers/dashboard-browser');
+const { waitForWidgets, mockDashboardBootstrap, mockDashboardDesignSettings, dashboardPageRoute, readDashboardBootstrap } = require('../../../helpers/dashboard-browser');
 
 Feature('admin.dashboard.interactions').tag('@singlethread');
 
@@ -21,10 +21,13 @@ function waitForSave(I) {
     I.waitForFunction(() => document.querySelector('webjet-overview-dashboard')?.dashboardController?.saving === false, 20);
 }
 
-Before(({ I, login }) => {
+Before(async ({ I, login }) => {
     login('admin');
     I.amOnPage('/admin/v9/');
     I.waitForElement('.md-dashboard[data-loaded="true"]', 20);
+    if (!originalSettings) originalSettings = (await I.executeScript(readDashboardBootstrap)).settings;
+    previewSettings = await mockDashboardDesignSettings(I, settingsRoute);
+    I.refreshPage();
 });
 
 /**
@@ -33,29 +36,6 @@ Before(({ I, login }) => {
  * hiding notice actions.
  */
 Scenario('Pinned security, inline notices and edit mode keep the dashboard readable', async ({ I }) => {
-    await waitForOverview(I);
-    originalSettings = (await I.executeScript(readDashboardBootstrap)).settings;
-
-    // Preference mutations stay in this intercepted fixture and never reach the account's stored profile.
-    previewSettings = {
-        version: 1, configured: true, acknowledgedNewsVersion: null, domainOptions: {}, items: [
-            { id: 'design-autotest-pages', type: 'recent-pages', size: '3x3', options: {} },
-            { id: 'design-autotest-publishing', type: 'publishing', size: '2x3', options: {} },
-            { id: 'design-autotest-session', type: 'sessions', size: '2x3', options: {} },
-            { id: 'design-autotest-news', type: 'news', size: '3x2', options: {} },
-            { id: 'design-autotest-shortcut', type: 'shortcut', size: '1x1', options: { href: '/admin/v9/webpages/web-pages-list/', title: 'Web pages autotest' } }
-        ]
-    };
-    await I.mockRoute(settingsRoute, route => {
-        if (route.request().method() === 'PUT') previewSettings = { ...route.request().postDataJSON(), configured: true };
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(previewSettings) });
-    });
-    const notices = [
-        { id: 'design-autotest-migration', severity: 'warning', icon: 'ti-database', title: 'Database migration autotest', bodyHtml: '<p>Statistics require a conversion autotest.</p>', action: { type: 'link', url: '/admin/v9/', label: 'Migration action autotest' } },
-        { id: 'design-autotest-security', severity: 'warning', icon: 'ti-shield-lock', title: 'Account protection autotest', bodyHtml: '<p>Enable a second verification factor autotest.</p>', action: { type: 'popup', url: '/admin/2factorauth.jsp', label: 'Security action autotest' } }
-    ];
-    await mockDashboardBootstrap(I, () => ({ settings: previewSettings, notices }));
-    I.refreshPage();
     await waitForOverview(I);
     I.seeElement('.md-dashboard__news [data-widget-type="news"]');
     I.dontSeeElementInDOM('.md-dashboard__sessions');

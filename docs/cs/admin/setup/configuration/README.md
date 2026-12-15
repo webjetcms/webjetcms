@@ -19,6 +19,12 @@ V sekci instalace je seznam [nejpoužívanějších konfiguračních proměnnýc
 
 Pozadí a označení prostředí v administraci popisuje [Konfigurace úvodní obrazovky](dashboard.md).
 
+## Import konfigurace z XML
+
+WebJET uloží každý nahraný XML soubor do vlastní složky `import-config-<UUID>/` v úložišti `syncExportStorageDir`. Dva importy otevřené v různých kartách tak mohou používat i soubory se stejným názvem.
+
+Náhled i potvrzení importu jsou dostupné správci, který soubor nahrál a má právo na konfiguraci. Po potvrzení WebJET složku odstraní. Nedokončené importy starší 24 hodin odstraní denní úloha `AiTempFileRemover` při nejbližším spuštění. Chcete-li po odstranění pokračovat v importu, nahrajte XML soubor znovu. [Nastavení společného úložiště](../../../redactor/webpages/import-export.md#úložiště-exportů-a-obnovy)
+
 ## Přidávání konfiguračních proměnných
 
 Při přidávání je nejdůležitější parametr **Název konfigurace**, který se chová jako textové pole s funkcí automatického doplnění. Při zadávání názvu konfigurace bude nabízet názvy již existujících proměnných, včetně těch, které ještě nejsou upraveny (nejsou v tabulce).

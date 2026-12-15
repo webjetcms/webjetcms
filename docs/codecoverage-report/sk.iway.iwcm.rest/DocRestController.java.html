@@ -40,17 +40,17 @@ import sk.iway.iwcm.users.UsersDB;
 	 * &lt;br&gt;Examples:
 	 * &lt;br&gt;
 	 * &lt;br&gt;1)
-	 * &lt;br&gt;URL - /rest/documents/50124
+	 * &lt;br&gt;URL - /rest/v1/documents/50124
 	 * &lt;br&gt;2)
-	 * &lt;br&gt;URL - /rest/documents/en/gallery/kitchen
+	 * &lt;br&gt;URL - /rest/v1/documents/en/gallery/kitchen
 	 * &lt;br&gt;3)
-	 * &lt;br&gt;URL - /rest/documents/en/home-html
+	 * &lt;br&gt;URL - /rest/v1/documents/en/home-html
 	 *
 	 * @param request - http request
 	 * @param param docId, or virtualPath
 	 * @return DocDetails object
 	 */
-	@RequestMapping(path={&quot;/rest/documents/{param}/**&quot;}, method=RequestMethod.GET)
+	@RequestMapping(path={&quot;/rest/v1/documents/{param}/**&quot;}, method=RequestMethod.GET)
 	public DocDetails getDoc(HttpServletRequest request, @PathVariable String param)
 	{
 <span class="pc bpc" id="L56" title="1 of 2 branches missed.">		if(!isIpAddressAllowed(request))</span>
@@ -86,8 +86,8 @@ import sk.iway.iwcm.users.UsersDB;
 	private int getDocId(String param, String calledUrl, HttpServletRequest request)
 	{
 		int docId;
-<span class="fc" id="L89">		String restOfTheUrl = calledUrl.substring( (&quot;/rest/documents/&quot;+param).length() );</span>
-		//String restOfTheUrl = calledUrl.replace(&quot;/rest/documents/&quot;+param, &quot;&quot;);
+<span class="fc" id="L89">		String restOfTheUrl = calledUrl.substring( (&quot;/rest/v1/documents/&quot;+param).length() );</span>
+		//String restOfTheUrl = calledUrl.replace(&quot;/rest/v1/documents/&quot;+param, &quot;&quot;);
 
 <span class="pc bpc" id="L92" title="3 of 4 branches missed.">		if(Tools.isEmpty(restOfTheUrl) || restOfTheUrl.equals(&quot;/&quot;))</span>
 		{

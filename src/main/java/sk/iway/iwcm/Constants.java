@@ -188,6 +188,10 @@ public class Constants {
 		return ConfigurationModulePath.normalize(Tools.join(mod, ";"));
 	}
 
+	/**
+	 * Replaces the runtime configuration entries with their built-in defaults and module descriptions.
+	 * Persisted or installation-specific overrides must be loaded again after this reset.
+	 */
 	public static void clearValues() {
 		Logger.info(Constants.class, "Constants - clearValues");
 
@@ -1038,7 +1042,7 @@ public class Constants {
 		// /admin/FCKeditor/editor/skins/webjet/fck_dialog.css,
 		// /admin/css/tabpane-luna.css je tam kvoli zalozkam na frontende (docman)
 		setString("allowAdminUrls",
-				"^/admin/$, /admin/images/, /admin/m/images/, /admin/logon.jsp, ^/admin/m/$, /admin/m/logon.jsp, /admin/m/content/logon_body.jsp, /admin/index.jsp, /admin/logon.do, /admin/approve.jsp, /admin/skins/webjet6/css/, /admin/skins/webjet6/images/, /admin/skins/webjet6/logon, /admin/css/, /admin/m/css/, /admin/scripts/, /admin/m/jscripts/, /admin/license.jsp, /admin/licence.do, /admin/setup, /admin/FCKeditor/editor_set_user.jsp, /components/messages/refresher-ac.jsp, /admin/multiplefileupload.do, /admin/mem, /admin/FCKeditor/editor/skins/webjet/fck_dialog.css, /admin/css/tabpane-luna.css, /admin/imageeditor/load_image.jsp, /admin/skins/webjet8/assets/, /admin/mobile-api/,/components/_common/fulltext_preview.jsp,^/admin/logon$,^/admin/logon/$,^/admin/logon/changePassword$,^/admin/logon/setadmin/$,/admin/scripts/qrcode.js,/admin/v9/dist/fonts/,/admin/v9/dist/images/logo-,^/admin/logon/device/$,^/admin/logon/location/$",
+				"^/admin/$, /admin/images/, /admin/m/images/, /admin/logon.jsp, ^/admin/m/$, /admin/m/logon.jsp, /admin/m/content/logon_body.jsp, /admin/index.jsp, /admin/logon.do, /admin/approve.jsp, /admin/skins/webjet6/css/, /admin/skins/webjet6/images/, /admin/skins/webjet6/logon, /admin/css/, /admin/m/css/, /admin/scripts/, /admin/m/jscripts/, /admin/license.jsp, /admin/licence.do, /admin/setup, /admin/FCKeditor/editor_set_user.jsp, /components/messages/refresher-ac.jsp, /admin/multiplefileupload.do, ^/admin/mem.jsp$, /admin/FCKeditor/editor/skins/webjet/fck_dialog.css, /admin/css/tabpane-luna.css, /admin/imageeditor/load_image.jsp, /admin/skins/webjet8/assets/, /admin/mobile-api/,/components/_common/fulltext_preview.jsp,^/admin/logon$,^/admin/logon/$,^/admin/logon/changePassword$,^/admin/logon/setadmin/$,/admin/scripts/qrcode.js,/admin/v9/dist/fonts/,/admin/v9/dist/images/logo-,^/admin/logon/device/$,^/admin/logon/location/$",
 				mods(MOD_SYSTEM_ADMIN, MOD_SECURITY),
 				"URL prefixy stranok a suborov v admin casti, ktore budu pristupne aj pre neprihlaseneho pouzivatela.");
 
@@ -1204,6 +1208,8 @@ public class Constants {
 		setString("serverMonitoringEnableIPs", "127.0.0.1,192.168.,10.,62.65.161.,85.248.107.,195.168.35.4,195.168.35.5,62.168.118.66,62.168.118.90,62.168.118.67,172.17.0.1",
 				mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
 				"IP adresy alebo prefixy oddelené čiarkou pre monitor.jsp a /admin/mem.jsp. Úplná IP adresa povoľuje iba presnú zhodu.");
+		setString("serverDebugEnableIPs", "", mods(MOD_SECURITY, MOD_SYSTEM_MONITORING),
+				"IP adresy alebo prefixy oddelené čiarkou pre URL parametre _writePerfStat, _disableCache, _logLevel, printTrace, gc a finalize. Prázdny zoznam vypne ladenie cez tieto parametre.");
 
 		// cloud WebJET
 		setString("cloudStaticFilesDir", "", MOD_SYSTEM_MULTIDOMAIN,
@@ -1940,7 +1946,7 @@ public class Constants {
 		setString("auditHideProperties", "password,password2,password_salt,html_data,hash", MOD_AUDIT,
 				"Zoznam nazvov vlastnosti objektu, ktorych hodnota sa nebude auditovat, napr. password, do auditu sa pre taketo property vypisu len *****");
 		setInt("auditMaxChangeLength", 100, MOD_AUDIT,
-				"Maximalny pocet znakov auditu pri porovnani zmien v databazovych entitach");
+				"Maximálny počet znakov jednej hodnoty pri porovnaní zmien v databázových entitách. 0 = porovnať a zapísať celú hodnotu.");
 		setString("auditJpaDisabledEntities",
 				"",
 				mods(MOD_AUDIT, MOD_DATABASE),
@@ -2022,6 +2028,17 @@ public class Constants {
 		setString("logonTokenHeaderName", "x-auth-token", MOD_SECURITY, "Meno HTTP hlavicky v ktorej sa nachadza prihlasovaci token pre API pristup");
 
 		setInt("GroupsDB.parentGroupsCacheMinutes", 60, mods(MOD_WEBPAGES, MOD_PERFORMANCE), "Pocet minut cachovania zoznamu parent priecinkov.");
+
+		setBoolean("s3Enabled", false, MOD_DBSTORAGE, "Používať S3 úložisko pre vybrané adresáre. Zmena S3 konfigurácie vyžaduje reštart.");
+		setString("s3UseForDirs", "/files,/images,/shared,/WEB-INF/imgcache/,/WEB-INF/formfiles/", MOD_DBSTORAGE, "Adresáre ukladané do S3, oddelené čiarkou.");
+		setString("s3Url", "", MOD_DBSTORAGE, "URL S3 API vrátane protokolu a portu.");
+		setString("s3AccessKey", "", MOD_DBSTORAGE, "Prístupový kľúč S3; nepoužíva sa v režime IAM.");
+		setString("s3SecretKey", "", MOD_DBSTORAGE, "Tajný prístupový kľúč S3; nepoužíva sa v režime IAM.");
+		setString("s3BucketName", "", MOD_DBSTORAGE, "Názov existujúceho S3 bucketu.");
+		setBoolean("s3AwsEnable", false, MOD_DBSTORAGE, "Použiť AWS IAM poskytovateľa prihlasovacích údajov namiesto statických kľúčov.");
+		setString("s3AwsRegion", "eu-central-1", MOD_DBSTORAGE, "Región S3 úložiska.");
+		setInt("s3MetaCacheTtlSec", 5, MOD_DBSTORAGE, "Platnosť cache metadát S3 v sekundách; 0 vypne cache.");
+		setInt("s3MetaCacheMaxDirs", 500, MOD_DBSTORAGE, "Maximálny počet adresárov v cache metadát S3.");
 	}
 
 	/**
@@ -2124,7 +2141,15 @@ public class Constants {
 	 * @return The int value
 	 */
 	public static int getInt(String constName) {
-		constName = getConstantNameDomainAlias(constName);
+		return getIntNoDomainAlias(getConstantNameDomainAlias(constName));
+	}
+
+	/**
+	 * Reads an integer under the exact configuration key without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the integer value, or -1 if the key is missing or the value cannot be converted
+	 */
+	public static int getIntNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {
@@ -2242,6 +2267,15 @@ public class Constants {
 		if ("wjVersion".equals(constName) == false) {
 			constName = getConstantNameDomainAlias(constName);
 		}
+		return getStringNoDomainAlias(constName);
+	}
+
+	/**
+	 * Reads the value stored under the exact configuration key, without resolving a domain alias.
+	 * @param constName configuration key
+	 * @return the configured value as a string, or an empty string if undefined
+	 */
+	public static String getStringNoDomainAlias(String constName) {
 		// skus ziskat hodnotu z hashtable
 		try {
 			if (constName != null && constName.length() > 1) {
