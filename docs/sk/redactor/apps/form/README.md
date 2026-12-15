@@ -109,6 +109,10 @@ Formuláru je možné nastaviť ďalšie nepovinné parametre, ktoré ovplyvnia 
 - **Maximálna výška (pre obrázky)** - maximálna výška nahrávaného obrázku v pixeloch.
 - **Maximálna šírka (pre obrázky)** - maximálna šírka nahrávaného obrázku v pixeloch.
 
+## reCAPTCHA
+
+V editore stránky otvorte nastavenia položky **CAPTCHA**. Do poľa **ReCaptcha Site Key** vložte verejný kľúč pre svoj web a do poľa **ReCaptcha Secret** príslušný tajný kľúč. Potvrdením dialógu uložíte hodnoty do konfigurácie WebJET CMS ako `reCaptchaSiteKey` a `reCaptchaSecret`. Zmena ovplyvní aj ostatné formuláre, ktoré používajú rovnakú konfiguráciu.
+
 ## CSS štýly pre email a PDF
 
 Pri príprave HTML emailu z klasického alebo viackrokového formulára WebJET načíta CSS štýly stránky použitej pre email. Veľké CSS súbory webu zväčšujú aj odosielanú správu. Dizajnér môže pripraviť menšie súbory obsahujúce iba štýly potrebné na zobrazenie vyplneného formulára.

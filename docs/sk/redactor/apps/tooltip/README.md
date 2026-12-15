@@ -1,8 +1,16 @@
 # Nápovedy
 
-V aplikácii Nápovedy (tooltip) môžete definovať pomocný text/vysvetlenie pre odborné výrazy, ktoré zobrazujete na web stránke. Zvyčajne sa zobrazujú ako pomocný text v "bubline" po prechode kurzorom ponad odborný výraz. Definovanie nápovedy cez aplikáciu umožňuje na jednom mieste globálne upravovať vysvetlenie týchto odborných výrazov. Následne keď ho upravíte zmení sa vo všetkých použitiach naraz.
+Aplikácia **Nápovedy** slúži ako slovník odborných výrazov na verejnom webe. V editore prepojíte výraz v texte s jeho vysvetlením v slovníku. Keď návštevník prejde kurzorom ponad označený výraz, zobrazí sa mu vysvetlenie v bubline (tooltip). Text upravíte raz v slovníku a zmena sa prejaví všade, kde ste túto nápovedu použili.
+
+Ak ako redaktor hľadáte návod k otvorenej obrazovke administrácie, použite [Pomocník → Pomoc k tejto stránke](../../admin/README.md#pomocník).
 
 ![](webpage-tooltip.png)
+
+## Kontextová nápoveda pri vypĺňaní formulára
+
+Kontextová nápoveda dáva používateľovi pokyn pri poli alebo v kroku, v ktorom ho potrebuje. V [krokoch viackrokového formulára](../multistep-form/README.md#kroky-formuláru) môžete napríklad do **Úvodného textu** napísať, aké podklady si má návštevník pripraviť. Pri poli **Číslo zmluvy** mu v nastavení **Nápoveda** vysvetlíte, kde tento údaj nájde.
+
+Ak proces potrebuje podrobnejší návod, vytvorte ho ako samostatnú webovú stránku a do nápovedy pri poli vložte odkaz. Pri zmene procesu aktualizujte pokyny aj návod spolu s nasadením novej verzie aplikácie.
 
 ## Vytvorenie nápovedy
 

@@ -7,6 +7,7 @@
 
 import { htmlEditButton } from "./quill.htmlEditButton";
 import { SoftLineBreakBlot, shiftEnterHandler, lineBreakMatcher } from "./quill.br";
+import { configureHtmlAttributeToolbar, getNativeFormat, isHtmlSpanFormat, prepareHtmlAttributeSpans, preservePasteTrigger, registerHtmlAttributeFormats, removeHtmlAttributeMarkers } from "./quill.attributes";
 import { createPopper } from "@popperjs/core";
 import Delta from 'quill-delta';
 
@@ -42,7 +43,7 @@ export function typeQuill() {
         ]
     ];
 
-    const formatsOneline = ['bold', 'italic', 'underline', 'strike', 'script', 'color', 'background', 'link'];
+    const formatsOneline = ['inline', 'bold', 'italic', 'underline', 'strike', 'script', 'color', 'background', 'link'];
 
     /** Flattens imported content to one line while preserving supported inline formatting. */
     function toOneLine(delta) {
@@ -57,7 +58,7 @@ export function typeQuill() {
             } else if (op.insert?.sbreak != null) {
                 text = ' ';
             }
-            const attributes = Object.fromEntries(Object.entries(op.attributes || {}).filter(([name]) => formatsOneline.includes(name)));
+            const attributes = Object.fromEntries(Object.entries(op.attributes || {}).filter(([name]) => formatsOneline.includes(name) || isHtmlSpanFormat(name)));
             return result.insert(text, attributes);
         }, new Delta());
     }
@@ -67,14 +68,14 @@ export function typeQuill() {
      * ol-li.bullet -> ul.li
      * @param {String} html
      */
-    window.quillFromHtmlFormat = function(htmlCode) {
+    window.quillFromHtmlFormat = function(htmlCode, quill) {
         //console.log("QUILL SET, htmlCode=", htmlCode);
         if (htmlCode == null || htmlCode=="") htmlCode = "<p><br/></p>";
         if (htmlCode.indexOf("<p")==-1 && htmlCode.indexOf("<h")==-1 && htmlCode.indexOf("<div")==-1) htmlCode = "<p>"+htmlCode+"</p>";
 
         //nahrad inline styl za tagy em a strong
-        htmlCode = htmlCode.replace(/<span[^<>]+style="font-style:italic">([^<>]+)<\/span>/gi, '<em>$1</em>');
-        htmlCode = htmlCode.replace(/<span[^<>]+style="font-weight:bold">([^<>]+)<\/span>/gi, '<strong>$1</strong>');
+        htmlCode = htmlCode.replace(/<span([^<>]*) style="font-style:italic"([^<>]*)>([^<>]+)<\/span>/gi, '<em$1$2>$3</em>');
+        htmlCode = htmlCode.replace(/<span([^<>]*) style="font-weight:bold"([^<>]*)>([^<>]+)<\/span>/gi, '<strong$1$2>$3</strong>');
 
         //FIX: ak do style elementu pridame aj color, tak quill zachova cely span element (inak ho zmaze)
         //pridame to ako prve, ak by tam bolo dalsie color:nieco
@@ -124,8 +125,8 @@ export function typeQuill() {
             });
         });
 
-        htmlCode = $html.html();
-        return htmlCode;
+        if (quill) prepareHtmlAttributeSpans($html[0], quill);
+        return $html.html();
     }
 
     /**
@@ -141,6 +142,7 @@ export function typeQuill() {
 
         //replace <ol><li data-list="bullet"> with <ul>
         let $html = $("<section>"+htmlCode+"</section>");
+        removeHtmlAttributeMarkers($html[0]);
         //console.log("htmlCode before ul fix=", $html.html());
         $html.find("li").each(function () {
             let $li = $(this);
@@ -279,27 +281,19 @@ export function typeQuill() {
                 "modules/htmlEditButton": htmlEditButton
             });
             Quill.register(SoftLineBreakBlot);
+            registerHtmlAttributeFormats();
 
-            // Define the matcher function
+            // Multiline HTML pasted from other applications keeps only the native formats.
             function removeStylesAndClasses(node, delta) {
-                //console.log("removeStylesAndClasses", node, "delta=", delta);
-
-                try {
-                    // Remove style and class attributes from the delta ops
-                    delta.ops.forEach(op => {
-                        if (op.attributes) {
-                            Object.keys(op.attributes).forEach(attr => {
-                                if (attr !== 'bold' && attr !== 'italic' && attr !== 'list' && attr !== 'link' && attr !== 'header' && attr !== 'div') {
-                                    //console.log("Delete attr", attr);
-                                    delete op.attributes[attr];
-                                }
-                            });
+                for (const op of delta.ops) {
+                    for (const name of Object.keys(op.attributes || {})) {
+                        if (['bold', 'italic', 'list', 'link', 'header', 'div'].includes(name)) {
+                            op.attributes[name] = getNativeFormat(op.attributes[name]);
+                        } else {
+                            delete op.attributes[name];
                         }
-                    });
-                } catch (e) {
-                    console.log(e);
+                    }
                 }
-
                 return delta;
             }
 
@@ -346,6 +340,8 @@ export function typeQuill() {
                 }
             }, conf.opts));
 
+            configureHtmlAttributeToolbar(conf._quill);
+
             const editorLabel = $("<div>").html(conf.label || "").text().trim();
             conf._quill.root.setAttribute('role', 'textbox');
             conf._quill.root.setAttribute('aria-multiline', String(isOneLine(conf) !== true));
@@ -354,13 +350,22 @@ export function typeQuill() {
             }
 
             // Add the matcher to the clipboard module
+            const clipboard = conf._quill.clipboard;
             if (oneLine) {
-                const clipboard = conf._quill.clipboard;
-                const convert = clipboard.convert.bind(clipboard);
-                clipboard.convert = (...args) => toOneLine(convert(...args));
+                const normalizeHTML = clipboard.normalizeHTML.bind(clipboard);
+                clipboard.normalizeHTML = doc => {
+                    normalizeHTML(doc);
+                    prepareHtmlAttributeSpans(doc.body, conf._quill);
+                };
             } else {
                 conf._quill.clipboard.addMatcher(Node.ELEMENT_NODE, removeStylesAndClasses);
             }
+            const convert = clipboard.convert.bind(clipboard);
+            clipboard.convert = (input, formats) => {
+                const delta = convert(input, formats);
+                const content = oneLine ? toOneLine(delta) : delta;
+                return input.html && formats ? preservePasteTrigger(content, formats) : content;
+            };
 
             // Add accessibility attributes to toolbar picker elements
             addToolbarA11y(conf._quill);
@@ -404,7 +409,7 @@ export function typeQuill() {
         },
 
         set: function (conf, val) {
-            var htmlCode = quillFromHtmlFormat(val);
+            var htmlCode = quillFromHtmlFormat(val, isOneLine(conf) ? null : conf._quill);
 
             //console.log("QUILL SET, FIXED htmlCode=", htmlCode);
             if (isOneLine(conf)) {

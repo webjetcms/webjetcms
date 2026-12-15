@@ -30,17 +30,9 @@ window.location.href = "/sk/?_disableCache=true";
 
 ### Server monitoring
 
-For a comprehensive view, you can enable the [server monitoring](../monitoring/README.md) feature by setting the following configuration variables:
+If you are looking for the cause of a slow response, set `serverMonitoringEnablePerformance=true`. In the **Server Monitoring** section, then compare the number of executions and times on the **Applications**, **WEB Pages** and **SQL Queries** tabs. If you also want to measure SQL queries via JPA, set `serverMonitoringEnableJPA=true` in addition and restart the application server. Detailed measurement puts a strain on the server, especially when profiling JPA. [Page, application and SQL query times](../monitoring/README.md#časy-stranók-aplikácií-a-sql-dotazov)
 
-- `serverMonitoringEnable` - ​​enables server monitoring and logging function
-- `serverMonitoringEnablePerformance` - ​​turns on the performance monitoring function for applications and websites
-- `serverMonitoringEnableJPA` - ​​turns on the SQL request monitoring feature
-
-!>**Warning:** monitoring application performance and SQL requests places a load on the server, we do not recommend having this feature permanently enabled.
-
-After setting the configuration variables, you need to **restart the application server** to enable performance monitoring at initialization.
-
-Then, in the Server Monitoring - Applications/WEB Pages/SQL Queries section, you can identify the parts that are taking a long time to execute. Focus on the most frequently executed applications/SQL queries and optimize them.
+To monitor the development of the load over time, enable `serverMonitoringEnable=true` separately. You can then compare memory, CPU usage, and database connections in the **Recorded Values** tab. [Operational Metrics for Central Monitoring](../monitoring/README.md#operating-metrics-for-central-monitoring)
 
 ### Total web page generation time
 

@@ -14,6 +14,7 @@ Po kliknutí na priečinok v stromovej štruktúre sa zobrazia web stránky vo v
   - Aplikovať na všetky existujúce podpriečinky a podstránky - ak zaškrtnete a priečinok uložíte, vygeneruje sa nová URL adresa všetkým podstránkam toho priečinka a podpriečinkov.
 - Doména - ak používate Multi Domain WebJET a upravujete koreňový adresár sem zadávate doménu pre ktorú sa zobrazujú stránky v tomto adresári (a podadresároch).
   - Zmeniť presmerovania domény, konfiguračné premenné a prekladové texty s prefixom domény - ak zmeníte doménu a zvolíte túto možnosť doméne sa zmení aj v existujúcich presmerovaniach, konfiguračných premenných a prekladových kľúčoch s prefixom pôvodnej domény.
+  - Zmeniť doménu vo všetkých priečinkoch pôvodnej domény - pri premenovaní domény koreňového priečinka zahrnie aj ostatné jazykové vetvy a systémový priečinok. Stránky získajú novú doménu podľa svojho priečinka.
 - Nadradený priečinok - priečinok, ktorý je rodičom tohto priečinka. Určuje kde sa bude tento priečinok nachádzať v stromovej štruktúre.
 - Hlavná stránka priečinka - web stránka, ktorá bude použitá ako hlavná web stránka priečinka po kliknutí na názov priečinka v menu.
 - Dostupnosť priečinku pre verejnosť - určuje či sa jedná o verejný, alebo neverejný (interný) priečinok. Neverejný priečinok sa bežným návštevníkom nezobrazuje v stromovej štruktúre navigácie (zobrazuje sa iba v admin časti). Stránky v neverejnom priečinku sa nedajú vyhľadať a nezobrazujú sa v menu.

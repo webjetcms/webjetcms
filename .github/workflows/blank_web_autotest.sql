@@ -2620,6 +2620,11 @@ CREATE TABLE `groups_scheduler` (
   `show_in_sitemap` tinyint(1) DEFAULT NULL,
   `logged_show_in_navbar` tinyint(1) DEFAULT NULL,
   `logged_show_in_sitemap` tinyint(1) DEFAULT NULL,
+  `awaiting_approve` varchar(500) DEFAULT NULL,
+  `approved_by` int(11) DEFAULT NULL,
+  `disapproved_by` int(11) DEFAULT NULL,
+  `approve_date` datetime DEFAULT NULL,
+  `is_delete` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`schedule_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -3208,6 +3213,25 @@ CREATE TABLE `quiz_results` (
   `description` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `quiz_id` (`quiz_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+
+# Dump of table rag_index_queue
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `rag_index_queue`;
+
+CREATE TABLE `rag_index_queue` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `entity_type` varchar(100) NOT NULL,
+  `entity_id` bigint(20) NOT NULL,
+  `action` varchar(20) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 0,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `source_path` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rag_queue` (`entity_type`,`entity_id`,`action`,`domain_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 

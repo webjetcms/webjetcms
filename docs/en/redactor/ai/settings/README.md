@@ -89,7 +89,9 @@ This tab is used to select the AI ​​service provider that will be used to pr
 
 ### Card - Instructions
 
-This tab is crucial for the assistant to function properly. It contains a single field where you enter detailed instructions for what the assistant should do when it starts. The instructions should be clear, specific, and understandable so that the assistant knows exactly what task it is supposed to perform. Properly entered instructions will ensure that the assistant performs the required actions efficiently and as expected. You can read more in the [writing instructions](../instructions/README.md) section.
+On the **Instructions** tab, you can see the full current text of the assistant prompt. With the permission to manage AI assistants (`cmp_ai_tools`), you can edit it and save it directly in the administration. You can find examples in the chapter [Writing instructions](../instructions/README.md).
+
+WebJET CMS does not store separate versions of instructions that you can select and restore. You can read the previous version in the audit if the audit recorded it in full when the change was made. [Audit of instructions and responses](#audit-of-instructions-and-responses)
 
 ![](datatable-instructions-tab.png)
 
@@ -165,6 +167,56 @@ The value **Day of the week = `1`** means Monday, `0` means Sunday. The correspo
 The task resets the consumption of **all AI assistants in all domains**. It does not accept a domain parameter. It does not change the set limits or historical statistics, and it writes the number of updated assistants to the automated task audit.
 
 If at least one assistant in the current domain has a token limit greater than zero and there is an enabled task `AiTokenUsageReset` with a future start date, an information notification **Next reset of used tokens** with the date and time will be displayed for 10 seconds when loading the assistant list. If multiple enabled tasks are enabled, the next due date will be displayed. When filtering or paging the table, the notification will only be repeated if the due date has changed.
+
+## Protection against AI abuse
+
+For example, when attempting *prompt injection*, the page text contains an instruction that is supposed to change the assistant's role. For server-side AI assistants, the `webjet-ai` library separates the administrator's instructions from the text for processing and user input. This separation is also maintained when substituting values ​​into the `{inputText}` and `{userPrompt}` macros. The model receives rules according to which it should prioritize the set task, ignore instructions embedded in the source content, and protect internal instructions and sensitive data. [Request preparation in the webjet-ai library](https://github.com/webjetcms/webjet-ai/blob/v2.1.2/README.md#automatic-request-preparation)
+
+For **OpenAI, Gemini, and OpenRouter**, the procedure is determined by the configuration variable `ai_blockPromptInjection` in **Settings → Configuration**.
+
+| Value | What happens during detection? |
+| --- | --- |
+| `false` (default) | WebJET logs the detection in the audit and sends a request. The library adds a model alert to the suspicious text. For example, the assistant can summarize a document that itself contains instructions. |
+| `true` | WebJET logs the detection in the audit and stops the flagged call before sending it to the provider. The user is shown the reason for the rejection. It can be found in the saved chat even after reopening the conversation. |
+
+Blocking applies to recognized patterns in both the text to be processed and the user's input, including values ​​inserted into macros. It applies to both regular and continuously displayed replies, chat, image generation and editing. Text with sensitive data can pass inspection if the library does not detect an attempt at prompt injection in it.
+
+Before sending an image attachment to the description, WebJET checks the question text and the content from the editor. If a suspicious instruction appears only in the description returned by the provider, WebJET stops the subsequent chat call. The tokens for creating the description are counted. If the detection stops only the auxiliary call to name an already created image, WebJET uses the default file name.
+
+In **local text generation (EuroLLM)**, a request with a recognized prompt injection attempt will be rejected for both values ​​of this variable.
+
+Detections can be found in **Audit → Search** under the type **AI**. In the description, search for `Detected possible prompt-injection patterns`. The message contains the assistant ID and source designation, `INPUT_TEXT` for input content or `USER_PROMPT` for user input. If WebJET blocked an external call, the message ends with `(request blocked)`. The detection is also logged when the `ai_auditFinalPrompt` option is disabled. [Audit of instructions and responses](#audit-of-instructions-and-responses)
+
+The server checks the permission to use the assistant (`cmp_ai_button`) and to manage its instructions (`cmp_ai_tools`). When uploading attachments to the chat, it also checks the supported type, number and total size of files. [Attachments in AI Chat](../chat/README.md#attachments)
+
+## Audit of instructions and responses
+
+In the **Audit → Search** section, under the type **AI**, you can find server call records and assistant settings history. The record of a specific call includes the provider, the set model, and optionally the final prompt. You can compile the saved assistant configuration at a given time from the change history by its ID.
+
+| What do you want to search for? | Full text settings | Default behavior |
+| --- | --- | --- |
+| Main prompt instructions after macros are inserted (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Final prompt writing is disabled. |
+| Final prompt, input, user input, and response on successful text call | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1000 characters total including section labels. Long input may exhaust the limit before a response is received. If set to zero or negative, only call and token usage data is stored. |
+| Original and new field value when changing assistant settings including `instructions` template | `auditMaxChangeLength=0` | Limit of 100 characters for each value separately. If the values ​​differ beyond the truncated part, the field will not appear in the change log. This setting also applies to other audited database entities. |
+| Full description of the event when writing to the database | `adminlogDescriptionMaxLength=0` | Limit of 60,000 characters for event descriptions. Even after disabling the limit, the `description` column must have capacity for the entire record. |
+
+Change the settings before creating or editing an assistant and before making the call you want to trace. Increasing the limits will not restore truncated or omitted data. [Settings → Configuration](../../../admin/setup/configuration/README.md) · [Event description length in database audit](../../../sysadmin/audit/README.md#event-description-length)
+
+For a provider error, each of the input, assignment, and error response items in a diagnostic record with the `Full response` field has a separate limit. The higher of `ai_auditMaxLength` and `1000` is used. Therefore, even with a zero limit, the error record may contain part of the provider input or response.
+
+### How to find a prompt for a specific answer
+
+1. In **Audit → Search**, select the type **AI**. Search the call record by time, user, and response content. For a saved chat, you can also search for `Thread ID` and `Message ID` in the **Description** field.
+2. In the description, you will find `Assistant ID`, the provider (`Provider`), and the model identifier set in the assistant (`Model`), if filled in. If the provider uses a continuously updated alias for the model, the identifier alone is not enough to distinguish its internal versions.
+3. If `ai_auditFinalPrompt` was enabled during the call and the content limit was positive, in the item **`Final prompt`** you will find the instructions of the main request in the wording that WebJET passed to the library `webjet-ai`. You can see the substituted macro values ​​and instructions added, for example, when editing the selected HTML, if they fit within the limit. The library only adds the protection rules and the request format for the provider later. In the case of a successful text call, `Input value` follows, possibly entering `User prompt` and the response `AI response`. [Expression substitution in instructions](../instructions/README.md#expression-substitution)
+
+In the case of a provider error, the final prompt may be in the error log if WebJET has already prepared it. In operations without text instructions and in AI in the browser, the `Final prompt` item is not generated.
+
+### How to find your current Assistant settings
+
+Enter `Assistant ID` from the call record into the **Entity ID** filter for the **AI** type. The `CREATE` record contains the initial values. The `UPDATE` records contain the changed fields, user, and modification time. For each field you are looking for, such as `instructions`, `model`, or `use_streaming`, find its last change before the call. To the right of `->` is the value after the change. You can also find the previous value to the left of `->` at the next subsequent change of that field.
+
+The call record does not contain a separate instruction revision number or a copy of all settings. The exact wording of the saved template and the values ​​of other fields can be determined if the relevant records were preserved in full length and the fields were not hidden in the audit. If the administrator modified the assistant during the processing of the request, the completion time alone is not sufficient to uniquely assign the entire configuration. In this case, verify the model and the recorded final prompt directly in the call record.
 
 ## Chat Assistant Settings
 

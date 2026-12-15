@@ -13,6 +13,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -259,23 +260,27 @@ class OAuth2DynamicErrorHandlerTest extends BaseWebjetTest {
     // ============= Logging tests =============
 
     /**
-     * Test that Adminlog is called during error handling
+     * The operational log and audit contain the mapped error code without the provider's error description.
      */
     @Test
-    void testAdminlogIsCalled() throws Exception {
+    void logsMappedErrorWithoutProviderDescription() throws Exception {
         when(session.getAttribute("oauth2_is_admin_section")).thenReturn(true);
 
         AuthenticationException exception = new OAuth2AuthenticationException(
             new OAuth2Error("access_denied", "Access denied", null),
-            "access_denied error"
+            "access_denied for user@example.com"
         );
 
         try (MockedStatic<SetCharacterEncodingFilter> filterMock = mockStatic(SetCharacterEncodingFilter.class);
-             MockedStatic<Adminlog> adminlogMock = mockStatic(Adminlog.class)) {
+             MockedStatic<Adminlog> adminlogMock = mockStatic(Adminlog.class);
+             MockedStatic<Logger> log = mockStatic(Logger.class)) {
 
             handler.onAuthenticationFailure(request, response, exception);
 
-            adminlogMock.verify(() -> Adminlog.add(eq(Adminlog.TYPE_USER_LOGON), contains("OAuth2 authentication failed"), eq(-1), eq(-1)));
+            String expected = "OAuth2 authentication failed - isAdminLogin: true, error: oauth2_access_denied";
+            adminlogMock.verify(() -> Adminlog.add(Adminlog.TYPE_USER_LOGON, expected, -1, -1));
+            log.verify(() -> Logger.error(OAuth2DynamicErrorHandler.class, expected));
+            log.verify(() -> Logger.debug(eq(OAuth2DynamicErrorHandler.class), contains("user@example.com")), never());
         }
     }
 

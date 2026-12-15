@@ -33,7 +33,7 @@ public class EmailUnsubscribedController {
      * @param emailId
      * @param hash
      */
-    @RequestMapping(path={&quot;/rest/dmail/unsubscribe&quot;})
+    @RequestMapping(path={&quot;/rest/v1/dmail/unsubscribe&quot;})
 	public String unsubscribeEmail(HttpServletRequest request)
 	{
 <span class="nc" id="L39">        String dmailStatParamValue = request.getParameter(Constants.getString(&quot;dmailStatParam&quot;));</span>

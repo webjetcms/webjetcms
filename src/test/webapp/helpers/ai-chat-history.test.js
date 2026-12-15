@@ -44,14 +44,17 @@ test('history retains attachment and generic errors while completed answers rema
         thread: { id: 'thread', revision: 3, busy: false, canContinue: true },
         messages: [
             { role: 'assistant', status: 'error', errorCategory: 'ATTACHMENT_INVALID' },
+            { role: 'assistant', status: 'error', errorCategory: 'PROMPT_INJECTION_BLOCKED', retryable: false },
             { role: 'assistant', status: 'error', errorCategory: 'UNKNOWN' },
             { role: 'assistant', status: 'complete', text: 'Saved answer' }
         ]
     });
 
-    const [attachment, failed, completed] = chat.state.messages;
+    const [attachment, blocked, failed, completed] = chat.state.messages;
     assert.equal(attachment.error, 'translated:components.ai_assistants.chat.history.attachmentUnreadable.js');
     assert.equal(attachment.retryable, false);
+    assert.equal(blocked.error, 'translated:components.ai_assistants.chat.history.promptInjectionBlocked.js');
+    assert.equal(chat._canRetry(blocked), false);
     assert.equal(failed.error, 'translated:components.ai_assistants.chat.history.generationFailed.js');
     assert.equal(completed.error, null);
     assert.equal(completed.text, 'Saved answer');

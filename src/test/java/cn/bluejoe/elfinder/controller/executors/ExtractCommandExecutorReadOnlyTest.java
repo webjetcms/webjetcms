@@ -8,6 +8,7 @@ import java.util.List;
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsService;
 import cn.bluejoe.elfinder.util.FsServiceUtils;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,8 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -30,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -229,6 +233,69 @@ class ExtractCommandExecutorReadOnlyTest extends BaseWebjetTest {
         }
     }
 
+    @Test
+    void shouldReportCompletedFilesAndWarningsWhenEntryCloseFails() throws Exception {
+        Path archive = createZip("skipped$1.txt", "first.txt", "second.txt", "third.txt");
+        Path outputDirectory = Files.createDirectory(tempDir.resolve("files"));
+        FsService fsService = mock(FsService.class);
+        FsItemEx source = mock(FsItemEx.class);
+        FsItemEx parent = mock(FsItemEx.class);
+        when(source.getPath()).thenReturn("/files/import.zip");
+        when(source.getParent()).thenReturn(parent);
+        when(source.isWritable(source)).thenReturn(true);
+        when(parent.getPath()).thenReturn("/files");
+        when(parent.isWritable(parent)).thenReturn(true);
+        Identity user = mock(Identity.class);
+        when(user.getWritableFolders()).thenReturn("/");
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.elfinder.commands.extract.skipped")).thenReturn("Skipped files");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addParameter("target", "zipHash");
+        JSONObject json = new JSONObject();
+
+        try (MockedStatic<FsServiceUtils> finder = mockStatic(FsServiceUtils.class);
+             MockedStatic<sk.iway.iwcm.system.elfinder.FsService> currentUser = mockStatic(sk.iway.iwcm.system.elfinder.FsService.class);
+             MockedStatic<UsersDB> users = mockStatic(UsersDB.class);
+             MockedStatic<Prop> props = mockStatic(Prop.class);
+             MockedStatic<Tools> tools = mockStatic(Tools.class);
+             MockedConstruction<FsItemEx> items = mockConstruction(FsItemEx.class, (item, context) -> {
+                 String name = (String) context.arguments().get(1);
+                 when(item.getPath()).thenReturn("/files/" + name);
+                 when(item.getName()).thenReturn(name);
+                 when(item.getParent()).thenReturn(parent);
+                 when(item.getMimeType()).thenReturn("text/plain");
+                 when(item.isWritable(item)).thenReturn(true);
+             });
+             MockedConstruction<IwcmOutputStream> outputs = mockConstruction(IwcmOutputStream.class, (out, context) -> {
+                 IwcmFile file = (IwcmFile) context.arguments().get(0);
+                 if ("second.txt".equals(file.getName())) {
+                     doThrow(new IOException("Upload failed")).when(out).close();
+                 }
+             })) {
+            finder.when(() -> FsServiceUtils.findItem(fsService, "zipHash")).thenReturn(source);
+            currentUser.when(sk.iway.iwcm.system.elfinder.FsService::getCurrentUser).thenReturn(user);
+            users.when(() -> UsersDB.isFolderWritable("/", "/files/import.zip")).thenReturn(true);
+            props.when(() -> Prop.getInstance(request)).thenReturn(prop);
+            tools.when(() -> Tools.getRealPath("/files/import.zip")).thenReturn(archive.toString());
+            tools.when(() -> Tools.getRealPath("/files")).thenReturn(outputDirectory.toString());
+            tools.when(() -> Tools.getRealPath("/")).thenReturn(tempDir.toString());
+
+            new ExtractCommandExecutor().execute(fsService, request, null, json);
+
+            assertEquals(2, outputs.constructed().size());
+            verify(outputs.constructed().get(0)).close();
+            verify(outputs.constructed().get(1)).close();
+        }
+
+        JSONObject response = new JSONObject(json.toString());
+        assertFalse(response.has("error"));
+        JSONArray added = response.getJSONArray("added");
+        assertEquals(1, added.length());
+        assertEquals("first.txt", added.getJSONObject(0).getString("name"));
+        assertEquals(List.of("errExtractExec", "second.txt", "Skipped files", "$1", "/files/skipped$1.txt"),
+            response.getJSONArray("warning").toList());
+    }
+
     private Path createZip(String... entryNames) throws IOException {
         Path zipFile = tempDir.resolve("import.zip");
         try (java.util.zip.ZipOutputStream output = new java.util.zip.ZipOutputStream(Files.newOutputStream(zipFile))) {
@@ -250,7 +317,7 @@ class ExtractCommandExecutorReadOnlyTest extends BaseWebjetTest {
         }
 
         @Override
-        protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles) {
+        protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles, JSONArray warning) {
             unzipCalled = true;
             return List.of();
         }
@@ -269,7 +336,7 @@ class ExtractCommandExecutorReadOnlyTest extends BaseWebjetTest {
         }
 
         @Override
-        protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles) {
+        protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi, List<String> skippedFiles, JSONArray warning) {
             extractedOutputFolder = outputFolder;
             skippedFiles.addAll(this.skippedFiles);
             return added;

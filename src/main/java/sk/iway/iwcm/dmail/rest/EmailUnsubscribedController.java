@@ -32,7 +32,7 @@ public class EmailUnsubscribedController {
      * Unsubscribe email from mailing list. Used as one click unsubscribe action (link) in email header List-Unsubscribe.
      * @param request
      */
-    @RequestMapping(path={"/rest/dmail/unsubscribe"})
+    @RequestMapping(path={"/rest/v1/dmail/unsubscribe", "/rest/dmail/unsubscribe"})
 	public String unsubscribeEmail(HttpServletRequest request)
 	{
         String dmailStatParamValue = request.getParameter(Constants.getString("dmailStatParam"));

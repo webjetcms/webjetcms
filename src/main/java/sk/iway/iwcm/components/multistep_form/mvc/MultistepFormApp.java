@@ -124,7 +124,7 @@ public class MultistepFormApp extends WebjetComponentAbstract {
             }
         }
 
-        model.addAttribute("stepPath", "/rest/multistep-form/get-step");
+        model.addAttribute("stepPath", "/rest/v1/multistep-form/get-step");
         model.addAttribute("formName", formName);
         model.addAttribute("cssTemplatePath", getValidCssTemplatePath(cssTemplate));
 
