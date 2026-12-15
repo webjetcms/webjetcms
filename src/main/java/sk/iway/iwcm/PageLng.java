@@ -23,6 +23,8 @@ import sk.iway.iwcm.i18n.Prop;
  */
 public class PageLng
 {
+   /** Set this request attribute to Boolean.TRUE to keep language changes local to the render. */
+   public static final String REQUEST_ONLY = PageLng.class.getName() + ".requestOnly";
 
    protected PageLng() {
       //utility class
@@ -43,9 +45,9 @@ public class PageLng
             lng = actualCookieValue;
          }
 
-         if (response != null)
+         if (!Boolean.TRUE.equals(request.getAttribute(REQUEST_ONLY)))
          {
-            if (actualCookieValue == null || actualCookieValue.equals(lng) == false)
+            if (response != null && (actualCookieValue == null || !actualCookieValue.equals(lng)))
             {
                Cookie c = new Cookie("lng", lng);
                c.setPath("/");
@@ -53,9 +55,9 @@ public class PageLng
                c.setHttpOnly(true);
                Tools.addCookie(c, response, request);
             }
+            request.getSession().setAttribute("lng", lng);
          }
 
-         request.getSession().setAttribute("lng", lng);
          request.setAttribute("PageLng", lng);
 
          IwayStripesUtils.setLocale(request, lng);

@@ -364,7 +364,9 @@ Po zmene `server.xml` reštartujte Tomcat.
 
 Ak WebJET CMS načítava obsah z vlastného webu cez HTTP, základnú adresu pre tieto spojenia môžete nastaviť v časti **Nastavenia → Konfigurácia** v premennej `baseHrefLoopback`. Využíva ju napríklad pri načítaní dynamických obrázkov do PDF, ako sú grafy alebo náhľady.
 
-Pri exporte cez `/topdf/` alebo `/to.pdf/` WebJET CMS vykreslí stránku interne v aktuálnej relácii návštevníka. Rovnako interne vykreslí aj detail objednávky v potvrdzovacom e-maile a v [notifikácii o zmene stavu objednávky](../../redactor/apps/eshop/invoice/README.md#karta-notifikácia). Na vykreslenie týchto šablón nepotrebujete `baseHrefLoopback`.
+Pri exporte cez `/topdf/` alebo `/to.pdf/` WebJET CMS vykreslí stránku interne v aktuálnej relácii návštevníka. Jazyk exportovanej stránky použije iba na vytvorenie PDF. Jazyk návštevníka v relácii aj v cookie zostane zachovaný. Platí to aj pri tlači cez `_printAsPdf=true`.
+
+WebJET CMS interne vykreslí aj detail objednávky v potvrdzovacom e-maile a v [notifikácii o zmene stavu objednávky](../../redactor/apps/eshop/invoice/README.md#karta-notifikácia). Na vykreslenie týchto šablón nepotrebujete `baseHrefLoopback`.
 
 Ak používate vlastnú verziu `/components/basket/invoice_email.jsp`, údaje zákazníka načítajte z objednávky podľa parametrov `invoiceId` a `auth`. Pri odoslaní notifikácie z administrácie má šablóna prístup k relácii administrátora. Údaje prihláseného používateľa preto nemusia patriť zákazníkovi.
 

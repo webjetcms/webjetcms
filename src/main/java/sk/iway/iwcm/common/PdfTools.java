@@ -80,12 +80,16 @@ public class PdfTools {
             WJResponseWrapper pageResponse = new WJResponseWrapper(null, pageRequest);
             HttpSession session = request.getSession();
             Object previewDomain = session.getAttribute("preview.editorDomainName");
+            Object previousLanguageScope = request.getAttribute(PageLng.REQUEST_ONLY);
             try
             {
+                // Other tabs can read or change the visitor's language during the forward.
+                pageRequest.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
                 dispatcher.forward(pageRequest, pageResponse);
             }
             finally
             {
+                request.setAttribute(PageLng.REQUEST_ONLY, previousLanguageScope);
                 // Resolving a page on the admin host can select a preview domain in DocDB.
                 if (!Objects.equals(previewDomain, session.getAttribute("preview.editorDomainName")))
                 {
