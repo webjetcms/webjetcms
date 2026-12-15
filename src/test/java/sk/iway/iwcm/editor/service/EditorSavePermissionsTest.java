@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.data.domain.Pageable;
@@ -355,8 +356,8 @@ class EditorSavePermissionsTest {
 
     /** Filtered folder searches return only editable direct children of the requested parent. */
     @ParameterizedTest
-    @ValueSource(strings = {"tempId", "userGroupId"})
-    void searchesOnlyAccessibleChildren(String filter) {
+    @CsvSource({"8,,true", ",8,true", "8,8,true", "8,9,false", "9,8,false"})
+    void searchesOnlyAccessibleChildren(String tempId, String userGroupId, boolean matches) {
         var candidates = List.of(groups.getGroup(10), groups.getGroup(25), groups.getGroup(26));
         for (GroupDetails folder : candidates) {
             folder.setParentGroupId(folder.getGroupId() == 26 ? 25 : 1);
@@ -367,12 +368,13 @@ class EditorSavePermissionsTest {
         var request = new MockHttpServletRequest();
         request.getSession().setAttribute(Constants.USER_KEY, user);
         request.setParameter("groupId", "1");
-        request.setParameter(filter, "8");
+        if (tempId != null) request.setParameter("tempId", tempId);
+        if (userGroupId != null) request.setParameter("userGroupId", userGroupId);
         var controller = new GroupsRestController(null, null, null, null, null);
         controller.setRequest(request);
         try (var tools = mockStatic(AiToolService.class); var translations = mockStatic(Prop.class)) {
             tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
-            assertEquals(List.of(groups.getGroup(25)), controller.getAllItems(Pageable.unpaged()).getContent());
+            assertEquals(matches ? List.of(groups.getGroup(25)) : List.of(), controller.getAllItems(Pageable.unpaged()).getContent());
         }
     }
 

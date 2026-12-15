@@ -31,7 +31,7 @@ public final class PageBuilderBlockRenderer {
         }
 
         void replace(String value) {
-            if (value == null || DIRECTIVE.matcher(value).find())
+            if (value == null || TEMPLATE_TEXT.matcher(value).find())
                 throw new IllegalArgumentException("A text slot requires plain text without template directives.");
             String original = node.getWholeText();
             // Preserve spacing between inline elements while replacing their visible copy.
@@ -46,7 +46,7 @@ public final class PageBuilderBlockRenderer {
         }
     }
 
-    private static final Pattern DIRECTIVE = Pattern.compile("![a-zA-Z_][a-zA-Z_0-9]*(?:\\(|!)|\\$\\{|#\\{");
+    // Both existing markup and replacement text may contain incomplete directives.
     private static final Pattern TEMPLATE_TEXT = Pattern.compile(
         "![a-zA-Z_][a-zA-Z_0-9]*(?:\\(.*?(?:\\)!|\\z)|!)|[$#]\\{[^}]*?(?:}|\\z)", Pattern.DOTALL);
     private static final Pattern INSTANCE_ID = Pattern.compile("__ID__", Pattern.CASE_INSENSITIVE);

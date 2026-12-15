@@ -91,7 +91,7 @@ class WebpagesDatatableTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void preservesHiddenFieldFromSelectedHistory(boolean publish) {
-        hideFieldA();
+        fieldSetting("fieldA").setHiddenEditor(true);
         DocDetails history = page("Work version value");
         when(facade.getExistingDocForEditor(123, 456)).thenReturn(history);
         DocDetails submitted = JsonMapper.builder().build().readValue(
@@ -115,10 +115,7 @@ class WebpagesDatatableTest {
     @ParameterizedTest
     @ValueSource(strings = {"Stored value", ""})
     void preservesDisabledField(String storedValue) {
-        FieldsSettingsEntity disabled = new FieldsSettingsEntity();
-        disabled.setFieldName("fieldA");
-        disabled.setDisabled(true);
-        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {disabled});
+        fieldSetting("fieldA").setDisabled(true);
         DocDetails stored = page(storedValue);
         when(facade.getExistingDocForEditor(123, 0)).thenReturn(stored);
 
@@ -155,7 +152,7 @@ class WebpagesDatatableTest {
 
         @Test
         void fullBodyKeepsProtectedFolderDefaultAndCurrentEditorFolder() {
-            hideFieldA();
+            fieldSetting("fieldA").setHiddenEditor(true);
             assertEquals(25, controller.getDefaultOptions(Pageable.unpaged(), false).getGroupId());
             assertEquals("10", request.getSession().getAttribute(Constants.SESSION_GROUP_ID));
             assertSame(draft, controller.insertItem(draft));
@@ -226,10 +223,7 @@ class WebpagesDatatableTest {
             var selected = new TemplateDetails();
             selected.setTempId(15);
             pages.when(() -> WebpagesService.requirePageTemplate(folder, 8, 15)).thenReturn(selected);
-            var field = new FieldsSettingsEntity();
-            field.setFieldName("tempId");
-            field.setDisabled(true);
-            when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {field});
+            fieldSetting("tempId").setDisabled(true);
             var change = new WebpagesRestController.NewPage("About", null, null, null, 15);
             assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.createFromFolder(change)).getStatusCode().value());
             verify(facade, never()).save(any());
@@ -245,11 +239,11 @@ class WebpagesDatatableTest {
         }
     }
 
-    private void hideFieldA() {
-        var hidden = new FieldsSettingsEntity();
-        hidden.setFieldName("fieldA");
-        hidden.setHiddenEditor(true);
-        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {hidden});
+    private FieldsSettingsEntity fieldSetting(String name) {
+        var field = new FieldsSettingsEntity();
+        field.setFieldName(name);
+        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {field});
+        return field;
     }
 
     /** Empty strings still clear editable optional fields. */

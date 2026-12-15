@@ -97,9 +97,11 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public Page<DocDetails> getAllItems(Pageable pageable) {
-        GetAllItemsDocOptions options = getDefaultOptions(pageable, true);
+        return checkListAccess(WebpagesService.getAllItems(getDefaultOptions(pageable, true)));
+    }
 
-        return checkListAccess(WebpagesService.getAllItems(options));
+    boolean isWebpageToolRequest() {
+        return AiToolService.isToolRequest(getRequest(), WebpagesRestController.class);
     }
 
     @Override
@@ -116,8 +118,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         restoreNonEditableFields(entity, one, getNonEditableProperties(entity));
         DocDetails saved = editorFacade.save(entity);
 
-        List<UserDetails> approveByUsers = editorFacade.getApprovers();
-        addInsertEditNotify(false, approveByUsers);
+        addInsertEditNotify(false, editorFacade.getApprovers());
 
         if (editorFacade.isForceReload()) setForceReload(true);
 
@@ -149,7 +150,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     @Override
     public DocDetails insertItem(DocDetails entity) {
         cleanSubmittedVirtualPaths(entity);
-        boolean toolRequest = AiToolService.isToolRequest(getRequest(), WebpagesRestController.class);
+        boolean toolRequest = isWebpageToolRequest();
         if (toolRequest) {
             validateToolCreate(entity); // Checks the persisted folder, including Trash.
         } else if (entity.getEditorFields() != null && entity.getEditorFields().getGroupDetails() != null) {
@@ -167,8 +168,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         //ostatne ako zmena adresara vyvolava reload uz standardne
         if (WebpagesService.isTreeShowPages(getUser())) setForceReload(true);
 
-        List<UserDetails> approveByUsers = editorFacade.getApprovers();
-        addInsertEditNotify(true, approveByUsers);
+        addInsertEditNotify(true, editorFacade.getApprovers());
         if (toolRequest) addNotifyToEditorFields(saved);
 
         if (RequestBean.getAttribute("forceReloadTree")!=null) setForceReload(true);
@@ -244,20 +244,23 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public DocDetails getOneItem(long id) {
-        int groupId = getGroupIdParam();
-        int historyId = Tools.getIntValue(getRequest().getParameter("historyId"), -1);
-
-        boolean tool = AiToolService.isToolRequest(getRequest(), WebpagesRestController.class);
+        boolean tool = isWebpageToolRequest();
+        String history = getRequest().getParameter("historyId");
+        int groupId;
         if (tool && id == -1) {
-            if (Tools.getIntValue(getRequest().getParameter(GROUP_ID_PARAM_NAME), 0) < 1 || getRequest().getParameter("historyId") != null)
+            // New pages must specify the destination explicitly, without the editor's root fallback.
+            groupId = Tools.getIntValue(getRequest().getParameter(GROUP_ID_PARAM_NAME), 0);
+            if (groupId < 1 || history != null)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use id=-1 with a positive groupId and no historyId.");
             WebpagesService.requireCreateFolder(getUser(), groupId);
-        } else if (tool && (id < 1 || id > Integer.MAX_VALUE || groupId < 1 || groupId == Constants.getInt("systemPagesDocsToApprove"))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a page ID and optional historyId.");
+        } else {
+            groupId = getGroupIdParam();
+            if (tool && (id < 1 || id > Integer.MAX_VALUE || groupId < 1 || groupId == Constants.getInt("systemPagesDocsToApprove")))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a page ID and optional historyId.");
         }
 
         List<NotifyBean> notifyList = new ArrayList<>();
-        DocDetails docToReturn = WebpagesService.getOneItem(id, groupId, historyId, editorFacade, docAtrDefRepository, notifyList, getRequest());
+        DocDetails docToReturn = WebpagesService.getOneItem(id, groupId, Tools.getIntValue(history, -1), editorFacade, docAtrDefRepository, notifyList, getRequest());
         addNotify(notifyList);
 
         return docToReturn;
@@ -313,18 +316,8 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             getSearchProperties(params, searchProperties, searchWrapped, null, false);
 
             // Use the base search filters here. WebpagesService adds the read scope when it builds the recent-pages query.
-            Specification<DocDetails> columnsSpecification = super.getSearchConditions(searchProperties, params, search);
-
-            GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
-
-            options.setGroupId(groupId);
-            options.setUserGroupId(Tools.getIntValue(getRequest().getParameter("userGroupId"), -1));
-            options.setPageable(pageable);
-            options.setDocDetailsRepository(docDetailsRepository);
-            options.setDocAtrDefRepository(docAtrDefRepository);
-            options.setColumnsSpecification(columnsSpecification);
-
-            //If second param columnsSpecification is set, method will join columnsSpecification to created specification by method
+            GetAllItemsDocOptions options = listOptions(groupId, pageable);
+            options.setColumnsSpecification(super.getSearchConditions(searchProperties, params, search));
             return checkListAccess(WebpagesService.getAllItems(options));
         }
 
@@ -339,11 +332,10 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
      * @throws ResponseStatusException if any result in an AI tool request is outside the current domain or inaccessible
      */
     private Page<DocDetails> checkListAccess(Page<DocDetails> pages) {
-        if (AiToolService.isToolRequest(getRequest(), WebpagesRestController.class)) {
-            for (DocDetails page : pages) {
-                if (!WebpagesService.isInCurrentDomain(GroupsDB.getInstance().getGroup(page.getGroupId())) || !EditorService.hasPagePermission(getUser(), page))
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "List pages within an accessible folder.");
-            }
+        if (!isWebpageToolRequest()) return pages;
+        for (DocDetails page : pages) {
+            if (!WebpagesService.isInCurrentDomain(GroupsDB.getInstance().getGroup(page.getGroupId())) || !EditorService.hasPagePermission(getUser(), page))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "List pages within an accessible folder.");
         }
         return pages;
     }
@@ -368,7 +360,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public void afterSave(DocDetails entity, DocDetails saved) {
-        if (!AiToolService.isToolRequest(getRequest(), WebpagesRestController.class)) setPreviewObject(saved, getRequest());
+        if (!isWebpageToolRequest()) setPreviewObject(saved, getRequest());
     }
 
     /**
@@ -492,29 +484,28 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
      * @return
      */
     public GetAllItemsDocOptions getDefaultOptions(Pageable pageable, boolean checkPerms) {
-        GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
-
         int groupId = getGroupIdParam();
-        if (!AiToolService.isToolRequest(getRequest(), WebpagesRestController.class)) {
+        GetAllItemsDocOptions options = listOptions(groupId, pageable);
+        if (!isWebpageToolRequest()) {
             getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(groupId));
         }
+        options.setTempId(Tools.getIntValue(getRequest().getParameter("tempId"), -1));
+        options.setRecursiveSubfolders("true".equals(getRequest().getParameter("recursive")));
 
+        if (checkPerms && groupId != Constants.getInt("systemPagesRecentPages")
+                && !GroupsDB.isGroupEditable(getUser(), groupId) && !GroupsDB.isGroupViewable(getUser(), groupId)) {
+            throwError("components.jstree.access_denied__group");
+        }
+        return options;
+    }
+
+    private GetAllItemsDocOptions listOptions(int groupId, Pageable pageable) {
+        GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
         options.setGroupId(groupId);
         options.setUserGroupId(Tools.getIntValue(getRequest().getParameter("userGroupId"), -1));
         options.setPageable(pageable);
-
         options.setDocDetailsRepository(docDetailsRepository);
         options.setDocAtrDefRepository(docAtrDefRepository);
-
-        options.setTempId(Tools.getIntValue(getRequest().getParameter("tempId"), -1));
-
-        if("true".equals(getRequest().getParameter("recursive"))) options.setRecursiveSubfolders(true);
-
-        if (checkPerms) {
-            if (options.getGroupId()!=Constants.getInt("systemPagesRecentPages") && GroupsDB.isGroupEditable(getUser(), options.getGroupId())==false && GroupsDB.isGroupViewable(getUser(), options.getGroupId())==false) {
-                throwError("components.jstree.access_denied__group");
-            }
-        }
         return options;
     }
 

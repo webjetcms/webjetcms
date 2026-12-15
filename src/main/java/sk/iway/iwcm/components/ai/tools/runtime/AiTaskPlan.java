@@ -73,19 +73,17 @@ public record AiTaskPlan(List<Step> steps) {
 
     /** Drafting can happen between two tool calls. Advancing past a pending step acknowledges that work. */
     public AiTaskPlan withIntermediateSteps() {
-        int reached = -1;
-        for (int i = 0; i < steps.size(); i++) {
-            String status = steps.get(i).status();
-            if ("completed".equals(status) || "in_progress".equals(status)) reached = i;
-        }
-        List<Step> updated = new ArrayList<>(steps);
-        for (int i = 0; i < reached; i++) {
+        boolean advanced = false;
+        List<Step> updated = null;
+        for (int i = steps.size() - 1; i >= 0; i--) {
             Step step = steps.get(i);
-            if ("pending".equals(step.status()) && step.current() == null) {
+            if ("completed".equals(step.status()) || "in_progress".equals(step.status())) advanced = true;
+            else if (advanced && "pending".equals(step.status()) && step.current() == null) {
+                if (updated == null) updated = new ArrayList<>(steps);
                 updated.set(i, new Step(step.title(), "completed", null, null));
             }
         }
-        return updated.equals(steps) ? this : new AiTaskPlan(List.copyOf(updated));
+        return updated == null ? this : new AiTaskPlan(List.copyOf(updated));
     }
 
     /** Session-only chats reconstruct the card from the same observations used for tool continuation. */

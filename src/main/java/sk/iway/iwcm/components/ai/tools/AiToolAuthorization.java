@@ -102,7 +102,7 @@ public class AiToolAuthorization {
 
     /** Offers only unambiguous domain skills that the active assistant can load. */
     List<AiSkillRepository.SkillPreview> skillReferences(AiAssistantRuntime runtime) {
-        if (runtime.tools().stream().noneMatch(tool -> AiAssistantRuntime.LOAD_SKILL.equals(tool.name()))) return List.of();
+        if (!runtime.hasTool(AiAssistantRuntime.LOAD_SKILL)) return List.of();
         var previews = skills.findPreviews(CloudToolsForCore.getDomainId());
         var unique = AiSkillRepository.unambiguousNameKeys(previews.stream().map(AiSkillRepository.SkillPreview::name).toList());
         return previews.stream()
@@ -114,7 +114,7 @@ public class AiToolAuthorization {
     Optional<AiAssistantRuntime.Skill> assignedSkill(String name, HttpServletRequest request) {
         return assignedAssistant(request).flatMap(runtime -> {
             if (!runtime.discoversCatalog()) return Optional.ofNullable(runtime.skills().get(name));
-            if (runtime.tools().stream().noneMatch(tool -> AiAssistantRuntime.LOAD_SKILL.equals(tool.name()))) return Optional.empty();
+            if (!runtime.hasTool(AiAssistantRuntime.LOAD_SKILL)) return Optional.empty();
             var matches = skills.findCatalogMatches(CloudToolsForCore.getDomainId(), name, PageRequest.of(0, 2));
             return matches.size() == 1 ? Optional.of(runtime.catalogSkill(matches.get(0), registry)) : Optional.empty();
         });
@@ -201,7 +201,7 @@ public class AiToolAuthorization {
             AssistantDefinitionEntity assigned = null;
             if (access != Access.CATALOG && assistantId != null) {
                 assigned = assistant(Long.parseLong(assistantId), request)
-                        .filter(runtime -> runtime.tools().stream().anyMatch(tool -> tool.name().equals(entry.definition().name())))
+                        .filter(runtime -> runtime.hasTool(entry.definition().name()))
                         .map(AiAssistantRuntime::assistant).orElse(null);
                 if (assigned == null) return false;
             }

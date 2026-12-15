@@ -33,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -147,16 +148,47 @@ class AiChatServiceTest {
     @AfterEach
     void close() { service.destroy(); translations.close(); audit.close(); tools.close(); }
 
+    private static AiChatRequest question(String thread, Long revision) {
+        return new AiChatRequest(thread, 12L, UUID.randomUUID().toString(), revision, "Question", null);
+    }
+
     private AiChatService.Prepared prepare(String thread, Long revision) {
-        return service.prepare(new AiChatRequest(thread, 12L, UUID.randomUUID().toString(), revision, "Question", null), scope);
+        return service.prepare(question(thread, revision), scope);
+    }
+
+    private AiChatService.Prepared replay(AiChatService.Prepared original) {
+        var turn = original.turn();
+        return service.prepare(new AiChatRequest(turn.thread().getId(), 12L, turn.message().getRequestId(), 0L, "Question", null), scope);
     }
 
     private AssistantResponseDTO execute(AiChatService.Prepared prepared) {
-        return service.execute(prepared, text -> { }, false, request);
+        return execute(prepared, false);
+    }
+
+    private AssistantResponseDTO execute(AiChatService.Prepared prepared, boolean streaming) {
+        return service.execute(prepared, text -> { }, streaming, request);
+    }
+
+    private String auditEntry(int tokens, String prefix, String... details) {
+        var entry = ArgumentCaptor.forClass(String.class);
+        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), entry.capture(), eq(tokens), eq(-1)));
+        String value = entry.getValue();
+        assertTrue(value.startsWith(prefix), value);
+        for (String detail : details) assertTrue(value.contains(detail), "Missing audit detail: " + detail);
+        return value;
+    }
+
+    private void assertCharge(int tokens) {
+        var records = ArgumentCaptor.forClass(AiStatEntity.class);
+        verify(statistics).save(records.capture());
+        var record = records.getValue();
+        assertEquals(assistant.getId(), record.getAssistantId());
+        assertEquals(scope.domainId(), record.getDomainId());
+        assertEquals(tokens, record.getUsedTokens());
     }
 
     private AssistantResponseDTO continueTools(AssistantResponseDTO step, String requestId, List<Result> results) {
-        var next = new AiChatRequest(step.getThreadId(), 12L, requestId, step.getRevision(), "Question", null, null, null, false, results);
+        var next = new AiChatRequest(step.getThreadId(), 12L, requestId, step.getRevision(), "Question", null, null, null, false, results, null);
         return execute(service.prepare(next, scope));
     }
 
@@ -236,8 +268,8 @@ class AiChatServiceTest {
             """, """
             {"type":"call","name":"add_record","arguments":{"title":"Page","_progress":"3"}}
             """, "Saved page.");
-        String id = UUID.randomUUID().toString();
-        var input = new AiChatRequest(null, 12L, id, null, "Question", null);
+        var input = question(null, null);
+        String id = input.requestId();
         var first = execute(service.prepare(input, scope));
         var lookup = first.getToolCall();
         assertEquals(Map.of("names", List.of("add_record")), lookup.arguments());
@@ -285,7 +317,7 @@ class AiChatServiceTest {
     @Test
     void replaysOnlyPermittedUnclaimedWrites() throws Exception {
         var inputs = stubToolDecisions("{\"type\":\"call\",\"name\":\"add_record\",\"arguments\":{\"title\":\"Page\"}}");
-        var input = new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Question", null);
+        var input = question(null, null);
         var original = execute(service.prepare(input, scope));
         var call = original.getToolCall();
         assertNotNull(call);
@@ -314,6 +346,10 @@ class AiChatServiceTest {
             return new AiResponse(decision, List.of(), new TokenUsage(1, 2, 3, Map.of()), "completed", id);
         }).when(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
         return inputs;
+    }
+
+    private static MockMultipartFile imageUpload() {
+        return new MockMultipartFile("files", "image.png", "image/png", new byte[] {(byte)137, 80, 78, 71, 13, 10, 26, 10});
     }
 
     private List<AiChatAttachments.Upload> notes(String text) throws Exception {
@@ -357,8 +393,8 @@ class AiChatServiceTest {
                 Map.of("type", "object", "description", "Field help. ".repeat(300)), "/count", "GET", Map.of());
             var definitions = direct ? List.of(details, lookup, count) : List.of(skill, details, lookup);
             when(toolService.resolve(assistant, scope.domainId(), request)).thenReturn(new AiAssistantRuntime(assistant, "", definitions, false));
-            String id = UUID.randomUUID().toString();
-            var initial = new AiChatRequest(null, 12L, id, null, "Question", null);
+            var initial = question(null, null);
+            String id = initial.requestId();
             var step = execute(service.prepare(initial, scope, notes("attachment-marker")));
             var observations = new ArrayList<Result>();
             if (!direct) {
@@ -434,17 +470,23 @@ class AiChatServiceTest {
         if (n >= 3) usage.put(gemini ? "total_input_tokens" : "input_tokens", 4).put(gemini ? "total_output_tokens" : "output_tokens", 1);
         var step = reply.putArray(gemini ? "steps" : "output").addObject();
         if (n < 4) {
-            var args = n == 1 ? Map.of("name", "records") : n == 2 ? Map.of() : Map.of("id", 42, "_progress", "1|Read record");
+            var args = switch (n) {
+                case 1 -> Map.of("name", "records");
+                case 2 -> Map.of(); // Missing required id.
+                default -> Map.of("id", 42, "_progress", "1|Read record");
+            };
             step.put("type", "function_call").put("name", n == 1 ? AiAssistantRuntime.LOAD_SKILL : "lookup")
                 .put(gemini ? "id" : "call_id", "call-" + n);
             if (gemini) step.set("arguments", JSON.valueToTree(args));
             else step.put("arguments", JSON.writeValueAsString(args));
-            if (n == 2 && "malformedJson".equals(rejection)) step.put("arguments", "{\"id\":");
-            if (n == 2 && "duplicateField".equals(rejection)) {
-                step.put("arguments", "{\"body\":{\"editorFields\":{\"plannedPublishingEnabled\":true,\"plannedPublishingEnabled\":true}}}");
+            if (n == 2) {
+                switch (rejection) {
+                    case "malformedJson" -> step.put("arguments", "{\"id\":");
+                    case "duplicateField" -> step.put("arguments", "{\"body\":{\"editorFields\":{\"plannedPublishingEnabled\":true,\"plannedPublishingEnabled\":true}}}");
+                    case "nonObject" -> step.putArray("arguments").add(42);
+                    case "missingCallId" -> step.remove(gemini ? "id" : "call_id");
+                }
             }
-            if (n == 2 && "nonObject".equals(rejection)) step.putArray("arguments").add(42);
-            if (n == 2 && "missingCallId".equals(rejection)) step.remove(gemini ? "id" : "call_id");
         } else {
             step.put("type", gemini ? "model_output" : "message").putArray("content").addObject()
                 .put("type", gemini ? "text" : "output_text").put("text", "Welcome");
@@ -533,6 +575,7 @@ class AiChatServiceTest {
         var answer = saved.messages().get(1);
         assertEquals(List.of("id-1", "id-2").subList(0, attempts - 1), answer.getEarlierProviderResponseIds());
         assertEquals("id-" + attempts, answer.getProviderResponseId());
+        assertEquals(List.of("id-1", "id-2", "id-3").subList(0, attempts), answer.responsesToDelete());
         assertNull(answer.getPendingToolCall());
         assertNull(saved.thread().getLastResponseId());
     }
@@ -591,11 +634,8 @@ class AiChatServiceTest {
     void rejectsReachedTokenLimitBeforeProcessingAttachments(boolean withAttachment, boolean streaming) throws Exception {
         assistant.setTokenLimit(100L);
         assistant.setUsedTokens(0L);
-        var uploads = withAttachment ? AiChatAttachments.read(List.of(
-            new MockMultipartFile("files", "image.png", "image/png", new byte[] {(byte)137, 80, 78, 71, 13, 10, 26, 10})))
-            : List.<AiChatAttachments.Upload>of();
-        String requestId = UUID.randomUUID().toString();
-        var input = new AiChatRequest(null, 12L, requestId, null, "Question", null);
+        List<AiChatAttachments.Upload> uploads = withAttachment ? AiChatAttachments.read(List.of(imageUpload())) : List.of();
+        var input = question(null, null);
         var prepared = service.prepare(input, scope, uploads);
         // Another request exhausted the limit while this attempt was waiting to execute.
         when(assistants.countWithReachedTokenLimit(12L, 7)).thenReturn(1L);
@@ -617,17 +657,17 @@ class AiChatServiceTest {
         assertEquals("TOKEN_LIMIT_REACHED", saved.messages().get(1).getErrorCategory());
 
         var duplicate = service.prepare(input, scope, uploads);
-        assertEquals(response.getError(), service.execute(duplicate, text -> { }, streaming, request).getError());
-        verify(assistants, times(1)).countWithReachedTokenLimit(12L, 7);
+        assertEquals(response.getError(), execute(duplicate, streaming).getError());
+        verify(assistants).countWithReachedTokenLimit(12L, 7);
     }
 
     /** Replays a completed delivery after the budget is exhausted without checking or charging it again. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void replaysCompletedResponseAfterTokenLimitIsReached(boolean streaming) throws Exception {
-        var input = new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Question", null);
+        var input = question(null, null);
         var first = service.prepare(input, scope);
-        assertEquals("Answer", service.execute(first, text -> { }, streaming, request).getResponse());
+        assertEquals("Answer", execute(first, streaming).getResponse());
         when(assistants.countWithReachedTokenLimit(12L, 7)).thenReturn(1L);
 
         var duplicate = service.prepare(input, scope);
@@ -636,10 +676,10 @@ class AiChatServiceTest {
         assertTrue(duplicate.turn().duplicate());
         assertNull(replay.getError());
         assertEquals("Answer", replay.getResponse());
-        verify(assistants, times(1)).countWithReachedTokenLimit(12L, 7);
-        verify(provider, times(1)).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
-        verify(statistics, times(1)).save(any());
-        verify(assistants, times(1)).incrementUsedTokens(12L, 7, 3L);
+        verify(assistants).countWithReachedTokenLimit(12L, 7);
+        verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
+        verify(statistics).save(any());
+        verify(assistants).incrementUsedTokens(12L, 7, 3L);
     }
 
     /** A new retry succeeds after resetting usage and preserves the failed attempt in history. */
@@ -648,17 +688,17 @@ class AiChatServiceTest {
     void retriesAfterTokenUsageReset(boolean streaming) {
         when(assistants.countWithReachedTokenLimit(12L, 7)).thenReturn(1L);
         var first = prepare(null, null);
-        assertEquals("TOKEN_LIMIT_REACHED", service.execute(first, text -> { }, streaming, request).getErrorCategory());
+        assertEquals("TOKEN_LIMIT_REACHED", execute(first, streaming).getErrorCategory());
         when(assistants.countWithReachedTokenLimit(12L, 7)).thenReturn(0L);
         var retry = service.prepare(new AiChatRequest(first.turn().thread().getId(), 12L, UUID.randomUUID().toString(),
             1L, "Question", first.turn().message().getId()), scope);
 
-        var response = service.execute(retry, text -> { }, streaming, request);
+        var response = execute(retry, streaming);
 
         assertNull(response.getError());
         assertEquals("Answer", response.getResponse());
         verify(assistants, times(2)).countWithReachedTokenLimit(12L, 7);
-        verify(statistics, times(1)).save(any());
+        verify(statistics).save(any());
         var saved = store.get(first.turn().thread().getId(), scope);
         assertNull(saved.thread().getActiveMessageId());
         assertEquals("TOKEN_LIMIT_REACHED", saved.messages().get(1).getErrorCategory());
@@ -678,31 +718,19 @@ class AiChatServiceTest {
         var prepared = service.prepare(new AiChatRequest(null, 12L, requestId, null, "Question", null,
             context, "<p>Original page</p>"), scope);
 
-        var response = service.execute(prepared, text -> { }, streaming, request);
+        var response = execute(prepared, streaming);
         assertEquals(3, response.getTotalTokens());
         var duplicate = service.prepare(new AiChatRequest(prepared.turn().thread().getId(), 12L, requestId, 0L,
             "Question", null, context, "<p>Original page</p>"), scope);
-        service.execute(duplicate, text -> { }, streaming, request);
+        execute(duplicate, streaming);
 
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value ->
-            value.startsWith("ANSWER_COMPLETED: Assistant (openai)")
-                && value.contains("Assistant ID: 12") && value.contains("Assistant name: Assistant")
-                && value.contains("Provider: openai") && value.contains("Model: model")
-                && value.contains("Field from: data") && value.contains("Field to: data")
-                && value.contains("Thread ID: " + prepared.turn().thread().getId())
-                && value.contains("Action cost:") && value.contains("input_tokens: 1")
-                && value.contains("output_tokens: 2") && value.contains("total_tokens: 3")
-                && value.contains("cached_tokens: 1")
-                && value.contains("Input value:\n<p>Original page</p>")
-                && value.contains("User prompt:\nQuestion") && value.contains("AI response:\nAnswer")), eq(3), eq(-1)), times(1));
-        var records = org.mockito.ArgumentCaptor.forClass(AiStatEntity.class);
-        verify(statistics, times(1)).save(records.capture());
-        assertEquals(12L, records.getValue().getAssistantId());
-        assertEquals(7, records.getValue().getDomainId());
-        assertEquals(3, records.getValue().getUsedTokens());
+        auditEntry(3, "ANSWER_COMPLETED: Assistant (openai)", "Assistant ID: 12", "Assistant name: Assistant",
+            "Provider: openai", "Model: model", "Field from: data", "Field to: data", "Thread ID: " + response.getThreadId(),
+            "Action cost:", "input_tokens: 1", "output_tokens: 2", "total_tokens: 3", "cached_tokens: 1",
+            "Input value:\n<p>Original page</p>", "User prompt:\nQuestion", "AI response:\nAnswer");
+        assertCharge(3);
     }
 
-    /** Failed and cancelled calls retain the same assistant, question and provider status metadata. */
     /** Errors retain their category and response stage, with bounded diagnostics available only in the audit. */
     @ParameterizedTest
     @CsvSource({"UNKNOWN,503,ERROR,0", "UNKNOWN,503,ERROR,40", "UNKNOWN,503,ERROR,2000", "CANCELLED,0,CANCELLED,2000"})
@@ -716,13 +744,8 @@ class AiChatServiceTest {
         assertFalse(result.getError().contains("store(true)"));
         verifyNoInteractions(statistics);
 
-        var description = org.mockito.ArgumentCaptor.forClass(String.class);
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), description.capture(), eq(0), eq(-1)));
-        String value = description.getValue();
-        assertTrue(value.startsWith(auditStatus + ": Assistant (openai) getPersistentChatResponse"));
-        assertTrue(value.contains("Thread ID: " + turn.turn().thread().getId()));
-        assertTrue(value.contains("Error category: " + category));
-        assertTrue(value.contains("Failure stage: generation"));
+        String value = auditEntry(0, auditStatus + ": Assistant (openai) getPersistentChatResponse",
+            "Thread ID: " + result.getThreadId(), "Error category: " + category, "Failure stage: generation");
         assertFalse(value.contains("token=key"));
         if (status > 0) assertTrue(value.contains("Provider status: " + status));
         if (limit == 0) assertFalse(value.contains("Provider diagnostic:"));
@@ -742,12 +765,7 @@ class AiChatServiceTest {
         var prepared = service.prepare(new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, question, null), scope);
         execute(prepared);
 
-        var description = org.mockito.ArgumentCaptor.forClass(String.class);
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), description.capture(), eq(3), eq(-1)));
-        String value = description.getValue();
-        assertTrue(value.contains("Assistant ID: 12"));
-        assertTrue(value.contains("Thread ID: " + prepared.turn().thread().getId()));
-        assertTrue(value.contains("total_tokens: 3"));
+        String value = auditEntry(3, "ANSWER_COMPLETED", "Assistant ID: 12", "Thread ID: " + prepared.turn().thread().getId(), "total_tokens: 3");
         if (maxLength <= 0) {
             assertFalse(value.contains("Input value:"));
             assertFalse(value.contains("User prompt:"));
@@ -789,10 +807,8 @@ class AiChatServiceTest {
         var prepared = prepare(null, null);
 
         assertEquals("CANCELLED", execute(prepared).getErrorCategory());
-        var records = org.mockito.ArgumentCaptor.forClass(AiStatEntity.class);
-        verify(statistics).save(records.capture());
-        assertEquals(3, records.getValue().getUsedTokens());
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), startsWith("CANCELLED: Assistant (openai)"), eq(3), eq(-1)));
+        assertCharge(3);
+        auditEntry(3, "CANCELLED: Assistant (openai)");
         assertEquals(3, store.get(prepared.turn().thread().getId(), scope).messages().get(1).getTotalTokens());
     }
 
@@ -810,8 +826,7 @@ class AiChatServiceTest {
         assertFalse(saved.isStorageUnknown());
         assertEquals(0, saved.getTotalTokens());
         assertFalse(saved.getRetryable());
-        var replay = service.prepare(new AiChatRequest(id, 12L, saved.getRequestId(), 0L, "Question", null), scope);
-        assertEquals(response.getError(), execute(replay).getError());
+        assertEquals(response.getError(), execute(replay(prepared)).getError());
         verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
         verifyNoInteractions(statistics);
     }
@@ -825,7 +840,7 @@ class AiChatServiceTest {
         when(provider.getPersistentChatResponse(any(), any(), any(), eq(streaming), same(config), any())).thenThrow(failure);
         var prepared = prepare(null, null);
 
-        var response = service.execute(prepared, text -> { }, streaming, request);
+        var response = execute(prepared, streaming);
         assertEquals(retryable, response.getRetryable());
         assertEquals("UNKNOWN", response.getErrorCategory());
         assertEquals(400, response.getProviderStatusCode());
@@ -834,10 +849,10 @@ class AiChatServiceTest {
         var saved = new AiChatStore().get(id, scope).messages().get(1);
         assertEquals(retryable, saved.getRetryable());
         assertEquals(retryable, service.detail(id, scope).messages().get(1).retryable());
-        var duplicate = service.prepare(new AiChatRequest(id, 12L, prepared.turn().message().getRequestId(), 0L, "Question", null), scope);
+        var duplicate = replay(prepared);
         assertTrue(duplicate.turn().duplicate());
-        assertEquals(retryable, service.execute(duplicate, text -> { }, streaming, request).getRetryable());
-        verify(provider, times(1)).getPersistentChatResponse(any(), any(), any(), eq(streaming), same(config), any());
+        assertEquals(retryable, execute(duplicate, streaming).getRetryable());
+        verify(provider).getPersistentChatResponse(any(), any(), any(), eq(streaming), same(config), any());
     }
 
     /** Removing the global binding preserves history but prevents new global conversations and continuation. */
@@ -871,7 +886,7 @@ class AiChatServiceTest {
         String text = "Before !INCLUDE(/components/gallery/gallery.jsp, perexGroup=1)! after";
         var files = AiChatAttachments.read(List.of(
             new MockMultipartFile("files", "notes.txt", "text/plain", text.getBytes(StandardCharsets.UTF_8)),
-            new MockMultipartFile("files", "image.png", "image/png", new byte[] {(byte)137, 80, 78, 71, 13, 10, 26, 10})));
+            imageUpload()));
         var prepared = service.prepare(new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Read these", null), scope, files);
         when(provider.describeChatImage(any(), any(), any(), same(config))).thenReturn(
             new AiResponse("Image description", List.of(), new TokenUsage(2, 2, 4, Map.of()), "completed"));
@@ -892,21 +907,16 @@ class AiChatServiceTest {
         assertEquals(text, saved.get(1).getText());
         assertEquals(new TokenBreakdown(3, 4), saved.get(1).getTokenBreakdown());
         assertEquals(2, saved.get(0).getAttachments().size());
-        var records = org.mockito.ArgumentCaptor.forClass(AiStatEntity.class);
-        verify(statistics).save(records.capture());
-        assertEquals(7, records.getValue().getUsedTokens());
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value ->
-            value.startsWith("ANSWER_COMPLETED: Assistant (openai) getPersistentChatStreamResponse")
-                && value.contains("Final prompt:\nSummarize the attached documents.")
-                && value.contains("input_tokens: 3") && value.contains("output_tokens: 4")
-                && value.contains("total_tokens: 7")), eq(7), eq(-1)));
+        assertCharge(7);
+        auditEntry(7, "ANSWER_COMPLETED: Assistant (openai) getPersistentChatStreamResponse",
+            "Final prompt:\nSummarize the attached documents.", "input_tokens: 3", "output_tokens: 4", "total_tokens: 7");
     }
 
     /** A later unreadable document does not discard the cost of an image already described for this attempt. */
     @Test
     void retainsImageUsageWhenFollowingAttachmentFails() throws Exception {
         var uploads = AiChatAttachments.read(List.of(
-            new MockMultipartFile("files", "image.png", "image/png", new byte[] {(byte)137, 80, 78, 71, 13, 10, 26, 10}),
+            imageUpload(),
             new MockMultipartFile("files", "broken.pdf", "application/pdf", "%PDF-broken".getBytes(StandardCharsets.UTF_8))));
         when(provider.describeChatImage(any(), any(), any(), same(config))).thenReturn(
             new AiResponse("Image description", List.of(), new TokenUsage(2, 2, 4, Map.of()), "completed"));
@@ -922,13 +932,9 @@ class AiChatServiceTest {
             prepared.turn().message().getRequestId(), 0L, "Read these", null), scope, uploads);
         assertFalse(execute(duplicate).getRetryable());
         verify(provider, never()).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
-        var records = org.mockito.ArgumentCaptor.forClass(AiStatEntity.class);
-        verify(statistics, times(1)).save(records.capture());
-        assertEquals(4, records.getValue().getUsedTokens());
-        audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), argThat(value ->
-            value.startsWith("ERROR: Assistant (openai)") && value.contains("Error category: ATTACHMENT_INVALID")
-                && value.contains("input_tokens: 2") && value.contains("output_tokens: 2")
-                && value.contains("total_tokens: 4")), eq(4), eq(-1)), times(1));
+        assertCharge(4);
+        auditEntry(4, "ERROR: Assistant (openai)", "Error category: ATTACHMENT_INVALID",
+            "input_tokens: 2", "output_tokens: 2", "total_tokens: 4");
 
         var inputs = stubToolDecisions("Follow-up answer");
         var next = execute(prepare(response.getThreadId(), response.getRevision()));
@@ -949,9 +955,9 @@ class AiChatServiceTest {
         assertEquals("components.ai_assistants.chat.history.generationFailed.js", response.getError());
         assertTrue(response.getRetryable());
         assertEquals("error", new AiChatStore().get(id, scope).messages().get(1).getStatus());
-        var duplicate = service.prepare(new AiChatRequest(id, 12L, prepared.turn().message().getRequestId(), 0L, "Question", null), scope);
+        var duplicate = replay(prepared);
         assertTrue(execute(duplicate).getRetryable());
-        verify(provider, times(1)).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
+        verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
     }
 
     /** Keeps history after partial cleanup and retries only responses without confirmed deletion or absence. */
@@ -961,9 +967,9 @@ class AiChatServiceTest {
         var first = prepare(null, null);
         assertEquals("Answer", execute(first).getResponse());
         String id = first.turn().thread().getId();
-        var duplicate = service.prepare(new AiChatRequest(id, 12L, first.turn().message().getRequestId(), 0L, "Question", null), scope);
+        var duplicate = replay(first);
         assertEquals("Answer", execute(duplicate).getResponse());
-        verify(provider, times(1)).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
+        verify(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), any(), any());
         when(provider.getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any())).thenAnswer(call -> {
             assertEquals("response-one", call.<InputDataDTO>getArgument(1).getPreviousResponseId());
             call.<AiLifecycleListener>getArgument(5).onResponseId("response-two");
@@ -1077,19 +1083,18 @@ class AiChatServiceTest {
         var context = new AiChatContext("/admin/rest/web-pages", "42", "data");
         String originalPage = "<p>Original page</p>!INCLUDE(/components/page.jsp)!";
         String document = "<p>Document context</p>!INCLUDE(/components/attachment.jsp)!";
-        var files = AiChatAttachments.read(List.of(new MockMultipartFile("files", "notes.txt", "text/plain",
-            document.getBytes(StandardCharsets.UTF_8))));
+        var files = notes(document);
         var first = service.prepare(new AiChatRequest(null, 12L, UUID.randomUUID().toString(), null, "Question", null,
             context, originalPage, inputIsSelectedTextInEditor), scope, files);
         when(provider.getPersistentChatResponse(any(), any(), any(), eq(streaming), same(config), any()))
             .thenThrow(new AiProviderException("openai", 503, "Try again", null, true));
-        assertNotNull(service.execute(first, text -> { }, streaming, request).getError());
+        assertNotNull(execute(first, streaming).getError());
         String id = first.turn().thread().getId();
         var retry = service.prepare(new AiChatRequest(id, 12L, UUID.randomUUID().toString(), 1L, "Question", first.turn().message().getId(),
             context, "<p>Changed page</p>"), scope);
-        assertNotNull(service.execute(retry, text -> { }, streaming, request).getError());
+        assertNotNull(execute(retry, streaming).getError());
 
-        var inputs = org.mockito.ArgumentCaptor.forClass(InputDataDTO.class);
+        var inputs = ArgumentCaptor.forClass(InputDataDTO.class);
         verify(provider, times(2)).getPersistentChatResponse(any(), inputs.capture(), any(), eq(streaming), same(config), any());
         String attachmentContext = "\nAttachment: notes.txt\n" + document + "\n";
         for (InputDataDTO input : inputs.getAllValues()) {

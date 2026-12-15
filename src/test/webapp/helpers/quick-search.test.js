@@ -1,15 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 const jquery = require('jquery');
 const moment = require('moment/min/moment-with-locales');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const readAdmin = file => fs.readFileSync(path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js', file), 'utf8')
-    .replace(/^import .+;\r?$/gm, '').replace(/^export /gm, '');
+const readAdmin = file => readAdminSource('src/js/' + file);
 const suggestion = title => [{ doc_id: 42, title, label: '/banner.html' }];
 const emptyPage = { content: [], totalElements: 0, last: true };
 const pageItems = (source, offset = 0) => Array.from({ length: 10 }, (_, index) => {
@@ -115,18 +114,16 @@ function fixture(t, denied = [], options = {}) {
         vm.runInContext(`${readAdmin('select-picker.js')}\nWJ.initSelectPicker = initSelectPicker;`, context);
         const tooltipStart = webjet.indexOf('    function initTooltip(');
         vm.runInContext(`${webjet.slice(tooltipStart, webjet.indexOf('\n    /**', tooltipStart))}\nWJ.initTooltip = initTooltip;`, context);
-        vm.runInContext(readAdmin('ai/chat-history-api.js'), context);
-        vm.runInContext(readAdmin('ai/chat-tooltips.js'), context);
+        vm.runInContext(readAdminSource('src/js/ai/chat-history-api.js', 'src/js/ai/ai-rest-transport.js',
+            'src/js/ai/ai-tool-transport.js', 'src/js/ai/chat-tooltips.js'), context);
         vm.runInContext(`{ ${readAdmin('ai/chat-references.js')}; this.initChatReferences = initChatReferences; }`, context);
-        vm.runInContext(readAdmin('ai/ai-token-usage.js'), context);
-        vm.runInContext(readAdmin('ai/ai-response-parser.js'), context);
+        vm.runInContext(readAdminSource('src/js/ai/ai-token-usage.js', 'src/js/ai/ai-response-parser.js'), context);
         vm.runInContext(`{ ${readAdmin('ai/html-preview.js')}; Object.assign(this, { HtmlPreview, editorPreviewContext }); }`, context);
         vm.runInContext(`${readAdmin('ai/ai-chat.js')}\nthis.AiChat = AiChat;`, context);
         vm.runInContext(`{ ${readAdmin('ai/ai-chat-host.js')}; Object.assign(this, { AiChatHost }); }`, context);
         if (options.editorChat) {
-            vm.runInContext(readAdmin('ai/ai-rest-transport.js'), context);
-            vm.runInContext(readAdmin('../../npm_packages/webjetdatatables/ai/ai-execution-result.js'), context);
-            vm.runInContext(`${readAdmin('../../npm_packages/webjetdatatables/editor-ai.js')}\nthis.EditorAi = EditorAi;`, context);
+            vm.runInContext(readAdminSource('npm_packages/webjetdatatables/ai/ai-execution-result.js'), context);
+            vm.runInContext(`${readAdminSource('npm_packages/webjetdatatables/editor-ai.js')}\nthis.EditorAi = EditorAi;`, context);
         }
     }
     vm.runInContext(`${readAdmin('quick-search.js')}\nthis.QuickSearch = QuickSearch;`, context);
@@ -1186,8 +1183,8 @@ async function openChat(f, assistants = chatAssistants) {
 
 const savedChatAssistants = chatAssistants.map(assistant => ({ ...assistant, persistentChat: true }));
 
-async function chatFixture(t, assistants) {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+async function chatFixture(t, assistants, options = {}) {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true, ...options });
     const input = await openChat(f, assistants);
     return { f, input, host: f.controller.chat };
 }
@@ -1334,11 +1331,11 @@ function selectChatAssistant(host, id) {
 }
 
 /** Opens a saved conversation through the real history request and response path. */
-async function openSavedChat(f, id, answer, assistantId = 7) {
+async function openSavedChat(f, id, answer, thread = {}) {
     const answers = Array.isArray(answer) ? answer : [{ id: id + '-answer', text: answer }];
     const opening = f.controller.chat.openThread(id);
     const detail = {
-        thread: { id, assistantId, canContinue: true, revision: 1 },
+        thread: { id, assistantId: 7, canContinue: true, revision: 1, ...thread },
         messages: [
             { id: `${id}-question`, role: 'user', text: 'Saved question', status: 'complete' },
             ...answers.map(reply => ({ turnId: id + '-question', role: 'assistant', status: 'complete', ...reply }))
@@ -1473,10 +1470,8 @@ test('Chat history ignores stale search responses and distinguishes no matches f
 });
 
 test('Saved chat attachments can be selected, removed and sent without a text prompt', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const chat = f.controller.chat.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
+    const chat = host.chat;
     const file = new File(['Private document'], 'notes.txt', { type: 'text/plain' });
     assert.equal(chat.element.querySelector('.btn-ai-chat-attach').disabled, false);
     chat._addAttachments([file]);
@@ -1524,10 +1519,8 @@ test('File drops across the chat host attach once to the active conversation', a
 });
 
 test('Saved chat rejects unsupported and excessive attachments without discarding the draft', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const chat = f.controller.chat.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
+    const chat = host.chat;
     typeChat(chat.$input[0], 'Keep this draft');
     chat._addAttachments([new File(['test'], 'script.jsp')]);
     assert.equal(chat.state.attachments.length, 0);
@@ -1682,7 +1675,7 @@ test('Chat updates one numbered plan, keeps titles literal and collapses a compl
 });
 
 test('Saved plans retain unfinished steps and retries discard stale progress', async t => {
-    const { f } = await chatFixture(t, [{ ...chatAssistants[0], persistentChat: true }]);
+    const { f } = await chatFixture(t, [savedChatAssistants[0]]);
     const plan = { steps: [
         { title: 'Inspect pages', status: 'in_progress' },
         { title: 'Review', status: 'waiting' },
@@ -1739,9 +1732,9 @@ test('AI Chat sends no webpage context and completed responses expose only Copy'
 
 test('AI Chat renders streamed Markdown tables and copies the original response while user prompts stay literal', async t => {
     let copied;
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, clipboard: { writeText: async value => { copied = value; } } });
-    const input = await openChat(f);
-    const chat = f.controller.chat.chat;
+    const clipboard = { writeText: async value => { copied = value; } };
+    const { f, input, host } = await chatFixture(t, chatAssistants, { clipboard });
+    const chat = host.chat;
     const firstTurn = chat.send('First question');
     f.chatRequests[0].resolve({ success: true, response: 'First answer' });
     await firstTurn;
@@ -1875,8 +1868,7 @@ test('Chat timestamps stay unchanged while streaming and reopening, and a retry 
 });
 
 test('Saved chat messages retain their server timestamps and use the administration date format', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, language: 'sk' });
-    await openChat(f);
+    const { f } = await chatFixture(t, chatAssistants, { language: 'sk' });
     const questionTime = new Date(2025, 0, 2, 14, 5);
     const answerTime = new Date(2025, 0, 2, 14, 6);
     const opening = f.controller.chat.openThread('saved-thread');
@@ -1946,10 +1938,7 @@ test('Chat files collects all turns, searches filenames and downloads assistant 
 });
 
 test('Chat files excludes unsent drafts, downloads local uploads and updates when an assistant returns a file', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const host = f.controller.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
     const chat = host.chat;
     host.toggleFiles(true);
     const file = new File(['Local document'], 'notes.txt', { type: 'text/plain' });
@@ -2146,42 +2135,34 @@ test('AI Chat locks a started conversation across tabs and unlocks the picker fo
 });
 
 test('Global chat restores the last selected assistant after reload and keeps it for New chat', async t => {
-    const first = fixture(t, deniedRestPermissions, { aiChat: true });
-    const assistants = chatAssistants.map(assistant => ({ ...assistant, persistentChat: true }));
-    await openChat(first, assistants);
-    selectChatAssistant(first.controller.chat, 8);
-    first.controller.chat.newChatButton.click();
-    assert.equal(first.controller.chat.select.value, '8');
+    const { f: first, host } = await chatFixture(t, savedChatAssistants);
+    selectChatAssistant(host, 8);
+    host.newChatButton.click();
+    assert.equal(host.select.value, '8');
 
-    const reloaded = fixture(t, deniedRestPermissions, { aiChat: true,
-        adminSettings: Object.fromEntries(first.adminSettings) });
-    await openChat(reloaded, assistants);
-    assert.equal(reloaded.controller.chat.select.value, '8', 'Reload must restore the last chosen assistant instead of the first option.');
-    reloaded.controller.chat.newChatButton.click();
-    assert.equal(reloaded.controller.chat.chat.assistant.assistantId, 8);
-    assert.equal(reloaded.chatRequests.length, 0);
+    const { f, host: reloaded } = await chatFixture(t, savedChatAssistants, { adminSettings: Object.fromEntries(first.adminSettings) });
+    assert.equal(reloaded.select.value, '8', 'Reload must restore the last chosen assistant instead of the first option.');
+    reloaded.newChatButton.click();
+    assert.equal(reloaded.chat.assistant.assistantId, 8);
+    assert.equal(f.chatRequests.length, 0);
 });
 
 test('An unavailable saved assistant falls back to the first available global chat assistant', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, adminSettings: { aiChatAssistantId: '999' } });
-    await openChat(f);
-    assert.equal(f.controller.chat.select.value, '7');
-    assert.equal(f.controller.chat.chat.assistant.assistantId, 7);
+    const { host } = await chatFixture(t, chatAssistants, { adminSettings: { aiChatAssistantId: '999' } });
+    assert.equal(host.select.value, '7');
+    assert.equal(host.chat.assistant.assistantId, 7);
 });
 
 test('Field chat keeps its explicit assistant without overwriting the global assistant preference', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true,
+    const { f } = await chatFixture(t, chatAssistants, { editorChat: true,
         adminSettings: { aiChatAssistantId: '8', aiChatHistoryOpen: 'false' } });
-    await openChat(f);
     const field = f.editorChat(chatAssistants[0], '', {}, { url: '/admin/rest/web-pages', id: 42 });
     assert.equal(field.host.select.value, '7');
     assert.equal(f.adminSettings.get('aiChatAssistantId'), '8');
 });
 
 test('Global and field chat hosts share the history preference without sharing assistant catalogues', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true, adminSettings: {} });
-    await openChat(f);
-    const globalHost = f.controller.chat;
+    const { f, host: globalHost } = await chatFixture(t, chatAssistants, { editorChat: true, adminSettings: {} });
     assert.equal(globalHost.historyOpen, true, 'History opens by default when no preference has been saved.');
     globalHost.toggleHistory(false);
     assert.equal(f.adminSettings.get('aiChatHistoryOpen'), 'false');
@@ -2236,7 +2217,7 @@ for (const saved of [false, true]) {
 
 test('Saved field chats send their record context and reopen only matching history with insertion actions', async t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-    const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, '<p>Existing page</p>', {},
+    const conversation = f.editorChat(savedChatAssistants[0], '<p>Existing page</p>', {},
         { url: '/admin/rest/web-pages/?groupId=1', id: 42 });
     const { chat, host, editor } = conversation;
     const context = { entityType: '/admin/rest/web-pages', entityId: '42', fieldName: 'data' };
@@ -2291,7 +2272,7 @@ for (const pageBuilder of [false, true]) {
     for (const mode of ['append', 'replace']) {
         test(`Chat ${mode} inserts a reply and undo restores the original content (PageBuilder=${pageBuilder})`, async t => {
             const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-            const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, undefined, {},
+            const conversation = f.editorChat(savedChatAssistants[0], undefined, {},
                 pageBuilder ? { url: '/admin/rest/web-pages/', id: 42 } : {});
             const { editor, values, chat } = conversation;
             const original = values.data;
@@ -2315,30 +2296,40 @@ for (const pageBuilder of [false, true]) {
     }
 }
 
-test('Ordinary PageBuilder generation still edits each region and can undo all regions', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-    const { editor } = f.editorChat(chatAssistants[0]);
-    const regions = ['First region', 'Second region'].map(value => ({
-        value, getData() { return this.value; }, setData(value) { this.value = value; }, getSelection: () => null
-    }));
-    editor.EDITOR.field = () => ({ s: { opts: {
-        wjeditor: { editingMode: 'pageBuilder', getWysiwygEditors: () => regions }
-    } } });
-    editor._executeSingleAction = async (button, column, assistant, input, reuse, update) => {
-        update(input.inputValue + ' edited', true);
-        return { success: true, totalTokens: 3 };
-    };
-    editor.aiUserInterface._isCurrentAssistantView = () => true;
-    const pending = editor._executeAction(null, { name: 'data', type: 'wysiwyg' }, {
-        ...chatAssistants[0], action: 'generate_text', from: 'data', to: 'data'
+for (const toolsWrite of [false, true]) {
+    test(toolsWrite ? 'A PageBuilder write preset runs once without changing the page'
+        : 'Ordinary PageBuilder generation edits and undoes each region', async t => {
+        const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
+        const { editor, values } = f.editorChat(chatAssistants[0]);
+        const original = ['First region', 'Second region'];
+        const regions = original.map(value => ({
+            value, getData() { return this.value; }, setData(value) { this.value = value; }, getSelection: () => null
+        }));
+        const wjeditor = { editingMode: 'pageBuilder', getWysiwygEditors: () => regions };
+        editor.EDITOR.field = () => ({ s: { opts: { wjeditor } } });
+        const inputs = [];
+        editor.aiRestExecutor = { execute(assistant, input, update) {
+            inputs.push(input.inputValue);
+            update?.(input.inputValue + ' edited', true);
+            return { success: true, totalTokens: 3 };
+        } };
+        editor.aiUserInterface._isCurrentAssistantView = () => true;
+        editor.aiUserInterface.setCurrentStatus = t.mock.fn();
+        const assistant = { ...chatAssistants[0], action: 'generate_text', from: 'data', to: 'data' };
+        const pending = editor._executeAction(null, { name: 'data', type: 'wysiwyg' }, assistant);
+        const runtime = f.requests.find(request => request.url.pathname === '/admin/rest/ai/assistant/runtime/');
+        await f.respond(runtime, { provider: assistant.provider, action: assistant.action, toolsWrite });
+        await pending;
+        assert.deepEqual(inputs, toolsWrite ? [values.data] : original);
+        assert.equal(editor.aiUserInterface.setCurrentStatus.mock.calls.at(-1).arguments.at(-1), 3 * inputs.length);
+        assert.equal(editor.isUndo(), !toolsWrite);
+        if (!toolsWrite) {
+            assert.deepEqual(regions.map(region => region.value), original.map(value => value + ' edited'));
+            editor.undo();
+        }
+        assert.deepEqual(regions.map(region => region.value), original);
     });
-    const runtime = f.requests.find(request => request.url.pathname === '/admin/rest/ai/assistant/runtime/');
-    await f.respond(runtime, { provider: chatAssistants[0].provider, action: 'generate_text', toolsWrite: false });
-    await pending;
-    assert.deepEqual(regions.map(region => region.value), ['First region edited', 'Second region edited']);
-    editor.undo();
-    assert.deepEqual(regions.map(region => region.value), ['First region', 'Second region']);
-});
+}
 
 test('Editor chat identity separates records and fields while retaining each assistant in the same field host', t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
@@ -2376,7 +2367,7 @@ test('Editor chat identity separates records and fields while retaining each ass
 test('Unsaved and multi-record editors never fall back to standalone saved history', t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
     for (const record of [{ id: -1 }, { id: 0 }, { id: 42, mode: 'create' }, { id: 42, ids: [42, 43] }]) {
-        const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, '', {},
+        const conversation = f.editorChat(savedChatAssistants[0], '', {},
             { url: '/admin/rest/web-pages', ...record });
         assert.equal(conversation.host, undefined);
         assert.equal(conversation.chat.options.persistent, undefined);
@@ -2394,7 +2385,7 @@ for (const [label, from, selection] of [
         test(`Editor chat handles ${label} for ${mode} records`, async t => {
             const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
             const target = '<p>Introduction</p><p>Selected paragraph</p>';
-            const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true, from }, target, {},
+            const conversation = f.editorChat({ ...savedChatAssistants[0], from }, target, {},
                 { url: '/admin/rest/web-pages', ...record });
             const { chat, values, editor, button, column, aiCol } = conversation;
             Object.defineProperty(values, 'title', { get() {
@@ -2542,18 +2533,10 @@ for (const scenario of [
 ]) {
     test(`Saved chat restores retry controls for a ${scenario.label}`, async t => {
         const { f, host } = await chatFixture(t, savedChatAssistants);
-        const detail = {
-            thread: { id: 'failed-thread', assistantId: 7, canContinue: true, busy: false, revision: 1 },
-            messages: [
-                { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-                { id: 'answer', turnId: 'question', role: 'assistant', text: '', status: scenario.status || 'error',
-                    errorCategory: scenario.errorCategory || 'UNKNOWN',
-                    retryable: scenario.retryable }
-            ]
-        };
-        const opening = host.openThread(detail.thread.id);
-        await f.respond(f.requests.at(-1), detail);
-        await opening;
+        const detail = await openSavedChat(f, 'failed-thread', [{
+            id: 'answer', text: '', status: scenario.status || 'error',
+            errorCategory: scenario.errorCategory || 'UNKNOWN', retryable: scenario.retryable
+        }], { busy: false });
         const chat = host.chat;
         const assertRetryControls = () => {
             assert.equal(Boolean(chat.element.querySelector('[data-ai-action="retry"]')), scenario.canRetry);
@@ -2571,7 +2554,7 @@ for (const scenario of [
 for (const newerDraft of [false, true]) {
     test(`Reloading rejected delivery ${newerDraft ? 'preserves a newer draft and files' : 'restores the original prompt and files'}`, async t => {
         const { f } = await chatFixture(t, savedChatAssistants);
-        await openSavedChat(f, 'saved-thread', 'Saved answer');
+        const detail = await openSavedChat(f, 'saved-thread', 'Saved answer');
         const chat = f.controller.chat.chat;
         const originalFile = new File(['Original attachment'], 'original.txt', { type: 'text/plain' });
         const newerFile = new File(['New attachment'], 'newer.txt', { type: 'text/plain' });
@@ -2584,13 +2567,7 @@ for (const newerDraft of [false, true]) {
             chat._addAttachments([newerFile]);
         }
 
-        await f.respond(f.requests.at(-1), {
-            thread: { id: 'saved-thread', assistantId: 7, canContinue: true, busy: false, revision: 1 },
-            messages: [
-                { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-                { id: 'answer', turnId: 'question', role: 'assistant', text: 'Saved answer', status: 'complete' }
-            ]
-        });
+        await f.respond(f.requests.at(-1), detail);
 
         assert.equal(chat.$input.val(), newerDraft ? 'Newer draft' : 'Rejected question');
         assert.deepEqual(Array.from(chat.state.attachments, attachment => attachment.file), [newerDraft ? newerFile : originalFile]);
@@ -2662,19 +2639,12 @@ test('Returning to an earlier saved thread restores its draft and locks its assi
 
 test('Returning to a busy persistent thread refreshes its completed response and retains the draft', async t => {
     const { f, host } = await chatFixture(t, savedChatAssistants);
-    const opening = host.openThread('busy-thread');
-    const detail = {
-        thread: { id: 'busy-thread', assistantId: 7, canContinue: true, busy: true, revision: 1 },
-        messages: [
-            { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-            { id: 'answer', turnId: 'question', role: 'assistant', text: 'Partial answer', status: 'pending' }
-        ]
-    };
-    await f.respond(f.requests.at(-1), detail);
-    await opening;
+    const detail = await openSavedChat(f, 'busy-thread', [
+        { id: 'answer', text: 'Partial answer', status: 'pending' }
+    ], { busy: true });
     typeChat(host.chat.$input[0], 'Keep this follow-up draft');
     assert.equal(host.chat.$send.prop('disabled'), true);
-    await openSavedChat(f, 'other-thread', 'Another answer', 8);
+    await openSavedChat(f, 'other-thread', 'Another answer', { assistantId: 8 });
     const requestsBeforeReturn = f.requests.length;
     f.advance(1500);
     assert.equal(f.requests.length, requestsBeforeReturn, 'An inactive thread does not keep polling.');
@@ -2694,9 +2664,8 @@ test('Returning to a busy persistent thread refreshes its completed response and
 
 for (const [reload, revision] of [['refresh', 1], ['open', 1], ['open', 2]]) {
     test(`A completed turn survives delayed ${reload} history at revision ${revision}`, async t => {
-        const { f } = await chatFixture(t, savedChatAssistants);
+        const { f, host } = await chatFixture(t, savedChatAssistants);
         await openSavedChat(f, 'saved-thread', 'Saved answer');
-        const host = f.controller.chat;
         const chat = host.chat;
         const detail = { thread: { ...chat.threadInfo }, messages: [...chat.state.messages] };
         if (reload === 'open') host.openThread('saved-thread');
@@ -2737,11 +2706,10 @@ for (const [reload, revision] of [['refresh', 1], ['open', 1], ['open', 2]]) {
 }
 
 test('Opening cached history selects immediately and preserves later assistant selection', async t => {
-    const { f } = await chatFixture(t, savedChatAssistants);
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'saved-thread', 'Saved answer');
-    const host = f.controller.chat;
     const saved = host.chat;
-    await openSavedChat(f, 'other-thread', 'Other answer', 8);
+    await openSavedChat(f, 'other-thread', 'Other answer', { assistantId: 8 });
     const other = host.chat;
 
     host.openThread('saved-thread');
@@ -2757,9 +2725,8 @@ test('Opening cached history selects immediately and preserves later assistant s
 });
 
 test('Deleting the active chat keeps a single assistant picker across new chats', async t => {
-    const { f } = await chatFixture(t, savedChatAssistants);
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'active-thread', 'Saved answer');
-    const host = f.controller.chat;
     host.element.ownerDocument.defaultView.confirm = () => true;
     const deleting = host.deleteThread(host.chat.threadInfo);
     const request = f.requests.at(-1);
@@ -2805,7 +2772,7 @@ test('Removing an older saved thread preserves the newer selection for the same 
     await openSavedChat(f, 'older-thread', 'Older saved answer');
     await openSavedChat(f, 'newer-thread', 'Newer saved answer');
     typeChat(host.chat.$input[0], 'Keep newer thread draft');
-    await openSavedChat(f, 'another-thread', 'Other answer', 8);
+    await openSavedChat(f, 'another-thread', 'Other answer', { assistantId: 8 });
     host.removeChat('older-thread');
     await host.openThread('newer-thread');
 
@@ -2815,12 +2782,9 @@ test('Removing an older saved thread preserves the newer selection for the same 
 });
 
 test('History New chat resets only the selected conversation and returns focus to its composer', async t => {
-    const { f, input: firstInput } = await chatFixture(t);
+    const { f, host, input: firstInput } = await chatFixture(t);
     typeChat(firstInput, 'First draft');
-
-    const host = f.controller.chat;
-    host.select.value = '8';
-    host.select.dispatchEvent(new firstInput.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    selectChatAssistant(host, 8);
     const secondInput = host.chat.$input[0];
     sendChat(secondInput, 'Second question');
     f.chatRequests[0].resolve({ success: true, response: 'Second reply', conversationId: 'second-conversation' });
@@ -2834,8 +2798,7 @@ test('History New chat resets only the selected conversation and returns focus t
     assert.equal(secondInput.ownerDocument.activeElement, secondInput);
     assert.ok(host.select.closest('.ai-chat-composer-actions'));
     assert.equal(host.chat.$toolbar.find('select').length, 0);
-    host.select.value = '7';
-    host.select.dispatchEvent(new firstInput.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    selectChatAssistant(host, 7);
     assert.equal(host.chat.$input.val(), 'First draft');
     assert.equal(host.select.disabled, false);
 });
@@ -2925,7 +2888,7 @@ test('Conversation usage includes hidden retry attempts once and resets with a n
 });
 
 test('A folder selection survives a saved-history refresh and only sends its ID on confirmation', async t => {
-    const { f, input, host } = await chatFixture(t, [{ ...chatAssistants[0], persistentChat: true }]);
+    const { f, input, host } = await chatFixture(t, [savedChatAssistants[0]]);
     const win = input.ownerDocument.defaultView;
     win.WebjetJsTree = class { destroy() {} };
     const detail = await openSavedChat(f, 'folder-thread', [{ id: 'folder', text: 'Which folder?', folderRequested: true }]);

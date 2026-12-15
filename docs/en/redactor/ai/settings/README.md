@@ -97,6 +97,8 @@ This tab is used to select the AI ​​service provider that will be used to pr
 
 ![](datatable-provider-tab.png)
 
+<a id="card-instructions"></a>
+
 ### Card - Instructions
 
 On the **Instructions** tab, you can see the full current text of the assistant prompt. With the permission to manage AI assistants (`cmp_ai_tools`), you can edit it and save it directly in the administration. You can find examples in the chapter [Writing instructions](../instructions/README.md).

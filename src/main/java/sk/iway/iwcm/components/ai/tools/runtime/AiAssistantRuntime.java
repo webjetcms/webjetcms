@@ -30,7 +30,8 @@ import sk.iway.iwcm.components.ai.tools.registry.AiToolRegistry;
 
 /** The effective definition for one invocation, kept separate from the stored assistant and editor data. */
 public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
-        List<AiToolDefinition> tools, boolean hasWriteTool, @JsonIgnore Map<String, Skill> skills, boolean discoversCatalog) {
+        List<AiToolDefinition> tools, boolean hasWriteTool, @JsonIgnore Map<String, Skill> skills, boolean discoversCatalog,
+        @JsonIgnore Set<String> directToolNames) {
 
     public static final String LOAD_SKILL = "ai_tools_load_skill";
     public static final String LOAD_TOOLS = "ai_tools_details";
@@ -54,6 +55,7 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
 
     public AiAssistantRuntime {
         tools = List.copyOf(tools);
+        directToolNames = Set.copyOf(directToolNames);
         var namedSkills = new TreeMap<String, Skill>(Comparator.comparing(AiSkillRepository::nameKey));
         namedSkills.putAll(skills);
         skills = Collections.unmodifiableMap(namedSkills);
@@ -61,12 +63,12 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
 
     public AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
             List<AiToolDefinition> tools, boolean hasWriteTool) {
-        this(assistant, skillInstructions, tools, hasWriteTool, Map.of(), false);
+        this(assistant, skillInstructions, tools, hasWriteTool, Map.of(), false, tools.isEmpty() ? Set.of()
+                : AiInstructionTemplate.parse(assistant.getInstructions()).interactiveToolNames(assistant.getAction()));
     }
 
-    public AiAssistantRuntime(AssistantDefinitionEntity assistant, String skillInstructions,
-            List<AiToolDefinition> tools, boolean hasWriteTool, Map<String, Skill> skills) {
-        this(assistant, skillInstructions, tools, hasWriteTool, skills, false);
+    public boolean hasTool(String name) {
+        return tools.stream().anyMatch(tool -> tool.name().equals(name));
     }
 
     public static AiAssistantRuntime compose(AiSkillRepository repository, AssistantDefinitionEntity assistant,
@@ -120,11 +122,13 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         });
         var effective = new AssistantDefinitionEntity();
         BeanUtils.copyProperties(assistant, effective);
-        String skillInstructions = linkedSkills.isEmpty() ? ""
-                : lazySkills ? skillCatalog(skills, linkedSkills) : skillGuidance(linkedSkills);
-        if (!lazySkills && !skillInstructions.isEmpty()) instructions += "\n\n" + skillInstructions;
+        String skillInstructions = "";
+        if (!linkedSkills.isEmpty()) {
+            skillInstructions = lazySkills ? skillCatalog(skills, linkedSkills) : skillGuidance(linkedSkills);
+            if (!lazySkills) instructions += "\n\n" + skillInstructions;
+        }
         effective.setInstructions(instructions);
-        return new AiAssistantRuntime(effective, skillInstructions, List.copyOf(visible.values()), hasWrite, linkedSkills, discover);
+        return new AiAssistantRuntime(effective, skillInstructions, List.copyOf(visible.values()), hasWrite, linkedSkills, discover, directNames);
     }
 
     private static List<AiSkillEntity> findLinkedSkills(AiSkillRepository repository, int domainId, Set<String> names) {

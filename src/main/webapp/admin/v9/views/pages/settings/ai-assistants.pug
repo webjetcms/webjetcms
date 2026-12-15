@@ -55,20 +55,7 @@ block content
                 }
             });
 
-            let catalogDialog;
-            aiAssistantsDataTable.button().add(null, {
-                text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
-                className: 'btn btn-outline-secondary buttons-ai-catalog buttons-right buttons-divider',
-                attr: {
-                    title: '[[\#{components.ai_assistants.catalog.open.js}]]',
-                    'aria-label': '[[\#{components.ai_assistants.catalog.open.js}]]',
-                    'data-toggle': 'tooltip'
-                },
-                action: function(event, dt, node) {
-                    catalogDialog ||= new AiCatalogDialog(aiAssistantsDataTable, "assistants");
-                    catalogDialog.open(node[0]);
-                }
-            });
+            AiCatalogDialog.addButton(aiAssistantsDataTable, "assistants");
 
             function addResetButton(all, action, className, title, confirmation) {
                 aiAssistantsDataTable.button().add(null, {

@@ -1,14 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
-const admin = path.resolve(__dirname, '../../../main/webapp/admin');
-const source = file => fs.readFileSync(path.join(admin, 'v9', file), 'utf8')
-    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
-const EditorAi = vm.runInNewContext(source('npm_packages/webjetdatatables/editor-ai.js') + '\nEditorAi', {
+const EditorAi = vm.runInNewContext(readAdminSource('npm_packages/webjetdatatables/editor-ai.js') + '\nEditorAi', {
     URL, window: { location: { href: 'https://localhost/admin/' } }
 });
 
@@ -43,7 +39,7 @@ test('PageBuilder accepts a selection only within one editable column of a tab p
         <div class="column"><h4>Another column</h4></div><b>Outside</b></div></div>`, { url: 'https://localhost/', runScripts: 'outside-only' });
     t.after(() => window.close());
     window.CKEDITOR_BASEPATH = '/ckeditor/';
-    window.eval(fs.readFileSync(path.join(admin, 'skins/webjet8/ckeditor/dist/ckeditor.js'), 'utf8'));
+    window.eval(readAdminSource('../skins/webjet8/ckeditor/dist/ckeditor.js'));
     window.pageBuilder = { tagc: { column_content: '.column', not_editable_element: '.pb-not-editable' } };
     const ck = window.CKEDITOR;
     const editor = { editable: () => ck.document.findOne('.tab-pane') };
@@ -65,7 +61,7 @@ test('PageBuilder accepts a selection only within one editable column of a tab p
 for (const persistent of [false, true]) {
     test(`sending and retrying an HTML selection preserves its mode and original prompt (saved=${persistent})`, async () => {
         const sent = [];
-        const chatSource = ['src/js/ai/ai-token-usage.js', 'src/js/ai/ai-chat.js'].map(source).join('\n');
+        const chatSource = readAdminSource('src/js/ai/ai-token-usage.js', 'src/js/ai/ai-chat.js');
         const AiChat = vm.runInNewContext(chatSource + '\nAiChat', {
             chatRequestId: () => 'request-id',
             AiChatTransport: class {

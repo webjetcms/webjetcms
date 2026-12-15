@@ -1,8 +1,5 @@
 package sk.iway.iwcm.components.ai.providers.local.embedding;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
@@ -48,12 +45,6 @@ public class LocalEmbeddingService extends LibrarySupportLogic implements AiAssi
     @Override
     public boolean isInit() {
         return localEmbeddingProvider.isConfigured();
-    }
-
-    @Override
-    public List<String> getFieldsToShow(String action) {
-        if ("create".equals(action) || "edit".equals(action)) return List.of("model");
-        return new ArrayList<>();
     }
 
     /**

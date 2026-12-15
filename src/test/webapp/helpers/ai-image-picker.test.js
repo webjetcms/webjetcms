@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const jquery = require('jquery');
 const { JSDOM } = require('jsdom');
 
@@ -13,10 +12,8 @@ function picker(t) {
     const $ = window.$ = jquery(window);
     window.CSS = { escape: $.escapeSelector };
     window.WJ = { translate: key => key };
-    const source = file => fs.readFileSync(path.resolve(__dirname, '../../../main/webapp/admin/v9', file), 'utf8')
-        .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
-    const Ui = window.eval(source('src/js/web-components/webjet-dte-jstree.js') + '\n' +
-        source('npm_packages/webjetdatatables/ai/ai-ui.js') + '\nAiUserInterface');
+    const source = readAdminSource('src/js/web-components/webjet-dte-jstree.js', 'npm_packages/webjetdatatables/ai/ai-ui.js');
+    const Ui = window.eval(source + '\nAiUserInterface');
     const ui = new Ui({ get: () => '/images/original.png' }, {});
     Ui.activeInstance = ui;
     ui.activeAssistant = {};

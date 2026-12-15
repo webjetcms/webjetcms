@@ -87,6 +87,14 @@ public class AiChatEntry {
         storageUnknown = false;
     }
 
+    /** Every accepted or rejected provider round remains owned until its deletion succeeds. */
+    public List<String> responsesToDelete() {
+        if (providerResponseId == null || providerDeleted) return earlierProviderResponseIds;
+        var ids = new ArrayList<>(earlierProviderResponseIds);
+        ids.add(providerResponseId);
+        return ids;
+    }
+
     /** Records the provider continuation and reserves a summary for a possible write. */
     public void awaitToolResult(Call call, String callId, int tokens, TokenBreakdown breakdown) {
         plan = AiTaskPlan.start(plan, call);

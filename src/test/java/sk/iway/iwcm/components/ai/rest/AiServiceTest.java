@@ -15,10 +15,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -168,6 +173,24 @@ class AiServiceTest {
         assistant.setClassName(AiAssistantsService.CHAT_TARGET);
         assistant.setActive(true);
         return assistant;
+    }
+
+    @ParameterizedTest
+    @CsvSource({",append,append replace", "body,edit,append edit replace"})
+    void chatOffersEditingOnlyWithASourceField(String source, String selected, String modes) {
+        var request = new MockHttpServletRequest();
+        var repository = mock(AssistantDefinitionRepository.class);
+        var assistant = chat(1L);
+        assistant.setFieldFrom(source);
+        assistant.setUserPromptEnabled(true);
+        try (var domains = mockStatic(CloudToolsForCore.class); var properties = mockStatic(Prop.class)) {
+            properties.when(() -> Prop.getInstance(request)).thenReturn(mock(Prop.class));
+            when(repository.findByIdAndDomainId(1L, 0)).thenReturn(Optional.of(assistant));
+            var service = new AiService(List.of(), null, null);
+            var controls = Jsoup.parseBodyFragment(service.getBonusHtml(1L, repository, request));
+            assertEquals(List.of(modes.split(" ")), controls.select("input").eachAttr("value"));
+            assertEquals(List.of(selected), controls.select("input[checked]").eachAttr("value"));
+        }
     }
 
     /** Files are allowed only for OpenAI/Gemini text chats, including temporary chats. */

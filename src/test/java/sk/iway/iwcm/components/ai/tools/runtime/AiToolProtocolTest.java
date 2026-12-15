@@ -39,14 +39,18 @@ class AiToolProtocolTest {
     private final AiToolDefinition save = new AiToolDefinition("save", "Save a record", schema, "/records", "POST", Map.of());
 
     private static AssistantResponseDTO decide(AiToolProtocol protocol, String text) {
-        var response = new AssistantResponseDTO();
-        protocol.apply(text, response, null);
-        return response;
+        return decide(input(protocol, false), text, null, null);
     }
 
     private static void assertCorrection(AssistantResponseDTO response, String reason) {
         assertNull(response.getToolCall());
         assertTrue(response.getToolCorrection().contains(reason), response::getToolCorrection);
+    }
+
+    private static AiToolProtocol chat(AiToolDefinition tool, AiToolProtocol.Result... results) {
+        var assistant = new AssistantDefinitionEntity();
+        assistant.setAction("live_chat");
+        return AiToolProtocol.prepare(new AiAssistantRuntime(assistant, "", List.of(tool), tool.writes()), List.of(results));
     }
 
     /** Native and text decisions must dispatch the same target through the ordinary endpoint validation. */
@@ -72,29 +76,36 @@ class AiToolProtocolTest {
         var id = Map.of("type", "integer");
         var schema = Map.<String, Object>of("type", "object", "properties", Map.of("docId", id, "groupId", id, "tempId", id));
         var tool = new AiToolDefinition(name, "Read", schema, "/library", "GET", Map.of());
-        var protocol = new AiToolProtocol(List.of(tool), List.of());
-        var input = new InputDataDTO();
-        input.setWebpageEditor(editor);
-        input.getExecution().setToolProtocol(protocol);
-        if (nativeCall) input.getExecution().setNativeTools(protocol.nativeTools());
         String text = nativeCall ? null : "{\"type\":\"call\",\"name\":\"" + name + "\",\"arguments\":" + args + "}";
-        var step = new AiToolStep(new AiResponse(text, List.of(), TokenUsage.EMPTY, "completed", "turn"),
-            nativeCall ? new AiToolCall("call", name, args) : null);
+        var input = input(new AiToolProtocol(List.of(tool), List.of()), nativeCall);
+        input.setWebpageEditor(editor);
+        return decide(input, text, nativeCall ? new AiToolCall("call", name, args) : null, null);
+    }
+
+    private static InputDataDTO input(AiToolProtocol protocol, boolean nativeTools) {
+        var input = new InputDataDTO();
+        input.getExecution().setToolProtocol(protocol);
+        if (nativeTools) input.getExecution().setNativeTools(protocol.nativeTools());
+        return input;
+    }
+
+    private static AssistantResponseDTO decide(InputDataDTO input, String text, AiToolCall call, Prop prop) {
+        var step = new AiToolStep(new AiResponse(text, List.of(), TokenUsage.EMPTY, "completed", "turn"), call);
         var result = new AssistantResponseDTO();
-        AiToolProtocol.applyStep(step, input, result, null, Map.of());
+        AiToolProtocol.applyStep(step, input, result, prop, Map.of());
         return result;
     }
 
-    @Test
-    void requestsFolderSelectionOnlyForAStandaloneDecision() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void requestsFolderSelectionOnlyForAStandaloneChatDecision(boolean nativeTools) {
         var prop = mock(Prop.class);
         org.mockito.Mockito.when(prop.getText("components.ai_assistants.chat.chooseFolder.js")).thenReturn("Select a folder");
-        var response = new AssistantResponseDTO();
-        response.setResponse("Example: [[WEBJET_SELECT_PAGE_FOLDER]]");
-        AiToolProtocol.resolveFolderRequest(response, prop);
-        assertFalse(response.isFolderRequested());
-        response.setResponse(" [[WEBJET_SELECT_PAGE_FOLDER]]\n");
-        AiToolProtocol.resolveFolderRequest(response, prop);
+        var input = input(chat(save), nativeTools);
+        String marker = "[[WEBJET_SELECT_PAGE_FOLDER]]";
+        assertFalse(decide(input, "Example: " + marker, null, prop).isFolderRequested());
+        assertFalse(decide(new AiToolProtocol(List.of(save), List.of()), marker).isFolderRequested());
+        var response = decide(input, " " + marker + "\n", null, prop);
         assertTrue(response.isFolderRequested());
         assertEquals("Select a folder", response.getResponse());
     }
@@ -102,14 +113,13 @@ class AiToolProtocolTest {
     /** Native chat adds one optional field to the offered schema without changing the registered contract. */
     @Test
     void offersProgressOnlyOnNativeChatSchemas() throws Exception {
-        var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(save), true);
-        var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+        var chat = chat(save);
         assertEquals(1, chat.nativeTools().size());
         var offered = JSON.readTree(chat.nativeTools().get(0).inputSchema());
         var expected = JSON.valueToTree(schema);
         expected.withObject("/properties").putObject("_progress").put("type", "string");
         assertEquals(expected, offered);
-        var ordinary = AiToolProtocol.prepare(runtime, List.of());
+        var ordinary = AiToolProtocol.prepare(new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(save), true), List.of());
         assertFalse(ordinary.nativeTools().get(0).inputSchema().contains("_progress"));
         assertFalse(ordinary.instructions().contains("_progress"));
     }
@@ -118,8 +128,7 @@ class AiToolProtocolTest {
     @Test
     void stripsTextProgressBeforeValidationAndDuplicateChecks() {
         var read = new AiToolDefinition("read", "Read", Map.of("type", "object", "additionalProperties", false), "/records", "GET", Map.of());
-        var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(read), false);
-        var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+        var chat = chat(read);
         String call = """
                 {"type":"call","name":"read","arguments":{"_progress":%s}}
                 """;
@@ -128,7 +137,7 @@ class AiToolProtocolTest {
         assertEquals(new AiToolProtocol.Call("read", Map.of(), false, false, "1|Read|Check"), first);
 
         var lookup = new AiToolProtocol.Result(first.name(), first.arguments(), 200, Map.of(), false, first.progress());
-        var resumed = AiToolProtocol.prepareForChat(runtime, List.of(lookup), "", Map.of());
+        var resumed = chat(read, lookup);
         assertTrue(resumed.observations(false).contains("1|Read|Check"));
         assertTrue(resumed.nativeResult("id").output().contains("success"));
         assertCorrection(decide(resumed, call.formatted("\"2\"")), "same read");
@@ -174,8 +183,7 @@ class AiToolProtocolTest {
         var fields = Map.<String, Object>of("properties", Map.of("_progress", Map.of("type", "integer")));
         for (var contract : List.of(fields, Map.<String, Object>of("oneOf", List.of(fields)))) {
             var tool = new AiToolDefinition("read", "Read", contract, "/records", "GET", Map.of());
-            var runtime = new AiAssistantRuntime(new AssistantDefinitionEntity(), "", List.of(tool), false);
-            var chat = AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of());
+            var chat = chat(tool);
             assertEquals(JSON.valueToTree(contract), JSON.readTree(chat.nativeTools().get(0).inputSchema()));
             var call = decide(chat, "{\"type\":\"call\",\"name\":\"read\",\"arguments\":{\"_progress\":5}}").getToolCall();
             assertNull(call.progress());

@@ -255,7 +255,7 @@ public class AiChatStore {
         var result = input.toolResults().get(input.toolResults().size() - 1);
         // Older open tabs can omit the display marker. The saved call owns the plan in either case.
         if (result.progress() != null && !result.progress().equals(pending.progress())) throw conflict("requestChanged");
-        if (!pending.name().equals(result.name()) || !AiToolProtocol.sameJson(pending.arguments(), result.arguments())) throw conflict("requestChanged");
+        if (!result.matches(pending.name(), pending.arguments())) throw conflict("requestChanged");
         answer.acceptToolResult(input.toolResults());
         thread.setLeaseUntil(lease());
         return true;
@@ -265,8 +265,7 @@ public class AiChatStore {
     private static AiChatEntry prepareQuestion(AiChatDocument document, AiChatRequest input, List<Upload> uploads) {
         if (input.retryMessageId() != null) {
             if (!uploads.isEmpty()) throw conflict("requestChanged");
-            List<AiChatEntry> history = ordered(document);
-            AiChatEntry last = history.isEmpty() ? null : history.get(history.size() - 1);
+            AiChatEntry last = document.getMessages().stream().max(Comparator.comparingLong(AiChatEntry::getSortOrder)).orElse(null);
             if (last == null || !last.getId().equals(input.retryMessageId())
                 || !("error".equals(last.getStatus()) || "stopped".equals(last.getStatus()))) throw conflict("stale");
             if (last.isToolWriteIssued()) throw conflict("requestChanged");
@@ -452,13 +451,7 @@ public class AiChatStore {
     /** Persists turn completion together with the provider's optional retry recommendation. */
     public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
         String category, Integer providerStatus, Boolean retryable) {
-        finish(scope, threadId, messageId, text, status, tokens, category, providerStatus, retryable, false, false, null);
-    }
-
-    public void finish(Scope scope, String threadId, String messageId, String text, String status, int tokens,
-        String category, Integer providerStatus, Boolean retryable, boolean noToolAction, boolean folderRequested, TokenBreakdown breakdown) {
-        finish(scope, threadId, messageId, new Completion(text, status, tokens, category, providerStatus, retryable,
-            noToolAction, folderRequested, breakdown));
+        finish(scope, threadId, messageId, new Completion(text, status, tokens, category, providerStatus, retryable, false, false, null));
     }
 
     /** Outcome of one provider attempt before applying a concurrent stop request. */
@@ -607,10 +600,7 @@ public class AiChatStore {
             AiChatDocument document = read(path, scope, true);
             deletionOwner(document, claim);
             for (AiChatEntry message : document.getMessages()) {
-                if (message.isStorageUnknown() || !message.getEarlierProviderResponseIds().isEmpty()
-                        || (message.getProviderResponseId() != null && !message.isProviderDeleted())) {
-                    throw conflict("cleanupUnknown");
-                }
+                if (message.isStorageUnknown() || !message.responsesToDelete().isEmpty()) throw conflict("cleanupUnknown");
             }
             deleteFiles(path);
             return null;

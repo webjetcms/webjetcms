@@ -85,7 +85,7 @@ public class AiToolService {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RuntimeMetadata(String provider, String action, boolean toolsEnabled, boolean toolsWrite,
-            String instructions, String skillInstructions, List<BrowserTool> tools, String toolInstructions) {}
+            String instructions, String skillInstructions, List<BrowserTool> tools) {}
 
     public record ToolReference(String name, String description, String httpMethod) {}
     public record GroupReference(String name, String description, int toolCount) {}
@@ -128,10 +128,10 @@ public class AiToolService {
         // Browser assistants do not resolve references, but their runtime response includes the original instructions.
         if ("browser".equals(assistant.getProvider())) {
             return new RuntimeMetadata(assistant.getProvider(), assistant.getAction(), false, false,
-                    assistant.getInstructions(), "", List.of(), null);
+                    assistant.getInstructions(), "", List.of());
         }
         return new RuntimeMetadata(assistant.getProvider(), assistant.getAction(), !runtime.tools().isEmpty(),
-                runtime.hasWriteTool(), null, null, null, null);
+                runtime.hasWriteTool(), null, null, null);
     }
 
     /** An editor can offer a preset on an empty field when its skills or visible tools supply context. */

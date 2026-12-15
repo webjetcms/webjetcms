@@ -1,7 +1,6 @@
 package sk.iway.iwcm.components.ai.providers.local.translate;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,12 +58,6 @@ public class LocalTranslateService extends LibrarySupportLogic implements AiAssi
     @Override
     public boolean isInit() {
         return localTranslateProvider.isConfigured();
-    }
-
-    @Override
-    public List<String> getFieldsToShow(String action) {
-        if ("create".equals(action) || "edit".equals(action)) return List.of("model");
-        return List.of();
     }
 
     /**

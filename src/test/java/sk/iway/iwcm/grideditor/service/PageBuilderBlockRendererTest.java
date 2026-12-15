@@ -104,7 +104,7 @@ class PageBuilderBlockRendererTest extends BaseWebjetTest {
         assertEquals("Text", doc.selectFirst("li").text());
         assertThrows(IllegalArgumentException.class, () -> render(html, Map.of("unknown", "Value")));
         assertThrows(IllegalArgumentException.class, () -> render(html + " ", Map.of(title, "Value")));
-        for (String directive : List.of("!DOC_TITLE!", "!INCLUDE("))
+        for (String directive : List.of("!DOC_TITLE!", "!INCLUDE(", "${ninja.temp.basePath}", "#{"))
             assertThrows(IllegalArgumentException.class, () -> render(html, Map.of(title, directive)));
     }
 

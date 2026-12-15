@@ -3,14 +3,19 @@ import { readAiStream } from './ai-stream';
 import { historyText, checkAiResponse } from './chat-history-api';
 import { runToolSteps } from './ai-tool-transport';
 
-/** Loads the current user's execution settings for one editor action or chat turn. */
-export async function refreshAssistantRuntime(assistant, signal) {
-    const response = await fetch('/admin/rest/ai/assistant/runtime/?assistantId=' + encodeURIComponent(assistant.assistantId), {
+/** Request fresh, permission-scoped settings for the selected assistant. */
+export async function fetchAssistantSettings(resource, assistantId, signal) {
+    const response = await fetch('/admin/rest/ai/assistant/' + resource + '/?assistantId=' + encodeURIComponent(assistantId), {
         credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
         headers: { Accept: 'application/json', 'X-CSRF-Token': window.csrfToken }
     });
     checkAiResponse(response, 'HTTP ' + response.status);
-    const runtime = await response.json();
+    return response.json();
+}
+
+/** Loads the current user's execution settings for one editor action or chat turn. */
+export async function refreshAssistantRuntime(assistant, signal) {
+    const runtime = await fetchAssistantSettings('runtime', assistant.assistantId, signal);
     if ((assistant.provider && runtime.provider !== assistant.provider) || (assistant.action && runtime.action !== assistant.action)) {
         throw new Error(WJ.translate('components.ai_assistants.settings_changed.js'));
     }
@@ -85,7 +90,7 @@ export async function requestAiText(inputData, { toolsEnabled, allowWrites = tru
 }
 
 async function generate(inputData, { streaming = false, signal, onDelta = () => {}, endpoint, onMetadata = () => {} }) {
-    let body = JSON.stringify(inputData);
+    let body;
     const headers = {
         "Accept": streaming ? "application/x-ndjson" : "application/json",
         "X-CSRF-Token": window.csrfToken
@@ -97,6 +102,7 @@ async function generate(inputData, { streaming = false, signal, onDelta = () => 
         body.append('message', JSON.stringify(message));
         for (const file of files) body.append('files', file, file.name);
     } else {
+        body = JSON.stringify(inputData);
         headers['Content-Type'] = 'application/json; charset=utf-8';
     }
     const response = await fetch(endpoint || (streaming

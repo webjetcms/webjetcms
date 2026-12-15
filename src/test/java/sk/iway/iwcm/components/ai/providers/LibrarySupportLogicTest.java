@@ -463,10 +463,7 @@ class LibrarySupportLogicTest {
         when(client.execute(any(String.class), any(), any(), any(), any())).thenThrow(failure);
         when(client.stream(any(String.class), any(), any(), any(), any())).thenThrow(failure);
         try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
-            ProviderCallException exception = assertThrows(ProviderCallException.class, () -> {
-                if (streaming) logic.getAiStreamResponse(assistant, input, null, null, new BufferedWriter(new StringWriter()), null);
-                else logic.getAiResponse(assistant, input, null, null, null);
-            });
+            var exception = assertThrows(ProviderCallException.class, () -> runText(assistant, null, streaming));
             assertEquals(AiErrorCategory.INVALID_CONTINUATION, exception.getErrorCategory());
             assertEquals(400, exception.getProviderStatusCode());
             assertFalse(exception.getRetryable());
@@ -656,6 +653,11 @@ class LibrarySupportLogicTest {
         }
     }
 
+    private AssistantResponseDTO runText(AssistantDefinitionEntity definition, Prop prop, boolean streaming) throws ProviderCallException {
+        return streaming ? logic.getAiStreamResponse(definition, input, prop, null, new BufferedWriter(new StringWriter()), null)
+            : logic.getAiResponse(definition, input, prop, null, null);
+    }
+
     private void configureChat() {
         when(client.capabilities("test-provider", "test-model")).thenReturn(chatCapabilities(Support.SUPPORTED));
         when(configuration.resolve(any(), any())).thenReturn(AiProviderConfig.empty());
@@ -709,7 +711,6 @@ class LibrarySupportLogicTest {
 
     @Nested
     class ToolRepairs {
-        final AssistantDefinitionEntity assistant = chatAssistant();
         final AssistantDefinitionRepository assistants = mock(AssistantDefinitionRepository.class);
         @AutoClose final MockedStatic<Tools> tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
         @AutoClose final MockedStatic<Adminlog> audit = mockStatic(Adminlog.class);
@@ -717,13 +718,21 @@ class LibrarySupportLogicTest {
 
         ToolRepairs() {
             configureChat();
-            assistant.setId(7L);
-            assistant.setUseTemporal(true);
-            assistant.setInstructions("Page: {inputText}. Request: {userPrompt}");
+            chat.setId(7L);
+            chat.setUseTemporal(true);
+            chat.setInstructions("Page: {inputText}. Request: {userPrompt}");
             var lookup = new AiToolDefinition("find", "Find", Map.of(), "/records", "GET", Map.of());
             var evidence = new AiToolProtocol.Result("find", Map.of(), 200, Map.of("id", 1596), false);
             input.getExecution().setToolProtocol(new AiToolProtocol(List.of(lookup), List.of(evidence)));
             tools.when(() -> Tools.getSpringBean("assistantDefinitionRepository", AssistantDefinitionRepository.class)).thenReturn(assistants);
+        }
+
+        private MockHttpServletRequest signedInRequest() {
+            var request = new MockHttpServletRequest();
+            var user = new Identity();
+            user.setUserId(42);
+            request.getSession().setAttribute(Constants.USER_KEY, user);
+            return request;
         }
 
         AiResponse reply(String text, String id) {
@@ -733,20 +742,17 @@ class LibrarySupportLogicTest {
         @Test
         void retriesRejectedGeminiDecisionAndCountsBothAttempts() throws Exception {
             var gemini = new GeminiService(client, configuration);
-            assistant.setProvider("gemini");
-            assistant.setUseTemporal(false);
-            when(client.capabilities("gemini", assistant.getModel())).thenReturn(chatCapabilities(Support.SUPPORTED));
-            var request = new MockHttpServletRequest();
-            var user = new Identity();
-            user.setUserId(42);
-            request.getSession().setAttribute(Constants.USER_KEY, user);
-            when(client.supportsToolCalling("gemini", assistant.getModel())).thenReturn(true);
+            chat.setProvider("gemini");
+            chat.setUseTemporal(false);
+            when(client.capabilities("gemini", chat.getModel())).thenReturn(chatCapabilities(Support.SUPPORTED));
+            var request = signedInRequest();
+            when(client.supportsToolCalling("gemini", chat.getModel())).thenReturn(true);
             var failure = new AiResponse(null, List.of(), new TokenUsage(4, 2, 6, Map.of()), "malformed_tool_call", "failed");
             when(client.executeToolStep(eq("gemini"), any(), any(), any(), any())).thenReturn(
                 new AiToolStep(failure, null, new AiToolStep.RejectedCall(null)),
                 new AiToolStep(reply("Prepared section", "complete"), null));
 
-            var answer = gemini.getAiResponse(assistant, input, mock(Prop.class), null, request);
+            var answer = gemini.getAiResponse(chat, input, mock(Prop.class), null, request);
             assertEquals("Prepared section", answer.getResponse());
             assertEquals(9, answer.getTotalTokens());
             assertEquals(new TokenBreakdown(5, 4), answer.getTokenBreakdown());
@@ -761,12 +767,12 @@ class LibrarySupportLogicTest {
         void correctsArgumentsAfterBackendValidation(int status) throws Exception {
             String command = "!INCLUDE(/components/example.jsp, title=\"Hello\")!";
             input.setInputValue(command);
-            assistant.setInstructions("Copy the input into the record.");
+            chat.setInstructions("Copy the input into the record.");
             var save = new AiToolDefinition("save", "Save", Map.of("type", "object", "properties",
                     Map.of("name", Map.of("type", "string")), "required", List.of("name")), "/records", "POST", Map.of());
             var rejected = new AiToolProtocol.Result("save", Map.of(), status,
                     Map.of("fieldErrors", List.of(Map.of("name", "name", "status", "Name must not be blank."))), false);
-            input.getExecution().setToolProtocol(AiToolProtocol.prepare(new AiAssistantRuntime(assistant, "", List.of(save), true), List.of(rejected)));
+            input.getExecution().setToolProtocol(AiToolProtocol.prepare(new AiAssistantRuntime(chat, "", List.of(save), true), List.of(rejected)));
             when(client.execute(any(), any(), any(), same(input.getCancellationToken()), any())).thenAnswer(call -> {
                 var request = call.getArgument(1, AiRequest.class);
                 assertTrue(request.inputText().contains("Name must not be blank."));
@@ -780,34 +786,31 @@ class LibrarySupportLogicTest {
                     """.formatted(token), "corrected");
             });
 
-            var result = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            var result = logic.getAiResponse(chat, input, mock(Prop.class), null, null);
             assertEquals(Map.of("name", "Fixed", "rows", List.of(Map.of("html", command))), result.getToolCall().arguments());
         }
 
         /** Temporary chat returns the plan with the text tool call and its final answer. */
         @Test
         void temporaryChatTracksToolProgress() throws Exception {
-            var runtime = new AiAssistantRuntime(assistant, "", input.getExecution().getToolProtocol().definitions(), false);
-            input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, List.of(), "", Map.of()));
+            var runtime = new AiAssistantRuntime(chat, "", input.getExecution().getToolProtocol().definitions(), false);
+            input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, List.of()));
             when(client.execute(any(), any(), any(), any(), any())).thenReturn(reply("""
                 {"type":"call","name":"find","arguments":{"_progress":"1|Find record"}}
                 """, "lookup"), reply("Found", "answer"));
 
-            var pending = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            var pending = logic.getAiResponse(chat, input, mock(Prop.class), null, null);
             assertEquals("in_progress", pending.getPlan().steps().get(0).status());
             var result = new AiToolProtocol.Result("find", Map.of(), 200, "Found", false, pending.getToolCall().progress());
-            input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, List.of(result), "", Map.of()));
-            var answer = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, List.of(result)));
+            var answer = logic.getAiResponse(chat, input, mock(Prop.class), null, null);
             assertEquals("completed", answer.getPlan().steps().get(0).status());
         }
 
         @Test
         void sessionChatBindsNativeResultToTheIssuedCall() throws Exception {
-            assistant.setUseTemporal(false);
-            var request = new MockHttpServletRequest();
-            var user = new Identity();
-            user.setUserId(42);
-            request.getSession().setAttribute(Constants.USER_KEY, user);
+            chat.setUseTemporal(false);
+            var request = signedInRequest();
             var definitions = List.of(new AiToolDefinition("save", "Save record", Map.of(), "/records", "POST", Map.of()));
             input.getExecution().setToolProtocol(new AiToolProtocol(definitions, List.of()));
             var sent = ArgumentCaptor.forClass(AiRequest.class);
@@ -816,15 +819,15 @@ class LibrarySupportLogicTest {
             when(client.executeToolStep(eq("test-provider"), sent.capture(), any(), any(), any())).thenReturn(
                 new AiToolStep(reply("", "provider-id"), new AiToolCall("call-1", "save", "{}")),
                 new AiToolStep(reply(jsonAnswer, "final-id"), null));
-            var pending = logic.getAiResponse(assistant, input, mock(Prop.class), null, request);
+            var pending = logic.getAiResponse(chat, input, mock(Prop.class), null, request);
             assertEquals(new AiToolProtocol.Call("save", Map.of(), true), pending.getToolCall());
             var next = textInput(input.getInputValue(), input.getUserPrompt());
             next.setConversationId(pending.getConversationId());
-            var saved = AiChatSession.resolve(next.getConversationId(), assistant, request);
+            var saved = AiChatSession.resolve(next.getConversationId(), chat, request);
             assertEquals("call-1", saved.pending().id());
             assertThrows(IllegalStateException.class, () -> saved.pending().match(input.getExecution().getToolProtocol()));
             next.getExecution().setToolProtocol(new AiToolProtocol(definitions, List.of(new AiToolProtocol.Result("save", Map.of(), 200, "Saved", false))));
-            var answer = logic.getAiResponse(assistant, next, mock(Prop.class), null, request);
+            var answer = logic.getAiResponse(chat, next, mock(Prop.class), null, request);
             assertEquals(jsonAnswer, answer.getResponse());
             assertNull(answer.getToolCall());
             assertEquals("provider-id", sent.getValue().previousResponseId());
@@ -835,7 +838,7 @@ class LibrarySupportLogicTest {
         @ParameterizedTest
         @CsvSource({"true,2", "false,2", "false,0"})
         void streamsAcceptedClarification(boolean temporal, int rejections) throws Exception {
-            assistant.setUseTemporal(temporal);
+            chat.setUseTemporal(temporal);
             String question = "Which folder should I use?";
             var replies = rejections == 0 ? List.of(question) : List.of("{", "{}", question);
             var requests = ArgumentCaptor.forClass(AiRequest.class);
@@ -849,9 +852,9 @@ class LibrarySupportLogicTest {
                 .thenAnswer(call -> reply(steps.next(), "response-" + steps.nextIndex()));
 
             try (var realClient = AiClient.of(provider); var session = mockSessionStorage()) {
-                session.when(() -> AiChatSession.resolve(null, assistant, null)).thenReturn(new AiChatSession.Continuation("original", Map.of()));
+                session.when(() -> AiChatSession.resolve(null, chat, null)).thenReturn(new AiChatSession.Continuation("original", Map.of()));
                 var output = new StringWriter();
-                var result = new TestLibrarySupportLogic(realClient, configuration).getAiStreamResponse(assistant, input, mock(Prop.class),
+                var result = new TestLibrarySupportLogic(realClient, configuration).getAiStreamResponse(chat, input, mock(Prop.class),
                     null, new BufferedWriter(output), null);
                 assertEquals(question, output.toString());
                 assertEquals(3 * replies.size(), result.getTotalTokens());
@@ -877,7 +880,7 @@ class LibrarySupportLogicTest {
                         assertEquals(replies.get(i - 1), feedback.required("rejectedDecision").asText());
                     }
                 }
-                if (!temporal) session.verify(() -> AiChatSession.remember(eq(assistant), any(),
+                if (!temporal) session.verify(() -> AiChatSession.remember(eq(chat), any(),
                     eq(new AiChatSession.Continuation("response-" + replies.size(), Map.of()))));
             }
         }
@@ -887,7 +890,7 @@ class LibrarySupportLogicTest {
         void stopsAtAttemptOrTokenLimit(long reached, int attempts, String category) throws Exception {
             when(assistants.countWithReachedTokenLimit(eq(7L), anyInt())).thenReturn(reached);
             when(client.execute(any(), any(), any(), same(input.getCancellationToken()), any())).thenReturn(reply("{}", "invalid"));
-            var result = logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            var result = logic.getAiResponse(chat, input, mock(Prop.class), null, null);
             assertEquals(category, result.getErrorCategory());
             assertEquals(3 * attempts, result.getTotalTokens());
             assertEquals(new TokenBreakdown(attempts, 2L * attempts), result.getTokenBreakdown());
@@ -901,7 +904,7 @@ class LibrarySupportLogicTest {
                 if (cancelled) input.getCancellationToken().cancel();
                 return reply("{}", "invalid");
             }).thenThrow(new AiProviderException("test-provider", 503, "Unavailable", null, true));
-            Executable execution = () -> logic.getAiResponse(assistant, input, mock(Prop.class), null, null);
+            Executable execution = () -> logic.getAiResponse(chat, input, mock(Prop.class), null, null);
             if (cancelled) assertThrows(CancellationException.class, execution);
             else assertEquals(503, assertThrows(ProviderCallException.class, execution).getProviderStatusCode());
             verify(client, times(cancelled ? 1 : 2)).execute(any(), any(), any(), same(input.getCancellationToken()), any());
@@ -935,8 +938,7 @@ class LibrarySupportLogicTest {
             when(client.execute(any(), sent.capture(), any(), any(), any())).thenReturn(AiResponse.text("Answer"));
         }
         try (var audit = mockStatic(Adminlog.class); var statistics = mockStatic(AiStatService.class)) {
-            if (streaming) logic.getAiStreamResponse(chat, input, null, null, new BufferedWriter(new StringWriter()), null);
-            else logic.getAiResponse(chat, input, null, null, null);
+            runText(chat, null, streaming);
             var message = ArgumentCaptor.forClass(String.class);
             audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_AI), message.capture(), eq(0), eq(-1)));
             String recorded = message.getValue();
@@ -987,8 +989,7 @@ class LibrarySupportLogicTest {
             session.when(() -> AiChatSession.resolve("session-owned-id", chat, null))
                 .thenReturn(new AiChatSession.Continuation("response-one", Map.of()));
             session.when(() -> AiChatSession.remember(any(), any(), any())).thenReturn("next-session-id");
-            var result = streaming ? logic.getAiStreamResponse(chat, input, null, null, new BufferedWriter(new StringWriter()), null)
-                : logic.getAiResponse(chat, input, null, null, null);
+            var result = runText(chat, null, streaming);
             assertEquals("Answer", result.getResponse());
             assertEquals(12, result.getTotalTokens());
             assertEquals(new TokenBreakdown(5, 7), result.getTokenBreakdown());
@@ -1055,8 +1056,7 @@ class LibrarySupportLogicTest {
         Prop prop = mock(Prop.class);
         when(prop.getText("components.ai_assistants.chat.history.attachmentUnreadable.js")).thenReturn("Use a readable document.");
         try (MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
-            var result = streaming ? logic.getAiStreamResponse(chat, input, prop, null, new BufferedWriter(new StringWriter()), null)
-                : logic.getAiResponse(chat, input, prop, null, null);
+            var result = runText(chat, prop, streaming);
             assertEquals("Use a readable document.", result.getError());
             assertEquals("ATTACHMENT_INVALID", result.getErrorCategory());
             assertFalse(result.getRetryable());

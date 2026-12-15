@@ -750,10 +750,27 @@ DROP TABLE IF EXISTS `ai_skills`;
 CREATE TABLE `ai_skills` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
+  `description` varchar(512) DEFAULT NULL,
   `instructions` mediumtext NOT NULL,
   `domain_id` int(11) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `ix_ai_skills_domain` (`domain_id`,`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+# Dump of table ai_stats
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `ai_stats`;
+
+CREATE TABLE `ai_stats` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `assistant_id` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `used_tokens` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 

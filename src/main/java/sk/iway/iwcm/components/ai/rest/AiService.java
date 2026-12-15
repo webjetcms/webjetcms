@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
@@ -50,6 +51,7 @@ import sk.iway.iwcm.system.datatable.json.LabelValue;
  * Main service for AI assistants - handles calls to specific providers
  */
 @Service
+@RequiredArgsConstructor
 public class AiService {
 
     private final List<AiInterface> aiInterfaces;
@@ -65,17 +67,6 @@ public class AiService {
     private static final Comparator<AssistantDefinitionEntity> ASSISTANT_ORDER =
         Comparator.comparing(AssistantDefinitionEntity::getGroupName, Comparator.nullsFirst(String::compareTo))
             .thenComparing(AssistantDefinitionEntity::getName);
-
-    @Autowired
-    public AiService(
-        List<AiInterface> aiInterfaces,
-        AiTaskRegistry aiTaskRegistry,
-        WebjetAiConfigurationService configurationService
-    ) {
-        this.aiInterfaces = aiInterfaces;
-        this.aiTaskRegistry = aiTaskRegistry;
-        this.configurationService = configurationService;
-    }
 
     /* PUBLIC METHODS */
     public List<LabelValue> getProviders(Prop prop) {
@@ -175,9 +166,7 @@ public class AiService {
         AiInterface provider = requireConfiguredProvider(assistant, prop);
         if (inputData.getExecution().isInteractiveAssistant()) {
             var groups = tools.referencedGroups(runtime, inputData.getUserPrompt());
-            inputData.getExecution().setToolProtocol(SupportedActions.LIVE_CHAT.getAction().equals(stored.getAction())
-                ? AiToolProtocol.prepareForChat(runtime, inputData.getToolResults(), stored.getInstructions(), groups)
-                : AiToolProtocol.prepare(runtime, inputData.getToolResults(), stored.getInstructions(), groups));
+            inputData.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, inputData.getToolResults(), groups));
             if (inputData.getExecution().getToolProtocol() != null && !(provider instanceof LibrarySupportLogic)) {
                 throw new IllegalArgumentException("This provider adapter cannot run assistant tools.");
             }
@@ -235,54 +224,37 @@ public class AiService {
         String bonusHtml = configuredProvider(assistant).map(provider -> provider.getBonusHtml(assistant, prop)).orElse(null);
         if (Tools.isNotEmpty(bonusHtml)) return bonusHtml;
 
-        //for chat fields enable option to add content after current OR replace it
-        if (Tools.isTrue(assistant.getUserPromptEnabled()) && assistant.getAction().equals(SupportedActions.LIVE_CHAT.getAction())) {
-            String editHTML = "";
-            String checked = " checked";
-            if (Tools.isNotEmpty(assistant.getFieldFrom())) {
-                editHTML = """
-                    <input type="radio" class="btn-check" name="bonusContent-replaceMode" id="bonusContent-replaceMode-edit" value="edit" autocomplete="off" checked>
-                    <label class="btn btn-outline-primary btn-sm" for="bonusContent-replaceMode-edit" title="%s" data-bs-toggle="tooltip">%s</label>
-                """.formatted(
-                    prop.getText("components.ai_assistants.editor.replaceMode.edit.tooltip"),
-                    prop.getText("components.ai_assistants.editor.replaceMode.edit")
-                );
-                checked = "";
-            }
+        if (!Tools.isTrue(assistant.getUserPromptEnabled()) || !SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) return null;
 
-            return """
-                <div class='bonus-content row mt-3'>
-                    <div class='col-12'>
-                        <div class="btn-group" role="group" aria-label="%s">
-                            <input type="radio" class="btn-check" name="bonusContent-replaceMode" id="bonusContent-replaceMode-append" value="append" autocomplete="off" %s>
-                            <label class="btn btn-outline-primary btn-sm" for="bonusContent-replaceMode-append" title="%s" data-bs-toggle="tooltip">%s</label>
-
-                            %s
-
-                            <input type="radio" class="btn-check" name="bonusContent-replaceMode" id="bonusContent-replaceMode-replace" value="replace" autocomplete="off">
-                            <label class="btn btn-outline-primary btn-sm" for="bonusContent-replaceMode-replace" title="%s" data-bs-toggle="tooltip">%s</label>
-                        </div>
+        boolean canEdit = Tools.isNotEmpty(assistant.getFieldFrom());
+        return """
+            <div class='bonus-content row mt-3'>
+                <div class='col-12'>
+                    <div class="btn-group" role="group" aria-label="%s">
+                        %s
+                        %s
+                        %s
                     </div>
                 </div>
-            """.formatted(
-                prop.getText("components.ai_assistants.editor.replaceMode.label"),
-                checked,
-                prop.getText("components.ai_assistants.editor.replaceMode.append.tooltip"),
-                prop.getText("components.ai_assistants.editor.replaceMode.append"),
-                editHTML,
-                prop.getText("components.ai_assistants.editor.replaceMode.replace.tooltip"),
-                prop.getText("components.ai_assistants.editor.replaceMode.replace")
-            );
-        }
+            </div>
+            """.formatted(prop.getText("components.ai_assistants.editor.replaceMode.label"),
+                replaceMode(prop, "append", !canEdit),
+                canEdit ? replaceMode(prop, "edit", true) : "",
+                replaceMode(prop, "replace", false));
+    }
 
-        return null;
+    private static String replaceMode(Prop prop, String mode, boolean checked) {
+        String key = "components.ai_assistants.editor.replaceMode." + mode;
+        return """
+            <input type="radio" class="btn-check" name="bonusContent-replaceMode" id="bonusContent-replaceMode-%1$s" value="%1$s" autocomplete="off"%2$s>
+            <label class="btn btn-outline-primary btn-sm" for="bonusContent-replaceMode-%1$s" title="%3$s" data-bs-toggle="tooltip">%4$s</label>
+            """.formatted(mode, checked ? " checked" : "", prop.getText(key + ".tooltip"), prop.getText(key));
     }
 
     private AssistantDefinitionEntity getAssistant(Long assistantId, AssistantDefinitionRepository assistantRepo, Prop prop) {
         if(assistantId == null || assistantId < 1L) throw new IllegalStateException( getNotFoundAssistantErr(prop) );
-        Optional<AssistantDefinitionEntity> assistant = assistantRepo.findByIdAndDomainId(assistantId, CloudToolsForCore.getDomainId());
-        if(assistant.isPresent() == false) throw new IllegalStateException( getNotFoundAssistantErr(prop) );
-        return assistant.get();
+        return assistantRepo.findByIdAndDomainId(assistantId, CloudToolsForCore.getDomainId())
+            .orElseThrow(() -> new IllegalStateException(getNotFoundAssistantErr(prop)));
     }
 
     public List<OptionDto> getGroupsOptions(Prop prop) {

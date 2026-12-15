@@ -1,29 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('jsdom');
-
-const scripts = path.resolve(__dirname, '../../../main/webapp/admin/webpages/page-builder/scripts');
-
-/** Loads the actual Page Builder serializer with its normal cleanup configuration. */
-function fixture(t, html) {
-    const dom = new JSDOM('<!doctype html><div id="page">' + html + '</div>', { runScripts: 'outside-only' });
-    const window = dom.window;
-    t.after(() => window.close());
-    const $ = window.$ = window.jQuery = require('jquery')(window);
-    window.CKEDITOR = { instances: {} };
-    window.eval(fs.readFileSync(path.join(scripts, 'ninja-page-builder.js.jsp'), 'utf8')
-        .replace(/<%=[\s\S]*?%>/g, 'null')
-        .replace('$.fn[ pluginName ] = function', 'window.PageBuilderPlugin = Plugin;\n    $.fn[ pluginName ] = function'));
-    const builder = Object.create(window.PageBuilderPlugin.prototype);
-    builder.options = builder.get_defaults();
-    builder.options.grid = { section: 'section', container: '.container', row: '.row', column: '.col-12', column_content: '.column-content' };
-    builder.set_settings();
-    builder.set_settings_after();
-    builder.$wrapper = $('#page');
-    return { window, $, builder };
-}
+const { fixture, withWidgets } = require('./pagebuilder-fixture');
 
 test('Page Builder saves malformed sections and strips stale editor attributes from the copy', t => {
     const intro = '<section data-pb-id="heading"><div class="container"><h1 class="display-3">Nastavenia podľa operačného systému</h1>' +
@@ -87,11 +64,9 @@ test('An unexpected error in a live editor still stops the save', t => {
 });
 
 async function widgetFixture(t, html) {
-    const { window, $, builder } = fixture(t, html);
-    window.WJ = { fixFileName: value => value.toLowerCase(), fireEvent: type => window.dispatchEvent(new window.Event(type)) };
-    window.eval(fs.readFileSync(path.join(scripts, 'pagesupport.js'), 'utf8'));
-    await new Promise(resolve => $(resolve));
-    return { window, $, builder };
+    const view = withWidgets(t, html);
+    await new Promise(resolve => view.$(resolve));
+    return view;
 }
 
 test('Prepared tabs retain their anchors and navigation labels stay plain text', async t => {

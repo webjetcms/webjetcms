@@ -10,10 +10,12 @@ import java.util.Optional;
 import java.util.StringTokenizer;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.css.CssDto;
@@ -547,70 +549,41 @@ public class EditorService {
 	 * @return
 	 */
 	public DocDetails prepareDocForEditor(int docId, int historyId, boolean ignoreMultigroupMapping) {
-		int docIdOriginal = docId;
-
-		//moznost nacitat slave data
-		//int masterId = (request.getAttribute("keepSlave") != null && "true".equals(request.getAttribute("keepSlave"))) ? 0 : MultigroupMappingDB.getMasterDocId(docId);
 		int masterId = MultigroupMappingDB.getMasterDocId(docId);
-        if(masterId > 0) docId = masterId;
+		int sourceId = masterId > 0 ? masterId : docId;
+		DocDetails editedDoc = historyId > 0 ? getDoc(-1, historyId) : getDoc(sourceId, -1);
+		if (editedDoc == null) return null;
 
+		// A history lookup selects its own page. Check its source before substituting the requested ID.
+		if (historyId > 0 && sourceId > 0 && editedDoc.getDocId() != sourceId && editedDoc.getDocId() != docId) {
+			// The editor handles a denied multigroup read like an unavailable page.
+			if (masterId > 0 && !AiToolService.isToolRequest(request, WebpagesRestController.class)) return null;
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+		if (historyId > 0 && masterId > 0) {
+			DocDetails requested = docDB.getDoc(docId, -1, false);
+			DocDetails master = docDB.getDoc(masterId, -1, false);
+			if (requested == null || master == null) return null;
 
-		DocDetails editedDoc = null;
-		if (historyId > 0) {
-			editedDoc = getDoc(-1, historyId);
-			if (editedDoc != null && docId > 0 && editedDoc.getDocId() != docId && editedDoc.getDocId() != docIdOriginal) {
-				// The editor handles a denied multigroup read like an unavailable page.
-				if (masterId > 0 && !AiToolService.isToolRequest(request, WebpagesRestController.class)) return null;
-				throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
-			}
-		} else {
-			editedDoc = getDoc(docId, -1);
+			// A grant on the slave permits shared content. Access groups still apply to the live source.
+			DocDetails source = editedDoc.getDocId() == docId ? requested : master;
+			if (!hasPagePermission(currentUser, requested) ||
+					(Constants.getBoolean("adminCheckUserGroups") && !DocDB.canAccess(source, currentUser, true))) return null;
 		}
 
-		if (editedDoc == null) {
-			return(null);
-		} else {
-			// A history lookup selects its stored page independently of the requested docId.
-			// For a slave (masterId > 0), the code below replaces that ID with the requested slave ID,
-			// so the caller's later permission check would no longer see the real history source.
-			// Current reads already select the resolved page ID; unmapped histories keep their source ID.
-			if (historyId > 0 && masterId > 0) {
-				// Both pages in the mapping must still exist.
-				DocDetails requested = docDB.getDoc(docIdOriginal, -1, false);
-				DocDetails master = docDB.getDoc(masterId, -1, false);
-				if (requested == null || master == null) return null;
-
-				// Permission on the slave, including an explicit page grant, also permits its shared master content.
-				// Requiring the master's folder permission would break this supported multigroup access.
-				// Still check access-group restrictions on the live content source before enrichment and ID replacement.
-				DocDetails source = editedDoc.getDocId() == docIdOriginal ? requested : master;
-				if (!hasPagePermission(currentUser, requested) ||
-						(Constants.getBoolean("adminCheckUserGroups") && !DocDB.canAccess(source, currentUser, true))) {
-					return null;
-				}
-			}
-			WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
-
-			//ak nacitavam slave clanok a chcem zachovat sort priority, tak NEnacitavam sort priority mastra
-			boolean multiGroupkeepSortPriority = Constants.getBoolean("multiGroupKeepSortPriority");
-			if(multiGroupkeepSortPriority && masterId > 0) {
-				DocDetails slave = docDB.getBasicDocDetails(docIdOriginal, false);
-				if(slave != null) editedDoc.setSortPriority(slave.getSortPriority());
-			}
-		}
-
-		//ak sa nacital slave dokument, nastav povodne ID, aby to v editore korektne nacitalo
+		WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
 		if (masterId > 0) {
-			editedDoc.setDocId(docIdOriginal);
-
-			//keep virtual path
-			DocDetails slave = docDB.getBasicDocDetails(docIdOriginal, false);
-			if (slave != null) editedDoc.setVirtualPath(slave.getVirtualPath());
+			editedDoc.setDocId(docId);
+			DocDetails slave = docDB.getBasicDocDetails(docId, false);
+			if (slave != null) {
+				editedDoc.setVirtualPath(slave.getVirtualPath());
+				if (Constants.getBoolean("multiGroupKeepSortPriority")) editedDoc.setSortPriority(slave.getSortPriority());
+			}
 		}
 
         if (sk.iway.iwcm.doc.PlannedAccess.enabled()) {
             editedDoc.getEditorFields().setPlannedMedia(editedDoc.isPublicable());
-            editedDoc.getEditorFields().setPlannedHistoryId(sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(docId));
+            editedDoc.getEditorFields().setPlannedHistoryId(sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(sourceId));
         }
 		return editedDoc;
 	}

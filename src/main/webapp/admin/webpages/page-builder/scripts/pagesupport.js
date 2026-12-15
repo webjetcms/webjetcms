@@ -2,21 +2,15 @@
 //autogenerovanie tabov a accordionov
 
 $(document).ready(function () {
-    //console.log("pagesupport.js loaded, window=", window.location.href);
+    function refreshWidgets() {
+        pbAutotabs();
+        pbAutoAcoordion();
+        pbAutoMenu();
+    }
 
-    pbAutotabs();
-    pbAutoAcoordion();
-    pbAutoMenu();
-
+    refreshWidgets();
     var events = ["WJ.PageBuilder.loaded", "WJ.PageBuilder.gridChanged", "WJ.PageBuilder.newElementAdded", "WJ.PageBuilder.elementDuplicated", "WJ.PageBuilder.elementMoved", "WJ.PageBuilder.elementRemoved", "WJ.PageBuilder.styleChange"];
-    events.forEach(function (event) {
-        window.addEventListener(event, function (e) {
-            //console.log(event);
-            pbAutotabs();
-            pbAutoAcoordion();
-            pbAutoMenu();
-        });
-    });
+    events.forEach(event => window.addEventListener(event, refreshWidgets));
 
     window.setInterval(function () {
         pbAutotabs();
@@ -102,13 +96,8 @@ function pbAutoAcoordion() {
 
 function pbGenerateAccordion(accordionId, oldAccordionId) {
     var accordion = $(document.getElementById(accordionId));
-    //console.log("accordion=", accordion);
-
-    var cards = accordion.find("div.card, div.md-accordion-item, div.accordion-item");
-    //console.log("cards=", cards);
-    cards.each(function (index) {
+    accordion.find("div.card, div.md-accordion-item, div.accordion-item").each(function (index) {
         var card = $(this);
-        //console.log("card=", card);
         var header = card.find("div.card-header, div.md-accordion-header, div.accordion-header").first();
         var collapse = card.find("div.collapse").first();
         var oldHeaderId = header.attr("id");

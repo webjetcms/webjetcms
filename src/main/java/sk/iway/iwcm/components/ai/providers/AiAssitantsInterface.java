@@ -16,7 +16,11 @@ public interface AiAssitantsInterface {
     /** Providers can add their own option lists to the assistant editor. */
     default void setProviderSpecificOptions(DatatablePageImpl<AssistantDefinitionEntity> page, Prop prop) { }
 
-    public List<String> getFieldsToShow(String action);
+    /** Model selection is the only provider field required by the local adapters. */
+    default List<String> getFieldsToShow(String action) {
+        return "create".equals(action) || "edit".equals(action) ? List.of("model") : List.of();
+    }
+
     public String getProviderId();
     public boolean isInit();
 }

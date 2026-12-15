@@ -384,7 +384,7 @@ Pro nabídku po zadání znaku `$` použijte `GET /admin/rest/ai/assistant/refer
 
 Při zapnutých nástrojích dostává `requestAiText` každý krok jako JSON i při zapnutém streamování. Pokud odpověď obsahuje `toolCall`, klient odešle argumenty na `POST /admin/rest/ai/tools/{name}/call` s CSRF tokenem, ID asistenta v hlavičce `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotou `threadId/messageId` nebo `unsaved`. Výsledek přidá do `toolResults` a odešle další krok. U ukládaného chatu zachová původní `requestId` a použije vrácené `threadId` a `revision`. Přílohy odešle pouze v prvním kroku. Na jeden požadavek uživatele má k dispozici celkem 12 volání včetně načtení dovedností a schémat. Serializované `toolResults` mají společný limit 2 MiB.
 
-CMS používá `webjet-ai` ve verzi `2.2.0`. U chatu s kontextem u poskytovatele ověřuje podporu nativních volání přes `AiClient.supportsToolCalling`. Pokud je model podporuje, `executeToolStep` vrátí `AiToolStep` a CMS přiřadí výsledek podle ID volání. U textového protokolu WebJET před ověřením argumentů obnoví chráněné příkazy `!INCLUDE(...)!` i ve vnořených polích a seznamech.
+U chatu s kontextem u poskytovatele WebJET ověřuje podporu nativních volání přes `AiClient.supportsToolCalling`. Pokud je model podporuje, `executeToolStep` vrátí `AiToolStep` a CMS přiřadí výsledek podle ID volání. U textového protokolu WebJET před ověřením argumentů obnoví chráněné příkazy `!INCLUDE(...)!` i ve vnořených polích a seznamech.
 
 Při operaci `TEXT` s přílohami může volání nástroje vrátit `attachmentContextId`. V dalším kroku jej odešlete s `toolResults`, aby server mohl využít již zpracované přílohy ze stejné relace. Pokračování operace `CHAT` používá `conversationId`.
 

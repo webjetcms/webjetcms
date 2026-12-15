@@ -11,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiPredicate;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -25,6 +24,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import lombok.RequiredArgsConstructor;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
@@ -53,6 +53,7 @@ import sk.iway.iwcm.system.datatable.json.LabelValue;
  * Service for AI Assistants management / datatables, editor
  */
 @Service
+@RequiredArgsConstructor
 public class AiAssistantsService {
 
     private static final String CLASS_FIELD_MAP_KEY = "AiAssistantsService_classFieldsMap";
@@ -63,11 +64,6 @@ public class AiAssistantsService {
     private static final String CACHE_KEY_PREFIX = "AiAssistantsService.assistants-";
 
     private final List<AiAssitantsInterface> aiAssitantsInterfaces;
-
-    @Autowired
-    public AiAssistantsService(List<AiAssitantsInterface> aiAssitantsInterfaces) {
-        this.aiAssitantsInterfaces = aiAssitantsInterfaces;
-    }
 
     /**
      * Finds the earliest scheduled token reset among enabled cron jobs in the database.

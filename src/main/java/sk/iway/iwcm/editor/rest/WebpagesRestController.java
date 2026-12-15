@@ -36,7 +36,6 @@ import sk.iway.iwcm.components.ai.tools.AiTool;
 import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
-import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.doc.DocDB;
@@ -124,8 +123,7 @@ public class WebpagesRestController extends WebpagesDatatable {
     @PreAuthorize("@WebjetSecurityService.checkAccessAllowedOnController(this)")
     @PostMapping("/add-from-folder")
     public ResponseEntity<CreatedPage> createFromFolder(@Valid @RequestBody NewPage changes) {
-        if (!AiToolService.isToolRequest(getRequest(), WebpagesRestController.class))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!isWebpageToolRequest()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         startCreateRequest();
         DocDetails page = getOneItem(-1);
         if (changes.tempId() != null) {

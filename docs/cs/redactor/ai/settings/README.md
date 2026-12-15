@@ -97,6 +97,8 @@ Tato karta slouží k výběru poskytovatele AI služeb, který bude použit ke 
 
 ![](datatable-provider-tab.png)
 
+<a id="karta-instrukce"></a>
+
 ### Karta - Instrukce
 
 Na kartě **Instrukce** vidíte celé aktuální znění promptu asistenta. S oprávněním ke správě AI asistentů (`cmp_ai_tools`) jej můžete upravit a uložit přímo v administraci. Příklady naleznete v kapitole [Psaní instrukcí](../instructions/README.md).

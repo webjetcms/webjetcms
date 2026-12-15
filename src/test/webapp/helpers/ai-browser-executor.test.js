@@ -1,16 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
 const { setImmediate: tick } = require('node:timers/promises');
 const { JSDOM } = require('jsdom');
 
-const directory = path.resolve(__dirname, '../../../main/webapp/admin/v9/npm_packages/webjetdatatables/ai');
-const source = ['ai-execution-result.js', 'ai-browser-executor.js'].map(file =>
-    fs.readFileSync(path.join(directory, file), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '')
-).join('\n');
-const modelApi = (create, availability = 'available') => ({ create, availability: () => availability });
+const source = readAdminSource('npm_packages/webjetdatatables/ai/ai-execution-result.js',
+    'npm_packages/webjetdatatables/ai/ai-browser-executor.js');
+const modelApi = (create, availability = 'available') => ({ create, availability: async () => availability });
 
 function fixture(apis, ui = {}, globals = {}) {
     const Executor = vm.runInNewContext(source + '\nAiBrowserExecutor', {
@@ -116,17 +113,14 @@ test('skips unavailable models and reports native creation errors once available
 for (const availability of ['downloadable', 'downloading']) {
     test(`model download reports completion and then executes the assistant (${availability})`, async () => {
         const progress = [];
-        const api = {
-            availability: async () => availability,
-            create: async options => {
-                options.monitor({ addEventListener: (name, callback) => {
-                    assert.equal(name, 'downloadprogress');
-                    callback({ loaded: 0.9 });
-                    callback({ loaded: 1 });
-                } });
-                return { rewrite: async text => 'Rewritten: ' + text };
-            }
-        };
+        const api = modelApi(async ({ monitor }) => {
+            monitor({ addEventListener(name, callback) {
+                assert.equal(name, 'downloadprogress');
+                callback({ loaded: 0.9 });
+                callback({ loaded: 1 });
+            } });
+            return { rewrite: async text => 'Rewritten: ' + text };
+        }, availability);
         const { run, updates } = fixture({ Rewriter: api }, {
             requestBrowserConfirmation: () => true, setDownloadStatus: percent => progress.push(percent)
         });

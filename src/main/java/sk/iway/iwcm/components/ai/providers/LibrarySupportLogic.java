@@ -212,9 +212,6 @@ public abstract class LibrarySupportLogic implements AiInterface {
                     AiToolProtocol.applyStep(step, inputData, responseDto, prop, includeHandler.getIncludes());
                     if (responseDto.getToolCall() == null && responseDto.getResponse() != null) {
                         checkCancellation(inputData);
-                        if (protocol != null && SupportedActions.LIVE_CHAT.getAction().equals(assistant.getAction())) {
-                            AiToolProtocol.resolveFolderRequest(responseDto, prop);
-                        }
                         responseDto.setResponse(includeHandler.restoreIncludes(responseDto.getResponse()));
                     }
                 } else {
@@ -234,22 +231,21 @@ public abstract class LibrarySupportLogic implements AiInterface {
                     responseDto.setResponse(includeHandler.getWholeResponse());
                 }
                 // A rejected decision with known usage can still be charged if a stop raced its delivery.
-                if (responseDto.getToolCorrection() == null) checkCancellation(inputData);
-                if (responseDto.getToolCall() == null && responseDto.getError() == null) {
-                    validateTextResponse(responseDto.getResponse(), prop);
-                }
-                AiAuditLog.rejectedToolDecision(assistant, null, null, step, responseDto.getToolCorrection(), configurationService);
+                String correction = responseDto.getToolCorrection();
+                if (correction == null) checkCancellation(inputData);
+                boolean answer = responseDto.getToolCall() == null && responseDto.getError() == null;
+                if (answer) validateTextResponse(responseDto.getResponse(), prop);
+                AiAuditLog.rejectedToolDecision(assistant, null, null, step, correction, configurationService);
                 audit.logResponse(responseDto, inputPair, assistant, method,
                     responseDto.getToolCall() == null ? responseDto.getResponse() : responseDto.getToolCall().name(),
                     inputData.getAuditFinalPrompt(), attempt == 1 ? usage.usage() : step.response().usage());
                 boolean recorded = AiAuditLog.recordUsage(assistant.getId(), usage.takeUnreportedTokens(), statRepo, request);
                 checkCancellation(inputData);
-                if (protocol != null && writer != null && responseDto.getError() == null
-                        && responseDto.getToolCall() == null && responseDto.getResponse() != null) {
+                if (answer && protocol != null && writer != null && responseDto.getResponse() != null) {
                     writer.write(responseDto.getResponse());
                     writer.flush();
                 }
-                if (!AiToolProtocol.canCorrect(responseDto.getToolCorrection(), attempt)
+                if (!AiToolProtocol.canCorrect(correction, attempt)
                         || !AiToolProtocol.budgetTracked(recorded, assistant.getTokenLimit())) break;
 
                 var assistants = Tools.getSpringBean("assistantDefinitionRepository", AssistantDefinitionRepository.class);
@@ -258,7 +254,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
                     responseDto.setError(prop.getText("components.ai_assistants.token_limit.reached.js"));
                     break;
                 }
-                inputData.getExecution().prepareToolCorrection(responseDto.getToolCorrection(), step);
+                inputData.getExecution().prepareToolCorrection(correction, step);
                 inputData.setAuditFinalPrompt(null);
                 responseDto = new AssistantResponseDTO();
             }
@@ -274,11 +270,9 @@ public abstract class LibrarySupportLogic implements AiInterface {
         } catch (BlockedException exception) {
             responseDto = AssistantResponseDTO.promptInjectionBlocked(prop);
         } catch (Exception exception) {
-            if (outputFailure.get() != null) {
-                throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, outputFailure.get(), prop);
-            }
-            checkCancellation(inputData);
-            throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, exception, prop);
+            IOException disconnected = outputFailure.get();
+            if (disconnected == null) checkCancellation(inputData);
+            throw audit.failure(assistant, inputPair, inputData.getAuditFinalPrompt(), method, disconnected == null ? exception : disconnected, prop);
         } finally {
             // A later upload, cancelled turn or invalid response cannot undo a completed provider call.
             int pending = usage.takeUnreportedTokens();
@@ -539,15 +533,7 @@ public abstract class LibrarySupportLogic implements AiInterface {
             responseDto.setGeneratedFileName(generatedFileName.fileName());
 
             TokenUsage usage = safeUsage(response.usage()).plus(generatedFileName.usage());
-            audit.logResponse(
-                responseDto,
-                inputPair,
-                assistant,
-                METHOD_IMAGE_RESPONSE,
-                IMAGE_AUDIT_RESPONSE,
-                inputData.getAuditFinalPrompt(),
-                usage
-            );
+            audit.logResponse(responseDto, inputPair, assistant, METHOD_IMAGE_RESPONSE, IMAGE_AUDIT_RESPONSE, inputData.getAuditFinalPrompt(), usage);
             responseDto.setTotalTokens((int)Math.min(Integer.MAX_VALUE, usage.totalTokens()));
             AiAuditLog.recordUsage(assistant.getId(), responseDto.getTotalTokens(), statRepo, request);
         } catch (CancellationException exception) {
@@ -732,7 +718,6 @@ public abstract class LibrarySupportLogic implements AiInterface {
             boolean nativeTools = execution.hasNativeToolDeclarations();
             instructions = (instructions == null ? "" : instructions) + "\n\n"
                 + (nativeTools ? protocol.nativeInstructions(execution.getNativeTools()) : protocol.instructions());
-            if (liveChat) instructions += AiToolProtocol.FOLDER_REQUEST_INSTRUCTION;
             if (!nativeTools) {
                 boolean continuing = operation == AiOperation.CHAT && Tools.isNotEmpty(inputData.getPreviousResponseId()) && !execution.isReplayToolResults();
                 String feedback = protocol.observations(continuing);

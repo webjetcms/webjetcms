@@ -81,23 +81,19 @@ public final class AiAuditLog {
         }
     }
 
+    /** Logs each rejected decision separately, even when a later retry succeeds. */
     public static void rejectedToolDecision(AssistantDefinitionEntity assistant, String threadId, String messageId,
         AiToolStep step, String reason, WebjetAiConfigurationService configuration) {
         if (reason == null) return;
-        String rejected = step.toolCall() == null ? step.response().text() : step.toolCall().arguments();
-        rejectedToolDecision(assistant, threadId, messageId, step.response().responseId(), reason, rejected, configuration.auditMaxLength());
-    }
-
-    /** Logs each rejected decision separately, including its bounded reason and output even when a later retry succeeds. */
-    public static void rejectedToolDecision(AssistantDefinitionEntity assistant, String threadId, String messageId,
-        String responseId, String reason, String response, int maxLength) {
         try {
+            var response = step.response();
+            String rejected = step.toolCall() == null ? response.text() : step.toolCall().arguments();
             var audit = create("TOOL_DECISION_REJECTED", assistant, "toolDecision");
             if (threadId != null) audit.append("\nThread ID: ").append(threadId);
             if (messageId != null) audit.append("\nMessage ID: ").append(messageId);
-            if (responseId != null) audit.append("\nProvider response ID: ").append(responseId);
+            if (response.responseId() != null) audit.append("\nProvider response ID: ").append(response.responseId());
             audit.append("\nDecision not accepted; no tool dispatched by this decision.");
-            appendResponse(audit, new Pair<>(reason, null), response, maxLength);
+            appendResponse(audit, new Pair<>(reason, null), rejected, configuration.auditMaxLength());
             Adminlog.add(Adminlog.TYPE_AI, audit.toString(), -1, -1);
         } catch (RuntimeException failure) {
             Logger.error(AiAuditLog.class, "Unable to audit rejected tool decision", failure);

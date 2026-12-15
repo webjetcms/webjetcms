@@ -632,15 +632,9 @@ public class PathFilter implements Filter
 				}
 			}
 
-			boolean csrfCheckPassed = checkCSRFToken(path, unsafePath, req);
-			if (csrfCheckPassed) {
-				// AI tool dispatch rewrites the request URI to the target endpoint before this filter runs.
-				// Apply the original /call URL's CSRF rules even when the target endpoint is exempt.
-				if (req.getAttribute(AI_TOOL_ENTRY_PATH) instanceof String entryPath) {
-					csrfCheckPassed = checkCSRFToken(entryPath, entryPath, req);
-				}
-			}
-			if (!csrfCheckPassed) {
+			// A rewritten tool request must pass CSRF checks for both the target and the original /call URL.
+			if (!checkCSRFToken(path, unsafePath, req)
+					|| (req.getAttribute(AI_TOOL_ENTRY_PATH) instanceof String entryPath && !checkCSRFToken(entryPath, entryPath, req))) {
 				Logger.debug(PathFilter.class, "CSRF token missing - header param X-CSRF-Token");
 				res.setStatus(HttpServletResponse.SC_FORBIDDEN);
 				forwardSafely("/403.jsp", req, res);

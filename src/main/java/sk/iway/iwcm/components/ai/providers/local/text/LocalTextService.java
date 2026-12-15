@@ -1,7 +1,6 @@
 package sk.iway.iwcm.components.ai.providers.local.text;
 
 import java.io.IOException;
-import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
@@ -52,12 +51,6 @@ public class LocalTextService extends LibrarySupportLogic implements AiAssitants
     @Override
     public boolean isInit() {
         return localTextProvider.isConfigured();
-    }
-
-    @Override
-    public List<String> getFieldsToShow(String action) {
-        if ("create".equals(action) || "edit".equals(action)) return List.of("model");
-        return List.of();
     }
 
     /**

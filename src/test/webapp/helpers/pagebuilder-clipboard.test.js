@@ -1,30 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('jsdom');
+const { withWidgets } = require('./pagebuilder-fixture');
 
-/** Loads the real paste helper and widget generators without starting the editor UI. */
 function fixture(t, idAttribute) {
-    const dom = new JSDOM(`<section><div class="container">
+    const view = withWidgets(t, `<section><div class="container">
         <ul class="pb-autotabs"></ul><div class="tab-content">
             <div class="tab-pane" ${idAttribute} title="Clipboard tab autotest"><p>Tab content</p></div>
-        </div><a class="placeholder" href="#">Placeholder</a></div></section>`, { runScripts: 'outside-only' });
-    const window = dom.window;
-    t.after(() => window.close());
-    const $ = window.$ = window.jQuery = require('jquery')(window);
-    window.WJ = { fixFileName: value => value.toLowerCase().replace(/ /g, '-') };
-    const directory = path.resolve(__dirname, '../../../main/webapp/admin/webpages/page-builder/scripts');
-    const source = fs.readFileSync(path.join(directory, 'ninja-page-builder.js.jsp'), 'utf8')
-        .replace(/<%=[\s\S]*?%>/g, 'null')
-        .replace('$.fn[ pluginName ] = function', 'window.PageBuilderPlugin = Plugin;\n    $.fn[ pluginName ] = function');
-    window.eval(source);
-    window.eval(fs.readFileSync(path.join(directory, 'pagesupport.js'), 'utf8'));
-    const builder = Object.create(window.PageBuilderPlugin.prototype);
-    builder.options = { prefix: 'pb' };
+        </div><a class="placeholder" href="#">Placeholder</a></div></section>`);
     let counter = 0;
-    builder.user_style = { counter: () => 'autotest-' + ++counter };
-    return { window, $, builder };
+    view.builder.user_style.counter = () => 'autotest-' + ++counter;
+    return view;
 }
 
 for (const idAttribute of ['', 'id=""']) {

@@ -174,7 +174,6 @@ export class AiChat {
                 else error = historyText(message.errorCategory === 'ATTACHMENT_INVALID' ? 'attachmentUnreadable' : 'generationFailed');
             }
             const restored = { ...message, confirmed: true,
-                toolWriteStatus: message.writeOutcomes?.map(formatWriteOutcome).join('\n'),
                 userPrompt: questions.get(message.turnId),
                 error,
                 retryable: message.retryable ?? (message.errorCategory === 'ATTACHMENT_INVALID' ? false : null)
@@ -330,43 +329,47 @@ export class AiChat {
         this.$source.children('pre').text(preview || this._text("sourceNone"));
     }
 
+    _canSend() {
+        const { disposed, pending, serverBusy, readOnlyReason, needsNewChat } = this.state;
+        return !disposed && !pending && !serverBusy && !readOnlyReason && !needsNewChat;
+    }
+
+    /** Capture the editor once. Only a confirmed retry needs a new request ID and server-side attachments. */
+    _requestInput(prompt, retry, attachments) {
+        const { threadId, revision, conversationId } = this.state;
+        const data = retry ? { ...retry.inputData } : {
+            inputValue: "", inputValueType: "text", outputValueType: "text",
+            ...this.options.getInputData?.(prompt), userPrompt: prompt
+        };
+        if (!retry && attachments.length) data.files = attachments.map(item => item.file);
+        if (!this.options.persistent) {
+            if (conversationId) data.conversationId = conversationId;
+            else delete data.conversationId;
+            return data;
+        }
+        if (retry && data.persistentChat && !retry.confirmed) return data;
+        if (retry) delete data.files;
+        return { ...data, persistentChat: true, context: this.options.context, threadId, revision,
+            requestId: chatRequestId(), userPrompt: prompt, retryMessageId: retry?.id || null };
+    }
+
     /** Sends a new prompt, or retries the last failed/stopped answer with its original input. */
     async send(prompt, retryMessage = null, keepDraft = false) {
         const state = this.state;
-        if (state.disposed || state.pending != null || state.needsNewChat || state.serverBusy || state.readOnlyReason
-            || typeof prompt !== "string" || (!prompt.trim() && !state.attachments.length)) return;
+        if (!this._canSend() || typeof prompt !== "string" || (!prompt.trim() && !state.attachments.length)) return;
         const attachments = keepDraft ? [] : state.attachments;
         if (!prompt.trim()) prompt = this._text('attachmentPrompt');
         if (retryMessage != null && (state.messages.at(-1) !== retryMessage || !this._canRetry(retryMessage))) return;
 
-        // Capture editor input once. Retrying a local attempt must reuse what was sent, even if the field changed.
         let inputData;
         try {
-            inputData = retryMessage ? { ...retryMessage.inputData } : {
-                inputValue: "", inputValueType: "text", outputValueType: "text",
-                ...this.options.getInputData?.(prompt), userPrompt: prompt,
-                ...(attachments.length ? { files: attachments.map(item => item.file) } : {})
-            };
+            inputData = this._requestInput(prompt, retryMessage, attachments);
         } catch (error) {
             state.notice = error.message || this._text("unavailable");
             this._changed();
             return;
         }
-        if (state.conversationId) inputData.conversationId = state.conversationId;
-        else delete inputData.conversationId;
-        if (this.options.persistent) {
-            // An unconfirmed delivery keeps its request ID for deduplication. Retrying a saved failure uses a new ID
-            // and refers to the previous answer; the server restores that question's original input and attachments.
-            inputData = retryMessage?.inputData?.persistentChat && !retryMessage.confirmed
-                ? { ...retryMessage.inputData }
-                : { persistentChat: true, threadId: state.threadId, revision: state.revision,
-                    requestId: chatRequestId(), userPrompt: prompt, retryMessageId: retryMessage?.id || null,
-                    ...(this.options.context ? { context: this.options.context, inputValue: inputData.inputValue,
-                        webpageEditor: inputData.webpageEditor,
-                        inputIsSelectedTextInEditor: inputData.inputIsSelectedTextInEditor === true } : {}),
-                    ...(retryMessage == null && attachments.length ? { files: attachments.map(item => item.file) } : {}) };
-            state.threadId ||= inputData.requestId;
-        }
+        if (this.options.persistent) state.threadId ||= inputData.requestId;
 
         // A retry has its own delivery ID but occupies the same reply in the conversation.
         let message = retryMessage;
@@ -635,8 +638,8 @@ export class AiChat {
 
     _updateSendButton() {
         if (!this._canAttach()) this.$root.removeClass('ai-chat-drop-active');
-        this.$send.prop("disabled", this.state.pending != null || this.state.serverBusy || this.state.readOnlyReason
-            || this.state.needsNewChat || (!this.state.draft.trim() && !this.state.attachments.length)).toggle(this.state.pending == null);
+        this.$send.prop("disabled", !this._canSend() || (!this.state.draft.trim() && !this.state.attachments.length))
+            .toggle(!this.isPending());
         this.$stop.toggle(this.state.pending != null);
         if (this.$attachmentButton) {
             this.$attachmentButton.prop('disabled', !this._canAttach());
@@ -647,8 +650,7 @@ export class AiChat {
     }
 
     _canAttach() {
-        return this.options.showAttachment && (this.options.persistent || this.options.allowAttachments) && !this.state.disposed
-            && !this.state.pending && !this.state.serverBusy && !this.state.readOnlyReason && !this.state.needsNewChat;
+        return this.options.showAttachment && (this.options.persistent || this.options.allowAttachments) && this._canSend();
     }
 
     /** Keeps selected files in this conversation until they are sent, removed or reset. */
@@ -1043,8 +1045,7 @@ export class AiChat {
         }
         view.$status.text(status).toggle(Boolean(status)).toggleClass("text-danger", message.status === "error");
         this._renderWriteOutcomes(message, view);
-        const canChooseFolder = message.folderRequested && message.status === "complete" && isLast
-            && !this.state.pending && !this.state.serverBusy && !this.state.readOnlyReason && !this.state.needsNewChat;
+        const canChooseFolder = message.folderRequested && message.status === "complete" && isLast && this._canSend();
         if (this.folderPicker?.message === message && !canChooseFolder) this._closeFolderPicker();
 
         let actions = [];

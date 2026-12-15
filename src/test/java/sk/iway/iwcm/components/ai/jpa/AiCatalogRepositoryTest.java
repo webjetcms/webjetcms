@@ -39,9 +39,6 @@ class AiCatalogRepositoryTest extends BaseWebjetTest {
         for (String table : List.of("ai_skills", "ai_assistants")) {
             jdbc.execute("ALTER TABLE " + table + " MODIFY name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL");
         }
-        if (jdbc.queryForList("SHOW COLUMNS FROM ai_skills LIKE 'description'").isEmpty()) {
-            jdbc.execute("ALTER TABLE ai_skills ADD COLUMN description VARCHAR(512)");
-        }
         jdbc.execute("ALTER TABLE ai_assistants MODIFY provider VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
         jdbc.update("""
             INSERT INTO ai_skills (id, domain_id, name, instructions, description) VALUES

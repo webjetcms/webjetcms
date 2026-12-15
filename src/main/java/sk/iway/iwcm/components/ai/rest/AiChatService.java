@@ -126,12 +126,11 @@ public class AiChatService implements DisposableBean {
             AtomicBoolean started = new AtomicBoolean();
             try {
                 var runtime = tools.resolve(prepared.assistant(), prepared.scope().domainId(), request);
-                var invocation = new Prepared(turn, runtime.assistant(), prepared.scope());
-                input.getExecution().setToolProtocol(AiToolProtocol.prepareForChat(runtime, turn.message().getToolResults(), prepared.assistant().getInstructions(),
+                input.getExecution().setToolProtocol(AiToolProtocol.prepare(runtime, turn.message().getToolResults(),
                         tools.referencedGroups(runtime, input.getUserPrompt())));
                 result = tasks.runChatTask(turn.thread().getId(), prepared.scope(), () -> {
                     started.set(true);
-                    return new ChatExecution(invocation, input, request).generate(output, streaming, runtime.hasWriteTool());
+                    return new ChatExecution(prepared, runtime.assistant(), input, request).generate(output, streaming, runtime.hasWriteTool());
                 }, input);
             } catch (Exception exception) {
                 Logger.error(AiChatService.class, "Chat " + turn.thread().getId() + ": execution failed", exception);
@@ -162,7 +161,9 @@ public class AiChatService implements DisposableBean {
 
     /** One saved execution owns its provider lifecycle, partial output and usage until the worker finishes. */
     private final class ChatExecution {
-        private final Prepared prepared;
+        private final Turn turn;
+        private final Scope scope;
+        private final AssistantDefinitionEntity assistant;
         private final InputDataDTO input;
         private final HttpServletRequest request;
         private final String threadId;
@@ -172,30 +173,33 @@ public class AiChatService implements DisposableBean {
         private final Pair<String, String> originalInput;
         private AiProviderConfig config;
         private AiRequestLifecycle lifecycle = AiRequestLifecycle.unknown();
-        private String providerStage = "prepareInput";
+        private boolean submitted;
+        private long lastCheckpoint;
         private String diagnostic;
         private String status = "error";
         private Boolean providerRetryable;
         private AssistantResponseDTO result = new AssistantResponseDTO();
 
-        ChatExecution(Prepared prepared, InputDataDTO input, HttpServletRequest request) {
-            this.prepared = prepared;
+        ChatExecution(Prepared prepared, AssistantDefinitionEntity assistant, InputDataDTO input, HttpServletRequest request) {
+            turn = prepared.turn();
+            scope = prepared.scope();
+            this.assistant = assistant;
             this.input = input;
             this.request = request;
-            threadId = prepared.turn().thread().getId();
-            answer = prepared.turn().message();
+            threadId = turn.thread().getId();
+            answer = turn.message();
             usage = new AiUsage(answer.getTotalTokens(), answer.getTokenBreakdown());
             originalInput = new Pair<>(input.getInputValue(), input.getUserPrompt());
         }
 
         AssistantResponseDTO generate(Consumer<String> output, boolean streaming, boolean writePreset) {
-            var renewal = renewLease(prepared, input);
+            var renewal = renewLease();
             try {
-                if (tokenLimitReached(prepared)) {
+                if (tokenLimitReached()) {
                     result = failure("TOKEN_LIMIT_REACHED", null, request);
                 } else {
                     LibrarySupportLogic provider = prepareProvider();
-                    AiToolStep step = runProvider(provider, streamProgress(prepared, text, output), streaming);
+                    AiToolStep step = runProvider(provider, streamProgress(output), streaming);
                     acceptResult(step, output, streaming, writePreset);
                 }
             } catch (BlockedException blocked) {
@@ -205,6 +209,8 @@ public class AiChatService implements DisposableBean {
             } catch (AiChatAttachments.UnreadableException unreadable) {
                 result = failure("ATTACHMENT_INVALID", null, request);
             } catch (AiProviderException exception) {
+                // Attachment failures cannot change the remote cleanup state of a chat response.
+                if (submitted) lifecycle = exception.lifecycle();
                 diagnostic = exception.redactSecrets(config).getMessage();
                 providerRetryable = exception.retryable();
                 if (exception.category() == AiErrorCategory.CANCELLED) status = "stopped";
@@ -226,10 +232,9 @@ public class AiChatService implements DisposableBean {
         }
 
         private LibrarySupportLogic prepareProvider() throws IOException, AiProviderException {
-            var assistant = prepared.assistant();
             LibrarySupportLogic provider = provider(assistant.getProvider());
-            config = configuration.resolveForDomain(provider, prepared.scope().domainName());
-            if (!configuration.chatScope(config).equals(prepared.turn().thread().getProviderScope())) {
+            config = configuration.resolveForDomain(provider, scope.domainName());
+            if (!configuration.chatScope(config).equals(turn.thread().getProviderScope())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "providerChanged");
             }
             checkCancellation();
@@ -244,12 +249,12 @@ public class AiChatService implements DisposableBean {
             // An accepted tool response already carries this turn's attachment in provider history.
             if (!answer.getToolResults().isEmpty() && !input.getExecution().isReplayToolResults()) return;
             boolean withTools = input.getExecution().getToolProtocol() != null;
-            AiChatEntry source = withTools ? prepared.turn().attachmentSource() : prepared.turn().question();
+            AiChatEntry source = withTools ? turn.attachmentSource() : turn.question();
             String context = source.getPreparedAttachmentContext();
             if (context == null && !source.getAttachments().isEmpty()) {
-                var uploads = store.attachments(threadId, source.getId(), prepared.scope());
-                context = provider.extractAttachments(prepared.assistant(), input, config, uploads, usage);
-                store.cacheAttachmentContext(prepared.scope(), threadId, source.getId(), context);
+                var uploads = store.attachments(threadId, source.getId(), scope);
+                context = provider.extractAttachments(assistant, input, config, uploads, usage);
+                store.cacheAttachmentContext(scope, threadId, source.getId(), context);
             }
             if (context == null) return;
             if (withTools) {
@@ -262,36 +267,28 @@ public class AiChatService implements DisposableBean {
 
         private AiToolStep runProvider(LibrarySupportLogic provider, Consumer<String> onText, boolean streaming)
                 throws AiProviderException, IOException {
-            AiLifecycleListener observer = responseId -> store.lifecycle(prepared.scope(), threadId, answer.getId(),
+            AiLifecycleListener observer = responseId -> store.lifecycle(scope, threadId, answer.getId(),
                 new AiRequestLifecycle(State.RESPONSE_OBSERVED, responseId));
             for (int attempt = 1; ; attempt++) {
                 checkCancellation();
-                store.submitted(prepared.scope(), threadId, answer.getId());
-                providerStage = "generation";
-                AiToolStep step;
-                try {
-                    step = provider.getPersistentChatStep(prepared.assistant(), input, onText, streaming, config, observer);
-                } catch (AiProviderException exception) {
-                    // Only a submitted generation can change the remote cleanup state.
-                    lifecycle = exception.lifecycle();
-                    throw exception;
-                }
+                store.submitted(scope, threadId, answer.getId());
+                submitted = true;
+                AiToolStep step = provider.getPersistentChatStep(assistant, input, onText, streaming, config, observer);
                 usage.add(step.response().usage());
                 checkCancellation();
                 result = new AssistantResponseDTO();
                 if (input.getExecution().getToolProtocol() == null) result.setResponse(String.valueOf(step.response().text()));
                 else AiToolProtocol.applyStep(step, input, result, Prop.getInstance(request), Map.of());
                 String correction = result.getToolCorrection();
-                AiAuditLog.rejectedToolDecision(prepared.assistant(), threadId, answer.getId(), step, correction, configuration);
+                AiAuditLog.rejectedToolDecision(assistant, threadId, answer.getId(), step, correction, configuration);
                 if (!AiToolProtocol.canCorrect(correction, attempt)) return step;
 
-                int delta = usage.takeUnreportedTokens();
-                boolean recorded = delta == 0 || recordUsage(prepared, delta, request);
-                if (tokenLimitReached(prepared)) {
+                boolean recorded = recordUsage();
+                if (tokenLimitReached()) {
                     result = failure("TOKEN_LIMIT_REACHED", null, request);
                     return step;
                 }
-                if (!AiToolProtocol.budgetTracked(recorded, prepared.assistant().getTokenLimit())) return step;
+                if (!AiToolProtocol.budgetTracked(recorded, assistant.getTokenLimit())) return step;
                 input.getExecution().prepareToolCorrection(correction, step);
             }
         }
@@ -306,12 +303,11 @@ public class AiChatService implements DisposableBean {
             if (result.getError() != null) return;
             if (result.getToolCall() != null) {
                 String callId = step.toolCall() == null ? null : step.toolCall().callId();
-                if (!store.awaitToolResult(prepared.scope(), threadId, answer.getId(), result.getToolCall(),
+                if (!store.awaitToolResult(scope, threadId, answer.getId(), result.getToolCall(),
                         callId, usage.total(), usage.breakdown())) throw new CancellationException();
                 status = "pending";
                 return;
             }
-            if (input.getExecution().getToolProtocol() != null) AiToolProtocol.resolveFolderRequest(result, Prop.getInstance(request));
             text.append(result.getResponse());
             if (input.getExecution().getToolProtocol() != null && streaming) output.accept(text.toString());
             status = "complete";
@@ -324,18 +320,17 @@ public class AiChatService implements DisposableBean {
                 if (result.getToolCall() != null) auditStatus = "TOOL_REQUESTED";
                 if ("CANCELLED".equals(result.getErrorCategory())) auditStatus = "CANCELLED";
                 String method = streaming ? "getPersistentChatStreamResponse" : "getPersistentChatResponse";
-                StringBuilder audit = AiAuditLog.create(auditStatus, prepared.assistant(), method);
+                StringBuilder audit = AiAuditLog.create(auditStatus, assistant, method);
                 audit.append("\nThread ID: ").append(threadId);
                 audit.append("\nMessage ID: ").append(answer.getId()).append('\n');
                 audit.append("\nRecorded write outcomes: ").append(answer.getWriteOutcomes()).append('\n');
                 AiAuditLog.appendUsage(audit, usage.usage());
-                int totalTokens = usage.executionTotal();
                 if (result.getError() != null) audit.append("\nError message:\n").append(result.getError());
                 if (result.getErrorCategory() != null) audit.append("\nError category: ").append(result.getErrorCategory());
                 if (result.getProviderStatusCode() != null) audit.append("\nProvider status: ").append(result.getProviderStatusCode());
-                if (diagnostic != null) AiAuditLog.appendProviderFailure(audit, providerStage, diagnostic, configuration.auditMaxLength());
+                if (diagnostic != null) AiAuditLog.appendProviderFailure(audit, submitted ? "generation" : "prepareInput", diagnostic, configuration.auditMaxLength());
                 AiAuditLog.appendResponse(audit, originalInput, text.toString(), input.getAuditFinalPrompt(), configuration.auditMaxLength());
-                Adminlog.add(Adminlog.TYPE_AI, audit.toString(), totalTokens, -1);
+                Adminlog.add(Adminlog.TYPE_AI, audit.toString(), usage.executionTotal(), -1);
             } catch (RuntimeException exception) {
                 Logger.error(AiChatService.class, "Chat " + threadId + ": audit failed", exception);
             }
@@ -347,27 +342,67 @@ public class AiChatService implements DisposableBean {
             try {
                 result.setTotalTokens(usage.total());
                 result.setTokenBreakdown(usage.breakdown());
-                int delta = usage.takeUnreportedTokens();
-                if ("complete".equals(status) || delta > 0) recordUsage(prepared, delta, request);
+                recordUsage();
                 auditResponse(streaming);
                 try {
-                    store.lifecycle(prepared.scope(), threadId, answer.getId(), lifecycle);
+                    store.lifecycle(scope, threadId, answer.getId(), lifecycle);
                 } finally {
                     if (!"pending".equals(status)) {
-                        store.finish(prepared.scope(), threadId, answer.getId(), new AiChatStore.Completion(text.toString(),
+                        store.finish(scope, threadId, answer.getId(), new AiChatStore.Completion(text.toString(),
                             status, usage.total(), result.getErrorCategory(), result.getProviderStatusCode(), providerRetryable,
                             result.isNoToolAction(), result.isFolderRequested(), usage.breakdown()));
                     }
                 }
-                cleanup(threadId, prepared.scope());
+                cleanup(threadId, scope);
             } finally {
                 if (interrupted) Thread.currentThread().interrupt();
             }
         }
-    }
 
-    private boolean tokenLimitReached(Prepared prepared) {
-        return assistants.countWithReachedTokenLimit(prepared.assistant().getId(), prepared.scope().domainId()) > 0;
+        private boolean tokenLimitReached() {
+            return assistants.countWithReachedTokenLimit(assistant.getId(), scope.domainId()) > 0;
+        }
+
+        /** Keeps the attempt alive between provider callbacks and observes stops from other cluster nodes. */
+        private ScheduledFuture<?> renewLease() {
+            return heartbeat.scheduleWithFixedDelay(() -> {
+                try {
+                    if (store.heartbeat(scope, threadId, answer.getId())) return;
+                } catch (RuntimeException exception) {
+                    Logger.error(AiChatService.class, "Chat " + threadId + ": lease renewal failed", exception);
+                }
+                input.getCancellationToken().cancel();
+            }, 0, 10, TimeUnit.SECONDS);
+        }
+
+        /** Saves partial text at most once per second while forwarding every delta to the client. */
+        private Consumer<String> streamProgress(Consumer<String> output) {
+            return delta -> {
+                text.append(delta);
+                if (System.currentTimeMillis() - lastCheckpoint >= 1000) {
+                    if (!store.progress(scope, threadId, answer.getId(), text.toString())) throw new CancellationException();
+                    lastCheckpoint = System.currentTimeMillis();
+                }
+                output.accept(delta);
+            };
+        }
+
+        private boolean recordUsage() {
+            int tokens = usage.takeUnreportedTokens();
+            if (tokens == 0 && !"complete".equals(status)) return true;
+            try {
+                AiStatService.addRecord(assistant.getId(), tokens, statistics, request, scope.domainId());
+                return true;
+            } catch (RuntimeException exception) {
+                Logger.error(AiChatService.class, "Chat " + threadId + ": statistics failed", exception);
+                try {
+                    audit(threadId, "statistics_failed", null);
+                } catch (RuntimeException ignored) {
+                    // A database outage can also prevent the audit entry. The server log retains the failure.
+                }
+                return false;
+            }
+        }
     }
 
     /** Builds provider input from the saved question, including the original snapshot on retries. */
@@ -387,51 +422,6 @@ public class AiChatService implements DisposableBean {
         input.setPreviousResponseId(continueToolResponse ? toolResponseId : turn.thread().getLastResponseId());
         input.getExecution().setReplayToolResults(toolRound && !continueToolResponse);
         return input;
-    }
-
-    /** Keeps the attempt alive between provider callbacks and observes stops from other cluster nodes. */
-    private ScheduledFuture<?> renewLease(Prepared prepared, InputDataDTO input) {
-        String threadId = prepared.turn().thread().getId();
-        String messageId = prepared.turn().message().getId();
-        return heartbeat.scheduleWithFixedDelay(() -> {
-            try {
-                if (!store.heartbeat(prepared.scope(), threadId, messageId)) input.getCancellationToken().cancel();
-            } catch (RuntimeException exception) {
-                Logger.error(AiChatService.class, "Chat " + threadId + ": lease renewal failed", exception);
-                input.getCancellationToken().cancel();
-            }
-        }, 0, 10, TimeUnit.SECONDS);
-    }
-
-    /** Saves partial text at most once per second while forwarding every delta to the client. */
-    private Consumer<String> streamProgress(Prepared prepared, StringBuilder text, Consumer<String> output) {
-        long[] checkpoint = {0};
-        return delta -> {
-            text.append(delta);
-            if (System.currentTimeMillis() - checkpoint[0] >= 1000) {
-                if (!store.progress(prepared.scope(), prepared.turn().thread().getId(), prepared.turn().message().getId(), text.toString())) {
-                    throw new CancellationException();
-                }
-                checkpoint[0] = System.currentTimeMillis();
-            }
-            output.accept(delta);
-        };
-    }
-
-    private boolean recordUsage(Prepared prepared, int tokens, HttpServletRequest request) {
-        try {
-            AiStatService.addRecord(prepared.assistant().getId(), tokens, statistics, request, prepared.scope().domainId());
-            return true;
-        } catch (RuntimeException exception) {
-            String threadId = prepared.turn().thread().getId();
-            Logger.error(AiChatService.class, "Chat " + threadId + ": statistics failed", exception);
-            try {
-                audit(threadId, "statistics_failed", null);
-            } catch (RuntimeException ignored) {
-                // A database outage can also prevent the audit entry. The server log retains the failure.
-            }
-            return false;
-        }
     }
 
     public void stop(String id, Scope scope) {
@@ -487,14 +477,10 @@ public class AiChatService implements DisposableBean {
                 return new Deletion(false, "providerChanged");
             }
             for (AiChatEntry message : transcript.messages()) {
-                for (String responseId : message.getEarlierProviderResponseIds()) {
+                for (String responseId : message.responsesToDelete()) {
                     aiClient.deleteResponse(provider.getProviderId(), responseId, config);
-                    store.deletedResponse(scope, id, claim, message.getId(), responseId);
-                }
-                if (message.getProviderResponseId() != null && !message.isProviderDeleted()) {
-                    aiClient.deleteResponse(provider.getProviderId(), message.getProviderResponseId(), config);
                     // Persist each success so retrying deletion skips resources that are already gone.
-                    store.deletedResponse(scope, id, claim, message.getId());
+                    store.deletedResponse(scope, id, claim, message.getId(), responseId);
                 }
             }
             // The store refuses removal while an attempt may still own an unknown remote response.

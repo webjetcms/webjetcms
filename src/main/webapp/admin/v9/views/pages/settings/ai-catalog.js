@@ -106,12 +106,13 @@ class AiCatalog {
                 } catch (error) { entry.error = error.message; }
                 return entry;
             }));
+        const records = entries.filter(entry => entry.record);
         const counts = new Map();
-        for (const entry of entries.filter(item => item.record)) {
+        for (const entry of records) {
             const key = identity(this.kind, entry.record);
             counts.set(key, (counts.get(key) || 0) + 1);
         }
-        for (const entry of entries.filter(item => item.record)) {
+        for (const entry of records) {
             if (counts.get(identity(this.kind, entry.record)) > 1) entry.error = catalogText('ambiguous');
             if (entry.error) continue;
             try { entry.current = await this.prepare(entry.record, signal); }
@@ -157,7 +158,7 @@ class AiCatalog {
         let response;
         try {
             response = await cmsRequest(this.endpoint + '/editor', {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action, data: { [match?.id || -1]: payload } })
             });
         } catch { throw new Error(catalogText('uncertain')); }

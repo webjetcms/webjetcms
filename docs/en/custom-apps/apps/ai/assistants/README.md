@@ -384,7 +384,7 @@ For the menu opened by `$`, request `GET /admin/rest/ai/assistant/references/?as
 
 With tools enabled, `requestAiText` receives each step as JSON even when streaming is on. For a `toolCall`, the client posts its arguments to `POST /admin/rest/ai/tools/{name}/call` with a CSRF token, the assistant ID in `X-WebJET-AI-Assistant` and `X-WebJET-AI-Chat` set to `threadId/messageId` or `unsaved`. It appends the result to `toolResults` and requests the next step. For saved chats keep the original `requestId` and use the returned `threadId` and `revision`. Send attachments only on the first step. Each user request allows up to 12 tool calls, including skill and schema loads. Serialized `toolResults` have a combined limit of 2 MiB.
 
-The CMS uses `webjet-ai` version `2.2.0`. For a chat with provider-side context, it checks native tool support via `AiClient.supportsToolCalling`. If supported, `executeToolStep` returns an `AiToolStep` and the CMS matches the result to the call ID. In the text protocol WebJET restores protected `!INCLUDE(...)!` commands, including those in nested fields and lists, before validating arguments.
+For a chat with provider-side context, WebJET checks native tool support via `AiClient.supportsToolCalling`. If supported, `executeToolStep` returns an `AiToolStep` and the CMS matches the result to the call ID. In the text protocol WebJET restores protected `!INCLUDE(...)!` commands, including those in nested fields and lists, before validating arguments.
 
 For `TEXT` with attachments, a tool call can return an `attachmentContextId`. Send it with `toolResults` in the next step so the server can reuse attachment content processed in the same session. Continuations for `CHAT` use `conversationId`.
 

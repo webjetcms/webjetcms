@@ -1,7 +1,20 @@
 class AiCatalogDialog {
+    static addButton(table, kind) {
+        const title = catalogText('open');
+        let dialog;
+        table.button().add(null, {
+            text: '<i class="ti ti-brand-github" aria-hidden="true"></i>',
+            className: 'btn btn-outline-secondary buttons-ai-catalog buttons-right buttons-divider',
+            attr: { title, 'aria-label': title, 'data-toggle': 'tooltip' },
+            action(event, dt, node) {
+                dialog ||= new AiCatalogDialog(table, kind);
+                dialog.open(node[0]);
+            }
+        });
+    }
+
     constructor(table, kind) {
         this.table = table;
-        this.kind = kind;
         this.catalog = new AiCatalog(kind);
         this.root = document.createElement('div');
         this.root.id = 'ai-catalog-modal';
@@ -59,7 +72,6 @@ class AiCatalogDialog {
         this.root.querySelector('.ai-catalog-reload').addEventListener('click', () => this.load());
         this.root.querySelector('#ai-catalog-all').addEventListener('change', event => {
             this.checkboxes().filter(box => !box.disabled).forEach(box => { box.checked = event.target.checked; });
-            this.updateButtons();
         });
         this.root.addEventListener('change', () => this.updateButtons());
         this.root.addEventListener('shown.bs.modal', () => {

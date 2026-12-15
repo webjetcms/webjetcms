@@ -1,16 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
 
-const sourceDirectory = path.resolve(__dirname, '../../../main/webapp/admin/v9/npm_packages/webjetdatatables/ai');
-const sources = ['../../../src/js/ai/ai-token-usage.js', '../../../src/js/ai/chat-history-api.js', '../../../src/js/ai/ai-stream.js',
-    '../../../src/js/ai/ai-tool-transport.js', '../../../src/js/ai/ai-rest-transport.js',
-    '../../../src/js/ai/ai-response-parser.js',
-    'ai-execution-result.js', 'ai-rest-executor.js', '../../../src/js/ai/ai-chat-transport.js'].map(filename =>
-    fs.readFileSync(path.join(sourceDirectory, filename), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '')
-).join('\n');
+const sources = readAdminSource(
+    'src/js/ai/ai-token-usage.js', 'src/js/ai/chat-history-api.js', 'src/js/ai/ai-stream.js',
+    'src/js/ai/ai-tool-transport.js', 'src/js/ai/ai-rest-transport.js', 'src/js/ai/ai-response-parser.js',
+    'npm_packages/webjetdatatables/ai/ai-execution-result.js', 'npm_packages/webjetdatatables/ai/ai-rest-executor.js',
+    'src/js/ai/ai-chat-transport.js'
+);
 
 function loadTransport(fetch, notifications = []) {
     const context = vm.createContext({

@@ -7,8 +7,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -130,63 +130,45 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public Page<GroupDetails> getAllItems(Pageable pageable) {
-
-        int userGroupId = Tools.getIntValue(getRequest().getParameter("userGroupId"), -1);
-        int tempId = Tools.getIntValue(getRequest().getParameter("tempId"), -1);
-        int groupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
-
-        if (userGroupId != -1 || tempId != -1) {
-            DatatablePageImpl<GroupDetails> results;
-            if (userGroupId != -1) {
-                results = getAllItemsByUserGroupId(groupId, getRequest(), userGroupId);
-            } else {
-                results = getAllItemsByTempId(groupId, getRequest(), tempId);
-            }
-
-            // The shared searches look up folders by either user group or template.
-            // AI tools can combine both filters and limit results to the direct children of a parent.
-            // Return only folders the signed-in user can edit in the current domain.
-            if (AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
-                Identity user = getUser();
-                boolean parentSpecified = getRequest().getParameter("groupId") != null;
-                return new DatatablePageImpl<>(results.stream()
-                        .filter(folder -> !parentSpecified || folder.getParentGroupId() == groupId)
-                        .filter(folder -> tempId == -1 || folder.getTempId() == tempId)
-                        .filter(WebpagesService::isInCurrentDomain)
-                        .filter(folder -> GroupsDB.isGroupEditable(user, folder.getGroupId()))
-                        .toList());
-            }
-            return results;
+        HttpServletRequest request = getRequest();
+        int userGroupId = Tools.getIntValue(request.getParameter("userGroupId"), -1);
+        int tempId = Tools.getIntValue(request.getParameter("tempId"), -1);
+        int groupId = Tools.getIntValue(request.getParameter("groupId"), 0);
+        if (userGroupId == -1 && tempId == -1) {
+            DatatablePageImpl<GroupDetails> page = getAllItems(groupId, request);
+            if (page == null) return new DatatablePageImpl<>(List.of());
+            processFromEntity(page, ProcessItemAction.GETALL);
+            return page;
         }
 
-        DatatablePageImpl<GroupDetails> page = getAllItems(groupId, getRequest());
-
-        processFromEntity(page, ProcessItemAction.GETALL);
-
-        if (page == null) {
-            //throwError("admin.editor_dir.dontHavePermsForThisDir");
-            page = new DatatablePageImpl<>(new ArrayList<>());
-        }
-
-        return page;
+        // The editor gives userGroupId precedence. Tools can combine both filters and specify a parent.
+        var results = userGroupId != -1 ? getAllItemsByUserGroupId(groupId, request, userGroupId)
+                : getAllItemsByTempId(groupId, request, tempId);
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return results;
+        Identity user = getUser();
+        boolean parentSpecified = request.getParameter("groupId") != null;
+        return new DatatablePageImpl<>(results.stream()
+                .filter(folder -> !parentSpecified || folder.getParentGroupId() == groupId)
+                .filter(folder -> tempId == -1 || folder.getTempId() == tempId)
+                .filter(WebpagesService::isInCurrentDomain)
+                .filter(folder -> GroupsDB.isGroupEditable(user, folder.getGroupId()))
+                .toList());
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByUserGroupId(int groupId, HttpServletRequest request, int userGroupId) {
-        Identity user = UsersDB.getCurrentUser(request);
-        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
-        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
-
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByPasswordProtected(userGroupId), user));
-        return page;
+        return searchGroups(groupId, request, service -> service.getGroupsByPasswordProtected(userGroupId));
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByTempId(int groupId, HttpServletRequest request, int tempId) {
-        Identity user = UsersDB.getCurrentUser(request);
-        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
-        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
+        return searchGroups(groupId, request, service -> service.getGroupsByTemplateId(tempId));
+    }
 
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByTemplateId(tempId), user));
-        return page;
+    private static DatatablePageImpl<GroupDetails> searchGroups(int groupId, HttpServletRequest request,
+            Function<WebpagesService, List<GroupDetails>> search) {
+        Identity user = UsersDB.getCurrentUser(request);
+        if (user == null) return new DatatablePageImpl<>(List.of());
+        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
+        return new DatatablePageImpl<>(GroupsTreeService.filterByPerms(search.apply(ws), user));
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItems(int groupId, HttpServletRequest request) {
@@ -246,26 +228,15 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (GroupsDB.isGroupEditable(user, parentGroupId)==false) return null;
 
             group = groupsDB.getNewGroupDetails("", parentGroupId);
-            if (id<1) {
-                if (Constants.getBoolean("multiDomainEnabled")) {
-                    group.setDomainName(DocDB.getDomain(getRequest()));
-                } else {
-                    group.setDomainName(""); //inak by tu bolo www..sk
-                }
-            }
-
+            group.setDomainName(Constants.getBoolean("multiDomainEnabled") ? DocDB.getDomain(getRequest()) : "");
+        } else if (schedulerId > 0) {
+            // A scheduler ID identifies a version independently of the folder ID in the URL.
+            group = groupSchedulerDtoRepository.findById((long) schedulerId)
+                    .filter(version -> version.getGroupId() != null && version.getGroupId().longValue() == id)
+                    .map(GroupSchedulerDtoMapper.INSTANCE::groupSchedulerDtoToGroup).orElse(null);
+            if (group == null) throwError("datatables.error.recordIsNotEditable");
         } else {
-            if(schedulerId > 0) {
-                // The scheduler ID identifies a version independently of the folder ID in the URL.
-                // Reject the request if the version is missing or does not belong to that folder.
-                Optional<GroupSchedulerDto> dto = groupSchedulerDtoRepository.findById((long) schedulerId);
-                group = dto.filter(version -> version.getGroupId() != null && version.getGroupId().longValue() == id)
-                        .map(GroupSchedulerDtoMapper.INSTANCE::groupSchedulerDtoToGroup).orElse(null);
-                if (group == null) throwError("datatables.error.recordIsNotEditable");
-            } else {
-                // Edit exist group
-                group = groupsDB.getGroup((int) id);
-            }
+            group = groupsDB.getGroup((int) id);
         }
         GroupEditorField gef = new GroupEditorField();
         group = gef.fromGroupDetails(group);

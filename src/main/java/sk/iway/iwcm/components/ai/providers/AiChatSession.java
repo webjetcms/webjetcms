@@ -77,7 +77,7 @@ final class AiChatSession {
                 new Continuation(step.response().responseId(), includes, null, pending)));
         } else if (operation == AiOperation.TEXT && responseDto.getToolCall() != null && inputData.getChatAttachmentContext() != null) {
             String id = inputData.getAttachmentContextId();
-            if (id == null) id = rememberAttachments(assistant, request, inputData.getChatAttachmentContext());
+            if (id == null) id = remember(assistant, request, new Continuation(null, Map.of(), inputData.getChatAttachmentContext(), null));
             responseDto.setAttachmentContextId(id);
         }
     }
@@ -110,20 +110,15 @@ final class AiChatSession {
         return continuation;
     }
 
-    static String rememberAttachments(AssistantDefinitionEntity assistant, HttpServletRequest request, String attachmentContext) {
-        return remember(assistant, request, new Continuation(null, Map.of(), attachmentContext, null));
-    }
-
     /** Stores the completed turn under a new session token, preserving older branches. */
     static String remember(AssistantDefinitionEntity assistant, HttpServletRequest request, Continuation continuation) {
         if (continuation.attachmentContext() == null && (continuation.responseId() == null || continuation.responseId().isBlank())) {
             throw new IllegalStateException("The chat provider did not return a completed response ID.");
         }
         Object captured = request == null ? null : request.getAttribute(TURN_ATTRIBUTE);
-        if (captured instanceof TurnContext == false) {
+        if (!(captured instanceof TurnContext context)) {
             throw new IllegalStateException("Resolve the chat conversation before storing its response.");
         }
-        TurnContext context = (TurnContext) captured;
         String conversationId = UUID.randomUUID().toString();
         HttpSession session = request.getSession(false);
         if (session != context.session()) throw new IllegalStateException(UNAVAILABLE_MESSAGE);
@@ -174,8 +169,7 @@ final class AiChatSession {
     record Pending(String id, String name, Map<String, Object> arguments) implements Serializable {
         String match(AiToolProtocol protocol) {
             if (protocol == null || protocol.results().isEmpty()) throw new IllegalStateException("Missing tool result.");
-            var last = protocol.results().get(protocol.results().size() - 1);
-            if (!name.equals(last.name()) || !AiToolProtocol.sameJson(arguments, last.arguments())) {
+            if (!protocol.lastResult().matches(name, arguments)) {
                 throw new IllegalStateException("Tool result does not match the pending call.");
             }
             return id;
