@@ -39,10 +39,10 @@ test('injects preview configuration and preserves proxy authentication and error
   const shell = await fetch(url, { headers });
   const html = await shell.text();
   assert.match(html, /basePath = '\/'; window\.\$docsify = \{/);
-  assert.match(html, /markdownSearch: \{"endpoint":"\/cms\/rest\/rag\/markdown\/search"\}/);
+  assert.match(html, /markdownSearch: \{"endpoint":"\/cms\/rest\/v1\/rag\/markdown\/search"\}/);
   assert.equal(docsCookie, undefined);
 
-  const query = '/cms/rest/rag/markdown/search?query=upload&language=sk';
+  const query = '/cms/rest/v1/rag/markdown/search?query=upload&language=sk';
   for (const scope of ['', '&directory=%2Fsk%2Fadmin%2F']) {
     const response = await fetch(url + query + scope, { headers });
     assert.equal(response.status, 200);

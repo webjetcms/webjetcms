@@ -101,7 +101,7 @@ abstract class EditorHistoryIdentityContract {
         cache = mock(DocDB.class);
         when(cache.getDocLink(anyInt(), nullable(String.class), isNull())).thenReturn("/dummy.html");
         GroupsDB groups = mock(GroupsDB.class);
-        docs.when(DocDB::getInstance).thenReturn(cache);
+        DocDBForTest.stubInstances(docs, cache);
         folders.when(GroupsDB::getInstance).thenReturn(groups);
         folders.when(() -> GroupsDB.getInstance(true)).thenReturn(groups);
         folders.when(() -> GroupsDB.isGroupEditable(any(), anyInt())).thenCallRealMethod();

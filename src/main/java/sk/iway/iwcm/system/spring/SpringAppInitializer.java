@@ -11,13 +11,16 @@ import org.springframework.web.servlet.DispatcherServlet;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.doc.DebugTimer;
+import sk.iway.iwcm.rest.PublicRestErrorFilter;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterRegistration;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRegistration.Dynamic;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 
 public class SpringAppInitializer implements WebApplicationInitializer
@@ -91,6 +94,11 @@ public class SpringAppInitializer implements WebApplicationInitializer
 			65536    // fileSizeThreshold
 		);
 		dynamic.setMultipartConfig(multipartConfig);
+
+		// Format public API errors from authentication, application filters and MVC alike.
+		FilterRegistration.Dynamic restErrors = servletContext.addFilter("publicRestErrors", new PublicRestErrorFilter());
+		restErrors.addMappingForUrlPatterns(null, false, "/rest/*");
+		restErrors.addMappingForUrlPatterns(EnumSet.of(DispatcherType.FORWARD), false, "/*");
 
 		CharacterEncodingFilter filter = new CharacterEncodingFilter();
 		filter.setEncoding(Constants.getString("defaultEncoding"));

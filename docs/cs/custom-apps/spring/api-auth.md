@@ -1,8 +1,8 @@
 # API autorizace
 
-Pokud potřebujete přistupovat k REST službám/`API WebJET CMS` z externího systému můžete využít možnost autorizace API klíčem. Ten se posílá v HTTP hlavičce ```x-auth-token``` při volání REST služby. Při takové autorizaci není třeba posílat CSRF token.
+Externí systém může přes API klíč volat stejné REST služby pod `/admin/rest/`, jaké používá administrace WebJET CMS. Může například pracovat s webovými stránkami a složkami nebo číst odeslané formuláře bez úprav zdrojového kódu CMS. Každé volání se provede s oprávněními účtu, jemuž patří klíč. Při přihlášení API klíčem se CSRF token nevyžaduje.
 
-API [autorizaci lze zakázat](../../sysadmin/pentests/README.md#konfigurace) v konfigurační proměnné `springSecurityAllowedAuths` ze které odstraníte hodnotu `api-token`.
+Přihlášení API klíčem je ve výchozím nastavení povoleno. Řídí jej hodnota `api-token` v [konfigurační proměnné `springSecurityAllowedAuths`](../../sysadmin/pentests/README.md#konfigurace).
 
 API klíč lze použít pouze pro účet, pro který se při přihlášení nevyžaduje [dvoustupňové ověřování](../../redactor/admin/logon.md#dvoustupňové-ověřování). Po zapnutí ověřování přestane fungovat i již vydaný klíč.
 
@@ -16,19 +16,30 @@ API klíč je přiřazen k reálnému uživatelskému účtu. V editaci uživate
 
 Zadaný API klíč se odesílá v HTTP hlavičce ```x-auth-token``` (jméno hlavičky lze změnit v konf. proměnné ```logonTokenHeaderName```) ve formátu ```base64(login:token)```. Přesnou hodnotu vám zobrazí notifikace při vygenerování náhodného tokenu.
 
-Příklady:
+V příkladech obsahuje proměnná prostředí `WEBJET_AUTH_TOKEN` hodnotu záhlaví z oznámení.
 
 ```shell
-#zoznam web stranok v priecinku 25
-curl -X GET \
-  'http://iwcm.interway.sk/admin/rest/web-pages/all?groupId=25' \
-  --header 'x-auth-token: dGVzdGVyOkJiO3VLQFA2WlNGYnI4IS9jSmI0QGcyM2A0PkN1RjJw'
+# Zoznam webových stránok v priečinku 25
+curl 'https://cms.example.com/admin/rest/web-pages/all?groupId=25' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
 
-#web stranka 4
-curl -X GET \
-  'http://iwcm.interway.sk/admin/rest/web-pages/4' \
-  --header 'x-auth-token: dGVzdGVyOkJiO3VLQFA2WlNGYnI4IS9jSmI0QGcyM2A0PkN1RjJw'
+# Detail stránky s ID 4
+curl 'https://cms.example.com/admin/rest/web-pages/4' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
 ```
+
+## Čtení odeslaných formulářů
+
+Ke čtení uložených odpovědí potřebuje účet s přístupem do administrace právo na aplikaci **Formuláře** (`cmp_form`) i přístup ke konkrétnímu formuláři. Platí stejná omezení na editovatelné stránky a složky jako v [seznamu formulářů](../../redactor/apps/form/README.md).
+
+Následující požadavek načte první stranu odpovědí formuláře s názvem `kontakt`. Pole `content` obsahuje nejvýše 20 záznamů. Další stranu získáte zvýšením parametru `page` o jeden.
+
+```shell
+curl 'https://cms.example.com/admin/rest/forms-list/all?detail=true&formName=kontakt&page=0&size=20' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
+```
+
+Pokud má například CRM obdržet odpověď hned při dokončení vícekrokového formuláře, vývojář může pro daný formulář přidat [vlastního zpracovatele](../apps/multistep-forms/README.md#vlastní-zpracování-formuláře).
 
 ## Seznam všech REST služeb
 

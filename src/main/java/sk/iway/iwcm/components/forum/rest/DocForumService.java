@@ -447,7 +447,7 @@ public class DocForumService {
 
 		if(docForumEntity != null) {
 			if(actionType == ActionType.DELETE)
-				Adminlog.add(Adminlog.TYPE_FORM_DELETE, "Zmazany diskusny prispevok: " + docForumEntity.getSubject(), forumId, docId);
+				Adminlog.add(Adminlog.TYPE_FORUM_DELETE, "Zmazany diskusny prispevok: " + docForumEntity.getSubject(), forumId, docId);
 			else if(actionType == ActionType.RECOVER)
 				Adminlog.add(Adminlog.TYPE_FORUM_UNDELETE, "Obnoveny prispevok: " + (docForumEntity == null ? " ktory neexistuje" : docForumEntity.getSubject()), forumId, parentId);
 		}

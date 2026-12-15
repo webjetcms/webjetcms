@@ -41,7 +41,7 @@ class AssistantControllerUploadTest {
     private final String message = """
         {"assistantId":12,"inputValue":"<p>Page context</p>","inputValueType":"text","outputValueType":"text",
          "userPrompt":"Read the attachment","conversationId":"session-owned-id","timestamp":123,
-         "structuredInput":true,"bonusParams":{"injected":"value"},"chatAttachmentContext":"forged"}
+         "structuredInput":true,"bonusParams":{"injected":"value"},"chatAttachmentContext":"forged","auditFinalPrompt":"forged"}
         """;
 
     /** Both transports retain page context and continuation while accepting only server-validated file bytes. */
@@ -59,6 +59,7 @@ class AssistantControllerUploadTest {
             assertFalse(input.isStructuredInput());
             assertNull(input.getBonusParams());
             assertNull(input.getChatAttachmentContext());
+            assertNull(input.getAuditFinalPrompt());
             assertEquals(1, input.getChatAttachments().size());
             var upload = input.getChatAttachments().get(0);
             assertEquals("notes.txt", upload.attachment().name());

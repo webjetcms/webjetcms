@@ -9,6 +9,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean;
 import sk.iway.iwcm.database.JpaDB;
+import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
 import sk.iway.iwcm.utils.Pair;
 
@@ -38,6 +39,8 @@ import java.util.*;
 public class EnumerationDataDB extends JpaDB<EnumerationDataBean> {
 
     private static EnumerationDataDB INSTANCE = new EnumerationDataDB();
+
+    private static final String CACHE_KEY = "enumerationsBeans";
 
     public static EnumerationDataDB getInstance() {
         return INSTANCE;
@@ -233,12 +236,23 @@ public class EnumerationDataDB extends JpaDB<EnumerationDataBean> {
         }
     }
 
+    /**
+     * Removes all cached enumeration items, so {@link #getEnumerationDataById(int)} and {@link #getString1(int)}
+     * read them from the database again. Call it after enumeration data or types are changed without
+     * {@link #saveEnumerationData(EnumerationDataBean)}, for example in the administration REST controllers.
+     * In a cluster, the other nodes remove the items through {@link ClusterDB#addRefresh(String)}.
+     */
+    public static void clearCache() {
+        Cache.getInstance().removeObject(CACHE_KEY);
+        ClusterDB.addRefresh("sk.iway.iwcm.Cache-" + CACHE_KEY);
+    }
+
     private static Map<Integer, EnumerationDataBean> getCache() {
         Cache c = Cache.getInstance();
         @SuppressWarnings("unchecked")
-        Map<Integer, EnumerationDataBean> map = (HashMap<Integer, EnumerationDataBean>) c.getObject("enumerationsBeans");
+        Map<Integer, EnumerationDataBean> map = (HashMap<Integer, EnumerationDataBean>) c.getObject(CACHE_KEY);
         if (map == null) {
-            c.setObjectSeconds("enumerationsBeans", new HashMap<Integer, String>(), 28800, true); // 28800 = 8 hodin
+            c.setObjectSeconds(CACHE_KEY, new HashMap<Integer, String>(), 28800, true); // 28800 = 8 hodin
             return getCache();
         } else {
             return map;

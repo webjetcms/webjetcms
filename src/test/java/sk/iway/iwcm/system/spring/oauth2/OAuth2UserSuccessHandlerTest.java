@@ -1,5 +1,9 @@
 package sk.iway.iwcm.system.spring.oauth2;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -11,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -225,6 +230,12 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
         usersGroup.setUserGroupId(2);
         usersGroup.setUserGroupName("normal-users");
 
+        Logger logger = (Logger) LoggerFactory.getLogger(OAuth2UserSuccessHandler.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> log = new ListAppender<>();
+        log.start();
+        logger.addAppender(log);
+        logger.setLevel(Level.DEBUG);
         try (MockedStatic<UsersDB> usersDBMock = mockStatic(UsersDB.class);
              MockedStatic<UserGroupsDB> userGroupsDBMock = mockStatic(UserGroupsDB.class);
              MockedStatic<LogonTools> logonToolsMock = mockStatic(LogonTools.class);
@@ -256,11 +267,21 @@ class OAuth2UserSuccessHandlerTest extends BaseWebjetTest {
             UserDetails savedUser = userCaptor.getValue();
             assertNotNull(savedUser);
 
+            assertTrue(log.list.stream().anyMatch(event -> event.getLevel() == Level.DEBUG
+                && event.getFormattedMessage().contains("Resolved OAuth2 account: " + existingUser.getLogin())));
+            assertTrue(log.list.stream().noneMatch(event -> event.getLevel() == Level.INFO
+                || event.getFormattedMessage().contains("keycloak.user@example.com")
+                || event.getFormattedMessage().contains("keycloak-user-id")));
+
             // Overenie že permission groups sa NESYNCHRONIZOVALI (user zóna)
             // V user zóne sa nevolá UsersDB.addUserToPermissionGroup
 
             // Overenie nastavenia používateľa do session
             logonToolsMock.verify(() -> LogonTools.setUserToSession(eq(session), any(Identity.class)));
+        } finally {
+            logger.detachAppender(log);
+            logger.setLevel(previousLevel);
+            log.stop();
         }
     }
 

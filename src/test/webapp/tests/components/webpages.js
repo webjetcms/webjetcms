@@ -702,6 +702,8 @@ Scenario('Overenie zobrazenia pola pre zadanie domeny', ({ I, DT, DTE }) => {
     I.dontSeeElement("div.DTE_Field_Name_domainName");
     I.dontSeeElement("div.DTE_Field_Name_editorFields\\.forceDomainNameChange");
 
+    I.dontSeeElement("#DTE_Field_editorFields-renameAllDomainGroups_0");
+
     //overenie zobrazenia, ked zmenim parent na root
     I.groupSetRootParent();
     I.seeElement("div.DTE_Field_Name_domainName");
@@ -715,6 +717,8 @@ Scenario('Overenie zobrazenia pola pre zadanie domeny', ({ I, DT, DTE }) => {
     DTE.waitForEditor("groups-datatable");
     I.seeElement("div.DTE_Field_Name_domainName");
     I.seeElement("div.DTE_Field_Name_editorFields\\.forceDomainNameChange");
+    I.waitForVisible("#DTE_Field_editorFields-renameAllDomainGroups_0");
+    I.dontSeeCheckboxIsChecked("#DTE_Field_editorFields-renameAllDomainGroups_0");
 
     //zmen parent na /English
     I.clickCss('.btn.btn-outline-secondary.btn-webjet-jstree-item-edit'); // zmena na korenovy adresar
@@ -727,6 +731,8 @@ Scenario('Overenie zobrazenia pola pre zadanie domeny', ({ I, DT, DTE }) => {
 
     I.dontSeeElement("div.DTE_Field_Name_domainName");
     I.dontSeeElement("div.DTE_Field_Name_editorFields\\.forceDomainNameChange");
+
+    I.dontSeeElement("#DTE_Field_editorFields-renameAllDomainGroups_0");
 
     //test otvorenim priamo editora
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=23");

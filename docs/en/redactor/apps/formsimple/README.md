@@ -61,6 +61,8 @@ When creating or editing form items, you can select one of the predefined field 
 
 ![](editor-dialog-items_edit_1.png)
 
+The title and tooltip support single-line formatted text. Using the **Edit HTML Code** button, you can use the `a`, `span`, `strong`, `em`, `u`, `s`, `sub` and `sup` elements with the `data-*` and `aria-*` attributes, for example `<span role="button" tabindex="0" data-a11y-dialog-show="podmienky">Podmienky súhlasu</span>`. Attributes, including empty values, are preserved even after saving and reopening the item. Links also retain the specified CSS class. Opening and controlling the modal window must be provided by the website script. The editor converts headings, lists and line breaks to a single line.
+
 **Note:** if the **Value** field is empty and text is entered in the **Placeholder text** field, the field name will not be displayed separately when the form is displayed on the web page, but only as placeholder text. This allows you to create a smaller form in terms of its space on the web page.
 
 For **field groups (e.g., a group of selection or checkbox fields)**, a list of options is defined in the Value field. The character ```|``` is searched for as an option separator, if not found, the character ```,``` is searched for, if not found, a space is used. So you can enter e.g. ```Slobodný,Ženatý,Rozvedený```, or if you need to enter a comma in the option, use the separator ```|``` as ```Predjedlo|Polievku|Hlavné jedlo|Koláč, kávu``` (the option ```Koláč, káva``` will be one item).

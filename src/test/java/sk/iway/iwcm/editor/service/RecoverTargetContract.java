@@ -113,7 +113,7 @@ abstract class RecoverTargetContract {
         constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(false);
         cache = mock(DocDB.class);
         groups = mock(GroupsDB.class);
-        docs.when(DocDB::getInstance).thenReturn(cache);
+        DocDBForTest.stubInstances(docs, cache);
         docs.when(() -> DocDB.getInstance(true)).thenReturn(cache);
         folders.when(GroupsDB::getInstance).thenReturn(groups);
         folders.when(() -> GroupsDB.getInstance(true)).thenReturn(groups);

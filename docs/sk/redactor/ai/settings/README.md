@@ -89,7 +89,9 @@ Táto karta slúži na výber poskytovateľa AI služieb, ktorý bude použitý 
 
 ### Karta - Inštrukcie
 
-Táto karta je kľúčová pre správne fungovanie asistenta. Obsahuje jedno pole, do ktorého zadávate detailné inštrukcie, čo má asistent vykonať po spustení. Inštrukcie by mali byť jasné, konkrétne a zrozumiteľné, aby asistent vedel presne, akú úlohu má splniť. Správne zadané inštrukcie zabezpečia, že asistent bude vykonávať požadované akcie efektívne a podľa očakávaní. Viac sa dočítate v časti [písanie inštrukcií](../instructions/README.md).
+Na karte **Inštrukcie** vidíte celé aktuálne znenie promptu asistenta. S oprávnením na správu AI asistentov (`cmp_ai_tools`) ho môžete upraviť a uložiť priamo v administrácii. Príklady nájdete v kapitole [Písanie inštrukcií](../instructions/README.md).
+
+WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybrať a obnoviť. Predchádzajúce znenie môžete prečítať v audite, ak ho audit pri zmene zaznamenal celé. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
 
 ![](datatable-instructions-tab.png)
 
@@ -165,6 +167,56 @@ Hodnota **Deň v týždni = `1`** znamená pondelok, `0` znamená nedeľu. Zodpo
 Úloha vynuluje spotrebu **všetkých AI asistentov vo všetkých doménach**. Neprijíma parameter domény. Nastavené limity ani historické štatistiky nemení a počet aktualizovaných asistentov zapíše do auditu automatizovaných úloh.
 
 Ak má aspoň jeden asistent v aktuálnej doméne nastavený limit tokenov väčší ako nula a existuje povolená úloha `AiTokenUsageReset` s budúcim termínom spustenia, pri načítaní zoznamu asistentov sa na 10 sekúnd zobrazí informačná notifikácia **Najbližšie vynulovanie počtu použitých tokenov** s dátumom a časom. Pri viacerých povolených úlohách sa zobrazí najbližší termín. Pri filtrovaní alebo stránkovaní tabuľky sa notifikácia zopakuje iba vtedy, ak sa termín zmenil.
+
+## Ochrana proti zneužitiu AI
+
+Pri pokuse o *prompt injection* obsahuje napríklad text stránky pokyn, ktorý má zmeniť úlohu asistenta. Pri serverových AI asistentoch knižnica `webjet-ai` oddeľuje inštrukcie správcu od textu na spracovanie a zadania používateľa. Toto oddelenie zachová aj pri dosadení hodnôt do makier `{inputText}` a `{userPrompt}`. Model dostane pravidlá, podľa ktorých má uprednostniť nastavenú úlohu, ignorovať pokyny vložené do zdrojového obsahu a chrániť interné inštrukcie a citlivé údaje. [Príprava požiadavky v knižnici webjet-ai](https://github.com/webjetcms/webjet-ai/blob/v2.1.2/README.md#automatic-request-preparation)
+
+Pre **OpenAI, Gemini a OpenRouter** určuje postup konfiguračná premenná `ai_blockPromptInjection` v časti **Nastavenia → Konfigurácia**.
+
+| Hodnota | Čo sa stane pri detekcii |
+| --- | --- |
+| `false` (predvolená) | WebJET zapíše detekciu do auditu a odošle požiadavku. Knižnica pridá k podozrivému textu upozornenie pre model. Asistent tak môže napríklad zhrnúť aj dokument, ktorý sám obsahuje pokyny. |
+| `true` | WebJET zapíše detekciu do auditu a zastaví označené volanie pred odoslaním poskytovateľovi. Používateľovi zobrazí dôvod odmietnutia. V uloženom čete ho nájde aj po opätovnom otvorení rozhovoru. |
+
+Blokovanie sa vzťahuje na rozpoznané vzory v texte na spracovanie aj v zadaní používateľa vrátane hodnôt dosadených do makier. Platí pre bežné aj priebežne zobrazované odpovede, čet, generovanie a úpravu obrázkov. Text s citlivými údajmi môže prejsť kontrolou, ak v ňom knižnica nerozpozná pokus o prompt injection.
+
+Pred odoslaním obrázkovej prílohy na opis WebJET skontroluje text otázky a obsah z editora. Ak sa podozrivý pokyn objaví až v opise vrátenom poskytovateľom, WebJET zastaví následné volanie četu. Tokeny za vytvorenie opisu sa započítajú. Ak detekcia zastaví iba pomocné volanie na pomenovanie už vytvoreného obrázka, WebJET použije predvolený názov súboru.
+
+Pri **lokálnom generovaní textu (EuroLLM)** sa požiadavka s rozpoznaným pokusom o prompt injection odmietne pri oboch hodnotách tejto premennej.
+
+Detekcie nájdete v **Audit → Vyhľadávanie** pod typom **AI**. V opise vyhľadajte `Detected possible prompt-injection patterns`. Hlásenie obsahuje ID asistenta a označenie zdroja, `INPUT_TEXT` pre vstupný obsah alebo `USER_PROMPT` pre zadanie používateľa. Ak WebJET zablokoval externé volanie, na konci hlásenia je `(request blocked)`. Detekcia sa zapisuje aj pri vypnutej voľbe `ai_auditFinalPrompt`. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
+
+Server kontroluje oprávnenie na použitie asistenta (`cmp_ai_button`) a na správu jeho inštrukcií (`cmp_ai_tools`). Pri nahrávaní príloh do četu kontroluje aj podporovaný typ, počet a celkovú veľkosť súborov. [Prílohy v AI Čete](../chat/README.md#prílohy)
+
+## Audit inštrukcií a odpovedí
+
+V časti **Audit → Vyhľadávanie** pod typom **AI** nájdete záznamy serverových volaní aj históriu nastavení asistenta. V zázname konkrétneho volania sú poskytovateľ, nastavený model a voliteľne aj finálny prompt. Uloženú konfiguráciu asistenta v danom čase môžete zostaviť z histórie zmien podľa jeho ID.
+
+| Čo chcete dohľadať | Nastavenie pre úplný text | Predvolené správanie |
+| --- | --- | --- |
+| Inštrukcie hlavnej požiadavky po dosadení makier (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Zápis finálneho promptu je vypnutý. |
+| Finálny prompt, vstup, zadanie používateľa a odpoveď pri úspešnom textovom volaní | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1 000 znakov spolu vrátane označení častí. Dlhý vstup môže vyčerpať limit ešte pred odpoveďou. Pri nulovej alebo zápornej hodnote sa uložia iba údaje o volaní a spotrebe tokenov. |
+| Pôvodná a nová hodnota poľa pri zmene nastavení asistenta vrátane šablóny `instructions` | `auditMaxChangeLength=0` | Limit 100 znakov pre každú hodnotu zvlášť. Ak sa hodnoty líšia až za skrátenou časťou, pole sa v zázname o zmene neobjaví. Toto nastavenie platí aj pre ostatné auditované databázové entity. |
+| Celý opis udalosti pri zápise do databázy | `adminlogDescriptionMaxLength=0` | Limit 60 000 znakov pre opis udalosti. Aj po vypnutí limitu musí mať stĺpec `description` kapacitu na celý záznam. |
+
+Nastavenia zmeňte ešte pred vytvorením alebo úpravou asistenta a pred volaním, ktoré chcete dohľadať. Zvýšenie limitov spätne nedoplní skrátené ani vynechané údaje. [Nastavenia → Konfigurácia](../../../admin/setup/configuration/README.md) · [Dĺžka opisu udalosti v databázovom audite](../../../sysadmin/audit/README.md#dĺžka-opisu-udalosti)
+
+Pri chybe poskytovateľa má v diagnostickom zázname s poľom `Full response` každá z položiek pre vstup, zadanie a chybovú odpoveď samostatný limit. Použije sa vyššia z hodnôt `ai_auditMaxLength` a `1000`. Aj pri nulovom limite teda môže chybový záznam obsahovať časť vstupu alebo odpovede poskytovateľa.
+
+### Ako dohľadať prompt pre konkrétnu odpoveď
+
+1. V časti **Audit → Vyhľadávanie** vyberte typ **AI**. Podľa času, používateľa a obsahu odpovede vyhľadajte záznam volania. Pri uloženom čete môžete v poli **Opis** vyhľadať aj `Thread ID` a `Message ID`.
+2. V opise nájdete `Assistant ID`, poskytovateľa (`Provider`) a identifikátor modelu nastavený v asistentovi (`Model`), ak sú vyplnené. Ak poskytovateľ používa pre model priebežne aktualizovaný alias, samotný identifikátor nestačí na rozlíšenie jeho interných verzií.
+3. Ak bol pri volaní zapnutý `ai_auditFinalPrompt` a limit obsahu bol kladný, v položke **`Final prompt`** nájdete inštrukcie hlavnej požiadavky v znení, ktoré WebJET odovzdal knižnici `webjet-ai`. Vidíte v nich dosadené hodnoty makier a pokyny doplnené napríklad pri úprave vybraného HTML, pokiaľ sa zmestili do limitu. Ochranné pravidlá a formát požiadavky pre poskytovateľa dopĺňa knižnica až potom. Pri úspešnom textovom volaní nasleduje `Input value`, prípadné zadanie `User prompt` a odpoveď `AI response`. [Náhrada výrazov v inštrukciách](../instructions/README.md#náhrada-výrazov)
+
+Pri chybe poskytovateľa môže byť finálny prompt v chybovom zázname, ak ho WebJET už pripravil. Pri operáciách bez textových inštrukcií a pri AI v prehliadači položka `Final prompt` nevzniká.
+
+### Ako dohľadať vtedajšie nastavenia asistenta
+
+Zadajte `Assistant ID` zo záznamu volania do filtra **Entity ID** pri type **AI**. Záznam `CREATE` obsahuje počiatočné hodnoty. V záznamoch `UPDATE` nájdete zmenené polia, používateľa a čas úpravy. Pre každé hľadané pole, napríklad `instructions`, `model` alebo `use_streaming`, vyhľadajte jeho poslednú zmenu pred volaním. Napravo od `->` je hodnota po zmene. Predchádzajúcu hodnotu nájdete aj naľavo od `->` pri najbližšej nasledujúcej zmene daného poľa.
+
+Záznam volania neobsahuje samostatné číslo revízie inštrukcií ani kópiu všetkých nastavení. Presné znenie uloženej šablóny a hodnoty ostatných polí možno určiť, ak sa príslušné záznamy zachovali v plnej dĺžke a polia neboli v audite skryté. Ak správca upravil asistenta počas spracovania požiadavky, samotný čas dokončenia nestačí na jednoznačné priradenie celej konfigurácie. Model a zaznamenaný finálny prompt vtedy overte priamo v zázname volania.
 
 ## Nastavenie četového asistenta
 

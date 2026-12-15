@@ -26,7 +26,7 @@ import sk.iway.iwcm.system.jpa.JpaTools;
 
 @Api(description = &quot;Vracia eventy z kalendaru udalosti&quot;)
 @RestController
-@RequestMapping(path = &quot;/rest/events-calendar&quot;)
+@RequestMapping(path = &quot;/rest/v1/events-calendar&quot;)
 <span class="fc" id="L30">public class CalendarService {</span>
     public List&lt;EventsCalendarBean&gt; getEventsBetweenDates(@RequestParam Date from, @RequestParam Date to)
     {

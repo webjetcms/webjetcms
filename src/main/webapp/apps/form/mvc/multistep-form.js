@@ -162,7 +162,7 @@ export class MultistepForm {
             return;
         }
         this._cancelFieldValidation();
-        const url = `/rest/multistep-form/get-step?form-name=${encodeURIComponent(formName)}&step-id=${encodeURIComponent(stepId)}&language=${encodeURIComponent(this.language || '')}`;
+        const url = `/rest/v1/multistep-form/get-step?form-name=${encodeURIComponent(formName)}&step-id=${encodeURIComponent(stepId)}&language=${encodeURIComponent(this.language || '')}`;
         try {
             const r = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json', "X-CSRF-Token": this.csrf } });
             if (!r.ok) {
@@ -501,7 +501,7 @@ export class MultistepForm {
         const controller = new AbortController();
         this._fieldValidationRequests.set(fieldId, controller);
         const value = input.value;
-        const url = new URL('/rest/multistep-form/validate-field', window.location.origin);
+        const url = new URL('/rest/v1/multistep-form/validate-field', window.location.origin);
         url.searchParams.set('form-name', this.formName);
         url.searchParams.set('step-id', this.stepId);
         url.searchParams.set('field-id', fieldId);
@@ -636,7 +636,7 @@ export class MultistepForm {
      * @returns {Promise<boolean>} Whether the draft was saved and navigation may continue.
      */
     async _saveStepDraft(form) {
-        const url = new URL('/rest/multistep-form/save-draft', window.location.origin);
+        const url = new URL('/rest/v1/multistep-form/save-draft', window.location.origin);
         url.searchParams.set('form-name', this.formName);
         url.searchParams.set('step-id', this.stepId);
         url.searchParams.set('language', this.language || '');

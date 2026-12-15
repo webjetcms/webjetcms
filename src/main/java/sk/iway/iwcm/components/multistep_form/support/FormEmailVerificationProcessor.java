@@ -211,7 +211,7 @@ public class FormEmailVerificationProcessor implements FormProcessorInterface {
                 request.getSession().removeAttribute(sessionKey + "_" + SESSION_VERIFY_CODE_KEY);
                 request.getSession().removeAttribute(sessionKey + "_" + SESSION_VERIFY_CODE_ATTEMPTS_KEY);
 
-                throw new SaveFormException(prop.getText("form_email_verification_processor.verify_code_max_attempts"), true, null);
+                throw SaveFormException.verificationAttemptsExceeded(prop);
             } else {
                 // Update attempts count
                 request.getSession().setAttribute(sessionKey + "_" + SESSION_VERIFY_CODE_ATTEMPTS_KEY, attempCount);

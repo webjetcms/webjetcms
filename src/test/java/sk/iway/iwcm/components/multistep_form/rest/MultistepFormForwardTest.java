@@ -35,7 +35,7 @@ import sk.iway.iwcm.users.UsersDB;
 /** Verifies inline error pages and redirect fallback after a failed form submission. */
 class MultistepFormForwardTest {
 
-    /** Keeps the error status and message while choosing inline content or the configured redirect. */
+    /** Keeps the safe error and status while choosing inline content or the configured redirect. */
     @ParameterizedTest
     @CsvSource({
         "true, true, /error.html",
@@ -88,7 +88,9 @@ class MultistepFormForwardTest {
             ResponseEntity<String> result = new MultistepFormsRestController(service).saveForm("contact", 1L, "en", request);
             JSONObject response = new JSONObject(result.getBody());
             assertEquals(400, result.getStatusCode().value());
-            assertEquals("Email delivery failed.", response.getString("err_msg"));
+            assertEquals("FORM_SAVE_FAILED", response.getString("code"));
+            assertEquals(response.getString("message"), response.getString("err_msg"));
+            assertFalse(result.getBody().contains("Email delivery failed."));
             assertFalse(response.getBoolean("end_try"));
             if (Boolean.TRUE.equals(forwardAsContent) && errorRedirect != null && pageAvailable) {
                 assertEquals(page.getData(), response.getString("errorHtml"));

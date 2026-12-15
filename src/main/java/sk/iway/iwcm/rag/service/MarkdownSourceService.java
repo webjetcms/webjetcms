@@ -39,13 +39,11 @@ public class MarkdownSourceService {
      * @return distinct roots in configuration order, or an empty list when none are configured
      */
     public List<String> getRoots() {
-        try (DomainRequestBeanScope scope = DomainRequestBeanScope.open(null)) {
-            String configured = Constants.getString("ragMarkdownFolders");
-            if (configured == null || configured.isBlank()) return List.of();
-            return Arrays.stream(configured.split("[,;\\r\\n]+"))
-                .filter(value -> value.isBlank() == false)
-                .map(this::normalizeRoot).distinct().toList();
-        }
+        String configured = Constants.getStringNoDomainAlias("ragMarkdownFolders");
+        if (configured == null || configured.isBlank()) return List.of();
+        return Arrays.stream(configured.split("[,;\\r\\n]+"))
+            .filter(value -> value.isBlank() == false)
+            .map(this::normalizeRoot).distinct().toList();
     }
 
     /**
@@ -381,15 +379,12 @@ public class MarkdownSourceService {
      * @return configured language codes plus {@code sk}, {@code en}, and {@code cs}, without duplicates
      */
     public List<String> getLanguages() {
-        try (DomainRequestBeanScope scope = DomainRequestBeanScope.open(null)) {
-            Set<String> languages = new LinkedHashSet<>();
-            String[] configured = Constants.getArray("languages");
-            if (configured != null) {
-                for (String language : configured) languages.add(requireLanguage(language));
-            }
-            languages.addAll(List.of("sk", "en", "cs"));
-            return List.copyOf(languages);
+        Set<String> languages = new LinkedHashSet<>();
+        for (String language : Tools.getTokens(Constants.getStringNoDomainAlias("languages"), ",\n")) {
+            languages.add(requireLanguage(language));
         }
+        languages.addAll(List.of("sk", "en", "cs"));
+        return List.copyOf(languages);
     }
 
     /**

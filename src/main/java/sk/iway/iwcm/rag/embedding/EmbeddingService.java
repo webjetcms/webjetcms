@@ -16,7 +16,6 @@ import com.webjetcms.ai.EmbeddingResponse;
 import com.webjetcms.ai.EmbeddingVector;
 
 import jakarta.servlet.http.HttpServletRequest;
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
@@ -24,7 +23,7 @@ import sk.iway.iwcm.components.ai.providers.AiInterface;
 import sk.iway.iwcm.components.ai.providers.ProviderCallException;
 import sk.iway.iwcm.components.ai.providers.WebjetAiConfigurationService;
 import sk.iway.iwcm.i18n.Prop;
-import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
+import sk.iway.iwcm.rag.service.RagSettingsService;
 
 /** Adapts CMS assistant and domain context to the framework-neutral embedding action. */
 @Service
@@ -205,9 +204,7 @@ public class EmbeddingService {
 
     /** Returns the dimension required by the configured vector store. */
     public int getDimensions() {
-        try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(null)) {
-            return Constants.getInt("ragEmbeddingDimensions");
-        }
+        return RagSettingsService.getGlobalEmbeddingDimensions();
     }
 
     /**

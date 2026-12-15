@@ -8,10 +8,14 @@ Before(({ I, login, DT }) => {
 });
 
 Scenario('testovanie app - Kalendar news', async ({ I, DT, DTE, Document, Apps }) => {
-    I.say('Retriving perex id for test');
+    // Use a permanent tag. The import test deletes and recreates "Import perex".
+    const perexName = 'kalendar-udalost';
     I.amOnPage('/admin/v9/webpages/perex/');
-    DT.filterEquals('perexGroupName', 'Import perex');
-    const perexId = await I.grabTextFrom('td.dt-select-td');
+    DT.waitForLoader('perexDataTable');
+    DT.filterEquals('perexGroupName', perexName);
+    const perexRow = locate('#perexDataTable tbody tr').withText(perexName);
+    I.waitForVisible(perexRow, 10);
+    const perexId = (await I.grabTextFrom(perexRow.find('td.dt-select-td'))).trim();
 
     Apps.insertApp('Kalendár noviniek', '#components-calendarnews-title');
 
@@ -45,7 +49,7 @@ Scenario('testovanie app - Kalendar news', async ({ I, DT, DTE, Document, Apps }
     I.waitForElement(WebjetDteJsTree.modal, 10);
     I.click(locate('.jstree-node.jstree-closed').withDescendant('a.jstree-anchor').withText("Jet portal 4").find('.jstree-icon.jstree-ocl'));
     I.click(locate(".jstree-anchor").withText("Zo sveta financií"));
-    DTE.clickSwitch("perexGroup_3");
+    I.click(locate('.DTE_Field_Name_perexGroup label').withTextEquals(perexName));
 
     I.switchTo();
     I.clickCss('.cke_dialog_ui_button_ok')
@@ -54,6 +58,7 @@ Scenario('testovanie app - Kalendar news', async ({ I, DT, DTE, Document, Apps }
 
     I.say('Changed parameters visual testing');
     I.clickCss('button.btn.btn-warning.btn-preview');
+    await Document.waitForTab();
     I.switchToNextTab();
 
     I.waitForElement("div.kalendar", 10);
