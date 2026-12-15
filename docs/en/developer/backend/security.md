@@ -68,11 +68,11 @@ Run the script from the root of the repository.
 ./ant/codeql.sh
 ```
 
-The script checks Java and JavaScript/TypeScript in your working tree, including uncommitted changes and new files that Git does not ignore. Each successful run replaces the results in `build/codeql/`, prints the path to `build/codeql/report.html` and opens it in your default browser. The results stay on your computer and Git ignores them.
+The script will check for Java and JavaScript/TypeScript in your working tree, including your uncommitted changes and new files that Git does not ignore. After a successful analysis, it will replace the results in `build/codeql/`, print the path to `build/codeql/report.html`, and open it in your default browser. The results remain on your computer and are ignored by Git.
 
-If the report is already open, run `./ant/codeql.sh --agent` to skip opening another tab. Refresh the page when the scan finishes. If your tab points to an older report in a dated folder, switch to `build/codeql/report.html` once.
+If you already have the report open, run `./ant/codeql.sh --agent`. The script will not open another tab. When finished, just refresh the page. If you have an older report open in a subfolder with a date, go to `build/codeql/report.html` once.
 
-After reviewing a finding, you can add `// codeql[rule-id] reason for the exception` on its own line immediately above the reported line. Copy the ID from the expanded rule and explain when the exception is justified. The next local scan lists the finding and its reason in the collapsed **Výnimky v zdrojovom kóde** (in-source exceptions) section and excludes it from the active count. The finding remains in the SARIF file and its status on GitHub stays unchanged.
+After reviewing the finding, you can insert a separate comment `// codeql[ID-pravidla] dôvod výnimky` directly above the reported line. Copy the ID from the expanded rule and explain under what conditions the exception is justified. During further analysis, the finding with the explanation will be displayed in the collapsed **Exceptions in source code** section. It will not be counted in the number of active findings. It will remain in the SARIF file and the status of the finding on GitHub will not change.
 
 To view the findings directly in the code, open the repository folder in VS Code and install the **SARIF Viewer** extension. Open `java.sarif` or `javascript.sarif` from the same folder as the HTML report via **File → Open File…**. In the **SARIF Results** panel, you can filter the results and click to jump to the relevant row. [SARIF Viewer for VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 

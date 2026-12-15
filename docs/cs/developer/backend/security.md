@@ -68,11 +68,11 @@ Spusťte skript z kořene repozitáře.
 ./ant/codeql.sh
 ```
 
-Skript zkontroluje Javu a JavaScript/TypeScript v pracovním stromu včetně vašich necommitnutých změn a nových souborů, které Git neignoruje. Po úspěšné analýze nahradí výsledky v `build/codeql/`, vypíše cestu k `build/codeql/report.html` a otevře ho ve výchozím prohlížeči. Výsledky zůstávají na vašem počítači a Git je ignoruje.
+Skript zkontroluje Javu a JavaScript/TypeScript v pracovním stromu včetně vašich necommitnutých změn a nových souborů, které Git neignoruje. Po úspěšné analýze nahradí výsledky v `build/codeql/`, vypíše cestu k `build/codeql/report.html` a otevře jej ve výchozím prohlížeči. Výsledky zůstávají na vašem počítači a Git je ignoruje.
 
-Pokud už máte report otevřený, spusťte `./ant/codeql.sh --agent`. Skript neotevře další kartu. Po dokončení stačí obnovit stránku. Pokud máte otevřený starší report v podsložce s datem, přejděte jednou na `build/codeql/report.html`.
+Pokud již máte report otevřený, spusťte `./ant/codeql.sh --agent`. Skript neotevře další kartu. Po dokončení stačí obnovit stránku. Máte-li otevřený starší report v podsložce s datem, jednou přejděte na `build/codeql/report.html`.
 
-Po ověření nálezu můžete přímo nad hlášený řádek vložit samostatný komentář `// codeql[ID-pravidla] důvod výjimky`. ID zkopírujte z rozbaleného pravidla a vysvětlete, za jakých podmínek je výjimka opodstatněná. Při další analýze se nález s vysvětlením zobrazí ve sbalené části **Výnimky v zdrojovom kóde**. Do počtu aktivních nálezů se nezapočítá. V souboru SARIF zůstane zachován a stav nálezu na GitHubu se nezmění.
+Po prověření nálezu můžete přímo nad hlášený řádek vložit samostatný komentář `// codeql[ID-pravidla] dôvod výnimky`. ID zkopírujte z rozbaleného pravidla a vysvětlete, za jakých podmínek je výjimka opodstatněná. Při další analýze se nález s vysvětlením zobrazí ve sbalené části **Výjimky ve zdrojovém kódu**. Do počtu aktivních nálezů se nezapočítá. V souboru SARIF zůstane zachován a stav nálezu na GitHube se nezmění.
 
 Pro zobrazení nálezů přímo v kódu otevřete ve VS Code složku repozitáře a nainstalujte rozšíření **SARIF Viewer**. Přes **File → Open File…** otevřete `java.sarif` nebo `javascript.sarif` ze stejné složky jako HTML report. V panelu **SARIF Results** můžete výsledky filtrovat a klepnutím přejít na příslušný řádek. [SARIF Viewer pro VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
