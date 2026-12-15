@@ -1,5 +1,9 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.jpa;
 
+import java.util.Locale;
+
+import org.apache.commons.lang3.StringUtils;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,7 +15,6 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -57,11 +60,11 @@ public class CustomFieldsEntity {
 
     @Column(name="alphabet")
     @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.alphabet", tab = "basic", className = "ai-off")
-    @NotNull
+    @NotBlank
     private String alphabet;
 
     @Column(name = "entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off")
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off", alwaysCopyProperties = false)
     private Long entityId;
 
     @Column(name="type")
@@ -95,7 +98,7 @@ public class CustomFieldsEntity {
     private String bonusClassName;
 
     @Column(name = "bonus_entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off")
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off", alwaysCopyProperties = false)
     private Long bonusEntityId;
 
     @Column(name = "templates_group_id")
@@ -139,7 +142,7 @@ public class CustomFieldsEntity {
             )
         }
     )
-    private String optionsSource = "static";
+    private String optionsSource;
 
     @Transient
     @DataTableColumn(inputType = DataTableColumnType.OPTIONS, title = "settings.custom-fields.selectOptions", tab = "basic", hidden = true, className = "specific-field")
@@ -158,9 +161,7 @@ public class CustomFieldsEntity {
     private String enumeration;
 
     public void setAlphabet(String alphabet) {
-        if(Tools.isNotEmpty(alphabet))
-            this.alphabet = alphabet.toUpperCase();
-        else this.alphabet = null; //NOSONAR
+        this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase();
     }
 
     public Character getCharacterAlphabet() {
@@ -168,20 +169,37 @@ public class CustomFieldsEntity {
         return alphabet.charAt(0);
     }
 
-    /** Normalizes optional restrictions before validation and persistence. */
+    private static long restrictionId(Long id) {
+        return id == null || id < 1 ? 0L : id;
+    }
+
+    public void setBonusClassName(String bonusClassName) {
+        this.bonusClassName = StringUtils.trimToEmpty(bonusClassName);
+    }
+
+    public void setInstallName(String installName) {
+        this.installName = normalizeInstallName(installName);
+    }
+
+    /** Uses one key for matching rules and for the database unique constraint. */
+    public static String normalizeInstallName(String installName) {
+        return StringUtils.trimToEmpty(installName).toLowerCase(Locale.ROOT);
+    }
+
+    /** Displays unrestricted numeric inputs as blank in the editor. */
+    public void clearEmptyIdsForEditor() {
+        if (entityId != null && entityId < 1) entityId = null;
+        if (bonusEntityId != null && bonusEntityId < 1) bonusEntityId = null;
+    }
+
+    /** Applies restriction defaults to a complete row before validation and persistence. */
     @PrePersist
     @PreUpdate
     public void normalizeRestrictions() {
-        bonusClassName = bonusClassName == null ? "" : bonusClassName.trim();
-        installName = installName == null ? "" : installName.trim();
-        if(bonusEntityId == null || bonusEntityId < 1) {
-            bonusEntityId = 0L;
-        }
-        if(entityId == null || entityId < 1) {
-            entityId = 0L;
-        }
-        if(templatesGroupId == null || templatesGroupId < 1) {
-            templatesGroupId = 0L;
-        }
+        entityId = restrictionId(entityId);
+        bonusEntityId = restrictionId(bonusEntityId);
+        templatesGroupId = restrictionId(templatesGroupId);
+        setBonusClassName(bonusClassName);
+        setInstallName(installName);
     }
 }

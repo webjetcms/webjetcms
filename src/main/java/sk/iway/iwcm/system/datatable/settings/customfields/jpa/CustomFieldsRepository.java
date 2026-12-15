@@ -15,11 +15,11 @@ public interface CustomFieldsRepository extends DomainIdRepository<CustomFieldsE
     @Query("SELECT cfe FROM CustomFieldsEntity cfe WHERE cfe.className = :className AND (cfe.entityId IS NULL OR cfe.entityId <= 0 OR cfe.entityId = :entityId) AND cfe.domainId = :domainId ORDER BY cfe.id")
     List<CustomFieldsEntity> findAllCandidates(String className, Long entityId, Integer domainId);
 
-    @Query("SELECT cfe.id FROM CustomFieldsEntity cfe WHERE cfe.className = :className AND cfe.alphabet = :alphabet AND COALESCE(cfe.entityId, 0) = :entityId"
+    @Query("SELECT cfe.installName FROM CustomFieldsEntity cfe WHERE cfe.className = :className AND cfe.alphabet = :alphabet AND COALESCE(cfe.entityId, 0) = :entityId"
         + " AND (cfe.bonusClassName = :bonusClassName OR (:bonusClassName IS NULL AND (cfe.bonusClassName IS NULL OR cfe.bonusClassName = '')))"
         + " AND COALESCE(cfe.bonusEntityId, 0) = :bonusEntityId AND COALESCE(cfe.templatesGroupId, 0) = :templatesGroupId"
-        + " AND (cfe.installName = :installName OR (:installName IS NULL AND (cfe.installName IS NULL OR cfe.installName = ''))) AND cfe.domainId = :domainId")
-    Optional<Long> findDuplicate(String className, String alphabet, Long entityId, String bonusClassName, Long bonusEntityId, Long templatesGroupId, String installName, Integer domainId);
+        + " AND cfe.domainId = :domainId AND cfe.id <> :excludedId")
+    List<String> findOtherInstallNames(String className, String alphabet, Long entityId, String bonusClassName, Long bonusEntityId, Long templatesGroupId, Integer domainId, Long excludedId);
 
     @Query("SELECT cfe FROM CustomFieldsEntity cfe WHERE cfe.className = :className AND cfe.entityId = 0 AND (cfe.bonusClassName IS NULL OR cfe.bonusClassName = '') AND COALESCE(cfe.bonusEntityId, 0) = 0 AND COALESCE(cfe.templatesGroupId, 0) = 0 AND (cfe.installName IS NULL OR cfe.installName = '') AND cfe.domainId = :domainId")
     List<CustomFieldsEntity> findAllGlobalCustomFields(String className, Integer domainId);

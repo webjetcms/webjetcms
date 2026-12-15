@@ -4,6 +4,8 @@ Tabuľka Voliteľné polia umožňuje centrálne nastaviť vlastnosti voliteľn�
 
 Typ, povinnosť a možnosti voliteľného poľa nastavíte na tejto karte. Na presun poľa do inej karty alebo zmenu jeho zobrazenia použite [Nastavenia polí](fields-settings.md). Vlastnú kartu vytvoríte cez [Nastavenia kariet](tabs-settings.md). Nastavenia sa ukladajú pre aktuálne zvolenú doménu; na prístup potrebujete právo **Dátové tabuľky** (`dataTablesConfig`).
 
+Existujúci záznam upravíte v dialógu **Upraviť**. Obmedzenie zrušíte vyprázdnením príslušného poľa. Pri číselnom ID môžete zadať aj `0`.
+
 Vo videu uvidíte, ako pre konkrétnu webovú stránku nastavíte povinné pole **Typ služby** s nápovedou a ako redaktor vyberie jednu z možností z číselníka.
 
 <div class="video-container">
@@ -128,7 +130,9 @@ Na karte **Závislé od** môžete obmedziť použitie nastavenia podľa šabló
 | **Závislé od entity** | Trieda závislej entity. Pre webové stránky (`DocDetails`) zadajte `sk.iway.iwcm.doc.TemplateDetails`, aby sa kontrolovala použitá šablóna. |
 | **ID závislej entity** | ID použitej šablóny. Napríklad hodnota `6` obmedzí nastavenie na stránky so šablónou s ID 6. |
 | **Skupina šablón** | Výber skupiny, do ktorej musí patriť šablóna webovej stránky. Prázdny výber znamená ľubovoľnú skupinu. Výber sa zobrazí, keď je **Závislé od entity** nastavené na `sk.iway.iwcm.doc.TemplateDetails`. Nemožno ho kombinovať s poľom **ID závislej entity**. |
-| **Názov inštalácie** | Musí sa presne zhodovať s aktuálnym názvom z `Constants.getInstallName()`, vrátane veľkosti písmen. Podporuje aj názov odvodený z aliasu domény. Platí pre všetky podporované entity. Maximálna dĺžka je 128 znakov; medzery na začiatku a na konci sa odstránia. |
+| **Názov inštalácie** | Porovnáva sa s aktuálnym názvom z `Constants.getInstallName()` bez rozlišovania veľkosti písmen. Podporuje aj názov odvodený z aliasu domény. Platí pre všetky podporované entity. Maximálna dĺžka je 128 znakov. Názov v pravidle sa uloží malými písmenami bez medzier na začiatku a na konci. |
+
+Pre zdieľané entity, napríklad položky číselníka, uložte pravidlo s názvom inštalácie v spoločnej doméne.
 
 Prázdne hodnoty neobmedzujú použitie nastavenia. Pri číselných ID má rovnaký význam hodnota `0`. Ak sa vyžaduje šablóna alebo skupina šablón a príslušný kontext nie je dostupný, nastavenie sa nepoužije.
 

@@ -3,6 +3,7 @@ package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -133,6 +135,44 @@ class CustomFieldsServiceTest {
         field.setLabel(label);
         field.setRequired(true);
         return field;
+    }
+
+    @Test
+    void installationRulesIgnoreCaseForNewAndExistingNames() {
+        var field = folderField("text", "Shop field");
+        field.setInstallName(" Shop ");
+        assertEquals("shop", field.getInstallName());
+        // JPA loads the persisted field directly, including names saved before normalization.
+        ReflectionTestUtils.setField(field, "installName", "Shop");
+        var repository = mock(CustomFieldsRepository.class);
+        var context = new CustomFieldsSearchDto(GroupDetails.class.getName(), ENTITY_ID);
+        when(repository.findAllCandidates(context.getClassName(), ENTITY_ID, CURRENT_DOMAIN_ID)).thenReturn(List.of(field));
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
+                var constants = mockStatic(Constants.class);
+                var cloud = mockStatic(CloudToolsForCore.class)) {
+            tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(repository);
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(CURRENT_DOMAIN_ID);
+            constants.when(Constants::getInstallName).thenReturn("SHOP", "another");
+            assertEquals(List.of(field), CustomFieldsService.getCustomFields(context, null));
+            assertTrue(CustomFieldsService.getCustomFields(context, null).isEmpty());
+        }
+    }
+
+    @Test
+    void directSaveRejectsAnExistingRuleWithDifferentCapitalization() {
+        var repository = mock(CustomFieldsRepository.class);
+        var controller = spy(new CustomFieldsRestController(repository, null, null));
+        var prop = mock(Prop.class);
+        doReturn(prop).when(controller).getProp();
+        when(prop.getText("settings.custom-fields.duplicity-err")).thenReturn("Duplicate rule");
+        var field = folderField("text", "Shop field");
+        field.setInstallName("SHOP");
+        try (var cloud = mockStatic(CloudToolsForCore.class)) {
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(CURRENT_DOMAIN_ID);
+            when(repository.findOtherInstallNames(field.getClassName(), "A", 0L, null, 0L, 0L, CURRENT_DOMAIN_ID, -1L))
+                .thenReturn(List.of("Shop"));
+            assertEquals("Duplicate rule", assertThrows(RuntimeException.class, () -> controller.insertItem(field)).getMessage());
+        }
     }
 
     /** Verifies that an unexpected object produces one warning and debug lookup diagnostics. */

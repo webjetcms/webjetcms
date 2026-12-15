@@ -138,7 +138,7 @@ public class CustomFieldsService {
 
         int domainId = DomainIdScopeResolver.resolve(main.getClassName());
 
-        String installName = Constants.getInstallName();
+        String installName = CustomFieldsEntity.normalizeInstallName(Constants.getInstallName());
         TemplateDetails template = getTemplate(main, bonus);
         Long templatesGroupId = template == null ? null : template.getTemplatesGroupId();
         Map<Character, CustomFieldsEntity> effective = new LinkedHashMap<>();
@@ -466,7 +466,7 @@ public class CustomFieldsService {
         if (hasId(field.getBonusEntityId())
                 && (bonus == null || bonus.isValid() == false || Objects.equals(field.getBonusEntityId(), bonus.getEntityId()) == false)) return false;
         if (hasId(field.getTemplatesGroupId()) && Objects.equals(field.getTemplatesGroupId(), templatesGroupId) == false) return false;
-        return Tools.isEmpty(field.getInstallName()) || field.getInstallName().trim().equals(installName);
+        return Tools.isEmpty(field.getInstallName()) || CustomFieldsEntity.normalizeInstallName(field.getInstallName()).equals(installName);
     }
 
     /** Each higher-priority restriction outweighs every combination of lower-priority restrictions. */

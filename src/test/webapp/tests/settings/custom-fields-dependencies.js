@@ -66,6 +66,7 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     }
 
     openSettings(I, DT);
+    I.dontSeeElement('#customFieldsDataTable_wrapper [data-dtbtn="celledit"]');
     DT.clickAddButton(table);
     DTE.waitForEditor(table);
     DTE.fillField('className', 'sk.iway.iwcm.doc.DocDetails');
@@ -96,6 +97,8 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.clickCss('#customFieldsDataTable tbody td.dt-select-td');
     I.clickCss('#customFieldsDataTable_wrapper button.btn-duplicate');
     DTE.waitForEditor(table);
+    I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
+    DTE.fillField('installName', installName.toUpperCase());
     DTE.save();
     I.see('Kombinácia entity, voliteľného poľa a všetkých obmedzení na karte Závislé od musí byť jedinečná.');
     DTE.cancel(table);
@@ -122,9 +125,10 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     for (const [entityId, group, templateId, installation, matches] of [
         ['', groupNames[0], '', installName, [true, true, false]],
         [pageIds[0], groupNames[0], '', installName, [true, false, false]],
-        [pageIds[0], groupNames[0], '', marker, [false, false, false]],
         ['', '', firstTemplateId, installName, [true, false, false]],
         [pageIds[1], '', firstTemplateId, installName, [false, false, false]],
+        [pageIds[1], groupNames[0], '', installName, [false, true, false]],
+        [pageIds[0], groupNames[0], '', marker, [false, false, false]],
         [pageIds[0], '', '', '', [true, false, false]]
     ]) {
         openSettings(I, DT);
@@ -134,7 +138,7 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
         DTE.fillField('entityId', entityId);
         I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
         if (!entityId && group) {
-            I.seeInField('#DTE_Field_installName', installName);
+            I.seeInField('#DTE_Field_installName', installName.trim().toLowerCase());
             I.see(groupNames[0], '.DTE_Field_Name_templatesGroupId');
         }
         DTE.fillField('bonusClassName', '');
@@ -143,7 +147,7 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
         if (group) DTE.selectOption('templatesGroupId', group);
         if (templateId) DTE.fillField('bonusEntityId', templateId);
         DTE.fillField('installName', installation);
-        DTE.save();
+        DTE.save(table, true);
         for (const [index, pageId] of pageIds.entries()) {
             I.amOnPage(pagesUrl + '?docid=' + pageId);
             DTE.waitForEditor();
