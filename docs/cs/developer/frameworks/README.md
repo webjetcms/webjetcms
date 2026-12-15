@@ -1,5 +1,7 @@
 # Základní popis použitých frameworků
 
+Spolupráci administrace, jádra a databáze popisuje [Architektura WebJET CMS](../../install/architecture.md).
+
 Použité technologie:
 
 - [Spring REST + Spring DATA](spring.md)

@@ -1,8 +1,8 @@
 # API authorization
 
-If you need to access REST services/`API WebJET CMS` from an external system, you can use the API key authorization option. It is sent in the HTTP header ```x-auth-token``` when calling the REST service. With such authorization, it is not necessary to send a CSRF token.
+An external system can call the same REST services under `/admin/rest/` that are used by the WebJET CMS administration via the API key. For example, it can work with web pages and folders or read submitted forms without modifying the CMS source code. Each call is made with the privileges of the account to which the key belongs. When logging in with an API key, a CSRF token is not required.
 
-API [authorization can be disabled](../../sysadmin/pentests/README.md#configuration) in the configuration variable `springSecurityAllowedAuths` from which you remove the value `api-token`.
+API key login is enabled by default. It is controlled by the value `api-token` in [configuration variable `springSecurityAllowedAuths`](../../sysadmin/pentests/README.md#configuration).
 
 An API key can only be used for an account that does not require [two-step verification](../../redactor/admin/logon.md#two-step-verification) when logging in. Once verification is enabled, an already issued key will also stop working.
 
@@ -16,19 +16,30 @@ The API key is assigned to a real user account. In the user editing section, in 
 
 The specified API key is sent in the HTTP header ```x-auth-token``` (the header name can be changed in the conf. variable ```logonTokenHeaderName```) in the format ```base64(login:token)```. The exact value will be displayed in the notification when the random token is generated.
 
-Examples:
+In the examples, the environment variable `WEBJET_AUTH_TOKEN` contains the header value from the notification.
 
 ```shell
-#zoznam web stranok v priecinku 25
-curl -X GET \
-  'http://iwcm.interway.sk/admin/rest/web-pages/all?groupId=25' \
-  --header 'x-auth-token: dGVzdGVyOkJiO3VLQFA2WlNGYnI4IS9jSmI0QGcyM2A0PkN1RjJw'
+# Zoznam webových stránok v priečinku 25
+curl 'https://cms.example.com/admin/rest/web-pages/all?groupId=25' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
 
-#web stranka 4
-curl -X GET \
-  'http://iwcm.interway.sk/admin/rest/web-pages/4' \
-  --header 'x-auth-token: dGVzdGVyOkJiO3VLQFA2WlNGYnI4IS9jSmI0QGcyM2A0PkN1RjJw'
+# Detail stránky s ID 4
+curl 'https://cms.example.com/admin/rest/web-pages/4' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
 ```
+
+## Reading submitted forms
+
+To read saved responses, an account with administrative access needs permission to the **Forms** application (`cmp_form`) and access to the specific form. The same restrictions on editable pages and folders apply as in [form list](../../redactor/apps/form/README.md).
+
+The following request loads the first page of form responses named `kontakt`. The `content` field contains up to 20 records. To get the next page, increment the `page` parameter by one.
+
+```shell
+curl 'https://cms.example.com/admin/rest/forms-list/all?detail=true&formName=kontakt&page=0&size=20' \
+  --header "x-auth-token: ${WEBJET_AUTH_TOKEN}"
+```
+
+For example, if CRM should receive a response immediately upon completion of a multistep form, the developer can add a [custom handler](../apps/multistep-forms/README.md#custom-form-handling) for that form.
 
 ## List of all REST services
 

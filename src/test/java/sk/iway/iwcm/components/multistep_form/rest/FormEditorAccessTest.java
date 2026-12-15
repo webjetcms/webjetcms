@@ -10,6 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.thymeleaf.context.WebContext;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.expression.ThymeleafEvaluationContext;
@@ -94,17 +98,22 @@ class FormEditorAccessTest {
         }
     }
 
-    /** Both statistics endpoints deny access before loading the form or calculating any metrics. */
+    /** Only the admin routes reach the statistics handlers, which check access before loading any metrics. */
     @Test
-    void deniesStatisticsBeforeLoadingData() {
-        request.getSession().setAttribute(Constants.USER_KEY, editor);
+    void deniesStatisticsBeforeLoadingData() throws Exception {
         doCallRealMethod().when(forms).requireFormAccess("contact", editor);
         var multistep = mock(MultistepFormsService.class);
         var controller = new FormStatRestController(new FormStatService(null, null, forms, null, multistep));
-        for (var response : List.of(controller.getFormStepHtml("contact", request),
-                controller.getFormStepHtml("contact", "rating", request))) {
-            assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-            assertFalse(response.hasBody());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        for (String action : List.of("get-stat-data", "get-chart-data")) {
+            String path = "/multistep-form-stat/" + action;
+            mvc.perform(get("/admin/rest" + path).sessionAttr(Constants.USER_KEY, editor)
+                    .param("form-name", "contact").param("item-form-id", "rating"))
+                .andExpect(status().isForbidden()).andExpect(content().string(""));
+            for (String prefix : List.of("/rest/v1", "/rest")) {
+                mvc.perform(get(prefix + path).param("form-name", "contact").param("item-form-id", "rating"))
+                    .andExpect(status().isNotFound());
+            }
         }
         verifyNoInteractions(multistep);
     }

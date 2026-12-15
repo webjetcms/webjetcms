@@ -52,4 +52,6 @@ Následující aplikace jsou dostupné pouze v řídicí doméně:
   - Aktualizace WebJET CMS
   - Restartovat
 
+Omezení na řídicí doménu se týká oprávnění ke správě. Samotné údaje mohou být společné pro celou instalaci (například skupiny práv) nebo odděleny podle domény (například pravidla HTTP hlaviček se sloupcem `domain_id`). Podrobnosti uvádí kapitola [Oddělení dat domén](../architecture.md#oddělení-údajů-domén).
+
 Při potřebě doplnění některého práva na uživatele v doméně je možné přidat konf. proměnnou `multiwebSpecialPerms-USERID` s čárkou odděleným seznamem práv, která má uživatel navíc získat.

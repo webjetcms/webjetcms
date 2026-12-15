@@ -539,7 +539,7 @@ public class MultistepFormsService {
                     fileInfo.put("size", file.length());
                     fileInfo.put("success", true);
                     if(FileTools.isImage(originalFileName) && originalFileName.toLowerCase(Locale.ROOT).endsWith(".svg") == false) {
-                        String thumbnailUrl = UriComponentsBuilder.fromPath("/rest/multistep-form/temp-file-preview")
+                        String thumbnailUrl = UriComponentsBuilder.fromPath("/rest/v1/multistep-form/temp-file-preview")
                             .queryParam("form-name", formName)
                             .queryParam("file-key", fileKey)
                             .build()
@@ -1566,7 +1566,7 @@ public class MultistepFormsService {
             }
         } catch (Exception e) {
             Logger.error(MultistepFormsService.class, "Failed to get instance of " + className + ". Cause: " + e.getLocalizedMessage());
-            throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), false, null);
+            throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), e, false, null);
         }
 
         return null;
@@ -1592,7 +1592,7 @@ public class MultistepFormsService {
                 throw sfe;
             } catch (Exception e) {
                 Logger.error(MultistepFormsService.class, "FormName: " + formName + " stepId:" + stepEntity.getId() + " failed step validation. Cause: " + e.getLocalizedMessage());
-                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), false, null);
+                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), e, false, null);
             }
         }
     }
@@ -1617,7 +1617,7 @@ public class MultistepFormsService {
                 throw sfe;
             } catch (Exception e) {
                 Logger.error(MultistepFormsService.class, "FormName: " + formName + " stepId:" + stepEntity.getId() + " failed run step interceptor. Cause: " + e.getLocalizedMessage());
-                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), false, null);
+                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), e, false, null);
             }
         }
     }
@@ -1641,7 +1641,7 @@ public class MultistepFormsService {
                 throw sfe;
             } catch (Exception e) {
                 Logger.error(MultistepFormsService.class, "FormName: " + formName + " failed run custom save. Cause: " + e.getLocalizedMessage());
-                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), false, null);
+                throw new SaveFormException(Prop.getInstance( PageLng.getUserLng(request) ).getText("datatable.error.unknown"), e, false, null);
             }
         }
         return true; // CONTINUE with basic saving
@@ -2143,11 +2143,12 @@ public class MultistepFormsService {
 
     private static String getValidationFieldsCacheKey(String formName, Integer domainId) {
         // Keep cache keys a fixed length even for long form names.
-        return VALIDATION_FIELDS_CACHE_PREFIX + domainId + "." + DigestUtils.sha256Hex(formName);
+        return VALIDATION_FIELDS_CACHE_PREFIX + domainId + "." + DigestUtils.sha256Hex(formName.toLowerCase());
     }
 
     /**
-     * Evicts a form's validation definitions locally and requests domain-wide eviction on the cluster.
+     * Evicts validation fields for the domain locally and across the cluster. A case-insensitive
+     * database can resolve several differently spelled cache keys to the same form.
      * Called explicitly after saving, deleting, duplicating, or reordering the form structure.
      *
      * @param formName logical form name
@@ -2155,17 +2156,8 @@ public class MultistepFormsService {
      */
     public static synchronized void clearValidationFieldsCache(String formName, Integer domainId) {
         if (Tools.isEmpty(formName) || domainId == null) return;
-        Cache.getInstance().removeObject(getValidationFieldsCacheKey(formName, domainId), false);
-        ClusterDB.addRefresh(MultistepFormsService.class, domainId.longValue());
-    }
-
-    /**
-     * Handles cluster refresh requests using the same monitor as validation-field loading.
-     *
-     * @param domainId domain whose validation definitions should be evicted locally
-     */
-    public static synchronized void refresh(long domainId) {
-        Cache.getInstance().removeObjectStartsWithName(VALIDATION_FIELDS_CACHE_PREFIX + domainId + ".", false);
+        String cacheKey = getValidationFieldsCacheKey(formName, domainId);
+        Cache.getInstance().removeObject(cacheKey, true);
     }
 
     /**

@@ -1,8 +1,16 @@
 # Hints
 
-In the Tooltip application, you can define help text/explanation for technical terms that you display on your web page. They are usually displayed as help text in a "bubble" when you hover over the technical term. Defining a tooltip through the application allows you to globally edit the explanation of these technical terms in one place. Then, when you edit it, it changes in all uses at once.
+The **Help** application serves as a dictionary of technical terms on the public web. In the editor, you link a term in the text to its explanation in the dictionary. When a visitor hovers over the highlighted term, the explanation is displayed in a bubble (tooltip). You edit the text once in the dictionary and the change is reflected everywhere you have used this hint.
+
+If you, as an editor, are looking for instructions on how to open the administration screen, use [Help → Help for this page](../../admin/README.md#help).
 
 ![](webpage-tooltip.png)
+
+## Contextual help when filling out a form
+
+Contextual help gives the user instructions for a field or step where they need it. In [multi-step form steps](../multistep-form/README.md#form-steps), for example, you can write in the **Introductory text** what documents the visitor should prepare. In the **Contract number** field, you can explain to them in the **Help** setting where they can find this information.
+
+If a process needs more detailed instructions, create it as a separate web page and include a link in the help for the field. When you change the process, update both the instructions and the guide along with the deployment of the new version of the application.
 
 ## Creating a help
 

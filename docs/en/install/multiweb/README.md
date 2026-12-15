@@ -52,4 +52,6 @@ The following applications are only available in the management domain:
   - WebJET CMS update
   - Restart
 
+The control domain restriction refers to the administrative authority. The data itself can be common to the entire installation (for example, rights groups) or separated by domain (for example, HTTP header rules with a column `domain_id`). For details, see the [Domain Data Separation](../architecture.md#domain-data-separation) chapter.
+
 If you need to add some rights to a user in the domain, you can add the config variable `multiwebSpecialPerms-USERID` with a comma-separated list of rights that the user should additionally obtain.

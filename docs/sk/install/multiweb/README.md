@@ -52,4 +52,6 @@ Nasledovné aplikácie sú dostupné len v riadiacej doméne:
   - Aktualizácia WebJET CMS
   - Reštartovať
 
+Obmedzenie na riadiacu doménu sa týka oprávnenia na správu. Samotné údaje môžu byť spoločné pre celú inštaláciu (napríklad skupiny práv) alebo oddelené podľa domény (napríklad pravidlá HTTP hlavičiek so stĺpcom `domain_id`). Podrobnosti uvádza kapitola [Oddelenie údajov domén](../architecture.md#oddelenie-údajov-domén).
+
 Pri potrebe doplnenia niektorého práva na používateľa v doméne je možné pridať konf. premennú `multiwebSpecialPerms-USERID` s čiarkou oddeleným zoznamom práv, ktoré má používateľ naviac získať.

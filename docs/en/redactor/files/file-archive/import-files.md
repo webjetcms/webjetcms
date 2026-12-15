@@ -8,6 +8,8 @@ After selecting the `ZIP` file, start the process with the **Load** button (or t
 
 ![](import_start.png)
 
+WebJET will extract each ZIP into a separate folder in the `syncExportStorageDir` repository. The import can be confirmed by the administrator who uploaded the ZIP in the same domain. After the import is complete, WebJET will delete the working folder. Unfinished imports older than 24 hours will be deleted by the `AiTempFileRemover` scheduled task the next time it runs.
+
 The system will check if there are any existing documents/templates among the imported documents/templates. If so, it will display them. You can then select the ones you want to replace. By default, all of them are selected, but you can select only some or none of them.
 
 ![](import_replace.png)

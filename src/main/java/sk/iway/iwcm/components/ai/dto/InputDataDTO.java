@@ -68,6 +68,10 @@ public class InputDataDTO {
     @JsonIgnore
     String chatAttachmentContext;
 
+    /** Server-side snapshot of the instructions prepared for this call when prompt auditing is enabled. */
+    @JsonIgnore
+    String auditFinalPrompt;
+
     /** Provider continuation resolved on the server, never accepted from JSON. */
     @JsonIgnore
     String previousResponseId;

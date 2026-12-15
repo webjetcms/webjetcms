@@ -31,7 +31,7 @@ The **Search…** button in the header opens a quick search above the current pa
 
 The **Help** menu is available in the header on all administration pages. It offers:
 
-- **Help for this page** – instructions for the open part of the administration. Below the link is the name of the current page. If the page does not have instructions associated with it, the item will not be displayed.
+- **Help for this page** – context-sensitive help for an editor or administrator. Opens the manual chapter associated with the current screen. For example, when managing the **Help** application, opens [instructions for creating and inserting an explanation of a term](../apps/tooltip/README.md). Below the link is the name of the current page. The item appears only on screens with an associated manual.
 - **WebJET CMS Documentation** – the home page of the documentation in the language of the logged-in user.
 - **Keyboard shortcuts** – [overview of shortcuts](keyboard-shortcuts.md) and where they work.
 - **What's new in version…** – specific version in the documentation. Both the number and the label **New** refer to the news of the installed version, excluding social posts. The label goes out after expanding the news on the home screen and returns when its text is changed. Opening the menu itself does not mark the content as read.
@@ -39,7 +39,7 @@ The **Help** menu is available in the header on all administration pages. It off
 - **Send Feedback** – a dialog for an idea, problem or compliment. It also works outside the home screen. The back arrow will take you back to the menu; closing with the cross will keep the written message while this page is open.
 - **Contact Support** – support page set for the user's language.
 
-Links to documentation and support open in a new tab. At the bottom of the menu is the edition, version, and server of WebJET CMS. Use the copy icon to copy the information for support.
+Documentation and support links open in a new tab. The **Help for this page** and **WebJET CMS Documentation** links point to the latest published manual (`/latest/`). You can find the installed version number at the bottom of the menu along with the WebJET CMS edition and server. If you are working with an older release, select the manual for the relevant year from the **Version** menu in the documentation, if available. Use the copy icon in the **Help** menu to copy the information for support.
 
 The menu can be controlled with the keyboard: **Enter** or the spacebar opens it, the arrows scroll through the items, and **Esc** closes it and returns focus to the **Help** button.
 

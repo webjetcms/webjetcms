@@ -5,13 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -19,6 +18,7 @@ import java.util.Optional;
 
 import jakarta.validation.ConstraintViolationException;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,6 @@ import sk.iway.iwcm.components.multistep_form.jpa.FormItemsConditionsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepsRepository;
-import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.datatable.RowReorderDto;
 
 @Execution(ExecutionMode.SAME_THREAD)
@@ -50,6 +49,7 @@ class FormRowReorderScopeTest {
     private static final int STEP_ID = 10;
     private static final String FORM_A = "form-a";
     private static final String FORM_B = "form-b";
+    private static final String FORM_A_VALIDATION_KEY = "multistep_form.validationFields." + DOMAIN_ID + "." + DigestUtils.sha256Hex(FORM_A);
 
     private FormStepsRepository formStepsRepository;
     private FormItemsRepository formItemsRepository;
@@ -61,14 +61,12 @@ class FormRowReorderScopeTest {
     private TestFormItemsRestController itemsController;
     private Cache cache;
     private MockedStatic<Cache> caches;
-    private MockedStatic<ClusterDB> clusters;
 
     @BeforeEach
     void setUp() {
         cache = mock(Cache.class);
         caches = mockStatic(Cache.class);
         caches.when(Cache::getInstance).thenReturn(cache);
-        clusters = mockStatic(ClusterDB.class);
         formStepsRepository = mock(FormStepsRepository.class);
         formItemsRepository = mock(FormItemsRepository.class);
         multistepFormsService = mock(MultistepFormsService.class);
@@ -105,7 +103,6 @@ class FormRowReorderScopeTest {
 
     @AfterEach
     void tearDown() {
-        clusters.close();
         caches.close();
     }
 
@@ -124,7 +121,7 @@ class FormRowReorderScopeTest {
         assertEquals(20, second.getSortPriority());
         verify(formStepsRepository, never()).saveAll(any());
         verify(multistepFormsService, never()).updateStepsPositions(anyString());
-        verify(cache, never()).removeObject(anyString(), anyBoolean());
+        verifyNoInteractions(cache);
     }
 
     @Test
@@ -147,7 +144,7 @@ class FormRowReorderScopeTest {
         verify(formStepsRepository).saveAll(entities);
         verify(multistepFormsService).updateStepsPositions(FORM_A);
         verify(multistepFormsService, never()).updateStepsPositions(FORM_B);
-        verify(cache).removeObject(anyString(), eq(false));
+        verify(cache).removeObject(FORM_A_VALIDATION_KEY, true);
     }
 
     @Test
@@ -184,7 +181,7 @@ class FormRowReorderScopeTest {
         assertEquals(20, second.getSortPriority());
         verify(formItemsRepository, never()).saveAll(any());
         verify(multistepFormsService, never()).updateFormPattern(anyString());
-        verify(cache, never()).removeObject(anyString(), anyBoolean());
+        verifyNoInteractions(cache);
     }
 
     @Test
@@ -226,7 +223,7 @@ class FormRowReorderScopeTest {
         assertEquals(10, second.getSortPriority());
         verify(formItemsRepository).saveAll(entities);
         verify(multistepFormsService, never()).updateFormPattern(anyString());
-        verify(cache).removeObject(anyString(), eq(false));
+        verify(cache).removeObject(FORM_A_VALIDATION_KEY, true);
     }
 
     @Test

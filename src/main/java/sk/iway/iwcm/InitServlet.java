@@ -35,6 +35,7 @@ import sk.iway.iwcm.io.FileCache;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.JarPackaging;
+import sk.iway.iwcm.io.s3.S3Path;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.system.Modules;
@@ -99,6 +100,11 @@ public class InitServlet extends HttpServlet
 		if (isSpringInitialized()) {
 
 			UpdateDatabase.updateWithSpringInitialized();
+			try {
+				S3Path.initializeDirectories();
+			} catch (RuntimeException ex) {
+				Logger.error(InitServlet.class, "Cannot initialize configured S3 directories", ex);
+			}
 			clusterRefresher = new ClusterRefresher();
 			setWebjetInitialized();
 

@@ -4,7 +4,7 @@
 
 When preparing REST services, please adhere to the following URL prefixes:
 
-- ```/rest``` - ​​publicly available REST service
+- ```/rest/v1/``` - ​​publicly available REST service
 - ```/rest/private``` or ```/private/rest``` - rest service requiring login
 - ```/admin/rest``` - ​​rest service requiring administrator login
 

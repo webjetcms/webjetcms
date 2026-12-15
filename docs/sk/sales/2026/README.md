@@ -4,6 +4,20 @@ Táto sekcia obsahuje opisy vlastností a **funkcionalít WebJET CMS zrozumiteľ
 
 ---
 
+## Spoločné úložisko S3 pre dokumenty a obrázky
+
+Pri novom nasadení WebJET CMS môže správca vybrať priečinky, z ktorých sa dokumenty a obrázky ukladajú do **objektového úložiska s rozhraním S3**. Ak web obsluhuje viac serverov, všetky čítajú cenníky či produktové fotografie z jedného miesta.
+
+Redaktor pracuje v **Prieskumníku a Galérii** tak, ako je zvyknutý. Keď v Prieskumníku aktualizuje cenník, zákazníci si novú verziu stiahnu cez pôvodný odkaz. Keď do Galérie nahrá fotografie, WebJET k nim vytvorí náhľady.
+
+**Hlavné benefity**
+
+- **Jednoduchšie pridanie alebo výmena servera** – nový server sa pripojí k spoločnému úložisku bez kopírovania dokumentov a obrázkov na jeho disk.
+- **Výber úložiska** – organizácia môže využiť vlastné úložisko alebo službu poskytovateľa, ktorý podporuje rozhranie S3.
+- **Správa súborov viacerých značiek** – pri oddelení súborov podľa domén má každá značka vlastný priečinok na cenníky. Spoločné materiály môžu značky zdieľať na jednom mieste.
+
+[Nastavenie objektového úložiska S3](../../install/s3-storage.md)
+
 ## Vlastné karty a polia editora pre jednotlivé značky
 
 Firma spravuje v jednom WebJET CMS dve značky, každú na doméne s oddelenými údajmi. Pre značku s katalógom výrobkov správca pridá do editora webových stránok kartu **Produktové údaje**. Na prvé miesto dá pole **Katalógové číslo** a zaň **Materiál**. Redaktor tak pri príprave produktovej stránky vyplní oba údaje na jednej karte.

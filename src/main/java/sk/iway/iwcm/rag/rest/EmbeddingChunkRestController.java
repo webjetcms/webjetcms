@@ -211,7 +211,8 @@ public class EmbeddingChunkRestController extends DatatableRestControllerV2<Embe
                 predicates.add(builder.disjunction());
             } else {
                 Expression<String> sourcePath = root.get("sourcePath");
-                if (VectorStoreDataSourceResolver.resolve().backend() == VectorStoreType.MARIADB) {
+                VectorStoreType backend = VectorStoreDataSourceResolver.resolve().backend();
+                if (backend == VectorStoreType.MARIADB) {
                     // File-system paths remain case-sensitive even when the database uses a case-insensitive collation.
                     sourcePath = builder.function("BINARY", String.class, sourcePath);
                 }
@@ -220,6 +221,7 @@ public class EmbeddingChunkRestController extends DatatableRestControllerV2<Embe
                 for (String folder : folders) {
                     String prefix = (folder + "/" + (directory.isEmpty() ? "" : directory + "/"))
                         .replace("!", "!!").replace("%", "!%").replace("_", "!_");
+                    if (backend == VectorStoreType.MSSQL) prefix = prefix.replace("[", "![");
                     Predicate folderPredicate = builder.like(sourcePath, prefix + "%", '!');
                     if (includeSubfolders == false) {
                         folderPredicate = builder.and(folderPredicate, builder.notLike(sourcePath, prefix + "%/%", '!'));

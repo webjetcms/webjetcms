@@ -277,6 +277,22 @@ window.domReady.add(function () {
 
 V případě staré JSP komponenty funkci volejte pomocí ```setTimeout``` aby se provedla až po zobrazení stránky.
 
+### Kontextová nápověda k obrazovce
+
+Aby položka **Nápověda → Nápověda k této stránce** otevřela návod k vaší obrazovce, nastavte v jejím HTML šabloně (`/apps/{app}/admin/index.html` nebo `/apps/{app}/admin/{subpage}.html`) proměnnou `window.helpLink`. Uveďte cestu ke kapitole od kořene jazykové verze dokumentace. Tak například aplikace Nápověda odkazuje na [příručku pro redaktora](../../redactor/apps/tooltip/README.md).
+
+```html
+<script>
+    window.domReady.add(function () {
+        window.helpLink = "/redactor/apps/tooltip/README";
+    });
+</script>
+```
+
+Pro vlastní aplikaci nahraďte hodnotu cestou ke svému publikovanému návodu. WebJET CMS doplní `/latest/` a jazyk dokumentace podle jazyka administrace. V českém rozhraní proto příklad otevře na serveru dokumentace cestu `/latest/sk/redactor/apps/tooltip/README`. Protokol, doménu a port serveru přebírá z [nastavení `adminDocumentationSearchUrl`](../../redactor/admin/search/README.md#nastavení-vyhledávání-v-dokumentaci).
+
+Odkaz ověříte otevřením obrazovky a výběrem **Nápověda → Nápověda k této stránce**. Návod se otevře v nové kartě. Menu čte hodnotu `window.helpLink` při každém otevření. Pokud ji obrazovka nemá nastavenou nebo obsahuje prázdný řetězec, položka zůstane skrytá.
+
 ### Přiložení JavaScript souboru
 
 Pokud potřebujete k aplikaci připojit JavaScript modul WebJET automaticky hledá soubor ```/apps/{app}/admin/{app}.js``` a existuje-li vloží jej do hlavičky HTML kódu jako modul, přičemž jej importuje jako objekt ```appModule```:
