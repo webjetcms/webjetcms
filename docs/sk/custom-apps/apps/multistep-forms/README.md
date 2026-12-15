@@ -8,6 +8,10 @@ Kontrola používa nastavenie **Povinné pole** a pred validáciou oreže úvodn
 
 Chyba sa zobrazí pri poli. Kontrola neukladá údaje ani nevolá spracovateľa. Úplná validácia vrátane podmienok prebehne pri odoslaní kroku.
 
+Pre polia s nastavením **Povolené možnosti** odosielajte hodnotu možnosti. Viac zaškrtnutých možností odošlite ako pole reťazcov. Ak hodnota nepatrí medzi možnosti, služba `save-form` vráti HTTP 200 s kódom `VALIDATION_FAILED` a správou v `fieldErrors` pod identifikátorom poľa. Ak možnosť zanikla v už potvrdenom kroku, odpoveď obsahuje aj `errorStepId`. Klient môže načítať príslušný krok a zobraziť pri poli vrátenú správu.
+
+Ak sa zmenila definícia potvrdeného kroku, napríklad redaktor zmazal samostatné rádiové tlačidlo, služba vráti HTTP 400 s kódom `FORM_STEP_UNCONFIRMED` a identifikátorom `errorStepId`. Klient uloží rozpracovaný krok a vráti návštevníka na krok, ktorý musí znova potvrdiť.
+
 ## Rozpracované údaje pri návrate
 
 Tlačidlo **Späť** dočasne uloží hodnoty aktuálneho kroku do HTTP session, oddelene od potvrdených odpovedí. Zachovajú sa aj neúplné hodnoty, skryté polia, zrušené výbery a dokončené nahrávania. Toto uloženie nevyžaduje úspešnú validáciu a funguje aj pri vypnutej kontrole pri opustení poľa.

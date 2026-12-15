@@ -69,6 +69,7 @@ public class MultistepFormsRestController {
 
         catch (MultistepFormsService.UnconfirmedStepException e) {
             describeError(request, response, "FORM_STEP_UNCONFIRMED", "checkform.fail_requiredFields", e);
+            response.put("errorStepId", e.getErrorStepId());
             response.put("end_try", false);
             return ResponseEntity.badRequest().body(response.toString());
         }

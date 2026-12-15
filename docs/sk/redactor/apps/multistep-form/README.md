@@ -110,6 +110,10 @@ V karte **Pokročilé** môžete nastaviť ďalšie voliteľné parametre ako:
 
 ![](form-item-editor-advanced.png)
 
+Pri odoslaní kroku musí každá vybraná hodnota patriť medzi **Povolené možnosti**. Ak má napríklad možnosť text *Slovensko* a hodnotu `SK`, formulár prijme hodnotu `SK`. Ak návštevník zadá inú hodnotu, pri poli sa zobrazí správa **Zadaná hodnota v poli nie je platná.** a výber môže opraviť. Platí to aj pre automatické dopĺňanie. Ak počas vypĺňania zanikne už vybraná možnosť, pri konečnom odoslaní sa formulár vráti na krok s týmto výberom.
+
+Ak v jednom kroku zoskupíte viac položiek **Výberové pole (radio)** rovnakým názvom a nastavením povinnosti, návštevník môže odoslať hodnotu ktorejkoľvek zobrazenej položky z tejto skupiny.
+
 - **Použiť prepojenie na číselník** - prepínač, ktorý určuje, či sa možnosti výberového poľa zadávajú manuálne cez **Povolené možnosti**, alebo sa načítajú dynamicky z aplikácie [Číselníky](../../apps/enumeration/README.md).
 - **Prepojenie na číselník** - zobrazí sa pri položke typu výberové pole, ak je povolená možnosť **Použiť prepojenie na číselník**. Nastavíte číslo (ID) číselníka, stĺpec číselníka pre text zobrazený používateľovi a stĺpec pre odosielanú hodnotu. Možnosti sa tak generujú dynamicky z dát číselníka a pri zmene údajov v číselníku sa automaticky aktualizujú aj vo formulári.
 

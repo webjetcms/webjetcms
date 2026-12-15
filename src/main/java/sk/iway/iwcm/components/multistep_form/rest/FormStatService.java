@@ -414,7 +414,7 @@ public class FormStatService {
 
                 FormItemEntity allowedItem = allowed.get(key);
 
-                String value = tildeIndex < field.length() - 1 ? field.substring(tildeIndex + 1) : "";
+                String value = field.substring(tildeIndex + 1).replace("&#126;", "~");
 
                 if(Tools.isEmpty(value)) {
                     if(Tools.isTrue(allowedItem.getShowUnanswered())) value = notAnsweredText;

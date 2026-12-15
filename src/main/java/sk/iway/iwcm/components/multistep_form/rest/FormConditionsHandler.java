@@ -314,11 +314,10 @@ public class FormConditionsHandler {
 
     /**
      * Builds a map of visibility conditions for all items in a step.
-     * Each entry maps the item's fieldFormId to its conditions array and server-side hide flag.
-     * This separates visibility metadata from HTML rendering.
+     * Individual radios share a field name, so their keys include the zero-based option index.
      *
      * @param stepId ID of the step
-     * @return JSONObject where keys are itemFormId and values are objects with "conditions" array and "hidden" boolean
+     * @return conditions and initial hidden state keyed by itemFormId or itemFormId:index for individual radios
      */
     public final JSONObject getVisibilityConditions(Long stepId) {
         return getConditionalMap(stepId, ConditionType.VISIBILITY, "hidden", false, "visibility");
@@ -359,7 +358,14 @@ public class FormConditionsHandler {
             }
         }
 
+        Map<String, Integer> radioCounts = new HashMap<>();
         for (FormItemEntity stepItem : stepItems) {
+            String target = stepItem.getItemFormId();
+            if (conditionType == ConditionType.VISIBILITY && "radio".equals(stepItem.getFieldType())) {
+                // Count every rendered option, including those without a condition.
+                int index = radioCounts.merge(target, 1, Integer::sum) - 1;
+                target += ":" + index;
+            }
             List<FormItemsConditionEntity> conditionsX = conditionsByItemId.get(stepItem.getId());
             if (conditionsX == null || conditionsX.isEmpty()) continue;
 
@@ -423,7 +429,7 @@ public class FormConditionsHandler {
             JSONObject entry = new JSONObject();
             entry.put("conditions", conditions);
             entry.put(resultKey, conditionResult);
-            result.put(stepItem.getItemFormId(), entry);
+            result.put(target, entry);
         }
 
         return result;

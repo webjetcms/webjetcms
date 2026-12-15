@@ -611,7 +611,7 @@ export class MultistepForm {
             const key = this._toLogicalFieldId(domKey);
             stepFieldIds.add(key);
             // Skip fields hidden by visibility conditions
-            if (!includeHidden && this._isFieldHidden(el.closest('.form-group') || el.parentElement)) return;
+            if (!includeHidden && this._isFieldHidden(el.closest('.mf-visibility-animated, .form-group') || el.parentElement)) return;
             if (el.type === 'checkbox' || el.type === 'radio') {
                 if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
                 if (!el.checked) return;
@@ -699,6 +699,11 @@ export class MultistepForm {
             let parsed;
             try { parsed = JSON.parse(text); } catch (_) { parsed = { raw: text }; }
 
+            if (parsed.errorStepId && String(parsed.errorStepId) !== String(this.stepId)) {
+                if (!await this._saveStepDraft(form)) return;
+                await this.loadStep(this.formName, parsed.errorStepId);
+                if (String(this.stepId) !== String(parsed.errorStepId)) return;
+            }
             if (resp.ok === true) {
                 if (!parsed.fieldErrors || Object.keys(parsed.fieldErrors).length === 0) {
                     // Replace this step's cache, including fields cleared or hidden after going back.
@@ -808,13 +813,18 @@ export class MultistepForm {
     /**
      * Resolve a field wrapper (.form-group) by itemFormId.
      * Supports standard inputs as well as label-only rows rendered without inputs.
-     * @param {string} itemFormId - Form item identifier.
+     * @param {string} target - Form item identifier, optionally followed by the individual radio's :index.
      * @returns {HTMLElement|null} Matched field wrapper or null.
      */
-    _resolveFieldWrapper(itemFormId) {
-        if (!itemFormId) return null;
+    _resolveFieldWrapper(target) {
+        if (!target) return null;
 
+        const [itemFormId, radioIndex] = target.split(':');
         const domId = this._toDomFieldId(itemFormId);
+        if (radioIndex !== undefined) {
+            const radio = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`)[radioIndex];
+            return radio ? radio.closest('.form-check, .form-group') || radio.parentElement : null;
+        }
         const input = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
         if (input) return input.closest('.form-group') || input.parentElement;
 
@@ -826,11 +836,10 @@ export class MultistepForm {
 
     /**
      * Initialize conditional visibility for fields in the current step.
-     * Uses the server-provided visibilityConditions map (itemFormId -> {conditions, hidden})
-     * instead of parsing from DOM attributes.
+     * Individual radio targets include the option index within their shared field name.
      * Attaches change listeners to referenced fields on the same step.
      * Conditions are evaluated in order using the preceding condition's AND/OR join operator.
-     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by logical field ID.
+     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by target.
      */
     _initConditionalVisibility(visibilityConditionsMap) {
         // Clear conditions from any previous step

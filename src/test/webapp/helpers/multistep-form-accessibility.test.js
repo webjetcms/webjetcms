@@ -13,7 +13,7 @@ before(async () => { browser = await chromium.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
 
 /** Creates real form controllers with isolated HTTP fixtures and no jQuery dependency. */
-async function createPage(t, additionalFields = () => "") {
+async function createPage(t, additionalFields = () => "", visibilityConditions = {}) {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.route("**/*", async route => {
@@ -27,6 +27,7 @@ async function createPage(t, additionalFields = () => "") {
             return route.fulfill({ json: {
                 domIdPrefix: prefix,
                 validateOnBlur: true,
+                visibilityConditions,
                 html: `<form action="/rest/v1/multistep-form/save-form">
                     <div class="form-group">
                         <label for="${prefix}email">Email</label>
@@ -217,6 +218,50 @@ test("submission errors reset independently across form instances and after a st
     assert.equal(await page.locator("#f1-email").getAttribute("aria-describedby"), `f1-help ${emailErrorId}`);
     assert.equal(await page.locator("#f1-email").getAttribute("aria-invalid"), "true");
 });
+
+test("visibility follows the individual radio while submission uses the group name", async t => {
+    const page = await createPage(t, prefix => `<div class="form-group">
+        <div class="form-check"><input type="radio" name="${prefix}delivery" value="home"></div>
+        <div class="form-check"><input type="radio" name="${prefix}delivery" value="office"></div>
+    </div>`, { "delivery:1": { conditions: [{ fieldId: "message", value: "staff" }] } });
+    const home = page.locator('[name="f1-delivery"][value="home"]');
+    const office = page.locator('[name="f1-delivery"][value="office"]');
+    const answers = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+
+    await office.waitFor({ state: "hidden" });
+    await home.check();
+    assert.equal((await answers()).delivery, "home");
+    await page.locator("#f1-message").fill("staff");
+    await office.check();
+    assert.equal((await answers()).delivery, "office");
+    await page.locator("#f1-message").fill("visitor");
+    await office.waitFor({ state: "hidden" });
+    assert.equal((await answers()).delivery, undefined);
+    assert.equal(await home.isVisible(), true);
+});
+
+for (const [status, response, errorSelector] of [
+    [200, { code: "VALIDATION_FAILED", fieldErrors: { email: "Choose an available address." } }, ".cs-error-f1-email"],
+    [400, { code: "FORM_STEP_UNCONFIRMED", err_msg: "Check this step again." }, ".alert-danger"]
+]) {
+    test(`${response.code} with errorStepId opens the original step and preserves the current draft`, async t => {
+        const page = await createPage(t);
+        await page.evaluate(() => firstForm.loadStep("contact", 2));
+        await page.locator("#f1-message").fill("My final answer");
+        let draft;
+        await page.route("**/save-draft?*", route => {
+            draft = route.request().postDataJSON();
+            return route.fulfill({ json: { success: true } });
+        });
+        await page.route("**/save-form?*", route => route.fulfill({ status, json: { ...response, errorStepId: 1 } }));
+        await page.locator("#f1-message").evaluate(element => element.form.requestSubmit());
+        const error = page.locator("#multistep-form-wrapper-first " + errorSelector);
+        await error.getByText(response.err_msg || response.fieldErrors.email).waitFor();
+        assert.equal(draft.message, "My final answer");
+        assert.equal(await page.evaluate(() => firstForm.stepId), 1);
+        assert.equal(await error.evaluate(element => element === document.activeElement), true);
+    });
+}
 
 test("file errors display escaped filenames as text without creating HTML or running event handlers", async t => {
     const page = await createPage(t, prefix => `

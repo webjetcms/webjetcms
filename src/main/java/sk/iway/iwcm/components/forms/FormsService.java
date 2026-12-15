@@ -1014,20 +1014,17 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
                 // Prepare nested templates before expanding any replacement values.
                 String iterableCode = null;
-                String[] values = null;
+                List<LabelValue> values = null;
                 if (html.contains("${iterable}") && Tools.isNotEmpty(value)) {
                     String iterableKey = "components.formsimple.iterable." + fieldType;
                     iterableCode = prop.getText(iterableKey);
-                    values = new String[0];
-                    if (Tools.isNotEmpty(iterableCode) && !iterableCode.equals(iterableKey)) {
-                        values = parseIterableValues(removeUnsupportedEmptyOption(value, fieldType, prop));
-                    }
+                    values = getIterableOptions(value, fieldType, prop);
                 }
 
                 StringBuilder csError = new StringBuilder();
                 csError.append("<div class=\"help-block cs-error cs-error-").append(id);
                 if (values != null) {
-                    for (int counter = 0; counter < values.length; counter++) {
+                    for (int counter = 0; counter < values.size(); counter++) {
                         csError.append(" cs-error-").append(id).append("-").append(counter);
                     }
                 }
@@ -1047,22 +1044,10 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 if (values != null) {
                     StringBuilder iterable = new StringBuilder();
                     int counter = 0;
-                    for (String token : values) {
-                        String valueLabel = token;
-                        int separator = token.indexOf(":");
-                        if (":".equals(token) && isEnumerationOptions(value) == false) {
-                            token = "";
-                            valueLabel = "";
-                            if ("radiogroup".equals(fieldType)) {
-                                valueLabel = ResponseUtils.filter(prop.getText("components.formsimple.emptyOptionLabel.radiogroup"));
-                            }
-                        } else if (iterableCode.contains("${value-label}") && separator >= 0) {
-                            valueLabel = token.substring(0, separator);
-                            token = token.substring(separator + 1);
-                        }
+                    for (LabelValue option : values) {
                         Map<String, String> iterableFields = new HashMap<>(replacementFields);
-                        iterableFields.put("value", token);
-                        iterableFields.put("value-label", valueLabel);
+                        iterableFields.put("value", option.getValue());
+                        iterableFields.put("value-label", option.getLabel());
                         iterableFields.put("counter", String.valueOf(counter));
                         iterable.append(replaceFields(iterableCode, iterableFields)).append("\n");
                         counter++;
@@ -1114,6 +1099,28 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
             normalized = normalized.substring(1, normalized.length() - 1).trim();
         }
         return normalized.startsWith("enumeration-options");
+    }
+
+    /** Resolves the labels and submitted values used by field templates and remote autocomplete. */
+    public static List<LabelValue> getIterableOptions(String value, String fieldType, Prop prop) {
+        String key = "components.formsimple.iterable." + fieldType;
+        String template = prop.getText(key);
+        boolean autocomplete = "autocomplete".equals(fieldType);
+        if (!autocomplete && (Tools.isEmpty(template) || key.equals(template))) return List.of();
+
+        boolean separateLabels = autocomplete || template.contains("${value-label}");
+        boolean enumeration = isEnumerationOptions(value);
+        List<LabelValue> options = new ArrayList<>();
+        for (String token : parseIterableValues(removeUnsupportedEmptyOption(value, fieldType, prop))) {
+            if (":".equals(token) && !enumeration) {
+                String label = "radiogroup".equals(fieldType) ? ResponseUtils.filter(prop.getText("components.formsimple.emptyOptionLabel.radiogroup")) : "";
+                options.add(new LabelValue(label, ""));
+            } else {
+                int separator = separateLabels ? token.indexOf(':') : -1;
+                options.add(separator < 0 ? new LabelValue(token, token) : new LabelValue(token.substring(0, separator), token.substring(separator + 1)));
+            }
+        }
+        return options;
     }
 
     /**

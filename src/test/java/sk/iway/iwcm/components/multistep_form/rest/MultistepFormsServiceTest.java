@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.apache.commons.codec.digest.DigestUtils;
@@ -129,7 +130,7 @@ class MultistepFormsServiceTest {
             props.when(() -> Prop.getInstance("en")).thenReturn(prop);
             databases.when(FormDB::getInstance).thenReturn(database);
 
-            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors);
+            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors, Map.of());
 
             assertEquals(requiredError || regexError, errors.containsKey("name"));
             assertEquals(requiredError, errors.getOrDefault("name", "").contains("Required field"));
