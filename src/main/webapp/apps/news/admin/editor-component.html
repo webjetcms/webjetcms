@@ -31,6 +31,16 @@
 			filterSelect.append( getOption("eq", "=") );
 			filterSelect.append( getOption("lt", "<") );
 			filterSelect.append( getOption("le", "<=") );
+			if (type === "Integer") {
+				filterSelect.append(getOption("in", "IN"));
+				filterSelect.on("change", function() {
+					const input = $(this).closest("tr").find(".valueTd input");
+					const value = input.val().trim();
+					const list = this.value === "in";
+					if (list === input.hasClass("integer-list")) return;
+					input.replaceWith(getInput(type, this.value).val(list || isFilterInteger(value) ? value : ""));
+				});
+			}
 		} else if("String" === type) {
 			filterSelect.append( getOption("eq", "[[#{datatables.select.equals.js}]]") );
 			filterSelect.append( getOption("sw", "[[#{datatables.select.startwith.js}]]") );
@@ -43,8 +53,16 @@
 		return filterSelect;
 	}
 
-	function getInput(type) {
+	function isFilterInteger(value) {
+		return /^-?\d+$/.test(value) && Number(value) >= -2147483648 && Number(value) <= 2147483647;
+	}
+
+	function getInput(type, operator) {
 		if("Integer" === type) {
+			if (operator === "in") {
+				return $("<input type='text' class='form-control form-control-sm integer-list' placeholder='12, 34 | 56' />")
+					.on("input", function() { this.setCustomValidity(""); });
+			}
 			return $("<input type='number' class='form-control form-control-sm' />");
 		} else if("Date" === type) {
 			return $("<input type='date' class='dt-datetime form-control form-control-sm' />");
@@ -56,25 +74,10 @@
 	}
 
 	function fieldChange(field) {
-		//Find field type
-		let fieldType = null;
-		for(let i = 0; i < docFields.length; i++) {
-			if(docFields[i].label === field.value) {
-				fieldType = docFields[i].value;
-				break;
-			}
-		}
-
-		//Find parent TR
-		let parent = $(field).closest("tr");
-
-		//replace filter select
-		parent.find("td.operatorTd > select").remove();
-		parent.find("td.operatorTd").append(getFilterSelect(fieldType));
-
-		//Replace input field
-		parent.find("td.valueTd > input").remove();
-		parent.find("td.valueTd").append( getInput(fieldType) );
+		const fieldType = getFieldType(field.value);
+		const row = $(field).closest("tr");
+		row.find(".operatorTd").empty().append(getFilterSelect(fieldType));
+		row.find(".valueTd").empty().append(getInput(fieldType));
 	}
 
 	function getFieldType(field) {
@@ -145,7 +148,7 @@
 
 		// Value input
 		let valueTd = $("<td class='valueTd'></td>");
-		let valueInput = getInput(fieldType);
+		let valueInput = getInput(fieldType, operatorSelect.val());
 		valueInput.removeClass("col-sm").addClass("form-control form-control-sm");
 		if(inputValue != null && inputValue !== "") {
 			valueInput.val(inputValue);
@@ -249,7 +252,7 @@
 			let input = filterRow.find("td.valueTd .form-control");
 			value = input.val();
 
-			if(value == null || value === "") {
+			if(value == null || value === "" || (operator === "in" && value.trim() === "")) {
 				continue; // nothing to filter
 			}
 
@@ -261,6 +264,19 @@
 
 		include += ")!";
 		return include;
+	}
+
+	function appCodeExecute() {
+		for (const input of document.querySelectorAll("#filtersTable .integer-list")) {
+			const value = input.value.trim();
+			if (value === "" || value.split(/[,|]/).every(token => isFilterInteger(token.trim()))) continue;
+
+			$("#pills-dt-component-datatable-filter-tab").trigger("click");
+			input.setCustomValidity("[[#{components.news.filter.invalid_integer_list}]]");
+			input.reportValidity();
+			return false;
+		}
+		return true;
 	}
 
 	function appBeforeXhr(data) {
