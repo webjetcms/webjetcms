@@ -168,7 +168,7 @@ The corresponding JVM properties are `webjet.setup.enabled` and `webjet.setup.to
 ![](./setup.png)
 
 - Check the database server, port, database name and user. WebJET can prefill them from the file `poolman.xml`. Enter the password and check the additional JDBC parameters. Passwords are not prefilled even after an error. Of the parameters, only `currentSchema` for PostgreSQL or `encoding` for Microsoft SQL Server are prefilled.
-- WebJET will verify the connection based on the data in the form. If the file `poolman.xml` exists, it will not overwrite it and will use its values ​​the next time it is started. If it does not exist, it will create it based on the data entered.
+- WebJET checks the connection using the values in the form. It creates `poolman.xml` only after a successful connection. If the file already exists, WebJET uses it to populate the database and at startup. Correct any errors in the existing file directly.
 - Enter a unique installation name without spaces or diacritics, for example `interway2023`. For commercial versions, also enter the license number.
 - Click **OK**. WebJET will populate the database according to `/WEB-INF/sql/blank_web_DBTYPE.sql` and display a confirmation.
 
@@ -337,10 +337,10 @@ The table shows the values ​​for one LB to which the visitor connects direct
 
 | HTTP header | Value passed to the application server |
 | --- | --- |
-| `Guest` | If routing to the node allows it, keep the website's verified domain. |
+| `Host` | If routing to the node allows it, keep the website's verified domain. |
 | `X-Forwarded-Host` | The original verified domain of the website, even if LB sends the internal address of the node in the `Host` header. |
 | `X-Forwarded-For` | The source IP address of the visitor's connection to LB. In WebJET CMS, the header name is determined by `xForwardedForHeader`. |
-| `X-Forwarded-Because` | The protocol between the visitor and the LB (`http` or `https`), even if the LB communicates with Tomcat via HTTP. In WebJET CMS, the header name is determined by `requestIsSecureHeaderName`. |
+| `X-Forwarded-Proto` | The protocol between the visitor and the LB (`http` or `https`), even if the LB communicates with Tomcat via HTTP. In WebJET CMS, the header name is determined by `requestIsSecureHeaderName`. |
 
 ### Setting up RemoteIpValve in Tomcat
 

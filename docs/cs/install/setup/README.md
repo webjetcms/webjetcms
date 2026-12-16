@@ -168,7 +168,7 @@ Odpovídající vlastnosti JVM jsou `webjet.setup.enabled` a `webjet.setup.token
 ![](./setup.png)
 
 - Zkontrolujte databázový server, port, název databáze a uživatele. WebJET je může předvyplnit ze souboru `poolman.xml`. Zadejte heslo a zkontrolujte doplňkové parametry JDBC. Hesla se nepředvyplňují ani po chybě. Z parametrů se předvyplní pouze `currentSchema` pro PostgreSQL nebo `encoding` pro Microsoft SQL Server.
-- WebJET ověří připojení podle údajů ve formuláři. Pokud soubor `poolman.xml` existuje, nepřepíše jej a při dalším startu použije jeho hodnoty. Pokud chybí, vytvoří jej podle zadaných údajů.
+- WebJET ověří připojení podle údajů ve formuláři. Soubor `poolman.xml` vytvoří až po úspěšném připojení. Pokud soubor už existuje, WebJET jej použije při plnění databáze i při startu. Chybné údaje v existujícím souboru opravte přímo v něm.
 - Zadejte jedinečný název instalace bez mezer a diakritiky, například `interway2023`. U komerční verze zadejte také licenční číslo.
 - Klepněte na **OK**. WebJET naplní databázi podle `/WEB-INF/sql/blank_web_DBTYPE.sql` a zobrazí potvrzení.
 

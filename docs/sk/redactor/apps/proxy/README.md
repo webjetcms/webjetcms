@@ -12,7 +12,7 @@ Po vytvorení stránky je potrebné nastaviť parametre mapovania adries. Prejdi
 
 - Názov - váš identifikačný názov proxy (ľubovoľný text)
 - Lokálna URL adresa - adresa mapovania na vašom web sídle, napríklad ```/cobrand/poistenie/``` (bez koncovej ```*```). Vo web stránkach vytvorte web stránku s takouto URL adresou, môžete použiť znak `*` v URL adrese, napr. `/cobrand/poistenie/*` pre vytvorenie web stránky, ktorá bude akceptovať všetky URL začínajúce na zadanú hodnotu.
-- Vzdialený server - názov servera alebo IP adresa bez portu, cesty a prihlasovacích údajov, napríklad `partner.example.com` alebo `192.168.1.10`. Pri type `ProxyByHttpClient4` môžete uviesť aj protokol, napríklad `https://partner.example.com`.
+- Vzdialený server - názov servera alebo IP adresa bez portu, cesty a prihlasovacích údajov, napríklad `partner.example.com` alebo `192.168.1.10`. Pri type `ProxyByHttpClient4` môžete uviesť aj protokol, napríklad `https://partner.example.com`. Pri type `ProxyBySocket` zadajte iba názov servera alebo IP adresu.
 - Vzdialená URL adresa - cesta začínajúca znakom `/`, napríklad `/custom/index.php` alebo `/web/kalkulacka/`. Zadajte ju bez parametrov a fragmentu. Pri mapovaní adresára ukončite lokálnu aj vzdialenú cestu znakom `/`.
 - Vzdialený port - číslo od `1` do `65535`. Ak pri type `ProxyByHttpClient4` neuvediete protokol, pre port `443` sa použije HTTPS a pre ostatné porty HTTP.
 - Kódovanie znakov - kódovanie znakov vzdialeného servera (napr. ```windows-1250``` alebo ```utf-8```)
@@ -23,11 +23,11 @@ Po vytvorení stránky je potrebné nastaviť parametre mapovania adries. Prejdi
 - HTML kód orezania - začiatok - koniec HTML kódu pre orezanie, napríklad ```</body```
 - Ponechať koncový HTML kód vo výstupe - podobne ako začiatočný kód pri zapnutí možnosti vloží do výstupu aj zadaný koncový HTML kód.
 
-Do poľa Lokálna URL adresa je možné zadať viacero URL adries (každá na nový riadok), ktoré sa použijú pre volanie proxy, majú nasledovné možnosti:
+Do poľa **Lokálna URL adresa** zadajte každé pravidlo na samostatný riadok. Prefix začnite znakom `/` a presnú cestu uzavrite medzi znaky `^` a `$`.
 
 - `/url-adresa/` - použije sa pre stránky začínajúce na uvedenú URL adresu, napr. aj pre `/url-adresa/25/`.
-- `^/url-adresa/$` - použije sa pre stránky s presne zadanou URL adresu, čiže len pre URL adresu `/url-adresa/`.
-- `/url-adresa/$` - použije sa pre stránky s adresou končiacou na zadanú hodnotu, napr. pre `/nieco/ine/url-adresa/`.
+- `^/url-adresa/$` platí iba pre cestu `/url-adresa/`.
+- `/url-adresa/$` platí pre cesty končiace na `/url-adresa/`, napríklad `/nieco/ine/url-adresa/`. Môžete zadať aj príponu súboru, napríklad `.jsp$`.
 
 ## Kontrola mapovaní pred aktualizáciou
 

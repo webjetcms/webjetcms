@@ -78,7 +78,7 @@ public class ProxyDB
 	}
 
 	/** Use the same rule boundaries for configuration checks and request matching. */
-	private static String[] localRules(ProxyBean proxy) {
+	static String[] localRules(ProxyBean proxy) {
 		String localUrl = proxy.getLocalUrl();
 		if (localUrl == null || localUrl.isBlank()) {
 			return new String[0];
@@ -86,27 +86,7 @@ public class ProxyDB
 		if (localUrl.indexOf('\n') >= 0) {
 			return Tools.getTokens(localUrl, "\n", true);
 		}
-		return new String[] {localUrl};
-	}
-
-	/** HTTP prefix replacement must leave exactly one slash before a child path. */
-	static boolean hasCompatiblePrefixes(ProxyBean proxy) {
-		if ("ProxyBySocket".equals(proxy.getProxyMethod())) {
-			return true;
-		}
-		if (proxy.getRemoteUrl() == null) {
-			return false;
-		}
-		boolean remoteEndsWithSlash = proxy.getRemoteUrl().endsWith("/");
-		for (String rule : localRules(proxy)) {
-			if (rule.isBlank() || rule.endsWith("$")) {
-				continue;
-			}
-			if (rule.endsWith("/") != remoteEndsWithSlash) {
-				return false;
-			}
-		}
-		return true;
+		return new String[] {localUrl.trim()};
 	}
 
 	/** Returns the matching rule including its exact or suffix markers. */
@@ -272,7 +252,7 @@ public class ProxyDB
 	 */
 	public boolean saveProxy(ProxyBean proxy)
 	{
-		if (!hasCompatiblePrefixes(proxy)) {
+		if (ProxyTarget.invalidField(proxy) != null) {
 			return false;
 		}
 		boolean saveOK = false;

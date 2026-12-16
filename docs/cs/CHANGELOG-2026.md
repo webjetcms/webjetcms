@@ -22,6 +22,9 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit údaje a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
+- Proxy při ukládání zkontroluje formát místních pravidel a název serveru pro `ProxyBySocket` (#459).
+- FFmpeg zpracuje i videa a zvukové soubory s pomlčkou nebo středovou tečkou v názvu souboru či složky (#459).
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
 - Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
 - Import konfigurace ukládá každý XML soubor do vlastní složky v `syncExportStorageDir`. Správce, který soubor nahrál, může import potvrdit i po opětovném přihlášení. Nedokončené importy starší 24 hodin odstraňuje stejný denní úkol jako při importu webových stránek.

@@ -30,7 +30,6 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.editor.UploadFileForm;
 import sk.iway.iwcm.i18n.Prop;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmFile;
 
 /**
@@ -59,7 +58,7 @@ public class VideoConvert
 	}
 
 	/**
-	 * Converts a video and generates previews, staging S3 inputs and outputs in a private temporary directory.
+	 * Converts a video and generates previews, staging remote files and names unsuitable for native commands.
 	 * The original is removed only after all requested variants have been published successfully.
 	 *
 	 * @param format output video format
@@ -76,10 +75,8 @@ public class VideoConvert
 				HttpServletRequest request)
 	{
 		Dimension[] dims = null;
-		String flvFilename = null;
 		IwcmFile source = IwcmFile.fromVirtualPath(sourceUrl);
-		boolean s3 = source.isS3() || IwcmFile.fromVirtualPath(destinationUrl).isS3();
-		Path staging = null;
+		IwcmFile destination = IwcmFile.fromVirtualPath(destinationUrl);
 		if (GalleryDB.isGalleryFolder(destinationUrl))
 		{
 			dims = GalleryDB.getDimension(destinationUrl);
@@ -101,14 +98,9 @@ public class VideoConvert
 			dims = new Dimension[1];
 			dims[0] = new Dimension(width, height);
 		}
-		try
+		try (ConversionFiles files = new ConversionFiles(source, destination))
 		{
-			String videoPath = Tools.getRealPath(sourceUrl);
-			if (s3) {
-				staging = Files.createTempDirectory("webjet-video-");
-				videoPath = staging.resolve("source." + FileTools.getFileExtension(source.getName())).toString();
-				if (!FileTools.copyToTempFile(source, Path.of(videoPath))) return false;
-			}
+			String videoPath = files.input(source);
 			int originalBitRate = bitRate;
 			for (int y = 0; y < dims.length; y++)
 			{
@@ -128,14 +120,7 @@ public class VideoConvert
 				String destinationPath = Tools.getRealPath(
 							destinationUrl.substring(0, destinationUrl.lastIndexOf('.')) + "." + d.width + "x" + d.height
 										+ destinationUrl.substring(destinationUrl.lastIndexOf('.'), destinationUrl.length()));
-				flvFilename = destinationPath;
-				if (s3) {
-					flvFilename = staging.resolve(new File(flvFilename).getName()).toString();
-				} else if (IwcmFsDB.useDBStorage(sourceUrl))
-				{
-					videoPath = IwcmFsDB.getTempFilePath(videoPath);
-					flvFilename = IwcmFsDB.getTempFilePath(flvFilename);
-				}
+				String flvFilename = files.output(destinationPath, y);
 				//MBO: #15203 pre konverziu pouzijeme upravene rozmery, ak je niektory neparny, zvacsi sa o 1
 				Dimension dimsToConvert = new Dimension(
 						(int)( ((int)Math.round(d.getWidth()))%2==1 ? d.getWidth()+1 : d.getWidth() ),
@@ -184,44 +169,7 @@ public class VideoConvert
 							}
 							System.out.println("dur="+dur+" lengthInSeconds"+lengthInSeconds);
 						}
-						if (line.contains("time="))
-						{
-							int start = line.indexOf("time=") + "time=".length();
-							int end = start + 1;
-							for (int i = start + 1; i < line.length(); i++)
-							{
-								if (Character.isWhitespace(line.charAt(i)))
-								{
-									end = i;
-									break;
-								}
-							}
-							try
-							{
-								time = Math.round(Float.parseFloat(line.substring(start, end)));
-							}
-							catch (Exception  ex)
-							{
-								try
-								{
-									//TODO: skus to sparsovat
-									//[20.11 13:16:36 {balat}{4}] frame=   21 fps=  0 q=2.0 size=      83kB time=00:00:00.46 bitrate=1463.1kbits/s
-									String timeStr[] = Tools.getTokens(line.substring(start, end), ":");
-									if (timeStr.length==3)
-									{
-										time = Tools.getIntValue(timeStr[0], 0)*3600;
-										time += Tools.getIntValue(timeStr[1], 0)*60;
-										if (timeStr[2].indexOf('.')==-1) time += Tools.getIntValue(timeStr[2], 0);
-										else time += Tools.getIntValue(timeStr[2].substring(0, timeStr[2].indexOf('.')), 0);
-									}
-								}
-								catch (Exception ex2)
-								{
-									sk.iway.iwcm.Logger.error(ex);
-								}
-							}
-							System.out.println("time="+time);
-						}
+						time = progressSeconds(line, time);
 						if (lengthInSeconds > 0)
 						{
 							float roundTmp = (float)Math.round((lengthInSeconds - (lengthInSeconds - time)) / (lengthInSeconds / 100.0));
@@ -319,38 +267,32 @@ public class VideoConvert
 								.lastIndexOf('.'))
 								+ ".jpg");
 					String imageName=flvFilename.substring(0, flvFilename.lastIndexOf('.'))+ ".jpg";
-					flvFilename = destinationPath;
 					// sme galeria?
 					String imageUrl = destinationUrl.substring(0, destinationUrl.lastIndexOf('.')) + "." + d.width + "x" + d.height
 								+ ".jpg";
-					if (s3) {
+					if (files.staged()) {
 						IwcmFile preview = new IwcmFile(imageName);
-						if (!video.isFile() || !preview.isFile()) return false;
-						if (!FileTools.copyFile(new IwcmFile(video), new IwcmFile(flvFilename)) ||
-							!FileTools.copyFile(preview, IwcmFile.fromVirtualPath(imageUrl))) return false;
-					} else if (IwcmFsDB.useDBStorage(sourceUrl))
-					{
-						IwcmFsDB.writeFiletoDest(new FileInputStream(video), new File(flvFilename), (int) video.length());// zapiseme
-						video.delete();
-
-						//zapiseme do db obrazky
-						File image = new File(imageName);
-						IwcmFsDB.writeFiletoDest(new FileInputStream(image), new File(Tools.getRealPath(imageUrl)),(int)image.length());
-						if(image.delete() == false) return false;
+						if (!video.isFile() || video.length() == 0 || !preview.isFile() || preview.length() == 0) {
+							return false;
+						}
+						if (!FileTools.copyFile(new IwcmFile(video), new IwcmFile(destinationPath)) ||
+								!FileTools.copyFile(preview, IwcmFile.fromVirtualPath(imageUrl))) {
+							return false;
+						}
 					}
 					if (GalleryDB.isGalleryFolder(imageUrl))
 					{
 						GalleryDB.resizePicture(Tools.getRealPath(imageUrl), imageUrl.substring(0, imageUrl
 									.lastIndexOf('/')));
 					}
-				} else if (s3 && !FileTools.copyFile(new IwcmFile(flvFilename), new IwcmFile(destinationPath))) {
+				} else if (files.staged() && !FileTools.copyFile(new IwcmFile(flvFilename), new IwcmFile(destinationPath))) {
 					return false;
 				}
 			}
 
-			if(keepOrig==false)
+			if (!keepOrig && !source.delete())
 			{
-				if (s3 ? !source.delete() : !new File(videoPath).delete()) return false;
+				return false;
 			}
 		}
 		catch (Exception ex)
@@ -360,7 +302,6 @@ public class VideoConvert
 			return false;
 		}
 		finally {
-			if (staging != null && !FileTools.deleteDirTree(new IwcmFile(staging))) Logger.error(VideoConvert.class, "Cannot delete video staging directory: " + staging);
 			request.getSession().removeAttribute("uploadProgressMessage");
 		}
 		return true;
@@ -368,9 +309,11 @@ public class VideoConvert
 
 	public static boolean convertAudio(String format, String sourceUrl, String destinationUrl, int bitRate, boolean keepOrig, HttpServletRequest request)
 	{
-		try
+		IwcmFile source = IwcmFile.fromVirtualPath(sourceUrl);
+		IwcmFile destination = IwcmFile.fromVirtualPath(destinationUrl);
+		try (ConversionFiles files = new ConversionFiles(source, destination))
 		{
-			String videoPath = Tools.getRealPath(sourceUrl);
+			String videoPath = files.input(source);
 
 			Prop prop = Prop.getInstance(request);
 			request.getSession().setAttribute("uploadProgressMessage", prop.getText("gallery.audioconvert.converting"));
@@ -378,12 +321,7 @@ public class VideoConvert
 			File f = new File(ffmpegPath);
 			if (f.exists() == false || f.isFile() == false || f.canRead() == false)
 				return false;
-			String flvFilename = Tools.getRealPath(destinationUrl);
-			if (IwcmFsDB.useDBStorage(sourceUrl))
-			{
-				videoPath = IwcmFsDB.getTempFilePath(videoPath);
-				flvFilename = IwcmFsDB.getTempFilePath(flvFilename);
-			}
+			String flvFilename = files.output(destination.getPath(), 0);
 			validateConversionArguments(videoPath, flvFilename, format);
 			File flvFile=new File(flvFilename);
 			if (flvFile.exists()){
@@ -426,21 +364,7 @@ public class VideoConvert
 					}
 					System.out.println("dur="+dur+" lengthInSeconds"+lengthInSeconds);
 				}
-				if (line.contains("time="))
-				{
-					int start = line.indexOf("time=") + "time=".length();
-					int end = start + 1;
-					for (int i = start + 1; i < line.length(); i++)
-					{
-						if (Character.isWhitespace(line.charAt(i)))
-						{
-							end = i;
-							break;
-						}
-					}
-					time = Math.round(Float.parseFloat(line.substring(start, end)));
-					System.out.println("time="+time);
-				}
+				time = progressSeconds(line, time);
 				if (lengthInSeconds > 0)
 				{
 					float roundTmp = (float)Math.round((lengthInSeconds - (lengthInSeconds - time)) / (lengthInSeconds / 100.0));
@@ -458,15 +382,14 @@ public class VideoConvert
 			int exitValue = proc.waitFor();
 			Logger.println(VideoConvert.class, "ExitValue: " + exitValue);
 
-			if (IwcmFsDB.useDBStorage(sourceUrl))
-			{
-				IwcmFsDB.writeFiletoDest(new FileInputStream(flvFile), new File(Tools.getRealPath(destinationUrl)) , (int) flvFile.length());// zapiseme
-				if(flvFile.delete() == false) return false;
+			if (exitValue != 0 || !flvFile.isFile() || flvFile.length() == 0) {
+				return false;
 			}
-
-			if(keepOrig==false)
-			{
-				if(new File(videoPath).delete() == false) return false; // vymazanie orig. video suboru
+			if (files.staged() && !FileTools.copyFile(new IwcmFile(flvFile), destination)) {
+				return false;
+			}
+			if (!keepOrig && !source.delete()) {
+				return false;
 			}
 		}
 		catch (Exception ex)
@@ -522,6 +445,84 @@ public class VideoConvert
 			sk.iway.iwcm.Logger.error(ex);
 		}
 		return renamed;
+	}
+
+	/** FFmpeg reports seconds or HH:MM:SS.ss. Ignore unavailable timestamps during startup. */
+	static float progressSeconds(String line, float previous) {
+		int marker = line.indexOf("time=");
+		if (marker < 0) {
+			return previous;
+		}
+		String value = line.substring(marker + "time=".length()).stripLeading().split("\\s+", 2)[0];
+		if (value.startsWith("-")) {
+			return previous;
+		}
+		String[] parts = value.split(":");
+		if (parts.length == 3) {
+			return Tools.getIntValue(parts[0], 0) * 3600 + Tools.getIntValue(parts[1], 0) * 60
+					+ Tools.getFloatValue(parts[2], 0);
+		}
+		return Tools.getFloatValue(value, previous);
+	}
+
+	/** Use generated names for native tools while keeping the original CMS paths for publication. */
+	private static final class ConversionFiles implements AutoCloseable {
+		private final Path directory;
+		private final Path destinationDirectory;
+
+		ConversionFiles(IwcmFile source, IwcmFile destination) throws IOException {
+			boolean stageInput = FileTools.requiresCommandPathStaging(source.getPath());
+			boolean stageOutput = FileTools.requiresCommandPathStaging(destination.getPath());
+			destinationDirectory = Path.of(destination.getPath()).normalize().getParent();
+			if (stageInput || stageOutput || source.isRemote() || destination.isRemote()) {
+				directory = Files.createTempDirectory("webjet-video-");
+			} else {
+				directory = null;
+			}
+		}
+
+		boolean staged() {
+			return directory != null;
+		}
+
+		String input(IwcmFile source) throws IOException {
+			if (!staged()) {
+				return source.getPath();
+			}
+			Path input = workingFile("source", source.getName());
+			if (!FileTools.copyToTempFile(source, input)) {
+				throw new IOException("Unable to stage media for FFmpeg");
+			}
+			return input.toString();
+		}
+
+		String output(String path, int variant) {
+			FileTools.validateAbsoluteFilePath(path);
+			// A dimension suffix must never move a variant outside the requested CMS folder.
+			Path target = Path.of(path).normalize();
+			if (destinationDirectory == null || !target.startsWith(destinationDirectory)) {
+				throw new IllegalArgumentException("Invalid media output directory");
+			}
+			if (!staged()) {
+				return target.toString();
+			}
+			return workingFile("result-" + variant, target.getFileName().toString()).toString();
+		}
+
+		private Path workingFile(String name, String original) {
+			String extension = FileTools.getFileExtension(original);
+			if (!extension.matches("[a-z0-9]+")) {
+				throw new IllegalArgumentException("Invalid media extension");
+			}
+			return directory.resolve(name + "." + extension);
+		}
+
+		@Override
+		public void close() {
+			if (staged() && !FileTools.deleteDirTree(new IwcmFile(directory))) {
+				Logger.error(VideoConvert.class, "Cannot delete video staging directory: " + directory);
+			}
+		}
 	}
 
 	private static void validateConversionArguments(String from, String to, String format)

@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpSession;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.commons.text.StringEscapeUtils;
 import org.springframework.ui.Model;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -232,10 +233,6 @@ public class SetupActionsService {
 
 		String data = readPoolman();
 
-		//uloz DB konfiguraciu
-		if (data == null || data.length() < 30)
-			savePoolman(setupForm);
-
 		//vytvor/napln databazu
 		boolean dbConnectOK = false;
 		String connErrMsg = "";
@@ -314,6 +311,11 @@ public class SetupActionsService {
 		System.out.println("dbConnectOK="+dbConnectOK+" driver="+setupForm.getDbDriver());
 
 		if (dbConnectOK) {
+			// A failed login must leave a new installation free to retry with corrected credentials.
+			if (Tools.isEmpty(data) && !savePoolman(setupForm)) {
+				setModelWithErr(model, setupForm, false, null, "Unable to write /WEB-INF/classes/poolman.xml. Check file permissions and retry setup.");
+				return FORWARD;
+			}
 			//resetni DBPool
 			DBPool.getInstance(true);
 
@@ -404,20 +406,20 @@ public class SetupActionsService {
 	 * Ulozenie suboru poolman.xml
 	 * @param sForm
 	 */
-	private static void savePoolman(SetupFormBean sForm)
+	private static boolean savePoolman(SetupFormBean sForm)
 	{
 		StringBuilder poolman = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n")
 				.append("\r\n")
 				.append("<poolman>\r\n")
 				.append("  <datasource>\r\n")
 				.append("      <dbname>iwcm</dbname>\r\n")
-				.append("      <driver>").append(sForm.getDbDriver()).append("</driver>\r\n");
+				.append("      <driver>").append(StringEscapeUtils.escapeXml10(sForm.getDbDriver())).append("</driver>\r\n");
 
-		poolman.append("      <url>").append(getDBURLString(sForm)).append("</url>\r\n");
+		poolman.append("      <url>").append(StringEscapeUtils.escapeXml10(getDBURLString(sForm))).append("</url>\r\n");
 
 		poolman.append("\r\n")
-				.append("      <username>"+sForm.getDbUsername()+"</username>\r\n")
-				.append("      <password>"+sForm.getDbPassword()+"</password>\r\n")
+				.append("      <username>").append(StringEscapeUtils.escapeXml10(sForm.getDbUsername())).append("</username>\r\n")
+				.append("      <password>").append(StringEscapeUtils.escapeXml10(sForm.getDbPassword())).append("</password>\r\n")
 				.append("\r\n")
 				.append("      <initialConnections>2</initialConnections>\r\n")
 				.append("      <minimumSize>0</minimumSize>\r\n")
@@ -430,7 +432,7 @@ public class SetupActionsService {
 				.append("\r\n")
 				.append("</poolman>\r\n");
 
-		FileTools.saveFileContent("/WEB-INF/classes/poolman.xml", poolman.toString());
+		return FileTools.saveFileContent("/WEB-INF/classes/poolman.xml", poolman.toString());
 	}
 
 	/**

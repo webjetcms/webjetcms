@@ -12,7 +12,7 @@ Po vytvoření stránky je třeba nastavit parametry mapování adres. Přejdět
 
 - Název - váš identifikační název proxy (libovolný text)
 - Lokální URL adresa - adresa mapování na vašem web sídle, například ```/cobrand/poistenie/``` (bez koncové ```*```). Ve web stránkách vytvořte web stránku s takovou URL adresou, můžete použít znak `*` v URL adrese. `/cobrand/poistenie/*` pro vytvoření web stránky, která bude akceptovat všechna URL začínající na zadanou hodnotu.
-- Vzdálený server - název serveru nebo IP adresa bez portu, cesty a přihlašovacích údajů, například `partner.example.com` nebo `192.168.1.10`. U typu `ProxyByHttpClient4` můžete také uvést protokol, například `https://partner.example.com`.
+- Vzdálený server - název serveru nebo IP adresa bez portu, cesty a přihlašovacích údajů, například `partner.example.com` nebo `192.168.1.10`. U typu `ProxyByHttpClient4` můžete také uvést protokol, například `https://partner.example.com`. U typu `ProxyBySocket` zadejte pouze název serveru nebo IP adresu.
 - Vzdálená URL adresa - cesta začínající znakem `/`, například `/custom/index.php` nebo `/web/kalkulacka/`. Zadejte ji bez parametrů a fragmentu. Při mapování adresáře ukončete místní i vzdálenou cestu znakem `/`.
 - Vzdálený port - číslo od `1` do `65535`. Pokud u typu `ProxyByHttpClient4` neuvedete protokol, pro port `443` se použije HTTPS a pro ostatní porty HTTP.
 - Kódování znaků - kódování znaků vzdáleného serveru (např. ```windows-1250``` nebo ```utf-8```)
@@ -23,23 +23,23 @@ Po vytvoření stránky je třeba nastavit parametry mapování adres. Přejdět
 - HTML kód oříznutí - začátek - konec HTML kódu pro oříznutí, například ```</body```
 - Ponechat koncový HTML kód ve výstupu - podobně jako počáteční kód při zapnutí možnosti vloží do výstupu i zadaný koncový HTML kód.
 
-Do pole Lokální URL adresa je možné zadat více URL adres (každá na nový řádek), které se použijí pro volání proxy, mají následující možnosti:
+Do pole **Lokální URL adresa** zadejte každé pravidlo na samostatný řádek. Prefix začněte znakem `/` a přesnou cestu uzavřete mezi znaky `^` a `$`.
 
-- `/url-adresa/` - ​​použije se pro stránky začínající na uvedenou URL adresu, například. i pro `/url-adresa/25/`.
-- `^/url-adresa/-  - ​​použije se pro stránky s přesně zadanou URL adresu, tedy pouze pro URL adresu ` /url-adresa/`.
-- `/url-adresa/-  - ​​použije se pro stránky s adresou končící na zadanou hodnotu. pro ` /nieco/ine/url-adresa/`.
+- `/url-adresa/` platí pro všechny cesty začínající tímto prefixem, například `/url-adresa/25/`.
+- `^/url-adresa/$` platí pouze pro cestu `/url-adresa/`.
+- `/url-adresa/$` platí pro cesty končící na `/url-adresa/`, například `/nieco/ine/url-adresa/`. Lze zadat i příponu souboru, například `.jsp$`.
 
 ## Kontrola mapování před aktualizací
 
-V části **Aplikace → Proxy** zkontrolujte mapování typu `ProxyByHttpClient4` (i starší `ProxyByHttpClient`). Při ukládání WebJET kontroluje každý lokální prefix. Koncový lomítko `/` uveďte na obou cestách nebo jej na obou vynechejte. Aktualizace stávající záznamy automaticky nezmění.
+V části **Aplikace → Proxy** zkontrolujte mapování typu `ProxyByHttpClient4` (i starší `ProxyByHttpClient`). Při ukládání WebJET kontroluje každý lokální prefix. Koncové lomítko `/` uveďte na obou cestách nebo jej na obou vynechejte. Aktualizace stávající záznamy automaticky nezmění.
 
 - Při mapování adresáře použijte například `/local/` → `/remote/`. Požadavek na `/local/item` se odešle na `/remote/item`. Funguje také dvojice `/local` → `/remote`. Pravidlo `/shop` obslouží také `/shop/polozka`. Pro `/shop-help` WebJET pokračuje dalším pravidlem.
-- Pokud máte pro `/local/` nastavenou cestu `/remote` nebo `/remote/report-`, požadavek na `/local/item` skončí chybou HTTP 400. Proxy již nepřipojuje název položky přímo k názvu vzdáleného souboru. Pokud potřebujete konkrétní soubor, zadejte přesnou shodu, například `^/local/item- Pokud máte pro ` /local/` nastavenou cestu `/remote` nebo `/remote/report-`, požadavek na `/local/item` skončí chybou HTTP 400. Proxy již nepřipojuje název položky přímo k názvu vzdáleného souboru. Pokud potřebujete konkrétní soubor, zadejte přesnou shodu, například  → `/remote/report-item`.
-- Pravidla s přesnou shodou a shodou podle konce adresy (zakončená znakem `- Pravidla s přesnou shodou a shodou podle konce adresy (zakončená znakem ) směřují přímo na zadanou vzdálenou cestu. Kontrola koncového lomítka se na ně nevztahuje.
+- Pokud pro `/local/` nastavíte cestu `/remote` nebo `/remote/report-`, požadavek na `/local/item` skončí chybou HTTP 400. Pro konkrétní soubor použijte přesnou shodu, například `^/local/item$` → `/remote/report-item`.
+- Pravidla s přesnou shodou a shodou podle konce adresy končí znakem `$` a směřují přímo na zadanou vzdálenou cestu. Kontrola koncového lomítka se na ně nevztahuje.
 
 ## Zabezpečení
 
-U typu `ProxyByHttpClient4` může návštěvník přes mapování adresáře vybrat cestu v daném adresáři a odeslat parametry. Pokud například mapujete `/poistenie/` na `/web/kalkulacka/`, požadavek `/poistenie/auto/?rok=2025` se na nakonfigurovaném serveru zpracuje jako `/web/kalkulacka/auto/?rok=2025`. Chcete-li zpřístupnit jedinou stránku, použijte přesnou shodu, například `^/poistenie/U typu ` ProxyByHttpClient4` může návštěvník přes mapování adresáře vybrat cestu v daném adresáři a odeslat parametry. Pokud například mapujete `/poistenie/` na `/web/kalkulacka/`, požadavek `/poistenie/auto/?rok=2025` se na nakonfigurovaném serveru zpracuje jako `/web/kalkulacka/auto/?rok=2025`. Chcete-li zpřístupnit jedinou stránku, použijte přesnou shodu, například .
+U typu `ProxyByHttpClient4` může návštěvník vybrat cestu v mapovaném adresáři a odeslat parametry. Pokud například mapujete `/poistenie/` na `/web/kalkulacka/`, požadavek `/poistenie/auto/?rok=2025` se na vzdáleném serveru zpracuje jako `/web/kalkulacka/auto/?rok=2025`. Chcete-li zpřístupnit jedinou stránku, použijte přesnou shodu, například `^/poistenie/$`.
 
 Přesměrování v rámci mapování WebJET přeloží na místní adresu a předá ho prohlížeči. Pokud vzdálený server při přesměrování nastaví platnou cookie, WebJET dokončí přesměrování s touto cookie na serveru. Cookie platí pouze během vyřizování aktuálního požadavku. WebJET při každém kroku ověří protokol, server, port a cestu v mapování. Při nepovoleném cíli nebo po překročení deseti přesměrování vrátí chybu `502`. Neplatnou cestu v původním požadavku návštěvníka odmítne s chybou `400`.
 

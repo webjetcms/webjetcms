@@ -106,6 +106,25 @@ class SetupSecurityConfigurationTest {
         return cause.getMessage();
     }
 
+    /** A browser keeps the same session between the initial request and the login form. */
+    @ParameterizedTest
+    @CsvSource({
+        "/, /wjerrorpages/setup/setup",
+        "/admin/, /wjerrorpages/setup/setup",
+        "/wjerrorpages/setup/setup?language=en, http://localhost/wjerrorpages/setup/setup?language=en&continue"
+    })
+    void returnsToSetupAfterLogin(String path, String destination) throws Exception {
+        try (var context = createContext(SETUP_TOKEN)) {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+            MockHttpSession session = new MockHttpSession();
+            mvc.perform(get(path).session(session).accept("text/html"))
+                .andExpect(redirectedUrl("/login"));
+            mvc.perform(post("/login").session(session).with(csrf())
+                    .param("username", "setup").param("password", SETUP_TOKEN))
+                .andExpect(redirectedUrl(destination));
+        }
+    }
+
     @Test
     void setupPostRequiresCsrf() throws Exception {
         try (AnnotationConfigWebApplicationContext applicationContext = createContext(SETUP_TOKEN)) {

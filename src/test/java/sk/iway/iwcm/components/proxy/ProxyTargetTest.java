@@ -23,6 +23,7 @@ import org.eclipse.persistence.queries.ReadAllQuery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.bind.WebDataBinder;
@@ -34,8 +35,9 @@ import sk.iway.iwcm.components.proxy.rest.ProxyRestController;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.jpa.JpaTools;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
-class ProxyTargetTest {
+class ProxyTargetTest extends BaseWebjetTest {
 
     @ParameterizedTest
     @CsvSource({
@@ -74,6 +76,31 @@ class ProxyTargetTest {
         assertEquals("/remote/item", new ProxyTarget(proxy, "/local/item", null).requestUri().getRawPath());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"shop/", "^/shop/", "^shop/$", "$", "^$", "/shop/?x=1", "/ok/\r\nshop/", "  \n "})
+    void rejectsMalformedLocalRules(String local) {
+        assertEquals("localUrl", ProxyTarget.invalidField(mapping(local, "/remote/")));
+    }
+
+    @Test
+    void trimsSingleRulesAndKeepsSuffixesWithoutLeadingSlashes() {
+        ProxyBean proxy = mapping("  /shop/  ", "/remote/");
+        assertNull(ProxyTarget.invalidField(proxy));
+        assertEquals("/remote/item", new ProxyTarget(proxy, "/shop/item", null).requestUri().getPath());
+        proxy.setLocalUrl(".jsp$");
+        assertNull(ProxyTarget.invalidField(proxy));
+        assertEquals("/remote/", new ProxyTarget(proxy, "/shop/item.jsp", null).requestUri().getPath());
+    }
+
+    @Test
+    void allowsExplicitProtocolOnlyForHttpClients() {
+        ProxyBean proxy = mapping("/shop/", "/remote/");
+        proxy.setRemoteServer("https://example.org");
+        assertNull(ProxyTarget.invalidField(proxy));
+        proxy.setProxyMethod("ProxyBySocket");
+        assertEquals("remoteServer", ProxyTarget.invalidField(proxy));
+    }
+
     @Test
     void ignoresBlankLinesAroundASinglePrefix() {
         ProxyBean proxy = mapping("\r\n/local/\r\n", "/remote/");
@@ -102,6 +129,7 @@ class ProxyTargetTest {
         ProxyDB proxyDB = mock(ProxyDB.class, CALLS_REAL_METHODS);
         try (var database = mockStatic(DBPool.class)) {
             assertFalse(proxyDB.saveProxy(mapping("/local/", "/remote")));
+            assertFalse(proxyDB.saveProxy(mapping("shop/", "/remote/")));
             database.verifyNoInteractions();
         }
     }

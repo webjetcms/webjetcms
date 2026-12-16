@@ -12,7 +12,7 @@ After creating the page, you need to set the address mapping parameters. Go to t
 
 - Name - your proxy identification name (any text)
 - Local URL - the mapping address on your website, for example ```/cobrand/poistenie/``` (without the trailing ```*```). In websites, create a website with such a URL, you can use the `*` character in the URL, for example `/cobrand/poistenie/*` to create a website that will accept all URLs starting with the specified value.
-- Remote server - server name or IP address without port, path and login details, for example `partner.example.com` or `192.168.1.10`. For type `ProxyByHttpClient4` you can also specify the protocol, for example `https://partner.example.com`.
+- Remote server - server name or IP address without port, path and login details, for example `partner.example.com` or `192.168.1.10`. For type `ProxyByHttpClient4` you can also specify the protocol, for example `https://partner.example.com`. For `ProxyBySocket`, enter only the hostname or IP address.
 - Remote URL - a path starting with `/`, such as `/custom/index.php` or `/web/kalkulacka/`. Enter it without parameters and fragment. When mapping a directory, end both the local and remote paths with `/`.
 - Remote port - a number from `1` to `65535`. If you do not specify a protocol for `ProxyByHttpClient4`, HTTPS will be used for port `443` and HTTP for the other ports.
 - Character encoding - character encoding of the remote server (e.g. ```windows-1250``` or ```utf-8```)
@@ -23,23 +23,23 @@ After creating the page, you need to set the address mapping parameters. Go to t
 - HTML trim code - start - end HTML trim code, for example ```</body```
 - Leave the end HTML code in the output - similar to the start code, when this option is enabled, the specified end HTML code will also be inserted into the output.
 
-In the Local URL field, you can enter multiple URLs (each on a new line) that will be used to call the proxy, with the following options:
+Enter one rule per line in the **Local URL** field. Start a prefix with `/` and enclose an exact path in `^` and `$`.
 
-- `/url-adresa/` - ​​will be used for pages starting with the specified URL address, e.g. also for `/url-adresa/25/`.
-- `^/url-adresa/-  - ​​used for pages with a precisely specified URL address, i.e. only for the URL address ` /url-adresa/`.
-- `/url-adresa/-  - ​​used for pages with an address ending in the specified value, e.g. for ` /nieco/ine/url-adresa/`.
+- `/url-adresa/` matches all paths under that prefix, including `/url-adresa/25/`.
+- `^/url-adresa/$` matches only `/url-adresa/`.
+- `/url-adresa/$` matches paths ending in `/url-adresa/`, including `/nieco/ine/url-adresa/`. A suffix such as `.jsp$` also works.
 
 ## Check mappings before updating
 
 In **Applications → Proxy**, check for mappings of type `ProxyByHttpClient4` (also older `ProxyByHttpClient`). WebJET checks each local prefix when saving. Include the trailing slash `/` on both paths or omit it on both. The update will not automatically change existing entries.
 
 - When mapping a directory, use for example `/local/` → `/remote/`. A request for `/local/item` will be sent to `/remote/item`. The pair `/local` → `/remote` also works. The rule `/shop` also matches `/shop/item`. For `/shop-help`, WebJET continues to the next rule.
-- If you have a path of `/remote` or `/remote/report-` set for `/local/`, a request for `/local/item` will result in an HTTP 400 error. The proxy no longer appends the item name directly to the remote file name. If you need a specific file, specify an exact match, for example `^/local/item- If you have a path of ` /remote` or `/remote/report-` set for `/local/`, a request for `/local/item` will result in an HTTP 400 error. The proxy no longer appends the item name directly to the remote file name. If you need a specific file, specify an exact match, for example  → `/remote/report-item`.
-- Exact and trailing-address matching rules (ending with `- Exact and trailing-address matching rules (ending with ) go directly to the specified remote path. They are not subject to trailing slash checking.
+- Mapping `/local/` to `/remote` or `/remote/report-` causes a request for `/local/item` to return HTTP 400. To point that URL to a specific file, map `^/local/item$` to `/remote/report-item`.
+- Exact and suffix rules end with `$` and point directly to the configured remote path. The trailing slash check does not apply to these rules.
 
 ## Security
 
-With type `ProxyByHttpClient4`, the visitor can select a path in that directory and send parameters via directory mapping. For example, if you map `/poistenie/` to `/web/kalkulacka/`, a request for `/poistenie/auto/?rok=2025` will be processed as `/web/kalkulacka/auto/?rok=2025` on the configured server. To access a single page, use an exact match, such as `^/poistenie/With type ` ProxyByHttpClient4`, the visitor can select a path in that directory and send parameters via directory mapping. For example, if you map `/poistenie/` to `/web/kalkulacka/`, a request for `/poistenie/auto/?rok=2025` will be processed as `/web/kalkulacka/auto/?rok=2025` on the configured server. To access a single page, use an exact match, such as .
+With `ProxyByHttpClient4`, a directory mapping lets visitors select a path within that directory and send parameters. For example, if you map `/poistenie/` to `/web/kalkulacka/`, the remote server receives `/web/kalkulacka/auto/?rok=2025` for a request to `/poistenie/auto/?rok=2025`. To expose a single page, use an exact match such as `^/poistenie/$`.
 
 WebJET translates redirects within the mapping to a local URL and returns them to the browser. If the remote server sets a valid cookie on a redirect, WebJET follows the redirect on the server using that cookie. The cookie is scoped to the current request. WebJET checks the scheme, host, port and mapped path at each hop. It returns `502` for a disallowed destination or more than ten redirects, and `400` for an invalid path in the visitor’s original request.
 
