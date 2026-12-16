@@ -294,7 +294,13 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         if (entity.getGroupId() > 0 && entity.getGroupId() != id) {
             throw new InvalidFolderToolInput("groupId must match the target folder ID.");
         }
-        entity.setGroupId(id.intValue());
+        int groupId = id.intValue();
+        // A parent or mirror may already have deleted this row during the same batch.
+        if (!DeleteRequestContext.isDeleted(GroupDetails.class, groupId)
+                && !WebpagesService.isExistingGroupEditable(UsersDB.getCurrentUser(request), groupId)) {
+            throw InvalidFolderToolInput.unavailable(groupId);
+        }
+        entity.setGroupId(groupId);
     }
 
     @Override
@@ -317,7 +323,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         validateToolEditorFields(getRequest(), entity, null);
         GroupsDB groupsDB = GroupsDB.getInstance();
         GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
-        if (entity.getGroupId() > 0 && groupDetails != null && AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+        if (entity.getGroupId() > 0 && AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+            // The folder may have disappeared since validation. Never fall back to a new folder for an edit.
+            if (groupDetails == null) throw InvalidFolderToolInput.unavailable(entity.getGroupId());
             restoreOmittedToolFields(entity, groupDetails, id);
         }
         entity.getEditorFields().toGroupDetails(entity);
@@ -1018,6 +1026,10 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         static InvalidFolderToolInput missing(String field) {
             return new InvalidFolderToolInput(field + " is required. Load the complete folder with groups_get_one.");
+        }
+
+        static InvalidFolderToolInput unavailable(int groupId) {
+            return new InvalidFolderToolInput("Folder with groupId " + groupId + " does not exist or is not editable.");
         }
     }
 

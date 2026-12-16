@@ -30,6 +30,7 @@ import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
+import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
@@ -170,18 +171,23 @@ class GroupsRestControllerHierarchyTest {
         }
     }
 
-    /** A remove row needs neither editor fields nor a second copy of the target ID. */
-    @Test
-    void folderToolRemovalDoesNotRequireEditorFields() {
-        try (var tools = mockStatic(AiToolService.class)) {
+    /** A remove row needs no editor fields and a cascade can already have removed the target. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void folderToolRemovalDoesNotRequireEditorFields(boolean removedByParent) {
+        try (var tools = mockStatic(AiToolService.class); var deletions = mockStatic(DeleteRequestContext.class)) {
             tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
             var row = new GroupDetails();
             assertFalse(validateInEditor(row, "remove").hasErrors());
             assertEquals(FOLDER_ID, row.getGroupId());
 
+            if (removedByParent) {
+                tree.remove(FOLDER_ID);
+                deletions.when(() -> DeleteRequestContext.isDeleted(GroupDetails.class, FOLDER_ID)).thenReturn(true);
+            }
             groupAccess.when(() -> GroupsDB.deleteGroup(FOLDER_ID, request)).thenReturn(true);
             assertEquals(true, controller.delete(FOLDER_ID, new GroupDetails()).getBody().get("result"));
-            groupAccess.verify(() -> GroupsDB.deleteGroup(FOLDER_ID, request));
+            groupAccess.verify(() -> GroupsDB.deleteGroup(FOLDER_ID, request), removedByParent ? never() : times(1));
         }
     }
 

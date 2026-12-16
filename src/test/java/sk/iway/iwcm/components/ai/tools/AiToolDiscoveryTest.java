@@ -601,12 +601,15 @@ class AiToolDiscoveryTest {
         return groups;
     }
 
-    /** A save listener can invalidate a previously valid row after an earlier row has already been saved. */
-    @Test
-    void folderEditorDoesNotMarkAPartiallySavedBatchAsInvalidArguments() throws Exception {
+    /** The row or its target can become invalid after an earlier row has already been saved. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void folderEditorDoesNotMarkAPartiallySavedBatchAsInvalidArguments(boolean targetRemoved) throws Exception {
         useWebsiteBuilder();
         var stored = new GroupDetails();
         stored.setGroupId(10);
+        var second = new GroupDetails();
+        second.setGroupId(20);
         var rows = new LinkedHashMap<String, Object>();
         rows.put("10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
         rows.put("20", Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
@@ -614,19 +617,43 @@ class AiToolDiscoveryTest {
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
                 var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
             var groups = stubFolderSave(access, documents, stored);
+            when(groups.getGroup(20)).thenReturn(second);
             events.when(() -> WebjetEventPublisher.publishEvent(any(DatatableEvent.class))).thenAnswer(call -> {
                 DatatableEvent<?> event = call.getArgument(0);
                 if (event.getEventType() == DatatableEventType.BEFORE_SAVE && event.getSource() instanceof GroupDetails folder
                         && folder.getGroupId() == 20) {
-                    folder.getEditorFields().setDefaultDocDetails(null);
+                    if (targetRemoved) when(groups.getGroup(20)).thenReturn(null);
+                    else folder.getEditorFields().setDefaultDocDetails(null);
                 }
                 return null;
             });
 
             var response = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
             verify(groups).setGroup(stored, true);
-            assertTrue(response.getContentAsString().contains("editorFields.defaultDocDetails"));
+            verify(groups).setGroup(any(), anyBoolean());
+            assertTrue(response.getContentAsString().contains(targetRemoved ? "groupId 20" : "editorFields.defaultDocDetails"));
             assertEquals(List.of("json"), response.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+        }
+    }
+
+    /** The tool reports the same error for stale and inaccessible folder IDs. */
+    @ParameterizedTest
+    @CsvSource({"groups_edit, 999", "groups_delete, 999", "groups_edit, 10", "groups_delete, 10"})
+    void folderToolsRejectUnavailableTargetsBeforeWriting(String tool, int id) throws Exception {
+        useWebsiteBuilder();
+        var row = Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields());
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, stored);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), eq(10))).thenReturn(false);
+            var rejected = perform(toolRequest(tool, Map.of("id", id, "body", row)), 400);
+            assertEquals("Folder with groupId " + id + " does not exist or is not editable.",
+                    json.readTree(rejected.getContentAsByteArray()).required("error").asString());
+            events.verifyNoInteractions();
+            verify(groups, never()).setGroup(any(), anyBoolean());
+            access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }
     }
 
@@ -659,6 +686,14 @@ class AiToolDiscoveryTest {
         fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
         fields.put("useDefaultLogonPage", true);
         return fields;
+    }
+
+    /** A missing edit target, deletion target or duplication source invalidates the entire batch. */
+    @ParameterizedTest
+    @ValueSource(strings = {"edit", "remove", "create"})
+    void folderEditorRejectsMissingTargetsBeforeWriting(String action) throws Exception {
+        var row = Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields());
+        assertFolderBatchRejected(action, "999", row, "groupId 999");
     }
 
     /** Validate every target before the first row is saved, duplicated or deleted. */
@@ -711,10 +746,15 @@ class AiToolDiscoveryTest {
             access.when(GroupsDB::getInstance).thenReturn(groups);
             access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
             access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            for (int id : List.of(2, 10, 20)) {
+                var folder = new GroupDetails();
+                folder.setGroupId(id);
+                when(groups.getGroup(id)).thenReturn(folder);
+            }
             var rejected = perform(toolRequest(tool, Map.of("body", batch)), 400);
             assertEquals(List.of("invalid-arguments"), rejected.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
             assertTrue(rejected.getContentAsString().contains(field), rejected.getContentAsString());
-            verifyNoInteractions(groups);
+            verify(groups, never()).setGroup(any(), anyBoolean());
             events.verifyNoInteractions();
             access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }
