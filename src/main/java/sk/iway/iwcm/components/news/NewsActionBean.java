@@ -944,6 +944,9 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 		FieldEnum field = FieldEnum.getField(property);
 		if (field != null)
 		{
+			if (operator.equalsIgnoreCase("in") && field.getFieldType() == Integer.class)
+				return integerInCriteria(field, values);
+
 			CriteriaType criteriaType = null;
 
 			if (operator.equalsIgnoreCase("eq")) criteriaType = CriteriaType.EQUALS;
@@ -1023,6 +1026,34 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Builds an {@code IN} criterion for an integer news filter field.
+	 *
+	 * @param field the integer field to filter
+	 * @param values filter entries, each containing one or more integers separated by commas or vertical bars
+	 * @return the criterion containing all parsed integers, or an empty {@code IN} criterion
+	 *         if the list is empty or any token is missing or invalid
+	 */
+	private DatabaseCriteria integerInCriteria(FieldEnum field, List<String> values)
+	{
+		List<Integer> numbers = new ArrayList<>();
+		for (String value : values)
+		{
+			if (Tools.isEmpty(value)) return DatabaseCriteria.in(field);
+
+			int[] parsed = Tools.getTokensInt(value, ",|");
+			String[] tokens = value.split("[,|]", -1);
+			// getTokensInt skips empty entries and returns zero for invalid integers.
+			if (parsed.length != tokens.length) return DatabaseCriteria.in(field);
+			for (int i = 0; i < parsed.length; i++)
+			{
+				if (parsed[i] == 0 && Tools.getIntValue(tokens[i], -1) != 0) return DatabaseCriteria.in(field);
+				numbers.add(parsed[i]);
+			}
+		}
+		return DatabaseCriteria.in(field, numbers);
 	}
 
 	private String addLikeAtrs(String operator, String value)

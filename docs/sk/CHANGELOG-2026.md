@@ -18,6 +18,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ### Webové stránky
 
+- V aplikácii [Novinky](redactor/apps/news/README.md#filter) môžete operátorom `IN` vybrať viac stránok podľa ID alebo zadať zoznam hodnôt pre iné celočíselné pole (#58914).
 - Doménu teraz môžete [premenovať vo všetkých priečinkoch naraz](redactor/webpages/editor/README.md#premenovanie-domény). Ak napríklad koreňové priečinky `SK`, `CZ` a `EN` používajú rovnakú doménu, stačí v jednom z nich zadať novú doménu a zapnúť voľbu **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. WebJET zachová priečinok `System` aj s obsahom a presunie externý adresár so statickými súbormi. Zmenu presmerovaní a nastavení domény si môžete zvoliť samostatne (#455).
 
 ## Oprava chýb

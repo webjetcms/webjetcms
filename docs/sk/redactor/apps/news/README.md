@@ -88,6 +88,8 @@ Používa sa to v prípade, ak máte na úvodnej stránke v hornej časti sekciu
 
 V karte filter môžete definovať pokročilé možnosti zobrazenia noviniek podľa databázových atribútov a podmienok. Medzi jednotlivými podmienkami sa používa `A/AND`, teda musia byť splnené všetky zadané podmienky filtra.
 
+Ak chcete vybrať viac stránok podľa ID, v jednom riadku zvoľte pole `DOC_ID` a operátor `IN`. Do poľa **Hodnota** zadajte napríklad `12, 34, 56` alebo `12|34|56`. Zobrazia sa stránky s ktorýmkoľvek z týchto ID, ktoré spĺňajú aj ostatné podmienky. Operátor `IN` môžete použiť pri všetkých celočíselných poliach.
+
 ![](editor-dialog-filter.png)
 
 ### Novinky
