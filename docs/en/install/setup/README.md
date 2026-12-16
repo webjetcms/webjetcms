@@ -337,10 +337,10 @@ The table shows the values ​​for one LB to which the visitor connects direct
 
 | HTTP header | Value passed to the application server |
 | --- | --- |
-| `Guest` | If routing to the node allows it, keep the website's verified domain. |
+| `Host` | If routing to the node allows it, keep the website's verified domain. |
 | `X-Forwarded-Host` | The original verified domain of the website, even if LB sends the internal address of the node in the `Host` header. |
 | `X-Forwarded-For` | The source IP address of the visitor's connection to LB. In WebJET CMS, the header name is determined by `xForwardedForHeader`. |
-| `X-Forwarded-Because` | The protocol between the visitor and the LB (`http` or `https`), even if the LB communicates with Tomcat via HTTP. In WebJET CMS, the header name is determined by `requestIsSecureHeaderName`. |
+| `X-Forwarded-Proto` | The protocol between the visitor and the LB (`http` or `https`), even if the LB communicates with Tomcat via HTTP. In WebJET CMS, the header name is determined by `requestIsSecureHeaderName`. |
 
 ### Setting up RemoteIpValve in Tomcat
 

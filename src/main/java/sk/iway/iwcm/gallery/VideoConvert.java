@@ -681,7 +681,7 @@ public class VideoConvert
 	}
 
 	/**
-	 * Creates a JPEG preview beside the video, staging S3 files locally for ffmpeg.
+	 * Creates a JPEG preview beside the video, staging S3 and database files locally for ffmpeg.
 	 *
 	 * @param videoPath physical video path used to resolve CMS storage
 	 * @param d optional preview dimensions; null retains the source dimensions
@@ -696,14 +696,14 @@ public class VideoConvert
 	    Path staging = null;
 	    try
         {
-            if (source.isS3()) {
+            if (source.isRemote()) {
                 staging = Files.createTempDirectory("webjet-video-preview-");
                 videoPath = staging.resolve(source.getName()).toString();
                 if (!FileTools.copyToTempFile(source, Path.of(videoPath))) return null;
             }
             imageName = videoPath.substring(0, videoPath.lastIndexOf('.')) + ".jpg";
             if (!createPreview(Constants.getString("ffmpegPath").trim(), videoPath, d, Path.of(imageName).toAbsolutePath())) return null;
-            if (source.isS3()) {
+            if (source.isRemote()) {
                 IwcmFile target = new IwcmFile(source.getPath().substring(0, source.getPath().lastIndexOf('.')) + ".jpg");
                 if (!FileTools.copyFile(new IwcmFile(imageName), target)) return null;
                 imageName = target.getPath();

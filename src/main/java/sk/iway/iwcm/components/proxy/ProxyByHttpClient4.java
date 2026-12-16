@@ -276,7 +276,20 @@ public class ProxyByHttpClient4
 
 				HttpEntity entity = hcResponse.getEntity();
 				if (!includeIntoPage || entity == null) {
-					response.setStatus(hcResponse.getStatusLine().getStatusCode());
+					int status = hcResponse.getStatusLine().getStatusCode();
+					response.setStatus(status);
+					if (status == HttpServletResponse.SC_PARTIAL_CONTENT || status == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
+						Header range = hcResponse.getFirstHeader("Content-Range");
+						if (range != null) response.setHeader("Content-Range", range.getValue());
+					} else if (status == HttpServletResponse.SC_CREATED) {
+						Header[] locations = hcResponse.getHeaders("Location");
+						if (locations.length == 1 && Tools.isNotEmpty(locations[0].getValue())) {
+							URI current = URI.create(context.getRequest().getRequestLine().getUri());
+							URI created = target.resolveRedirect(current, locations[0].getValue());
+							String local = created == null ? null : target.localRedirect(created, req.getContextPath());
+							if (local != null) response.setHeader("Location", local);
+						}
+					}
 				}
 				if (entity == null) return;
 

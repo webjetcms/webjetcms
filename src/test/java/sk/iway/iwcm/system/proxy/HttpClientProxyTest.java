@@ -198,6 +198,34 @@ class HttpClientProxyTest {
         assertEquals(body, response.getContentAsString());
     }
 
+    @ParameterizedTest
+    @CsvSource({"206, bytes=0-2, bytes 0-2/9, abc", "416, bytes=10-, bytes */9, ''"})
+    void preservesContentRange(int status, String range, String contentRange, String body) throws Exception {
+        target.createContext("/remote/file", exchange -> {
+            if (range.equals(exchange.getRequestHeaders().getFirst("Range"))) {
+                exchange.getResponseHeaders().set("Content-Range", contentRange);
+            }
+            exchange.sendResponseHeaders(status, body.isEmpty() ? -1 : body.length());
+            if (!body.isEmpty()) exchange.getResponseBody().write(body.getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/local/file");
+        request.addHeader("Range", range);
+        MockHttpServletResponse response = visitProxy(request);
+        assertEquals(status, response.getStatus());
+        assertEquals(contentRange, response.getHeader("Content-Range"));
+        assertEquals(body, response.getContentAsString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"42, /local/orders/42", "/outside,"})
+    void mapsCreatedLocationOnlyWithinProxy(String location, String expected) throws Exception {
+        target.createContext("/remote/orders/new", exchange -> redirect(exchange, 201, location));
+        MockHttpServletResponse response = visitProxy("POST", "/local/orders/new");
+        assertEquals(201, response.getStatus());
+        assertEquals(expected, response.getHeader("Location"));
+    }
+
     /** Stateless redirects keep the browser URL, while every hop in a cookie flow stays within its mapping. */
     @Test
     void rewritesStatelessRedirectsAndBoundsCookieRedirects() throws Exception {
@@ -218,6 +246,10 @@ class HttpClientProxyTest {
     }
 
     private MockHttpServletResponse visitProxy(String method, String path) throws Exception {
+        return visitProxy(new MockHttpServletRequest(method, path));
+    }
+
+    private MockHttpServletResponse visitProxy(MockHttpServletRequest request) throws Exception {
         ProxyBean mapping = new ProxyBean();
         mapping.setProxyMethod("ProxyByHttpClient4");
         mapping.setLocalUrl("/local/");
@@ -226,7 +258,6 @@ class HttpClientProxyTest {
         mapping.setRemotePort(target.getAddress().getPort());
         mapping.setIncludeExt("");
         mapping.setEncoding("utf-8");
-        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setUserPrincipal(() -> "test-user");
         request.addHeader("Cookie", "cms=local");
         MockHttpServletResponse response = new MockHttpServletResponse();
