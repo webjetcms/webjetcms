@@ -354,16 +354,19 @@ export class AiChat {
     }
 
     /** Sends a new prompt, or retries the last failed/stopped answer with its original input. */
-    async send(prompt, retryMessage = null, keepDraft = false) {
+    async send(prompt, retryMessage = null, folderRequest = null) {
         const state = this.state;
         if (!this._canSend() || typeof prompt !== "string" || (!prompt.trim() && !state.attachments.length)) return;
-        const attachments = keepDraft ? [] : state.attachments;
+        const attachments = folderRequest ? [] : state.attachments;
         if (!prompt.trim()) prompt = this._text('attachmentPrompt');
         if (retryMessage != null && (state.messages.at(-1) !== retryMessage || !this._canRetry(retryMessage))) return;
 
         let inputData;
         try {
-            inputData = this._requestInput(prompt, retryMessage, attachments);
+            // A stateless folder reply needs the original task and files. Never replay a possible write.
+            const resumeTask = folderRequest && !this.options.persistent && !state.conversationId && !folderRequest.toolMayHaveSaved;
+            inputData = this._requestInput(prompt, resumeTask ? folderRequest : retryMessage, attachments);
+            if (resumeTask) inputData.userPrompt += "\n\n" + prompt;
         } catch (error) {
             state.notice = error.message || this._text("unavailable");
             this._changed();
@@ -388,7 +391,7 @@ export class AiChat {
             toolCalls: [], writeOutcomes: [], activeTool: null, plan: null,
             inputData: { ...inputData }
         });
-        if (retryMessage == null && !keepDraft) {
+        if (retryMessage == null && !folderRequest) {
             state.draft = "";
             state.attachments = [];
         }
@@ -1094,7 +1097,7 @@ export class AiChat {
         });
         $confirm.on("click", () => {
             if (this.state.messages.at(-1) !== message || $confirm.prop("disabled")) return;
-            this.send(this._text("folderReply", selectedId), null, true);
+            this.send(this._text("folderReply", selectedId), null, message);
             this.$input[0].focus({ preventScroll: true });
         });
         $panel.append($('<div class="ai-chat-message-actions"></div>').append($path, $confirm));

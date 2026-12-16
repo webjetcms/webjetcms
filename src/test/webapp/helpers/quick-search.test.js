@@ -2887,6 +2887,30 @@ test('Conversation usage includes hidden retry attempts once and resets with a n
     assert.deepEqual(counts(), ['0', '0', '0']);
 });
 
+test('A temporary folder selection resumes the original task and upload without sending the draft', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
+    const { chat, values } = f.editorChat(chatAssistants[0]);
+    const win = chat.element.ownerDocument.defaultView;
+    win.WebjetJsTree = class { destroy() {} };
+    const file = new File(['Source'], 'source.txt', { type: 'text/plain' });
+    chat._addAttachments([file]);
+    const sending = chat.send('Create a page');
+    f.chatRequests[0].resolve({ success: true, response: 'Which folder?', folderRequested: true });
+    await sending;
+
+    values.data = 'Edited after sending';
+    typeChat(chat.$input[0], 'Keep my draft');
+    chat.element.querySelector('.ai-chat-folder-picker .jsTree-wrapper').dispatchEvent(new win.CustomEvent('webjet-jstree-select', { detail: {
+        node: { original: { groupDetails: { groupId: 42 } }, state: { disabled: false } }
+    } }));
+    chat.element.querySelector('.ai-chat-folder-picker .btn-primary').click();
+    const { inputData } = f.chatRequests[1];
+    assert.match(inputData.userPrompt, /^Create a page\s+.*42$/);
+    assert.equal(inputData.files[0], file);
+    assert.equal(inputData.inputValue, '<p>Existing page</p>');
+    assert.equal(chat.$input.val(), 'Keep my draft');
+});
+
 test('A folder selection survives a saved-history refresh and only sends its ID on confirmation', async t => {
     const { f, input, host } = await chatFixture(t, [savedChatAssistants[0]]);
     const win = input.ownerDocument.defaultView;
