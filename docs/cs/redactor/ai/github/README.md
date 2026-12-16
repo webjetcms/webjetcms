@@ -54,15 +54,15 @@ Pokud asistent odkazuje na neexistující dovednost, import vypíše její náze
 
 ## Nastavení zdroje katalogu
 
-Adresu, na které import hledá soubory, určuje JavaScriptová konstanta `GITHUB_AI_CATALOG_URL` v souboru [src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js](../../../../../src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js).
+Chcete-li použít jiný katalog, nastavte proměnnou `ai_githubCatalogUrl` v části **Nastavení → Konfigurace**. Výchozí adresa odkazuje na sdílený katalog WebJET CMS.
 
-```javascript
-const GITHUB_AI_CATALOG_URL = 'https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=feature%2F58870-ai_chat-pridat-podporu-pre-nastroje';
+```text
+https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main
 ```
 
-URL používá GitHub Contents API. `webjetcms/webjetcms` určuje vlastníka a repozitář, `.wj-assistants` kořenovou složku katalogu a `ref` větev nebo značku. V příkladu jde o větev `feature/58870-ai_chat-pridat-podporu-pre-nastroje` s lomítkem zapsaným jako `%2F`.
+URL používá GitHub Contents API. `webjetcms/webjetcms` určuje vlastníka a repozitář, `.wj-assistants` kořenovou složku katalogu a `ref` větev nebo značku.
 
-Pro jiný katalog změňte v konstantě příslušné části URL. Import automaticky přidá složku `skills` nebo `assistants`. Zdroj se nastavuje v kódu. Katalog musí být veřejně dostupný, protože požadavky na GitHub neobsahují přihlašovací údaje.
+Import automaticky přidá složku `skills` nebo `assistants`. Katalog musí být veřejně dostupný, protože požadavky na GitHub neobsahují přihlašovací údaje.
 
 ## Přidávání a úpravy souborů na GitHubu
 

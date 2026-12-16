@@ -4,7 +4,7 @@ block content
     - const includeSkills = false
     include ../../partials/ai-instructions-field
 
-    script
+    script(data-th-attr="data-catalog-url=${layout.getConstant('ai_githubCatalogUrl')}")
         | const AiCatalogDialog = (() => {
         include ai-catalog.js
         include ai-catalog-dialog.js

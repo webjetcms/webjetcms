@@ -11,8 +11,9 @@ const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, s
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function load(fetch = async () => { throw new Error('Unexpected request'); }) {
-    return vm.runInNewContext(source + '\n({ AiCatalog, parseCatalogMarkdown, catalogPayload, GITHUB_AI_CATALOG_URL })', {
+    return vm.runInNewContext(source + '\n({ AiCatalog, parseCatalogMarkdown, catalogPayload })', {
         URL, URLSearchParams, fetch, window: { csrfToken: 'local-csrf' },
+        document: { currentScript: { dataset: { catalogUrl: 'https://api.github.com/repos/example/catalog/contents/shared?ref=release%2Fstable' } } },
         WJ: { translate: (key, ...values) => key + ' ' + values.join(' ') }
     });
 }
@@ -159,10 +160,12 @@ test('GitHub requests use the configured branch, omit credentials, and ignore su
     assert.equal(entries[0].record.name, 'Skill name');
     assert.equal(entries[0].current, null);
     for (const call of calls.filter(call => call.url.startsWith('https:'))) {
-        assert.equal(new URL(call.url).searchParams.get('ref'), 'feature/58870-ai_chat-pridat-podporu-pre-nastroje');
+        const url = new URL(call.url);
+        assert.equal(url.searchParams.get('ref'), 'release/stable');
+        assert.ok(url.pathname.startsWith('/repos/example/catalog/contents/shared/skills'));
         assert.equal(call.options.credentials, 'omit');
         assert.equal(call.options.headers['X-CSRF-Token'], undefined);
-        assert.equal(new URL(call.url).host, 'api.github.com');
+        assert.equal(url.host, 'api.github.com');
     }
     assert.match(calls[1].url, /Skill%20name.md/);
 });

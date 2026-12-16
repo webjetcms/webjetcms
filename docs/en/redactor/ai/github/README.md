@@ -54,15 +54,15 @@ If an assistant references a missing skill, import shows its name. Import it und
 
 ## Configuring the catalog source
 
-The JavaScript constant `GITHUB_AI_CATALOG_URL` in [src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js](../../../../../src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js) defines where import looks for files.
+To use another catalog, set `ai_githubCatalogUrl` in **Settings → Configuration**. The default URL points to the shared WebJET catalog.
 
-```javascript
-const GITHUB_AI_CATALOG_URL = 'https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=feature%2F58870-ai_chat-pridat-podporu-pre-nastroje';
+```text
+https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main
 ```
 
-The URL uses the GitHub Contents API. `webjetcms/webjetcms` specifies the owner and repository, `.wj-assistants` the catalog root and `ref` the branch or tag. In this example the branch is `feature/58870-ai_chat-pridat-podporu-pre-nastroje` with its slash encoded as `%2F`.
+The URL uses the GitHub Contents API. `webjetcms/webjetcms` specifies the owner and repository, `.wj-assistants` the catalog root and `ref` the branch or tag.
 
-To use another catalog, change those parts of the constant. Import appends `skills` or `assistants` automatically. Configure the source in code. The catalog must be publicly accessible because requests to GitHub carry no credentials.
+Import appends `skills` or `assistants` automatically. The catalog must be publicly accessible because requests to GitHub carry no credentials.
 
 ## Adding and editing files on GitHub
 

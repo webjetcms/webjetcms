@@ -56,19 +56,19 @@ Ak asistent odkazuje na neexistujúcu zručnosť, import najprv vypíše jej ná
 
 ## Nastavenie zdroja katalógu
 
-Adresu, na ktorej import hľadá súbory, určuje JavaScriptová konštanta `GITHUB_AI_CATALOG_URL` v súbore [src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js](../../../../../src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js):
+Ak chcete použiť iný katalóg, nastavte premennú `ai_githubCatalogUrl` v časti **Nastavenia → Konfigurácia**. Predvolená adresa odkazuje na zdieľaný katalóg WebJET CMS.
 
-```javascript
-const GITHUB_AI_CATALOG_URL = 'https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=feature%2F58870-ai_chat-pridat-podporu-pre-nastroje';
+```text
+https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main
 ```
 
-URL používa GitHub Contents API. Časť `webjetcms/webjetcms` určuje vlastníka a repozitár, `.wj-assistants` koreňový priečinok katalógu a parameter `ref` vetvu alebo značku. V uvedenom nastavení ide o vetvu `feature/58870-ai_chat-pridat-podporu-pre-nastroje`; lomka v jej názve je zapísaná ako `%2F`.
+URL používa GitHub Contents API. Časť `webjetcms/webjetcms` určuje vlastníka a repozitár, `.wj-assistants` koreňový priečinok katalógu a parameter `ref` vetvu alebo značku.
 
-Pri použití iného katalógu vývojár upraví tieto časti URL v konštante. Import k adrese automaticky pridáva priečinok `skills` alebo `assistants`. Zdroj sa v importnom dialógu neprepína a musí byť verejne dostupný, pretože požiadavky neposielajú prihlasovacie údaje do GitHubu.
+Import k adrese automaticky pridáva priečinok `skills` alebo `assistants`. Katalóg musí byť verejne dostupný, pretože požiadavky na GitHub neobsahujú prihlasovacie údaje.
 
 ## Pridanie a úprava súborov v GitHube
 
-Nové súbory ukladajte priamo do príslušného priečinka katalógu v repozitári a vetve určenej konštantou. Pri predvolenej ceste má katalóg túto štruktúru:
+Nové súbory ukladajte priamo do príslušného priečinka katalógu v nastavenom repozitári a vetve. Pri predvolenej ceste má katalóg túto štruktúru:
 
 ```text
 .wj-assistants/

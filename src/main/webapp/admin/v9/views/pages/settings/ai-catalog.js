@@ -1,5 +1,4 @@
-// Change this URL to publish another branch or tag of the shared catalog.
-const GITHUB_AI_CATALOG_URL = 'https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=feature%2F58870-ai_chat-pridat-podporu-pre-nastroje';
+const catalogUrl = document.currentScript.dataset.catalogUrl;
 
 const endpoints = {
     assistants: '/admin/rest/ai/assistant-definition',
@@ -67,7 +66,7 @@ function identity(kind, record) {
 }
 
 function githubUrl(kind, filename) {
-    const url = new URL(GITHUB_AI_CATALOG_URL);
+    const url = new URL(catalogUrl);
     url.pathname += '/' + kind + (filename ? '/' + encodeURIComponent(filename) : '');
     return url.href;
 }

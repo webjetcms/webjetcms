@@ -2,7 +2,7 @@
 
 The **Import from GitHub** button in AI assistants and Skills loads the direct `.md` files from the corresponding directory. Import is explicit: preview the files, select their checkboxes, then choose **Create/update selected**. Import referenced skills before assistants that use them.
 
-The source is configured by `GITHUB_AI_CATALOG_URL` in `src/main/webapp/admin/v9/views/pages/settings/ai-catalog.js`. It currently points to the feature branch `feature/58870-ai_chat-pridat-podporu-pre-nastroje` in `webjetcms/webjetcms`. Files must be committed and pushed before GitHub can serve them. Requests are public and do not send WebJET credentials to GitHub.
+Set `ai_githubCatalogUrl` in **Settings → Configuration** to use a different catalog. Its default value is `https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main`. Files must be committed and pushed before GitHub can serve them. Requests are public and do not send WebJET credentials to GitHub.
 
 ## Skills
 
