@@ -111,6 +111,15 @@ class WebpagesDatatableTest {
         verifyNoInteractions(repository);
     }
 
+    @Test
+    void rejectsToolEditWithoutPageContent() {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        DocDetails submitted = page("");
+        submitted.setTitle("Changed title");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.editItem(submitted, 123)).getStatusCode().value());
+        verify(facade, never()).save(any());
+    }
+
     /** Disabled values are retained even if a client explicitly submits a replacement. */
     @ParameterizedTest
     @ValueSource(strings = {"Stored value", ""})

@@ -106,6 +106,8 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public DocDetails editItem(DocDetails entity, long id) {
+        if (isWebpageToolRequest() && Tools.isEmpty(entity.getData()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page HTML (data) is required. Load the full page with webpages_get_one before editing.");
 
         DocDetails original = DocDB.getInstance().getDoc(entity.getDocId(), -1, false);
         // EditorFacade saves the submitted entity without the default DataTable merge. Hidden editor fields

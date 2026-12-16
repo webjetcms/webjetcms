@@ -319,8 +319,12 @@ class AiToolDiscoveryTest {
         assertEquals(List.of("30"), action.bind(Map.of("action", "addPerexGroup", "ids[]", List.of(1), "customData", 30)).query().get("customData"));
         assertFalse(action.bind(Map.of("action", "recoverDoc", "ids[]", List.of(1))).query().containsKey("customData"));
         var edit = registry.lookup("webpages_edit").definition().inputSchema();
-        assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "editorFields", Map.of("groupDetails", Map.of("groupName", "Test", "navbarName", "Test")))),
+        assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "data", "<p>A</p>", "available", true,
+                "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupName", "Test", "navbarName", "Test")))),
                 "arguments.body.editorFields.groupDetails.groupId is required.");
+        assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "available", true,
+                "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupId", 25, "groupName", "Test", "navbarName", "Test")))),
+                "arguments.body.data is required.");
     }
 
     @Test
