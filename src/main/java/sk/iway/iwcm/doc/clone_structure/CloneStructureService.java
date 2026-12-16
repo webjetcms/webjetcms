@@ -3,6 +3,7 @@ package sk.iway.iwcm.doc.clone_structure;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import org.apache.commons.collections4.ListUtils;
@@ -95,6 +96,16 @@ public class CloneStructureService {
     private static List<List<Integer>> groupIdBatches(int rootId) {
         List<GroupDetails> groups = GroupsDB.getInstance().getGroupsTree(rootId, true, true);
         return idBatches(groups.stream().map(GroupDetails::getGroupId).toList());
+    }
+
+    // Walk cached parents without the 30-level limit of getParentGroups.
+    private static boolean isInSubtree(GroupsDB groupsDB, GroupDetails group, int rootId) {
+        var visited = new HashSet<Integer>();
+        while (group != null && visited.add(group.getGroupId())) {
+            if (group.getGroupId() == rootId) return true;
+            group = groupsDB.getGroup(group.getParentGroupId());
+        }
+        return false;
     }
 
     /** Check stored IDs even when the mirroring module or its configuration is inactive. */
@@ -226,6 +237,10 @@ public class CloneStructureService {
         }
         if (keepMirroring && !MirroringService.canKeepMirroring(user)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+        if (isInSubtree(groupsDB, destGroup, srcGroupId) || isInSubtree(groupsDB, srcGroup, destGroupId)) {
+            handleError(response, session, prop, "components.clone-structure.overlapping-folders", "Source and destination folders overlap");
             return null;
         }
 
