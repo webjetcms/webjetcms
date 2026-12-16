@@ -16,6 +16,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -215,6 +216,32 @@ class AiToolProtocolTest {
         assertEquals(first.preview().description(), second.preview().description());
         assertTrue(first.preview().description().length() <= 161);
         assertNotEquals(first.version(), second.version());
+    }
+
+    /** A valid history must still have room for the write arguments and the endpoint response. */
+    @ParameterizedTest
+    @CsvSource({"webpages_edit,json,360,true", "webpages_edit,json,360,false",
+            "save,json,476,true", "save,text,440,false", "save,dynamic,440,true"})
+    void reservesHistorySpaceBeforeDispatchingWrites(String name, String responseType, int pageKiB, boolean nativeCall) {
+        var read = new AiToolDefinition("webpages_get_one", "Read", Map.of(), "/pages", "GET", Map.of());
+        var write = new AiToolDefinition(name, "Write", schema, "/pages", "PUT", Map.of(), responseType, null);
+        var tools = List.of(read, write);
+        // After four reads the 128 KiB arguments fit, but the full response would exceed 2 MiB.
+        var page = new AiToolProtocol.Result(read.name(), Map.of("id", 1), 200, "ž".repeat(pageKiB * 512), false);
+        var history = Collections.nCopies(4, page);
+        AiToolProtocol.validateResults(history);
+        var prop = mock(Prop.class);
+        org.mockito.Mockito.when(prop.getText(AiToolProtocol.TOOL_LIMIT_MESSAGE)).thenReturn("Limit reached");
+        String args = "{\"body\":{\"title\":\"" + "x".repeat(128 * 1024) + "\"}}";
+        String text = nativeCall ? null : "{\"type\":\"call\",\"name\":\"" + name + "\",\"arguments\":" + args + "}";
+        var call = nativeCall ? new AiToolCall("call", name, args) : null;
+
+        var smaller = new AiToolProtocol(tools, history.subList(0, 3));
+        assertEquals(name, decide(input(smaller, nativeCall), text, call, prop).getToolCall().name());
+        var result = decide(input(new AiToolProtocol(tools, history), nativeCall), text, call, prop);
+        assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, result.getErrorCategory());
+        assertNull(result.getToolCall());
+        assertNull(result.getToolCorrection());
     }
 
     /** A later operation permits a fresh read but cannot make a repeated write safe. */

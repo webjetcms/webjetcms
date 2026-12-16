@@ -1,6 +1,7 @@
 package sk.iway.iwcm.components.ai.tools.runtime;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -149,11 +150,25 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
                 throw new IllegalArgumentException("Invalid tool result.");
             }
         }
+        if (!fitsHistory(values, 0)) throw new IllegalArgumentException("Tool results are too large.");
+    }
+
+    private static boolean fitsHistory(List<Result> values, int reservedBytes) {
         try {
-            if (JSON.writeValueAsBytes(values).length > 2 * MAX_ARGUMENT_BYTES) throw new IllegalArgumentException("Tool results are too large.");
+            return JSON.writeValueAsBytes(values).length + reservedBytes <= 2 * MAX_ARGUMENT_BYTES;
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Invalid tool results.", e);
         }
+    }
+
+    /** Reserve the write response limit from ai-tool-transport.js before the endpoint can save anything. */
+    private boolean fitsWrite(AiToolDefinition tool, Map<String, Object> args, String progress) {
+        var history = new ArrayList<>(results);
+        history.add(new Result(tool.name(), args, 200, null, false, progress));
+        if ("webpages_edit".equals(tool.name())) return fitsHistory(history, 512 * 1024);
+        // A raw text response may need six bytes per control character when encoded as JSON.
+        boolean mayReturnText = "text".equals(tool.responseType()) || "dynamic".equals(tool.responseType());
+        return fitsHistory(history, 32 * 1024 * (mayReturnText ? 6 : 1));
     }
 
     private static final String FOLDER_REQUEST = "[[WEBJET_SELECT_PAGE_FOLDER]]";
@@ -347,16 +362,16 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     /** Restores the provider's protected INCLUDE tokens before validating and comparing tool calls. */
     private void applyCall(String name, Map<String, Object> args, AssistantResponseDTO target, Prop prop, Map<String, String> includes,
             WebpageEditorContext editor) {
-        if (results.size() >= MAX_CALLS) {
-            target.setErrorCategory(TOOL_LIMIT_REACHED);
-            target.setError(prop.getText(TOOL_LIMIT_MESSAGE));
-            return;
-        }
         var tool = definition(name);
         String progress = supportsProgress(tool) ? AiTaskPlan.sanitize(args.remove(PROGRESS)) : null;
         if (!includes.isEmpty()) args.replaceAll((key, value) -> restoreArgument(value, includes));
         if (editor != null) editor.bindLibraryTarget(name, args);
         checkArgumentSize(json(args));
+        if (results.size() >= MAX_CALLS || (tool.writes() && !fitsWrite(tool, args, progress))) {
+            target.setErrorCategory(TOOL_LIMIT_REACHED);
+            target.setError(prop.getText(TOOL_LIMIT_MESSAGE));
+            return;
+        }
         validateCall(tool, args);
         String rejection = repeatedCallError(tool, args);
         if (rejection != null) throw new IllegalArgumentException(rejection);
