@@ -18,6 +18,8 @@ import cn.bluejoe.elfinder.controller.executor.AbstractJsonCommandExecutor;
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsService;
 import sk.iway.iwcm.DB;
+import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.users.UsersDB;
 
 public class TreeCommandExecutor extends AbstractJsonCommandExecutor
 {
@@ -32,6 +34,13 @@ public class TreeCommandExecutor extends AbstractJsonCommandExecutor
 		String query = request.getParameter("treeSearchValue");
 		if (query != null && !query.isBlank()) {
 			try {
+				// Start at the mounted root so its domain and folder filters apply.
+				Identity user = UsersDB.getCurrentUser(request);
+				if (user == null || fsi == null || !target.equals(fsService.getHash(fsi.getVolume().getRoot()))
+						|| ("iwcm_2".equals(fsi.getVolumeId()) && user.isDisabledItem("menuFbrowser"))) {
+					json.put("error", "errPerm");
+					return;
+				}
 				FolderSearchResult result = searchFolders(fsi, query, request.getParameter("treeSearchType"));
 				json.put("tree", files2JsonArray(request, result.folders().values()));
 				json.put("treeSearchMatches", result.matches());
