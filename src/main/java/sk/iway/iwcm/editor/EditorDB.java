@@ -160,8 +160,8 @@ public class EditorDB
 				//-1 je cisty dokument
 				if (doc_id < -1)
 				{
-					doc = docDB.getDoc(-doc_id, -1, false);
-					doc.setDocId(-1);
+					DocDetails template = docDB.getDoc(-doc_id, -1, false);
+					if (GroupsDB.canUseNewPageTemplate(template, UsersDB.getCurrentUser(request))) doc = template;
 				}
 				doc_id = -1;
 			}

@@ -113,14 +113,20 @@ class EditorSavePermissionsTest {
         assertEquals("autotest original", original.getTitle());
     }
 
-    /** Preparing defaults for a folder with a template preserves its HTML and leaves the template untouched. */
-    @Test
-    void copiesConfiguredTemplateForNewPage() {
+    /** A folder can use a shared template but cannot make an unrelated or restricted page a template. */
+    @ParameterizedTest
+    @CsvSource({"10, true, true, true", "26, true, true, false", "999, true, true, false",
+                "10, false, true, false", "10, true, false, false"})
+    void copiesOnlyEligibleNewPageTemplates(int templatesGroupId, boolean available, boolean canAccess, boolean copied) {
         EditorService service = spy(editor);
+        doReturn(groups.getGroup(templatesGroupId)).when(groups).getTemplatesGroup();
+        constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(true);
+        docAccess.when(() -> DocDB.canAccess(original, user, true)).thenReturn(canAccess);
         GroupDetails folder = groups.getGroup(25);
         folder.setTempId(4);
         folder.setNewPageDocIdTemplate(1);
         original.setDocId(1);
+        original.setAvailable(available);
         original.setData("<section>Template content</section>");
         doReturn(original).when(service).getDoc(1, -1);
         doReturn(false).when(service).setSortPriority(any(), any());
@@ -129,7 +135,7 @@ class EditorSavePermissionsTest {
             assertEquals(-1, page.getDocId());
             assertEquals(25, page.getGroupId());
             assertEquals(4, page.getTempId());
-            assertEquals(original.getData(), page.getData());
+            assertEquals(copied ? original.getData() : "<p>&nbsp;</p>", page.getData());
             assertEquals(1, original.getDocId());
             assertEquals(10, original.getGroupId());
         }

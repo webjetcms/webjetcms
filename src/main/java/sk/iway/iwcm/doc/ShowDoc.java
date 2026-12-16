@@ -1464,7 +1464,7 @@ private static String combineCss(String cssStyle)
             //test group newPageDocIdTemplate value and replace docDetails object in request
             if (group.getNewPageDocIdTemplate() > 0) {
                 DocDetails newPageDoc = DocDB.getInstance().getDoc(group.getNewPageDocIdTemplate());
-                if (newPageDoc != null) {
+                if (GroupsDB.canUseNewPageTemplate(newPageDoc, UsersDB.getCurrentUser(request))) {
                     request.setAttribute("doc_data_newpage", newPageDoc.getData());
                 }
             }

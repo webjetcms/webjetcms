@@ -4413,6 +4413,14 @@ public class GroupsDB extends DB
 		return tempGroup;
 	}
 
+	/** Only available pages from the domain's template picker may supply new-page content. */
+	public static boolean canUseNewPageTemplate(DocDetails page, Identity user) {
+		if (page == null || !page.isAvailable()) return false;
+		GroupDetails templates = getInstance().getTemplatesGroup();
+		return templates != null && page.getGroupId() == templates.getGroupId()
+				&& (!Constants.getBoolean("adminCheckUserGroups") || DocDB.canAccess(page, user, true));
+	}
+
 	/**
 	 * Returns list of Trash groups across all domains (e.g. /System/Trash, /domain.com/System/Trash)
 	 * @return

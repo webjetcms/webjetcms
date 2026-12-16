@@ -456,7 +456,7 @@ public class EditorService {
 		int templateId = docId == -1 ? group.getNewPageDocIdTemplate() : -docId;
 		DocDetails template = templateId > 0 ? getDoc(templateId, -1) : null;
 		DocDetails editedDoc = new DocDetails();
-		if (template == null) {
+		if (!GroupsDB.canUseNewPageTemplate(template, currentUser)) {
 			editedDoc.setData("<p>&nbsp;</p>");
 			editedDoc.setSearchable(true);
 			editedDoc.setAvailable(Constants.getBoolean("editorNewDocDefaultAvailableChecked"));
