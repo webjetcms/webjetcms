@@ -49,6 +49,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
@@ -380,10 +381,6 @@ class AiToolDiscoveryTest {
     @ValueSource(strings = {"groups_edit", "groups_handle_editor"})
     void folderToolPreservesOmittedSettings(String tool) throws Exception {
         useWebsiteBuilder();
-        var admin = mock(Identity.class);
-        when(admin.isAdmin()).thenReturn(true);
-        when(admin.getUserId()).thenReturn(1);
-        session.setAttribute(Constants.USER_KEY, admin);
         var fields = folderEditorFields();
         var row = new HashMap<String, Object>(Map.of("groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
         var stored = new GroupDetails();
@@ -398,15 +395,7 @@ class AiToolDiscoveryTest {
             var userGroups = mock(UserGroupsDB.class);
             users.when(UserGroupsDB::getInstance).thenReturn(userGroups);
             when(userGroups.getUserGroup(11)).thenReturn(new UserGroupDetails());
-            var groups = mock(GroupsDB.class);
-            access.when(GroupsDB::getInstance).thenReturn(groups);
-            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
-            access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
-            var docs = mock(DocDB.class);
-            DocDBForTest.stubInstances(documents, docs);
-            when(docs.getDocLink(anyInt(), any(), any())).thenReturn("/");
-            when(groups.getGroup(10)).thenReturn(stored);
-            when(groups.setGroup(stored, true)).thenReturn(true);
+            var groups = stubFolderSave(access, documents, stored);
             var args = "groups_edit".equals(tool) ? Map.of("id", 10, "body", row)
                     : Map.of("body", Map.of("action", "edit", "data", Map.of("10", row)));
 
@@ -429,6 +418,52 @@ class AiToolDiscoveryTest {
             assertNull(stored.getPasswordProtected());
             assertFalse(stored.isInternal());
             assertEquals(0, stored.getTempId());
+        }
+    }
+
+    private GroupsDB stubFolderSave(MockedStatic<GroupsDB> access, MockedStatic<DocDB> documents, GroupDetails stored) {
+        var admin = mock(Identity.class);
+        when(admin.isAdmin()).thenReturn(true);
+        when(admin.getUserId()).thenReturn(1);
+        session.setAttribute(Constants.USER_KEY, admin);
+        var groups = mock(GroupsDB.class);
+        access.when(GroupsDB::getInstance).thenReturn(groups);
+        access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
+        access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+        var docs = mock(DocDB.class);
+        DocDBForTest.stubInstances(documents, docs);
+        when(docs.getDocLink(anyInt(), any(), any())).thenReturn("/");
+        when(groups.getGroup(stored.getGroupId())).thenReturn(stored);
+        when(groups.setGroup(stored, true)).thenReturn(true);
+        return groups;
+    }
+
+    /** A save listener can invalidate a previously valid row after an earlier row has already been saved. */
+    @Test
+    void folderEditorDoesNotMarkAPartiallySavedBatchAsInvalidArguments() throws Exception {
+        useWebsiteBuilder();
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
+        rows.put("20", Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
+        var batch = Map.of("action", "edit", "data", rows);
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, stored);
+            events.when(() -> WebjetEventPublisher.publishEvent(any(DatatableEvent.class))).thenAnswer(call -> {
+                DatatableEvent<?> event = call.getArgument(0);
+                if (event.getEventType() == DatatableEventType.BEFORE_SAVE && event.getSource() instanceof GroupDetails folder
+                        && folder.getGroupId() == 20) {
+                    folder.getEditorFields().setDefaultDocDetails(null);
+                }
+                return null;
+            });
+
+            var response = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
+            verify(groups).setGroup(stored, true);
+            assertTrue(response.getContentAsString().contains("editorFields.defaultDocDetails"));
+            assertEquals(List.of("json"), response.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
         }
     }
 
@@ -508,6 +543,7 @@ class AiToolDiscoveryTest {
             access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
             access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
             var rejected = perform(toolRequest(tool, Map.of("body", batch)), 400);
+            assertEquals(List.of("invalid-arguments"), rejected.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
             assertTrue(rejected.getContentAsString().contains(field), rejected.getContentAsString());
             verifyNoInteractions(groups);
             events.verifyNoInteractions();

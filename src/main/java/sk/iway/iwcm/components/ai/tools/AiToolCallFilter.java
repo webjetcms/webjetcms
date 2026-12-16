@@ -120,11 +120,16 @@ public class AiToolCallFilter extends HttpFilter {
         }
     }
 
+    /** A corrected call is safe only when validation rejected the arguments before any write. */
+    public static void markInvalidArguments(HttpServletResponse response) {
+        response.setHeader(TOOL_RESPONSE_HEADER, "invalid-arguments");
+    }
+
     public static void rejectUntranslated(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (request.getAttribute(FAILURE) instanceof Failure failure && failure.authorization().isAllowed(failure.entry(), request)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             if (failure.correction() != null) {
-                response.setHeader(TOOL_RESPONSE_HEADER, "invalid-arguments");
+                markInvalidArguments(response);
                 response.setContentType(MediaType.TEXT_PLAIN_VALUE);
                 response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                 response.getWriter().write(failure.correction());

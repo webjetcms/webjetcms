@@ -150,7 +150,7 @@ test('a second write stops on a duplicate call, invalid arguments or a partially
     }
 });
 
-test('a failed Editor batch blocks a corrected retry unless rejected before dispatch', async t => {
+test('a failed Editor batch blocks a corrected retry unless rejected before writing', async t => {
     const batch = title => toolCall('save', { body: { action: 'create', data: { 1: { title: 'First' }, 2: { title } } } });
     for (const response of [Response.json({ error: 'Invalid second row' }, { status: 400 }),
         new Response(null, { status: 400 }), Response.json({ result: false }), Response.json({ fieldErrors: [{ name: 'title' }] })]) {
@@ -165,6 +165,44 @@ test('a failed Editor batch blocks a corrected retry unless rejected before disp
     const steps = [batch(''), batch('Second'), { ...done }];
     await loadTransport(() => responses.shift()).runToolSteps(7, () => steps.shift());
     assert.equal(responses.length, 0);
+});
+
+test('a corrected folder batch can run only after a confirmed rejection before saving', async () => {
+    const folder = (name, docId) => ({
+        groupName: name, navbarName: name, editorFields: {
+            parentGroupDetails: { groupId: 0, groupName: 'Root', navbarName: 'Root' },
+            defaultDocDetails: { docId, title: 'Home', navbar: 'Home' }, useDefaultLogonPage: true
+        }
+    });
+    const batch = docId => {
+        const body = { action: 'edit', data: { 10: folder('News', 1), 20: folder('Sports', docId) } };
+        return { toolCall: { name: 'groups_handle_editor', write: true, arguments: { body } } };
+    };
+    const error = 'data.20.editorFields.defaultDocDetails.docId is required.';
+    for (const type of ['invalid-arguments', 'json']) {
+        const responses = [
+            Response.json({ error }, { status: 400, headers: { 'X-WebJET-AI-Tool-Response': type } }),
+            Response.json({ data: [{ groupId: 10 }, { groupId: 20 }] })
+        ];
+        const steps = [batch(), batch(2), { ...done }];
+        const { runToolSteps } = loadTransport(() => responses.shift());
+        let first;
+        const result = runToolSteps(7, observations => {
+            if (observations.length === 1) assert.equal(observations[0].result.error, error);
+            return steps.shift();
+        }, undefined, (status, mayHaveSaved, outcomes) => {
+            if (outcomes.length === 1 && outcomes[0].status === 400) first = outcomes[0];
+        });
+        if (type === 'invalid-arguments') {
+            assert.equal((await result).toolUncertain, false);
+            assert.equal(responses.length, 0);
+        } else {
+            await assert.rejects(result, { message: /uncertain/, retryable: false });
+            assert.equal(responses.length, 1);
+        }
+        assert.equal(first.rejected, true);
+        assert.equal(first.uncertain, type !== 'invalid-arguments');
+    }
 });
 
 test('generation errors and cancellation stop before dispatch', async () => {

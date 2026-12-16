@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -38,6 +39,7 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolCallFilter;
 import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
@@ -864,6 +866,17 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public void validateEditor(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target, Identity user, Errors errors, Long id, GroupDetails entity) {
+        try {
+            validateFolderRow(request, target, user, errors, id, entity);
+        } catch (InvalidFolderToolInput ex) {
+            // Only binder validation runs before the first save. A later row can fail after earlier writes.
+            ex.rejectedBeforeBatch = true;
+            throw ex;
+        }
+    }
+
+    private static void validateFolderRow(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target,
+            Identity user, Errors errors, Long id, GroupDetails entity) {
         // Check the entire batch before writing. A positive create key identifies the source of a duplicate.
         prepareToolFolderId(request, entity, target.isInsert() && id <= 0 ? null : id);
 
@@ -957,6 +970,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     }
 
     private static class InvalidFolderToolInput extends IllegalArgumentException {
+        private boolean rejectedBeforeBatch;
+
         InvalidFolderToolInput(String message) {
             super(message);
         }
@@ -968,7 +983,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     /** Keep tool input errors out of the DataTable handler that returns HTTP 200. */
     @ExceptionHandler(InvalidFolderToolInput.class)
-    public ResponseEntity<Map<String, String>> invalidFolderToolInput(InvalidFolderToolInput ex) {
+    public ResponseEntity<Map<String, String>> invalidFolderToolInput(InvalidFolderToolInput ex, HttpServletResponse response) {
+        if (ex.rejectedBeforeBatch) AiToolCallFilter.markInvalidArguments(response);
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 

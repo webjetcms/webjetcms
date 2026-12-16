@@ -81,7 +81,7 @@ async function callEndpoint(assistantId, call, signal) {
         const responseType = response.headers.get('X-WebJET-AI-Tool-Response');
         // Another delivery or Stop owns this saved write. Its result must not be replaced by this rejection.
         if (response.status === 404 && responseType === 'write-claim-rejected') return null;
-        // Only the authorized facade marks a schema rejection before invoking the registered handler.
+        // The server marks argument errors only when validation failed before any write.
         invalidArguments = response.status === 400 && responseType === 'invalid-arguments';
         observation.result = await readToolResult(response, call.name, responseType);
         entitiesHeader = response.headers.get('X-WebJET-AI-Created-Entities');
