@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import cn.bluejoe.elfinder.service.FsItem;
 import cn.bluejoe.elfinder.service.FsService;
 import cn.bluejoe.elfinder.service.FsVolume;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
@@ -116,6 +117,7 @@ public class FolderSizeService implements DisposableBean {
     static void walk(IwcmFile root, Readable readable, Scan scan) throws IOException, InterruptedException {
         ArrayDeque<IwcmFile> pending = new ArrayDeque<>();
         Set<Object> visited = new HashSet<>();
+        boolean includeS3Roots = Constants.getBoolean("s3Enabled");
         pending.push(root);
         while (!pending.isEmpty()) {
             scan.checkActive();
@@ -123,20 +125,21 @@ public class FolderSizeService implements DisposableBean {
             Path path = folder.localStoragePath();
             if (path == null) {
                 if (!visited.add(folder.getVirtualPath())) continue;
-                IwcmFile[] children = folder.listFiles();
-                if (children == null) throw new IOException("Cannot list folder");
-                for (IwcmFile child : children) count(child, readable, scan, pending);
             } else {
                 BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (!attrs.isDirectory()) throw new IOException("Folder changed during scan");
                 if (!visited.add(attrs.fileKey() == null ? path.toRealPath() : attrs.fileKey())) continue;
+            }
+            // A local folder can contain an S3 mount that exists only in the bucket.
+            // IwcmFile.listFiles() includes those mounts alongside children on disk.
+            if (path == null || includeS3Roots) {
+                IwcmFile[] children = folder.listFiles();
+                if (children == null) throw new IOException("Cannot list folder");
+                for (IwcmFile child : children) count(child, readable, scan, pending);
+            } else {
                 try (DirectoryStream<Path> children = Files.newDirectoryStream(path)) {
                     for (Path child : children) {
-                        IwcmFile entry = new IwcmFile(child.toFile());
-                        if (FilePathTools.isExternalDir(entry.getVirtualPath())) {
-                            entry = IwcmFile.fromVirtualPath(entry.getVirtualPath());
-                        }
-                        count(entry, readable, scan, pending);
+                        count(new IwcmFile(child.toFile()), readable, scan, pending);
                     }
                 }
             }
@@ -147,7 +150,11 @@ public class FolderSizeService implements DisposableBean {
     private static void count(IwcmFile child, Readable readable, Scan scan, ArrayDeque<IwcmFile> pending)
             throws IOException, InterruptedException {
         scan.checkActive();
+        if (!child.isS3() && FilePathTools.isExternalDir(child.getVirtualPath())) {
+            child = IwcmFile.fromVirtualPath(child.getVirtualPath());
+        }
         if (!readable.test(child)) return;
+        // S3 entries return a null local path so getLength() uses object metadata even if a stale disk copy exists.
         Path local = child.localStoragePath();
         long length;
         if (local != null) {

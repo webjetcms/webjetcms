@@ -10,8 +10,10 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.s3.S3Storage;
 
 class FolderSizeServiceTest {
     @TempDir Path webapp;
@@ -67,6 +69,24 @@ class FolderSizeServiceTest {
         assertThrows(IOException.class, () -> FolderSizeService.walk(directory, entry -> true, scan));
         when(directory.listFiles()).thenReturn(null);
         assertThrows(IOException.class, () -> FolderSizeService.walk(directory, entry -> true, scan));
+    }
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void countsMountedS3FilesWithOrWithoutLocalCopies(boolean hasLocalCopy) throws Exception {
+        Files.write(webapp.resolve("notes.txt"), new byte[7]);
+        if (hasLocalCopy) Files.write(Files.createDirectory(webapp.resolve("files")).resolve("photo.jpg"), new byte[3]);
+        var root = new S3Storage.Metadata("defaulthost/files", true, 0, 0, "");
+        var photo = new S3Storage.Metadata(root.key() + "/photo.jpg", false, 13, 0, "");
+        S3Storage storage = mock(S3Storage.class);
+        when(storage.metadata(root.key())).thenReturn(root);
+        when(storage.metadata(photo.key())).thenReturn(photo);
+        when(storage.list(root.key())).thenReturn(Map.of("photo.jpg", photo));
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS); var s3 = mockStatic(S3Storage.class)) {
+            config.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(true);
+            config.when(() -> Constants.getArray("s3UseForDirs")).thenReturn(new String[]{"/files"});
+            s3.when(S3Storage::getInstance).thenReturn(storage);
+            FolderSizeService.walk(new IwcmFile(webapp), file -> true, scan);
+            assertEquals(new FolderSizeService.Progress(scan.id, "running", "20", 2), scan.progress());
+        }
     }
     @ParameterizedTest @CsvSource({"*, 42/images/products, 20, 2", "/images/products/, 42/images/products, 7, 1",
             "/images/products/*, 42/images/products, 20, 2", "/images/products/, 42/images/other, -1, 0",
