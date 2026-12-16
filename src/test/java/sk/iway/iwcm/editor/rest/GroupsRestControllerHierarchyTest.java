@@ -11,6 +11,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,6 +22,7 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
@@ -102,7 +104,37 @@ class GroupsRestControllerHierarchyTest {
     @ParameterizedTest
     @ValueSource(ints = {90, 0})
     void savesValidMove(int newParent) {
-        GroupDetails submitted = submittedMove(newParent);
+        assertSavedMove(submittedMove(newParent), newParent);
+    }
+
+    /** A default logon page needs no selector, while a custom selection must survive the save. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 35})
+    void savesFolderToolLogonChoice(int logonPageId) {
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            GroupDetails submitted = submittedMove(0);
+            if (logonPageId > 0) {
+                var logonPage = new DocDetails();
+                logonPage.setDocId(logonPageId);
+                submitted.getEditorFields().setUseDefaultLogonPage(false);
+                submitted.getEditorFields().setLogonPage(logonPage);
+            }
+            assertSavedMove(submitted, 0);
+            assertEquals(logonPageId, tree.get(FOLDER_ID).getLogonPageDocId());
+        }
+    }
+
+    /** A remove row identifies the folder without submitting its editor fields. */
+    @Test
+    void folderToolRemovalDoesNotRequireEditorFields() {
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            assertFalse(validateInEditor(folder(FOLDER_ID, ORIGINAL_PARENT), "remove").hasErrors());
+        }
+    }
+
+    private void assertSavedMove(GroupDetails submitted, int newParent) {
         assertFalse(validateInEditor(submitted).hasErrors());
 
         GroupDetails cached = tree.get(FOLDER_ID);
@@ -118,8 +150,12 @@ class GroupsRestControllerHierarchyTest {
     }
 
     private BeanPropertyBindingResult validateInEditor(GroupDetails submitted) {
+        return validateInEditor(submitted, "edit");
+    }
+
+    private BeanPropertyBindingResult validateInEditor(GroupDetails submitted, String action) {
         var edit = new DatatableRequest<Long, GroupDetails>();
-        edit.setAction("edit");
+        edit.setAction(action);
         edit.setErrorField(submitted);
         var errors = new BeanPropertyBindingResult(edit, "editor");
         controller.validateEditor(request, edit, user, errors, (long) FOLDER_ID, submitted);

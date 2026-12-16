@@ -29,7 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +43,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -105,15 +110,19 @@ import sk.iway.iwcm.components.configuration.ConfigurationService;
 import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
 import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.WebpagesService;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.events.DatatableEventType;
+import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
+import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
 import sk.iway.iwcm.users.UsersDB;
 import tools.jackson.databind.JsonNode;
@@ -325,6 +334,67 @@ class AiToolDiscoveryTest {
         assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "available", true,
                 "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupId", 25, "groupName", "Test", "navbarName", "Test")))),
                 "arguments.body.data is required.");
+    }
+
+    /** Folder writes require explicit selector IDs, including zero for the root and an unset landing page. */
+    @ParameterizedTest
+    @ValueSource(strings = {"groups_add", "groups_edit"})
+    void folderToolsRequireParentAndDefaultPageIds(String tool) throws Exception {
+        useWebsiteBuilder();
+        var entry = registry.lookup(tool);
+        var schema = entry.definition().inputSchema();
+        var body = new HashMap<String, Object>(Map.of("groupName", "News", "navbarName", "News"));
+        Map<String, Object> args = "groups_add".equals(tool) ? Map.of("body", body) : Map.of("id", 10, "body", body);
+        assertFeedback(schema, args, "arguments.body.editorFields is required.");
+        var rejected = perform(toolRequest(tool, args), 400);
+        assertEquals("invalid-arguments", rejected.getHeader(AiToolCallFilter.TOOL_RESPONSE_HEADER));
+
+        var parent = new HashMap<String, Object>(Map.of("groupName", "Root", "navbarName", "Root"));
+        var page = new HashMap<String, Object>(Map.of("title", "Unset", "navbar", "Unset", "docId", 0));
+        var fields = new HashMap<String, Object>(Map.of("parentGroupDetails", parent, "defaultDocDetails", page, "useDefaultLogonPage", true));
+        body.put("editorFields", fields);
+        assertFeedback(schema, args, "arguments.body.editorFields.parentGroupDetails.groupId is required.");
+        parent.put("groupId", 0);
+        page.remove("docId");
+        assertFeedback(schema, args, "arguments.body.editorFields.defaultDocDetails.docId is required.");
+        page.put("docId", 0);
+        assertEquals(entry, registry.validateCall(entry, args));
+
+        fields.put("useDefaultLogonPage", false);
+        try (var events = mockStatic(WebjetEventPublisher.class)) {
+            var missingLogon = perform(toolRequest(tool, args), 400);
+            assertTrue(missingLogon.getContentAsString().contains("editorFields.logonPage"));
+        }
+    }
+
+    /** A later incomplete row must fail validation before the editor starts saving the batch. */
+    @ParameterizedTest
+    @CsvSource({"create, editorFields", "edit, parentGroupDetails", "create, defaultDocDetails", "edit, logonPage"})
+    void folderEditorRejectsIncompleteToolRowsBeforeSaving(String action, String missing) throws Exception {
+        useWebsiteBuilder();
+        var fields = new HashMap<String, Object>();
+        fields.put("parentGroupDetails", Map.of("groupId", 0, "groupName", "Root", "navbarName", "Root"));
+        fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
+        fields.put("useDefaultLogonPage", true);
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("1", Map.of("groupName", "News", "navbarName", "News", "editorFields", Map.copyOf(fields)));
+        var incomplete = new HashMap<String, Object>(Map.of("groupName", "Sports", "navbarName", "Sports"));
+        if (!"editorFields".equals(missing)) {
+            fields.remove(missing);
+            if ("logonPage".equals(missing)) fields.put("useDefaultLogonPage", false);
+            incomplete.put("editorFields", fields);
+        }
+        rows.put("2", incomplete);
+        var batch = Map.of("action", action, "data", rows);
+        try (var access = mockStatic(GroupsDB.class); var customFields = mockStatic(CustomFieldsService.class);
+                var translations = mockStatic(Prop.class)) {
+            var groups = mock(GroupsDB.class);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
+            var rejected = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
+            assertTrue(rejected.getContentAsString().contains(missing));
+            verifyNoInteractions(groups);
+        }
     }
 
     @Test

@@ -12,8 +12,10 @@ import java.util.function.Function;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -94,6 +96,8 @@ import sk.iway.iwcm.users.UsersDB;
     @Query(name = "groupId", description = "Parent folder when loading defaults with id=-1."),
     @Query(name = "schedulerId", description = "Scheduled version of the selected existing folder.")
 })
+@AiToolEndpoint(method = "add", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
+@AiToolEndpoint(method = "edit", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
 public class GroupsRestController extends DatatableRestControllerV2<GroupDetails, Long> {
 
     private final GroupSchedulerDtoRepository groupSchedulerDtoRepository;
@@ -272,6 +276,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public GroupDetails editItem(GroupDetails entity, long id) { //NOSONAR
+        validateToolEditorFields(getRequest(), entity);
         entity.getEditorFields().toGroupDetails(entity);
         GroupsDB groupsDB = GroupsDB.getInstance();
         Identity user = getUser();
@@ -862,6 +867,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         if ("remove".equals(target.getAction())) return;
 
+        validateToolEditorFields(request, entity);
         int parentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
         if (!GroupsDB.isGroupEditable(user, parentGroupId)) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance().getText("user.rights.no_folder_rights"));
@@ -872,6 +878,30 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         if (parentError != null) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText(parentError));
         }
+    }
+
+    /** Check every tool row before the batch starts and direct writes before conversion. */
+    private static void validateToolEditorFields(HttpServletRequest request, GroupDetails entity) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        GroupEditorField fields = entity.getEditorFields();
+        if (fields == null) throw new MissingFolderToolField("editorFields");
+        if (fields.getParentGroupDetails() == null) throw new MissingFolderToolField("editorFields.parentGroupDetails");
+        if (fields.getDefaultDocDetails() == null) throw new MissingFolderToolField("editorFields.defaultDocDetails");
+        if (!fields.isUseDefaultLogonPage() && fields.getLogonPage() == null) {
+            throw new MissingFolderToolField("editorFields.logonPage");
+        }
+    }
+
+    private static class MissingFolderToolField extends IllegalArgumentException {
+        MissingFolderToolField(String field) {
+            super(field + " is required. Load the complete folder with groups_get_one.");
+        }
+    }
+
+    /** Keep tool input errors out of the DataTable handler that returns HTTP 200. */
+    @ExceptionHandler(MissingFolderToolField.class)
+    public ResponseEntity<Map<String, String>> missingFolderToolField(MissingFolderToolField ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 
     private static String getParentHierarchyError(GroupsDB groupsDB, int groupId, int parentGroupId) {
