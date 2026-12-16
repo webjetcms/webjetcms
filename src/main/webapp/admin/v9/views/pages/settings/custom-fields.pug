@@ -12,14 +12,66 @@ block content
             var tabs = [(${layout.getDataTableTabs('sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity')})];
             var url = "/admin/rest/custom-fields/";
 
+            columns.forEach(column => column.className = (column.className || "") + " cell-not-editable");
             customFieldsDataTable = WJ.DataTable({
                 url: url,
                 columns: columns,
                 tabs: tabs,
                 serverSide: true,
                 id: "customFieldsDataTable",
+                hideButtons: "celledit",
                 fetchOnCreate: true,
                 fetchOnEdit: true
+            });
+
+            customFieldsDataTable.EDITOR.on("preSubmit", function (event, data, action) {
+                if (action !== "edit") return;
+                Object.values(data.data).forEach(row => {
+                    if (row.entityId === "") row.entityId = 0;
+                    if (row.bonusEntityId === "") row.bonusEntityId = 0;
+                });
+            });
+
+            customFieldsDataTable.EDITOR.on("open", function () {
+                const editor = customFieldsDataTable.EDITOR;
+                const fields = editor.fields();
+                const fieldIfPresent = name => fields.includes(name) ? editor.field(name) : null;
+                const templateGroup = fieldIfPresent("templatesGroupId");
+                if (!templateGroup) return;
+                const dependencyClass = fieldIfPresent("bonusClassName");
+                if (!dependencyClass) {
+                    templateGroup.hide();
+                    return;
+                }
+                const dependencyId = fieldIfPresent("bonusEntityId");
+                const groupReadOnly = templateGroup.s.opts.attr?.disabled;
+
+                const updateDependencies = (className = dependencyClass.val()) => {
+                    const isTemplate = className === "sk.iway.iwcm.doc.TemplateDetails";
+                    if (isTemplate) templateGroup.show();
+                    else {
+                        // A mixed dependency class has no common value until the editor chooses one.
+                        if (className !== undefined && !groupReadOnly && (templateGroup.isMultiValue() || Number(templateGroup.val()) > 0)) {
+                            templateGroup.val("0");
+                        }
+                        templateGroup.hide();
+                    }
+
+                    const hasDependencyId = Number(dependencyId?.val()) > 0;
+                    const hasTemplateGroup = isTemplate && Number(templateGroup.val()) > 0;
+                    // Keep both fields editable when repairing an imported conflicting configuration.
+                    dependencyId?.enable(!dependencyId.s.opts.attr?.disabled && (!hasTemplateGroup || hasDependencyId));
+                    templateGroup.enable(!groupReadOnly && (!hasDependencyId || hasTemplateGroup));
+                    const select = $(templateGroup.input());
+                    if (select.data("selectpicker")) select.selectpicker("refresh");
+                };
+
+                [dependencyClass, dependencyId, templateGroup].filter(Boolean).forEach(field => {
+                    $(field.input()).off(".customFieldDependencies")
+                        .on("input.customFieldDependencies change.customFieldDependencies autocompletechange.customFieldDependencies", () => updateDependencies());
+                });
+                $(dependencyClass.input()).on("autocompleteselect.customFieldDependencies", (event, ui) => updateDependencies(ui.item.value));
+                updateDependencies();
             });
 
             customFieldsDataTable.EDITOR.on("open", function () {

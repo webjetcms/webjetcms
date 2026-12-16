@@ -20,6 +20,10 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 - Doménu teraz môžete [premenovať vo všetkých priečinkoch naraz](redactor/webpages/editor/README.md#premenovanie-domény). Ak napríklad koreňové priečinky `SK`, `CZ` a `EN` používajú rovnakú doménu, stačí v jednom z nich zadať novú doménu a zapnúť voľbu **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. WebJET zachová priečinok `System` aj s obsahom a presunie externý adresár so statickými súbormi. Zmenu presmerovaní a nastavení domény si môžete zvoliť samostatne (#455).
 
+### Voliteľné polia
+
+- Voliteľné polia - na karte [Závislé od](frontend/datatables/custom-fields-settings.md#karta-závislé-od) môžete obmedziť nastavenie podľa skupiny šablón a názvu inštalácie. Pri závislosti od `TemplateDetails` môžete namiesto ID závislej entity vybrať skupinu šablón a použiť jedno nastavenie pre všetky šablóny v skupine. Názov inštalácie je dostupný pre všetky entity. Všetky vyplnené podmienky sa musia splniť súčasne. Aj pri závislosti od šablóny sa kontroluje zadané ID entity (#58898).
+
 ## Oprava chýb
 
 - Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).

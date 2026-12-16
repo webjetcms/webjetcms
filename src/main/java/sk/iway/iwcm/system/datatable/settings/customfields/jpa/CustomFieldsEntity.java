@@ -1,5 +1,11 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.jpa;
 
+import java.util.Locale;
+
+import org.apache.commons.lang3.StringUtils;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,7 +17,8 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
@@ -56,11 +63,11 @@ public class CustomFieldsEntity {
 
     @Column(name="alphabet")
     @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.alphabet", tab = "basic", className = "ai-off")
-    @NotNull
+    @NotBlank
     private String alphabet;
 
     @Column(name = "entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off")
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off", alwaysCopyProperties = false)
     private Long entityId;
 
     @Column(name="type")
@@ -94,8 +101,18 @@ public class CustomFieldsEntity {
     private String bonusClassName;
 
     @Column(name = "bonus_entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off")
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off", alwaysCopyProperties = false)
     private Long bonusEntityId;
+
+    @Column(name = "templates_group_id")
+    @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.templatesGroupId", tab = "bonus", className = "ai-off")
+    private Long templatesGroupId;
+
+    @Column(name = "install_name", length = 128)
+    @Size(max = 128)
+    @DataTableColumn(inputType = DataTableColumnType.TEXT, title = "settings.custom-fields.installName", tab = "bonus", className = "ai-off",
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "maxlength", value = "128")))
+    private String installName;
 
     @Column(name="domain_id")
 	private Integer domainId;
@@ -111,6 +128,15 @@ public class CustomFieldsEntity {
     @Transient
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.textWarningLength", tab = "basic", hidden = true, className = "ai-off specific-field")
     private Integer textWarningLength;
+
+    // A partial edit omits the setter call, while clearing a length calls it with null.
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    private transient boolean textMaxLengthSubmitted;
+
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    private transient boolean textWarningLengthSubmitted;
 
     // I need to store it somewhere, now, only text supports it but in future maybe other fields will also use custom warning text
     @Column(name="warning_text")
@@ -128,7 +154,7 @@ public class CustomFieldsEntity {
             )
         }
     )
-    private String optionsSource = "static";
+    private String optionsSource;
 
     @Transient
     @DataTableColumn(inputType = DataTableColumnType.OPTIONS, title = "settings.custom-fields.selectOptions", tab = "basic", hidden = true, className = "specific-field")
@@ -147,9 +173,17 @@ public class CustomFieldsEntity {
     private String enumeration;
 
     public void setAlphabet(String alphabet) {
-        if(Tools.isNotEmpty(alphabet))
-            this.alphabet = alphabet.toUpperCase();
-        else this.alphabet = null; //NOSONAR
+        this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase();
+    }
+
+    public void setTextMaxLength(Integer textMaxLength) {
+        this.textMaxLength = textMaxLength;
+        textMaxLengthSubmitted = true;
+    }
+
+    public void setTextWarningLength(Integer textWarningLength) {
+        this.textWarningLength = textWarningLength;
+        textWarningLengthSubmitted = true;
     }
 
     public Character getCharacterAlphabet() {
@@ -157,17 +191,37 @@ public class CustomFieldsEntity {
         return alphabet.charAt(0);
     }
 
+    private static long restrictionId(Long id) {
+        return id == null || id < 1 ? 0L : id;
+    }
+
+    public void setBonusClassName(String bonusClassName) {
+        this.bonusClassName = StringUtils.trimToEmpty(bonusClassName);
+    }
+
+    public void setInstallName(String installName) {
+        this.installName = normalizeInstallName(installName);
+    }
+
+    /** Uses one key for matching rules and for the database unique constraint. */
+    public static String normalizeInstallName(String installName) {
+        return StringUtils.trimToEmpty(installName).toLowerCase(Locale.ROOT);
+    }
+
+    /** Displays unrestricted numeric inputs as blank in the editor. */
+    public void clearEmptyIdsForEditor() {
+        if (entityId != null && entityId < 1) entityId = null;
+        if (bonusEntityId != null && bonusEntityId < 1) bonusEntityId = null;
+    }
+
+    /** Applies restriction defaults to a complete row before validation and persistence. */
     @PrePersist
     @PreUpdate
-    private void normalizeBonusFields() {
-        if(Tools.isEmpty(bonusClassName)) {
-            bonusClassName = "";
-        }
-        if(bonusEntityId == null || bonusEntityId < 1) {
-            bonusEntityId = 0L;
-        }
-        if(entityId == null || entityId < 1) {
-            entityId = 0L;
-        }
+    public void normalizeRestrictions() {
+        entityId = restrictionId(entityId);
+        bonusEntityId = restrictionId(bonusEntityId);
+        templatesGroupId = restrictionId(templatesGroupId);
+        setBonusClassName(bonusClassName);
+        setInstallName(installName);
     }
 }
