@@ -5,10 +5,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.URI;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,7 +58,7 @@ import sk.iway.iwcm.users.UsersDB;
 @SuppressWarnings("deprecation")
 public class ProxyByHttpClient4
 {
-	//public static String AUTH_STATE_KEY = "ProxyByHttpClient.authStateKey";
+	private static final int MAX_COOKIE_REDIRECTS = 10;
 
 	protected ProxyByHttpClient4() {
 		//utility class
@@ -102,13 +104,9 @@ public class ProxyByHttpClient4
 				context.setCredentialsProvider(credsProvider);
 			}
 
-			if (Tools.isNotEmpty(proxy.getAllowedMethods()))
-			{
-				if (proxy.getAllowedMethods().toLowerCase().contains(req.getMethod().toLowerCase())==false)
-				{
-					response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-					return;
-				}
+			if (!isMethodAllowed(proxy, req.getMethod())) {
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+				return;
 			}
 
 			HttpRequestBase method = null;
@@ -271,20 +269,8 @@ public class ProxyByHttpClient4
 				return;
 			}
 
-			try (CloseableHttpResponse hcResponse = client.execute(target.host(), method, context)) {
-				int status = hcResponse.getStatusLine().getStatusCode();
-				if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-					Header[] locations = hcResponse.getHeaders("Location");
-					String local = null;
-					if (locations.length == 1 && Tools.isNotEmpty(locations[0].getValue())) {
-						local = target.localRedirect(locations[0].getValue(), req.getContextPath());
-					}
-					if (local == null) {
-						response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
-						return;
-					}
-					response.setStatus(status);
-					response.setHeader("Location", local);
+			try (CloseableHttpResponse hcResponse = executeRequest(client, context, target, method, proxy, req.getContextPath(), response)) {
+				if (hcResponse == null) {
 					return;
 				}
 
@@ -398,6 +384,59 @@ public class ProxyByHttpClient4
 		{
 			sk.iway.iwcm.Logger.error(e);
 			response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Socket opening: " + proxy.getRemoteServer() + ":" + proxy.getRemotePort()+path);
+		}
+	}
+
+	private static boolean isMethodAllowed(ProxyBean proxy, String method) {
+		return Tools.isEmpty(proxy.getAllowedMethods()) || proxy.getAllowedMethods().toLowerCase(Locale.ROOT).contains(method.toLowerCase(Locale.ROOT));
+	}
+
+	/** Keeps upstream cookies within this request while following redirects on the configured host. */
+	private static CloseableHttpResponse executeRequest(CloseableHttpClient client, HttpClientContext context, ProxyTarget target,
+			HttpRequestBase method, ProxyBean proxy, String contextPath, HttpServletResponse response) throws IOException {
+		for (int redirects = 0; ; redirects++) {
+			CloseableHttpResponse upstream = client.execute(target.host(), method, context);
+			int status = upstream.getStatusLine().getStatusCode();
+			if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+				return upstream;
+			}
+			try (upstream) {
+				Header[] locations = upstream.getHeaders("Location");
+				URI next = null;
+				if (locations.length == 1 && Tools.isNotEmpty(locations[0].getValue())) {
+					next = target.resolveRedirect(method.getURI(), locations[0].getValue());
+				}
+				if (next == null || redirects == MAX_COOKIE_REDIRECTS) {
+					response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
+					return null;
+				}
+				if (redirects == 0 && context.getCookieStore().getCookies().isEmpty()) {
+					String local = target.localRedirect(next, contextPath);
+					if (local == null) {
+						response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
+						return null;
+					}
+					response.setStatus(status);
+					response.setHeader("Location", local);
+					return null;
+				}
+				if (method instanceof HttpPost && status != 307 && status != 308) {
+					if (!isMethodAllowed(proxy, "GET")) {
+						response.sendError(HttpServletResponse.SC_FORBIDDEN);
+						return null;
+					}
+					HttpGet get = new HttpGet();
+					get.setHeaders(method.getAllHeaders());
+					get.removeHeaders("Content-Type");
+					method = get;
+				}
+				// Pass only the path and query to the fixed HttpHost, including on subsequent hops.
+				String path = next.getRawPath();
+				if (next.getRawQuery() != null) {
+					path += "?" + next.getRawQuery();
+				}
+				method.setURI(URI.create(path));
+			}
 		}
 	}
 

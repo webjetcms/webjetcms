@@ -33,7 +33,7 @@ In the Local URL field, you can enter multiple URLs (each on a new line) that wi
 
 In **Applications → Proxy**, check for mappings of type `ProxyByHttpClient4` (also older `ProxyByHttpClient`). WebJET checks each local prefix when saving. Include the trailing slash `/` on both paths or omit it on both. The update will not automatically change existing entries.
 
-- When mapping a directory, use for example `/local/` → `/remote/`. A request for `/local/item` will be sent to `/remote/item`. The pair `/local` → `/remote` also works.
+- When mapping a directory, use for example `/local/` → `/remote/`. A request for `/local/item` will be sent to `/remote/item`. The pair `/local` → `/remote` also works. The rule `/shop` also matches `/shop/item`. For `/shop-help`, WebJET continues to the next rule.
 - If you have a path of `/remote` or `/remote/report-` set for `/local/`, a request for `/local/item` will result in an HTTP 400 error. The proxy no longer appends the item name directly to the remote file name. If you need a specific file, specify an exact match, for example `^/local/item- If you have a path of ` /remote` or `/remote/report-` set for `/local/`, a request for `/local/item` will result in an HTTP 400 error. The proxy no longer appends the item name directly to the remote file name. If you need a specific file, specify an exact match, for example  → `/remote/report-item`.
 - Exact and trailing-address matching rules (ending with `- Exact and trailing-address matching rules (ending with ) go directly to the specified remote path. They are not subject to trailing slash checking.
 
@@ -41,7 +41,7 @@ In **Applications → Proxy**, check for mappings of type `ProxyByHttpClient4` (
 
 With type `ProxyByHttpClient4`, the visitor can select a path in that directory and send parameters via directory mapping. For example, if you map `/poistenie/` to `/web/kalkulacka/`, a request for `/poistenie/auto/?rok=2025` will be processed as `/web/kalkulacka/auto/?rok=2025` on the configured server. To access a single page, use an exact match, such as `^/poistenie/With type ` ProxyByHttpClient4`, the visitor can select a path in that directory and send parameters via directory mapping. For example, if you map `/poistenie/` to `/web/kalkulacka/`, a request for `/poistenie/auto/?rok=2025` will be processed as `/web/kalkulacka/auto/?rok=2025` on the configured server. To access a single page, use an exact match, such as .
 
-WebJET does not automatically follow redirects with this type of proxy. If a remote application redirects to another address in the same mapping, WebJET translates the address back to a local path and passes the redirect to the browser. It returns an error `502` when changing the protocol, server, port, or going outside the mapping. It rejects an invalid path in the visitor request with an error `400`.
+WebJET translates redirects within the mapping to a local URL and returns them to the browser. If the remote server sets a valid cookie on a redirect, WebJET follows the redirect on the server using that cookie. The cookie is scoped to the current request. WebJET checks the scheme, host, port and mapped path at each hop. It returns `502` for a disallowed destination or more than ten redirects, and `400` for an invalid path in the visitor’s original request.
 
 In the security tab, you can activate authorization against a remote server. When calling a REST service, the login name of the currently logged in user (if logged in) is sent in the HTTP header `AUTH_USER_CMS`.
 

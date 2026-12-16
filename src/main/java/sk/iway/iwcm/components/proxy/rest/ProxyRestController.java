@@ -17,7 +17,6 @@ import sk.iway.iwcm.components.proxy.jpa.ProxyRepository;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
-import sk.iway.iwcm.system.datatable.ProcessItemAction;
 
 @RestController
 @RequestMapping("/admin/rest/proxy")
@@ -57,13 +56,12 @@ public class ProxyRestController extends DatatableRestControllerV2<ProxyBean, Lo
     }
 
     @Override
-    public ProxyBean processToEntity(ProxyBean entity, ProcessItemAction action) {
-        // Also check direct REST writes and the complete entity after a partial import.
+    protected ProxyBean saveEntity(ProxyBean entity) {
         String field = ProxyTarget.invalidField(entity);
         if (field != null) {
             throwError("components.proxy.invalid." + field);
         }
-        return entity;
+        return super.saveEntity(entity);
     }
 
     @Override

@@ -96,9 +96,25 @@ public class FileTools
 	 */
 	public static void validateCommandPath(String path)
 	{
-		if (path == null || !COMMAND_PATH.matcher(path).matches() || !new File(path).isAbsolute())
+		if (requiresCommandPathStaging(path))
 		{
 			throw new IllegalArgumentException("Invalid command file path");
+		}
+	}
+
+	/** Returns whether a literal file needs a generated name before being passed to a native tool. */
+	public static boolean requiresCommandPathStaging(String path)
+	{
+		validateAbsoluteFilePath(path);
+		return !COMMAND_PATH.matcher(path).matches();
+	}
+
+	/** Validates the original path before reading or publishing a staged file. */
+	public static void validateAbsoluteFilePath(String path)
+	{
+		if (path == null || !new File(path).isAbsolute())
+		{
+			throw new IllegalArgumentException("Expected an absolute file path");
 		}
 		for (Path part : Path.of(path))
 		{

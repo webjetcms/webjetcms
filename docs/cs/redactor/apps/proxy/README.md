@@ -33,7 +33,7 @@ Do pole Lokální URL adresa je možné zadat více URL adres (každá na nový 
 
 V části **Aplikace → Proxy** zkontrolujte mapování typu `ProxyByHttpClient4` (i starší `ProxyByHttpClient`). Při ukládání WebJET kontroluje každý lokální prefix. Koncový lomítko `/` uveďte na obou cestách nebo jej na obou vynechejte. Aktualizace stávající záznamy automaticky nezmění.
 
-- Při mapování adresáře použijte například `/local/` → `/remote/`. Požadavek na `/local/item` se odešle na `/remote/item`. Funguje také dvojice `/local` → `/remote`.
+- Při mapování adresáře použijte například `/local/` → `/remote/`. Požadavek na `/local/item` se odešle na `/remote/item`. Funguje také dvojice `/local` → `/remote`. Pravidlo `/shop` obslouží také `/shop/polozka`. Pro `/shop-help` WebJET pokračuje dalším pravidlem.
 - Pokud máte pro `/local/` nastavenou cestu `/remote` nebo `/remote/report-`, požadavek na `/local/item` skončí chybou HTTP 400. Proxy již nepřipojuje název položky přímo k názvu vzdáleného souboru. Pokud potřebujete konkrétní soubor, zadejte přesnou shodu, například `^/local/item- Pokud máte pro ` /local/` nastavenou cestu `/remote` nebo `/remote/report-`, požadavek na `/local/item` skončí chybou HTTP 400. Proxy již nepřipojuje název položky přímo k názvu vzdáleného souboru. Pokud potřebujete konkrétní soubor, zadejte přesnou shodu, například  → `/remote/report-item`.
 - Pravidla s přesnou shodou a shodou podle konce adresy (zakončená znakem `- Pravidla s přesnou shodou a shodou podle konce adresy (zakončená znakem ) směřují přímo na zadanou vzdálenou cestu. Kontrola koncového lomítka se na ně nevztahuje.
 
@@ -41,7 +41,7 @@ V části **Aplikace → Proxy** zkontrolujte mapování typu `ProxyByHttpClient
 
 U typu `ProxyByHttpClient4` může návštěvník přes mapování adresáře vybrat cestu v daném adresáři a odeslat parametry. Pokud například mapujete `/poistenie/` na `/web/kalkulacka/`, požadavek `/poistenie/auto/?rok=2025` se na nakonfigurovaném serveru zpracuje jako `/web/kalkulacka/auto/?rok=2025`. Chcete-li zpřístupnit jedinou stránku, použijte přesnou shodu, například `^/poistenie/U typu ` ProxyByHttpClient4` může návštěvník přes mapování adresáře vybrat cestu v daném adresáři a odeslat parametry. Pokud například mapujete `/poistenie/` na `/web/kalkulacka/`, požadavek `/poistenie/auto/?rok=2025` se na nakonfigurovaném serveru zpracuje jako `/web/kalkulacka/auto/?rok=2025`. Chcete-li zpřístupnit jedinou stránku, použijte přesnou shodu, například .
 
-WebJET u tohoto typu proxy automaticky nenásleduje přesměrování. Pokud vzdálená aplikace přesměruje na jinou adresu ve stejném mapování, WebJET přeloží adresu zpět na lokální cestu a předá přesměrování prohlížeči. Při změně protokolu, serveru, portu nebo přechodu mimo mapování vrátí chybu `502`. Neplatnou cestu v požadavku návštěvníka odmítne s chybou `400`.
+Přesměrování v rámci mapování WebJET přeloží na místní adresu a předá ho prohlížeči. Pokud vzdálený server při přesměrování nastaví platnou cookie, WebJET dokončí přesměrování s touto cookie na serveru. Cookie platí pouze během vyřizování aktuálního požadavku. WebJET při každém kroku ověří protokol, server, port a cestu v mapování. Při nepovoleném cíli nebo po překročení deseti přesměrování vrátí chybu `502`. Neplatnou cestu v původním požadavku návštěvníka odmítne s chybou `400`.
 
 V kartě zabezpečení je možné aktivovat autorizaci vůči vzdálenému serveru. Při volání REST služby se v HTTP hlavičce `AUTH_USER_CMS` posílá přihlašovací jméno aktuálně přihlášeného uživatele (je-li přihlášen).
 

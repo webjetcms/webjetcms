@@ -123,7 +123,8 @@ public class ProxyDB
 				if (url.endsWith(rule.substring(0, rule.length() - 1))) {
 					return rule;
 				}
-			} else if (url.startsWith(rule)) {
+			} else if (url.startsWith(rule) && (rule.endsWith("/") || url.length() == rule.length()
+					|| url.charAt(rule.length()) == '/' || "ProxyBySocket".equals(proxy.getProxyMethod()))) {
 				return rule;
 			}
 		}

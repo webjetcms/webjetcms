@@ -328,7 +328,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 	interface FileWriter
 	{
-		FsItemEx createAndSave(String fileName, InputStream is, long size)
+		FsItemEx createAndSave(String fileName, String originalName, InputStream is, long size)
 				throws IOException;
 	}
 
@@ -407,8 +407,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 				String filepath = entry.getKey();
 				FileItem<?> fi = entry.getValue();
 				String directory = getDirectory(filepath);
-				String fileName = getFilename(filepath);
-				fileName = fixFileNameDirPath(fileName);
+				String fileName = fixFileNameDirPath(getFilename(filepath));
 
 				//wj8 - elfinder - kontrola prav pre typy suborov (#20592)
 				String uploadType = "file";
@@ -446,14 +445,15 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 					/**
 					 * Saves assembled chunks after checking write permissions and upload restrictions.
 					 *
-					 * @param fileName filename reconstructed from the chunk request
+					 * @param fileName destination path reconstructed from the chunk request
+					 * @param originalName original basename of the file that was split
 					 * @param is stream containing the assembled upload
 					 * @param size total upload size in bytes
 					 * @return saved filesystem item, or null if permission or upload checks reject it
 					 * @throws IOException if target resolution or writing fails
 					 */
 					@Override
-					public FsItemEx createAndSave(String fileName, InputStream is, long size)
+					public FsItemEx createAndSave(String fileName, String originalName, InputStream is, long size)
 							throws IOException
 					{
 						if (fileName.startsWith("/")) fileName = fileName.substring(1);
@@ -489,7 +489,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 							//newFile.writeStream(is);
 
 							File fileToSave = new File(newFile.getParentFile()+File.separator+fileName);
-							if (!saveUpload(is, fileToSave, size, metadataFailures)) return null;
+							if (!saveUpload(is, fileToSave, size, originalName, metadataFailures)) return null;
 
 							Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "File upload, path="+new IwcmFile(fileToSave).getVirtualPath(), -1, -1);
 
@@ -528,7 +528,8 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 					if (isAllowedForUpload)
 					{
-						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), metadataFailures)) {
+						String originalName = fixFileNameDirPath(getFilename(Tools.getStringValue(fi.getName(), filepath)));
+						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), originalName, metadataFailures)) {
 							fi.delete();
 							continue;
 						}
@@ -662,8 +663,8 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 	}
 
 	/** Collect cleaning failures for the per-file upload response. */
-	private boolean saveUpload(InputStream input, File target, long size, List<String> metadataFailures) {
-		if (FileBrowserTools.saveUpload(input, target, size, target.getName())) {
+	private boolean saveUpload(InputStream input, File target, long size, String originalName, List<String> metadataFailures) {
+		if (FileBrowserTools.saveUpload(input, target, size, originalName)) {
 			return true;
 		}
 		metadataFailures.add(target.getName());
@@ -766,7 +767,8 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 						totalSize += parts._parts.get(i)._content.getSize();
 					}
 
-					FsItemEx uploadedFile = fw.createAndSave(fileName, parts.openInputStream(), totalSize);
+					String originalName = fixFileNameDirPath(getFilename(m.group(1)));
+					FsItemEx uploadedFile = fw.createAndSave(fileName, originalName, parts.openInputStream(), totalSize);
 
 					// remove from application context
 					parts.removeFromApplicationContext(request);

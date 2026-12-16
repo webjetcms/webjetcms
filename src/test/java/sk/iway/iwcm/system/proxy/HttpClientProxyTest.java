@@ -1,6 +1,7 @@
 package sk.iway.iwcm.system.proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -152,6 +154,71 @@ class HttpClientProxyTest {
         assertEquals(PROXY_BODY, download(Client.PROXY_MODULE));
         assertEquals(basic("proxy-user:proxy-password"), lastProxyAuthorization.get());
         assertEquals(basic("target-user:target-password"), lastTargetAuthorization.get());
+    }
+
+    /** The upstream receives its own cookie across relative redirects within a single visitor request. */
+    @ParameterizedTest
+    @CsvSource({"302,GET,GET", "303,POST,GET", "307,POST,POST", "308,POST,POST"})
+    void preservesUpstreamCookieAcrossRedirects(int status, String initialMethod, String finalMethod) throws Exception {
+        target.createContext("/remote/start", exchange -> {
+            exchange.getResponseHeaders().set("Set-Cookie", "wizard=step; Path=/remote");
+            redirect(exchange, status, "forms/step");
+        });
+        target.createContext("/remote/forms/step", exchange -> redirect(exchange, 307, "done"));
+        target.createContext("/remote/forms/done", exchange -> {
+            String result = exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Cookie");
+            byte[] body = result.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/plain");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        MockHttpServletResponse response = visitProxy(initialMethod, "/local/start");
+        assertEquals(200, response.getStatus());
+        assertEquals(finalMethod + " wizard=step", response.getContentAsString());
+        assertNull(response.getHeader("Set-Cookie"));
+        assertEquals("GET null", visitProxy("GET", "/local/forms/done").getContentAsString());
+    }
+
+    /** Stateless redirects keep the browser URL, while every hop in a cookie flow stays within its mapping. */
+    @Test
+    void rewritesStatelessRedirectsAndBoundsCookieRedirects() throws Exception {
+        target.createContext("/remote/start", exchange -> redirect(exchange, 302, "next?step=2#details"));
+        MockHttpServletResponse response = visitProxy("GET", "/local/start");
+        assertEquals(302, response.getStatus());
+        assertEquals("/local/next?step=2#details", response.getHeader("Location"));
+
+        target.createContext("/remote/cookies", exchange -> {
+            exchange.getResponseHeaders().set("Set-Cookie", "wizard=step; Path=/remote");
+            redirect(exchange, 302, "step");
+        });
+        target.createContext("/remote/step", exchange -> redirect(exchange, 302, "/outside"));
+        assertEquals(502, visitProxy("GET", "/local/cookies").getStatus());
+        target.removeContext("/remote/step");
+        target.createContext("/remote/step", exchange -> redirect(exchange, 302, "step"));
+        assertEquals(502, visitProxy("GET", "/local/cookies").getStatus());
+    }
+
+    private MockHttpServletResponse visitProxy(String method, String path) throws Exception {
+        ProxyBean mapping = new ProxyBean();
+        mapping.setLocalUrl("/local/");
+        mapping.setRemoteUrl("/remote/");
+        mapping.setRemoteServer(HOST);
+        mapping.setRemotePort(target.getAddress().getPort());
+        mapping.setIncludeExt("");
+        mapping.setEncoding("utf-8");
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setUserPrincipal(() -> "test-user");
+        request.addHeader("Cookie", "cms=local");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        ProxyByHttpClient4.service(mapping, request, response);
+        return response;
+    }
+
+    private static void redirect(HttpExchange exchange, int status, String location) throws IOException {
+        exchange.getResponseHeaders().set("Location", location);
+        exchange.sendResponseHeaders(status, -1);
+        exchange.close();
     }
 
     private void configureProxy(String exceptions) {

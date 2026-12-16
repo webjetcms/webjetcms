@@ -114,10 +114,10 @@ public final class ProxyTarget {
                 && (remotePath.endsWith("/") || path.charAt(remotePath.length()) == '/');
     }
 
-    /** Only redirects within the original mapping can be returned to the browser. */
-    String localRedirect(String location, String contextPath) {
+    /** Resolves each redirect against its own request and checks the original mapping. */
+    URI resolveRedirect(URI currentRequest, String location) {
         try {
-            URI current = URI.create(host.toURI()).resolve(requestUri);
+            URI current = URI.create(host.toURI()).resolve(currentRequest);
             URI target = URIUtils.resolve(current, URI.create(location));
             int port = target.getPort();
             if (port == -1) {
@@ -131,19 +131,24 @@ public final class ProxyTarget {
                     || target.getRawUserInfo() != null || !containsPath(target.getRawPath())) {
                 return null;
             }
-            String local = contextPath + localPath + target.getRawPath().substring(remotePath.length());
-            if (!validPath(local)) {
-                return null;
-            }
-            if (target.getRawQuery() != null) {
-                local += "?" + target.getRawQuery();
-            }
-            if (target.getRawFragment() != null) {
-                local += "#" + target.getRawFragment();
-            }
-            return URI.create(local).toASCIIString();
+            return target;
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    /** Rewrites a previously checked redirect for the browser. */
+    String localRedirect(URI target, String contextPath) {
+        String local = contextPath + localPath + target.getRawPath().substring(remotePath.length());
+        if (!validPath(local)) {
+            return null;
+        }
+        if (target.getRawQuery() != null) {
+            local += "?" + target.getRawQuery();
+        }
+        if (target.getRawFragment() != null) {
+            local += "#" + target.getRawFragment();
+        }
+        return URI.create(local).toASCIIString();
     }
 }

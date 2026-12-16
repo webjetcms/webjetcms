@@ -33,7 +33,7 @@ Do poľa Lokálna URL adresa je možné zadať viacero URL adries (každá na no
 
 V časti **Aplikácie → Proxy** skontrolujte mapovania typu `ProxyByHttpClient4` (aj staršie `ProxyByHttpClient`). Pri ukladaní WebJET kontroluje každý lokálny prefix. Koncovú lomku `/` uveďte na oboch cestách alebo ju na oboch vynechajte. Aktualizácia existujúce záznamy automaticky nezmení.
 
-- Pri mapovaní adresára použite napríklad `/local/` → `/remote/`. Požiadavka na `/local/item` sa odošle na `/remote/item`. Funguje aj dvojica `/local` → `/remote`.
+- Pri mapovaní adresára použite napríklad `/local/` → `/remote/`. Požiadavka na `/local/item` sa odošle na `/remote/item`. Funguje aj dvojica `/local` → `/remote`. Pravidlo `/shop` obslúži aj `/shop/polozka`. Pre `/shop-help` WebJET pokračuje ďalším pravidlom.
 - Ak máte pre `/local/` nastavenú cestu `/remote` alebo `/remote/report-`, požiadavka na `/local/item` skončí chybou HTTP 400. Proxy už nepripája názov položky priamo k názvu vzdialeného súboru. Ak potrebujete konkrétny súbor, zadajte presnú zhodu, napríklad `^/local/item$` → `/remote/report-item`.
 - Pravidlá s presnou zhodou a zhodou podľa konca adresy (zakončené znakom `$`) smerujú priamo na zadanú vzdialenú cestu. Kontrola koncovej lomky sa na ne nevzťahuje.
 
@@ -41,7 +41,7 @@ V časti **Aplikácie → Proxy** skontrolujte mapovania typu `ProxyByHttpClient
 
 Pri type `ProxyByHttpClient4` môže návštevník cez mapovanie adresára vybrať cestu v danom adresári a odoslať parametre. Ak napríklad mapujete `/poistenie/` na `/web/kalkulacka/`, požiadavka `/poistenie/auto/?rok=2025` sa na nakonfigurovanom serveri spracuje ako `/web/kalkulacka/auto/?rok=2025`. Ak chcete sprístupniť jedinú stránku, použite presnú zhodu, napríklad `^/poistenie/$`.
 
-WebJET pri tomto type proxy automaticky nenasleduje presmerovania. Ak vzdialená aplikácia presmeruje na inú adresu v rovnakom mapovaní, WebJET preloží adresu späť na lokálnu cestu a odovzdá presmerovanie prehliadaču. Pri zmene protokolu, servera, portu alebo prechode mimo mapovania vráti chybu `502`. Neplatnú cestu v požiadavke návštevníka odmietne s chybou `400`.
+Presmerovanie v rámci mapovania WebJET preloží na lokálnu adresu a odovzdá ho prehliadaču. Ak vzdialený server pri presmerovaní nastaví platnú cookie, WebJET dokončí presmerovanie s touto cookie na serveri. Cookie platí iba počas vybavovania aktuálnej požiadavky. WebJET pri každom kroku overí protokol, server, port a cestu v mapovaní. Pri nepovolenom cieli alebo po prekročení desiatich presmerovaní vráti chybu `502`. Neplatnú cestu v pôvodnej požiadavke návštevníka odmietne s chybou `400`.
 
 V karte zabezpečenie je možné aktivovať autorizáciu voči vzdialenému serveru. Pri volaní REST služby sa v HTTP hlavičke `AUTH_USER_CMS` posiela prihlasovacie meno aktuálne prihláseného používateľa (ak je prihlásený).
 

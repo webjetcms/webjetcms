@@ -2748,20 +2748,10 @@ public class GalleryDB
 	 */
 	private static void addStagedWatermarkSignature(IwcmFile imageFile, String watermarkPath, GalleryDimension watermark)
 	{
-		File temporaryWatermark = null;
 		try
 		{
 			boolean svg = watermarkPath.toLowerCase().endsWith(".svg");
-			IwcmFile watermarkFile = new IwcmFile(watermarkPath);
-			if (watermarkFile.isRemote())
-			{
-				temporaryWatermark = File.createTempFile("webjet-watermark-", "."+FileTools.getFileExtension(watermarkPath));
-				IwcmFsDB.writeFileToDisk(new File(watermarkFile.getAbsolutePath()), temporaryWatermark, true);
-				watermarkPath = temporaryWatermark.getAbsolutePath();
-			}
-
-			ImageTools.validateImageMagickPath(watermarkPath);
-			List<String> args = new ArrayList<>(List.of("from", "null:", "(", "-background", "none", watermarkPath));
+			List<String> args = new ArrayList<>(List.of("from", "null:", "(", "-background", "none", "watermark"));
 			if (svg)
 			{
 				int originalHeight = new ImageInfo(imageFile).getHeight();
@@ -2772,15 +2762,10 @@ public class GalleryDB
 			}
 			args.addAll(List.of(")", "-gravity", watermark.getWatermarkPlacement(), "-compose", "Dissolve", "-define",
 				"compose:args="+watermark.getWatermarkSaturation()+",100", "-layers", "composite", "to"));
-			int result = ImageTools.executeImageMagick(imageFile, args);
+			int result = ImageTools.executeImageMagickWatermark(imageFile, new IwcmFile(watermarkPath), args);
 			if (result != 0) Logger.error(GalleryDB.class, "Watermark failed: "+imageFile.getVirtualPath()+", result="+result);
 		}
 		catch (Exception e){sk.iway.iwcm.Logger.error(e);}
-		finally
-		{
-			if (temporaryWatermark != null && !temporaryWatermark.delete())
-				Logger.error(GalleryDB.class, "Cannot delete temporary watermark: "+temporaryWatermark);
-		}
 	}
 
 	/**
