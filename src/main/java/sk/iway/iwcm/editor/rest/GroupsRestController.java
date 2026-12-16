@@ -36,6 +36,7 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
@@ -123,6 +124,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
      * @param ids IDs of the folders selected for deletion
      * @return unique additional mirrors with accessible paths and a flag indicating any inaccessible mirrors
      */
+    @AiToolDescription(readOnly = true)
     @PostMapping("/deletion-preview")
     public DeleteMirrorsResult getDeletionPreview(@RequestParam("ids") List<Integer> ids) {
         return deleteMirrorsService.getGroupMirrors(ids, getUser());

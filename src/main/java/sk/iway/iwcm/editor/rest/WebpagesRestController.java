@@ -173,12 +173,14 @@ public class WebpagesRestController extends WebpagesDatatable {
      * @param ids IDs of the pages selected for deletion
      * @return unique additional mirrors with accessible paths and a flag indicating any inaccessible mirrors
      */
+    @AiToolDescription(readOnly = true)
     @PostMapping("/deletion-preview")
     public DeleteMirrorsResult getDeletionPreview(@RequestParam("ids") List<Integer> ids) {
         return deleteMirrorsService.getPageMirrors(ids, getUser());
     }
 
     /** Returns groups available on every selected page, or assigned to at least one page for removal. */
+    @AiToolDescription(readOnly = true)
     @PostMapping(value = "/perex-groups", consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<OptionDto> perexGroupOptions(@RequestBody Long[] ids, @RequestParam boolean remove) {
         if (ids.length == 0) return List.of();
@@ -202,6 +204,7 @@ public class WebpagesRestController extends WebpagesDatatable {
     }
 
     /** Returns both user group types, limited to assigned groups when removing them. */
+    @AiToolDescription(readOnly = true)
     @PostMapping(value = "/user-groups", consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<OptionDto> userGroupOptions(@RequestBody Long[] ids, @RequestParam boolean remove) {
         if (ids.length == 0) return List.of();

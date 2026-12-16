@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface AiToolDescription {
     /** Translation key or English text describing what the endpoint does. */
-    String value();
+    String value() default "";
 
     /** Publish this handler under an existing handler's tool name on the same controller and HTTP verb. */
     String replaces() default "";

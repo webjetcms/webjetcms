@@ -530,6 +530,20 @@ class AiToolDiscoveryTest {
         return request;
     }
 
+    @Test
+    void groupLookupsAndDeletionPreviewsAreReadOnlyForTextPresets() {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        permissions.add("menuWebpages");
+        for (String name : List.of("webpages_perex_group_options", "webpages_user_group_options",
+                "webpages_get_deletion_preview", "groups_get_deletion_preview")) {
+            assistant.setInstructions("@tool(" + name + ")");
+            var runtime = tools.runtimeMetadata(7, adminRequest());
+            assertTrue(runtime.toolsEnabled(), name);
+            assertFalse(runtime.toolsWrite(), name);
+        }
+    }
+
     /** The picker needs visible context; execution must still recognize a preset with inaccessible writes. */
     @Test
     void serverRuntimeDistinguishesAssignedAndPermittedWrites() {
