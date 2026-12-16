@@ -539,16 +539,27 @@ script.
             try {
                 const folders = new Map();
                 const matches = new Set();
-                for (const target of Object.values(finder.roots)) {
+                const roots = Object.values(finder.roots);
+                const failedRoots = [];
+                for (const target of roots) {
                     const response = await finder.request({
                         data: { cmd: 'tree', target, treeSearchValue: query, treeSearchType: matchType },
                         preventDefault: true,
                         preventFail: true
-                    });
+                    }).catch(() => null);
                     if (current !== generation) return;
-                    if (!Array.isArray(response.treeSearchMatches)) throw new Error('Folder search is unavailable');
+                    if (!Array.isArray(response?.treeSearchMatches)) {
+                        failedRoots.push(finder.file(target)?.name || target);
+                        continue;
+                    }
                     (response.tree || []).forEach(folder => folders.set(folder.hash, folder));
                     response.treeSearchMatches.forEach(hash => matches.add(hash));
+                }
+                if (failedRoots.length) {
+                    status.text(WJ.translate('elfinder.search.incomplete.js', [failedRoots.join(', ')]));
+                    if (failedRoots.length === roots.length) return;
+                } else {
+                    status.text(matches.size ? '' : finder.i18n('emptySearch')).prop('hidden', matches.size > 0);
                 }
                 const dirs = Array.from(folders.values());
                 finder.cache(dirs);
@@ -560,7 +571,6 @@ script.
                     finder.navHash2Elm(hash).parents('.elfinder-navbar-subtree').show()
                         .prev('.elfinder-navbar-dir').addClass('elfinder-navbar-expanded');
                 });
-                status.text(matches.size ? '' : finder.i18n('emptySearch')).prop('hidden', matches.size > 0);
             } catch (error) {
                 if (current === generation) status.text(finder.i18n('errUnknown')).prop('hidden', false);
             } finally {

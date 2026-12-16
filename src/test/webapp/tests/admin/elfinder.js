@@ -29,13 +29,18 @@ Scenario('folder tree search preserves hierarchy and clears empty results', asyn
 });
 
 Scenario('folder tree is disabled while searching and recovers after clear or failure', async ({ I }) => {
-    let release, fail = false;
+    let release, match;
     const pending = new Promise(resolve => { release = resolve; });
     await I.mockRoute('**/admin/elfinder-connector/**', async route => {
         const params = new URLSearchParams(route.request().postData());
         if (!params.has('treeSearchValue')) return route.fallback();
-        if (!fail) await pending;
-        await route.fulfill({ json: fail ? { error: 'errUnknown' } : { tree: [], treeSearchMatches: [], treeSearch: true } });
+        if (params.get('treeSearchValue') === 'autotest-pending') {
+            await pending;
+            return route.fulfill({ json: { tree: [], treeSearchMatches: [], treeSearch: true } });
+        }
+        const json = params.get('target') === match.hash
+            ? { tree: [match], treeSearchMatches: [match.hash], treeSearch: true } : { error: 'errOpen' };
+        await route.fulfill({ json });
     });
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_');
     const folder = locate('.elfinder-tree .elfinder-navbar-dir').withText('Obrázky');
@@ -54,12 +59,13 @@ Scenario('folder tree is disabled while searching and recovers after clear or fa
     release();
     await I.usePlaywrightTo('open the same folder after clearing', async ({ page }) => page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
     await I.waitForFunction(() => elFinderInstance.cwd().hash !== 'iwcm_1_', [], 10);
-    fail = true;
+    match = await I.executeScript(() => elFinderInstance.file('iwcm_1_'));
     I.fillField('.elfinder-tree-search input', 'autotest-error');
     I.pressKey('Enter');
     I.waitForVisible('.elfinder-tree-search[aria-busy="false"]', 10);
     I.dontSeeElement('.elfinder-tree[inert]');
-    I.seeElement('.elfinder-tree-search-status');
+    I.seeElement('.elfinder-tree-search-match');
+    I.see(await I.executeScript(() => elFinderInstance.file('iwcm_2_').name), '.elfinder-tree-search-status');
     I.stopMockingRoute('**/admin/elfinder-connector/**');
 });
 
