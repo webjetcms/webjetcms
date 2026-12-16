@@ -6,7 +6,7 @@ The functionality is intended to relieve editors of the burden of creating pages
 
 ## Setting
 
-Within WebJET CMS, structure mirroring is activated by setting the configuration variable ```structureMirroringConfig``` with the definition of which directories should be linked in this way.
+Mirroring requires the licensed **Mirror** module (`cmp_mirroring`). Set which folders should be mirrored to each other in the `structureMirroringConfig` variable. Without the module, WebJET ignores this setting. If you set the variable before activating the module, save it again after activation to link the root folders and their main pages.
 
 The format of the entry is as follows:
 
