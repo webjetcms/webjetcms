@@ -50,14 +50,19 @@ public class AiToolService {
                 && controller.isAssignableFrom(entry.controllerType());
     }
 
-    /** Checks a direct write or a DataTable edit row before binding supplies defaults for omitted primitives. */
-    public static boolean hasSubmittedField(HttpServletRequest request, long rowId, String field) {
+    /** Checks a dot-separated path in the original direct write or DataTable row before binding supplies defaults. */
+    public static boolean hasSubmittedField(HttpServletRequest request, long rowId, String path) {
         if (!(request.getAttribute(WRITE) instanceof AiToolProtocol.Call call)
                 || !(call.arguments().get("body") instanceof Map<?, ?> body)) return false;
-        if ("edit".equals(body.get("action")) && body.get("data") instanceof Map<?, ?> rows) {
-            return rows.get(Long.toString(rowId)) instanceof Map<?, ?> row && row.containsKey(field);
+        Object value = body;
+        if (body.containsKey("action") && body.get("data") instanceof Map<?, ?> rows) {
+            value = rows.get(Long.toString(rowId));
         }
-        return body.containsKey(field);
+        for (String part : path.split("\\.")) {
+            if (!(value instanceof Map<?, ?> fields)) return false;
+            value = fields.get(part);
+        }
+        return value != null;
     }
 
     public List<AiToolDefinition> list(HttpServletRequest request) {

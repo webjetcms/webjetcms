@@ -387,6 +387,8 @@ class AiToolDiscoveryTest {
         var row = new HashMap<String, Object>(Map.of("groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
         var stored = new GroupDetails();
         stored.setGroupId(10);
+        stored.setParentGroupId(5);
+        stored.setDefaultDocId(42);
         stored.setPasswordProtected("11");
         stored.setInternal(true);
         stored.setTempId(7);
@@ -411,6 +413,8 @@ class AiToolDiscoveryTest {
             perform(toolRequest(tool, args), 200);
             verify(groups).setGroup(stored, true);
             assertEquals(10, stored.getGroupId());
+            assertEquals(0, stored.getParentGroupId());
+            assertEquals(0, stored.getDefaultDocId());
             assertEquals("Renamed", stored.getGroupName());
             assertEquals("11", stored.getPasswordProtected());
             assertTrue(stored.isInternal());
@@ -462,17 +466,43 @@ class AiToolDiscoveryTest {
     @ParameterizedTest
     @CsvSource({"edit, 20", "remove, 20", "create, -2", "create, 20"})
     void folderEditorRejectsConflictingIdsBeforeWriting(String action, String secondKey) throws Exception {
+        var row = Map.of("groupId", 30, "groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields());
+        assertFolderBatchRejected(action, secondKey, row, "groupId");
+    }
+
+    /** A selector with a label but no ID must not move a folder to the root or clear its landing page. */
+    @ParameterizedTest
+    @CsvSource({
+        "edit, 20, parentGroupDetails.groupId",
+        "edit, 20, defaultDocDetails.docId",
+        "create, -2, parentGroupDetails.groupId",
+        "create, -2, defaultDocDetails.docId",
+        "create, 20, parentGroupDetails.groupId",
+        "create, 20, defaultDocDetails.docId"
+    })
+    void folderEditorRejectsMissingSelectorIdsBeforeWriting(String action, String secondKey, String missing) throws Exception {
+        var fields = folderEditorFields();
+        if ("parentGroupDetails.groupId".equals(missing)) {
+            fields.put("parentGroupDetails", Map.of("groupName", "Root", "navbarName", "Root"));
+        } else {
+            fields.put("defaultDocDetails", Map.of("title", "Unset", "navbar", "Unset"));
+        }
+        var row = Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", fields);
+        assertFolderBatchRejected(action, secondKey, row, "data." + secondKey + ".editorFields." + missing);
+    }
+
+    private void assertFolderBatchRejected(String action, String secondKey, Map<String, ?> secondRow, String field) throws Exception {
         useWebsiteBuilder();
         var rows = new LinkedHashMap<String, Object>();
         rows.put("create".equals(action) ? "-1" : "10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
-        rows.put(secondKey, Map.of("groupId", 30, "groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
+        rows.put(secondKey, secondRow);
         var batch = Map.of("action", action, "data", rows);
         try (var access = mockStatic(GroupsDB.class); var customFields = mockStatic(CustomFieldsService.class);
                 var events = mockStatic(WebjetEventPublisher.class)) {
             access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
             access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
             var rejected = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
-            assertTrue(rejected.getContentAsString().contains("groupId"));
+            assertTrue(rejected.getContentAsString().contains(field), rejected.getContentAsString());
             events.verifyNoInteractions();
             access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }

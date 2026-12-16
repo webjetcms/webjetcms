@@ -126,7 +126,7 @@ class GroupsRestControllerHierarchyTest {
         """)
     void folderToolPreservesOmittedAccessGroups(String originalGroups, String accessFields, String expectedGroups) {
         try (var tools = mockStatic(AiToolService.class); var users = mockStatic(UserGroupsDB.class)) {
-            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            stubFolderToolWithSelectors(tools);
             var userGroups = mock(UserGroupsDB.class);
             users.when(UserGroupsDB::getInstance).thenReturn(userGroups);
             var email = new UserGroupDetails();
@@ -151,7 +151,7 @@ class GroupsRestControllerHierarchyTest {
     @ValueSource(ints = {0, 35})
     void savesFolderToolLogonChoice(int logonPageId) {
         try (var tools = mockStatic(AiToolService.class)) {
-            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            stubFolderToolWithSelectors(tools);
             GroupDetails submitted = submittedMove(0);
             if (logonPageId > 0) {
                 var logonPage = new DocDetails();
@@ -183,7 +183,7 @@ class GroupsRestControllerHierarchyTest {
     @Test
     void folderToolDuplicationClearsTheSourceIdBeforeSaving() {
         try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class)) {
-            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            stubFolderToolWithSelectors(tools);
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
             when(user.getUserId()).thenReturn(1);
             var source = submittedMove(ORIGINAL_PARENT);
@@ -203,6 +203,12 @@ class GroupsRestControllerHierarchyTest {
             assertEquals(123, result.getData().get(0).getGroupId());
             assertEquals("Folder " + FOLDER_ID, tree.get(FOLDER_ID).getGroupName());
         }
+    }
+
+    private void stubFolderToolWithSelectors(MockedStatic<AiToolService> tools) {
+        tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+        tools.when(() -> AiToolService.hasSubmittedField(request, FOLDER_ID, "editorFields.parentGroupDetails.groupId")).thenReturn(true);
+        tools.when(() -> AiToolService.hasSubmittedField(request, FOLDER_ID, "editorFields.defaultDocDetails.docId")).thenReturn(true);
     }
 
     private void assertSavedMove(GroupDetails submitted, int newParent) {

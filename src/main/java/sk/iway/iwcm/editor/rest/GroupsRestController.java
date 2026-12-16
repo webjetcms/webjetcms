@@ -304,7 +304,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public GroupDetails editItem(GroupDetails entity, long id) { //NOSONAR
-        validateToolEditorFields(getRequest(), entity);
+        validateToolEditorFields(getRequest(), entity, null);
         GroupsDB groupsDB = GroupsDB.getInstance();
         GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
         if (entity.getGroupId() > 0 && groupDetails != null && AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
@@ -900,7 +900,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         if ("remove".equals(target.getAction())) return;
 
-        validateToolEditorFields(request, entity);
+        validateToolEditorFields(request, entity, id);
         int parentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
         if (!GroupsDB.isGroupEditable(user, parentGroupId)) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance().getText("user.rights.no_folder_rights"));
@@ -937,12 +937,20 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     }
 
     /** Check every tool row before the batch starts and direct writes before conversion. */
-    private static void validateToolEditorFields(HttpServletRequest request, GroupDetails entity) {
+    private static void validateToolEditorFields(HttpServletRequest request, GroupDetails entity, Long rowId) {
         if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
         GroupEditorField fields = entity.getEditorFields();
         if (fields == null) throw InvalidFolderToolInput.missing("editorFields");
         if (fields.getParentGroupDetails() == null) throw InvalidFolderToolInput.missing("editorFields.parentGroupDetails");
         if (fields.getDefaultDocDetails() == null) throw InvalidFolderToolInput.missing("editorFields.defaultDocDetails");
+        // Direct writes require these IDs in their schema. Batch rows must distinguish an omitted ID from zero.
+        if (rowId != null) {
+            for (String path : List.of("editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId")) {
+                if (!AiToolService.hasSubmittedField(request, rowId, path)) {
+                    throw InvalidFolderToolInput.missing("data." + rowId + "." + path);
+                }
+            }
+        }
         if (!fields.isUseDefaultLogonPage() && fields.getLogonPage() == null) {
             throw InvalidFolderToolInput.missing("editorFields.logonPage");
         }
