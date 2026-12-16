@@ -6,6 +6,7 @@
 
 ### AI assistant tools
 
+- **For administrators** – After the upgrade, existing chat assistants with no assigned tools, groups or skills can use all tools available to the signed-in user, including tools that modify records. To limit access, assign specific tools in the [assistant’s instructions](redactor/ai/settings/README.md#card-instructions) (#401).
 - For multi-step requests, [AI Chat](redactor/ai/chat/README.md#tool-calls) can show a task plan and progress for each step. You can reopen the plan in a saved conversation (#401).
 - [AI Chat](redactor/ai/chat/README.md#tool-calls) can find and change records using your permissions. It shows tool calls and write results. Choose **Open result** to open the created record, such as a page version or folder (#401).
 - In [AI Chat](redactor/ai/chat/README.md#selecting-a-skill-group-or-tool), type `$` to select a skill, a tool group or a tool. Each tab shows the number of matches. A colored badge identifies each tool’s HTTP method (#401).

@@ -6,6 +6,7 @@
 
 ### Nástroje AI asistentů
 
+- **Pro správce** – Po aktualizaci mohou i stávající chatoví asistenti bez přiřazených nástrojů, skupin či dovedností používat všechny nástroje dostupné přihlášenému uživateli včetně nástrojů pro zápis. Výběr omezíte přiřazením konkrétních nástrojů v [instrukcích asistenta](redactor/ai/settings/README.md#karta-instrukce) (#401).
 - U složitějších zadání může [AI chat](redactor/ai/chat/README.md#volání-nástrojů) zobrazit plán úlohy a průběh jednotlivých kroků. V uloženém rozhovoru můžete plán znovu rozbalit (#401).
 - [AI chat](redactor/ai/chat/README.md#volání-nástrojů) umožňuje vyhledávat a měnit záznamy s vašimi oprávněními. Zobrazuje volané nástroje a výsledky zápisu. Odkazem **Otevřít výsledek** přejdete na vytvořený záznam, například na verzi stránky nebo složku (#401).
 - V [AI chatu](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) zadejte `$` a vyberte dovednost, skupinu nástrojů nebo konkrétní nástroj. Na kartách uvidíte počet výsledků. Barevný štítek u nástroje označuje jeho HTTP metodu (#401).
