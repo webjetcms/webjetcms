@@ -810,7 +810,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     }
 
     private static String getParentHierarchyError(GroupsDB groupsDB, int groupId, int parentGroupId) {
-        if (parentGroupId <= 0) return null;
+        if (parentGroupId == 0) return null;
+        if (parentGroupId < 0) return "editor.parent_group_error_missing";
         if (parentGroupId == groupId) return "editor.parent_group_error_same_folder";
 
         Set<Integer> visited = new HashSet<>();

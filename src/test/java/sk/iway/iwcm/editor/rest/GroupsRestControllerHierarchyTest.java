@@ -78,6 +78,7 @@ class GroupsRestControllerHierarchyTest {
     /** Both entry points reject an invalid destination before the cached folder or its database row changes. */
     @ParameterizedTest
     @CsvSource({
+        "-1, editor.parent_group_error_missing",
         "10, editor.parent_group_error_same_folder",
         "11, editor.parent_group_error_child_folder",
         "65, editor.parent_group_error_child_folder",
