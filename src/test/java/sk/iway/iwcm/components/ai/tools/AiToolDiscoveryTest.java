@@ -315,6 +315,9 @@ class AiToolDiscoveryTest {
         assertEquals(List.of("true"), list.get("recursive"));
         assertEquals(List.of("4"), list.get("tempId"));
         assertThrows(IllegalArgumentException.class, () -> registry.lookup("groups_get_all").inputs().bind(Map.of("recursive", true)));
+        var action = registry.lookup("webpages_action").inputs();
+        assertEquals(List.of("30"), action.bind(Map.of("action", "addPerexGroup", "ids[]", List.of(1), "customData", 30)).query().get("customData"));
+        assertFalse(action.bind(Map.of("action", "recoverDoc", "ids[]", List.of(1))).query().containsKey("customData"));
         var edit = registry.lookup("webpages_edit").definition().inputSchema();
         assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "editorFields", Map.of("groupDetails", Map.of("groupName", "Test", "navbarName", "Test")))),
                 "arguments.body.editorFields.groupDetails.groupId is required.");

@@ -85,6 +85,8 @@ import sk.iway.iwcm.users.UserGroupsDB;
 @AiToolEndpoint(method = "createFromFolder", requiredBody = "title", query =
     @Query(name = "groupId", required = true, description = "Positive ID of the destination webpage folder."))
 @AiToolEndpoint(method = "edit", requiredBody = "editorFields.groupDetails.groupId")
+@AiToolEndpoint(method = "action", query = @Query(name = "customData",
+    description = "Required tag ID for addPerexGroup/removePerexGroup or user group ID for addUserGroup/removeUserGroup."))
 public class WebpagesRestController extends WebpagesDatatable {
 
     private final DeleteMirrorsService deleteMirrorsService;
