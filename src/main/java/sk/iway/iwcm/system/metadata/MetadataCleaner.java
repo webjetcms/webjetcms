@@ -4,9 +4,12 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.io.IwcmFile;
@@ -47,7 +50,7 @@ public class MetadataCleaner {
 				}
 
 				File f = new File(metadataRemoverCommand);
-				if (f.exists() && f.canRead())
+				if (f.isFile() && f.canRead())
 				{
 					//overi, ci sa pripona suboru nachadza medzi filtrovanymi priponami.
 					if (matchesExtension(file.getName()))
@@ -55,45 +58,33 @@ public class MetadataCleaner {
 						waitForGfs();
 
 						Logger.debug(MetadataCleaner.class, "executing metadata remover: " + metadataRemoverCommand);
-						Runtime rt = Runtime.getRuntime();
-						String[] params = Tools.getTokens(metadataRemoverParams, " ");
-						String[] args = new String[params.length+1];
-						int index=0;
-						args[index++] = metadataRemoverCommand;
-						//naseka argumenty do pola
-						for (int i=0; i<params.length; i++)
+						boolean dbStorage = IwcmFsDB.useDBStorage(file.getVirtualPath());
+						String filePath = file.getAbsolutePath();
+						if (dbStorage)
 						{
-							if (params[i].indexOf("{filePath}")!=-1)
+							filePath = IwcmFsDB.getTempFilePath(file.getPath());
+						}
+						FileTools.validateCommandPath(filePath);
+						if (dbStorage)
+						{
+							IwcmFsDB.writeFileToDisk(new File(file.getPath()), new File(filePath));
+						}
+
+						List<String> args = new ArrayList<>();
+						args.add(f.getAbsolutePath());
+						for (String param : Tools.getTokens(metadataRemoverParams, " "))
+						{
+							if (param.contains("{filePath}"))
 							{
-								//ak je DBFS, vytvori lokalnu kopiu na disku, na konci ju ulozi opat do DB.
-								if (IwcmFsDB.useDBStorage(file.getVirtualPath()))
-								{
-									IwcmFsDB.writeFileToDisk(new File(file.getPath()),new File(IwcmFsDB.getTempFilePath(file.getPath())));
-									args[index++] = IwcmFsDB.getTempFilePath(file.getPath());
-								}
-								else
-								{
-									args[index++] = file.getPath();
-								}
+								args.add(filePath);
 							}
 							else
 							{
-								args[index++] = params[i];
-							}
-
-						}
-
-						String cmdString = "";
-						if (args != null)
-						{
-							for (int i = 0; i < args.length; i++)
-							{
-								if (Tools.isNotEmpty(args[i]))
-									cmdString += " " + args[i];
+								args.add(param);
 							}
 						}
-						Logger.debug(MetadataCleaner.class, "CMD:\n" + cmdString);
-						Process proc = rt.exec(args);
+						Logger.debug(MetadataCleaner.class, "CMD:\n" + String.join(" ", args));
+						Process proc = new ProcessBuilder(args).start();
 						InputStream stderr = proc.getErrorStream();
 						BufferedReader br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
 						String line = null;
@@ -105,10 +96,10 @@ public class MetadataCleaner {
 						int exitValue = proc.waitFor();
 
 						//ak ide o subor z DBFS, ulozi ho naspat do DB
-						if (IwcmFsDB.useDBStorage(file.getVirtualPath()))
+						if (dbStorage)
 						{
-							IwcmFsDB.writeFileToDB(new File(IwcmFsDB.getTempFilePath(file.getVirtualPath())), new File(file.getVirtualPath()));
-							new File(IwcmFsDB.getTempFilePath(file.getVirtualPath())).delete();
+							IwcmFsDB.writeFileToDB(new File(filePath), new File(file.getVirtualPath()));
+							new File(filePath).delete();
 						}
 
 						if (exitValue==0)

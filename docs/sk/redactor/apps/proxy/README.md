@@ -12,9 +12,9 @@ Po vytvorení stránky je potrebné nastaviť parametre mapovania adries. Prejdi
 
 - Názov - váš identifikačný názov proxy (ľubovoľný text)
 - Lokálna URL adresa - adresa mapovania na vašom web sídle, napríklad ```/cobrand/poistenie/``` (bez koncovej ```*```). Vo web stránkach vytvorte web stránku s takouto URL adresou, môžete použiť znak `*` v URL adrese, napr. `/cobrand/poistenie/*` pre vytvorenie web stránky, ktorá bude akceptovať všetky URL začínajúce na zadanú hodnotu.
-- Vzdialený server - adresa vzdialeného servera (bez http prefixu), napríklad ```reservations.bookhostels.com```
-- Vzdialená URL adresa - URL adresa vzdialeného servera, napríklad ```/custom/index.php```
-- Vzdialený port - port na ktorom beží vzdialený server, štandardne ```80```
+- Vzdialený server - názov servera alebo IP adresa bez portu, cesty a prihlasovacích údajov, napríklad `partner.example.com` alebo `192.168.1.10`. Pri type `ProxyByHttpClient4` môžete uviesť aj protokol, napríklad `https://partner.example.com`. Pri type `ProxyBySocket` zadajte iba názov servera alebo IP adresu.
+- Vzdialená URL adresa - cesta začínajúca znakom `/`, napríklad `/custom/index.php` alebo `/web/kalkulacka/`. Zadajte ju bez parametrov a fragmentu. Pri mapovaní adresára ukončite lokálnu aj vzdialenú cestu znakom `/`.
+- Vzdialený port - číslo od `1` do `65535`. Ak pri type `ProxyByHttpClient4` neuvediete protokol, pre port `443` sa použije HTTPS a pre ostatné porty HTTP.
 - Kódovanie znakov - kódovanie znakov vzdialeného servera (napr. ```windows-1250``` alebo ```utf-8```)
 - Typ proxy - zvoľte možnosť `ProxyByHttpClient4`, staršia verzia `ProxyBySocket` nepodporuje všetky možnosti (napr. autorizáciu).
 - Prípony vložené do stránky - zoznam prípon, ktoré budú vkladané do web stránky (napr. ```.htm,.html,.php,.asp,.aspx,.jsp,.do,.action```), ostatné súbory (obrázky, PDF...) budú priamo poslané na výstup. Ak proxy používate pre volanie REST služby zadajte prázdnu hodnotu, pre takto zadanú hodnotu sa odpoveď nikdy nebude vkladať do web stránky, odpoveď sa prepošle priamo na klienta.
@@ -23,13 +23,25 @@ Po vytvorení stránky je potrebné nastaviť parametre mapovania adries. Prejdi
 - HTML kód orezania - začiatok - koniec HTML kódu pre orezanie, napríklad ```</body```
 - Ponechať koncový HTML kód vo výstupe - podobne ako začiatočný kód pri zapnutí možnosti vloží do výstupu aj zadaný koncový HTML kód.
 
-Do poľa Lokálna URL adresa je možné zadať viacero URL adries (každá na nový riadok), ktoré sa použijú pre volanie proxy, majú nasledovné možnosti:
+Do poľa **Lokálna URL adresa** zadajte každé pravidlo na samostatný riadok. Prefix začnite znakom `/` a presnú cestu uzavrite medzi znaky `^` a `$`.
 
 - `/url-adresa/` - použije sa pre stránky začínajúce na uvedenú URL adresu, napr. aj pre `/url-adresa/25/`.
-- `^/url-adresa/$` - použije sa pre stránky s presne zadanou URL adresu, čiže len pre URL adresu `/url-adresa/`.
-- `/url-adresa/$` - použije sa pre stránky s adresou končiacou na zadanú hodnotu, napr. pre `/nieco/ine//url-adresa/`.
+- `^/url-adresa/$` platí iba pre cestu `/url-adresa/`.
+- `/url-adresa/$` platí pre cesty končiace na `/url-adresa/`, napríklad `/nieco/ine/url-adresa/`. Môžete zadať aj príponu súboru, napríklad `.jsp$`.
+
+## Kontrola mapovaní pred aktualizáciou
+
+V časti **Aplikácie → Proxy** skontrolujte mapovania typu `ProxyByHttpClient4` (aj staršie `ProxyByHttpClient`). Pri ukladaní WebJET kontroluje každý lokálny prefix. Koncovú lomku `/` uveďte na oboch cestách alebo ju na oboch vynechajte. Aktualizácia existujúce záznamy automaticky nezmení.
+
+- Pri mapovaní adresára použite napríklad `/local/` → `/remote/`. Požiadavka na `/local/item` sa odošle na `/remote/item`. Funguje aj dvojica `/local` → `/remote`. Pravidlo `/shop` obslúži aj `/shop/polozka`. Pre `/shop-help` WebJET pokračuje ďalším pravidlom.
+- Ak máte pre `/local/` nastavenú cestu `/remote` alebo `/remote/report-`, požiadavka na `/local/item` skončí chybou HTTP 400. Proxy už nepripája názov položky priamo k názvu vzdialeného súboru. Ak potrebujete konkrétny súbor, zadajte presnú zhodu, napríklad `^/local/item$` → `/remote/report-item`.
+- Pravidlá s presnou zhodou a zhodou podľa konca adresy (zakončené znakom `$`) smerujú priamo na zadanú vzdialenú cestu. Kontrola koncovej lomky sa na ne nevzťahuje.
 
 ## Zabezpečenie
+
+Pri type `ProxyByHttpClient4` môže návštevník cez mapovanie adresára vybrať cestu v danom adresári a odoslať parametre. Ak napríklad mapujete `/poistenie/` na `/web/kalkulacka/`, požiadavka `/poistenie/auto/?rok=2025` sa na nakonfigurovanom serveri spracuje ako `/web/kalkulacka/auto/?rok=2025`. Ak chcete sprístupniť jedinú stránku, použite presnú zhodu, napríklad `^/poistenie/$`.
+
+Presmerovanie v rámci mapovania WebJET preloží na lokálnu adresu a odovzdá ho prehliadaču. Ak vzdialený server pri presmerovaní nastaví platnú cookie, WebJET dokončí presmerovanie s touto cookie na serveri. Cookie platí iba počas vybavovania aktuálnej požiadavky. WebJET pri každom kroku overí protokol, server, port a cestu v mapovaní. Pri nepovolenom cieli alebo po prekročení desiatich presmerovaní vráti chybu `502`. Neplatnú cestu v pôvodnej požiadavke návštevníka odmietne s chybou `400`.
 
 V karte zabezpečenie je možné aktivovať autorizáciu voči vzdialenému serveru. Pri volaní REST služby sa v HTTP hlavičke `AUTH_USER_CMS` posiela prihlasovacie meno aktuálne prihláseného používateľa (ak je prihlásený).
 
