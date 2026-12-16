@@ -20,7 +20,7 @@ Set the ID of the folder to clone from.
 
 Set the ID of the folder to clone to. In this folder, pages and subfolders will be created based on the source folder.
 
-For a one-time clone, select a target folder without existing mirroring links. WebJET will also check its subfolders and pages. If the source folder itself does not have a link, it will also check its contents. If cloning would break any links, WebJET will not run it and will indicate in a message whether the source or target folder needs to be changed.
+For a one-time clone, select a destination folder where neither the folder itself nor any of its pages or subfolders have a mirror ID. If the source folder does not have a mirror ID, the same condition applies to its contents. WebJET will indicate in a message which folder needs to be changed.
 
 ### Keep mirroring active
 

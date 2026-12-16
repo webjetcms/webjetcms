@@ -20,7 +20,7 @@ Nastavte ID složky ze které se bude klonovat.
 
 Nastavte ID složky do které se bude klonovat. Tato složka vytvoří stránky a podsložky podle zdrojové složky.
 
-Při jednorázovém klonování vyberte cílovou složku bez existujících propojení zrcadlení. WebJET zkontroluje také jeho podsložky a stránky. Pokud samotná zdrojová složka nemá odkaz, zkontroluje také její obsah. Pokud by klonování zrušilo některé propojení, WebJET jej nespustí av hlášení uvede, zda je třeba změnit zdrojovou nebo cílovou složku.
+Při jednorázovém klonování vyberte cílovou složku, ve které nemá ID zrcadlení samotnou složku ani žádná z jejích stránek či podsložek. Pokud zdrojová složka nemá ID zrcadlení, ta samá podmínka platí i pro její obsah. WebJET v hlášení uvede, kterou složku je třeba změnit.
 
 ### Ponechat aktivní zrcadlení
 

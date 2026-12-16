@@ -20,7 +20,7 @@ Nastavte ID priečinka z ktorého sa bude klonovať.
 
 Nastavte ID priečinka do ktorého sa bude klonovať. V tomto priečinku sa vytvoria stránky a pod-priečinky podľa zdrojového priečinka.
 
-Pri jednorazovom klonovaní vyberte cieľový priečinok bez existujúcich prepojení zrkadlenia. WebJET skontroluje aj jeho podpriečinky a stránky. Ak samotný zdrojový priečinok nemá prepojenie, skontroluje aj jeho obsah. Ak by klonovanie zrušilo niektoré prepojenie, WebJET ho nespustí a v hlásení uvedie, či treba zmeniť zdrojový alebo cieľový priečinok.
+Pri jednorazovom klonovaní vyberte cieľový priečinok, v ktorom nemá ID zrkadlenia samotný priečinok ani žiadna z jeho stránok či podpriečinkov. Ak zdrojový priečinok nemá ID zrkadlenia, tá istá podmienka platí aj pre jeho obsah. WebJET v hlásení uvedie, ktorý priečinok treba zmeniť.
 
 ### Ponechať aktívne zrkadlenie
 

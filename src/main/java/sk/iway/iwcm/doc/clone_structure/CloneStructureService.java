@@ -5,6 +5,8 @@ import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.commons.collections4.ListUtils;
+
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +36,7 @@ import sk.iway.iwcm.users.UsersDB;
 public class CloneStructureService {
 
     private static final String CONFIG_KEY = "structureMirroringConfig";
+    private record SourceSyncId(int groupId, int syncId) {}
 
     private CloneStructureService() {
         //Utility class
@@ -84,12 +87,38 @@ public class CloneStructureService {
         ConfDB.setName(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, true));
     }
 
+    private static <T> List<List<T>> idBatches(List<T> ids) {
+        // Bound each SQL statement even when the configured IN-list limit is higher.
+        return ListUtils.partition(ids, Math.min(1000, DB.getInClauseMaxItems()));
+    }
+
+    private static List<List<Integer>> groupIdBatches(int rootId) {
+        List<GroupDetails> groups = GroupsDB.getInstance().getGroupsTree(rootId, true, true);
+        return idBatches(groups.stream().map(GroupDetails::getGroupId).toList());
+    }
+
     /** Check stored IDs even when the mirroring module or its configuration is inactive. */
-    private static boolean hasSyncIds(String groupIds) {
-        String condition = "sync_id > 0 AND " + DB.getInCondition("group_id", groupIds);
+    private static boolean hasSyncIds(int rootId) {
         SimpleQuery query = new SimpleQuery();
-        return query.forInt("SELECT COUNT(*) FROM groups WHERE " + condition) > 0
-            || query.forInt("SELECT COUNT(*) FROM documents WHERE " + condition) > 0;
+        for (List<Integer> ids : groupIdBatches(rootId)) {
+            String condition = "sync_id > 0 AND " + DB.getInCondition("group_id", ids);
+            if (query.forInt("SELECT COUNT(*) FROM groups WHERE " + condition) > 0
+                || query.forInt("SELECT COUNT(*) FROM documents WHERE " + condition) > 0) return true;
+        }
+        return false;
+    }
+
+    private static int clearCloneBatch(String condition) {
+        int failures = 0;
+        for (String table : List.of("groups", "documents")) {
+            try {
+                new SimpleQuery().execute("UPDATE " + table + " SET sync_id=0 WHERE " + condition);
+            } catch (IllegalStateException ex) {
+                Logger.error(CloneStructureService.class, "Could not clear clone sync IDs in " + table, ex);
+                failures++;
+            }
+        }
+        return failures;
     }
 
     /**
@@ -101,7 +130,7 @@ public class CloneStructureService {
      * @param domainName - name of current domain
      * @param temporarySyncIds collects IDs for one-time clone cleanup, or null for persistent mirroring
      */
-	private static void setSyncId(GroupDetails group, String domainName, List<Integer> temporarySyncIds) {
+	private static void setSyncId(GroupDetails group, String domainName, List<SourceSyncId> temporarySyncIds) {
         int syncId = group.getSyncId();
         if(syncId < 1) {
             syncId = PkeyGenerator.getNextValue("structuremirroring");
@@ -110,7 +139,7 @@ public class CloneStructureService {
             } else {
                 (new SimpleQuery()).execute("UPDATE groups SET sync_id=? WHERE group_id=?", syncId, group.getGroupId());
             }
-            if (temporarySyncIds != null) temporarySyncIds.add(syncId);
+            if (temporarySyncIds != null) temporarySyncIds.add(new SourceSyncId(group.getGroupId(), syncId));
             group.setSyncId(syncId);
             GroupDetails cached = GroupsDB.getInstance().getGroup(group.getGroupId());
             if (cached != null) cached.setSyncId(syncId);
@@ -125,12 +154,12 @@ public class CloneStructureService {
      * @param doc
      * @param temporarySyncIds collects IDs for one-time clone cleanup, or null for persistent mirroring
      */
-    private static void setSyncId(DocDetails doc, List<Integer> temporarySyncIds) {
+    private static void setSyncId(DocDetails doc, List<SourceSyncId> temporarySyncIds) {
         int syncId = doc.getSyncId();
         if(syncId < 1) {
             syncId = PkeyGenerator.getNextValue("structuremirroring");
             (new SimpleQuery()).execute("UPDATE documents SET sync_id=? WHERE doc_id=?", syncId, doc.getDocId());
-            if (temporarySyncIds != null) temporarySyncIds.add(syncId);
+            if (temporarySyncIds != null) temporarySyncIds.add(new SourceSyncId(doc.getGroupId(), syncId));
             doc.setSyncId(syncId);
         }
     }
@@ -201,14 +230,12 @@ public class CloneStructureService {
         }
 
         // Check for existing links before assigning any temporary IDs.
-        String sourceGroupIds = null;
         if (!keepMirroring) {
-            if (hasSyncIds(groupsDB.getSubgroupsIds(destGroupId))) {
+            if (hasSyncIds(destGroupId)) {
                 handleError(response, session, prop, "components.clone-structure.destination-mirrored", "Destination subtree contains sync IDs");
                 return null;
             }
-            sourceGroupIds = groupsDB.getSubgroupsIds(srcGroupId);
-            if (GroupMirroringServiceV9.getSyncId(srcGroupId) < 1 && hasSyncIds(sourceGroupIds)) {
+            if (GroupMirroringServiceV9.getSyncId(srcGroupId) < 1 && hasSyncIds(srcGroupId)) {
                 handleError(response, session, prop, "components.clone-structure.source-mirrored", "Source subtree contains sync IDs");
                 return null;
             }
@@ -235,7 +262,7 @@ public class CloneStructureService {
         println(out, prop.getText("components.clone.copy_dir") + ": " + srcGroupId + " -> " + destGroupId);
 
         // Scope the temporary mapping and clone behavior to this request while mirroring events run.
-        List<Integer> temporarySyncIds = keepMirroring ? null : new ArrayList<>();
+        List<SourceSyncId> temporarySyncIds = keepMirroring ? null : new ArrayList<>();
         Object originalConfig = RequestBean.getAttribute(CONFIG_KEY);
         RequestBean.setAttribute(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, keepMirroring));
         try {
@@ -275,13 +302,16 @@ public class CloneStructureService {
         if (keepMirroring) {
             saveMirroringConfig(srcGroupId, destGroupId, domainName);
         } else {
-            if (!temporarySyncIds.isEmpty()) {
-                String condition = DB.getInCondition("group_id", sourceGroupIds) + " AND " + DB.getInCondition("sync_id", temporarySyncIds);
-                SimpleQuery query = new SimpleQuery();
-                query.execute("UPDATE groups SET sync_id=0 WHERE " + condition);
-                query.execute("UPDATE documents SET sync_id=0 WHERE " + condition);
+            int failures = 0;
+            for (List<SourceSyncId> batch : idBatches(temporarySyncIds)) {
+                String condition = DB.getInCondition("group_id", batch.stream().map(SourceSyncId::groupId).distinct().toList())
+                    + " AND " + DB.getInCondition("sync_id", batch.stream().map(SourceSyncId::syncId).toList());
+                failures += clearCloneBatch(condition);
             }
-            MirroringService.clearSyncId(destGroupId);
+            for (List<Integer> ids : groupIdBatches(destGroupId)) {
+                failures += clearCloneBatch(DB.getInCondition("group_id", ids));
+            }
+            if (failures > 0) println(out, prop.getText("components.clone-structure.cleanup-incomplete"));
         }
 
         DocDB.getInstance(true);

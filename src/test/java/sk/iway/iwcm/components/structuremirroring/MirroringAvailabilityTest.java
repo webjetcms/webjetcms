@@ -113,14 +113,15 @@ class MirroringAvailabilityTest {
 
     @ParameterizedTest
     @CsvSource({
-        "false, true, false, 0",
-        "true, false, false, 0",
-        "true, false, false, 66",
-        "true, true, true, 66",
-        "false, true, true, 0",
-        "true, false, true, 0"
+        "false, true, false, 0, false",
+        "true, false, false, 0, false",
+        "true, false, false, 66, false",
+        "true, true, true, 66, false",
+        "false, true, true, 0, false",
+        "true, false, true, 0, false",
+        "true, true, false, 0, true"
     })
-    void clonesFolderOnlyWhenRequestedMirroringIsAllowed(boolean licensed, boolean permitted, boolean keepMirroring, int sourceSyncId) throws Exception {
+    void clonesFolderOnlyWhenRequestedMirroringIsAllowed(boolean licensed, boolean permitted, boolean keepMirroring, int sourceSyncId, boolean failCleanup) throws Exception {
         GroupsDB groups = mock(GroupsDB.class);
         Identity user = mock(Identity.class);
         when(user.isEnabledItem("cmp_mirroring")).thenReturn(permitted);
@@ -138,7 +139,11 @@ class MirroringAvailabilityTest {
                 var keys = mockStatic(PkeyGenerator.class);
                 var queries = mockConstruction(SimpleQuery.class, (query, construction) -> {
                     when(query.forInt("SELECT sync_id FROM groups WHERE group_id=?", 10)).thenReturn(sourceSyncId);
-                    doAnswer(call -> cleanupUpdates.add(call.getArgument(0))).when(query).execute(contains("SET sync_id=0"));
+                    doAnswer(call -> {
+                        cleanupUpdates.add(call.getArgument(0));
+                        if (failCleanup && cleanupUpdates.size() == 1) throw new IllegalStateException("Batch failed");
+                        return null;
+                    }).when(query).execute(contains("SET sync_id=0"));
                 });
                 var mirrorLookups = mockConstruction(ComplexQuery.class);
                 var config = mockStatic(ConfDB.class)) {
@@ -146,12 +151,14 @@ class MirroringAvailabilityTest {
             registry.when(Modules::getInstance).thenReturn(modules);
             when(modules.isAvailable("cmp_mirroring")).thenReturn(licensed);
             constants.when(() -> Constants.getString("structureMirroringConfig")).thenReturn("10,30:old");
+            if (failCleanup) constants.when(() -> Constants.getInt("dbInClauseMaxItems")).thenReturn(2);
             domain.when(CloudToolsForCore::getDomainName).thenReturn("example.test");
             users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
             Prop prop = mock(Prop.class);
             translations.when(() -> Prop.getInstance(request)).thenReturn(prop);
             translations.when(Prop::getInstance).thenReturn(prop);
             when(prop.getText("editor.dir.new_dir")).thenReturn("New folder");
+            when(prop.getText("components.clone-structure.cleanup-incomplete")).thenReturn("Incomplete cleanup");
             RequestBean requestBean = new RequestBean();
             requestBean.setSpringContext(spring);
             context.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(requestBean);
@@ -187,19 +194,23 @@ class MirroringAvailabilityTest {
             GroupDetails copy = new GroupDetails();
             when(groups.getGroup(10)).thenReturn(source);
             when(groups.getGroup(20)).thenReturn(destination);
-            when(groups.getSubgroupsIds(10)).thenReturn("10,11");
-            when(groups.getSubgroupsIds(20)).thenReturn("20");
             when(groups.getParentGroups(11, true)).thenReturn(List.of(source, child));
             when(groups.getParentGroups(20, true)).thenReturn(List.of(destination));
             when(groups.getNewGroupDetails("News", 20)).thenReturn(copy);
             when(groups.getGroupsTree(10, true, true)).thenAnswer(call -> {
-                assertTrue(MirroringService.isCloneAction());
-                assertArrayEquals(new int[]{10, 20}, MirroringService.getRootIds(10));
-                assertEquals(keepMirroring ? "10,30,20:old" : "10,20:example.test", RequestBean.getAttribute("structureMirroringConfig"));
-                if (!keepMirroring) assertNull(MirroringService.getRootIds(30));
+                if (MirroringService.isCloneAction()) {
+                    assertArrayEquals(new int[]{10, 20}, MirroringService.getRootIds(10));
+                    assertEquals(keepMirroring ? "10,30,20:old" : "10,20:example.test", RequestBean.getAttribute("structureMirroringConfig"));
+                    if (!keepMirroring) assertNull(MirroringService.getRootIds(30));
+                }
                 return List.of(source, child);
             });
-            when(groups.getGroupsTree(20, true, true)).thenReturn(List.of(destination));
+            GroupDetails copiedFolder = new GroupDetails();
+            copiedFolder.setGroupId(21);
+            GroupDetails copiedSubfolder = new GroupDetails();
+            copiedSubfolder.setGroupId(22);
+            when(groups.getGroupsTree(20, true, true)).thenReturn(List.of(destination))
+                .thenReturn(List.of(destination, copiedFolder, copiedSubfolder));
 
             var response = new MockHttpServletResponse();
             CloneStructureService.cloneStructure(10, 20, keepMirroring, false, request, response);
@@ -216,19 +227,31 @@ class MirroringAvailabilityTest {
             assertEquals(20, copy.getParentGroupId());
             assertEquals(child.getSyncId(), copy.getSyncId());
             assertFalse(MirroringService.isCloneAction());
+            assertEquals(failCleanup, response.getContentAsString().contains("Incomplete cleanup"));
             if (keepMirroring) {
-                verify(groups, never()).getSubgroupsIds(anyInt());
+                verify(groups, never()).getGroupsTree(20, true, true);
                 assertTrue(cleanupUpdates.isEmpty());
                 config.verify(() -> ConfDB.setName("structureMirroringConfig", "10,30,20:old"));
             } else {
-                String destinationCondition = DB.getInCondition("group_id", "20");
-                String sourceCondition = DB.getInCondition("group_id", "10,11") + " AND "
-                    + DB.getInCondition("sync_id", sourceSyncId > 0 ? "77,78" : "77,78,79");
-                assertEquals(List.of(
-                    "UPDATE groups SET sync_id=0 WHERE " + sourceCondition,
-                    "UPDATE documents SET sync_id=0 WHERE " + sourceCondition,
-                    "UPDATE groups SET sync_id=0 WHERE " + destinationCondition,
-                    "UPDATE documents SET sync_id=0 WHERE " + destinationCondition), cleanupUpdates);
+                List<String> conditions;
+                if (failCleanup) {
+                    conditions = List.of(
+                        DB.getInCondition("group_id", "10,11") + " AND " + DB.getInCondition("sync_id", "77,78"),
+                        DB.getInCondition("group_id", "11") + " AND " + DB.getInCondition("sync_id", "79"),
+                        DB.getInCondition("group_id", "20,21"), DB.getInCondition("group_id", "22"));
+                } else {
+                    String sourceCondition = DB.getInCondition("group_id", sourceSyncId > 0 ? "11" : "10,11") + " AND "
+                        + DB.getInCondition("sync_id", sourceSyncId > 0 ? "77,78" : "77,78,79");
+                    conditions = List.of(sourceCondition, DB.getInCondition("group_id", "20,21,22"));
+                }
+                List<String> expectedUpdates = new ArrayList<>();
+                for (String condition : conditions) {
+                    expectedUpdates.add("UPDATE groups SET sync_id=0 WHERE " + condition);
+                    expectedUpdates.add("UPDATE documents SET sync_id=0 WHERE " + condition);
+                }
+                assertEquals(expectedUpdates, cleanupUpdates);
+                docAccess.verify(() -> DocDB.getInstance(true));
+                groupAccess.verify(() -> GroupsDB.getInstance(true));
                 assertNull(MirroringService.getRootIds(20));
                 config.verifyNoInteractions();
             }
@@ -248,15 +271,16 @@ class MirroringAvailabilityTest {
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         String errorKey = "components.clone-structure." + side + "-mirrored";
-        String groupIds = rootId + "," + (rootId + 1);
-        String lookup = "SELECT COUNT(*) FROM " + table + " WHERE sync_id > 0 AND " + DB.getInCondition("group_id", groupIds);
-        try (var domain = mockStatic(CloudToolsForCore.class);
+        String lookup = "SELECT COUNT(*) FROM " + table + " WHERE sync_id > 0 AND " + DB.getInCondition("group_id", List.of(rootId + 1));
+        try (var constants = mockStatic(Constants.class);
+                var domain = mockStatic(CloudToolsForCore.class);
                 var users = mockStatic(UsersDB.class);
                 var groupAccess = mockStatic(GroupsDB.class);
                 var docAccess = mockStatic(DocDB.class);
                 var translations = mockStatic(Prop.class);
                 var queries = mockConstruction(SimpleQuery.class, (query, context) -> when(query.forInt(lookup)).thenReturn(1));
                 var config = mockStatic(ConfDB.class)) {
+            constants.when(() -> Constants.getInt("dbInClauseMaxItems")).thenReturn(1);
             domain.when(CloudToolsForCore::getDomainName).thenReturn("example.test");
             users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
             Prop prop = mock(Prop.class);
@@ -271,15 +295,14 @@ class MirroringAvailabilityTest {
                 groupAccess.when(() -> GroupsDB.isGroupEditable(user, id)).thenReturn(true);
                 GroupDetails child = new GroupDetails();
                 child.setGroupId(id + 1);
-                when(groups.getGroupsTree(id, false, true)).thenReturn(List.of(child));
-                when(groups.getSubgroupsIds(id)).thenCallRealMethod();
+                when(groups.getGroupsTree(id, true, true)).thenReturn(List.of(root, child));
             }
 
             CloneStructureService.cloneStructure(10, 20, false, false, request, response);
 
             assertEquals("/components/clone_structure/clone_structure.jsp", response.getRedirectedUrl());
             assertEquals("Existing links in " + side, request.getSession().getAttribute("err_msg"));
-            verify(groups, never()).getGroupsTree(anyInt(), eq(true), anyBoolean());
+            docAccess.verifyNoInteractions();
             verify(groups, never()).setGroup(any(GroupDetails.class), anyBoolean());
             for (SimpleQuery query : queries.constructed()) verify(query, never()).execute(anyString(), any(Object[].class));
             config.verifyNoInteractions();
