@@ -63,6 +63,7 @@ async function readToolResult(response, name, responseType) {
 async function callEndpoint(assistantId, call, signal) {
     const observation = { name: call.name, arguments: call.arguments, status: 0, result: null, uncertain: false };
     let entitiesHeader;
+    let invalidArguments = false;
     if (typeof call.progress === 'string') observation.progress = call.progress;
     const delivery = new AbortController();
     const abort = () => delivery.abort();
@@ -80,18 +81,18 @@ async function callEndpoint(assistantId, call, signal) {
         const responseType = response.headers.get('X-WebJET-AI-Tool-Response');
         // Another delivery or Stop owns this saved write. Its result must not be replaced by this rejection.
         if (response.status === 404 && responseType === 'write-claim-rejected') return null;
+        // Only the authorized facade marks a schema rejection before invoking the registered handler.
+        invalidArguments = response.status === 400 && responseType === 'invalid-arguments';
         observation.result = await readToolResult(response, call.name, responseType);
         entitiesHeader = response.headers.get('X-WebJET-AI-Created-Entities');
-        // Only the authorized facade marks a schema rejection before invoking the registered handler.
-        if (response.status === 400 && responseType === 'invalid-arguments' && typeof observation.result === 'string') {
+        if (invalidArguments && typeof observation.result === 'string') {
             observation.result = { error: observation.result };
         }
         const body = observation.result;
         const fieldErrors = Array.isArray(body?.fieldErrors) && body.fieldErrors.length > 0;
         const errorNotice = Array.isArray(body?.notify) && body.notify.some(note => note?.type === 'error');
         const missingBody = body == null && responseType !== 'empty' && ![204, 205].includes(response.status);
-        // Editor saves rows individually. A later field error can omit IDs already committed.
-        const mayHaveSaved = fieldErrors ? isEditorBatch(call.arguments.body) : Boolean(body?.error) || errorNotice || missingBody;
+        const mayHaveSaved = !fieldErrors && (Boolean(body?.error) || errorNotice || missingBody);
         observation.uncertain = call.write !== false && (response.status >= 500 || (response.ok && mayHaveSaved));
     } catch (error) {
         observation.result = { error: error.message || String(error) };
@@ -99,6 +100,10 @@ async function callEndpoint(assistantId, call, signal) {
     } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
+    }
+    // Editor saves rows individually. A later failure can omit IDs already committed, even on HTTP 4xx.
+    if (call.write !== false && !invalidArguments && isEditorBatch(call.arguments.body) && rejected(observation, call)) {
+        observation.uncertain = true;
     }
     return { observation, outcome: call.write !== false ? writeOutcome(observation, call, entitiesHeader) : null };
 }

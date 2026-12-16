@@ -150,6 +150,23 @@ test('a second write stops on a duplicate call, invalid arguments or a partially
     }
 });
 
+test('a failed Editor batch blocks a corrected retry unless rejected before dispatch', async t => {
+    const batch = title => toolCall('save', { body: { action: 'create', data: { 1: { title: 'First' }, 2: { title } } } });
+    for (const response of [Response.json({ error: 'Invalid second row' }, { status: 400 }),
+        new Response(null, { status: 400 }), Response.json({ result: false }), Response.json({ fieldErrors: [{ name: 'title' }] })]) {
+        const fetch = t.mock.fn(() => response);
+        const steps = [batch(''), batch('Second'), { ...done }];
+        await assert.rejects(loadTransport(fetch).runToolSteps(7, () => steps.shift()), { message: /uncertain/, retryable: false });
+        assert.equal(fetch.mock.callCount(), 1);
+    }
+
+    const invalid = new Response('Missing title', { status: 400, headers: { 'X-WebJET-AI-Tool-Response': 'invalid-arguments' } });
+    const responses = [invalid, Response.json({ data: [{ id: 1 }, { id: 2 }] })];
+    const steps = [batch(''), batch('Second'), { ...done }];
+    await loadTransport(() => responses.shift()).runToolSteps(7, () => steps.shift());
+    assert.equal(responses.length, 0);
+});
+
 test('generation errors and cancellation stop before dispatch', async () => {
     const { runToolSteps } = loadTransport(() => assert.fail('Unexpected dispatch'));
     const stop = new AbortController();
