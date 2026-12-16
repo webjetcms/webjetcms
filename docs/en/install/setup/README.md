@@ -366,7 +366,7 @@ If WebJET CMS loads content from your own website via HTTP, you can set the base
 
 When exporting via `/topdf/` or `/to.pdf/` WebJET CMS renders the page internally in the visitor's current session. The language of the exported page is used only for creating the PDF. The visitor's language is preserved in the session and in the cookie. This also applies when printing via `_printAsPdf=true`.
 
-WebJET CMS will also internally render the order details in the confirmation email and in the [order status change notification](../../redactor/apps/eshop/invoice/README.md#card-notification). You do not need `baseHrefLoopback` to render these templates.
+WebJET CMS will also internally render the order details in the confirmation email and in the [order status change notification](../../redactor/apps/eshop/invoice/README.md#notification-tab). You do not need `baseHrefLoopback` to render these templates.
 
 If you are using your own version `/components/basket/invoice_email.jsp`, read the customer data from the order according to the parameters `invoiceId` and `auth`. When sending a notification from the administration, the template has access to the administrator session. Therefore, the data of the logged-in user may not belong to the customer.
 

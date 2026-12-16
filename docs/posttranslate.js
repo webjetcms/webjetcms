@@ -59,6 +59,18 @@ const fixes = [
   },
   { from: 'Zpráva indexovaných dat', to: 'Správa indexovaných dat' },
   {
+    comment: 'English section links',
+    files: ['en/CHANGELOG-2026.md', 'en/install/versions.md', 'en/install/setup/README.md'],
+    from: ['#check-maps-before-updating)', '#setup-mode-activation)', '#card-notification)'],
+    to: ['#check-mappings-before-updating)', '#activating-setup-mode)', '#notification-tab)'],
+  },
+  {
+    comment: 'DocDetailsContentExtractor source link',
+    files: ['cs/custom-apps/apps/rag/semantic-search/README.md', 'en/custom-apps/apps/rag/semantic-search/README.md'],
+    from: ['[DocDetailsContentExtractor](../../../../../src/main', '/DocDetailsContentExtractor. '],
+    to: ['[DocDetailsContentExtractor](../../../../../../src/main', '/DocDetailsContentExtractor.java). '],
+  },
+  {
     comment: 'FFmpeg and ImageMagick filename characters',
     files: ['en/CHANGELOG-2026.md'],
     from: /a hyphen or a (?:semicolon|dot)(?=.*\(#459\))/g,
