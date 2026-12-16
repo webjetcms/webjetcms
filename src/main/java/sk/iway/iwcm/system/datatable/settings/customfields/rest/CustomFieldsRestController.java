@@ -40,6 +40,7 @@ import sk.iway.iwcm.system.multidomain.DomainIdScopeResolver;
 public class CustomFieldsRestController extends DatatableRestControllerV2<CustomFieldsEntity, Long> {
 
     private static final List<String> RESTRICTION_FIELDS = List.of("entityId", "bonusClassName", "bonusEntityId", "templatesGroupId", "installName");
+    private static final Set<String> KEEP_WHEN_BLANK = Set.of("className", "alphabet", "type", "optionsSource");
 
     public final CustomFieldsRepository customFieldsRepository;
     public final CustomFieldsService customFieldsService;
@@ -155,6 +156,8 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
     protected List<String> getNonEditableProperties(CustomFieldsEntity entity) {
         List<String> ignored = super.getNonEditableProperties(entity);
         ignored.add("domainId");
+        if (!entity.isTextMaxLengthSubmitted()) ignored.add("textMaxLength");
+        if (!entity.isTextWarningLengthSubmitted()) ignored.add("textWarningLength");
         // The folder picker submits a placeholder with ID -1 when it is empty.
         if (entity.getDocInGroup() != null && entity.getDocInGroup().getGroupId() < 1) ignored.add("docInGroup");
         boolean importing = isImporting();
@@ -164,8 +167,8 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             if (property.getWriteMethod() == null) continue;
             String name = property.getName();
             Object value = submitted.getPropertyValue(name);
-            boolean keepBlank = importing || !RESTRICTION_FIELDS.contains(name);
-            if (value == null || (keepBlank && value instanceof String text && text.isBlank())
+            boolean keepBlank = KEEP_WHEN_BLANK.contains(name) || (importing && RESTRICTION_FIELDS.contains(name));
+            if ((keepBlank && value instanceof String text && text.isBlank())
                     || (importedColumns != null && !importedColumns.contains(name))) {
                 ignored.add(name);
             }

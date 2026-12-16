@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,6 +50,7 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearc
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeRepository;
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Tests custom-field lookup, optional translation fallback and shared class suggestions.
@@ -135,6 +137,34 @@ class CustomFieldsServiceTest {
         field.setLabel(label);
         field.setRequired(true);
         return field;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void clearsSubmittedSettingsAndKeepsOmittedLengths(boolean importing) {
+        var controller = new CustomFieldsRestController(mock(CustomFieldsRepository.class), null, null);
+        var stored = folderField("text", "Original label");
+        stored.setTooltip("Old tooltip");
+        stored.setValue("text-100, warningLength-80");
+        CustomFieldsService.fromEntity(stored);
+
+        var mapper = JsonMapper.builder().build();
+        var submitted = mapper.readValue(importing
+            ? "{\"tooltip\":\"\",\"textWarningLength\":null}"
+            : "{\"tooltip\":\"\",\"textMaxLength\":\"\"}", CustomFieldsEntity.class);
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
+            if (importing) {
+                ReflectionTestUtils.invokeMethod(controller, "setImporting", true);
+                ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("tooltip", "textWarningLength"));
+            }
+            controller.copyEntityIntoOriginal(submitted, stored);
+            assertEquals("", stored.getTooltip());
+            assertEquals(importing ? "text-100" : "text, warningLength-80", CustomFieldsService.toEntity(stored).getValue());
+            assertEquals("Original label", stored.getLabel());
+        } finally {
+            ReflectionTestUtils.invokeMethod(controller, "clearThreadData");
+        }
     }
 
     @Test

@@ -4,6 +4,8 @@ import java.util.Locale;
 
 import org.apache.commons.lang3.StringUtils;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -16,6 +18,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
@@ -126,6 +129,15 @@ public class CustomFieldsEntity {
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.textWarningLength", tab = "basic", hidden = true, className = "ai-off specific-field")
     private Integer textWarningLength;
 
+    // A partial edit omits the setter call, while clearing a length calls it with null.
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    private transient boolean textMaxLengthSubmitted;
+
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    private transient boolean textWarningLengthSubmitted;
+
     // I need to store it somewhere, now, only text supports it but in future maybe other fields will also use custom warning text
     @Column(name="warning_text")
     @DataTableColumn(inputType = DataTableColumnType.TEXTAREA, title = "settings.custom-fields.warningText", tab = "basic", hidden = true, className = "ai-off specific-field")
@@ -162,6 +174,16 @@ public class CustomFieldsEntity {
 
     public void setAlphabet(String alphabet) {
         this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase();
+    }
+
+    public void setTextMaxLength(Integer textMaxLength) {
+        this.textMaxLength = textMaxLength;
+        textMaxLengthSubmitted = true;
+    }
+
+    public void setTextWarningLength(Integer textWarningLength) {
+        this.textWarningLength = textWarningLength;
+        textWarningLengthSubmitted = true;
     }
 
     public Character getCharacterAlphabet() {
