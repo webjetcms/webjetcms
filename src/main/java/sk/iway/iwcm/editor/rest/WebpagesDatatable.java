@@ -151,6 +151,9 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (!editor.containsKey("publishAfterStart")) fields.setPublishAfterStart(stored.isPublishAfterStart());
         if (!editor.containsKey("disableAfterEnd")) fields.setDisableAfterEnd(stored.isDisableAfterEnd());
         if (!editor.containsKey("redactorNote")) fields.setRedactorNote(stored.getRedactorNote());
+        if (fields.isRequestPublish() && !editor.containsKey("groupCopyDetails")) {
+            fields.setGroupCopyDetails(stored.getGroupCopyDetails());
+        }
 
         // DocBasic contains the stored page columns. The editor rebuilds dataAsc from the new HTML.
         for (var field : DocBasic.class.getDeclaredFields()) {

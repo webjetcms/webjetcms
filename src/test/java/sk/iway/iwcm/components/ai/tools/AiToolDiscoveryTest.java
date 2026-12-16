@@ -813,8 +813,8 @@ class AiToolDiscoveryTest {
 
     /** The tool body distinguishes skipped settings from deliberate clears, even after editor conversion. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void partialPageEditPreservesOnlyOmittedSettings(boolean clear) throws Exception {
+    @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+    void partialPageEditPreservesOnlyOmittedSettings(boolean clear, boolean publish) throws Exception {
         useWebsiteBuilder();
         assertNotNull(registry.lookup("webpages_edit"));
         var editor = context.getBean(EditorFacade.class);
@@ -843,15 +843,17 @@ class AiToolDiscoveryTest {
         revision.getEditorFields().setPublishAfterStart(true);
         revision.getEditorFields().setDisableAfterEnd(true);
         revision.getEditorFields().setRedactorNote("Review");
-        revision.getEditorFields().setGroupCopyDetails(List.of(folder));
-        var fields = new HashMap<String, Object>(Map.of("requestPublish", false,
+        var copyFolder = new GroupDetails();
+        copyFolder.setGroupId(33);
+        revision.getEditorFields().setGroupCopyDetails(List.of(copyFolder));
+        var fields = new HashMap<String, Object>(Map.of("requestPublish", publish,
                 "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
         var body = new HashMap<String, Object>(Map.of("title", "New", "navbar", "New", "historyId", 456,
                 "data", "<p>New text</p>", "available", true, "editorFields", fields));
         if (clear) {
             body.putAll(Map.of("tempId", 0, "showInMenu", false, "fieldA", "", "perexGroups", List.of(),
                     "eventDate", 1800000000000L));
-            fields.putAll(Map.of("publishAfterStart", false, "disableAfterEnd", false, "redactorNote", ""));
+            fields.putAll(Map.of("publishAfterStart", false, "disableAfterEnd", false, "redactorNote", "", "groupCopyDetails", List.of()));
         }
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
                 var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
@@ -879,7 +881,7 @@ class AiToolDiscoveryTest {
             assertEquals("<p>New text</p>", page.getData());
             assertEquals("", page.getDataAsc());
             assertTrue(page.isAvailable());
-            assertFalse(page.getEditorFields().isRequestPublish());
+            assertEquals(publish, page.getEditorFields().isRequestPublish());
             assertEquals(clear ? 0 : 7, page.getTempId());
             assertEquals(80, page.getSortPriority());
             assertEquals(!clear, page.isShowInMenu());
@@ -894,7 +896,10 @@ class AiToolDiscoveryTest {
             assertEquals(!clear, page.isPublishAfterStart());
             assertEquals(!clear, page.isDisableAfterEnd());
             assertEquals(clear ? "" : "Review", page.getEditorFields().getRedactorNote());
-            assertNull(page.getEditorFields().getGroupCopyDetails());
+            var copies = page.getEditorFields().getGroupCopyDetails();
+            if (clear) assertEquals(List.of(), copies);
+            else if (publish) assertEquals(List.of(copyFolder), copies);
+            else assertNull(copies);
             assertEquals("Keep", revision.getFieldA());
         }
     }
