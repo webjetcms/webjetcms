@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -109,8 +110,12 @@ import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.components.configuration.ConfigurationService;
 import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
 import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.DocDBForTest;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
@@ -124,6 +129,8 @@ import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsServ
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -188,7 +195,7 @@ class AiToolDiscoveryTest {
         @Bean ConfigurationService configurationService() { return mock(ConfigurationService.class); }
         @Bean EditorFacade editor() { return mock(EditorFacade.class); }
         @Bean WebpagesRestController webpages(EditorFacade editor) { return spy(new WebpagesRestController(null, editor, null, null, null)); }
-        @Bean GroupsRestController groups() { return new GroupsRestController(null, null, null, null, null); }
+        @Bean GroupsRestController groups() { return new GroupsRestController(null, null, null, mock(ApproveService.class), null); }
         @Bean MappedInterceptor guard(AiToolAuthorization authorization) {
             return new MappedInterceptor(null, new AiToolInterceptor(authorization));
         }
@@ -364,6 +371,58 @@ class AiToolDiscoveryTest {
         try (var events = mockStatic(WebjetEventPublisher.class)) {
             var missingLogon = perform(toolRequest(tool, args), 400);
             assertTrue(missingLogon.getContentAsString().contains("editorFields.logonPage"));
+        }
+    }
+
+    /** A partial tool edit keeps stored settings while an explicit false or zero still takes effect. */
+    @ParameterizedTest
+    @ValueSource(strings = {"groups_edit", "groups_handle_editor"})
+    void folderToolPreservesOmittedSettings(String tool) throws Exception {
+        useWebsiteBuilder();
+        var admin = mock(Identity.class);
+        when(admin.isAdmin()).thenReturn(true);
+        when(admin.getUserId()).thenReturn(1);
+        session.setAttribute(Constants.USER_KEY, admin);
+        var fields = new HashMap<String, Object>();
+        fields.put("parentGroupDetails", Map.of("groupId", 0, "groupName", "Root", "navbarName", "Root"));
+        fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
+        fields.put("useDefaultLogonPage", true);
+        var row = new HashMap<String, Object>(Map.of("groupId", 10, "groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        stored.setPasswordProtected("11");
+        stored.setInternal(true);
+        stored.setTempId(7);
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class); var users = mockStatic(UserGroupsDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var userGroups = mock(UserGroupsDB.class);
+            users.when(UserGroupsDB::getInstance).thenReturn(userGroups);
+            when(userGroups.getUserGroup(11)).thenReturn(new UserGroupDetails());
+            var groups = mock(GroupsDB.class);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
+            access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            var docs = mock(DocDB.class);
+            DocDBForTest.stubInstances(documents, docs);
+            when(docs.getDocLink(anyInt(), any(), any())).thenReturn("/");
+            when(groups.getGroup(10)).thenReturn(stored);
+            when(groups.setGroup(stored, true)).thenReturn(true);
+            var args = "groups_edit".equals(tool) ? Map.of("id", 10, "body", row)
+                    : Map.of("body", Map.of("action", "edit", "data", Map.of("10", row)));
+
+            perform(toolRequest(tool, args), 200);
+            assertEquals("Renamed", stored.getGroupName());
+            assertEquals("11", stored.getPasswordProtected());
+            assertTrue(stored.isInternal());
+            assertEquals(7, stored.getTempId());
+
+            fields.put("permisions", List.of());
+            row.put("internal", false);
+            row.put("tempId", 0);
+            perform(toolRequest(tool, args), 200);
+            assertNull(stored.getPasswordProtected());
+            assertFalse(stored.isInternal());
+            assertEquals(0, stored.getTempId());
         }
     }
 

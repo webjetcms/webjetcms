@@ -32,6 +32,9 @@ import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies that direct folder edits and the DataTable Editor apply the same parent validation. */
 class GroupsRestControllerHierarchyTest {
@@ -105,6 +108,41 @@ class GroupsRestControllerHierarchyTest {
     @ValueSource(ints = {90, 0})
     void savesValidMove(int newParent) {
         assertSavedMove(submittedMove(newParent), newParent);
+    }
+
+    /** A tool rename keeps omitted access lists and only clears an explicitly empty list. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        11,22 | {}                            | 11,22
+        11,22 | {"permisions":[]}             | 22
+        11,22 | {"emails":[]}                 | 11
+        11,22 | {"permisions":[33]}           | 33,22
+        11,22 | {"emails":[44]}               | 11,44
+        11,22 | {"permisions":[],"emails":[]} |
+        99    | {}                            | 99
+        99    | {"emails":[]}                 | 99
+        99    | {"permisions":[]}             | 99
+        """)
+    void folderToolPreservesOmittedAccessGroups(String originalGroups, String accessFields, String expectedGroups) {
+        try (var tools = mockStatic(AiToolService.class); var users = mockStatic(UserGroupsDB.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            var userGroups = mock(UserGroupsDB.class);
+            users.when(UserGroupsDB::getInstance).thenReturn(userGroups);
+            var email = new UserGroupDetails();
+            email.setUserGroupType(UserGroupDetails.TYPE_EMAIL);
+            when(userGroups.getUserGroup(11)).thenReturn(new UserGroupDetails());
+            when(userGroups.getUserGroup(22)).thenReturn(email);
+            GroupDetails stored = tree.get(FOLDER_ID);
+            stored.setPasswordProtected(originalGroups);
+            GroupDetails submitted = submittedMove(ORIGINAL_PARENT);
+            submitted.setGroupName("Renamed");
+            JsonMapper.builder().build().readerForUpdating(submitted.getEditorFields()).readValue(accessFields);
+
+            assertSavedMove(submitted, ORIGINAL_PARENT);
+            assertEquals("Renamed", stored.getGroupName());
+            assertEquals(expectedGroups, stored.getPasswordProtected());
+            assertEquals(expectedGroups, submitted.getPasswordProtected());
+        }
     }
 
     /** A default logon page needs no selector, while a custom selection must survive the save. */

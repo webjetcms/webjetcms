@@ -277,8 +277,12 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     @Override
     public GroupDetails editItem(GroupDetails entity, long id) { //NOSONAR
         validateToolEditorFields(getRequest(), entity);
-        entity.getEditorFields().toGroupDetails(entity);
         GroupsDB groupsDB = GroupsDB.getInstance();
+        GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
+        if (entity.getGroupId() > 0 && groupDetails != null && AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+            restoreOmittedToolFields(entity, groupDetails, id);
+        }
+        entity.getEditorFields().toGroupDetails(entity);
         Identity user = getUser();
         List<String> errors = new ArrayList<>();
         if (!this.canModifyThisGroup(entity, user, "editDir", errors)) {
@@ -296,7 +300,6 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             entity.setSortPriority(groupsDB.getDefaultSortPriority(entity.getParentGroupId()));
         }
 
-        GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
         GroupDetails oldGroupDetails = null;
         try {
             if (groupDetails != null) {
@@ -878,6 +881,29 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         if (parentError != null) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText(parentError));
         }
+    }
+
+    /** Preserve settings that a partial tool edit would otherwise overwrite with Java defaults. */
+    private void restoreOmittedToolFields(GroupDetails entity, GroupDetails stored, long id) {
+        if (!AiToolService.hasSubmittedField(getRequest(), id, "internal")) entity.setInternal(stored.isInternal());
+        if (!AiToolService.hasSubmittedField(getRequest(), id, "tempId")) entity.setTempId(stored.getTempId());
+
+        // Both conversions rebuild passwordProtected. Only an explicit empty list clears a selection.
+        GroupEditorField fields = entity.getEditorFields();
+        if (Tools.isEmpty(stored.getPasswordProtected()) || (fields.getPermisions() != null && fields.getEmails() != null)) return;
+
+        UserGroupsDB userGroups = UserGroupsDB.getInstance();
+        List<Integer> permissions = new ArrayList<>();
+        List<Integer> emails = new ArrayList<>();
+        for (int groupId : Tools.getTokensInt(stored.getPasswordProtected(), ",")) {
+            UserGroupDetails group = userGroups.getUserGroup(groupId);
+            // Keep unresolved IDs in the omitted list so a partial edit cannot make a protected folder public.
+            boolean email = group == null ? fields.getPermisions() != null : group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL;
+            if (email) emails.add(groupId);
+            else permissions.add(groupId);
+        }
+        if (fields.getPermisions() == null) fields.setPermisions(permissions.toArray(Integer[]::new));
+        if (fields.getEmails() == null) fields.setEmails(emails.toArray(Integer[]::new));
     }
 
     /** Check every tool row before the batch starts and direct writes before conversion. */

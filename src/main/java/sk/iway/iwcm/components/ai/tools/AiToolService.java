@@ -50,6 +50,16 @@ public class AiToolService {
                 && controller.isAssignableFrom(entry.controllerType());
     }
 
+    /** Checks a direct write or a DataTable edit row before binding supplies defaults for omitted primitives. */
+    public static boolean hasSubmittedField(HttpServletRequest request, long rowId, String field) {
+        if (!(request.getAttribute(WRITE) instanceof AiToolProtocol.Call call)
+                || !(call.arguments().get("body") instanceof Map<?, ?> body)) return false;
+        if ("edit".equals(body.get("action")) && body.get("data") instanceof Map<?, ?> rows) {
+            return rows.get(Long.toString(rowId)) instanceof Map<?, ?> row && row.containsKey(field);
+        }
+        return body.containsKey(field);
+    }
+
     public List<AiToolDefinition> list(HttpServletRequest request) {
         return list(request, null);
     }
