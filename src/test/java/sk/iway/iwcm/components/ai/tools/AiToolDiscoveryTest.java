@@ -565,6 +565,23 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** A broken skill link must not turn a write preset into a field replacement. */
+    @Test
+    void editorRejectsMissingOrAmbiguousLinkedSkills() {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        assistant.setInstructions("@skill(quiz) @skill(QUIZ) @skill(Style)");
+        var write = skill("Quiz", "@tool(audit_probe_batch)");
+        var style = skill("Style", "Use short sentences.");
+        when(skills.findByDomainIdAndNameInIgnoreCase(domain, Set.of("quiz", "style")))
+                .thenReturn(List.of(write, style), List.of(style), List.of(write, skill("QUIZ", "Other"), style));
+
+        assertTrue(tools.runtimeMetadata(7, adminRequest()).toolsWrite());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> tools.runtimeMetadata(7, adminRequest())).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, this::resolveAssistant).getStatusCode());
+    }
+
     @Test
     void editorChecksSkillExistenceOnceWithoutLoadingItsInstructions() throws Exception {
         assistant.setAction("generate_text");

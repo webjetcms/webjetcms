@@ -15,6 +15,8 @@ import java.util.function.Predicate;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.beans.BeanUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -118,6 +120,10 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         }
         String instructions = own.render(toolLabel, groupLabel, name -> {
             Skill skill = linkedSkills.get(name);
+            // A missing skill can hide a write tool and turn the reply into a field replacement.
+            if (skill == null && lazySkills && "generate_text".equals(assistant.getAction())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "assistantChanged");
+            }
             return skill == null ? "[skill unavailable]" : "skill " + skill.name();
         });
         var effective = new AssistantDefinitionEntity();

@@ -9,7 +9,8 @@ export async function fetchAssistantSettings(resource, assistantId, signal) {
         credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
         headers: { Accept: 'application/json', 'X-CSRF-Token': window.csrfToken }
     });
-    checkAiResponse(response, 'HTTP ' + response.status);
+    checkAiResponse(response, resource === 'runtime' && response.status === 409
+        ? WJ.translate('components.ai_assistants.settings_changed.js') : 'HTTP ' + response.status);
     return response.json();
 }
 
