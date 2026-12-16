@@ -44,20 +44,24 @@ block content
                     return;
                 }
                 const dependencyId = fieldIfPresent("bonusEntityId");
+                const groupReadOnly = templateGroup.s.opts.attr?.disabled;
 
                 const updateDependencies = (className = dependencyClass.val()) => {
                     const isTemplate = className === "sk.iway.iwcm.doc.TemplateDetails";
                     if (isTemplate) templateGroup.show();
                     else {
-                        if (Number(templateGroup.val()) > 0) templateGroup.val("0");
+                        // A mixed dependency class has no common value until the editor chooses one.
+                        if (className !== undefined && !groupReadOnly && (templateGroup.isMultiValue() || Number(templateGroup.val()) > 0)) {
+                            templateGroup.val("0");
+                        }
                         templateGroup.hide();
                     }
 
                     const hasDependencyId = Number(dependencyId?.val()) > 0;
                     const hasTemplateGroup = isTemplate && Number(templateGroup.val()) > 0;
                     // Keep both fields editable when repairing an imported conflicting configuration.
-                    dependencyId?.enable(!hasTemplateGroup || hasDependencyId);
-                    templateGroup.enable(!hasDependencyId || hasTemplateGroup);
+                    dependencyId?.enable(!dependencyId.s.opts.attr?.disabled && (!hasTemplateGroup || hasDependencyId));
+                    templateGroup.enable(!groupReadOnly && (!hasDependencyId || hasTemplateGroup));
                     const select = $(templateGroup.input());
                     if (select.data("selectpicker")) select.selectpicker("refresh");
                 };

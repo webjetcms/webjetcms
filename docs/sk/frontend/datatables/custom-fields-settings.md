@@ -156,6 +156,8 @@ Pri kombinovaných pravidlách sa porovnávajú vyplnené obmedzenia v poradí *
 
 **Zmena oproti staršiemu správaniu:** pri pravidle závislom od šablóny sa kontroluje aj vyplnené **ID entity**. Takéto pravidlo sa už nepoužije pre všetky stránky s danou šablónou.
 
+Pred aktualizáciou skontrolujte pravidlá so závislosťou od `TemplateDetails`, v ktorých sú **ID entity** aj **ID závislej entity** prázdne alebo majú hodnotu `0`. Predtým sa takéto pravidlo neuplatňovalo. Po aktualizácii platí pre všetky stránky s dostupnou šablónou. Ak nastavuje pole ako povinné, redaktor ho musí pred uložením stránky vyplniť.
+
 ## Validácia
 
 Kombinácia polí **Použiť pre entitu**, **Voliteľné pole**, **ID entity** a všetkých obmedzení na karte **Závislé od** musí byť v aktuálnej doméne jedinečná. Záznamy s odlišnou skupinou šablón alebo názvom inštalácie môžu existovať vedľa seba. Systém nedovolí uložiť duplicitnú kombináciu. Aj pri importe odmietne súčasne vyplnené **ID závislej entity** a **Skupinu šablón** alebo skupinu šablón bez závislosti od `TemplateDetails`.
