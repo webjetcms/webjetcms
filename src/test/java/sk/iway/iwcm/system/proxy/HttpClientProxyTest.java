@@ -180,6 +180,24 @@ class HttpClientProxyTest {
         assertEquals("GET null", visitProxy("GET", "/local/forms/done").getContentAsString());
     }
 
+    @ParameterizedTest
+    @CsvSource({"204, ''", "404, missing"})
+    void preservesFinalStatusAfterCookieRedirectWithoutContentType(int status, String body) throws Exception {
+        target.createContext("/remote/start", exchange -> {
+            exchange.getResponseHeaders().set("Set-Cookie", "wizard=step; Path=/remote");
+            redirect(exchange, 307, "done");
+        });
+        target.createContext("/remote/done", exchange -> {
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, body.isEmpty() ? -1 : bytes.length);
+            if (!body.isEmpty()) exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        MockHttpServletResponse response = visitProxy("POST", "/local/start");
+        assertEquals(status, response.getStatus());
+        assertEquals(body, response.getContentAsString());
+    }
+
     /** Stateless redirects keep the browser URL, while every hop in a cookie flow stays within its mapping. */
     @Test
     void rewritesStatelessRedirectsAndBoundsCookieRedirects() throws Exception {
@@ -201,6 +219,7 @@ class HttpClientProxyTest {
 
     private MockHttpServletResponse visitProxy(String method, String path) throws Exception {
         ProxyBean mapping = new ProxyBean();
+        mapping.setProxyMethod("ProxyByHttpClient4");
         mapping.setLocalUrl("/local/");
         mapping.setRemoteUrl("/remote/");
         mapping.setRemoteServer(HOST);
@@ -260,6 +279,7 @@ class HttpClientProxyTest {
                 }
             case PROXY_MODULE:
                 ProxyBean mapping = new ProxyBean();
+                mapping.setProxyMethod("ProxyByHttpClient4");
                 mapping.setLocalUrl("/local/");
                 mapping.setRemoteUrl("/");
                 mapping.setRemoteServer("http://" + HOST);

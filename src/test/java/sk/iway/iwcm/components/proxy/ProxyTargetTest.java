@@ -23,6 +23,7 @@ import org.eclipse.persistence.queries.ReadAllQuery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.validation.BeanPropertyBindingResult;
@@ -117,11 +118,16 @@ class ProxyTargetTest extends BaseWebjetTest {
         assertEquals("/local/next", target.localRedirect(target.resolveRedirect(target.requestUri(), "/remote/next"), ""));
     }
 
-    @Test
-    void keepsLegacySocketMapping() {
-        ProxyBean proxy = mapping("/local/", "/remote/report-");
-        proxy.setProxyMethod("ProxyBySocket");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"ProxyBySocket", "unknown"})
+    void keepsLegacySocketMapping(String method) {
+        ProxyBean proxy = mapping("/local", "/remote/");
+        proxy.setProxyMethod(method);
         assertNull(ProxyTarget.invalidField(proxy));
+        assertEquals("/local", ProxyDB.matchLocalUrl(proxy, "/local-item"));
+        proxy.setRemoteServer("https://example.org");
+        assertEquals("remoteServer", ProxyTarget.invalidField(proxy));
     }
 
     @Test

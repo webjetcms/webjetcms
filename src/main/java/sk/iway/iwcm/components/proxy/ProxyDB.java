@@ -104,7 +104,7 @@ public class ProxyDB
 					return rule;
 				}
 			} else if (url.startsWith(rule) && (rule.endsWith("/") || url.length() == rule.length()
-					|| url.charAt(rule.length()) == '/' || "ProxyBySocket".equals(proxy.getProxyMethod()))) {
+					|| url.charAt(rule.length()) == '/' || !Proxy.usesHttpClient(proxy))) {
 				return rule;
 			}
 		}

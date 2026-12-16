@@ -275,6 +275,10 @@ public class ProxyByHttpClient4
 				}
 
 				HttpEntity entity = hcResponse.getEntity();
+				if (!includeIntoPage || entity == null) {
+					response.setStatus(hcResponse.getStatusLine().getStatusCode());
+				}
+				if (entity == null) return;
 
 				if (includeIntoPage)
 				{
@@ -363,7 +367,9 @@ public class ProxyByHttpClient4
 				}
 				else
 				{
-					response.setContentType(entity.getContentType().getValue());
+					if (entity.getContentType() != null) {
+						response.setContentType(entity.getContentType().getValue());
+					}
 
 					copyStream(entity.getContent(), response.getOutputStream());
 				}

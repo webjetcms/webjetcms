@@ -73,7 +73,7 @@ public final class ProxyTarget {
 
     /** Prefixes and exact matches are rooted paths. Suffixes may also match a filename or extension. */
     private static boolean validLocalRules(ProxyBean proxy) {
-        boolean socket = "ProxyBySocket".equals(proxy.getProxyMethod());
+        boolean httpClient = Proxy.usesHttpClient(proxy);
         boolean found = false;
         for (String rule : ProxyDB.localRules(proxy)) {
             if (rule.isBlank()) {
@@ -91,7 +91,7 @@ public final class ProxyTarget {
                 } else if (!path.startsWith("/")) {
                     path = "/" + path;
                 }
-            } else if (!socket && rule.endsWith("/") != proxy.getRemoteUrl().endsWith("/")) {
+            } else if (httpClient && rule.endsWith("/") != proxy.getRemoteUrl().endsWith("/")) {
                 return false;
             }
             if (!validPath(path)) {
@@ -107,7 +107,7 @@ public final class ProxyTarget {
         if (server == null || port < 1 || port > 65535) {
             throw new IllegalArgumentException("Invalid proxy server or port");
         }
-        if ("ProxyBySocket".equals(proxy.getProxyMethod()) && server.contains("://")) {
+        if (!Proxy.usesHttpClient(proxy) && server.contains("://")) {
             throw new IllegalArgumentException("Expected a socket host without a scheme");
         }
         if (!server.contains("://")) {
