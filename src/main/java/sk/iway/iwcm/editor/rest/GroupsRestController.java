@@ -245,6 +245,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (group == null) throwError("datatables.error.recordIsNotEditable");
         } else {
             group = groupsDB.getGroup((int) id);
+            if (group == null) throwError("java.GroupsTreeRestController.move.group_not_found", String.valueOf(id));
         }
         GroupEditorField gef = new GroupEditorField();
         group = gef.fromGroupDetails(group);

@@ -70,6 +70,7 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
@@ -124,6 +125,7 @@ import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
+import sk.iway.iwcm.system.datatable.DatatableExceptionHandler;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.events.DatatableEventType;
@@ -183,6 +185,9 @@ class AiToolDiscoveryTest {
     @EnableMethodSecurity(proxyTargetClass = true, securedEnabled = true)
     @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
     static class Config {
+        @ControllerAdvice(assignableTypes = GroupsRestController.class)
+        static class FolderErrors extends DatatableExceptionHandler {}
+
         @Bean(name = "WebjetSecurityService")
         WebjetSecurityService security() { return mock(WebjetSecurityService.class); }
         @Bean AssistantDefinitionRepository assistants() { return mock(AssistantDefinitionRepository.class); }
@@ -213,7 +218,7 @@ class AiToolDiscoveryTest {
             }
             @Override public Map<String, ? extends FilterRegistration> getFilterRegistrations() { return Map.of(); }
         });
-        context.register(Config.class);
+        context.register(Config.class, Config.FolderErrors.class);
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).defaultRequest(get("/").session(session))
                 .addFilters(context.getBean(AiToolCallFilter.class)).build();
@@ -321,6 +326,27 @@ class AiToolDiscoveryTest {
         for (String name : List.of("webpages_exists", "groups_exists")) {
             mvc.perform(toolRequest(name, "{\"id\":-1}")).andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andExpect(content().string("false"));
+        }
+    }
+
+    /** A stale folder ID must produce a translated DataTable error on both read routes. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void missingFolderReportsRequestedId(boolean tool) throws Exception {
+        useWebsiteBuilder();
+        assertNotNull(registry.lookup("groups_get_one"));
+        var request = tool ? toolRequest("groups_get_one", Map.of("id", 999)) : get("/admin/rest/groups/999");
+        try (var access = mockStatic(GroupsDB.class); var translations = mockStatic(Prop.class)) {
+            var groups = mock(GroupsDB.class);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
+            var prop = mock(Prop.class);
+            translations.when(() -> Prop.getInstance(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(prop);
+            when(prop.getTextWithParams("java.GroupsTreeRestController.move.group_not_found", "999"))
+                    .thenReturn("Folder 999 not found");
+
+            var response = perform(request, 200);
+            assertEquals("exception: Folder 999 not found", json.readTree(response.getContentAsByteArray()).required("error").asString());
+            verify(groups).getGroup(999);
         }
     }
 
