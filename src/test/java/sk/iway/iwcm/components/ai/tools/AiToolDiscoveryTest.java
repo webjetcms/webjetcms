@@ -1,5 +1,6 @@
 package sk.iway.iwcm.components.ai.tools;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -116,12 +117,14 @@ import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDBForTest;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
+import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
@@ -626,6 +629,94 @@ class AiToolDiscoveryTest {
         // The normal admin editor still accepts DataTable requests.
         perform(post("/admin/rest/web-pages/editor").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"action\":\"edit\",\"data\":{}}"), 200);
+    }
+
+    /** The tool body distinguishes skipped settings from deliberate clears, even after editor conversion. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void partialPageEditPreservesOnlyOmittedSettings(boolean clear) throws Exception {
+        useWebsiteBuilder();
+        assertNotNull(registry.lookup("webpages_edit"));
+        var editor = context.getBean(EditorFacade.class);
+        var folder = new GroupDetails();
+        folder.setGroupId(25);
+        var published = new DocDetails();
+        published.setDocId(123);
+        published.setGroupId(25);
+        var revision = new DocDetails();
+        revision.setDocId(123);
+        revision.setGroupId(25);
+        revision.setTempId(7);
+        revision.setSortPriority(80);
+        revision.setShowInMenu(true);
+        revision.setLoggedShowInSitemap(false);
+        revision.setSearchable(true);
+        revision.setGenerateUrlFromTitle(false);
+        revision.setVirtualPath("/keep/");
+        revision.setFieldA("Keep");
+        revision.setHtmlData("Summary");
+        revision.setDataAsc("Old search text");
+        revision.setPerexGroups(new Integer[] {42});
+        revision.setEventDate(1700000000000L);
+        revision.setPublishStartDate(new java.util.Date(1900000000000L));
+        revision.setEditorFields(new DocEditorFields());
+        revision.getEditorFields().setPublishAfterStart(true);
+        revision.getEditorFields().setDisableAfterEnd(true);
+        revision.getEditorFields().setRedactorNote("Review");
+        revision.getEditorFields().setGroupCopyDetails(List.of(folder));
+        var fields = new HashMap<String, Object>(Map.of("requestPublish", false,
+                "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
+        var body = new HashMap<String, Object>(Map.of("title", "New", "navbar", "New", "historyId", 456,
+                "data", "<p>New text</p>", "available", true, "editorFields", fields));
+        if (clear) {
+            body.putAll(Map.of("tempId", 0, "showInMenu", false, "fieldA", "", "perexGroups", List.of(),
+                    "eventDate", 1800000000000L));
+            fields.putAll(Map.of("publishAfterStart", false, "disableAfterEnd", false, "redactorNote", ""));
+        }
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
+                var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
+            constants.when(() -> Constants.getString("webpagesTreeDefaultSettings")).thenReturn("{}");
+            stubFolderSave(access, documents, folder);
+            when(DocDB.getInstance().getDoc(123, -1, false)).thenReturn(published);
+            service.when(() -> EditorService.hasPagePermission(any(), eq(published))).thenReturn(true);
+            when(editor.getExistingDocForEditor(123, 456)).thenReturn(revision);
+            when(editor.save(any())).thenAnswer(call -> {
+                DocDetails page = call.getArgument(0);
+                page.getEditorFields().toDocDetails(page);
+                return page;
+            });
+
+            perform(toolRequest("webpages_edit", Map.of("id", 123, "body", body)), 200);
+
+            var saved = ArgumentCaptor.forClass(DocDetails.class);
+            verify(editor).save(saved.capture());
+            var page = saved.getValue();
+            assertEquals(123, page.getDocId());
+            assertEquals(456, page.getHistoryId());
+            assertEquals("New", page.getTitle());
+            assertEquals("<p>New text</p>", page.getData());
+            assertEquals("", page.getDataAsc());
+            assertTrue(page.isAvailable());
+            assertFalse(page.getEditorFields().isRequestPublish());
+            assertEquals(clear ? 0 : 7, page.getTempId());
+            assertEquals(80, page.getSortPriority());
+            assertEquals(!clear, page.isShowInMenu());
+            assertEquals(Boolean.FALSE, page.getLoggedShowInSitemap());
+            assertTrue(page.isSearchable());
+            assertEquals("/keep/", page.getVirtualPath());
+            assertEquals(clear ? "" : "Keep", page.getFieldA());
+            assertEquals("Summary", page.getHtmlData());
+            assertArrayEquals(clear ? new Integer[0] : new Integer[] {42}, page.getPerexGroups());
+            assertEquals(clear ? 1800000000000L : 1700000000000L, page.getEventDate());
+            assertEquals(1900000000000L, page.getPublishStart());
+            assertEquals(!clear, page.isPublishAfterStart());
+            assertEquals(!clear, page.isDisableAfterEnd());
+            assertEquals(clear ? "" : "Review", page.getEditorFields().getRedactorNote());
+            assertNull(page.getEditorFields().getGroupCopyDetails());
+            assertEquals("Keep", revision.getFieldA());
+        }
     }
 
     @Test

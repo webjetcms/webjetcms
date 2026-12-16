@@ -50,14 +50,19 @@ public class AiToolService {
                 && controller.isAssignableFrom(entry.controllerType());
     }
 
+    /** Returns the original direct write or DataTable row before binding supplies defaults. Actions have no row. */
+    public static Map<?, ?> submittedRow(HttpServletRequest request, long rowId) {
+        if (!(request.getAttribute(WRITE) instanceof AiToolProtocol.Call call)
+                || !(call.arguments().get("body") instanceof Map<?, ?> body)) return Map.of();
+        if (body.containsKey("action") && body.get("data") instanceof Map<?, ?> rows) {
+            return rows.get(Long.toString(rowId)) instanceof Map<?, ?> row ? row : Map.of();
+        }
+        return body;
+    }
+
     /** Checks a dot-separated path in the original direct write or DataTable row before binding supplies defaults. */
     public static boolean hasSubmittedField(HttpServletRequest request, long rowId, String path) {
-        if (!(request.getAttribute(WRITE) instanceof AiToolProtocol.Call call)
-                || !(call.arguments().get("body") instanceof Map<?, ?> body)) return false;
-        Object value = body;
-        if (body.containsKey("action") && body.get("data") instanceof Map<?, ?> rows) {
-            value = rows.get(Long.toString(rowId));
-        }
+        Object value = submittedRow(request, rowId);
         for (String part : path.split("\\.")) {
             if (!(value instanceof Map<?, ?> fields)) return false;
             value = fields.get(part);

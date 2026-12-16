@@ -2,12 +2,15 @@ package sk.iway.iwcm.editor.rest;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -36,6 +39,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.doc.DocBasic;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
@@ -118,14 +122,9 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         DocDetails one = editorFacade.getExistingDocForEditor((int) id, entity.getHistoryId());
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
-        restoreNonEditableFields(entity, one, getNonEditableProperties(entity));
-        // toDocDetails rebuilds passwordProtected from both lists. Only an explicit empty list clears a selection.
-        DocEditorFields fields = entity.getEditorFields();
-        if (toolRequest && fields != null) {
-            DocEditorFields stored = one.getEditorFields();
-            if (fields.getPermisions() == null) fields.setPermisions(stored.getPermisions());
-            if (fields.getEmails() == null) fields.setEmails(stored.getEmails());
-        }
+        List<String> fieldsToRestore = getNonEditableProperties(entity);
+        if (toolRequest) restoreOmittedToolFields(entity, one, AiToolService.submittedRow(getRequest(), id), fieldsToRestore);
+        restoreNonEditableFields(entity, one, fieldsToRestore);
         DocDetails saved = editorFacade.save(entity);
 
         addInsertEditNotify(false, editorFacade.getApprovers());
@@ -141,8 +140,51 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return saved;
     }
 
+    /** Keep omitted page settings from the selected revision. Tool actions already operate on a loaded page. */
+    private static void restoreOmittedToolFields(DocDetails entity, DocDetails one, Map<?, ?> body, List<String> fieldsToRestore) {
+        DocEditorFields fields = entity.getEditorFields();
+        if (fields == null) return;
+        restoreOmittedAccessGroups(fields, one);
+        if (!(body.get("editorFields") instanceof Map<?, ?> editor)) return;
+
+        DocEditorFields stored = one.getEditorFields();
+        if (!editor.containsKey("publishAfterStart")) fields.setPublishAfterStart(stored.isPublishAfterStart());
+        if (!editor.containsKey("disableAfterEnd")) fields.setDisableAfterEnd(stored.isDisableAfterEnd());
+        if (!editor.containsKey("redactorNote")) fields.setRedactorNote(stored.getRedactorNote());
+
+        // DocBasic contains the stored page columns. The editor rebuilds dataAsc from the new HTML.
+        for (var field : DocBasic.class.getDeclaredFields()) {
+            String name = field.getName();
+            if (!field.isAnnotationPresent(Column.class) || "dataAsc".equals(name) || body.containsKey(name)) continue;
+            // publishStartDate, publishEndDate and eventDateDate also accept timestamps without the Date suffix.
+            if (name.endsWith("Date") && body.containsKey(name.substring(0, name.length() - 4))) continue;
+            fieldsToRestore.add(name);
+        }
+    }
+
+    /** toDocDetails rebuilds passwordProtected from the two selections, including any explicit empty lists. */
+    private static void restoreOmittedAccessGroups(DocEditorFields fields, DocDetails one) {
+        if (fields.getPermisions() != null && fields.getEmails() != null) return;
+        DocEditorFields stored = one.getEditorFields();
+        var permissions = new LinkedHashSet<Integer>();
+        var emails = new LinkedHashSet<Integer>();
+        if (stored.getPermisions() != null) permissions.addAll(Arrays.asList(stored.getPermisions()));
+        if (stored.getEmails() != null) emails.addAll(Arrays.asList(stored.getEmails()));
+        // Count explicitly submitted IDs as resolved, but only write back omitted lists.
+        if (fields.getPermisions() != null) permissions.addAll(Arrays.asList(fields.getPermisions()));
+        if (fields.getEmails() != null) emails.addAll(Arrays.asList(fields.getEmails()));
+        // The editor skips unresolved group IDs. Keep them in an omitted list, as for folder edits.
+        for (int id : Tools.getTokensInt(one.getPasswordProtected(), ",")) {
+            if (permissions.contains(id) || emails.contains(id)) continue;
+            if (fields.getPermisions() == null) permissions.add(id);
+            else emails.add(id);
+        }
+        if (fields.getPermisions() == null) fields.setPermisions(permissions.toArray(Integer[]::new));
+        if (fields.getEmails() == null) fields.setEmails(emails.toArray(Integer[]::new));
+    }
+
     /**
-     * Restores hidden or disabled fields before saving the submitted page or its editor fields.
+     * Restores hidden, disabled or omitted fields before saving the submitted page or its editor fields.
      *
      * @param entity submitted page or editor fields to update
      * @param defaults matching object from the edited revision or the destination folder's new-page defaults

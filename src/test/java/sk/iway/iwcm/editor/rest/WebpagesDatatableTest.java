@@ -123,14 +123,22 @@ class WebpagesDatatableTest {
     /** A tool can clear either access list explicitly and inherits omitted lists from the selected revision. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-        {}                            | 11,22
-        {"permisions":[]}             | 22
-        {"emails":[33]}               | 11,33
-        {"permisions":[],"emails":[]} | ''
+        11,22    | {}                            | 11,22
+        11,22    | {"permisions":[]}             | 22
+        11,22    | {"emails":[33]}               | 11,33
+        11,22    | {"permisions":[],"emails":[]} | ''
+        11,22,99 | {}                            | 11,99,22
+        11,22,99 | {"permisions":[]}             | 22,99
+        11,22,99 | {"emails":[]}                 | 11,99
+        11,22,99 | {"emails":[99]}               | 11,99
+        11,22,99 | {"permisions":[99]}           | 99,22
+        11,22,99 | {"permisions":[],"emails":[]} | ''
         """)
-    void toolEditPreservesOmittedAccessGroups(String accessFields, String expectedGroups) {
+    void toolEditPreservesOmittedAccessGroups(String originalGroups, String accessFields, String expectedGroups) {
         doReturn(true).when(controller).isWebpageToolRequest();
         DocDetails revision = page("Draft");
+        // The editor only resolves 11 and 22. An unknown ID must survive in an omitted list.
+        revision.setPasswordProtected(originalGroups);
         revision.getEditorFields().setPermisions(new Integer[] {11});
         revision.getEditorFields().setEmails(new Integer[] {22});
         when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
@@ -151,6 +159,19 @@ class WebpagesDatatableTest {
         DocDetails saved = controller.editItem(submitted, 123);
 
         assertEquals(expectedGroups, saved.getPasswordProtected());
+    }
+
+    /** webpages_action changes the loaded page directly and submits no editor body. */
+    @Test
+    void toolActionKeepsTheUpdatedTags() {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        published.setPerexGroups(new Integer[] {11});
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails updated = page("Original");
+        updated.setData("<p>Text</p>");
+        updated.setPerexGroups(new Integer[] {11, 12});
+
+        assertArrayEquals(new Integer[] {11, 12}, controller.editItem(updated, 123).getPerexGroups());
     }
 
     /** Disabled values are retained even if a client explicitly submits a replacement. */
