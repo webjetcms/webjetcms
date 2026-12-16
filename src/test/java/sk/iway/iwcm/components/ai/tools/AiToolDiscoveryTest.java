@@ -375,10 +375,10 @@ class AiToolDiscoveryTest {
                 "arguments.body.data is required.");
     }
 
-    /** Folder writes require explicit selector IDs, including zero for the root and an unset landing page. */
+    /** Folder writes require explicit selector IDs, including zero for the root and an unset page. */
     @ParameterizedTest
     @ValueSource(strings = {"groups_add", "groups_edit"})
-    void folderToolsRequireParentAndDefaultPageIds(String tool) throws Exception {
+    void folderToolsRequireSelectorIds(String tool) throws Exception {
         useWebsiteBuilder();
         var entry = registry.lookup(tool);
         var schema = entry.definition().inputSchema();
@@ -400,9 +400,48 @@ class AiToolDiscoveryTest {
         assertEquals(entry, registry.validateCall(entry, args));
 
         fields.put("useDefaultLogonPage", false);
-        try (var events = mockStatic(WebjetEventPublisher.class)) {
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        stored.setLogonPageDocId(35);
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, stored);
             var missingLogon = perform(toolRequest(tool, args), 400);
             assertTrue(missingLogon.getContentAsString().contains("editorFields.logonPage"));
+
+            fields.put("logonPage", Map.of("title", "Login", "navbar", "Login"));
+            var missingId = perform(toolRequest(tool, args), 400);
+            assertTrue(missingId.getContentAsString().contains("editorFields.logonPage.docId"));
+            verify(groups, never()).setGroup(any(), anyBoolean());
+            assertEquals(35, stored.getLogonPageDocId());
+        }
+    }
+
+    /** A new folder or duplicate keeps its logon page after the editor resets the original row ID. */
+    @ParameterizedTest
+    @CsvSource({"-1, 0", "10, 35"})
+    void folderEditorAcceptsExplicitLogonPageIdsOnCreate(String key, int docId) throws Exception {
+        useWebsiteBuilder();
+        var fields = folderEditorFields();
+        fields.put("useDefaultLogonPage", false);
+        fields.put("logonPage", Map.of("docId", docId, "title", "Login", "navbar", "Login"));
+        var row = Map.of("groupName", "News", "navbarName", "News", "editorFields", fields);
+        var batch = Map.of("action", "create", "data", Map.of(key, row));
+        var source = new GroupDetails();
+        source.setGroupId(10);
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, source);
+            when(groups.setGroup(any(GroupDetails.class), eq(true))).thenAnswer(call -> {
+                GroupDetails saved = call.getArgument(0);
+                assertTrue(saved.getGroupId() <= 0);
+                assertEquals(docId, saved.getLogonPageDocId());
+                saved.setGroupId(123);
+                return true;
+            });
+
+            perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 200);
+            verify(groups).setGroup(any(GroupDetails.class), eq(true));
         }
     }
 
@@ -412,6 +451,8 @@ class AiToolDiscoveryTest {
     void folderToolPreservesOmittedSettings(String tool) throws Exception {
         useWebsiteBuilder();
         var fields = folderEditorFields();
+        fields.put("useDefaultLogonPage", false);
+        fields.put("logonPage", Map.of("docId", 35, "title", "Login", "navbar", "Login"));
         var row = new HashMap<String, Object>(Map.of("groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
         var stored = new GroupDetails();
         stored.setGroupId(10);
@@ -452,6 +493,7 @@ class AiToolDiscoveryTest {
             assertEquals(10, stored.getGroupId());
             assertEquals(0, stored.getParentGroupId());
             assertEquals(0, stored.getDefaultDocId());
+            assertEquals(35, stored.getLogonPageDocId());
             assertEquals("Renamed", stored.getGroupName());
             assertEquals("11", stored.getPasswordProtected());
             assertTrue(stored.isInternal());
@@ -475,6 +517,7 @@ class AiToolDiscoveryTest {
             assertTrue(stored.isHiddenInAdmin());
 
             fields.put("permisions", List.of());
+            fields.put("logonPage", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
             row.put("groupId", 10);
             row.put("internal", false);
             row.put("tempId", 0);
@@ -483,6 +526,7 @@ class AiToolDiscoveryTest {
                     "showInSitemap", 0, "loggedMenuType", -1, "linkGroupId", 0, "hiddenInAdmin", false));
             perform(toolRequest(tool, args), 200);
             verify(groups, times(2)).setGroup(stored, true);
+            assertEquals(0, stored.getLogonPageDocId());
             assertNull(stored.getPasswordProtected());
             assertFalse(stored.isInternal());
             assertEquals(0, stored.getTempId());
@@ -625,20 +669,26 @@ class AiToolDiscoveryTest {
         assertFolderBatchRejected(action, secondKey, row, "groupId");
     }
 
-    /** A selector with a label but no ID must not move a folder to the root or clear its landing page. */
+    /** A selector with a label but no ID must not move a folder to the root or clear a page selection. */
     @ParameterizedTest
     @CsvSource({
         "edit, 20, parentGroupDetails.groupId",
         "edit, 20, defaultDocDetails.docId",
+        "edit, 20, logonPage.docId",
         "create, -2, parentGroupDetails.groupId",
         "create, -2, defaultDocDetails.docId",
+        "create, -2, logonPage.docId",
         "create, 20, parentGroupDetails.groupId",
-        "create, 20, defaultDocDetails.docId"
+        "create, 20, defaultDocDetails.docId",
+        "create, 20, logonPage.docId"
     })
     void folderEditorRejectsMissingSelectorIdsBeforeWriting(String action, String secondKey, String missing) throws Exception {
         var fields = folderEditorFields();
         if ("parentGroupDetails.groupId".equals(missing)) {
             fields.put("parentGroupDetails", Map.of("groupName", "Root", "navbarName", "Root"));
+        } else if ("logonPage.docId".equals(missing)) {
+            fields.remove("useDefaultLogonPage");
+            fields.put("logonPage", Map.of("title", "Login", "navbar", "Login"));
         } else {
             fields.put("defaultDocDetails", Map.of("title", "Unset", "navbar", "Unset"));
         }

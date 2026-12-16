@@ -50,6 +50,12 @@ public class AiToolService {
                 && controller.isAssignableFrom(entry.controllerType());
     }
 
+    /** True also while the DataTable editor delegates a row to add or edit. */
+    public static boolean isEditorToolRequest(HttpServletRequest request) {
+        return request != null && request.getAttribute(TARGET) instanceof AiToolRegistry.Entry entry
+                && "handleEditor".equals(entry.handler().getMethod().getName());
+    }
+
     /** Returns the original direct write or DataTable row before binding supplies defaults. Actions have no row. */
     public static Map<?, ?> submittedRow(HttpServletRequest request, long rowId) {
         if (!(request.getAttribute(WRITE) instanceof AiToolProtocol.Call call)

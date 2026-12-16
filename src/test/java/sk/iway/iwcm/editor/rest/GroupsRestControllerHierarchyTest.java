@@ -159,6 +159,7 @@ class GroupsRestControllerHierarchyTest {
             stubFolderToolWithSelectors(tools);
             GroupDetails submitted = submittedMove(0);
             if (logonPageId > 0) {
+                tools.when(() -> AiToolService.hasSubmittedField(request, FOLDER_ID, "editorFields.logonPage.docId")).thenReturn(true);
                 var logonPage = new DocDetails();
                 logonPage.setDocId(logonPageId);
                 submitted.getEditorFields().setUseDefaultLogonPage(false);

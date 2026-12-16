@@ -998,8 +998,14 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 }
             }
         }
-        if (!fields.isUseDefaultLogonPage() && fields.getLogonPage() == null) {
-            throw InvalidFolderToolInput.missing("editorFields.logonPage");
+        if (fields.isUseDefaultLogonPage()) return;
+        if (fields.getLogonPage() == null) throw InvalidFolderToolInput.missing("editorFields.logonPage");
+
+        // The editor already checked the original row key before insert or duplication reset the ID.
+        if (rowId == null && AiToolService.isEditorToolRequest(request)) return;
+        String path = "editorFields.logonPage.docId";
+        if (!AiToolService.hasSubmittedField(request, rowId == null ? entity.getGroupId() : rowId, path)) {
+            throw InvalidFolderToolInput.missing(rowId == null ? path : "data." + rowId + "." + path);
         }
     }
 
