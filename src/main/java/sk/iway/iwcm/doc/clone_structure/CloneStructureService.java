@@ -2,6 +2,7 @@ package sk.iway.iwcm.doc.clone_structure;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.ServletException;
@@ -98,8 +99,9 @@ public class CloneStructureService {
      *
      * @param group
      * @param domainName - name of current domain
+     * @param temporarySyncIds collects IDs for one-time clone cleanup, or null for persistent mirroring
      */
-	private static int setSyncId(GroupDetails group, String domainName) {
+	private static void setSyncId(GroupDetails group, String domainName, List<Integer> temporarySyncIds) {
         int syncId = group.getSyncId();
         if(syncId < 1) {
             syncId = PkeyGenerator.getNextValue("structuremirroring");
@@ -108,11 +110,11 @@ public class CloneStructureService {
             } else {
                 (new SimpleQuery()).execute("UPDATE groups SET sync_id=? WHERE group_id=?", syncId, group.getGroupId());
             }
+            if (temporarySyncIds != null) temporarySyncIds.add(syncId);
             group.setSyncId(syncId);
             GroupDetails cached = GroupsDB.getInstance().getGroup(group.getGroupId());
             if (cached != null) cached.setSyncId(syncId);
         }
-        return syncId;
     }
 
     /**
@@ -121,15 +123,16 @@ public class CloneStructureService {
      * If no -> generate new sync_id and set it into DB via SimpleQuery.
      *
      * @param doc
+     * @param temporarySyncIds collects IDs for one-time clone cleanup, or null for persistent mirroring
      */
-    private static int setSyncId(DocDetails doc) {
+    private static void setSyncId(DocDetails doc, List<Integer> temporarySyncIds) {
         int syncId = doc.getSyncId();
         if(syncId < 1) {
             syncId = PkeyGenerator.getNextValue("structuremirroring");
             (new SimpleQuery()).execute("UPDATE documents SET sync_id=? WHERE doc_id=?", syncId, doc.getDocId());
+            if (temporarySyncIds != null) temporarySyncIds.add(syncId);
             doc.setSyncId(syncId);
         }
-        return syncId;
     }
 
     private static void println(PrintWriter out, String text)
@@ -197,15 +200,15 @@ public class CloneStructureService {
             return null;
         }
 
-        // A one-time clone clears entire subtrees. Check them before assigning any temporary IDs.
-        boolean clearSource = false;
+        // Check for existing links before assigning any temporary IDs.
+        String sourceGroupIds = null;
         if (!keepMirroring) {
             if (hasSyncIds(groupsDB.getSubgroupsIds(destGroupId))) {
                 handleError(response, session, prop, "components.clone-structure.destination-mirrored", "Destination subtree contains sync IDs");
                 return null;
             }
-            clearSource = GroupMirroringServiceV9.getSyncId(srcGroupId) < 1;
-            if (clearSource && hasSyncIds(groupsDB.getSubgroupsIds(srcGroupId))) {
+            sourceGroupIds = groupsDB.getSubgroupsIds(srcGroupId);
+            if (GroupMirroringServiceV9.getSyncId(srcGroupId) < 1 && hasSyncIds(sourceGroupIds)) {
                 handleError(response, session, prop, "components.clone-structure.source-mirrored", "Source subtree contains sync IDs");
                 return null;
             }
@@ -232,6 +235,7 @@ public class CloneStructureService {
         println(out, prop.getText("components.clone.copy_dir") + ": " + srcGroupId + " -> " + destGroupId);
 
         // Scope the temporary mapping and clone behavior to this request while mirroring events run.
+        List<Integer> temporarySyncIds = keepMirroring ? null : new ArrayList<>();
         Object originalConfig = RequestBean.getAttribute(CONFIG_KEY);
         RequestBean.setAttribute(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, keepMirroring));
         try {
@@ -242,7 +246,7 @@ public class CloneStructureService {
                 println(out, "<br/>"+prop.getText("components.clone.creating_dir") + ": " + nextGroup.getGroupIdName());
 
                 //If group is present, set sync_id (if it's needed)
-                setSyncId(nextGroup, domainName);
+                setSyncId(nextGroup, domainName, temporarySyncIds);
 
                 //Publish event -> fake GROUP editing, so creating clone action of group will be performed by MIRRORING logic
                 (new WebjetEvent<GroupDetails>(nextGroup, WebjetEventType.AFTER_SAVE)).publishEvent();
@@ -254,7 +258,7 @@ public class CloneStructureService {
                     println(out, "&nbsp;&nbsp;&nbsp;" + prop.getText("components.clone.creating_page") + ": " + groupDoc.getDocId() + " " + groupDoc.getTitle());
 
                     //If doc is present, set sync_id (if it's needed)
-                    setSyncId(groupDoc);
+                    setSyncId(groupDoc, temporarySyncIds);
 
                     //Publish event -> fake DOC editing, so creating clone action of doc will be performed by MIRRORING logic
                     (new WebjetEvent<DocDetails>(groupDoc, WebjetEventType.AFTER_SAVE)).publishEvent();
@@ -271,7 +275,12 @@ public class CloneStructureService {
         if (keepMirroring) {
             saveMirroringConfig(srcGroupId, destGroupId, domainName);
         } else {
-            if (clearSource) MirroringService.clearSyncId(srcGroupId);
+            if (!temporarySyncIds.isEmpty()) {
+                String condition = DB.getInCondition("group_id", sourceGroupIds) + " AND " + DB.getInCondition("sync_id", temporarySyncIds);
+                SimpleQuery query = new SimpleQuery();
+                query.execute("UPDATE groups SET sync_id=0 WHERE " + condition);
+                query.execute("UPDATE documents SET sync_id=0 WHERE " + condition);
+            }
             MirroringService.clearSyncId(destGroupId);
         }
 

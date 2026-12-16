@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.structuremirroring;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -35,6 +36,42 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Covers the license boundary between persistent mirroring and a one-time structure clone. */
 class MirroringAvailabilityTest {
+
+    @Test
+    void languageSwitcherUsesConfiguredRootBelowStaleAncestor() {
+        GroupDetails stale = new GroupDetails();
+        stale.setGroupId(1);
+        stale.setSyncId(41);
+        GroupDetails root = new GroupDetails();
+        root.setGroupId(10);
+        root.setSyncId(42);
+        GroupDetails peer = new GroupDetails();
+        peer.setDefaultDocId(200);
+        DocDetails page = new DocDetails();
+        page.setGroupId(10);
+        DocDetails homepage = new DocDetails();
+        homepage.setDocId(200);
+        homepage.setAvailable(true);
+
+        try (var groupAccess = mockStatic(GroupsDB.class);
+                var docAccess = mockStatic(DocDB.class);
+                var mapping = mockStatic(MirroringService.class)) {
+            GroupsDB groups = mock(GroupsDB.class);
+            groupAccess.when(GroupsDB::getInstance).thenReturn(groups);
+            when(groups.getParentGroups(10, true)).thenReturn(List.of(root, stale));
+            when(groups.getGroup(20)).thenReturn(peer);
+            DocDB docs = mock(DocDB.class);
+            docAccess.when(DocDB::getInstance).thenReturn(docs);
+            when(docs.getBasicDocDetails(200, false)).thenReturn(homepage);
+            when(docs.getDocLink(200, homepage.getExternalLink(), null)).thenReturn("/en/");
+            mapping.when(MirroringService::hasMapping).thenReturn(true);
+            mapping.when(() -> MirroringService.getRootIds(10)).thenReturn(new int[]{10, 20});
+
+            var languages = DocMirroringServiceV9.getOtherLanguages(page);
+            assertEquals(1, languages.size());
+            assertEquals("/en/", languages.get(0).getValue());
+        }
+    }
 
     @Test
     void configuredRootsRequireTheMirroringModule() {
@@ -88,6 +125,7 @@ class MirroringAvailabilityTest {
         Identity user = mock(Identity.class);
         when(user.isEnabledItem("cmp_mirroring")).thenReturn(permitted);
         var request = new MockHttpServletRequest();
+        List<String> cleanupUpdates = new ArrayList<>();
         try (var spring = new AnnotationConfigApplicationContext(SaveListener.class);
                 var registry = mockStatic(Modules.class);
                 var constants = mockStatic(Constants.class);
@@ -98,8 +136,10 @@ class MirroringAvailabilityTest {
                 var docAccess = mockStatic(DocDB.class);
                 var translations = mockStatic(Prop.class);
                 var keys = mockStatic(PkeyGenerator.class);
-                var queries = mockConstruction(SimpleQuery.class, (query, construction) ->
-                    when(query.forInt("SELECT sync_id FROM groups WHERE group_id=?", 10)).thenReturn(sourceSyncId));
+                var queries = mockConstruction(SimpleQuery.class, (query, construction) -> {
+                    when(query.forInt("SELECT sync_id FROM groups WHERE group_id=?", 10)).thenReturn(sourceSyncId);
+                    doAnswer(call -> cleanupUpdates.add(call.getArgument(0))).when(query).execute(contains("SET sync_id=0"));
+                });
                 var mirrorLookups = mockConstruction(ComplexQuery.class);
                 var config = mockStatic(ConfDB.class)) {
             Modules modules = mock(Modules.class);
@@ -118,10 +158,11 @@ class MirroringAvailabilityTest {
             context.when(() -> SetCharacterEncodingFilter.selectEncoding(request)).thenReturn("UTF-8");
             groupAccess.when(GroupsDB::getInstance).thenReturn(groups);
             groupAccess.when(() -> GroupsDB.sanitizeGroupName("News", false)).thenCallRealMethod();
-            docAccess.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            DocDB docs = mock(DocDB.class);
+            docAccess.when(DocDB::getInstance).thenReturn(docs);
             groupAccess.when(() -> GroupsDB.isGroupEditable(user, 10)).thenReturn(true);
             groupAccess.when(() -> GroupsDB.isGroupEditable(user, 20)).thenReturn(true);
-            keys.when(() -> PkeyGenerator.getNextValue("structuremirroring")).thenReturn(77);
+            keys.when(() -> PkeyGenerator.getNextValue("structuremirroring")).thenReturn(77, 78, 79);
             GroupDetails source = new GroupDetails();
             source.setGroupId(10);
             source.setSyncId(sourceSyncId);
@@ -134,7 +175,15 @@ class MirroringAvailabilityTest {
             child.setParentGroupId(10);
             child.setGroupName("News");
             child.setLng("sk");
-            if (sourceSyncId > 0) child.setSyncId(77);
+            DocDetails page = new DocDetails();
+            page.setDocId(12);
+            page.setGroupId(11);
+            DocDetails linkedPage = new DocDetails();
+            linkedPage.setDocId(13);
+            linkedPage.setGroupId(11);
+            linkedPage.setSyncId(99);
+            when(docs.getDocByGroup(11, DocDB.ORDER_ID, true, -1, -1, false, false))
+                .thenReturn(sourceSyncId > 0 ? List.of(page, linkedPage) : List.of(page));
             GroupDetails copy = new GroupDetails();
             when(groups.getGroup(10)).thenReturn(source);
             when(groups.getGroup(20)).thenReturn(destination);
@@ -148,8 +197,9 @@ class MirroringAvailabilityTest {
                 assertArrayEquals(new int[]{10, 20}, MirroringService.getRootIds(10));
                 assertEquals(keepMirroring ? "10,30,20:old" : "10,20:example.test", RequestBean.getAttribute("structureMirroringConfig"));
                 if (!keepMirroring) assertNull(MirroringService.getRootIds(30));
-                return List.of(child);
-            }).thenReturn(List.of());
+                return List.of(source, child);
+            });
+            when(groups.getGroupsTree(20, true, true)).thenReturn(List.of(destination));
 
             var response = new MockHttpServletResponse();
             CloneStructureService.cloneStructure(10, 20, keepMirroring, false, request, response);
@@ -168,11 +218,17 @@ class MirroringAvailabilityTest {
             assertFalse(MirroringService.isCloneAction());
             if (keepMirroring) {
                 verify(groups, never()).getSubgroupsIds(anyInt());
+                assertTrue(cleanupUpdates.isEmpty());
                 config.verify(() -> ConfDB.setName("structureMirroringConfig", "10,30,20:old"));
             } else {
-                verify(groups, times(sourceSyncId > 0 ? 1 : 2)).getGroupsTree(10, true, true);
-                if (sourceSyncId > 0) verify(groups, never()).getSubgroupsIds(10);
-                verify(groups).getGroupsTree(20, true, true);
+                String destinationCondition = DB.getInCondition("group_id", "20");
+                String sourceCondition = DB.getInCondition("group_id", "10,11") + " AND "
+                    + DB.getInCondition("sync_id", sourceSyncId > 0 ? "77,78" : "77,78,79");
+                assertEquals(List.of(
+                    "UPDATE groups SET sync_id=0 WHERE " + sourceCondition,
+                    "UPDATE documents SET sync_id=0 WHERE " + sourceCondition,
+                    "UPDATE groups SET sync_id=0 WHERE " + destinationCondition,
+                    "UPDATE documents SET sync_id=0 WHERE " + destinationCondition), cleanupUpdates);
                 assertNull(MirroringService.getRootIds(20));
                 config.verifyNoInteractions();
             }
