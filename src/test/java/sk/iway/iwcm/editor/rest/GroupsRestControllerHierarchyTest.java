@@ -22,7 +22,9 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.users.groups_approve.GroupsApproveRepository;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
@@ -36,6 +38,7 @@ import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
+import sk.iway.iwcm.users.UsersDB;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies that direct folder edits and the DataTable Editor apply the same parent validation. */
@@ -49,7 +52,8 @@ class GroupsRestControllerHierarchyTest {
     private final Identity user = mock(Identity.class);
     private final Map<Integer, GroupDetails> tree = new HashMap<>();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final GroupsRestController controller = new GroupsRestController(null, null, mock(EditorFacade.class), mock(ApproveService.class), null);
+    private final EditorFacade editor = mock(EditorFacade.class);
+    private final GroupsRestController controller = new GroupsRestController(null, null, editor, mock(ApproveService.class), null);
 
     @AutoClose private final MockedStatic<GroupsDB> groupAccess = mockStatic(GroupsDB.class);
     @AutoClose private final MockedStatic<Prop> translations = mockStatic(Prop.class);
@@ -188,6 +192,59 @@ class GroupsRestControllerHierarchyTest {
             groupAccess.when(() -> GroupsDB.deleteGroup(FOLDER_ID, request)).thenReturn(true);
             assertEquals(true, controller.delete(FOLDER_ID, new GroupDetails()).getBody().get("result"));
             groupAccess.verify(() -> GroupsDB.deleteGroup(FOLDER_ID, request), removedByParent ? never() : times(1));
+        }
+    }
+
+    /** A selected default page must never be opened for renaming when creating a folder. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 123})
+    void createsBlankPageOnlyWithoutDefault(int docId) {
+        try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class, RETURNS_MOCKS);
+             var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            stubFolderToolWithSelectors(tools);
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            when(user.getUserId()).thenReturn(1);
+            when(groups.setGroup(any(), eq(true))).thenAnswer(call -> {
+                GroupDetails saved = call.getArgument(0);
+                assertEquals(docId, saved.getDefaultDocId());
+                saved.setGroupId(100);
+                return true;
+            });
+            var folder = submittedMove(ORIGINAL_PARENT);
+            folder.setGroupId(0);
+            folder.getEditorFields().getDefaultDocDetails().setDocId(docId);
+
+            assertEquals(docId, controller.add(folder).getBody().getDefaultDocId());
+            verify(editor, docId > 0 ? never() : times(1)).createEmptyWebPage(any(), isNull());
+        }
+    }
+
+    /** Approving a new folder may publish its own page, but must leave a shared page hidden. */
+    @ParameterizedTest
+    @ValueSource(ints = {FOLDER_ID, ORIGINAL_PARENT})
+    void approvesOnlyDefaultPageInNewFolder(int pageGroupId) {
+        try (var documents = mockStatic(DocDB.class, RETURNS_MOCKS); var mail = mockStatic(SendMail.class);
+             var users = mockStatic(UsersDB.class)) {
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
+            var page = new DocDetails();
+            page.setDocId(123);
+            page.setGroupId(pageGroupId);
+            var docDB = mock(DocDB.class);
+            documents.when(DocDB::getInstance).thenReturn(docDB);
+            when(docDB.getDoc(123)).thenReturn(page);
+            var folder = tree.get(FOLDER_ID);
+            folder.setDefaultDocId(123);
+            var pending = GroupSchedulerDtoMapper.INSTANCE.groupToGroupSchedulerDto(folder);
+            pending.setUserId(1);
+            var repository = mock(GroupSchedulerDtoRepository.class);
+            when(repository.save(pending)).thenReturn(pending);
+            when(repository.countByGroupId(FOLDER_ID)).thenReturn(1);
+            request.setParameter("approveAction", "approve");
+            var service = new ApproveService(mock(GroupsApproveRepository.class), null, request);
+
+            assertTrue(service.approveGroupAction(pending, repository, groups).getFirst());
+            assertEquals(pageGroupId == FOLDER_ID, page.isAvailable());
+            documents.verify(() -> DocDB.saveDoc(page), pageGroupId == FOLDER_ID ? times(1) : never());
         }
     }
 

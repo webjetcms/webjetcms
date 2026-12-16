@@ -535,7 +535,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         // ak editujem musim checknut subpriecinky
 
         int createdEmptyWebPageDocId = -1;
-        if (!isEdit) {
+        if (!isEdit && groupDetails.getDefaultDocId() < 1) {
             if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate")) {
                 DocDetails docDetails = editorFacade.createEmptyWebPage(groupDetails, null);
                 if(docDetails != null) createdEmptyWebPageDocId = docDetails.getDocId();
