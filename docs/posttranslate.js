@@ -16,10 +16,33 @@ async function getReplaceInFile() {
 
 /**
  * Add new replacement rules here.
- * from can be string or RegExp, to can be string or function.
+ * from can be a string or RegExp, to can be a string or function. Both also accept paired arrays.
  * files is optional; when omitted, DEFAULT_FILES is used.
  */
 const DEFAULT_FILES = ['cs/**/*.md', 'en/**/*.md'];
+
+// Deepmark expands $` to the preceding text when restoring inline code.
+// Return literal dollar signs from callbacks so replace() doesn't expand them again.
+const proxyFixes = [
+  { from: /(`\^` (?:and|a) )`.*\1\./g, to: (_, prefix) => prefix + '`$`.' },
+  {
+    from: /^- `(\^?\/url-adresa\/)- +([^`\r\n]+)` +\/url-adresa\/`/gm,
+    to: (_, rule, description) => '- `' + rule + '$` ' + description + '`/url-adresa/`',
+  },
+  { from: /`\.jsp- ` \/url-adresa\/-.+\.$/gm, to: () => '`.jsp$`.' },
+  { from: /`\^\/local\/item- .+?(?= → `\/remote\/report-item`)/g, to: () => '`^/local/item$`' },
+  { from: /^(- [^`\r\n]+)`\1\)/gm, to: (_, prefix) => prefix + '`$`)' },
+  { from: /`\^\/poistenie\/[^`\r\n]+` ProxyByHttpClient4`.*\.$/gm, to: () => '`^/poistenie/$`.' },
+  { from: 'Exact and trailing-address matching rules', to: 'Exact and suffix rules' },
+  {
+    from: /`\/url-adresa\/` - \u200b*will be used for pages starting with the specified URL address, e\.g\. also for/g,
+    to: '`/url-adresa/` matches all paths under that prefix, including',
+  },
+  {
+    from: /`\/url-adresa\/` - \u200b*použije se pro stránky začínající na uvedenou URL adresu, například\. i pro/g,
+    to: '`/url-adresa/` platí pro všechny cesty začínající tímto prefixem, například',
+  },
+];
 
 const fixes = [
   {
@@ -35,6 +58,18 @@ const fixes = [
     to: 'manuals/WebJET_pre_redaktorov.docx'
   },
   { from: 'Zpráva indexovaných dat', to: 'Správa indexovaných dat' },
+  {
+    comment: 'Load balancer HTTP headers',
+    files: ['en/install/setup/README.md'],
+    from: [/^\| `Guest` \|/gm, /^\| `X-Forwarded-Because` \|/gm],
+    to: ['| `Host` |', '| `X-Forwarded-Proto` |'],
+  },
+  {
+    comment: 'Proxy URL matching rules',
+    files: ['cs/redactor/apps/proxy/README.md', 'en/redactor/apps/proxy/README.md'],
+    from: proxyFixes.map(fix => fix.from),
+    to: proxyFixes.map(fix => fix.to),
+  },
 ];
 
 async function applyFix(fix) {
