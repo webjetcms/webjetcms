@@ -4,8 +4,6 @@ import static sk.iway.iwcm.components.ai.jpa.SupportedActions.doesSupportAction;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -42,6 +40,7 @@ import sk.iway.iwcm.components.ai.stat.jpa.AiStatRepository;
 import sk.iway.iwcm.components.ai.tools.runtime.AiToolProtocol;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.datatable.OptionDto;
 import sk.iway.iwcm.system.datatable.json.DataTableAi;
 import sk.iway.iwcm.system.datatable.json.DataTableColumn;
@@ -298,20 +297,19 @@ public class AiService {
 
     public String checkExistance(String fileLocation, String currentName, String generatedName) throws IOException {
         if (Tools.isEmpty(fileLocation)) throw new IOException(Prop.getInstance().getText("components.ai_assistants.temp_file_storage.file_location_empty_err"));
-        Path location = Path.of(Tools.getRealPath(fileLocation));
+        IwcmFile location = IwcmFile.fromVirtualPath(fileLocation);
+        IwcmFile[] files = location.isDirectory() ? location.listFiles() : null;
+        if (files == null && location.exists()) throw new IOException(Prop.getInstance().getText("editor.folderid.cantload.js"));
         boolean currentExists = false;
         boolean generatedExists = false;
-        if (!Files.notExists(location)) {
-            if (!Files.isDirectory(location)) throw new IOException(Prop.getInstance().getText("editor.folderid.cantload.js"));
+        if (files != null) {
             String currentBase = FileTools.getFileNameWithoutExtension(AiTempFileStorage.normalizeImageName(currentName));
             String generatedBase = FileTools.getFileNameWithoutExtension(AiTempFileStorage.normalizeImageName(generatedName));
-            try (var files = Files.newDirectoryStream(location, Files::isRegularFile)) {
-                for (Path file : files) {
-                    String base = FileTools.getFilePathWithoutExtension(file.getFileName().toString());
-                    if (base.equalsIgnoreCase(currentBase)) currentExists = true;
-                    if (base.equalsIgnoreCase(generatedBase)) generatedExists = true;
-                    if (currentExists && generatedExists) break;
-                }
+            for (IwcmFile file : files) {
+                String base = FileTools.getFilePathWithoutExtension(file.getName());
+                if (base.equalsIgnoreCase(currentBase) && file.isFile()) currentExists = true;
+                if (base.equalsIgnoreCase(generatedBase) && file.isFile()) generatedExists = true;
+                if (currentExists && generatedExists) break;
             }
         }
         ArrayNode response = JsonNodeFactory.instance.arrayNode();

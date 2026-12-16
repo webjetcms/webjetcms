@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.jsoup.Jsoup;
@@ -38,18 +39,21 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.jpa.SupportedActions;
 import sk.iway.iwcm.components.ai.providers.AiInterface;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.datatable.json.DataTableAi;
 
 class AiServiceTest {
 
     /** Name checks preserve request order and use the same filename stems as the image save dialog. */
     @Test
-    void checksBothImageNamesInTheDestination(@TempDir Path directory) throws Exception {
+    void checksBothImageNamesInTheDestination(@TempDir Path webroot) throws Exception {
+        Path directory = Files.createDirectory(webroot.resolve("images"));
         Files.createFile(directory.resolve("Photo.JPG"));
         Files.createFile(directory.resolve("cover.v2.png"));
         AiService service = new AiService(List.of(), null, null);
         ObjectMapper json = new ObjectMapper();
         try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getRealPath("/")).thenReturn(webroot.toString());
             tools.when(() -> Tools.getRealPath("/images")).thenReturn(directory.toString());
             tools.when(() -> Tools.getRealPath("/images/new")).thenReturn(directory.resolve("new").toString());
             assertEquals(json.readTree("""
@@ -65,6 +69,24 @@ class AiServiceTest {
             assertEquals(json.readTree("""
                 [{"name":"photo.png","doExist":false},{"name":"cover.jpg","doExist":false}]
                 """), json.readTree(service.checkExistance("/images/new", "photo.png", "cover.jpg")));
+        }
+    }
+
+    @Test
+    void checksImageNamesStoredOnlyInTheDatabase(@TempDir Path webroot) throws Exception {
+        String file = "/images/Photo.JPG";
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS); var storage = mockStatic(IwcmFsDB.class)) {
+            tools.when(() -> Tools.getRealPath(anyString())).thenAnswer(call -> webroot.resolve(call.<String>getArgument(0).substring(1)).toString());
+            storage.when(() -> IwcmFsDB.getVirtualPath(anyString())).thenCallRealMethod();
+            storage.when(() -> IwcmFsDB.useDBStorage(anyString())).thenReturn(true);
+            storage.when(IwcmFsDB::getFatIdTable).thenReturn(Map.of("/images", 1, file, 2));
+            storage.when(IwcmFsDB::getModifiedTable).thenReturn(Map.of("/images", 0L, file, 1L));
+
+            AiService service = new AiService(List.of(), null, null);
+            ObjectMapper json = new ObjectMapper();
+            assertEquals(json.readTree("""
+                [{"name":"unused.png","doExist":false},{"name":"photo.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "unused.png", "photo.png")));
         }
     }
 
