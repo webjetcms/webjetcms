@@ -328,6 +328,29 @@ class AiToolDiscoveryTest {
     }
 
     @Test
+    void webpageToolsRequireExplicitPublicationChoicesAndCannotUseTheBatchEditor() throws Exception {
+        useWebsiteBuilder();
+        var folder = Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site");
+        var page = Map.of("title", "A", "navbar", "A", "data", "<p>A</p>", "available", true,
+                "editorFields", Map.of("groupDetails", folder));
+        var missingPublish = perform(toolRequest("webpages_edit", Map.of("id", 1, "body", page)), 400);
+        assertEquals("arguments.body.editorFields.requestPublish is required.", missingPublish.getContentAsString());
+        var missingAvailability = perform(toolRequest("webpages_edit", Map.of("id", 1, "body", Map.of(
+                "title", "A", "navbar", "A", "data", "<p>A</p>",
+                "editorFields", Map.of("groupDetails", folder, "requestPublish", false)))), 400);
+        assertEquals("arguments.body.available is required.", missingAvailability.getContentAsString());
+
+        assertNull(registry.lookup("webpages_handle_editor"));
+        var batch = Map.of("action", "edit", "data", Map.of("1", page, "2", page));
+        perform(toolRequest("webpages_handle_editor", Map.of("body", batch)), 404);
+        verifyNoInteractions(context.getBean(EditorFacade.class));
+
+        // The normal admin editor still accepts DataTable requests.
+        perform(post("/admin/rest/web-pages/editor").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"action\":\"edit\",\"data\":{}}"), 200);
+    }
+
+    @Test
     void editorPreviewRemainsAvailableOutsideAiTools() throws Exception {
         assertNull(registry.lookup("webpages_preview"));
         permissions.add("menuWebpages");

@@ -16,6 +16,8 @@
 
 On **Input arguments**, **Required arguments** includes required nested fields. For example, `webpages_edit` lists `body.editorFields.groupDetails.groupId`.
 
+The assistant edits one page at a time with `webpages_edit`. Each edit must specify page availability (`body.available`) and whether to request publication (`body.editorFields.requestPublish`). If the assistant omits the access group list or the email group list, WebJET keeps that list from the selected revision. An empty array `[]` clears the corresponding list.
+
 **Example Value** shows sample JSON. **Schema** displays an expandable tree of field names, types, descriptions and required markers. Expand an object or array to inspect nested fields. A required field is required within its parent object. An optional parent can be omitted. **JSON** shows the full original schema, including definitions and references. You can inspect **Expected response** the same way.
 
 ![Input schema showing required body, title and groupId fields](tool-input-schema.png)

@@ -16,6 +16,8 @@ Na stránke **AI nástroje → Nástroje** vidíte REST operácie, ku ktorým m�
 
 Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinné vnorené polia. Pri nástroji `webpages_edit` medzi nimi nájdete aj `body.editorFields.groupDetails.groupId`.
 
+Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
+
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)

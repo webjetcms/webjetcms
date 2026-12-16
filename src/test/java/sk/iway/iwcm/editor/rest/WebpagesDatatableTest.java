@@ -120,6 +120,39 @@ class WebpagesDatatableTest {
         verify(facade, never()).save(any());
     }
 
+    /** A tool can clear either access list explicitly and inherits omitted lists from the selected revision. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        {}                            | 11,22
+        {"permisions":[]}             | 22
+        {"emails":[33]}               | 11,33
+        {"permisions":[],"emails":[]} | ''
+        """)
+    void toolEditPreservesOmittedAccessGroups(String accessFields, String expectedGroups) {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        DocDetails revision = page("Draft");
+        revision.getEditorFields().setPermisions(new Integer[] {11});
+        revision.getEditorFields().setEmails(new Integer[] {22});
+        when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
+        DocDetails submitted = page("");
+        submitted.setHistoryId(456);
+        submitted.setData("<p>New text</p>");
+        submitted.setAvailable(true);
+        DocEditorFields fields = JsonMapper.builder().build().readValue(accessFields, DocEditorFields.class);
+        fields.setGroupDetails(new GroupDetails());
+        fields.getGroupDetails().setGroupId(25);
+        fields.setRequestPublish(true);
+        submitted.setEditorFields(fields);
+        when(facade.save(submitted)).thenAnswer(call -> {
+            submitted.getEditorFields().toDocDetails(submitted);
+            return submitted;
+        });
+
+        DocDetails saved = controller.editItem(submitted, 123);
+
+        assertEquals(expectedGroups, saved.getPasswordProtected());
+    }
+
     /** Disabled values are retained even if a client explicitly submits a replacement. */
     @ParameterizedTest
     @ValueSource(strings = {"Stored value", ""})

@@ -106,7 +106,8 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public DocDetails editItem(DocDetails entity, long id) {
-        if (isWebpageToolRequest() && Tools.isEmpty(entity.getData()))
+        boolean toolRequest = isWebpageToolRequest();
+        if (toolRequest && Tools.isEmpty(entity.getData()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page HTML (data) is required. Load the full page with webpages_get_one before editing.");
 
         DocDetails original = DocDB.getInstance().getDoc(entity.getDocId(), -1, false);
@@ -118,6 +119,13 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
         restoreNonEditableFields(entity, one, getNonEditableProperties(entity));
+        // toDocDetails rebuilds passwordProtected from both lists. Only an explicit empty list clears a selection.
+        DocEditorFields fields = entity.getEditorFields();
+        if (toolRequest && fields != null) {
+            DocEditorFields stored = one.getEditorFields();
+            if (fields.getPermisions() == null) fields.setPermisions(stored.getPermisions());
+            if (fields.getEmails() == null) fields.setEmails(stored.getEmails());
+        }
         DocDetails saved = editorFacade.save(entity);
 
         addInsertEditNotify(false, editorFacade.getApprovers());

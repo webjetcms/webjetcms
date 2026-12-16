@@ -60,7 +60,8 @@ import sk.iway.iwcm.users.UserGroupsDB;
 @RestController
 @RequestMapping(value = "/admin/rest/web-pages")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
-@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview"})
+// The batch editor defaults missing publication flags. AI edits must use the explicit webpages_edit schema.
+@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview", "handleEditor"})
 @AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?docid={id}", optionalQueryId = "historyid=historyId",
     permission = "menuWebpages", labelKey = "components.ai_assistants.chat.createdPage.{status}.js", statusField = "publicationStatus")
 @AiToolEndpoint(method = "getOne", query = {
