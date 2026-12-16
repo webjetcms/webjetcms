@@ -364,7 +364,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 		Identity user = sk.iway.iwcm.system.elfinder.FsService.getCurrentUser();
 
 		final List<String> notUploaded = new ArrayList<>();
-		final List<String> metadataFailures = new ArrayList<>();
+		final JSONArray uploadErrors = new JSONArray();
 		final Set<String> rejectedTypes = new LinkedHashSet<>();
 		@SuppressWarnings("unchecked")
 		List<String> notUploadedSession = (List<String>) request.getAttribute("MultipartWrapper.notUploaded");
@@ -489,7 +489,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 							//newFile.writeStream(is);
 
 							File fileToSave = new File(newFile.getParentFile()+File.separator+fileName);
-							if (!saveUpload(is, fileToSave, size, originalName, metadataFailures)) return null;
+							if (!saveUpload(is, fileToSave, size, originalName, uploadErrors, prop)) return null;
 
 							Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "File upload, path="+new IwcmFile(fileToSave).getVirtualPath(), -1, -1);
 
@@ -529,7 +529,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 					if (isAllowedForUpload)
 					{
 						String originalName = fixFileNameDirPath(getFilename(Tools.getStringValue(fi.getName(), filepath)));
-						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), originalName, metadataFailures)) {
+						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), originalName, uploadErrors, prop)) {
 							fi.delete();
 							continue;
 						}
@@ -652,22 +652,21 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 			String fileNames = notUploaded.toString();
 			json.put("error", prop.getText("admin.dragdropupload.forbidden", fileNames));
 		}
-		if (rejectedTypes.isEmpty() == false || !metadataFailures.isEmpty()) {
-			JSONArray errors = new JSONArray();
-			rejectedTypes.forEach(name -> errors.put("errUploadFile").put(name).put("errUploadMime"));
-			metadataFailures.forEach(name -> errors.put("errUploadFile").put(name).put(prop.getText("components.elfinder.commands.upload.metadataError")));
-			if (json.has("error")) errors.put("$1").put(json.remove("error"));
-			if (json.has("warning")) errors.put("$1").put(json.remove("warning"));
-			json.put(added.isEmpty() ? "error" : "warning", errors);
+		rejectedTypes.forEach(name -> uploadErrors.put("errUploadFile").put(name).put("errUploadMime"));
+		if (uploadErrors.length() > 0) {
+			if (json.has("error")) uploadErrors.put("$1").put(json.remove("error"));
+			if (json.has("warning")) uploadErrors.put("$1").put(json.remove("warning"));
+			json.put(added.isEmpty() ? "error" : "warning", uploadErrors);
 		}
 	}
 
-	/** Collect cleaning failures for the per-file upload response. */
-	private boolean saveUpload(InputStream input, File target, long size, String originalName, List<String> metadataFailures) {
-		if (FileBrowserTools.saveUpload(input, target, size, originalName)) {
+	/** Include the failed file and the cause in the upload response. */
+	private boolean saveUpload(InputStream input, File target, long size, String originalName, JSONArray errors, Prop prop) {
+		var result = FileBrowserTools.saveUploadWithResult(input, new IwcmFile(target), size, originalName);
+		if (result == FileBrowserTools.UploadResult.SAVED) {
 			return true;
 		}
-		metadataFailures.add(target.getName());
+		errors.put("errUploadFile").put(target.getName()).put(prop.getText(result.getErrorKey()));
 		return false;
 	}
 

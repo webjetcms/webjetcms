@@ -24,7 +24,8 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 - Po prihlásení do inštalátora sa otvorí formulár aj pri vstupe cez `/admin/`. Ak prvé pripojenie k databáze zlyhá, môžete opraviť údaje a skúsiť to znova bez úpravy súboru `poolman.xml` (#459).
 - Proxy pri ukladaní skontroluje formát lokálnych pravidiel aj názov servera pre `ProxyBySocket` (#459).
-- FFmpeg spracuje aj videá a zvukové súbory s typografickou pomlčkou alebo stredovou bodkou v názve súboru či priečinka (#459).
+- FFmpeg spracuje aj videá a zvukové súbory s typografickou pomlčkou alebo stredovou bodkou v názve súboru či priečinka. Pri videu kratšom ako tri sekundy vytvorí náhľad z prvej snímky (#459).
+- Prieskumník súborov a hromadné nahrávanie ohlásia chybu, ak úložisko súbor nezapíše (#459).
 - Pri čiastočnom importe proxy pravidiel sa zachová uložený port aj vynechané prepínače. Proxy rozlišuje susedné cesty ako `/shop` a `/shop-help` a pri presmerovaní v rámci mapovania zachová cookie vzdialenej aplikácie (#459).
 - Prieskumník súborov pri nahradení fotografie overí príponu pôvodného aj cieľového názvu pre čistenie metadát. ImageMagick spracuje aj povolené názvy obrázkov a priečinkov s typografickou pomlčkou alebo stredovou bodkou (#459).
 - Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).

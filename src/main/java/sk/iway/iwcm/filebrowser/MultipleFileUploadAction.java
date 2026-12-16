@@ -409,9 +409,10 @@ public class MultipleFileUploadAction extends HttpServlet
 	{
 		try
 		{
-			if (!FileBrowserTools.saveUpload(upload.getInputStream(), new File(target.getPath()), upload.getFileSize(), upload.getFileName()))
+			var result = FileBrowserTools.saveUploadWithResult(upload.getInputStream(), target, upload.getFileSize(), upload.getFileName());
+			if (result != FileBrowserTools.UploadResult.SAVED)
 			{
-				out.println(getMessage(request, false, Prop.getInstance(request).getText("components.elfinder.commands.upload.metadataError")));
+				out.println(getMessage(request, false, Prop.getInstance(request).getText(result.getErrorKey())));
 				return false;
 			}
 			return true;

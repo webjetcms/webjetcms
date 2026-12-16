@@ -17,7 +17,6 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.metadata.MetadataCleaner;
 
 public class FileBrowserTools {
@@ -108,12 +107,34 @@ public class FileBrowserTools {
         return null;
     }
 
+    public enum UploadResult {
+        SAVED(null),
+        CLEANING_FAILED("components.elfinder.commands.upload.metadataError"),
+        WRITE_FAILED("multiple_files_upload.upload_error");
+
+        private final String errorKey;
+
+        UploadResult(String errorKey) {
+            this.errorKey = errorKey;
+        }
+
+        public String getErrorKey() {
+            return errorKey;
+        }
+    }
+
+    /** Closes the input and returns whether the upload was saved to its destination. */
+    public static boolean saveUpload(InputStream input, File target, long size, String originalName)
+    {
+        return saveUploadWithResult(input, new IwcmFile(target), size, originalName) == UploadResult.SAVED;
+    }
+
     /**
      * Cleans matching uploads before replacing the destination or recording its file history.
      * The gallery can rename a .jpeg upload to .jpg, so check both names.
-     * Closes the input stream and returns false if the required cleaning fails.
+     * Closes the input stream and distinguishes cleaning failures from storage write failures.
      */
-    public static boolean saveUpload(InputStream input, File target, long size, String originalName)
+    public static UploadResult saveUploadWithResult(InputStream input, IwcmFile target, long size, String originalName)
     {
         String filename = target.getName();
         if (!filename.equals(originalName) && requiresCleaning(originalName.trim(), size))
@@ -122,8 +143,7 @@ public class FileBrowserTools {
         }
         if (!requiresCleaning(filename, size))
         {
-            IwcmFsDB.writeFiletoDest(input, target, (int)size, true);
-            return true;
+            return writeUpload(input, target);
         }
 
         Path directory = null;
@@ -135,16 +155,12 @@ public class FileBrowserTools {
                 directory = Files.createTempDirectory("webjet-metadata-");
                 staged = stageUpload(input, directory, filename, size, true);
             }
-            try (InputStream cleaned = Files.newInputStream(staged))
-            {
-                IwcmFsDB.writeFiletoDest(cleaned, target, (int)Files.size(staged), false);
-            }
-            return true;
+            return writeUpload(Files.newInputStream(staged), target);
         }
         catch (IOException | UncheckedIOException ex)
         {
             Logger.error(ex);
-            return false;
+            return UploadResult.CLEANING_FAILED;
         }
         finally
         {
@@ -154,6 +170,14 @@ public class FileBrowserTools {
                 FileUtils.deleteQuietly(directory.toFile());
             }
         }
+    }
+
+    private static UploadResult writeUpload(InputStream input, IwcmFile target)
+    {
+        if (FileTools.copyFile(input, target)) {
+            return UploadResult.SAVED;
+        }
+        return UploadResult.WRITE_FAILED;
     }
 
     private static boolean requiresCleaning(String filename, long size)

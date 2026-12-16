@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.text.SimpleDateFormat;
@@ -221,62 +222,25 @@ public class VideoConvert
 						if (exitValue != 0) return false;
 
 					}
-					String[] previewArgs = {
-						f.getAbsolutePath(), "-i", videoPath, "-an", "-ss", "00:00:03", "-t", "00:00:01",
-						"-r", "1", "-y", "-s", d.width + "x" + d.height,
-						flvFilename.substring(0, flvFilename.lastIndexOf('.')) + "%d.jpg"
-					};
-					Logger.println(VideoConvert.class, "LONGCMD:\n" + String.join(" ", previewArgs));
-					request.getSession()
-								.setAttribute("uploadProgressMessage", prop.getText("gallery.videoconvert.creating_thumbnail"));
-					proc = new ProcessBuilder(previewArgs).start();
-					Logger.println(VideoConvert.class, "executed");
-					stderr = proc.getErrorStream();
-					br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
-					line = null;
-					while ((line = br.readLine()) != null)
-					{
-						Logger.println(VideoConvert.class, line);
-						request.getSession().setAttribute("uploadProgressMessage",
-									prop.getText("gallery.videoconvert.creating_thumbnail"));
+					Path video = Path.of(flvFilename);
+					if ("flv".equalsIgnoreCase(format)) {
+						Files.move(Path.of(flvFilename + ".tmp"), video, StandardCopyOption.REPLACE_EXISTING);
 					}
-					br.close();
-					exitValue = proc.waitFor();
-					Logger.println(VideoConvert.class, "ExitValue: " + exitValue);
-					if (exitValue != 0) return false;
-					// ffmpeg -i video.flv -an -ss 00:00:03 -t 00:00:01 -r 1 -y -s
-					// 320x240 video%d.jpg
+					if (!Files.isRegularFile(video) || Files.size(video) == 0) {
+						return false;
+					}
 
-					//zmen .flv.tmp subor na .flv
-					File video = new File(flvFilename);
-
-					if (format.toLowerCase().equals("flv"))
-					video.delete();
-					renameFile(flvFilename + ".tmp", flvFilename);
-
-					video = new File(flvFilename);
-
-					// vytvori to viac obrazkov, chceme len jeden
-					renameFile(flvFilename.substring(0, flvFilename.lastIndexOf('.')) + "3.jpg", flvFilename.substring(0, flvFilename
-								.lastIndexOf('.'))
-								+ ".jpg");
-					renameFile(flvFilename.substring(0, flvFilename.lastIndexOf('.')) + "2.jpg", flvFilename.substring(0, flvFilename
-								.lastIndexOf('.'))
-								+ ".jpg");
-					renameFile(flvFilename.substring(0, flvFilename.lastIndexOf('.')) + "1.jpg", flvFilename.substring(0, flvFilename
-								.lastIndexOf('.'))
-								+ ".jpg");
-					String imageName=flvFilename.substring(0, flvFilename.lastIndexOf('.'))+ ".jpg";
+					request.getSession().setAttribute("uploadProgressMessage", prop.getText("gallery.videoconvert.creating_thumbnail"));
+					Path preview = Path.of(flvFilename.substring(0, flvFilename.lastIndexOf('.')) + ".jpg");
+					if (!createPreview(f, videoPath, d, preview)) {
+						return false;
+					}
 					// sme galeria?
 					String imageUrl = destinationUrl.substring(0, destinationUrl.lastIndexOf('.')) + "." + d.width + "x" + d.height
 								+ ".jpg";
 					if (files.staged()) {
-						IwcmFile preview = new IwcmFile(imageName);
-						if (!video.isFile() || video.length() == 0 || !preview.isFile() || preview.length() == 0) {
-							return false;
-						}
-						if (!FileTools.copyFile(new IwcmFile(video), new IwcmFile(destinationPath)) ||
-								!FileTools.copyFile(preview, IwcmFile.fromVirtualPath(imageUrl))) {
+						if (!FileTools.copyFile(new IwcmFile(video.toFile()), new IwcmFile(destinationPath)) ||
+								!FileTools.copyFile(new IwcmFile(preview.toFile()), IwcmFile.fromVirtualPath(imageUrl))) {
 							return false;
 						}
 					}
@@ -305,6 +269,36 @@ public class VideoConvert
 			request.getSession().removeAttribute("uploadProgressMessage");
 		}
 		return true;
+	}
+
+	/** Prefer a frame at three seconds. Short clips may end before that seek point. */
+	private static boolean createPreview(File ffmpeg, String videoPath, Dimension size, Path preview) throws IOException, InterruptedException {
+		Path directory = Files.createTempDirectory(preview.getParent(), "webjet-preview-");
+		Path frame = directory.resolve("frame.jpg");
+		try {
+			for (String timestamp : List.of("00:00:03", "00:00:00")) {
+				String[] args = {ffmpeg.getAbsolutePath(), "-i", videoPath, "-an", "-ss", timestamp,
+						"-frames:v", "1", "-y", "-s", size.width + "x" + size.height, "-update", "1", frame.toString()};
+				Process process = new ProcessBuilder(args).start();
+				try (var log = new BufferedReader(new InputStreamReader(process.getErrorStream(), Constants.FILE_ENCODING))) {
+					String line;
+					while ((line = log.readLine()) != null) {
+						Logger.println(VideoConvert.class, line);
+					}
+				}
+				if (process.waitFor() != 0) {
+					return false;
+				}
+				if (Files.isRegularFile(frame) && Files.size(frame) > 0) {
+					Files.move(frame, preview, StandardCopyOption.REPLACE_EXISTING);
+					return true;
+				}
+			}
+			return false;
+		} finally {
+			Files.deleteIfExists(frame);
+			Files.deleteIfExists(directory);
+		}
 	}
 
 	public static boolean convertAudio(String format, String sourceUrl, String destinationUrl, int bitRate, boolean keepOrig, HttpServletRequest request)

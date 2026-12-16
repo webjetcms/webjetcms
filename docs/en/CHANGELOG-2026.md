@@ -24,7 +24,8 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 - Signing in to the installer from `/admin/` now opens the setup form. If the first database connection fails, you can correct the credentials and retry before WebJET creates `poolman.xml` (#459).
 - WebJET validates local proxy rules and the `ProxyBySocket` hostname when saving a mapping (#459).
-- FFmpeg now handles video and audio files with an en dash or middle dot in the file or folder name (#459).
+- FFmpeg now handles video and audio files with an en dash or middle dot in the file or folder name. For videos shorter than three seconds, it uses the first frame for the preview (#459).
+- The file explorer and bulk uploader report an error if storage fails to write a file (#459).
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
 - Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
 - Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.

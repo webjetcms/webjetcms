@@ -17,7 +17,6 @@ import java.util.List;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
 
@@ -34,15 +33,18 @@ class VideoConvertTest extends BaseWebjetTest {
 
     /** Simulate FFmpeg but exercise real staging, publication and cleanup on disk. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void convertsAllowedFileNamesAndPreservesOriginalIfPreviewFails(boolean previewWorks, @TempDir Path root) throws Exception {
+    @CsvSource({"true, 00:00:03", "true, 00:00:00", "false, 00:00:00", "true, none", "false, none"})
+    void publishesOnlyWithFreshPreview(boolean staged, String availableTimestamp, @TempDir Path root) throws Exception {
         var oldContext = Constants.getServletContext();
         String oldCommand = Constants.getString("ffmpegPath");
-        String name = "Filmy · leto/Prednáška – 2026";
+        String name = staged ? "Filmy · leto/Prednáška – 2026" : "films/summer";
         Path source = root.resolve(name + ".mov");
         Files.createDirectories(source.getParent());
         Files.writeString(source, "original");
+        Path preview = root.resolve(name + ".320x240.jpg");
+        Files.writeString(preview, "previous preview");
         List<Path> inputs = new ArrayList<>();
+        List<String> seeks = new ArrayList<>();
         Process process = mock(Process.class);
         when(process.getErrorStream()).thenAnswer(call -> InputStream.nullInputStream());
         try (var gallery = mockStatic(GalleryDB.class);
@@ -59,8 +61,12 @@ class VideoConvertTest extends BaseWebjetTest {
                     when(builder.start()).thenAnswer(call -> {
                         assertEquals("original", Files.readString(input));
                         inputs.add(input);
-                        if (previewWorks || !output.endsWith("%d.jpg")) {
-                            Files.writeString(Path.of(output.replace("%d", "1")), "converted");
+                        if (args.contains("-ss")) {
+                            String seek = args.get(args.indexOf("-ss") + 1).toString();
+                            seeks.add(seek);
+                            if (seek.equals(availableTimestamp)) Files.writeString(Path.of(output), "new preview");
+                        } else {
+                            Files.writeString(Path.of(output), "converted");
                         }
                         return process;
                     });
@@ -72,20 +78,20 @@ class VideoConvertTest extends BaseWebjetTest {
                 }
             });
             Constants.setString("ffmpegPath", Files.createFile(root.resolve("ffmpeg")).toString());
-            assertEquals(previewWorks, VideoConvert.convertToMp4("/" + name + ".mov", "/" + name + ".mp4",
+            boolean previewAvailable = !"none".equals(availableTimestamp);
+            assertEquals(previewAvailable, VideoConvert.convertToMp4("/" + name + ".mov", "/" + name + ".mp4",
                 320, 240, 512, false, new MockHttpServletRequest()));
-            assertEquals(2, inputs.size());
-            assertFalse(Files.exists(inputs.get(0).getParent()));
+            assertEquals("00:00:03".equals(availableTimestamp) ? List.of("00:00:03") : List.of("00:00:03", "00:00:00"), seeks);
+            if (staged) assertFalse(Files.exists(inputs.get(0).getParent()));
             Path result = root.resolve(name + ".320x240.mp4");
-            Path preview = root.resolve(name + ".320x240.jpg");
-            if (previewWorks) {
+            if (previewAvailable) {
                 assertFalse(Files.exists(source));
                 assertEquals("converted", Files.readString(result));
-                assertEquals("converted", Files.readString(preview));
+                assertEquals("new preview", Files.readString(preview));
             } else {
                 assertTrue(Files.exists(source));
-                assertFalse(Files.exists(result));
-                assertFalse(Files.exists(preview));
+                if (staged) assertFalse(Files.exists(result));
+                assertEquals("previous preview", Files.readString(preview));
             }
         } finally {
             Constants.setServletContext(oldContext);
