@@ -1,5 +1,6 @@
 package sk.iway.iwcm.editor.rest;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.persistence.Transient;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import sk.iway.iwcm.Adminlog;
@@ -101,6 +104,10 @@ import sk.iway.iwcm.users.UsersDB;
 @AiToolEndpoint(method = "add", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
 @AiToolEndpoint(method = "edit", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
 public class GroupsRestController extends DatatableRestControllerV2<GroupDetails, Long> {
+
+    // The route, derived values and GroupEditorField.toGroupDetails supply these independently of folder settings.
+    private static final Set<String> NON_SETTING_FIELDS = Set.of("groupId", "navbar", "fullPath", "editorFields",
+            "parentGroupId", "defaultDocId", "logonPageDocId", "passwordProtected");
 
     private final GroupSchedulerDtoRepository groupSchedulerDtoRepository;
     private TranslationKeyRepository translationKeyRepository;
@@ -929,17 +936,43 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     /** Preserve settings that a partial tool edit would otherwise overwrite with Java defaults. */
     private void restoreOmittedToolFields(GroupDetails entity, GroupDetails stored, long id) {
-        if (!AiToolService.hasSubmittedField(getRequest(), id, "internal")) entity.setInternal(stored.isInternal());
-        if (!AiToolService.hasSubmittedField(getRequest(), id, "tempId")) entity.setTempId(stored.getTempId());
+        Map<?, ?> row = AiToolService.submittedRow(getRequest(), id);
+        // GroupDetails uses JDBC. Read the cached fields directly since getUrlDirName can change the URL and priority.
+        var source = new DirectFieldAccessor(stored);
+        var target = new DirectFieldAccessor(entity);
+        for (var field : GroupDetails.class.getDeclaredFields()) {
+            String name = field.getName();
+            if (Modifier.isStatic(field.getModifiers()) || field.isAnnotationPresent(Transient.class)
+                    || NON_SETTING_FIELDS.contains(name) || row.containsKey(name)) continue;
+            // beforeSave can force the current Cloud domain.
+            if ("domainName".equals(name) && entity.getDomainName() != null) continue;
+            target.setPropertyValue(name, source.getPropertyValue(name));
+        }
 
-        // Both conversions rebuild passwordProtected. Only an explicit empty list clears a selection.
-        GroupEditorField fields = entity.getEditorFields();
+        // Derive an empty URL on a separate object so language names cannot reset this folder's priority.
+        // Only an explicit URL reset should use the new navigation label.
+        if (Tools.isEmpty((String) target.getPropertyValue("urlDirName"))) {
+            var urlSource = new GroupDetails();
+            urlSource.setNavbarName(row.containsKey("urlDirName") ? entity.getNavbarName() : stored.getNavbarName());
+            if (Tools.isNotEmpty(urlSource.getNavbarName())) entity.setUrlDirName(urlSource.getUrlDirName());
+        }
+
+        restoreOmittedAccessGroups(entity.getEditorFields(), stored);
+    }
+
+    /** Both conversions rebuild passwordProtected. Only an explicit empty list clears a selection. */
+    private static void restoreOmittedAccessGroups(GroupEditorField fields, GroupDetails stored) {
         if (Tools.isEmpty(stored.getPasswordProtected()) || (fields.getPermisions() != null && fields.getEmails() != null)) return;
 
+        // An unresolved ID may already be included in the submitted selection.
+        Set<Integer> seen = new HashSet<>();
+        if (fields.getPermisions() != null) seen.addAll(Arrays.asList(fields.getPermisions()));
+        if (fields.getEmails() != null) seen.addAll(Arrays.asList(fields.getEmails()));
         UserGroupsDB userGroups = UserGroupsDB.getInstance();
         List<Integer> permissions = new ArrayList<>();
         List<Integer> emails = new ArrayList<>();
         for (int groupId : Tools.getTokensInt(stored.getPasswordProtected(), ",")) {
+            if (!seen.add(groupId)) continue;
             UserGroupDetails group = userGroups.getUserGroup(groupId);
             // Keep unresolved IDs in the omitted list so a partial edit cannot make a protected folder public.
             boolean email = group == null ? fields.getPermisions() != null : group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL;

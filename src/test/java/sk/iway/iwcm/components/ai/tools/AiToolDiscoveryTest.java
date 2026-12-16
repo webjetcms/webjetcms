@@ -119,6 +119,7 @@ import sk.iway.iwcm.doc.DocDBForTest;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
@@ -405,7 +406,7 @@ class AiToolDiscoveryTest {
         }
     }
 
-    /** A partial tool edit keeps stored settings while an explicit false or zero still takes effect. */
+    /** A rename keeps omitted folder settings, while explicit false, zero and empty values still take effect. */
     @ParameterizedTest
     @ValueSource(strings = {"groups_edit", "groups_handle_editor"})
     void folderToolPreservesOmittedSettings(String tool) throws Exception {
@@ -419,6 +420,23 @@ class AiToolDiscoveryTest {
         stored.setPasswordProtected("11");
         stored.setInternal(true);
         stored.setTempId(7);
+        stored.setForceTheUseOfGroupTemplate(true);
+        stored.setNewPageDocIdTemplate(34);
+        stored.setDomainName("example.org");
+        stored.setUrlDirName("keep-url");
+        stored.setSortPriority(80);
+        stored.setLng("sk");
+        stored.setHtmlHead("<meta name=\"test\">");
+        stored.setFieldA("Keep");
+        stored.setFieldD("Last field");
+        stored.setMenuType(2);
+        stored.setLoggedMenuType(3);
+        stored.setShowInNavbar(0);
+        stored.setShowInSitemap(2);
+        stored.setLoggedShowInNavbar(1);
+        stored.setLoggedShowInSitemap(0);
+        stored.setLinkGroupId(27);
+        stored.setHiddenInAdmin(true);
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class); var users = mockStatic(UserGroupsDB.class);
                 var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
             var userGroups = mock(UserGroupsDB.class);
@@ -438,15 +456,87 @@ class AiToolDiscoveryTest {
             assertEquals("11", stored.getPasswordProtected());
             assertTrue(stored.isInternal());
             assertEquals(7, stored.getTempId());
+            assertTrue(stored.isForceTheUseOfGroupTemplate());
+            assertEquals(34, stored.getNewPageDocIdTemplate());
+            assertEquals("example.org", stored.getDomainName());
+            assertEquals("keep-url", stored.getUrlDirName());
+            assertEquals(80, stored.getSortPriority());
+            assertEquals("sk", stored.getLng());
+            assertEquals("<meta name=\"test\">", stored.getHtmlHead());
+            assertEquals("Keep", stored.getFieldA());
+            assertEquals("Last field", stored.getFieldD());
+            assertEquals(2, stored.getMenuType());
+            assertEquals(3, stored.getLoggedMenuType());
+            assertEquals(0, stored.getShowInNavbar());
+            assertEquals(2, stored.getShowInSitemap());
+            assertEquals(1, stored.getLoggedShowInNavbar());
+            assertEquals(0, stored.getLoggedShowInSitemap());
+            assertEquals(27, stored.getLinkGroupId());
+            assertTrue(stored.isHiddenInAdmin());
 
             fields.put("permisions", List.of());
             row.put("groupId", 10);
             row.put("internal", false);
             row.put("tempId", 0);
+            row.putAll(Map.of("forceTheUseOfGroupTemplate", false, "newPageDocIdTemplate", 0,
+                    "urlDirName", "changed-url", "sortPriority", 0, "lng", "", "fieldA", "",
+                    "showInSitemap", 0, "loggedMenuType", -1, "linkGroupId", 0, "hiddenInAdmin", false));
             perform(toolRequest(tool, args), 200);
+            verify(groups, times(2)).setGroup(stored, true);
             assertNull(stored.getPasswordProtected());
             assertFalse(stored.isInternal());
             assertEquals(0, stored.getTempId());
+            assertFalse(stored.isForceTheUseOfGroupTemplate());
+            assertEquals(0, stored.getNewPageDocIdTemplate());
+            assertEquals("changed-url", stored.getUrlDirName());
+            assertEquals(0, stored.getSortPriority());
+            assertEquals("", stored.getLng());
+            assertEquals("", stored.getFieldA());
+            assertEquals("Last field", stored.getFieldD());
+            assertEquals(0, stored.getShowInSitemap());
+            assertEquals(-1, stored.getLoggedMenuType());
+            assertEquals(0, stored.getLinkGroupId());
+            assertFalse(stored.isHiddenInAdmin());
+        }
+    }
+
+    /** Each batch row keeps its own defaults, even when the original URL was derived from the folder name. */
+    @Test
+    void folderToolPreservesSettingsPerBatchRow() throws Exception {
+        useWebsiteBuilder();
+        var first = new GroupDetails();
+        first.setGroupId(10);
+        first.setLng("sk");
+        first.setSortPriority(80);
+        first.setUrlDirName("custom");
+        first.setEditorFields(new GroupEditorField());
+        first.getEditorFields().setForceLngToSubFolders(true);
+        var second = new GroupDetails();
+        second.setGroupId(20);
+        second.setGroupName("About");
+        second.setLng("cs");
+        second.setSortPriority(90);
+        var rows = Map.of(
+                "10", Map.of("groupName", "Deutsch", "navbarName", "Deutsch", "urlDirName", "", "sortPriority", 0,
+                        "editorFields", folderEditorFields()),
+                "20", Map.of("groupName", "English", "navbarName", "English", "lng", "en", "editorFields", folderEditorFields()));
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, first);
+            when(groups.getGroup(20)).thenReturn(second);
+            when(groups.setGroup(second, true)).thenReturn(true);
+
+            perform(toolRequest("groups_handle_editor", Map.of("body", Map.of("action", "edit", "data", rows))), 200);
+
+            verify(groups).setGroup(first, true);
+            verify(groups).setGroup(second, true);
+            verify(groups, never()).setLngToSubGroups(anyInt(), anyString());
+            assertEquals(0, first.getSortPriority());
+            assertEquals("de", first.getUrlDirName());
+            assertEquals("sk", first.getLng());
+            assertEquals("en", second.getLng());
+            assertEquals(90, second.getSortPriority());
+            assertEquals("about", second.getUrlDirName());
         }
     }
 

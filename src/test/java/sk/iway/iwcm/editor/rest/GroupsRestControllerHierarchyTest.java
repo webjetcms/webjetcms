@@ -123,6 +123,9 @@ class GroupsRestControllerHierarchyTest {
         99    | {}                            | 99
         99    | {"emails":[]}                 | 99
         99    | {"permisions":[]}             | 99
+        99    | {"emails":[99]}               | 99
+        99    | {"permisions":[99]}           | 99
+        99    | {"permisions":[],"emails":[]} |
         """)
     void folderToolPreservesOmittedAccessGroups(String originalGroups, String accessFields, String expectedGroups) {
         try (var tools = mockStatic(AiToolService.class); var users = mockStatic(UserGroupsDB.class)) {
@@ -137,6 +140,8 @@ class GroupsRestControllerHierarchyTest {
             stored.setPasswordProtected(originalGroups);
             GroupDetails submitted = submittedMove(ORIGINAL_PARENT);
             submitted.setGroupName("Renamed");
+            tools.when(() -> AiToolService.submittedRow(request, FOLDER_ID)).thenReturn(
+                    Map.of("groupName", submitted.getGroupName(), "navbarName", submitted.getNavbarName()));
             JsonMapper.builder().build().readerForUpdating(submitted.getEditorFields()).readValue(accessFields);
 
             assertSavedMove(submitted, ORIGINAL_PARENT);
