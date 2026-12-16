@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.ai.tools;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -493,16 +494,22 @@ class AiToolDiscoveryTest {
 
     private void assertFolderBatchRejected(String action, String secondKey, Map<String, ?> secondRow, String field) throws Exception {
         useWebsiteBuilder();
+        // Resolve English tool descriptions before stubbing the editor's translation lookups.
+        String tool = "groups_handle_editor";
+        assertNotNull(registry.lookup(tool));
         var rows = new LinkedHashMap<String, Object>();
         rows.put("create".equals(action) ? "-1" : "10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
         rows.put(secondKey, secondRow);
         var batch = Map.of("action", action, "data", rows);
         try (var access = mockStatic(GroupsDB.class); var customFields = mockStatic(CustomFieldsService.class);
-                var events = mockStatic(WebjetEventPublisher.class)) {
+                var events = mockStatic(WebjetEventPublisher.class); var translations = mockStatic(Prop.class)) {
+            var groups = mock(GroupsDB.class);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
             access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
             access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
-            var rejected = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
+            var rejected = perform(toolRequest(tool, Map.of("body", batch)), 400);
             assertTrue(rejected.getContentAsString().contains(field), rejected.getContentAsString());
+            verifyNoInteractions(groups);
             events.verifyNoInteractions();
             access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }
@@ -512,27 +519,28 @@ class AiToolDiscoveryTest {
     @ParameterizedTest
     @CsvSource({"create, editorFields", "edit, parentGroupDetails", "create, defaultDocDetails", "edit, logonPage"})
     void folderEditorRejectsIncompleteToolRowsBeforeSaving(String action, String missing) throws Exception {
-        useWebsiteBuilder();
-        var fields = folderEditorFields();
-        var rows = new LinkedHashMap<String, Object>();
-        rows.put("1", Map.of("groupName", "News", "navbarName", "News", "editorFields", Map.copyOf(fields)));
+        assertIncompleteFolderRowRejected(action, missing);
+    }
+
+    /** A previous BaseWebjetTest can leave a servlet context available when the registry first loads translations. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void folderEditorRejectsIncompleteRowsWithOrWithoutServletContext(boolean initialized) throws Exception {
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(Constants::getServletContext).thenReturn(initialized ? context.getServletContext() : null);
+            assertIncompleteFolderRowRejected("edit", "parentGroupDetails");
+        }
+    }
+
+    private void assertIncompleteFolderRowRejected(String action, String missing) throws Exception {
         var incomplete = new HashMap<String, Object>(Map.of("groupName", "Sports", "navbarName", "Sports"));
         if (!"editorFields".equals(missing)) {
+            var fields = folderEditorFields();
             fields.remove(missing);
             if ("logonPage".equals(missing)) fields.put("useDefaultLogonPage", false);
             incomplete.put("editorFields", fields);
         }
-        rows.put("2", incomplete);
-        var batch = Map.of("action", action, "data", rows);
-        try (var access = mockStatic(GroupsDB.class); var customFields = mockStatic(CustomFieldsService.class);
-                var translations = mockStatic(Prop.class)) {
-            var groups = mock(GroupsDB.class);
-            access.when(GroupsDB::getInstance).thenReturn(groups);
-            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
-            var rejected = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
-            assertTrue(rejected.getContentAsString().contains(missing));
-            verifyNoInteractions(groups);
-        }
+        assertFolderBatchRejected(action, "2", incomplete, missing);
     }
 
     @Test
