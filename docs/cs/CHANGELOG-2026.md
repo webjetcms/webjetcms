@@ -22,10 +22,12 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
-- Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit údaje a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
-- Proxy při ukládání zkontroluje formát místních pravidel a název serveru pro `ProxyBySocket` (#459).
-- FFmpeg zpracuje i videa a zvukové soubory s pomlčkou nebo středovou tečkou v názvu souboru či složky. U videa kratšího než tři sekundy vytvoří náhled z prvního snímku (#459).
+- Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
+- Proxy při ukládání zkontroluje formát lokálních pravidel i název serveru pro `ProxyBySocket` (#459).
+- FFmpeg zpracuje také videa a zvukové soubory s typografickou pomlčkou nebo středovou tečkou v názvu souboru či složky. U videa kratšího než tři sekundy vytvoří náhled z prvního snímku (#459).
 - Průzkumník souborů a hromadné nahrávání ohlásí chybu, pokud úložiště soubor nezapíše (#459).
+- Při částečném importu proxy pravidel se zachová uložený port i vynechané přepínače. Proxy rozlišuje sousední cesty jako `/shop` a `/shop-help` a při přesměrování v rámci mapování zachová cookie vzdálené aplikace (#459).
+- Průzkumník souborů při nahrazení fotografie ověří příponu původního i cílového názvu pro čištění metadat. ImageMagick také zpracuje povolené názvy obrázků a složek s typografickou pomlčkou nebo středovou tečkou (#459).
 - Web stránky – automatické zrcadlení stránek a složek vyžaduje dostupný modul **Zrcadlení** i při vyplněné proměnné `structureMirroringConfig`. Bez modulu se v nastaveních stromu nezobrazí volba **Zobrazit zrcadlení**. K ponechání zrcadlení po klonování potřebuje uživatel i právo na zrcadlení. [Jednorázové klonování](redactor/apps/clone-structure/README.md) se nespustí, pokud by zrušilo stávající propojení (#454).
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
 - Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
