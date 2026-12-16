@@ -494,6 +494,21 @@ class AiChatServiceTest {
         return JSON.writeValueAsBytes(reply);
     }
 
+    /** A cancelled or failed response must not pass its already extracted attachment to a follow-up. */
+    @ParameterizedTest
+    @CsvSource({"CANCELLED,0", "UNKNOWN,503"})
+    void skipsAttachmentsFromUnsuccessfulTurns(AiErrorCategory category, int status) throws Exception {
+        var failure = new AiProviderException("openai", status, "Failed", null, true).withCategory(category);
+        doThrow(failure).when(provider).getPersistentChatResponse(any(), any(), any(), anyBoolean(), same(config), any());
+        var failed = execute(service.prepare(question(null, null), scope, notes("Discarded")));
+        assertEquals(category.name(), failed.getErrorCategory());
+
+        var inputs = stubToolDecisions("Follow-up answer");
+        var next = execute(prepare(failed.getThreadId(), failed.getRevision()));
+        assertEquals("Follow-up answer", next.getResponse());
+        assertNull(inputs.get(0).getChatAttachmentContext());
+    }
+
     /** Saved chat restores only missing context while repairing decisions and preserving the accepted continuation. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

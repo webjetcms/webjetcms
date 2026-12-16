@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -33,12 +34,15 @@ public class AiChatDocument {
         return message;
     }
 
-    /** A follow-up without uploads can reuse the most recent earlier attachment context. */
+    /** A follow-up without uploads can reuse the latest attachment context from a completed turn. */
     public AiChatEntry attachmentSource(AiChatEntry question) {
         if (!question.getAttachments().isEmpty()) return question;
+        var completedTurns = messages.stream()
+            .filter(message -> "assistant".equals(message.getRole()) && "complete".equals(message.getStatus()))
+            .map(AiChatEntry::getTurnId).collect(Collectors.toSet());
         return messages.stream()
             .filter(message -> "user".equals(message.getRole()) && message.getPreparedAttachmentContext() != null
-                && message.getSortOrder() < question.getSortOrder())
+                && message.getSortOrder() < question.getSortOrder() && completedTurns.contains(message.getId()))
             .max(Comparator.comparingLong(AiChatEntry::getSortOrder)).orElse(question);
     }
 }
