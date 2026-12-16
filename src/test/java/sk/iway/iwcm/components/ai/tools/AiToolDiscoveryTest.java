@@ -383,11 +383,8 @@ class AiToolDiscoveryTest {
         when(admin.isAdmin()).thenReturn(true);
         when(admin.getUserId()).thenReturn(1);
         session.setAttribute(Constants.USER_KEY, admin);
-        var fields = new HashMap<String, Object>();
-        fields.put("parentGroupDetails", Map.of("groupId", 0, "groupName", "Root", "navbarName", "Root"));
-        fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
-        fields.put("useDefaultLogonPage", true);
-        var row = new HashMap<String, Object>(Map.of("groupId", 10, "groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
+        var fields = folderEditorFields();
+        var row = new HashMap<String, Object>(Map.of("groupName", "Renamed", "navbarName", "Renamed", "editorFields", fields));
         var stored = new GroupDetails();
         stored.setGroupId(10);
         stored.setPasswordProtected("11");
@@ -410,13 +407,17 @@ class AiToolDiscoveryTest {
             var args = "groups_edit".equals(tool) ? Map.of("id", 10, "body", row)
                     : Map.of("body", Map.of("action", "edit", "data", Map.of("10", row)));
 
+            // The path or editor row key identifies the folder even if the body omits groupId.
             perform(toolRequest(tool, args), 200);
+            verify(groups).setGroup(stored, true);
+            assertEquals(10, stored.getGroupId());
             assertEquals("Renamed", stored.getGroupName());
             assertEquals("11", stored.getPasswordProtected());
             assertTrue(stored.isInternal());
             assertEquals(7, stored.getTempId());
 
             fields.put("permisions", List.of());
+            row.put("groupId", 10);
             row.put("internal", false);
             row.put("tempId", 0);
             perform(toolRequest(tool, args), 200);
@@ -426,15 +427,63 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** Neither an inconsistent body nor an invalid target can redirect a folder write. */
+    @ParameterizedTest
+    @CsvSource({
+        "groups_edit, 10, 20",
+        "groups_delete, 10, 20",
+        "groups_add, , 20",
+        "groups_edit, 0, 0",
+        "groups_delete, -1, 0",
+        "groups_edit, 2147483648, 0"
+    })
+    void folderToolsRejectInvalidTargetIds(String tool, Long id, int groupId) throws Exception {
+        useWebsiteBuilder();
+        var row = Map.of("groupId", groupId, "groupName", "News", "navbarName", "News", "editorFields", folderEditorFields());
+        var args = id == null ? Map.of("body", row) : Map.of("id", id, "body", row);
+        try (var access = mockStatic(GroupsDB.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            var rejected = perform(toolRequest(tool, args), 400);
+            assertTrue(rejected.getContentAsString().contains("groupId"));
+            events.verifyNoInteractions();
+            access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+        }
+    }
+
+    private static Map<String, Object> folderEditorFields() {
+        var fields = new HashMap<String, Object>();
+        fields.put("parentGroupDetails", Map.of("groupId", 0, "groupName", "Root", "navbarName", "Root"));
+        fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
+        fields.put("useDefaultLogonPage", true);
+        return fields;
+    }
+
+    /** Validate every target before the first row is saved, duplicated or deleted. */
+    @ParameterizedTest
+    @CsvSource({"edit, 20", "remove, 20", "create, -2", "create, 20"})
+    void folderEditorRejectsConflictingIdsBeforeWriting(String action, String secondKey) throws Exception {
+        useWebsiteBuilder();
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("create".equals(action) ? "-1" : "10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
+        rows.put(secondKey, Map.of("groupId", 30, "groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
+        var batch = Map.of("action", action, "data", rows);
+        try (var access = mockStatic(GroupsDB.class); var customFields = mockStatic(CustomFieldsService.class);
+                var events = mockStatic(WebjetEventPublisher.class)) {
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
+            access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            var rejected = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
+            assertTrue(rejected.getContentAsString().contains("groupId"));
+            events.verifyNoInteractions();
+            access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+        }
+    }
+
     /** A later incomplete row must fail validation before the editor starts saving the batch. */
     @ParameterizedTest
     @CsvSource({"create, editorFields", "edit, parentGroupDetails", "create, defaultDocDetails", "edit, logonPage"})
     void folderEditorRejectsIncompleteToolRowsBeforeSaving(String action, String missing) throws Exception {
         useWebsiteBuilder();
-        var fields = new HashMap<String, Object>();
-        fields.put("parentGroupDetails", Map.of("groupId", 0, "groupName", "Root", "navbarName", "Root"));
-        fields.put("defaultDocDetails", Map.of("docId", 0, "title", "Unset", "navbar", "Unset"));
-        fields.put("useDefaultLogonPage", true);
+        var fields = folderEditorFields();
         var rows = new LinkedHashMap<String, Object>();
         rows.put("1", Map.of("groupName", "News", "navbarName", "News", "editorFields", Map.copyOf(fields)));
         var incomplete = new HashMap<String, Object>(Map.of("groupName", "Sports", "navbarName", "Sports"));

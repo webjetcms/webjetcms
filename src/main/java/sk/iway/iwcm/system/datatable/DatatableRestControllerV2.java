@@ -2536,7 +2536,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		return false;
 	}
 
-	private void prepareEntityForCreate(T entity) {
+	protected void prepareEntityForCreate(T entity) {
 		if (allowGeneratedIdOnCreate(entity)==false) clearGeneratedEntityId(entity);
 	}
 
@@ -2567,7 +2567,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	 * Missing IDs are filled for compatibility with older partial payloads; a different positive
 	 * ID is always rejected. Imports may intentionally use a non-positive ID to turn update into create.
 	 */
-	private void prepareEntityIdForUpdate(T entity, long pathId) {
+	protected void prepareEntityIdForUpdate(T entity, long pathId) {
 		if (entity == null) return;
 
 		List<Field> identifierFields = getIdentifierFields(entity.getClass());

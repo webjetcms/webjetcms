@@ -260,6 +260,34 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     }
 
     @Override
+    protected void prepareEntityForCreate(GroupDetails entity) {
+        super.prepareEntityForCreate(entity);
+        prepareToolFolderId(getRequest(), entity, null);
+    }
+
+    @Override
+    protected void prepareEntityIdForUpdate(GroupDetails entity, long id) {
+        super.prepareEntityIdForUpdate(entity, id);
+        prepareToolFolderId(getRequest(), entity, id);
+    }
+
+    /** GroupDetails has no JPA identifier. A null target means a new folder. */
+    private static void prepareToolFolderId(HttpServletRequest request, GroupDetails entity, Long id) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        if (id == null) {
+            if (entity.getGroupId() > 0) throw new InvalidFolderToolInput("Omit groupId when creating a folder.");
+            return;
+        }
+        if (id <= 0 || id > Integer.MAX_VALUE) {
+            throw new InvalidFolderToolInput("The target groupId must be a positive 32-bit integer.");
+        }
+        if (entity.getGroupId() > 0 && entity.getGroupId() != id) {
+            throw new InvalidFolderToolInput("groupId must match the target folder ID.");
+        }
+        entity.setGroupId(id.intValue());
+    }
+
+    @Override
     public void beforeSave(GroupDetails entity) {
         if (InitServlet.isTypeCloud() && "cloud".equals(Constants.getInstallName()) && CloudToolsForCore.isControllerDomain()==false) {
             //force current domain for WebJET Cloud
@@ -836,6 +864,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public void validateEditor(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target, Identity user, Errors errors, Long id, GroupDetails entity) {
+        // Check the entire batch before writing. A positive create key identifies the source of a duplicate.
+        prepareToolFolderId(request, entity, target.isInsert() && id <= 0 ? null : id);
 
         if (InitServlet.isTypeCloud() && "cloud".equals(Constants.getInstallName()) && CloudToolsForCore.isControllerDomain()==false) {
             //force current domain for WebJET Cloud
@@ -910,23 +940,27 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     private static void validateToolEditorFields(HttpServletRequest request, GroupDetails entity) {
         if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
         GroupEditorField fields = entity.getEditorFields();
-        if (fields == null) throw new MissingFolderToolField("editorFields");
-        if (fields.getParentGroupDetails() == null) throw new MissingFolderToolField("editorFields.parentGroupDetails");
-        if (fields.getDefaultDocDetails() == null) throw new MissingFolderToolField("editorFields.defaultDocDetails");
+        if (fields == null) throw InvalidFolderToolInput.missing("editorFields");
+        if (fields.getParentGroupDetails() == null) throw InvalidFolderToolInput.missing("editorFields.parentGroupDetails");
+        if (fields.getDefaultDocDetails() == null) throw InvalidFolderToolInput.missing("editorFields.defaultDocDetails");
         if (!fields.isUseDefaultLogonPage() && fields.getLogonPage() == null) {
-            throw new MissingFolderToolField("editorFields.logonPage");
+            throw InvalidFolderToolInput.missing("editorFields.logonPage");
         }
     }
 
-    private static class MissingFolderToolField extends IllegalArgumentException {
-        MissingFolderToolField(String field) {
-            super(field + " is required. Load the complete folder with groups_get_one.");
+    private static class InvalidFolderToolInput extends IllegalArgumentException {
+        InvalidFolderToolInput(String message) {
+            super(message);
+        }
+
+        static InvalidFolderToolInput missing(String field) {
+            return new InvalidFolderToolInput(field + " is required. Load the complete folder with groups_get_one.");
         }
     }
 
     /** Keep tool input errors out of the DataTable handler that returns HTTP 200. */
-    @ExceptionHandler(MissingFolderToolField.class)
-    public ResponseEntity<Map<String, String>> missingFolderToolField(MissingFolderToolField ex) {
+    @ExceptionHandler(InvalidFolderToolInput.class)
+    public ResponseEntity<Map<String, String>> invalidFolderToolInput(InvalidFolderToolInput ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 

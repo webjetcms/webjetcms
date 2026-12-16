@@ -29,6 +29,7 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
+import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
@@ -47,7 +48,7 @@ class GroupsRestControllerHierarchyTest {
     private final Identity user = mock(Identity.class);
     private final Map<Integer, GroupDetails> tree = new HashMap<>();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final GroupsRestController controller = new GroupsRestController(null, null, null, mock(ApproveService.class), null);
+    private final GroupsRestController controller = new GroupsRestController(null, null, mock(EditorFacade.class), mock(ApproveService.class), null);
 
     @AutoClose private final MockedStatic<GroupsDB> groupAccess = mockStatic(GroupsDB.class);
     @AutoClose private final MockedStatic<Prop> translations = mockStatic(Prop.class);
@@ -163,12 +164,44 @@ class GroupsRestControllerHierarchyTest {
         }
     }
 
-    /** A remove row identifies the folder without submitting its editor fields. */
+    /** A remove row needs neither editor fields nor a second copy of the target ID. */
     @Test
     void folderToolRemovalDoesNotRequireEditorFields() {
         try (var tools = mockStatic(AiToolService.class)) {
             tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
-            assertFalse(validateInEditor(folder(FOLDER_ID, ORIGINAL_PARENT), "remove").hasErrors());
+            var row = new GroupDetails();
+            assertFalse(validateInEditor(row, "remove").hasErrors());
+            assertEquals(FOLDER_ID, row.getGroupId());
+
+            groupAccess.when(() -> GroupsDB.deleteGroup(FOLDER_ID, request)).thenReturn(true);
+            assertEquals(true, controller.delete(FOLDER_ID, new GroupDetails()).getBody().get("result"));
+            groupAccess.verify(() -> GroupsDB.deleteGroup(FOLDER_ID, request));
+        }
+    }
+
+    /** A positive create row key selects a source for duplication. Only a new folder may be saved. */
+    @Test
+    void folderToolDuplicationClearsTheSourceIdBeforeSaving() {
+        try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
+            documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            when(user.getUserId()).thenReturn(1);
+            var source = submittedMove(ORIGINAL_PARENT);
+            source.setGroupName("Copy");
+            assertFalse(validateInEditor(source, "create").hasErrors());
+            var batch = new DatatableRequest<Long, GroupDetails>();
+            batch.setAction("create");
+            batch.setData(Map.of((long) FOLDER_ID, source));
+            when(groups.setGroup(any(GroupDetails.class), eq(true))).thenAnswer(call -> {
+                GroupDetails saved = call.getArgument(0);
+                assertTrue(saved.getGroupId() <= 0);
+                saved.setGroupId(123);
+                return true;
+            });
+
+            var result = controller.handleEditor(request, batch).getBody();
+            assertEquals(123, result.getData().get(0).getGroupId());
+            assertEquals("Folder " + FOLDER_ID, tree.get(FOLDER_ID).getGroupName());
         }
     }
 
