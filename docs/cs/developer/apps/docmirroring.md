@@ -76,11 +76,15 @@ Funkce `bindDeleteMirrors` v `admin/v9/src/js/pages/web-pages-list/delete-mirror
 
 ## Klonování a zrušení zrcadlení
 
+U `keepMirroring=true` musí být modul Zrcadlení dostupný a uživatel musí mít právo `cmp_mirroring`. Jinak server vrátí `403` před zahájením klonování a stávající odkazy zůstanou zachovány.
+
+Při `keepMirroring=false` zkontroluje `CloneStructureService` před prvním zápisem všechny složky a stránky, kterým by po klonování vymazal `sync_id`. Kontroluje celý cílový podstrom včetně kořene. Zdrojový podstrom kontroluje pouze tehdy, když zdrojový kořen nemá kladné `sync_id`. Pokud v některém kontrolovaném podstromu najde v tabulce `groups` nebo `documents` hodnotu `sync_id > 0`, klonování odmítne i při neaktivním modulu zrcadlení.
+
 `CloneStructureService` během klonování uloží dočasné mapování do atributu `RequestBean` s názvem `structureMirroringConfig`. Metody `MirroringService.isEnabled` a `getRootIds` použijí toto mapování pouze v daném požadavku. `MirroringService.isCloneAction()` rozpozná klonování podle přítomnosti atributu. Ověřené ID zdrojové a cílové složky se čtou z parametrů `srcGroupId` a `destGroupId` v `RequestBean`.
 
 Klonování nemění globální hodnoty `structureMirroringDisabledOnCreate` ani `syncGroupAndWebpageTitle`. Zrcadlící služby při klonování zachovají zobrazování zdrojových stránek a způsob zobrazení složek v menu; `GroupsService.canSyncTitle` během tohoto požadavku vypne synchronizaci názvu složky s hlavní stránkou. Souběžné požadavky používají běžná nastavení.
 
-Původní hodnota atributu se obnoví v bloku `finally`. Při `keepMirroring=true` se mapování následně sloučí s aktuální sdílenou konfigurací a uloží přes `ConfDB.setName`. Metoda `saveMirroringConfig` je synchronizována v rámci jedné JVM, aby souběžná klonování navzájem nepřepsala přidaná mapování. U `keepMirroring=false` se sdílená konfigurace nemění; odstraní se `syncId` v cíli i ve zdroji, pokud zdroj před klonováním neměl vlastní `syncId`.
+Původní hodnota atributu se obnoví v bloku `finally`. Při `keepMirroring=true` se mapování následně sloučí s aktuální sdílenou konfigurací a uloží přes `ConfDB.setName`. Metoda `saveMirroringConfig` je synchronizována v rámci jedné JVM, aby souběžná klonování navzájem nepřepsala přidaná mapování. U `keepMirroring=false` se sdílená konfigurace nemění a `MirroringService.clearSyncId` vynuluje `sync_id` v kontrolovaných podstromech.
 
 `POST /apps/clone_structure/admin/cancel_sync` přijímá parametr `rootGroupId` a vyžaduje právo `cmp_clone_structure`. Neplatné nebo neexistující ID se odmítne stavem `400`. Před voláním `MirroringService.clearSyncId` se pro celý podstrom včetně kořene ověří `GroupsDB.isGroupEditable` ; u `multiDomainEnabled=true` i příslušnost k aktuální doméně. U `adminCheckUserGroups=true` se navíc ověří `DocDB.canAccess(doc, user, true)` pro každou stránku. Při nedostatečných právech nebo nesprávné doméně se vrátí `403` beze změny propojení.
 

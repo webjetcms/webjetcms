@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PkeyGenerator;
@@ -80,6 +81,14 @@ public class CloneStructureService {
     private static synchronized void saveMirroringConfig(int srcGroupId, int destGroupId, String domainName) {
         // Merge with the latest shared configuration so concurrent clones retain each other's mappings.
         ConfDB.setName(CONFIG_KEY, getMirroringConfig(srcGroupId, destGroupId, domainName, true));
+    }
+
+    /** Check stored IDs even when the mirroring module or its configuration is inactive. */
+    private static boolean hasSyncIds(String groupIds) {
+        String condition = "sync_id > 0 AND " + DB.getInCondition("group_id", groupIds);
+        SimpleQuery query = new SimpleQuery();
+        return query.forInt("SELECT COUNT(*) FROM groups WHERE " + condition) > 0
+            || query.forInt("SELECT COUNT(*) FROM documents WHERE " + condition) > 0;
     }
 
     /**
@@ -153,9 +162,7 @@ public class CloneStructureService {
         Prop prop = Prop.getInstance(request);
         HttpSession session = request.getSession();
 
-        //Prepare DB instances
         GroupsDB groupsDB = GroupsDB.getInstance();
-        DocDB docDB = DocDB.getInstance();
 
         //Check that id's and domain are present
         if(srcGroupId < 1 || destGroupId < 1 || domainName.isEmpty()) {
@@ -190,13 +197,27 @@ public class CloneStructureService {
             return null;
         }
 
+        // A one-time clone clears entire subtrees. Check them before assigning any temporary IDs.
+        boolean clearSource = false;
+        if (!keepMirroring) {
+            if (hasSyncIds(groupsDB.getSubgroupsIds(destGroupId))) {
+                handleError(response, session, prop, "components.clone-structure.destination-mirrored", "Destination subtree contains sync IDs");
+                return null;
+            }
+            clearSource = GroupMirroringServiceV9.getSyncId(srcGroupId) < 1;
+            if (clearSource && hasSyncIds(groupsDB.getSubgroupsIds(srcGroupId))) {
+                handleError(response, session, prop, "components.clone-structure.source-mirrored", "Source subtree contains sync IDs");
+                return null;
+            }
+        }
+
         //save parameters to requestBean to use in services
         RequestBean.addParameter("keepVirtualPath", ""+keepVirtualPath);
         // Replace raw parameter values with validated IDs; the String overload would append them.
         RequestBean.addParameter("srcGroupId", new String[]{String.valueOf(srcGroupId)});
         RequestBean.addParameter("destGroupId", new String[]{String.valueOf(destGroupId)});
 
-        int srcSyncId = GroupMirroringServiceV9.getSyncId(srcGroupId);
+        DocDB docDB = DocDB.getInstance();
 
         sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
         request.setAttribute("iconLink", "");
@@ -250,8 +271,7 @@ public class CloneStructureService {
         if (keepMirroring) {
             saveMirroringConfig(srcGroupId, destGroupId, domainName);
         } else {
-            //it there was no syncId on sourceFolder clear also source
-            if (srcSyncId<1) MirroringService.clearSyncId(srcGroupId);
+            if (clearSource) MirroringService.clearSyncId(srcGroupId);
             MirroringService.clearSyncId(destGroupId);
         }
 

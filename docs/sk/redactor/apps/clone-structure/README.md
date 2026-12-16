@@ -20,6 +20,8 @@ Nastavte ID priečinka z ktorého sa bude klonovať.
 
 Nastavte ID priečinka do ktorého sa bude klonovať. V tomto priečinku sa vytvoria stránky a pod-priečinky podľa zdrojového priečinka.
 
+Pri jednorazovom klonovaní vyberte cieľový priečinok bez existujúcich prepojení zrkadlenia. WebJET skontroluje aj jeho podpriečinky a stránky. Ak samotný zdrojový priečinok nemá prepojenie, skontroluje aj jeho obsah. Ak by klonovanie zrušilo niektoré prepojenie, WebJET ho nespustí a v hlásení uvedie, či treba zmeniť zdrojový alebo cieľový priečinok.
+
 ### Ponechať aktívne zrkadlenie
 
 Možnosť **Po naklonovaní ponechať aktívne zrkadlenie štruktúry** vyžaduje licencovaný modul [Zrkadlenie](../docmirroring/README.md) a právo na jeho používanie. Ak ju zvolíte, nové stránky a priečinky sa budú prenášať medzi zdrojom a cieľom aj po dokončení klonovania. Na jednorazové naklonovanie stačí právo na klonovanie a úpravu oboch priečinkov.

@@ -20,9 +20,11 @@ Set the ID of the folder to clone from.
 
 Set the ID of the folder to clone to. In this folder, pages and subfolders will be created based on the source folder.
 
+For a one-time clone, select a target folder without existing mirroring links. WebJET will also check its subfolders and pages. If the source folder itself does not have a link, it will also check its contents. If cloning would break any links, WebJET will not run it and will indicate in a message whether the source or target folder needs to be changed.
+
 ### Keep mirroring active
 
-If you select the option **Keep structure mirroring active after cloning**, the set [mirroring](../docmirroring/README.md) between the source and target folders will be preserved. Subsequently, when a new folder is created, or a web page is transferred between the mirrored folders.
+The **Keep structure mirroring active after cloning** option requires the licensed [Mirroring](../docmirroring/README.md) module and the right to use it. If you select it, new pages and folders will be transferred between the source and target even after the cloning is complete. For a one-time clone, you only need the right to clone and edit both folders.
 
 You can also undo the setting later by editing the config variable `structureMirroringConfig` and deleting the line with the set folder IDs.
 
