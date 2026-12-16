@@ -167,24 +167,25 @@ test('a failed Editor batch blocks a corrected retry unless rejected before writ
     assert.equal(responses.length, 0);
 });
 
-test('a corrected folder batch can run only after a confirmed rejection before saving', async () => {
+function folderBatch(secondDocId) {
     const folder = (name, docId) => ({
         groupName: name, navbarName: name, editorFields: {
             parentGroupDetails: { groupId: 0, groupName: 'Root', navbarName: 'Root' },
             defaultDocDetails: { docId, title: 'Home', navbar: 'Home' }, useDefaultLogonPage: true
         }
     });
-    const batch = docId => {
-        const body = { action: 'edit', data: { 10: folder('News', 1), 20: folder('Sports', docId) } };
-        return { toolCall: { name: 'groups_handle_editor', write: true, arguments: { body } } };
-    };
+    const body = { action: 'edit', data: { 10: folder('News', 1), 20: folder('Sports', secondDocId) } };
+    return { toolCall: { name: 'groups_handle_editor', write: true, arguments: { body } } };
+}
+
+test('a corrected folder batch can run only after a confirmed rejection before saving', async () => {
     const error = 'data.20.editorFields.defaultDocDetails.docId is required.';
     for (const type of ['invalid-arguments', 'json']) {
         const responses = [
             Response.json({ error }, { status: 400, headers: { 'X-WebJET-AI-Tool-Response': type } }),
             Response.json({ data: [{ groupId: 10 }, { groupId: 20 }] })
         ];
-        const steps = [batch(), batch(2), { ...done }];
+        const steps = [folderBatch(), folderBatch(2), { ...done }];
         const { runToolSteps } = loadTransport(() => responses.shift());
         let first;
         const result = runToolSteps(7, observations => {
@@ -203,6 +204,24 @@ test('a corrected folder batch can run only after a confirmed rejection before s
         assert.equal(first.rejected, true);
         assert.equal(first.uncertain, type !== 'invalid-arguments');
     }
+});
+
+test('a successful folder batch over 32 KiB keeps both IDs and allows the next write', async () => {
+    const data = [10, 20].map(groupId => ({ groupId, htmlHead: 'ž'.repeat(9 * 1024) }));
+    const responses = [Response.json({ data }), Response.json({ id: 42 })];
+    const { runToolSteps } = loadTransport(() => responses.shift());
+    const result = await runToolSteps(7, observations => {
+        if (!observations.length) return folderBatch(2);
+        if (observations.length === 1) {
+            assert.equal(observations[0].uncertain, false);
+            assert.equal(observations[0].result.data[1].groupId, 20);
+            return toolCall('save', { groupId: observations[0].result.data[1].groupId });
+        }
+        return { ...done };
+    });
+    assert.equal(result.toolProblem, false);
+    assert.equal(result.toolStatus, 'groups_handle_editor — HTTP 200 (ID 10, 20)\nsave — HTTP 200 (ID 42)');
+    assert.equal(responses.length, 0);
 });
 
 test('generation errors and cancellation stop before dispatch', async () => {
@@ -265,7 +284,7 @@ test('a title edit preserves large HTML in both webpage tool responses', async (
 });
 
 for (const [name, limitKiB] of [
-    ['webpages_get_one', 512], ['webpages_edit', 512],
+    ['webpages_get_one', 512], ['webpages_edit', 512], ['groups_handle_editor', 512],
     ['page_builder_library_prepare', 512], ['page_builder_library_describe', 512],
     ['webpages_get_all', 32], ['groups_get_one', 32], ['ai_tools_details', 1024]
 ]) {
@@ -273,7 +292,7 @@ for (const [name, limitKiB] of [
         const limit = limitKiB * 1024;
         const data = 'ž' + 'x'.repeat(limit - Buffer.byteLength(JSON.stringify({ data: 'ž' })));
         for (const extra of ['', 'x']) {
-            const write = name === 'webpages_edit';
+            const write = name === 'webpages_edit' || name === 'groups_handle_editor';
             const { observation } = await runSingleTool(name, Response.json({ data: data + extra }), write);
             if (extra) assert.equal(observation.result.error, 'Endpoint response exceeded ' + limitKiB + ' KiB.');
             else assert.ok(observation.result.data === data);

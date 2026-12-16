@@ -169,7 +169,7 @@ Pro vytvoření stránky vyžaduje `webpages_add` pouze cílové `groupId` a `bo
 
 Při hledání podle šablony (`tempId`) nebo skupiny uživatelů (`userGroupId`) vrátí `groups_get_all` pouze složky, které může uživatel upravovat v aktuální doméně. Zadáte-li také `groupId`, seznam obsahuje pouze přímé podsložky vybrané složky.
 
-Před úpravou načtěte úplný záznam pomocí `webpages_get_one` nebo `groups_get_one` a zachovejte `editorFields`. Seznam stránek nemusí obsahovat HTML. Pro `webpages_get_one` a `webpages_edit` platí limit 512 KiB pro celou JSON odpověď včetně HTML a polí editoru. Katalog vynechává součty a přesouvání řádků, u složek také obecné vyhledávání podle sloupců vyžadující JPA repozitář.
+Před úpravou načtěte úplný záznam pomocí `webpages_get_one` nebo `groups_get_one` a zachovejte `editorFields`. Seznam stránek nemusí obsahovat HTML. Pro `webpages_get_one`, `webpages_edit` a `groups_handle_editor` platí limit 512 KiB pro celou JSON odpověď včetně HTML a polí editoru. Při hromadné úpravě složek se limit vztahuje na celou dávku. Katalog vynechává součty a přesouvání řádků, u složek také obecné vyhledávání podle sloupců vyžadující JPA repozitář.
 
 ```java
 import sk.iway.iwcm.components.ai.tools.AiTool;

@@ -165,7 +165,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
     private boolean fitsWrite(AiToolDefinition tool, Map<String, Object> args, String progress) {
         var history = new ArrayList<>(results);
         history.add(new Result(tool.name(), args, 200, null, false, progress));
-        if ("webpages_edit".equals(tool.name())) return fitsHistory(history, 512 * 1024);
+        if ("webpages_edit".equals(tool.name()) || "groups_handle_editor".equals(tool.name())) return fitsHistory(history, 512 * 1024);
         // A raw text response may need six bytes per control character when encoded as JSON.
         boolean mayReturnText = "text".equals(tool.responseType()) || "dynamic".equals(tool.responseType());
         return fitsHistory(history, 32 * 1024 * (mayReturnText ? 6 : 1));

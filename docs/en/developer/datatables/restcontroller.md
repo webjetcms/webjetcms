@@ -169,7 +169,7 @@ To create a page, `webpages_add` requires only a destination `groupId` and `body
 
 When filtering by template (`tempId`) or user group (`userGroupId`), `groups_get_all` returns folders the user can edit in the current domain. Supply `groupId` as well to list only that folder’s immediate children.
 
-Before editing, load the complete record with `webpages_get_one` or `groups_get_one` and retain its `editorFields`. Page lists can omit HTML. For `webpages_get_one` and `webpages_edit` the full JSON response, including HTML and editor fields, is limited to 512 KiB. The catalog omits totals and row reordering. For folders it also omits generic column searches that require a JPA repository.
+Before editing, load the complete record with `webpages_get_one` or `groups_get_one` and retain its `editorFields`. Page lists can omit HTML. For `webpages_get_one`, `webpages_edit` and `groups_handle_editor`, the full JSON response, including HTML and editor fields, is limited to 512 KiB. For folder edits, this limit applies to the entire batch. The catalog omits totals and row reordering. For folders it also omits generic column searches that require a JPA repository.
 
 ```java
 import sk.iway.iwcm.components.ai.tools.AiTool;

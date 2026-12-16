@@ -169,10 +169,11 @@ public class AiChatEntry {
             boolean rejected = observation.status() < 200 || observation.status() >= 300 || Result.hasErrors(body)
                     || (rowReorder && Boolean.FALSE.equals(observation.result()));
             List<?> rows = body.get("data") instanceof List<?> data ? data : List.of(body);
+            String idField = "groups_handle_editor".equals(observation.name()) ? "groupId" : "id";
             List<Long> ids = new ArrayList<>();
             for (Object row : rows) {
                 if (row instanceof Map<?, ?> record) {
-                    Long id = Result.numericId(record.get("id"));
+                    Long id = Result.numericId(record.get(idField));
                     if (id != null) ids.add(id);
                 }
             }

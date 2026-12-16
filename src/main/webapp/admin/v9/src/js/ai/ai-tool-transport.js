@@ -1,13 +1,14 @@
 const maxCalls = 12;
 const maxResultBytes = 32 * 1024;
-// The 2 MiB tool history includes the page read result, edit arguments and edit result.
-const maxWebpageBytes = 512 * 1024;
+// AiToolProtocol.fitsWrite reserves this space for full page edits and folder batches.
+const maxEditorBytes = 512 * 1024;
 const maxCatalogBytes = 1024 * 1024;
 const toolResultLimits = new Map([
-    ['webpages_get_one', maxWebpageBytes],
-    ['webpages_edit', maxWebpageBytes],
-    ['page_builder_library_prepare', maxWebpageBytes],
-    ['page_builder_library_describe', maxWebpageBytes],
+    ['webpages_get_one', maxEditorBytes],
+    ['webpages_edit', maxEditorBytes],
+    ['groups_handle_editor', maxEditorBytes],
+    ['page_builder_library_prepare', maxEditorBytes],
+    ['page_builder_library_describe', maxEditorBytes],
     ['ai_tools_preview', maxCatalogBytes],
     ['ai_tools_details', maxCatalogBytes],
     ['ai_tools_load_skill', maxCatalogBytes]
@@ -143,7 +144,8 @@ export function createdEntityLinks(outcome) {
 
 function writeOutcome(observation, call, entitiesHeader) {
     const { name, status, uncertain, result } = observation;
-    const ids = (Array.isArray(result?.data) ? result.data : [result]).map(row => row?.id).filter(id => Number.isSafeInteger(id) && id > 0);
+    const idField = name === 'groups_handle_editor' ? 'groupId' : 'id';
+    const ids = (Array.isArray(result?.data) ? result.data : [result]).map(row => row?.[idField]).filter(id => Number.isSafeInteger(id) && id > 0);
     const outcome = { name, status, uncertain, ids, rejected: rejected(observation, call) };
     if (entitiesHeader && !uncertain && !outcome.rejected) {
         try {

@@ -884,6 +884,7 @@ class AiToolDiscoveryTest {
 
         var rows = Map.of("data", List.of(Map.of("groupId", 9), Map.of("groupId", 17)));
         var create = new Result("groups_handle_editor", Map.of("body", Map.of("action", "create")), 200, rows, false);
+        assertEquals(List.of(9L, 17L), WriteOutcome.from(create, false).ids());
         assertEquals(List.of("/admin/v9/webpages/web-pages-list/?groupid=9", "/admin/v9/webpages/web-pages-list/?groupid=17"),
                 tools.createdEntities(create).stream().map(AiCreatedEntity::href).toList());
         assertTrue(tools.createdEntities(new Result(create.name(), Map.of("body", Map.of("action", "edit")), 200, rows, false)).isEmpty());

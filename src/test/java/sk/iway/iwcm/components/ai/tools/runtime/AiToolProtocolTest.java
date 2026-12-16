@@ -221,6 +221,7 @@ class AiToolProtocolTest {
     /** A valid history must still have room for the write arguments and the endpoint response. */
     @ParameterizedTest
     @CsvSource({"webpages_edit,json,360,true", "webpages_edit,json,360,false",
+            "groups_handle_editor,json,360,true", "groups_handle_editor,json,360,false",
             "save,json,476,true", "save,text,440,false", "save,dynamic,440,true"})
     void reservesHistorySpaceBeforeDispatchingWrites(String name, String responseType, int pageKiB, boolean nativeCall) {
         var read = new AiToolDefinition("webpages_get_one", "Read", Map.of(), "/pages", "GET", Map.of());
