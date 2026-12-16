@@ -201,7 +201,9 @@ class HttpClientProxyTest {
     @ParameterizedTest
     @CsvSource({"206, bytes=0-2, bytes 0-2/9, abc", "416, bytes=10-, bytes */9, ''"})
     void preservesContentRange(int status, String range, String contentRange, String body) throws Exception {
+        AtomicReference<String> encoding = new AtomicReference<>();
         target.createContext("/remote/file", exchange -> {
+            encoding.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
             if (range.equals(exchange.getRequestHeaders().getFirst("Range"))) {
                 exchange.getResponseHeaders().set("Content-Range", contentRange);
             }
@@ -211,7 +213,9 @@ class HttpClientProxyTest {
         });
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/local/file");
         request.addHeader("Range", range);
+        request.addHeader("Accept-Encoding", "gzip");
         MockHttpServletResponse response = visitProxy(request);
+        assertEquals("identity", encoding.get());
         assertEquals(status, response.getStatus());
         assertEquals(contentRange, response.getHeader("Content-Range"));
         assertEquals(body, response.getContentAsString());

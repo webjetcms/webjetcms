@@ -59,6 +59,12 @@ const fixes = [
   },
   { from: 'Zpráva indexovaných dat', to: 'Správa indexovaných dat' },
   {
+    comment: 'FFmpeg and ImageMagick filename characters',
+    files: ['en/CHANGELOG-2026.md'],
+    from: /a hyphen or a (?:semicolon|dot)(?=.*\(#459\))/g,
+    to: 'an en dash or a middle dot',
+  },
+  {
     comment: 'Load balancer HTTP headers',
     files: ['en/install/setup/README.md'],
     from: [/^\| `Guest` \|/gm, /^\| `X-Forwarded-Because` \|/gm],
