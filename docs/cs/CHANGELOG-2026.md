@@ -30,9 +30,14 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 - Pokud používáte **Microsoft SQL Server 2025 (17.x)** nebo novější, vektory pro sémantické a hybridní vyhledávání i odpovědi RAG můžete ukládat přímo do hlavní databáze WebJET CMS. [Databázové požadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze)
 
+### Webové stránky
+
+- Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
+
 ## Oprava chyb
 
 - Při [přesunu složky](redactor/webpages/group.md) WebJET ověří celou cestu k nadřazené složce. Přesun odmítne, pokud některý předek chybí nebo by vznikl cyklus (#401).
+- Web stránky – automatické zrcadlení stránek a složek vyžaduje dostupný modul **Zrcadlení** i při vyplněné proměnné `structureMirroringConfig`. Bez modulu se v nastaveních stromu nezobrazí volba **Zobrazit zrcadlení**. K ponechání zrcadlení po klonování potřebuje uživatel i právo na zrcadlení. [Jednorázové klonování](redactor/apps/clone-structure/README.md) se nespustí, pokud by zrušilo stávající propojení (#454).
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
 - Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
 - Import konfigurace ukládá každý XML soubor do vlastní složky v `syncExportStorageDir`. Správce, který soubor nahrál, může import potvrdit i po opětovném přihlášení. Nedokončené importy starší 24 hodin odstraňuje stejný denní úkol jako při importu webových stránek.

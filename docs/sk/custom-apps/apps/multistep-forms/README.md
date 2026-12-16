@@ -24,6 +24,8 @@ Spracovateľ viackrokového formulára implementuje rozhranie [`FormProcessorInt
 
 V nastaveniach konkrétneho formulára vyberte Java triedu implementujúcu toto rozhranie v poli **Spracovateľ formulárov**.
 
+Text výnimky `SaveFormException` zostáva v zázname na serveri. Pokyny na opravu konkrétneho poľa odovzdajte v mape `errors`. Pri prekročení limitu odoslaní alebo vyčerpaní pokusov na zadanie overovacieho kódu vráti služba `POST /rest/v1/multistep-form/save-form` v poliach `message` a `err_msg` preložené vysvetlenie. Pri dočasnom limite môže návštevník odoslanie zopakovať (`end_try=false`). Po vyčerpaní pokusov o overenie sa vypĺňanie ukončí (`end_try=true`).
+
 ## Pridanie nového spracovateľa formuláru
 
 Pre pridanie nového spracovateľa formuláru musíme vytvoriť novú triedu, ktorá spĺňa nasledujúce podmienky:

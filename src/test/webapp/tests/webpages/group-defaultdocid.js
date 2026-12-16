@@ -18,6 +18,18 @@ Before(({ I, login }) => {
 
 });
 
+const pageRows = '#datatableInit tbody tr';
+const defaultPages = pageRows + '.is-default-page';
+
+async function checkNewFolder(I, name) {
+     I.waitForText(name, 10, '#SomStromcek');
+     I.jstreeClick(name, true);
+     I.waitForText(name, 10, '#datatableInit tbody');
+     const ids = await I.grabAttributeFromAll(pageRows, 'id');
+     I.assertEqual(ids.length, 1, `Expected one automatically created page in ${name}, found IDs: ${ids.join(', ')}`);
+     I.seeElement(locate(defaultPages).withText(name));
+}
+
 Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0');
      I.waitForText('Webové stránky', 10);
@@ -30,8 +42,7 @@ Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      I.fillField('#DTE_Field_groupName', auto_folder);
      I.groupSetRootParent();
      DTE.save();
-     I.waitForText(auto_folder, 10);
-     I.wait(1);
+     await checkNewFolder(I, auto_folder);
 
      // 2. pridanie noveho priecinka name-autotest
      I.say('2. Pridanie noveho priecinka name-autotest');
@@ -42,13 +53,10 @@ Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      I.fillField('#DTE_Field_groupName', auto_name);
      I.groupSetRootParent();
      DTE.save();
-     I.waitForText(auto_name, 10);
-     I.wait(1);
 
      // 3. kontrola nastavenia hlavnej stranky priecinka name-autotest = rovnaka ako nazov
      I.say('3. kontrola nastavenia hlavnej stranky priecinka name-autotest');
-     I.click(auto_name);
-     I.seeElement(locate('.odd.is-default-page').withText(auto_name));
+     await checkNewFolder(I, auto_name);
 
      // 4. pridanie novej stranky
      I.say('4. Priradenie novej stranky priecinku name-autotestu');
@@ -68,8 +76,8 @@ Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      DTE.waitForLoader();
      DT.resetTable();
 
-     I.seeElement(locate('.even').withText(auto_webPage), 5);
-     I.wait(1);
+     I.waitForText(auto_webPage, 10, '#datatableInit tbody');
+     I.seeNumberOfElements(pageRows, 2);
 
      // 5. zmena hlavnej stranky z daneho priecinka
      I.say('5. Zmena hlavnej stranky priecinka name-autotest z tohoto priecinka');
@@ -93,9 +101,9 @@ Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0'); // musim refreshnut stranku, pretoze v tomto kroku WJ prestane reagovat
      I.waitForText('Webové stránky', 10);
      DT.waitForLoader();
-     I.click(auto_name);
-     I.seeElement(locate('.even.is-default-page').withText(auto_webPage), 5);
-     I.wait(1);
+     I.jstreeClick(auto_name, true);
+     I.waitForText(auto_webPage, 10, defaultPages);
+     I.seeNumberOfElements(defaultPages, 1);
 
      // 6. zmena hlavnej stranky z ineho priecinka
      I.say('6. Zmena hlavnej stranky name-autotest z priecinka folder-autotest');
@@ -112,8 +120,8 @@ Scenario('Hlavna stranka priecinka @singlethread', async ({ I, DT, DTE }) => {
      I.waitForText(auto_folder, 10);
      DTE.save();
      I.waitForText('Webové stránky', 10);
-     I.dontSeeElement('.is-defalt-page');
-     I.wait(1);
+     I.waitForText(auto_webPage, 10, '#datatableInit tbody');
+     I.waitForInvisible(defaultPages, 10);
 
      // 7.vymazanie vytvorenych priecinkov // TODO vymazanie priecinkov zatial nefunguje
      I.say('7. Vymazanie vytvorenych priecinkov');

@@ -116,11 +116,13 @@
         }
 
         let getReservationPriceTimer;
+        let latestPriceRequest = 0;
         function setReservationPrice() {
-            let priceInput = $("#price");
-            if(selectedCells == null || selectedCells.length < 1) {
-                priceInput.val("");
-            } else {
+            // A previous request may already be in flight when the selection changes or is cleared.
+            const requestId = ++latestPriceRequest;
+            clearTimeout(getReservationPriceTimer);
+            const priceInput = $("#price").val("");
+            if(selectedCells != null && selectedCells.length > 0) {
                 let selectedCellsArr = selectedCells.split("+");
                 let firstInfo = selectedCellsArr[0].split("_");
                 let lastInfo = selectedCellsArr[selectedCellsArr.length - 1].split("_");
@@ -134,14 +136,12 @@
                 url =  urlUpdateParam(url, "object-id", reservationObjectId.val());
                 url =  urlUpdateParam(url, "email", email);
 
-                //to prevent call it multimple times by onchange events at open editor
-                clearTimeout(getReservationPriceTimer);
                 getReservationPriceTimer = setTimeout(function() {
                     $.ajax({
                         type: "GET",
                         url: url,
                         success: function(response) {
-                            if(response != null) {
+                            if(requestId === latestPriceRequest && response != null) {
                                 priceInput.val(response.price ?? response);
                             }
                         }

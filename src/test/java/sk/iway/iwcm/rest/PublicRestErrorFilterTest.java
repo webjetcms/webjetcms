@@ -27,6 +27,7 @@ import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolv
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.components.multistep_form.rest.MultistepFormsRestController;
 import sk.iway.iwcm.components.multistep_form.rest.MultistepFormsService;
@@ -36,6 +37,7 @@ import sk.iway.iwcm.headless.rest.HeadlessExceptionHandler;
 import sk.iway.iwcm.headless.rest.HeadlessPageRestController;
 import sk.iway.iwcm.headless.service.HeadlessNavigationService;
 import sk.iway.iwcm.headless.service.HeadlessPageService;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.BaseSpringConfig;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
@@ -112,6 +114,31 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
             assertEquals("{\"fieldErrors\":{}}", success.getContentAsString());
         } finally {
             Constants.setBoolean("multistepform_validateOnBlur", enabled);
+        }
+    }
+
+    /** A rate rejection can be retried, while exhausted verification attempts end the form. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void returnsLocalizedFormLimits(boolean endAttempt) throws Exception {
+        var service = mock(MultistepFormsService.class);
+        // The public message must use the request language, even if the exception was logged in another one.
+        var prop = Prop.getInstance("en");
+        var limit = endAttempt ? SaveFormException.verificationAttemptsExceeded(prop)
+                : SaveFormException.submissionRateExceeded(prop, null);
+        String key = endAttempt ? "form_email_verification_processor.verify_code_max_attempts" : "checkform.fail_probablySpamBot";
+        doThrow(limit).when(service).saveFormStep(eq("contact"), eq(1L), any(), any());
+        var mvc = MockMvcBuilders.standaloneSetup(new MultistepFormsRestController(service)).addFilters(filter).build();
+        try (var audit = mockStatic(Adminlog.class)) {
+            var response = mvc.perform(post("/rest/v1/multistep-form/save-form").param("form-name", "contact")
+                    .param("step-id", "1").param("language", "sk").contentType(MediaType.APPLICATION_JSON)
+                    .content("{}")).andReturn().getResponse();
+            var error = assertError(response, 400, "FORM_SAVE_FAILED");
+            assertEquals(Prop.getInstance("sk").getText(key), error.getString("message"));
+            assertNotEquals(limit.getMessage(), error.getString("message"));
+            assertEquals(error.getString("message"), error.getString("err_msg"));
+            assertEquals(endAttempt, error.getBoolean("end_try"));
+            verify(service, times(endAttempt ? 1 : 0)).endFormAttempt(eq("contact"), any());
         }
     }
 

@@ -2652,6 +2652,11 @@ CREATE TABLE `groups_scheduler` (
   `show_in_sitemap` tinyint(1) DEFAULT NULL,
   `logged_show_in_navbar` tinyint(1) DEFAULT NULL,
   `logged_show_in_sitemap` tinyint(1) DEFAULT NULL,
+  `awaiting_approve` varchar(500) DEFAULT NULL,
+  `approved_by` int(11) DEFAULT NULL,
+  `disapproved_by` int(11) DEFAULT NULL,
+  `approve_date` datetime DEFAULT NULL,
+  `is_delete` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`schedule_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

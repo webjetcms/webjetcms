@@ -1509,7 +1509,7 @@ public class GroupsDB extends DB
 			if (group != null && Tools.isNotEmpty(group.getDomainName())) return group.getDomainName();
 		}
 
-		return(getDomain(groups, groupId));
+		return getURLPathDomainGroup(idToGroups, groupId)[1];
 	}
 
 	/**
@@ -3513,33 +3513,36 @@ public class GroupsDB extends DB
 	 */
 	public GroupDetails getLocalSystemGroup()
 	{
-		String groupName = "System";
 		RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-		if (rb == null)
-		{
-			return null;
-		}
+		return rb == null ? null : getLocalSystemGroup(rb.getDomain());
+	}
 
-		String domain = rb.getDomain();
+	/** Finds the domain's System folder, including legacy folders below a language root. */
+	public GroupDetails getLocalSystemGroup(String domain)
+	{
 		if (Tools.isEmpty(domain)) return null;
-		int rootGroupId = GroupsDB.getDomainId(domain);
-		if (rootGroupId < 1) return null;
+		Integer rootGroupId = domainIds.get(domain);
+		if (rootGroupId == null) return null;
 
+		GroupDetails otherRootSystem = null;
 		for (GroupDetails group : groups)
 		{
-			if (group.getParentGroupId()==rootGroupId && groupName.equalsIgnoreCase(group.getGroupName()))
-			{
-				//vratime adresar, System v hlavnom priecinku domeny (stary system)
-				return (group);
-			}
-			else if (group.getParentGroupId()<1 && groupName.equalsIgnoreCase(group.getGroupName()) && domain.equalsIgnoreCase(group.getDomainName()))
-			{
-				//ak sa jedna o ROOT priecinok System v aktualnej domene, vrat ten (WJ9 rezim)
-				return group;
+			if (!"System".equalsIgnoreCase(group.getGroupName())) continue;
+			int parentId = group.getParentGroupId();
+			boolean sameDomain = domain.equalsIgnoreCase(group.getDomainName());
+			if (parentId < 1 && sameDomain) return group;
+			// Legacy folders may inherit their domain from the parent.
+			if (!sameDomain && Tools.isNotEmpty(group.getDomainName()) && Constants.getBoolean("multiDomainEnableNested")) continue;
+			if (parentId == rootGroupId) return group;
+
+			if (otherRootSystem == null && parentId > 0 && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
+				GroupDetails parent = getGroup(parentId);
+				if (parent != null && parent.getParentGroupId() == 0 && domain.equalsIgnoreCase(parent.getDomainName())) {
+					otherRootSystem = group;
+				}
 			}
 		}
-
-		return (null);
+		return otherRootSystem;
 	}
 
 	/**

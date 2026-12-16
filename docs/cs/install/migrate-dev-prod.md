@@ -21,8 +21,11 @@ Zkontrolujte všechny ostatní konf. proměnné a zvažte jejich dopad na projek
 
 ## Doménové adresy
 
-Pokud web používá `multidomain` je třeba korektně nastavit domény. Při migraci mezi prostředími zkontrolujte všechny kořenové adresáře a nastavte správná doménová jména.
-Zaškrtněte také možnost Změnit přesměrování domény, pokud je ale doména nastavena ve více kořenových složkách (např. na sk i en) zaškrtněte to jen při první změně domény.
+Pokud web používá `multidomain`, zkontrolujte domény všech kořenových složek. V editoru kořenové složky zadejte novou doménu a zapněte **Změnit přesměrování domény, konfigurační proměnné a překladové texty s prefixem domény**.
+
+Pokud stejnou doménu používá více jazykových složek (např. `SK` a `EN`), zapněte také **Změnit doménu ve všech složkách původní domény**. Stačí uložit jednu kořenovou složku. Při [hromadném přejmenování](../redactor/webpages/editor/README.md#přejmenování-domény) se zachová původní složka `System` is obsahem.
+
+Měníte-li doménu po jednotlivých jazykových větvích, při uložení první větve může vzniknout nová složka `System`. Pokud by na stejnou doménu přešel i původní `System`, editor změnu další větve odmítne, i když jsou obě volby vypnuty.
 
 ## Uživatelé (při migraci na DEV prostředí)
 
