@@ -952,15 +952,21 @@ public class WebpagesService {
 			if(options.getColumnsSpecification() != null) {
 				selection = selection.and(options.getColumnsSpecification());
 			}
-		} else if(options.isUserGroupIdRequested()) {
-			// Match the requested user group as a complete token in the page's access-group list.
+		} else if (options.isUserGroupIdRequested() || options.isTempIdRequested()) {
+			// The tool combines filters. Admin lookups remain cross-folder with user group taking precedence.
+			boolean tool = options.isCurrentDomainOnly();
 			selection = (root, query, builder) -> {
 				List<Predicate> predicates = new ArrayList<>();
-				new SpecSearch<DocDetails>().addSpecSearchPasswordProtected(options.getUserGroupId(), PASSWORD_PROTECTED, predicates, root, builder);
+				if (tool && options.getRequest().getParameter(GROUP_ID) != null) {
+					addSpecSearch(Map.of(GROUP_ID, Integer.toString(options.getGroupId()), "recursive", Boolean.toString(options.isRecursiveSubfolders())),
+							predicates, root, builder, user);
+				}
+				if (options.isUserGroupIdRequested())
+					new SpecSearch<DocDetails>().addSpecSearchPasswordProtected(options.getUserGroupId(), PASSWORD_PROTECTED, predicates, root, builder);
+				if (options.isTempIdRequested() && (tool || !options.isUserGroupIdRequested()))
+					predicates.add(builder.equal(root.get("tempId"), options.getTempId()));
 				return builder.and(predicates.toArray(Predicate[]::new));
 			};
-        } else if(options.isTempIdRequested()) {
-			selection = (root, query, builder) -> builder.equal(root.get("tempId"), options.getTempId());
 		} else if("true".equals(options.getRequest().getParameter("auditVersion"))) {
 			if(!user.isEnabledItem("cmp_adminlog")) throw new IllegalArgumentException("Access is denied");
 			if (!options.isCurrentDomainOnly()) return preparePage(repository.findAllByOrderByDateCreatedDesc(pageable), options);

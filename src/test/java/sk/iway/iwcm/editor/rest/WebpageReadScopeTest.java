@@ -575,6 +575,19 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             assertPage(pageRequest(true, params, 0), 1, A, false);
         }
 
+        @Test void toolListsIntersectFolderTemplateAndUserGroupBeforePagination() {
+            user.setEditableGroups("");
+            var filtered = Map.of("groupId", "20", "tempId", "7");
+            assertPage(pageRequest(false, filtered, 0), 2, A, false);
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(true);
+                assertPage(pageRequest(false, filtered, 0), 1, B, false);
+                assertPage(pageRequest(false, Map.of("groupId", "10", "recursive", "true", "userGroupId", "77"), 0), 1, A, false);
+                assertPage(pageRequest(false, Map.of("groupId", "11", "userGroupId", "77", "tempId", "8"), 0), 0, null, false);
+                assertPage(pageRequest(false, Map.of("tempId", "7"), 1), 2, B, false);
+            }
+        }
+
         /** A foreign page sorts first in both search and audit order. Each tool must page over the remaining folders. */
         @Test void toolSearchAndListsScopeRowsAndTotalsBeforePagination() throws Exception {
             multiDomain = true;
