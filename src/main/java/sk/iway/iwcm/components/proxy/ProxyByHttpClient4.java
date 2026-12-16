@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.http.Header;
+import org.apache.http.HeaderElement;
 import org.apache.http.HttpEntity;
 import org.apache.http.NameValuePair;
 import org.apache.http.auth.AuthScope;
@@ -33,6 +34,7 @@ import org.apache.http.client.protocol.HttpClientContext;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.client.SystemDefaultCredentialsProvider;
+import org.apache.http.message.BasicHeaderValueParser;
 import org.apache.http.message.BasicNameValuePair;
 
 import sk.iway.iwcm.Identity;
@@ -282,6 +284,22 @@ public class ProxyByHttpClient4
 				}
 
 				HttpEntity entity = hcResponse.getEntity();
+				if (entity != null && method.containsHeader("Range") && hcResponse.containsHeader("Content-Encoding")) {
+					// Some servers ignore identity. Range responses are passed through without decoding.
+					List<String> encodings = new ArrayList<>();
+					for (Header header : hcResponse.getHeaders("Content-Encoding")) {
+						for (String value : header.getValue().split(",")) {
+							String encoding = value.trim();
+							if ("identity".equalsIgnoreCase(encoding)) continue;
+							if (includeIntoPage || !acceptsEncoding(req, encoding)) {
+								response.sendError(HttpServletResponse.SC_BAD_GATEWAY);
+								return;
+							}
+							encodings.add(encoding);
+						}
+					}
+					if (!encodings.isEmpty()) response.setHeader("Content-Encoding", String.join(", ", encodings));
+				}
 				if (!includeIntoPage || entity == null) {
 					int status = hcResponse.getStatusLine().getStatusCode();
 					response.setStatus(status);
@@ -411,6 +429,22 @@ public class ProxyByHttpClient4
 			sk.iway.iwcm.Logger.error(e);
 			response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Socket opening: " + proxy.getRemoteServer() + ":" + proxy.getRemotePort()+path);
 		}
+	}
+
+	private static boolean acceptsEncoding(HttpServletRequest request, String encoding) {
+		Enumeration<String> headers = request.getHeaders("Accept-Encoding");
+		if (!headers.hasMoreElements()) return true;
+
+		boolean wildcard = false;
+		while (headers.hasMoreElements()) {
+			for (HeaderElement element : BasicHeaderValueParser.parseElements(headers.nextElement(), null)) {
+				NameValuePair quality = element.getParameterByName("q");
+				boolean accepted = quality == null || Tools.getDoubleValue(quality.getValue(), 0) > 0;
+				if (encoding.equalsIgnoreCase(element.getName())) return accepted;
+				if ("*".equals(element.getName())) wildcard = accepted;
+			}
+		}
+		return wildcard;
 	}
 
 	private static boolean isMethodAllowed(ProxyBean proxy, String method) {

@@ -1,5 +1,6 @@
 package sk.iway.iwcm.system.proxy;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
@@ -11,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -219,6 +221,29 @@ class HttpClientProxyTest {
         assertEquals(status, response.getStatus());
         assertEquals(contentRange, response.getHeader("Content-Range"));
         assertEquals(body, response.getContentAsString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"200, 'br, gzip', 200", "206, gzip, 206", "206, identity, 502", "206, 'gzip;q=0, *', 502"})
+    void handlesEncodedResponseToRangeRequest(int upstreamStatus, String acceptEncoding, int expectedStatus) throws Exception {
+        byte[] gzip = Base64.getDecoder().decode("H4sIAAAAAAAC/0tMSgYAwkEkNQMAAAA="); // gzip of "abc"
+        byte[] body = upstreamStatus == 206 ? Arrays.copyOf(gzip, 8) : gzip;
+        String contentRange = "bytes 0-7/" + gzip.length;
+        target.createContext("/remote/file", exchange -> {
+            exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+            if (upstreamStatus == 206) exchange.getResponseHeaders().set("Content-Range", contentRange);
+            exchange.sendResponseHeaders(upstreamStatus, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/local/file");
+        request.addHeader("Range", "bytes=0-7");
+        request.addHeader("Accept-Encoding", acceptEncoding);
+        MockHttpServletResponse response = visitProxy(request);
+        assertEquals(expectedStatus, response.getStatus());
+        assertEquals(expectedStatus == 206 ? contentRange : null, response.getHeader("Content-Range"));
+        assertEquals(expectedStatus == 502 ? null : "gzip", response.getHeader("Content-Encoding"));
+        assertArrayEquals(expectedStatus == 502 ? new byte[0] : body, response.getContentAsByteArray());
     }
 
     @ParameterizedTest
