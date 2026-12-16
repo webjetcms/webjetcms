@@ -14,6 +14,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -939,6 +942,7 @@ public class WebpagesService {
 	 */
     public static DatatablePageImpl<DocDetails> getAllItems(GetAllItemsDocOptions options) {
         DocDetailsRepository repository = options.getDocDetailsRepository();
+        Pageable pageable = options.getPageable();
         Identity user = options.getCurrentUser();
         Specification<DocDetails> selection;
 
@@ -958,9 +962,12 @@ public class WebpagesService {
         } else if(options.isTempIdRequested()) {
 			selection = (root, query, builder) -> builder.equal(root.get("tempId"), options.getTempId());
 		} else if("true".equals(options.getRequest().getParameter("auditVersion"))) {
-			// The change audit is a global list with its own permission.
 			if(!user.isEnabledItem("cmp_adminlog")) throw new IllegalArgumentException("Access is denied");
-			return preparePage(repository.findAllByOrderByDateCreatedDesc(options.getPageable()), options);
+			if (!options.isCurrentDomainOnly()) return preparePage(repository.findAllByOrderByDateCreatedDesc(pageable), options);
+
+			Sort sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(pageable.getSort());
+			pageable = pageable.isPaged() ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort) : Pageable.unpaged(sort);
+			selection = Specification.unrestricted();
 
 		} else if (GroupsDB.isGroupEditable(user, options.getGroupId())) {
 			Map<String, String> params = DatatableRestControllerV2.getParamsMap(options.getRequest());
@@ -981,7 +988,7 @@ public class WebpagesService {
 		}
 
 		// Intersect the requested selection with the user's scope before the repository counts and pages the rows.
-		Page<DocDetails> page = repository.findAll(selection.and(WebpageReadScope.forUser(user, repository)), options.getPageable());
+		Page<DocDetails> page = repository.findAll(selection.and(WebpageReadScope.forUser(user, repository, options.isCurrentDomainOnly())), pageable);
 		return preparePage(page, options);
     }
 

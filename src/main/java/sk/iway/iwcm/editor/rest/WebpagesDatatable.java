@@ -289,7 +289,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     @Override
     protected Specification<DocDetails> getSearchConditions(Map<String, String> properties, Map<String, String> params, DocDetails search) {
         return super.getSearchConditions(properties, params, search)
-            .and(WebpageReadScope.forUser(getUser(), docDetailsRepository));
+            .and(WebpageReadScope.forUser(getUser(), docDetailsRepository, isWebpageToolRequest()));
     }
 
     @Override
@@ -501,6 +501,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     private GetAllItemsDocOptions listOptions(int groupId, Pageable pageable) {
         GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
+        options.setCurrentDomainOnly(isWebpageToolRequest());
         options.setGroupId(groupId);
         options.setUserGroupId(Tools.getIntValue(getRequest().getParameter("userGroupId"), -1));
         options.setPageable(pageable);

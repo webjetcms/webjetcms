@@ -42,6 +42,7 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FileIndexerTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
@@ -99,6 +100,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
     private DocHistoryRestController histories;
     private boolean checkPublicGroups;
     private boolean cloud;
+    private boolean multiDomain;
     private int selectedDomain;
     private int exportAuditRequests;
     private boolean includeUnrelatedHistory;
@@ -138,7 +140,11 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             throw unexpected(call.getMethod());
         }));
         keep(mockStatic(Constants.class, call -> switch (call.getMethod().getName()) {
-            case "getBoolean" -> "adminCheckUserGroups".equals(call.getArgument(0)) && checkPublicGroups;
+            case "getBoolean" -> switch (call.<String>getArgument(0)) {
+                case "adminCheckUserGroups" -> checkPublicGroups;
+                case "multiDomainEnabled" -> multiDomain;
+                default -> false;
+            };
             case "getInt" -> switch (call.<String>getArgument(0)) {
                 case "rootGroupId" -> 11;
                 case "systemPagesRecentPages" -> RECENT;
@@ -157,6 +163,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         }));
         keep(mockStatic(CloudToolsForCore.class, call -> switch (call.getMethod().getName()) {
             case "getDomainId" -> selectedDomain;
+            case "getDomainName" -> "selected.invalid";
             case "getRootGroupIds" -> "10";
             default -> throw unexpected(call.getMethod());
         }));
@@ -566,6 +573,30 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             tables.jdbc().update("UPDATE documents SET author_id = ?, group_id = 11, root_group_l1 = 20 WHERE doc_id = ?", user.getUserId(), OTHER);
             var params = Map.of("groupId", Integer.toString(RECENT), "export", "true");
             assertPage(pageRequest(true, params, 0), 1, A, false);
+        }
+
+        /** A foreign page sorts first in both search and audit order. Each tool must page over the remaining folders. */
+        @Test void toolSearchAndListsScopeRowsAndTotalsBeforePagination() throws Exception {
+            multiDomain = true;
+            user.setEditableGroups("");
+            folders.get(11).setDomainName("foreign.invalid");
+            folders.get(20).setDomainName("selected.invalid");
+            folders.get(30).setDomainName("");
+            tables.jdbc().update("UPDATE documents SET date_created = '2020-01-01' WHERE doc_id = ?", B);
+
+            var params = Map.of("searchTitle", "dummy title");
+            assertPage(pageRequest(true, params, 0), 3, A, false);
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(true);
+                assertPage(pageRequest(true, params, 0), 2, B, false);
+                assertPage(pageRequest(true, params, 1), 2, OTHER, false);
+                assertPage(pageRequest(true, params, 2), 2, null, false);
+
+                assertPage(pageRequest(false, Map.of("groupId", "20", "tempId", "7"), 0), 1, B, false);
+                var audit = Map.of("groupId", "20", "auditVersion", "true");
+                assertPage(pageRequest(false, audit, 0), 2, OTHER, false);
+                assertPage(pageRequest(false, audit, 1), 2, B, false);
+            }
         }
 
         @Test void globalExplicitAndMirrorGrantsArePreserved() throws Exception {
