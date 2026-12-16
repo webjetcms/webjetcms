@@ -20,9 +20,13 @@ Nastavte ID složky ze které se bude klonovat.
 
 Nastavte ID složky do které se bude klonovat. Tato složka vytvoří stránky a podsložky podle zdrojové složky.
 
+Zdrojová a cílová složka musí být různé a nesmí být navzájem vnořené.
+
+Při jednorázovém klonování vyberte cílovou složku, ve které nemá ID zrcadlení samotnou složku ani žádná z jejích stránek či podsložek. Pokud zdrojová složka nemá ID zrcadlení, ta samá podmínka platí i pro její obsah. WebJET v hlášení uvede, kterou složku je třeba změnit.
+
 ### Ponechat aktivní zrcadlení
 
-Pokud zvolíte možnost **Po naklonování ponechat aktivní zrcadlení struktury** zachová se nastavené [zrcadlení](../docmirroring/README.md) mezi zdrojovou a cílovou složkou. Následně když vznikne nová složka, nebo web stránka bude se přenášet mezi zrcadlenými složkami.
+Možnost **Po naklonování ponechat aktivní zrcadlení struktury** vyžaduje licencovaný modul [Zrcadlení](../docmirroring/README.md) a právo na jeho používání. Pokud ji zvolíte, nové stránky a složky se budou přenášet mezi zdrojem a cílem i po dokončení klonování. Na jednorázové naklonování stačí právo na klonování a úpravu obou složek.
 
 Nastavení můžete rozpojit i později úpravou konf. proměnné `structureMirroringConfig` ze které vymažete řádek s nastavenými ID složek.
 
