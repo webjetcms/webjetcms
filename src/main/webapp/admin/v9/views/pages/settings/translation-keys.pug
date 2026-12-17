@@ -92,6 +92,14 @@ block content
                         }
                     });
 
+                    const $appendLabel = $("label[for='dt-settings-import1']");
+                    const defaultLabel = $appendLabel.text();
+                    const $updateOption = $("#dt-settings-import3").parent();
+                    WJ.adminPage.onDispose(() => {
+                        $appendLabel.text(defaultLabel);
+                        $updateOption.show();
+                    });
+
                     $('#datatableImportModal').on('show.bs.modal', function () {
                         var select = document.getElementById("dt-settings-update-by-column");
                         if (select.options.length > 0) {
@@ -101,8 +109,8 @@ block content
 
                             $(select).selectpicker('refresh');
                         }
-                        $("#dt-settings-import3").parent().hide();
-                        $("label[for='dt-settings-import1']").text("[[\#{components.translation_key.import.addAndUpdate.js}]]");
+                        $updateOption.hide();
+                        $appendLabel.text("[[\#{components.translation_key.import.addAndUpdate.js}]]");
                     });
 
                 });
