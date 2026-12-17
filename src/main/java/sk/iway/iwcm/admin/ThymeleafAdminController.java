@@ -31,6 +31,7 @@ import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
 import sk.iway.iwcm.users.UsersDB;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,6 +49,12 @@ import java.util.List;
 @PreAuthorize("@WebjetSecurityService.isAdmin()")
 public class ThymeleafAdminController {
 
+   private final AdminPageFragments fragments;
+
+   public ThymeleafAdminController() {
+      fragments = new AdminPageFragments(FileTools.readFileContent("/admin/v9/dist/fragment-routes.txt", "UTF-8"));
+   }
+
    /**
     *
     * @param page String
@@ -63,7 +70,7 @@ public class ThymeleafAdminController {
          @RequestParam(required = false) final MultiValueMap<String, String> allParams,
          final ModelMap model,
          final RedirectAttributes redirectAttributes,
-         final HttpServletRequest request) {
+         final HttpServletRequest request, final HttpServletResponse response) {
 
       // /admin/v9/ == zobraz dashboard
       if (Tools.isEmpty(page)) {
@@ -85,14 +92,7 @@ public class ThymeleafAdminController {
 
       removePermissionFromCurrentUser(request);
       fireEvent(page, subpage, model, redirectAttributes, request);
-      setLayout(model, request);
-
-      if (model.containsKey("redirect")) {
-         return new ModelAndView("redirect:" + model.get("redirect"));
-      }
-
-      forward = checkPerms(forward, forward, request);
-      return new ModelAndView(forward);
+      return renderPage(forward, forward, "/admin/v9/" + page + "/" + subpage + "/", model, request, response);
    }
 
    @PostMapping(path = { "/admin/v9/{page}/", "/admin/v9/{page}/{subpage:[a-zA-Z0-9_-]*}/" }, consumes = { MediaType.MULTIPART_FORM_DATA_VALUE })
@@ -101,11 +101,11 @@ public class ThymeleafAdminController {
          @RequestParam(required = false) final MultiValueMap<String, String> allParams,
          final ModelMap model,
          final RedirectAttributes redirectAttributes,
-         final HttpServletRequest request) {
+         final HttpServletRequest request, final HttpServletResponse response) {
 
          //Logger.debug(ThymeleafAdminController.class, "post loaded admin: {}", page);
 
-         return defaultHandler(page, subpage, allParams, model, redirectAttributes, request);
+         return defaultHandler(page, subpage, allParams, model, redirectAttributes, request, response);
    }
 
    /**
@@ -124,14 +124,13 @@ public class ThymeleafAdminController {
            @PathVariable(required = false) String subpage,
            final ModelMap model,
            final RedirectAttributes redirectAttributes,
-           final HttpServletRequest request)
+           final HttpServletRequest request, final HttpServletResponse response)
    {
-      String originalPath = "/apps/"+app+"/admin/";
-      if (Tools.isNotEmpty(subpage) && "index.html".equals(subpage)==false) originalPath += subpage+"/";
-
-      //spring zrazu prazdne subpage vracia ako index.html
       if (Tools.isEmpty(subpage) || "index.html".equals(subpage))
          subpage = "index";
+
+      String originalPath = "/apps/" + app + "/admin/";
+      if (!"index".equals(subpage)) originalPath += subpage + "/";
 
       String forward = "admin/v9/dist/views/apps/default";
 
@@ -152,14 +151,7 @@ public class ThymeleafAdminController {
 
       removePermissionFromCurrentUser(request);
       fireEvent(app, subpage, model, redirectAttributes, request);
-      setLayout(model, request);
-
-      if (model.containsKey("redirect")) {
-         return new ModelAndView("redirect:" + model.get("redirect"));
-      }
-
-      forward = checkPerms(forward, originalPath, request);
-      return new ModelAndView(forward);
+      return renderPage(forward, originalPath, originalPath, model, request, response);
    }
 
    @PostMapping(path = { "/apps/{app}/admin/", "/apps/{app}/admin/index.html", "/apps/{app}/admin/{subpage:[a-zA-Z0-9_-]*}/" }, consumes = { MediaType.MULTIPART_FORM_DATA_VALUE })
@@ -168,10 +160,10 @@ public class ThymeleafAdminController {
            @PathVariable(required = false) String subpage,
            final ModelMap model,
            final RedirectAttributes redirectAttributes,
-           final HttpServletRequest request) {
+           final HttpServletRequest request, final HttpServletResponse response) {
       //Logger.debug(ThymeleafAdminController.class, "post loaded: {}", app);
 
-      return appHandler(app, subpage, model, redirectAttributes, request);
+      return appHandler(app, subpage, model, redirectAttributes, request, response);
    }
 
    /**
@@ -192,13 +184,27 @@ public class ThymeleafAdminController {
       (new WebjetEvent<>(event, WebjetEventType.ON_START)).publishEvent();
    }
 
+   private ModelAndView renderPage(String view, String permissionPath, String pagePath, ModelMap model,
+         HttpServletRequest request, HttpServletResponse response) {
+      response.addHeader("Vary", AdminPageFragments.HEADER);
+      if (model.containsKey("redirect")) {
+         return new ModelAndView("redirect:" + model.get("redirect"));
+      }
+      String authorizedView = checkPerms(view, permissionPath, request);
+      if (!view.equals(authorizedView)) return new ModelAndView(authorizedView);
+
+      String selectedView = fragments.selectView(view, pagePath, model, request, response);
+      setLayout(model, request, AdminPageFragments.VIEW.equals(selectedView));
+      return new ModelAndView(selectedView);
+   }
+
    /**
     * Nastavi LayoutService pre generovanie hlavicky/menu
     * @param model ModelMap
     * @param request HttpServletRequest
     */
-   private void setLayout(ModelMap model, HttpServletRequest request) {
-      final LayoutService ls = new LayoutService(request);
+   private void setLayout(ModelMap model, HttpServletRequest request, boolean fragment) {
+      final LayoutService ls = new LayoutService(request, fragment);
       model.addAttribute("layout", ls.getLayoutBean());
       model.addAttribute("layoutService", ls);
 

@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/redactor/apps/inquiry/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.inquiry.jpa.InquiryEntity")})]*/ '';
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.inquiry.jpa.InquiryEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("inquiryDataTable");
     var inquiryDataTable;
 
     window.domReady.add(function () {
@@ -22,7 +24,7 @@
         });
 
         //Hide question id
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id == "DTE_Field_editorFields.answers") {
                 var innerTable = event.detail.conf.datatable;
 
@@ -50,7 +52,7 @@
             }
         });
 
-        window.addEventListener('WJ.DTE.tabclick', function (e) {
+        WJ.adminPage.on(window, 'WJ.DTE.tabclick', function (e) {
             //console.log("tabclick, id=", e.detail.id, " e=", e);
             let id = e.detail.id;
             //console.log("tab clicked, e=", e, "id=", id);

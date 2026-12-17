@@ -1,17 +1,22 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("searchEnginesColumns", "searchEnginesQueryUrl", "searchEnginesUrl");
     window.helpLink = "/redactor/apps/stat/README";
     //Same Bean for both column, but we hide/show diff combination of columns
     //One represent query other search engines
-    let searchEnginesColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDTO")})]*/ '';
-    let searchEnginesQueryUrl = "/admin/rest/stat/search-engines";
-    let searchEnginesUrl = "/admin/rest/stat/search-engines?chartType=" + ChartTools.ChartType.Pie_Donut;
+    var searchEnginesColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDTO")})]*/ '';
+    var searchEnginesQueryUrl = "/admin/rest/stat/search-engines";
+    var searchEnginesUrl = "/admin/rest/stat/search-engines?chartType=" + ChartTools.ChartType.Pie_Donut;
 </script>
 <script>
+    WJ.adminPage.ownGlobals(
+        "barChartQueries", "getSearchEnginesDetails", "pieChartEngines", "searchEnginesDataTable",
+        "searchEnginesQueryDataTable", "wordCloudChartQueries"
+    );
     var searchEnginesQueryDataTable;
     var searchEnginesDataTable;
-    let barChartQueries;
-    let wordCloudChartQueries;
-    let pieChartEngines;
+    var barChartQueries;
+    var wordCloudChartQueries;
+    var pieChartEngines;
 
     WJ.breadcrumb({
         id: "searchEngines",
@@ -122,7 +127,7 @@
         });
 
         async function updateQueryCharts() {
-            const request = $.getJSON(getUrl(ChartTools.ChartType.Bar_Horizontal));
+            const request = WJ.adminPage.trackRequest($.getJSON(getUrl(ChartTools.ChartType.Bar_Horizontal)));
             latestQueryRequest = request;
             WJ.showLoader();
             try {

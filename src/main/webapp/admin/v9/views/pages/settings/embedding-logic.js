@@ -1,3 +1,8 @@
+WJ.adminPage.ownGlobals(
+    "_addParamsBtnUrl", "_getIndexButtonConf", "_getMarkdownFolderDiv", "_getRootDirDiv", "_getSubFolderCheck",
+    "_getTabFromUrl", "_openIndexModal", "addFilterBasedOnTab", "filterFn", "getActiveTabValue", "getHeaderTabs",
+    "getIndexButton", "initPage", "updateIndexButtons"
+);
 /**
  * Returns active embedding tab value normalized to lowercase.
  *

@@ -1,10 +1,12 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/eshop/delivery-methods/README";
-    let columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.basket.delivery_methods.jpa.DeliveryMethodEntity')})]*/ '';
-    let url = "/admin/rest/eshop/delivery-methods";
+    var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.basket.delivery_methods.jpa.DeliveryMethodEntity')})]*/ '';
+    var url = "/admin/rest/eshop/delivery-methods";
 </script>
 
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("deliveryMethodsDataTable");
     var deliveryMethodsDataTable;
 
 
@@ -44,10 +46,10 @@
 
     });
 
-    window.addEventListener('load', () => {
+    WJ.adminPage.on(window, 'load', () => {
         const maxIteration = 5;
         let currentiteration = 0;
-        const interval = setInterval(() => {
+        const interval = WJ.adminPage.setInterval(() => {
             currentiteration++;
             let value =  $('#deliveryMethodSelect').val();
             if(value != null && value !== "") {

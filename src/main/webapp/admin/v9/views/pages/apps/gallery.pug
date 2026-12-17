@@ -15,18 +15,23 @@ block content
                 #pills-dt-galleryTable-photoeditor, #pills-dt-galleryTable-areaOfInterest { padding-bottom: 0px; }
 
             script.
+                WJ.adminPage.ownGlobals(
+                    "adminUpload", "dir", "galleryDimensionDatatable", "galleryDimensionDatatableClickButtonAfterXhr",
+                    "galleryTable", "getJstreeUrl", "imageEditorInstance", "lastGalleryDimension", "queryString",
+                    "selectedNode", "somStromcek", "treeInitialJson", "urlParams"
+                );
                 var galleryTable = null;
                 var galleryDimensionDatatable = null;
                 var selectedNode = null;
                 var galleryDimensionDatatableClickButtonAfterXhr = null;
                 var adminUpload = null;
-                let imageEditorInstance = null;
+                var imageEditorInstance = null;
 
                 var somStromcek = null;
 
-                const queryString = window.location.search;
-                const urlParams = new URLSearchParams(queryString);
-                let dir = urlParams.get('dir')
+                var queryString = window.location.search;
+                var urlParams = new URLSearchParams(queryString);
+                var dir = urlParams.get('dir')
                 //console.log("dir=", dir);
                 if (dir == null) {
                     dir = "[(${baseDir})]";
@@ -69,7 +74,7 @@ block content
                             galleryDimensionDatatableClickButtonAfterXhr = null;
 
                             if (buttonName != null) {
-                                setTimeout(() => {
+                                WJ.adminPage.setTimeout(() => {
                                     galleryDimensionDatatable.row(0).select();
                                     var button = getGalleryDimensionButton(buttonName);
                                     //console.log("button=", button);
@@ -91,7 +96,7 @@ block content
                     });
 
                     // Listen to a folder change published by the web component.
-                    window.addEventListener("WJ.jstree-simple.change", function(e) {
+                    WJ.adminPage.on(window, "WJ.jstree-simple.change", function(e) {
                         // Make sense only when editing
                         if(actualAction !== "edit") return;
 
@@ -365,7 +370,7 @@ block content
                         destinationFolder: dir,
                         writeDirectlyToDestination: true
                     });
-                    window.addEventListener("WJ.AdminUpload.success", function(e) {
+                    WJ.adminPage.on(window, "WJ.AdminUpload.success", function(e) {
                         //console.log("Upload success", e);
                         //refreshni DT
                         galleryTable.ajax.reload();
@@ -403,7 +408,7 @@ block content
                     });
 
                     //fired for treeInitialJson selected node - set galleyDimension object and upload path
-                    window.addEventListener('WJ.treeInitialJson.done', (e) => {
+                    WJ.adminPage.on(window, 'WJ.treeInitialJson.done', (e) => {
                         //console.log("WJ.treeInitialJson.done", e);
                         var node = e.detail;
                         //console.log("node=", node);
@@ -452,7 +457,7 @@ block content
                     galleryDimensionDatatable.EDITOR.on('postSubmit', function (e, json, data) {
                         $('#SomStromcek').jstree(true).refresh();
                     });
-                    window.addEventListener('WJ.DTE.forceReload', (e) => {
+                    WJ.adminPage.on(window, 'WJ.DTE.forceReload', (e) => {
                         $('#SomStromcek').jstree(true).refresh();
                         galleryTable.ajax.reload();
                     }, false);
@@ -537,7 +542,7 @@ block content
                         if(action === "edit") {
                             $("#DTE_Field_imageName").prop('disabled', false);
 
-                            setTimeout(() => {
+                            WJ.adminPage.setTimeout(() => {
                                 let dataAction = $("#galleryTable_modal").attr("data-action");
                                 if("duplicate" == dataAction) {
                                     $("#DTE_Field_imageName").prop('disabled', true);
@@ -554,6 +559,10 @@ block content
             table.datatableInit.table(id="galleryTable")
 
             script.
+                WJ.adminPage.ownGlobals(
+                    "areaSelector", "getCropValues", "getResizeValues", "initializeAreaOfInterest",
+                    "initializeImageEditor"
+                );
                 function getCropValues() {
                     let imageEditorRatio = "[(${layout.getConstant('imageEditorRatio')})]";
                     // safe check
@@ -576,7 +585,7 @@ block content
                     return imageEditorSizeTemplates.split(";");
                 }
 
-                const initializeImageEditor = event => {
+                var initializeImageEditor = event => {
                     //dynamicky vytvaram image editor
                     //TODO: upravit aby sa neinicializoval zakazdym, ale len prepouzil
                     imageEditor().then(module => {
@@ -683,8 +692,8 @@ block content
                     });
                 };
 
-                let areaSelector = null;
-                const initializeAreaOfInterest = () => {
+                var areaSelector = null;
+                var initializeAreaOfInterest = () => {
                     areaSelector = document.querySelector("webjet-image-area-selector");
                     areaSelector.configure({
                         getImageUrl: () => `${galleryTable.EDITOR.field("imagePath").val()}/${galleryTable.EDITOR.field("imagePath").val().includes("gallery") ? "o_" : ""}${$("#DTE_Field_imageName").val()}`,
@@ -711,9 +720,9 @@ block content
                     areaSelector.activate();
                 };
 
-                window.addEventListener('WJ.DTE.closeclick', () => areaSelector?.deactivate(), false);
+                WJ.adminPage.on(window, 'WJ.DTE.closeclick', () => areaSelector?.deactivate(), false);
 
-                window.addEventListener('WJ.DTE.tabclick', function (e) {
+                WJ.adminPage.on(window, 'WJ.DTE.tabclick', function (e) {
                     //console.log("tabclick, id=", e.detail.id, " e=", e);
                     if (e.detail.id === 'galleryTable-areaOfInterest') initializeAreaOfInterest(e);
                     if (e.detail.id === 'galleryTable-photoeditor') {
@@ -731,7 +740,7 @@ block content
                     }
                 }, false);
 
-                window.addEventListener('WJ.DTE.resize', function (e) {
+                WJ.adminPage.on(window, 'WJ.DTE.resize', function (e) {
                     areaSelector?.resetVisibleArea();
                     if (imageEditorInstance != null) {
                         imageEditorInstance.resizeCanvasDimension({

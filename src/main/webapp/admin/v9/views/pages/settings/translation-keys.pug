@@ -26,6 +26,7 @@ block content
 
         div.col-md-8.datatable-col
             script.
+                WJ.adminPage.ownGlobals("columns", "translationKeyPrefix", "translationKeysTable");
                 var translationKeysTable;
                 var translationKeyPrefix = "";
                 var columns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity')})];
@@ -48,7 +49,7 @@ block content
                     if (searchKey) {
                         translationKeysTable.one('init.dt', function() {
                             // Wait for the header rebuild after language column visibility changes.
-                            setTimeout(function() {
+                            WJ.adminPage.setTimeout(function() {
                                 const input = $("#datatableInit_wrapper .dt-scroll-headInner input.dt-filter-key");
                                 input.val(searchKey);
                                 input.parent().find("button.filtrujem").trigger("click");

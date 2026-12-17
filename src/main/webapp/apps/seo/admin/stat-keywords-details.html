@@ -1,17 +1,23 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "enginesCountColumns", "enginesCountUrl", "statKeywordsDetailsColumns", "statKeywordsDetailsUrl"
+    );
     window.helpLink = "/redactor/apps/seo/README";
-    let statKeywordsDetailsUrl = "/admin/rest/stat/search-engines-details";
-    let statKeywordsDetailsColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDetailsDTO")})]*/ '';
+    var statKeywordsDetailsUrl = "/admin/rest/stat/search-engines-details";
+    var statKeywordsDetailsColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDetailsDTO")})]*/ '';
 
-    let enginesCountUrl = "/admin/rest/seo/stat-keywords-details";
-    let enginesCountColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDTO")})]*/ '';
+    var enginesCountUrl = "/admin/rest/seo/stat-keywords-details";
+    var enginesCountColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals(
+        "dayDate", "enginesCountDataTable", "pieKeywordsEngines", "queryName", "statKeywordsDetailsDataTable"
+    );
     var statKeywordsDetailsDataTable;
     var enginesCountDataTable;
-    let queryName;
-    let dayDate;
-    let pieKeywordsEngines;
+    var queryName;
+    var dayDate;
+    var pieKeywordsEngines;
 
     WJ.breadcrumb({
         id: "statKeywordsDetails",
@@ -69,7 +75,7 @@
             onXhr: function() {
                 if (amchartsCreated===false) {
                     amchartsCreated = true;
-                    setTimeout(()=>{
+                    WJ.adminPage.setTimeout(()=>{
                         //Create and set amcharts
                         createAmcharts();
                     }, 100);

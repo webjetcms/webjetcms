@@ -7,6 +7,7 @@ block content
         include embedding-logic.js
 
     script.
+        WJ.adminPage.ownGlobals("columns", "embeddingChunksDataTable", "loadCurrentEmbeddingConfiguration", "url");
         window.helpLink = "/redactor/apps/semantic-search/embedding-chunks";
         var embeddingChunksDataTable;
 
@@ -30,7 +31,7 @@ block content
             tab.addEventListener('click', function () {
                 if (this.classList.contains('active')) return;
                 // The header updates the active tab after the click bubbles.
-                setTimeout(() => {
+                WJ.adminPage.setTimeout(() => {
                     initPage();
                     loadCurrentEmbeddingConfiguration();
                 }, 0);
@@ -57,7 +58,7 @@ block content
         });
 
         function loadCurrentEmbeddingConfiguration() {
-            fetch(url + "/current-embedding-configuration?entityType=" + (getActiveTabValue() || "document").toUpperCase(), {
+            WJ.adminPage.fetch(url + "/current-embedding-configuration?entityType=" + (getActiveTabValue() || "document").toUpperCase(), {
                 method: "GET",
                 headers: { "X-CSRF-Token": window.csrfToken }
             })

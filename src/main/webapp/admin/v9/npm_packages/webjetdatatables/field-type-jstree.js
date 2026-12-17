@@ -103,9 +103,13 @@ export function typeJsTree() {
                         });
                     }
                 }
-            });
+            }, {signal: window.WJ?.adminPage?.signal});
 
             return conf._div;
+        },
+
+        destroy(conf) {
+            conf._tree.jstree(true)?.destroy();
         },
 
         get(conf) {

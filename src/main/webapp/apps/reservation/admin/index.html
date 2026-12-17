@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationEntity")})]*/ '';
+    WJ.adminPage.ownGlobals("columns");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationEntity")})]*/ '';
 </script>
 <script type="text/javascript">
 
-    class BaseParams {
+    WJ.adminPage.ownGlobals("BaseParams");
+    var BaseParams = class BaseParams {
         constructor(dateFrom, dateTo, timeFrom, timeTo, reservationObjectId, reservationId, allowHistorySave, allowOverbooking) {
             this.dateFrom = dateFrom;
             this.dateTo = dateTo;
@@ -59,7 +61,7 @@
         });
 
         //Set loaded inner table into variable, so we can work we this table
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id == "DTE_Field_editorFields.objectPrices")
                 if(innerTable == null) innerTable = event.detail.conf.datatable;
         });
@@ -127,7 +129,7 @@
                 });
             }
 
-            setTimeout(function() {
+            WJ.adminPage.setTimeout(function() {
                 isLoadingEditor = false;
 
                 if(action === "edit") {
@@ -217,7 +219,7 @@
         function validateReservation() {
             //to prevent call it multimple times by onchange events at open editor
             clearTimeout(validateReservationTimer);
-            validateReservationTimer = setTimeout(function() {
+            validateReservationTimer = WJ.adminPage.setTimeout(function() {
                 //
                 let baseParams = getBaseParams();
                 if(baseParams == null) return;
@@ -463,7 +465,7 @@
         function getReservationPrice() {
             //to prevent call it multimple times by onchange events at open editor
             clearTimeout(getReservationPriceTimer);
-            getReservationPriceTimer = setTimeout(function() {
+            getReservationPriceTimer = WJ.adminPage.setTimeout(function() {
                 //
                 let baseParams = getBaseParams();
                 if(baseParams == null) return;

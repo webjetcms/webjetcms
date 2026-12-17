@@ -1,10 +1,12 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.quiz.jpa.QuizEntity")})]*/ '';
-    let url = "/admin/rest/quiz";
-    let quizType;
+    WJ.adminPage.ownGlobals("columns", "quizType", "url");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.quiz.jpa.QuizEntity")})]*/ '';
+    var url = "/admin/rest/quiz";
+    var quizType;
 </script>
 <script type="text/javascript">
 
+WJ.adminPage.ownGlobals("quizDataTable", "quizQuestionsDataTable", "quizResultDataTable");
 var quizDataTable;
 var quizQuestionsDataTable = null;
 var quizResultDataTable = null;
@@ -61,7 +63,7 @@ window.domReady.add(function () {
     });
 
     //Catch event when inner table is initialized
-    window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+    WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
         setColumnsVisibility();
 
         if (event.detail.conf.id=="DTE_Field_quizQuestions") {

@@ -1,9 +1,11 @@
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/redactor/files/file-archive/product-manager";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.file_archiv.BasicManagerBean")})]*/ [];
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.file_archiv.BasicManagerBean")})]*/ [];
 </script>
 <script type="text/javascript">
 
+    WJ.adminPage.ownGlobals("productManagerDataTable");
     var productManagerDataTable;
 
     window.domReady.add(function () {

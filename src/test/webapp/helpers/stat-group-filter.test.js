@@ -45,6 +45,7 @@ function openReport(t, savedCriteria) {
         abort() {}
     }));
     w.WJ = {
+        adminPage: w.eval(read('admin/v9/src/js/admin-page.js').replace(/^export /m, '') + '\nnew AdminPage();'),
         breadcrumb() {}, showLoader() {}, hideLoader: onPause, translate: key => key,
         dispatchEvent(name, detail) { w.dispatchEvent(new w.CustomEvent(name, {detail})); },
         notifyError(message) { assert.fail(message); },

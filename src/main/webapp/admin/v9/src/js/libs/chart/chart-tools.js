@@ -1663,6 +1663,14 @@ function updatePieSumLabels(chartForm) {
     });
 }
 
+/** Release chart roots belonging to the departing administration view. */
+export function disposePageCharts() {
+    if (maximizedTreeChartForm) restoreTreeChart(maximizedTreeChartForm, false);
+    for (const root of [...(window.am5?.registry?.rootElements || [])]) {
+        if (root.dom?.closest("#main-content, [data-wj-page-owned], .DTED")) root.dispose();
+    }
+}
+
 /**
  * Destroy chart in entered chart div.
  * @param {*} chartForm
@@ -2043,7 +2051,7 @@ export async function initGroupIdSelect(treeUrl = "/admin/rest/groups/tree") {
         let group;
         if (input.value !== "") {
             try {
-                group = await $.ajax({url: treeUrl + "/defaultValue", data: {groupId: input.value}, dataType: "json"});
+                group = await WJ.adminPage.trackRequest($.ajax({url: treeUrl + "/defaultValue", data: {groupId: input.value}, dataType: "json"}));
             } catch {
                 // Leave the picker available for a new selection if the default cannot be loaded.
             }
@@ -2187,7 +2195,7 @@ export function filterColumnsOut(unWanted, allColumns) {
  * @param {*} valueToSelect - value that will be auto selected (if is in the list of obtained data)
  */
 export async function setSearchEnginesSelect(dataUrl, valueToSelect) {
-    await $.ajax({url: dataUrl, success: function(inputData) {
+    await WJ.adminPage.trackRequest($.ajax({url: dataUrl, success: function(inputData) {
         let searchEngineSelect =  document.getElementById("searchEngineSelect");
         //Remove all options except the default one
         while(searchEngineSelect.options.length > 1)
@@ -2205,7 +2213,7 @@ export async function setSearchEnginesSelect(dataUrl, valueToSelect) {
 
         //Refresh object
         $("#searchEngineSelect").selectpicker('refresh');
-    }});
+    }}));
 }
 
 /**
@@ -2215,7 +2223,7 @@ export async function setSearchEnginesSelect(dataUrl, valueToSelect) {
  * @param {*} valueToSelect - value that will be auto selected (if is in the list of obtained data)
  */
 export async function setWebPagesSelect(dataUrl, valueToSelect) {
-    await $.ajax({url: dataUrl, success: function(mapOfDirs) {
+    await WJ.adminPage.trackRequest($.ajax({url: dataUrl, success: function(mapOfDirs) {
         //Get object, select
         let webPageSelect = document.getElementById('webPageSelect');
         //Remove all options except the default one
@@ -2234,7 +2242,7 @@ export async function setWebPagesSelect(dataUrl, valueToSelect) {
 
         //Refresh object
         $("#webPageSelect").selectpicker('refresh');
-    }});
+    }}));
 }
 
 //TODO: merge with setWebPagesSelect and setSearchEnginesSelect
@@ -2246,7 +2254,7 @@ export async function setWebPagesSelect(dataUrl, valueToSelect) {
  * @param {*} valueToSelect - value that will be auto selected (if is in the list of obtained data)
  */
 export async function setSelect(dataUrl, valueToSelect, elementId, removeDefault = false) {
-    await $.ajax({url: dataUrl, success: function(mapOfDirs) {
+    await WJ.adminPage.trackRequest($.ajax({url: dataUrl, success: function(mapOfDirs) {
         //Get object, select
         let select = document.getElementById(elementId);
         //Remove all options except the default one
@@ -2276,7 +2284,7 @@ export async function setSelect(dataUrl, valueToSelect, elementId, removeDefault
         //Refresh object
         let $select = $("#" + elementId);
         if ($select.hasClass("no-picker")==false) $select.selectpicker('refresh');
-    }});
+    }}));
 }
 
 /**

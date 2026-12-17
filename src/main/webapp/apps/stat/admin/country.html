@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/country";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.CountryDTO")})]*/ '';
+    var url = "/admin/rest/stat/country";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.CountryDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("countryDataTable");
     var countryDataTable;
 
     WJ.breadcrumb({
@@ -66,14 +68,14 @@
 
         async function createAmchart() {
             window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(), success: function(result){
+                WJ.adminPage.trackRequest($.ajax({url: getUrl(), success: function(result){
 
                     lineChartVisits = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["visits"], [undefined]), "dayDate", '[[#{stat.graph.country}]]', "country-lineCountry", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days);
                     ChartTools.createAmchart(lineChartVisits);
 
                     //After load data
                     WJ.hideLoader();
-                }});
+                }}));
             });
         }
 
@@ -96,10 +98,10 @@
         async function getDataAndUpdateAmchart() {
             WJ.showLoader();
 
-            await $.ajax({url: getUrl(), success: function(result){
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl(), success: function(result){
                 lineChartVisits.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartVisits);
-            }});
+            }}));
 
             WJ.hideLoader();
 

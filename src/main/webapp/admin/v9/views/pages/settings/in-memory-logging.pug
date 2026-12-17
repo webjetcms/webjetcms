@@ -6,8 +6,9 @@ block content
 
     script.
 
+        WJ.adminPage.ownGlobals("createNodeSelect", "table", "url");
         window.helpLink = "/sysadmin/audit/memory-logging";
-        let table,
+        var table,
             url = "/admin/rest/in-memory-logging";
 
         window.domReady.add(function () {

@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.proxy.jpa.ProxyBean")})]*/ '';
+    WJ.adminPage.ownGlobals("columns");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.proxy.jpa.ProxyBean")})]*/ '';
 </script>
 
 <script type="text/javascript">
+WJ.adminPage.ownGlobals("proxyDataTable");
 var proxyDataTable;
 
 window.domReady.add(function () {

@@ -1,11 +1,13 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/seo/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.StatKeywordsDTO")})]*/ '';
-    let url = "/admin/rest/seo/stat-keywords";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.StatKeywordsDTO")})]*/ '';
+    var url = "/admin/rest/seo/stat-keywords";
 </script>
 <script>
+    WJ.adminPage.ownGlobals("barChartKeywords", "getSearchEnginesDetails", "statKeywordsDataTable");
     var statKeywordsDataTable;
-    let barChartKeywords;
+    var barChartKeywords;
 
     WJ.breadcrumb({
         id: "statKeywords",
@@ -80,12 +82,12 @@
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
                     barChartKeywords = new ChartTools.BarChartForm("queryName", "queryCount", '[[#{stat.graph.searchQueriesBars}]]', "statKeywords-barKeywords", result['content']);
                     ChartTools.createAmchart(barChartKeywords);
 
                     WJ.hideLoader();
-                }});
+                }}));
 
             });
         }
@@ -99,10 +101,10 @@
 
             //Reload bar chart data
             WJ.showLoader();
-            await $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
                 barChartKeywords.chartData = result['content'];
                 ChartTools.updateChart(barChartKeywords);
-            }});
+            }}));
             WJ.hideLoader();
 
             //If update type is all we refreshing both tables, else onlz query table

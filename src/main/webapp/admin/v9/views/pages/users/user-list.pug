@@ -56,13 +56,14 @@ block content
         }
 
     script.
+        WJ.adminPage.ownGlobals("addPermGroupsIcons", "jstreePerms", "permGroups", "tabs", "usersDatatable");
         window.helpLink = "/admin/users/README";
 
         var tabs = [(${layout.getDataTableTabs('sk.iway.iwcm.components.users.userdetail.UserDetailsEntity')})];
 
         window.jstreePerms = [(${jstreePerms})];
         var usersDatatable = null;
-        let permGroups = [];
+        var permGroups = [];
 
         //vykresli ikony skupiny prav pre kazdy uzol jstree stromu
         function addPermGroupsIcons() {
@@ -70,7 +71,7 @@ block content
             //preiteruj LI elementy jstree a dogeneruj SPAN elementy k permgroups
             $("#DTE_Field_editorFields-enabledItems li.permgroup").each(function(index) {
                 //console.log("Iterating li.permgroup, this=", this);
-                $this = $(this);
+                const $this = $(this);
                 if (typeof $this.attr('class') == "undefined") return;
 
                 let htmlCode = "<span class='taggroup'>";
@@ -195,7 +196,7 @@ block content
                     $(".DTE_Field_Name_editorFields\\.permGroups input").each(function(index) {
                         //console.log("permGroup, this=", this);
 
-                        $this = $(this);
+                        const $this = $(this);
                         let permGroupId = $this.val();
                         let $label = $("label[for="+$this.attr("id")+"]");
                         let permName = $label.text();
@@ -219,7 +220,7 @@ block content
                     });
                     styleDef += "\n</style>\n";
 
-                    $(styleDef).appendTo("head");
+                    $(styleDef).appendTo("#main-content");
 
                     //aktivuj eventy pre znova vykreslenie
                     $("#DTE_Field_editorFields-enabledItems").on('redraw.jstree select_all.jstree deselect_all.jstree', function (e, data) {
@@ -227,18 +228,17 @@ block content
                         addPermGroupsIcons();
                     });
 
-                    setTimeout(function() {
+                    WJ.adminPage.setTimeout(function() {
                         addPermGroupsIcons();
                     }, 300);
 
                     //bindni click event
                     $(".DTE_Field_Name_editorFields\\.permGroups").on("click", "input", function() {
                         //console.log("click, this=", this);
-                        $this = $(this);
+                        const $this = $(this);
                         let value = $this.val();
                         let className = "permgroup-"+value+"-checked";
-                        if ($this.is(":checked")) $("body").addClass(className);
-                        else $("body").removeClass(className);
+                        $this.closest(".modal").toggleClass(className, $this.is(":checked"));
                     });
 
                     //aktivuj kontrolu kvality hesla

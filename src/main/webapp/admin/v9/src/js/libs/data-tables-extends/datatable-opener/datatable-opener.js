@@ -102,7 +102,7 @@ export class DatatableOpener {
             //console.log("mam key v URL, key=", key);
             if (key != null && key === "-1") {
                 //console.log("Som -1, otvaram add okno, id=", this.dataTable.DATA.id);
-                setTimeout(() => {
+                (window.WJ?.adminPage || globalThis).setTimeout(() => {
                     //$("#"+this.dataTable.DATA.id+"_wrapper div.dt-buttons button.buttons-create").trigger("click");
                     this.dataTable.wjCreate();
                 }, 500);
@@ -127,7 +127,7 @@ export class DatatableOpener {
 
     initHashFilter() {
         this.dataTable.one('draw.dt', (evt, settings) => {
-            setTimeout(()=> {
+            (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                 this.filterTableByHashParameters();
             }, 500);
         });
@@ -169,7 +169,7 @@ export class DatatableOpener {
                 if (firstInputName != null) {
 
                     this.dataTable.one('draw.dt', (evt, settings) => {
-                        setTimeout(()=> {
+                        (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                             if (autoSelect) {
                                 $("#"+this.dataTable.DATA.id+"_wrapper div.dt-scroll-headInner table thead .input-group button.buttons-select-all").trigger("click");
                             }
@@ -269,10 +269,10 @@ export class DatatableOpener {
                 //console.log("Som server side, hladaj");
                 this.failsafeCounter++;
                 if (info.page+1 < info.pages && this.failsafeCounter<maxPageNumberSearch) {
-                    setTimeout(() => this.dataTable.page(info.page+1).draw('page'), 500);
+                    (window.WJ?.adminPage || globalThis).setTimeout(() => this.dataTable.page(info.page+1).draw('page'), 500);
                 } else if (this.failsafeCounter<=maxPageNumberSearch) {
                     //console.log("Setting input field");
-                    setTimeout(() => {
+                    (window.WJ?.adminPage || globalThis).setTimeout(() => {
                         var $el = $("#" + this.dataTable.DATA.id + "_wrapper .dt-scroll-headInner .filter-input-id");
                         $el.val(""+id);
                         $el.parent().find("button.filtrujem").trigger("click");
@@ -292,7 +292,7 @@ export class DatatableOpener {
             }
         });
 
-        this.dataTable.EDITOR.on('preClose', () => {
+        this.dataTable.EDITOR.on('preClose.wjOpener', () => {
             //odstran ?id z URL
             Tools.updateUrlQuery(this._idKey, "", this.idKeyWhiteList);
         });

@@ -1,12 +1,14 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/sysadmin/monitoring/README";
     var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.monitoring.jpa.ExecutionEntry')})]*/ '';
 </script>
 <script type="text/javascript">
-    let monitoringComponentsDataTable;
-    let urlBase = "/admin/rest/monitoring-node";
-    let tableUrl = urlBase + "?showType=components"
-    let order = [];
+    WJ.adminPage.ownGlobals("clusterRefreshTime", "monitoringComponentsDataTable", "order", "tableUrl", "urlBase");
+    var monitoringComponentsDataTable;
+    var urlBase = "/admin/rest/monitoring-node";
+    var tableUrl = urlBase + "?showType=components"
+    var order = [];
     order.push([1, 'desc']);
     var clusterRefreshTime;
 
@@ -32,14 +34,14 @@
         $("div#monitoringComponentsDataTable_extfilter").appendTo("#pills-myRange-tab");
 
         //SET enumeration type select filter
-        $.ajax({url: urlBase + "/all-nodes", success: function(json) {
+        WJ.adminPage.trackRequest($.ajax({url: urlBase + "/all-nodes", success: function(json) {
             window.appModule.setNodesFilterSelect(json);
-        }});
+        }}));
 
         //SET clsuter refresh time interval
-        $.ajax({url: urlBase + "/clusterRefreshTime", success: function(time) {
+        WJ.adminPage.trackRequest($.ajax({url: urlBase + "/clusterRefreshTime", success: function(time) {
             clusterRefreshTime = time / 1000;
-        }});
+        }}));
 
         $("#nodesFilterSelect").on("change", function() {
             var selectedNodeValue = $('#nodesFilterSelect').val();

@@ -1,9 +1,11 @@
     <script data-th-inline="javascript">
+        WJ.adminPage.ownGlobals("columns");
         window.helpLink = "/redactor/apps/stat/README";
-        let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.VisitsDTO")})]*/ '';
+        var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.VisitsDTO")})]*/ '';
     </script>
 
     <script>
+        WJ.adminPage.ownGlobals("statsDataTable");
         var statsDataTable;
 
         WJ.breadcrumb({
@@ -126,10 +128,10 @@
                 else if(statType == "months") lineChartVisits.dateType = ChartTools.DateType.Months;
                 else lineChartVisits.dateType = ChartTools.DateType.Day_1;
 
-                await $.ajax({url: getGraphUrl(), success: function(result){
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result){
                     lineChartVisits.chartData = convertData(result['content']);
                     ChartTools.updateChart(lineChartVisits);
-                }});
+                }}));
 
                 WJ.hideLoader();
 
@@ -218,7 +220,7 @@
                             ["stat.visits.js", "stat.sessions.js", "stat.unique_users.js"]
                         );
 
-                    $.ajax({url: getGraphUrl(), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result) {
 
                         const lineConfig = {
                             yAxeNames: yAxeNames,
@@ -234,7 +236,7 @@
                         ChartTools.createAmchart(lineChartVisits);
 
                         WJ.hideLoader();
-                    }});
+                    }}));
 
                 });
             }

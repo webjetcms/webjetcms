@@ -232,15 +232,15 @@ export function typeDatatable() {
                     resizeDatatable(conf);
 
                     //pre istotu nastav interval na 20 sekund na resize
-                    setInterval(function () {
+                    (window.WJ?.adminPage || globalThis).setInterval(function () {
                         resizeDatatable(conf);
                     }, 20000);
 
                     //resizni datatable pri zmene velkosti okna
                     let resizeTimer;
-                    $(window).on("resize", function () {
+                    $(window).on("resize.wjAdminPage", function () {
                         clearTimeout(resizeTimer);
-                        resizeTimer = setTimeout(function () {
+                        resizeTimer = (window.WJ?.adminPage || globalThis).setTimeout(function () {
                             resizeDatatable(conf)
                         }, 100);
                     });
@@ -248,7 +248,7 @@ export function typeDatatable() {
                     //resizni pri kliknuti na tab
                     window.addEventListener('WJ.DTE.tabclick', function (evt) {
                         onTabClickResize(evt, conf)
-                    });
+                    }, {signal: window.WJ?.adminPage?.signal});
                 });
                 //console.log("Inner table, conf=", conf);
 
@@ -404,7 +404,7 @@ export function typeDatatable() {
                 //id=datatableInit-media ale conf.tab je len media, takze testujeme bez ohladu na meno parent datatabulky
                 resizeDatatable(conf);
                 //redrawni tabulku
-                setTimeout(function () {
+                (window.WJ?.adminPage || globalThis).setTimeout(function () {
                     //console.log("Redrawing table");
                     conf.datatable.columns.adjust();
                 }, 100);
@@ -412,18 +412,18 @@ export function typeDatatable() {
 
             window.addEventListener('WJ.DTE.tabclick', function (evt) {
                 onTabClickInit(evt, conf);
-            });
+            }, {signal: window.WJ?.adminPage?.signal});
 
             let autoLoad = conf.attr["data-dt-field-dt-autoload"];
             if ("true" === autoLoad) {
                 if (typeof  conf.autoLoadTimeout !== "undefined") {
                     clearTimeout(conf.autoLoadTimeout);
                 }
-                conf.autoLoadTimeout = setTimeout(function() {
+                conf.autoLoadTimeout = (window.WJ?.adminPage || globalThis).setTimeout(function() {
                     //console.log("Auto loading datatable, firing tab click event");
                     onTabClickInit(null, conf);
 
-                    setTimeout(function () {
+                    (window.WJ?.adminPage || globalThis).setTimeout(function () {
                         resizeDatatable(conf);
                     }, 2000);
                 }, 600);

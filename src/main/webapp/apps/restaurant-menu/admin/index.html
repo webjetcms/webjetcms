@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
-    let url = "/admin/rest/restaurant-menu/menu";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.restaurant_menu.jpa.RestaurantMenuEntity")})]*/ '';
-    let actualAction = null;
+    WJ.adminPage.ownGlobals("actualAction", "columns", "url");
+    var url = "/admin/rest/restaurant-menu/menu";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.restaurant_menu.jpa.RestaurantMenuEntity")})]*/ '';
+    var actualAction = null;
 </script>
 <script>
+    WJ.adminPage.ownGlobals("changeCurrentDay", "getDateValue", "menuDataTable", "openMealDetail", "setDateFilter");
     var menuDataTable;
 
     WJ.breadcrumb({
@@ -44,7 +46,7 @@
             onXhr: function( TABLE, e, settings, json, xhr ) {
                 //DT is not sortable, it's sorted by days, cathegory and sort priority server side
                 $(".dt-format-selector").removeClass("dt-ordering-asc");
-                setTimeout(()=> {
+                WJ.adminPage.setTimeout(()=> {
                     $(".dt-format-selector").removeClass("dt-ordering-asc");
                 }, 200);
             }
@@ -69,11 +71,11 @@
         });
 
         //On change meal cathegory
-        $(document).on('change', "#DTE_Field_editorFields-mealCathegory", function() {
+        $(document).on('change.wjAdminPage', "#DTE_Field_editorFields-mealCathegory", function() {
             let cathegory = $('#DTE_Field_editorFields-mealCathegory').val();
 
             //Set MEALS options based on selected meal cathegory -> do BE request
-            $.ajax({
+            WJ.adminPage.trackRequest($.ajax({
                 url: "/admin/rest/restaurant-menu/meals/getSelectValues?cathegory=" + cathegory,
                 success: function(result) {
                     if(result != undefined && result != null) {
@@ -98,19 +100,19 @@
                         $("#DTE_Field_editorFields-selectedMealId").selectpicker('refresh');
                     }
                 }
-            });
+            }));
 
             //Set max priority based on selected meal cathegory + actual date -> do BE request
             if('create' == actualAction) {
                 let currentDate = getDateValue();
                 if(currentDate == null || !(currentDate instanceof Date)) currentDate = null;
-                $.ajax({
+                WJ.adminPage.trackRequest($.ajax({
                     url: url + "/getMaxPriority?cathegory=" + cathegory + "&dayDate=" + (currentDate != null ? currentDate.getTime() : ""),
                     success: function(result) {
                         if(result != undefined && result != null)
                             $("#DTE_Field_priority").val(Number(result));
                     }
-                });
+                }));
             }
         });
 

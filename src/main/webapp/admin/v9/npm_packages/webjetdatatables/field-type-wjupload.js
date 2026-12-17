@@ -259,10 +259,15 @@ export function typeWjupload() {
                     clearInterval(conf._interval);
                     conf._interval = null;
                 }
-                conf._interval = setInterval(prepareUploader, 500, conf);
+                conf._interval = (window.WJ?.adminPage || globalThis).setInterval(prepareUploader, 500, conf);
             });
 
             return htmlCode;
+        },
+
+        destroy: function (conf) {
+            clearInterval(conf._interval);
+            destroyExistingUploader(conf, conf._adminUpload?.element);
         },
 
         get: function ( conf ) {
@@ -278,7 +283,7 @@ export function typeWjupload() {
                 clearInterval(conf._interval);
                 conf._interval = null;
             }
-            conf._interval = setInterval(prepareUploader, 500, conf);
+            conf._interval = (window.WJ?.adminPage || globalThis).setInterval(prepareUploader, 500, conf);
         }
     }
 }

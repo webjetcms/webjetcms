@@ -3,12 +3,13 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("columns", "logLevelsDataTable", "mainLevelOptions", "otherLevelOptions", "url");
         window.helpLink = "/sysadmin/audit/audit-log-levels";
         var logLevelsDataTable;
-        let url = "/admin/rest/audit/log-levels";
-        let columns = [(${layout.getDataTableColumns("sk.iway.iwcm.system.audit.jpa.LogLevelBean")})];
-        let mainLevelOptions = WJ.translate("audit_log_level.main_log_level.options.js").split("|");
-        let otherLevelOptions = WJ.translate("audit_log_level.other.options.js").split("|");
+        var url = "/admin/rest/audit/log-levels";
+        var columns = [(${layout.getDataTableColumns("sk.iway.iwcm.system.audit.jpa.LogLevelBean")})];
+        var mainLevelOptions = WJ.translate("audit_log_level.main_log_level.options.js").split("|");
+        var otherLevelOptions = WJ.translate("audit_log_level.other.options.js").split("|");
 
         window.domReady.add(function () {
 

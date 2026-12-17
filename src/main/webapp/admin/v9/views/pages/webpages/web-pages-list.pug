@@ -45,6 +45,16 @@ block content
                 }
 
             script.
+                WJ.adminPage.ownGlobals(
+                    "approveGroup", "changesId", "docidAfterLoad", "editPage", "getGroupsButton", "getTreeNodeId",
+                    "getTreeNodeSelected", "getTreeNodeSelectedGroups", "getTreeNodeType", "groupsDatatable",
+                    "groupsInitialJson", "groupsInitialUrl", "groupsUrl", "groupsUrlClickParam", "hasGroupsToApprove",
+                    "hasPagesToApprove", "hasSystemTab", "hasTrashTab", "lastGroup", "loadTablesForGroup", "recursive",
+                    "reloadWebpagesAfterJstree", "returnActualPathWithoutRecursionParam", "selectedNode",
+                    "setCurrentGroup", "showHidePageRecoverButtons", "showHideTableButtons", "showHideTreeCol",
+                    "showTab", "treeInitialJson", "webpagesDatatable", "webpagesDatatableGroupId", "webpagesInitialJson",
+                    "webpagesInitialUrl", "webpagesUrl"
+                );
                 window.helpLink = "/redactor/webpages/README";
                 var webpagesUrl = "/admin/rest/web-pages";
                 var webpagesDatatable = null;
@@ -66,13 +76,13 @@ block content
                 var lastGroup = null;
 
                 window.treeInitialJson = [(${treeInitialJson})];
-                let groupsInitialJson = [(${groupsInitialJson})];
-                let webpagesInitialJson = [(${webpagesInitialJson})];
-                let hasPagesToApprove = [(${hasPagesToApprove})];
-                let hasGroupsToApprove = [(${hasGroupsToApprove})];
-                let hasSystemTab = [(${hasSystemTab})];
-                let hasTrashTab = [(${hasTrashTab})];
-                let showTab = "[(${showTab})]";
+                var groupsInitialJson = [(${groupsInitialJson})];
+                var webpagesInitialJson = [(${webpagesInitialJson})];
+                var hasPagesToApprove = [(${hasPagesToApprove})];
+                var hasGroupsToApprove = [(${hasGroupsToApprove})];
+                var hasSystemTab = [(${hasSystemTab})];
+                var hasTrashTab = [(${hasTrashTab})];
+                var showTab = "[(${showTab})]";
 
                 // Match lazy-loaded children to the tree data injected by the server before jsTree initializes.
                 if (showTab === "pills-system-tab") {
@@ -81,10 +91,10 @@ block content
                     $("#SomStromcek").data("rest-url", "/admin/rest/groups/tree?click=dt-tree-group-trash");
                 }
 
-                let changesId =  [(${layout.getConstant('systemPagesRecentPages')})];
+                var changesId =  [(${layout.getConstant('systemPagesRecentPages')})];
 
                 //we need to reload webpages after jstree reload into selected element, when user click from System tab to Active tab
-                let reloadWebpagesAfterJstree = false;
+                var reloadWebpagesAfterJstree = false;
 
                 window.approveGroup = function (schedulerId, isDelete) {
                     if(schedulerId !== undefined && schedulerId !== null) {
@@ -362,11 +372,11 @@ block content
                                 groupNames+"[[\#{editor.recover.confirm_msg}]]");
                         }
                     });
-                    window.addEventListener("WJ.DT.executeAction", function(e) {
+                    WJ.adminPage.on(window, "WJ.DT.executeAction", function(e) {
                         $('#SomStromcek').jstree(true).refresh();
                         $('.tree-col .dt-header-row .buttons-recover').removeClass("processing");
                     });
-                    window.addEventListener("WJ.DT.executeActionCancel", function(e) {
+                    WJ.adminPage.on(window, "WJ.DT.executeActionCancel", function(e) {
                         $('.tree-col .dt-header-row .buttons-recover').removeClass("processing");
                     });
 
@@ -381,7 +391,7 @@ block content
 
                     function setFailsafeTimer() {
                         if (webpageFailsafeOpenTimer != null) clearTimeout(webpageFailsafeOpenTimer);
-                        webpageFailsafeOpenTimer = setTimeout(function() {
+                        webpageFailsafeOpenTimer = WJ.adminPage.setTimeout(function() {
                             //over, ci bol zobrazeny editor, ak nie, skus este raz, je tam komplikovane casovanie
                             if ($("#datatableInit_modal").length<1 && docIdParameter > 0) {
                                 //console.log("Pre istotu overujem zobrazenie editora, docIdParameter=", docIdParameter);
@@ -505,7 +515,7 @@ block content
                     function showHideDomainName(parentGroupId) {
                         //always hide in cloud
                         if (WJ.hasPermission("ver-multiweb") == false && WJ.hasPermission("install-cloud") == false) parentGroupId = 1;
-                        window.setTimeout(function() {
+                        WJ.adminPage.setTimeout(function() {
                             try {
                                 if (parentGroupId > 0) {
                                     groupsDatatable.EDITOR.field("domainName").hide();
@@ -538,7 +548,7 @@ block content
                             showHideDomainName(parentGroupId);
                         }
                     });
-                    window.addEventListener("WJ.DTE.opened", function(e) {
+                    WJ.adminPage.on(window, "WJ.DTE.opened", function(e) {
                         //console.log("WJ.DTE.opened, e=", e);
                         if ("groups-datatable"===e.detail.id) {
                             //zrus loader
@@ -568,7 +578,7 @@ block content
                             }
 
                             //pri duplikovani zmazme niektore hodnoty
-                            setTimeout(()=> {
+                            WJ.adminPage.setTimeout(()=> {
                                 if ($("#groups-datatable_modal").attr("data-action")=="duplicate") {
                                     $("#DTE_Field_navbarName").val("");
                                     $("#DTE_Field_urlDirName").val("");
@@ -578,7 +588,7 @@ block content
                         }
                     });
                     groupsDatatable.EDITOR.on('postSubmit', function (e, json, data) {
-                        setTimeout(()=>{
+                        WJ.adminPage.setTimeout(()=>{
                             //console.log("postSubmit");
                             $('#SomStromcek').jstree(true).refresh();
                         }, 1000);
@@ -589,7 +599,7 @@ block content
                         webpagesDatatable.ajax.reload();
                     });
 
-                    window.addEventListener('WJ.DTE.forceReload', (e) => {
+                    WJ.adminPage.on(window, 'WJ.DTE.forceReload', (e) => {
                         //console.log("FORCE RELOAD listener, e=", e);
                         if (e.detail.TABLE.DATA.id=="groups-datatable") {
                             //toto sa vyvola, ked sa zmeni domena na adresari
@@ -614,7 +624,7 @@ block content
                                 }
                             }
                             //window.location=window.location.pathname;
-                            setTimeout(()=>{
+                            WJ.adminPage.setTimeout(()=>{
                                 //console.log("Reloading jstree 1");
                                 $('#SomStromcek').jstree(true).refresh();
                                 webpagesDatatable.ajax.reload();
@@ -628,7 +638,7 @@ block content
                     //po drag&drop jstree je potrebne vyvolat aj reload datatabulky
                     window.jstree.on("move_node.jstree", function (e, data) {
                         //console.log("move_node.jstree, reloading DT");
-                        setTimeout(()=> {
+                        WJ.adminPage.setTimeout(()=> {
                             webpagesDatatable.ajax.reload();
                         }, 500);
                     });
@@ -819,7 +829,7 @@ block content
                 }
 
                 function showHidePageRecoverButtons() {
-                    setTimeout(()=> {
+                    WJ.adminPage.setTimeout(()=> {
                         //console.log("showHidePageRecoverButtons, trash=", $("#pills-trash-tab").hasClass("active"));
                         showHideTableButtons();
                     }, 300);
@@ -866,7 +876,7 @@ block content
 
                         //zmaz groupid parameter z URL aby sa nam potom znova neoznacil adresar ale zobrazil root
                         let url = window.location.protocol + '//' + window.location.host + window.location.pathname;
-                        window.history.pushState({path: url}, '', url);
+                        WJ.pushPageState({path: url}, url);
                         //$("#SomStromcek").jstree(true).deselect_all(true);
 
                         //clear search text
@@ -879,7 +889,7 @@ block content
 
                         //ziskaj GroupDetails a setni DT
                         if (urlGroupDetails != null) {
-                            $.get({
+                            WJ.adminPage.trackRequest($.get({
                                 url: urlGroupDetails,
                                 success: function(response) {
                                     //console.log("response=", response);
@@ -894,12 +904,12 @@ block content
                                     window.lastGroup = null;
                                     setCurrentGroup(response, true);
                                     //skus selectnut vrateny nod (ked to je recursiveSystemFolder) - uz sa nepouziva, koliduje s /parents pri zadani ID stranky
-                                    setTimeout(function() {
+                                    WJ.adminPage.setTimeout(function() {
                                         //console.log("Selecting ", response.groupId);
                                         //window.jstree.jstree('select_node', ""+response.groupId);
                                     }, 2000);
                                 }
-                            });
+                            }));
                         } else {
                             //nacitali sme Priecinky, schovaj edit a trash button
                             $('.tree-col .dt-header-row .buttons-edit').addClass("disabled");
@@ -983,7 +993,7 @@ block content
                         $('#pills-pages #pills-waiting-tab').trigger('click');
                         if (!hasPagesToApprove && hasGroupsToApprove) {
                             // Wait for headerSubTabs to update the subtab IDs after the parent click.
-                            setTimeout(function () {
+                            WJ.adminPage.setTimeout(function () {
                                 $('#pills-pages_sub #pills-waiting-folder-tab').trigger('click');
                             }, 0);
                         }
@@ -1010,7 +1020,7 @@ block content
 
                     //console.log("showHideTableButtons, currentTab=", currentTab, "webpagesDatatable=", webpagesDatatable);
                     if (webpagesDatatable == null) {
-                        setTimeout(function() {
+                        WJ.adminPage.setTimeout(function() {
                             showHideTableButtons(currentTab);
                         }, 500);
                         return;

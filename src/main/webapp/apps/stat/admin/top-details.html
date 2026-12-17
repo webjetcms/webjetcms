@@ -1,15 +1,19 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "docNewColumns", "docNewUrl", "incomingColumns", "incomingUrl", "outgoingColumns", "outgoingUrl"
+    );
     window.helpLink = "/redactor/apps/stat/README";
-    let docNewUrl = "/admin/rest/stat/doc-new/";
-    let docNewColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.DocNewDTO")})]*/ '';
+    var docNewUrl = "/admin/rest/stat/doc-new/";
+    var docNewColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.DocNewDTO")})]*/ '';
 
-    let incomingUrl = "/admin/rest/stat/doc-new-in-out?type=incoming";
-    let incomingColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.InOutDTO")})]*/ '';
+    var incomingUrl = "/admin/rest/stat/doc-new-in-out?type=incoming";
+    var incomingColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.InOutDTO")})]*/ '';
 
-    let outgoingUrl = "/admin/rest/stat/doc-new-in-out?type=outgoing";
-    let outgoingColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.InOutDTO")})]*/ '';
+    var outgoingUrl = "/admin/rest/stat/doc-new-in-out?type=outgoing";
+    var outgoingColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.InOutDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("docNewDataTable", "incomingDataTable", "outgoingDataTable");
     var docNewDataTable;
     var incomingDataTable;
     var outgoingDataTable;
@@ -55,13 +59,13 @@
         //set docId from url
         parseUrlParams();
 
-        $.get({
+        WJ.adminPage.trackRequest($.get({
             url: docNewUrl+"doc-title?docId="+docId,
             success: function(response) {
                 //console.log("response=", response);
                 $("span.statPageTitle").text(response);
             }
-        });
+        }));
 
         docNewDataTable = WJ.DataTable({
             url: docNewUrl,
@@ -160,7 +164,7 @@
             WJ.showLoader();
 
             window.initAmcharts().then(module => {
-                $.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
+                WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
                     let yAxeNames =
                         ChartTools.getLineChartYAxeNameObjs(
                             ["visits", "sessions", "uniqueUsers"],
@@ -171,7 +175,7 @@
                     ChartTools.createAmchart(lineChartVariantA);
 
                     //B Variant chart data
-                    $.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
 
                         lineChartVariantB = new ChartTools.LineChartForm(yAxeNames, "dayDate", 'B', "topDetails-lineVariantB", convertData(bVariantResult, ""), ChartTools.DateType.Auto);
                         ChartTools.createAmchart(lineChartVariantB);
@@ -188,7 +192,7 @@
                         }
 
                         //B Variant chart data - percentual
-                        $.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
+                        WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
                             //All 3 graphs share same data (just diff values are showed)
                             let convertedData = convertDataToBvariant(aVariantResult['content'], bVariantPerResult);
                             lineChartVariantPercentual = new ChartTools.LineChartForm(yAxeNames, "dayDate", '', "topDetails-linePercentual", convertedData, ChartTools.DateType.Auto);
@@ -202,9 +206,9 @@
 
                             //After load data
                             WJ.hideLoader();
-                        }});
-                    }});
-                }});
+                        }}));
+                    }}));
+                }}));
             });
         }
 
@@ -298,12 +302,12 @@
                 docNewDataTable.ajax.reload();
             }
 
-            setTimeout(function() {
-                $.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
+            WJ.adminPage.setTimeout(function() {
+                WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
                     lineChartVariantA.chartData = convertData(aVariantResult['content'], undefined);
                     ChartTools.updateChart(lineChartVariantA);
 
-                    $.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
                         lineChartVariantB.chartData = convertData(bVariantResult, undefined);
                         ChartTools.updateChart(lineChartVariantB);
 
@@ -319,7 +323,7 @@
                             }
 
                         //B Variant chart data - percentual
-                        $.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
+                        WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
                             //All 3 graphs share same data (just diff values are showed)
                             let convertedData = convertDataToBvariant(aVariantResult['content'], bVariantPerResult);
                             lineChartVariantPercentual.chartData = convertedData;
@@ -334,19 +338,19 @@
                                 isBvariantPerVisible = true; }
 
                             WJ.hideLoader();
-                        }});
-                    }});
-                }});
+                        }}));
+                    }}));
+                }}));
             }, 500);
 
             //If changed value isnt dateRange do not update this tables (this tables arent affected by stat type change)
             if(isDateChanged) {
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     //Reload table values
                     incomingDataTable.ajax.reload();
                 }, 500);
 
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     //Reload table values
                     outgoingDataTable.ajax.reload();
                 }, 500);

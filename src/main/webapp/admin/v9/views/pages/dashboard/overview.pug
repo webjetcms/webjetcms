@@ -16,6 +16,7 @@ block content
     </div>
 
     script(data-th-inline="javascript").
+        WJ.adminPage.ownGlobals("webjetOverviewDashboardBootstrapData");
         window.webjetOverviewDashboardBootstrapData = JSON.parse(/*[[${overviewData}]]*/ "{}");
 
     script(data-th-inline="javascript").

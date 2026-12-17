@@ -92,13 +92,13 @@ block content
 
             function analyze() {
                 $("#migrationAnalyze").prop("disabled", true).addClass("processing");
-                $.getJSON(endpoint).done(renderPreview).fail(() => WJ.notifyError("[[\#{stat.browser-migration.error}]]"))
+                WJ.adminPage.trackRequest($.getJSON(endpoint)).done(renderPreview).fail(() => WJ.notifyError("[[\#{stat.browser-migration.error}]]"))
                     .always(() => $("#migrationAnalyze").prop("disabled", false).removeClass("processing"));
             }
 
             function scheduleStatusPoll() {
                 window.clearTimeout(pollTimeout);
-                if (state.running || state.stopRequested) pollTimeout = window.setTimeout(loadStatus, 1000);
+                if (state.running || state.stopRequested) pollTimeout = WJ.adminPage.setTimeout(loadStatus, 1000);
             }
 
             function updateState(response) {
@@ -113,12 +113,12 @@ block content
             }
 
             function loadStatus() {
-                $.getJSON(endpoint + "/status")
+                WJ.adminPage.trackRequest($.getJSON(endpoint + "/status"))
                     .done(updateState)
                     .fail(() => {
                         if (!statusLoadFailed) WJ.notifyError("[[\#{stat.browser-migration.error}]]");
                         statusLoadFailed = true;
-                        pollTimeout = window.setTimeout(loadStatus, 3000);
+                        pollTimeout = WJ.adminPage.setTimeout(loadStatus, 3000);
                     });
             }
 

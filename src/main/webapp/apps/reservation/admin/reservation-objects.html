@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/redactor/apps/reservation/reservation-objects/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationObjectEntity")})]*/ '';
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationObjectEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("reservationObjectDataTable");
     var reservationObjectDataTable;
 
     window.domReady.add(function () {

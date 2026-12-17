@@ -3,6 +3,11 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals(
+            "afterLoadInitialize", "filesColumns", "filesDataTable", "filesUrl", "openFile", "openFileLocation",
+            "translaionKeysColumns", "translationKeysDataTable", "translationKeysHasPerm", "translationKeysUrl",
+            "webPageColumns", "webPageHasPerm", "webPageUrl", "webPagesDataTable"
+        );
         window.helpLink = "/redactor/admin/search/README";
         WJ.setTitle('[[\#{components.search.title}]]');
 
@@ -25,20 +30,20 @@ block content
         });
 
         // WebPages
-        let webPageHasPerm = WJ.hasPermission("menuWebpages");
-        let webPageUrl = "/admin/rest/search";
-        let webPageColumns = [(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})];
+        var webPageHasPerm = WJ.hasPermission("menuWebpages");
+        var webPageUrl = "/admin/rest/search";
+        var webPageColumns = [(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})];
         var webPagesDataTable;
 
         // Translation keys
-        let translationKeysHasPerm = WJ.hasPermission("edit_text");
-        let translationKeysUrl = "/admin/v9/settings/translation-keys";
-        let translaionKeysColumns =[(${layout.getDataTableColumns('sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity')})];
+        var translationKeysHasPerm = WJ.hasPermission("edit_text");
+        var translationKeysUrl = "/admin/v9/settings/translation-keys";
+        var translaionKeysColumns =[(${layout.getDataTableColumns('sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity')})];
         var translationKeysDataTable;
 
         // WebPages
-        let filesUrl = "/admin/rest/search";
-        let filesColumns = [(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})];
+        var filesUrl = "/admin/rest/search";
+        var filesColumns = [(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})];
         var filesDataTable;
 
         window.openFileLocation = function (externalLink) {
@@ -259,7 +264,7 @@ block content
                 }
 
                 // REFRESH data
-                setTimeout(() => {
+                WJ.adminPage.setTimeout(() => {
                     getData();
                 }, 100)
             }

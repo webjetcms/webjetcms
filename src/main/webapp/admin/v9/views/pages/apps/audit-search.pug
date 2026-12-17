@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("auditTable");
         window.helpLink = "/sysadmin/audit/README";
         var auditTable;
         window.domReady.add(function () {

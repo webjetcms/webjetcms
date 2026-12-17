@@ -1,27 +1,31 @@
 <link rel="stylesheet" type="text/css" href="/components/_common/cleditor/jquery.cleditor.css" />
-<script type="text/javascript" src="/components/_common/javascript/jquery.browser.js"></script>
-<script type="text/javascript" src="/components/_common/cleditor/jquery.cleditor.js"></script>
-<script type="text/javascript" src="/components/_common/cleditor/jquery.cleditor.icon.js"></script>
-<script type="text/javascript" src="/apps/form/admin/form-condition-value.js"></script>
+<script data-wj-library type="text/javascript" src="/components/_common/javascript/jquery.browser.js"></script>
+<script data-wj-library type="text/javascript" src="/components/_common/cleditor/jquery.cleditor.js"></script>
+<script data-wj-library type="text/javascript" src="/components/_common/cleditor/jquery.cleditor.icon.js"></script>
+<script data-wj-library type="text/javascript" src="/apps/form/admin/form-condition-value.js"></script>
 
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "formClipboardDomain", "formClipboardUserId", "isArchived", "itemTabs", "itemUrl", "itemsColumns", "queryString",
+        "stepColumns", "stepTabs", "stepUrl", "urlFormName", "urlParams"
+    );
     window.helpLink = "/redactor/apps/multistep-form/README";
 
-    let itemsColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity")})]*/ '';
-    let itemTabs = /*[(${layout.getDataTableTabs("sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity")})]*/ '';
-    let itemUrl = "/admin/rest/form-items";
+    var itemsColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity")})]*/ '';
+    var itemTabs = /*[(${layout.getDataTableTabs("sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity")})]*/ '';
+    var itemUrl = "/admin/rest/form-items";
 
-    let stepColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity")})]*/ '';
-    let stepUrl = "/admin/rest/form-steps";
-    let stepTabs = /*[(${layout.getDataTableTabs('sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity')})]*/ [];
+    var stepColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity")})]*/ '';
+    var stepUrl = "/admin/rest/form-steps";
+    var stepTabs = /*[(${layout.getDataTableTabs('sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity')})]*/ [];
 
-    const queryString = window.location.search;
-    const urlParams = new URLSearchParams(queryString);
-    const urlFormName = urlParams.get('formName');
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var urlFormName = urlParams.get('formName');
 
-    const isArchived = false;
-    const formClipboardUserId = /*[[${layout.user.userId}]]*/ 0;
-    const formClipboardDomain = /*[[${layout.header.currentDomain}]]*/ '';
+    var isArchived = false;
+    var formClipboardUserId = /*[[${layout.user.userId}]]*/ 0;
+    var formClipboardDomain = /*[[${layout.header.currentDomain}]]*/ '';
 
     WJ.breadcrumb({
         id: isArchived ? "form-details-archived" : "form-details",
@@ -40,6 +44,14 @@
 </script>
 
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals(
+        "applyPreviewCssTemplate", "bindTableEvent", "conditionsWithoutValue", "formItemRelationsSession",
+        "formItemRelationsSnapshot", "formItemsDataTable", "formStepsDataTable", "getActualPath",
+        "initFormItemClipboard", "itemsFirstLoad", "loadPreviewCssTemplates", "loadStepPreview", "loadingPreview",
+        "loadingStepItems", "onResize", "openRelatedFormItem", "openingRelatedField", "renderFormItemRelations",
+        "renderStepName", "requirementConditionsDataTable", "resizeTimer", "stepsFirstLoad",
+        "visibilityConditionsDataTable"
+    );
     var formStepsDataTable;
     var formItemsDataTable;
     var loadingPreview = false;
@@ -56,7 +68,7 @@
 
         select.addEventListener("change", applyPreviewCssTemplate);
         try {
-            const response = await fetch("/admin/rest/form-steps/css-templates", {
+            const response = await WJ.adminPage.fetch("/admin/rest/form-steps/css-templates", {
                 method: "GET",
                 headers: { "Accept": "application/json", "X-CSRF-Token": window.csrfToken }
             });
@@ -263,7 +275,7 @@
             const busy = copying || pendingPaste !== null || editor.display();
             table.button('copyField:name').enable(!busy && table.rows({ selected: true }).count() === 1);
             table.button('pasteField:name').enable(!busy && selectedStep() !== null && snapshot !== null && supported(snapshot.item));
-            if (snapshot) expiryTimer = window.setTimeout(refreshClipboard, Math.min(lifetime, snapshot.expiresAt - Date.now()));
+            if (snapshot) expiryTimer = WJ.adminPage.setTimeout(refreshClipboard, Math.min(lifetime, snapshot.expiresAt - Date.now()));
         }
 
         table.button().add(3, {
@@ -278,7 +290,7 @@
                 copying = true;
                 refreshClipboard();
                 try {
-                    const response = await fetch(WJ.urlAddPath(table.getAjaxUrl(), '/' + selected[0].id), {
+                    const response = await WJ.adminPage.fetch(WJ.urlAddPath(table.getAjaxUrl(), '/' + selected[0].id), {
                         headers: { 'Accept': 'application/json', 'X-CSRF-Token': window.csrfToken }
                     });
                     if (!response.ok) throw new Error('Cannot load form item');
@@ -339,12 +351,12 @@
         });
         table.on('select deselect draw', refreshClipboard);
         formStepsDataTable.on('select deselect draw', refreshClipboard);
-        window.addEventListener('storage', function(event) {
+        WJ.adminPage.on(window, 'storage', function(event) {
             if (event.key === storageKey || event.key === null) refreshClipboard();
         });
-        window.addEventListener('focus', refreshClipboard);
-        window.addEventListener('pagehide', function() { window.clearTimeout(expiryTimer); });
-        window.addEventListener('pageshow', refreshClipboard);
+        WJ.adminPage.on(window, 'focus', refreshClipboard);
+        WJ.adminPage.on(window, 'pagehide', function() { window.clearTimeout(expiryTimer); });
+        WJ.adminPage.on(window, 'pageshow', refreshClipboard);
         refreshClipboard();
     }
 
@@ -403,7 +415,7 @@
                 loadingStepItems = false;
                 if (stepsFirstLoad === true) {
                     stepsFirstLoad = false;
-                    setTimeout(() => {
+                    WJ.adminPage.setTimeout(() => {
                         let steps = $("#formStepsDataTable tbody tr");
                         if(steps.length > 0) {
                             let tdS = $(steps[0]).find("td");
@@ -428,7 +440,7 @@
             let attempts = 0;
             const maxAttempts = 50; // 5 seconds max (50 * 100ms)
 
-            const checkInterval = setInterval(() => {
+            const checkInterval = WJ.adminPage.setInterval(() => {
                 selectedStep = $(`#formStepsDataTable tbody tr.selected`);
                 attempts++;
 
@@ -450,7 +462,7 @@
         });
 
         formStepsDataTable.on('deselect.dt.DT', function () {
-            setTimeout(() => {
+            WJ.adminPage.setTimeout(() => {
                 //Clear table only if no row is selected (deselect is called allso when another row is selected)
                 if (formStepsDataTable.rows({ selected: true }).any()) { return; }
                 // I dont want to call DRAW/reload to clear table, call cost performance
@@ -612,7 +624,7 @@
                     });
 
                     // Special logic for value field
-                    setTimeout(() => {
+                    WJ.adminPage.setTimeout(() => {
                         let inputType = "text";
                         inputTypeByFieldType.forEach(type => {
                             if(type.value === selectedFieldType) {
@@ -645,7 +657,7 @@
 
                     if(data?.editor !== true && formItemsDataTable.EDITOR.display() && selectedFieldType !== formItemsDataTable.EDITOR.currentJson["fieldType"]) {
                         // Editor resets and setJson changes must preserve saved or copied validators.
-                        fetch(`/admin/rest/form-items/default-regex?fieldType=${selectedFieldType}`, {
+                        WJ.adminPage.fetch(`/admin/rest/form-items/default-regex?fieldType=${selectedFieldType}`, {
                             method: "GET",
                             headers: { "X-CSRF-Token": window.csrfToken }
                         })
@@ -714,10 +726,10 @@
         });
     });
 
-    let conditionsWithoutValue = ["EMPTY", "NOT_EMPTY"];
-    let visibilityConditionsDataTable = null;
-    let requirementConditionsDataTable = null;
-    window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+    var conditionsWithoutValue = ["EMPTY", "NOT_EMPTY"];
+    var visibilityConditionsDataTable = null;
+    var requirementConditionsDataTable = null;
+    WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
         if (event.detail.conf.id == "DTE_Field_visibilityConditions" && visibilityConditionsDataTable == null) {
             visibilityConditionsDataTable = event.detail.conf.datatable;
             bindTableEvent(visibilityConditionsDataTable);
@@ -788,7 +800,7 @@
         const stepId = selectedStep[0].getAttribute("id");
         const getStepUrl = `/admin/rest/form-steps/get-step?form-name=${encodeURIComponent(urlFormName)}&step-id=${encodeURIComponent(stepId)}&language=${encodeURIComponent(window.userLng)}`;
         try {
-            const r = await fetch(getStepUrl, { method: 'GET', headers: { 'Accept': 'text/html,application/json', "X-CSRF-Token": window.csrfToken } });
+            const r = await WJ.adminPage.fetch(getStepUrl, { method: 'GET', headers: { 'Accept': 'text/html,application/json', "X-CSRF-Token": window.csrfToken } });
             if (!r.ok) {
                 const raw = await r.text();
                 try {
@@ -816,7 +828,7 @@
             onResize();
 
             // init wysiwyg inside preview
-            window.setTimeout(() => {
+            WJ.adminPage.setTimeout(() => {
                 if (window.$ && $.fn && $.fn.cleditor) {
                     $("div.stepPreview").find("textarea.formsimple-wysiwyg").cleditor({
                         width: '100%',
@@ -826,7 +838,7 @@
                 }
             }, 100);
 
-            window.setTimeout(() => {
+            WJ.adminPage.setTimeout(() => {
                 loadingPreview = false;
             }, 100);
         } catch (error) {
@@ -835,15 +847,15 @@
         }
     }
 
-    let resizeTimer;
-    window.addEventListener('resize', () => {
+    var resizeTimer;
+    WJ.adminPage.on(window, 'resize', () => {
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
+        resizeTimer = WJ.adminPage.setTimeout(() => {
             onResize();
         }, 500);
     });
 
-    setInterval(() => {
+    WJ.adminPage.setInterval(() => {
         onResize();
     }, 2000);
 

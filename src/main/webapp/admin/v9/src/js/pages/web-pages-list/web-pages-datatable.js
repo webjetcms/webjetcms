@@ -311,7 +311,7 @@ export class WebPagesDatatable {
                                     groupsDatatable.row("#"+row.groupId).data(json);
                                     groupsDatatable.EDITOR.setJson(json);
                                     groupsDatatable.wjEdit(groupsDatatable.row("#"+row.groupId));
-                                    setTimeout(function() {
+                                    (window.WJ?.adminPage || globalThis).setTimeout(function() {
                                          //console.log("returning oldJson=", oldJson);
                                          groupsDatatable.row("#"+row.groupId).data(oldJson);
                                      }, 100);
@@ -329,7 +329,7 @@ export class WebPagesDatatable {
                     }
                 });
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 
     #editFromHistory(docId, historyId) {
@@ -451,7 +451,7 @@ export class WebPagesDatatable {
                     let button = this;
                     button.disable();
                     //zatial som to lepsie nevedel vymysliet
-                    setInterval(function() {
+                    (window.WJ?.adminPage || globalThis).setInterval(function() {
                         //button je disabled ak nemame nastavene ziadne groupId
                         //console.log("webpagesDatatableGroupId=", webpagesDatatableGroupId);
                         if (window.webpagesDatatableGroupId > 0) button.enable();
@@ -521,7 +521,7 @@ export class WebPagesDatatable {
                     let button = this;
                     button.disable();
                     //zatial som to lepsie nevedel vymysliet
-                    setInterval(function() {
+                    (window.WJ?.adminPage || globalThis).setInterval(function() {
                         //button je disabled ak nemame nastavene ziadne groupId
                         let groupId = 0;
                         if (typeof window.lastGroup != "undefined" && window.lastGroup != null && typeof window.lastGroup.groupId != "undefined") {
@@ -682,7 +682,7 @@ export class WebPagesDatatable {
                     }
                 }
                 //pri duplikovani zmazme niektore hodnoty
-                setTimeout(()=> {
+                (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                     if ($("#"+self.webpagesDatatable.DATA.id+"_modal").attr("data-action")=="duplicate") {
                         $("#pills-dt-"+self.webpagesDatatable.DATA.id+"-basic-tab").trigger("click");
                         $("#DTE_Field_navbar").val("");
@@ -698,7 +698,7 @@ export class WebPagesDatatable {
                     $("div.DTE_Field_Name_virtualPath").css("display", "flex");
                 }
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 
     #showHideUrlAddress(button) {

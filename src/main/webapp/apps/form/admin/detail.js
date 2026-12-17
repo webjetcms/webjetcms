@@ -1,3 +1,4 @@
+WJ.adminPage.ownGlobals("openFormHtml");
 (function() {
     if (!window.FormDetail) {
         window.FormDetail = {};
@@ -90,7 +91,7 @@
         };
 
         let filteredColumns = [];
-        const columnsFetchPromise = fetch(baseUrl + "columns/" + encodeURIComponent(formName), {
+        const columnsFetchPromise = WJ.adminPage.fetch(baseUrl + "columns/" + encodeURIComponent(formName), {
             method: 'GET',
             headers: {
                 'Accept': 'application/json',
@@ -316,7 +317,7 @@
 
             //
             formDetailDataTable.on( 'init.dt', function () {
-                setTimeout(() => {
+                WJ.adminPage.setTimeout(() => {
                     //zmaz ine ako startswith moznosti selectpickerov
                     $("#formDetailDataTable_wrapper th form select.selectpickerbinded").each(function(index, element) {
                         let $this = $(this);

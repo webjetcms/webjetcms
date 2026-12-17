@@ -184,7 +184,7 @@ export default class AbstractJsTreeOpener {
             if (this._idKey=="docid" && key != null && key != "-1") {
                 var docid = key;
                 key = null;
-                setTimeout(() => {
+                (window.WJ?.adminPage || globalThis).setTimeout(() => {
                     //console.log("Opening editor for docid=", docid);
                     this.openEditor(docid);
                 }, 100);
@@ -204,7 +204,7 @@ export default class AbstractJsTreeOpener {
                 //klikni na kartu System a vyvolaj pokracovanie
                 let tab = key;
                 let self = this;
-                setTimeout(() => {
+                (window.WJ?.adminPage || globalThis).setTimeout(() => {
                     this.switchTab(tab, false);
                     this.waitForJsTreeLoaded(function() {
                         self._currentId = 0;
@@ -219,7 +219,7 @@ export default class AbstractJsTreeOpener {
                 if (this._idKey!="docid") {
                     //pre samotne docid=-1 nerobime nic, pretoze to vyzaduje aj zadane groupid, vyvola sa to po skonceni loadingu stromu
                     //console.log("Som -1, otvaram add okno, id=", this.dataTable.DATA.id);
-                    setTimeout(() => {
+                    (window.WJ?.adminPage || globalThis).setTimeout(() => {
                         $("#"+this.dataTable.DATA.id+"_wrapper div.dt-buttons button.buttons-create").trigger("click");
                     }, 500);
                 }
@@ -320,7 +320,7 @@ export default class AbstractJsTreeOpener {
             if (!self._notFound) {
                 if (Tools.empty(self.getCurrentStore())) {
                     //console.log("select node: ", id);
-                    setTimeout(()=> {
+                    (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                         self.jstree.deselect_all();
                         self.jstree.select_node(id);
                     }, 100);
@@ -331,7 +331,7 @@ export default class AbstractJsTreeOpener {
                     if (node?.state?.opened === true && node?.state?.loaded === true) {
                         //nod uz je otvoreny, volaj dalsi
                         //console.log("Uz je otvoreny");
-                        setTimeout(()=> {
+                        (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                             self.jstree.trigger('after_open.jstree');
                         }, 10);
                     } else {
@@ -363,7 +363,7 @@ export default class AbstractJsTreeOpener {
         // 30s = 30 000ms = 100 * 300
         let intervalMaxCount = 100;
         let intervalCount = 0;
-        let interval = setInterval(() => {
+        let interval = (window.WJ?.adminPage || globalThis).setInterval(() => {
             //console.log("waitForJsTreeLoaded, intervalCount=", intervalCount);
             intervalCount++;
             if (intervalCount >= intervalMaxCount) {
@@ -405,7 +405,7 @@ export default class AbstractJsTreeOpener {
         let processingHiddenCount = 0;
         let datatableWrapperEl = $('#datatableInit_wrapper');
         let that = this;
-        var interval = setInterval(() => {
+        var interval = (window.WJ?.adminPage || globalThis).setInterval(() => {
             intervalCount++;
 
             if (intervalCount >= intervalMaxCount) {
@@ -555,20 +555,20 @@ export default class AbstractJsTreeOpener {
                   * @todo Treba prísť na to ako odstrániť ten setTimeout, je to škaredé.
                   * @see https://datatables.net/reference/api/page()
                   */
-                 setTimeout(() => self.dataTable.page(pageNumber).draw('page'), 500);
+                 (window.WJ?.adminPage || globalThis).setTimeout(() => self.dataTable.page(pageNumber).draw('page'), 500);
              } else if (self.dataTable.DATA.serverSide===true) {
                  self.failsafeCounter++;
                  //console.log("Som server side, hladaj, failsafe=", self.failsafeCounter);
                  if (info.page+1 < info.pages && self.failsafeCounter<maxPageNumberSearch) {
                     var timeout = 100;
                     if (self.failsafeCounter>5) timeout = 300;
-                    setTimeout(() => {
+                    (window.WJ?.adminPage || globalThis).setTimeout(() => {
                         //console.log("idem na stranu ", info.page+1);
                         self.dataTable.page(info.page+1).draw('page');
                     }, timeout);
                  } else if (self.failsafeCounter<=maxPageNumberSearch) {
                     //console.log("Setting input field");
-                    setTimeout(() => {
+                    (window.WJ?.adminPage || globalThis).setTimeout(() => {
                         //self.dataTable.column(0).search(""+id).draw();
                         var $el = $("#" + self.dataTable.DATA.id + "_wrapper .dt-scroll-headInner .filter-input-id");
                         $el.val(""+id);

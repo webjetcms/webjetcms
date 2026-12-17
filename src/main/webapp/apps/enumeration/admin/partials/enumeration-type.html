@@ -1,7 +1,9 @@
 <script data-th-inline="javascript">
-    let typeColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean")})]*/ '';
+    WJ.adminPage.ownGlobals("typeColumns");
+    var typeColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("enumerationTypeDataTable", "isAllSet", "lastIgnoredId", "typeTabs");
     var enumerationTypeDataTable;
     var isAllSet = false;
     var lastIgnoredId = null;
@@ -25,7 +27,7 @@
             initHashFilter: false
         });
 
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id !== "DTE_Field_editorFields.stringFieldTypes") return;
 
             const innerTable = event.detail.conf.datatable;
@@ -59,7 +61,7 @@
                     }
 
                     if(selectedOption) {
-                        setTimeout(function() {
+                        WJ.adminPage.setTimeout(function() {
                             const titleElement = document.querySelector("#datatableFieldDTE_Field_editorFields-stringFieldTypes_modal > div > div > div.DTE_Header.modal-header > div > span > div.row > div:nth-child(1) > h5");
                             if(titleElement) {
                                 titleElement.textContent = WJ.translate("button.edit") + ": " + selectedOption.label;

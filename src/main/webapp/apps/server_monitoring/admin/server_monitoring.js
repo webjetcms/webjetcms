@@ -118,9 +118,9 @@ export function prepareButtons(dataTable, pageType) {
         text: '<i class="ti ti-trash"></i>',
         action: function (e, dt, node) {
             var selectedNodeValue = $('#nodesFilterSelect').val();
-            $.ajax({url: urlBase + "/resetData?showType=" + pageType + "&selectedNode=" + selectedNodeValue, success: function() {
+            WJ.adminPage.trackRequest($.ajax({url: urlBase + "/resetData?showType=" + pageType + "&selectedNode=" + selectedNodeValue, success: function() {
                 dataTable.ajax.reload();
-            }});
+            }}));
         },
         attr: {
             title: WJ.translate('button.delete'),
@@ -152,14 +152,14 @@ export function prepareButtons(dataTable, pageType) {
 function clusterRefresh() {
     var selectedNodeValue = $('#nodesFilterSelect').val();
     //console.log("Calling cluster refresh - START");
-    $.ajax({url: urlBase + "/refreshData?selectedNode=" + selectedNodeValue,
+    WJ.adminPage.trackRequest($.ajax({url: urlBase + "/refreshData?selectedNode=" + selectedNodeValue,
         success: function() {
             //console.log("Calling cluster refresh - END (succesfull)");
         },
         error: function () {
             //console.log("Calling cluster refresh - FAILED");
         }
-    });
+    }));
 }
 
 /**
@@ -191,7 +191,7 @@ function refreshData(dataTable, pageType) {
     dataTable.ajax.reload();
 
     //Do reload every 10 seconds
-    var interval = setInterval(function() {
+    var interval = WJ.adminPage.setInterval(function() {
         //Every 1 minute do cluster refresh (ask for actual data)
         //This is for case when diff node return no data (we wil ask until we get at least something)
         if(numberOfRefshes != 0 && (numberOfRefshes % 10) == 0) clusterRefresh();
@@ -214,7 +214,7 @@ function refreshData(dataTable, pageType) {
  * @param {DataTable} dataTable
  */
 function getActualData(interval, pageType, selectedNodeValue, dataTable) {
-    $.ajax({url: urlBase + "/all?showType=" + pageType + "&selectedNode=" + selectedNodeValue,
+    WJ.adminPage.trackRequest($.ajax({url: urlBase + "/all?showType=" + pageType + "&selectedNode=" + selectedNodeValue,
         success: function(response) {
             //Check if we get at least 1 record to show
             if(response["content"].length > 0) {
@@ -237,5 +237,5 @@ function getActualData(interval, pageType, selectedNodeValue, dataTable) {
         error: function () {
             //console.log("Calling for data - FAILED");
         }
-    });
+    }));
 }

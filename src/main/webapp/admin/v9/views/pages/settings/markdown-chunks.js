@@ -1,15 +1,21 @@
-const markdownParams = new URLSearchParams(window.location.search);
-const markdownAction = markdownParams.get("action") === "delete" ? "delete" : "index";
-const markdownFolderSelector = new MarkdownFolderSelector(document.getElementById("markdown-folder-selector"), markdownSelectionChanged);
-const markdownFolder = document.getElementById("markdownFolder");
-const markdownDirectory = document.getElementById("markdownDirectory");
-const markdownIncludeSubfolders = document.getElementById("markdownIncludeSubfolders");
-const markdownSubmit = document.getElementById("submitBtn");
-const markdownSuccessMessage = document.getElementById("succ-msg-" + markdownAction);
-const markdownSuccessText = markdownSuccessMessage.textContent;
-const markdownRestUrl = "/admin/rest/settings/embedding-chunks";
-let markdownStatsRequest = 0;
-let markdownSubmitting = false;
+WJ.adminPage.ownGlobals(
+    "getMarkdownScopeParams", "getStats", "handleMarkdownIndexing", "initMarkdownDialog", "markdownAction",
+    "markdownDirectory", "markdownFolder", "markdownFolderSelector", "markdownIncludeSubfolders", "markdownParams",
+    "markdownRestUrl", "markdownSelectionChanged", "markdownStatsRequest", "markdownSubmit", "markdownSubmitting",
+    "markdownSuccessMessage", "markdownSuccessText"
+);
+var markdownParams = new URLSearchParams(window.location.search);
+var markdownAction = markdownParams.get("action") === "delete" ? "delete" : "index";
+var markdownFolderSelector = new MarkdownFolderSelector(document.getElementById("markdown-folder-selector"), markdownSelectionChanged);
+var markdownFolder = document.getElementById("markdownFolder");
+var markdownDirectory = document.getElementById("markdownDirectory");
+var markdownIncludeSubfolders = document.getElementById("markdownIncludeSubfolders");
+var markdownSubmit = document.getElementById("submitBtn");
+var markdownSuccessMessage = document.getElementById("succ-msg-" + markdownAction);
+var markdownSuccessText = markdownSuccessMessage.textContent;
+var markdownRestUrl = "/admin/rest/settings/embedding-chunks";
+var markdownStatsRequest = 0;
+var markdownSubmitting = false;
 
 markdownIncludeSubfolders.checked = markdownParams.get("includeSubfolders") !== "false";
 
@@ -32,7 +38,7 @@ async function getStats() {
 
     const params = getMarkdownScopeParams();
     try {
-        const response = await fetch(markdownRestUrl + "/markdown-stat?" + params.toString(), {
+        const response = await WJ.adminPage.fetch(markdownRestUrl + "/markdown-stat?" + params.toString(), {
             headers: { "X-CSRF-Token": window.csrfToken }
         });
         if (!response.ok) throw new Error("HTTP " + response.status);

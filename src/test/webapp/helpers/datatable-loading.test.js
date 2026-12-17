@@ -34,7 +34,7 @@ function fixture(t, serverSide, initialData) {
     }));
     const context = vm.createContext({
         $, window: dom.window, console,
-        setTimeout: (callback, delay) => timers.push({ callback, delay }),
+        page: { setTimeout: (callback, delay) => timers.push({ callback, delay }) },
         DATA: {
             id: 'autotest', url: '/admin/rest/autotest', columns: [], serverSide,
             summary: { mode: 'datatable', columns: ['amount'], title: 'Total' },

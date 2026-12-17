@@ -41,8 +41,14 @@ function fixture(t) {
         "\ninitFormItemClipboard(7, 'autotest.example');", {
         window, Date: { now: () => state.now }, urlFormName: 'destination-autotest', formItemsDataTable: table,
         formStepsDataTable: { on() {}, rows: () => ({ data: () => ({ toArray: () => [{ id: state.stepId }] }) }) },
-        fetch: async () => ({ ok: !state.denied, json: async () => state.item }),
-        WJ: { translate: key => key, urlAddPath: (url, suffix) => url.replace('?', suffix + '?'), notifySuccess() {}, notifyInfo() {}, notifyError }
+        WJ: {
+            adminPage: {
+                on: (target, type, callback) => target.addEventListener(type, callback),
+                setTimeout: window.setTimeout,
+                fetch: async () => ({ ok: !state.denied, json: async () => state.item })
+            },
+            translate: key => key, urlAddPath: (url, suffix) => url.replace('?', suffix + '?'), notifySuccess() {}, notifyInfo() {}, notifyError
+        }
     });
     const refresh = () => window.dispatchEvent(Object.assign(new Event('storage'), { key }));
     return { window, state, buttons, editor, notifyError, refresh, storage: window.localStorage,

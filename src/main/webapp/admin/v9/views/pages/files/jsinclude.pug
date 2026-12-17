@@ -4,44 +4,34 @@ link(rel='stylesheet', type='text/css', href='/admin/codemirror/theme/eclipse.cs
 link(rel='stylesheet', type='text/css', href='/admin/codemirror/addon/display/fullscreen.css')
 link(rel='stylesheet', type='text/css', href='/admin/codemirror/addon/dialog/dialog.css')
 
-script(type="text/javascript", src="/admin/codemirror/lib/codemirror.js")
-script(type="text/javascript", src="/admin/codemirror/mode/xml/xml.js")
-script(type="text/javascript", src="/admin/codemirror/mode/javascript/javascript.js")
-script(type="text/javascript", src="/admin/codemirror/mode/css/css.js")
-script(type="text/javascript", src="/admin/codemirror/mode/htmlmixed/htmlmixed.js")
-script(type="text/javascript", src="/admin/codemirror/addon/mode/multiplex.js")
-script(type="text/javascript", src="/admin/codemirror/mode/htmlembedded/htmlembedded.js")
-script(type="text/javascript", src="/admin/codemirror/addon/edit/matchbrackets.js")
-script(type="text/javascript", src="/admin/codemirror/addon/display/fullscreen.js")
-script(type="text/javascript", src="/admin/codemirror/addon/dialog/dialog.js")
-script(type="text/javascript", src="/admin/codemirror/addon/search/searchcursor.js")
-script(type="text/javascript", src="/admin/codemirror/addon/search/search.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/lib/codemirror.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/mode/xml/xml.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/mode/javascript/javascript.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/mode/css/css.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/mode/htmlmixed/htmlmixed.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/mode/multiplex.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/mode/htmlembedded/htmlembedded.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/edit/matchbrackets.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/display/fullscreen.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/dialog/dialog.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/search/searchcursor.js")
+script(data-wj-library type="text/javascript", src="/admin/codemirror/addon/search/search.js")
 
-<script type="text/javascript" src="/admin/scripts/modalDialog.js"></script>
+script(data-wj-library type="text/javascript" src="/admin/scripts/modalDialog.js")
 
 //-elfinder css
 link(rel='stylesheet', type='text/css', href='/admin/elFinder/css/elfinder.full.css')
 
-script(type='text/javascript', src='/admin/elFinder/js/elfinder.full.js')
+script(data-wj-library type='text/javascript', src='/admin/elFinder/js/elfinder.full.js')
 
 script.
-    elFinder.prototype._options.handlers.dialogopen = function(event, finder) {
-        const allowedTypes = finder.option('uploadMime').allow;
-        const accept = Array.isArray(allowedTypes) ? allowedTypes.map(type => type.endsWith('/') ? type + '*' : type).join(',') : '';
-        event.data.dialog.find('input[type=file]:not([directory])').attr('accept', accept);
-    };
-
-    //kompatibilita s novym jQuery, po aktualizacii elfindera sa moze zrusit
-    var rxhtmlTag = '/<(?!area|br|col|embed|hr|img|input|link|meta|param)(([\w:-]+)[^>]*)\/>/gi';
-    jQuery.extend( {
-        htmlPrefilter: function( html ) {
-            var fixedHtml = html.replace( rxhtmlTag, "<$1></$2>" );
-            //if (html != fixedHtml) console.log("htmlPrefilter: ", html, "fixed=", fixedHtml);
-            //else console.log("SAME: ", html);
-            return fixedHtml;
-        }
-    });
-
+    WJ.adminPage.ownGlobals(
+        "changeElfinderIconToWj", "clickDefaultImageFolder", "computeAvailableSpaceHeight",
+        "computeElfinderRedundantHeight", "elFinderInitialized", "elfinderTabClick", "fbrowserDone",
+        "getCkEditorInstanceElfinder", "getPageNavbar", "lastDialogOptions", "openDefaultImageFolder",
+        "openElfinderInFolder", "processEventReload", "resizeElfinderDialog", "setElfinderHeight",
+        "setInitialElfinderHeight"
+    );
     var elFinderInitialized = false;
 
     //upravi tlacitka na toolbare podla webjet8 grafiky
@@ -103,9 +93,26 @@ script.
         }
     }
 
-    $(document).ready(function()
-    {
-        setTimeout(initializeElfinder, 100);
+    window.domReady.add(function() {
+        const page = WJ.adminPage;
+        page.setTimeout(function() {
+            // elFinder shallow-copies and then mutates its nested defaults during construction.
+            const defaults = elFinder.prototype._options;
+            elFinder.prototype._options = $.extend(true, {}, defaults);
+            try {
+                initializeElfinder();
+            } finally {
+                elFinder.prototype._options = defaults;
+            }
+            const finder = $('#finder').elfinder('instance');
+            if (!finder) return;
+            finder.bind('dialogopen', function(event) {
+                const allowed = finder.option('uploadMime').allow;
+                const accept = Array.isArray(allowed) ? allowed.map(type => type.endsWith('/') ? type + '*' : type).join(',') : '';
+                event.data.dialog.find('input[type=file]:not([directory])').attr('accept', accept);
+            });
+            page.onDispose(() => finder.destroy());
+        }, 100);
     });
 
     function openDefaultImageFolder(refreshData)
@@ -114,9 +121,9 @@ script.
         if (refreshData)
         {
             $($("span.elfinder-navbar-dir")[0]).trigger("click");
-            setTimeout(function() {
+            WJ.adminPage.setTimeout(function() {
                 elFinderInstance.sync().done(function () {
-                    setTimeout(function() { clickDefaultImageFolder(); }, 100);
+                    WJ.adminPage.setTimeout(function() { clickDefaultImageFolder(); }, 100);
                 });
             }, 100);
         }
@@ -155,7 +162,7 @@ script.
                         //fixes problem with setting last selected file in elfinder after "open" call
                         if (url != null && url.indexOf(":default")==-1) selectLink(url);
                     } catch (e) {}
-                    setTimeout(function () {
+                    WJ.adminPage.setTimeout(function () {
                         elFinderInstance.request({
                             data: {cmd: 'parents', target: msg.hashParent},
                             preventFail: true
@@ -163,11 +170,11 @@ script.
                             .done(function (data) {
                                 //console.log("DONE parents");
                                 //console.log(data);
-                                setTimeout(function () {
+                                WJ.adminPage.setTimeout(function () {
                                     //console.log("Opening parent="+msg.hashParent);
                                     elFinderInstance.exec('open', msg.hashParent).done(function () {
                                         //console.log("open parent");
-                                        setTimeout(function () {
+                                        WJ.adminPage.setTimeout(function () {
                                             try {
                                                 //console.log("select file " + msg.hash);
                                                 elFinderInstance.selectfiles({files: [msg.hash]})
@@ -181,7 +188,7 @@ script.
             });
     }
 
-    $(function(){
+    window.domReady.add(function(){
         $('#elfinder-modal button.submit').click(function(){
             var action = $('#elfinder-modal .action').is(":visible") ? $('#elfinder-modal .action').val() : null
                 iframe = $('#elfinderIframe')[0].contentWindow;
@@ -239,7 +246,7 @@ script.
             if (reload) {
                 // reloadujem dva krat, lebo po prvom reloade sa v elfindri bugne oznacenie suborov
                 elFinderInstance.exec('reload');
-                setTimeout(function(){
+                WJ.adminPage.setTimeout(function(){
                     elFinderInstance.exec('reload');
                 }, 800);
             }
@@ -255,7 +262,7 @@ script.
             //console.log("event=", event, "elfinderInstance=", elfinderInstance);
             if (event.data.forceReloadTree === true) {
                 //console.log("processing reload");
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     //console.log("RELOADING");
                     elfinderInstance.exec('reload');
                 }, 2000);
@@ -315,7 +322,7 @@ script.
     function setInitialElfinderHeight() {
         let elfinder = $('#finder');
         //Check if elfinder is already initialized
-        if(elfinder === undefined || elfinder === null || elfinder.length < 0) { return; }
+        if (!elfinder.length) return;
 
         //
         $(".elfinder-buttonset").addClass("dt-buttons");
@@ -336,16 +343,13 @@ script.
 
         //Set height of elfinder
         setElfinderHeight();
-        $(window).on('resize', setElfinderHeight);
-
-        const search =  window.location.href;
-        const urlParams = new URLSearchParams(window.location.search);
-        setTimeout(()=>{ setElfinderHeight(); }, 100);
+        WJ.adminPage.on(window, 'resize', setElfinderHeight);
+        WJ.adminPage.setTimeout(()=>{ setElfinderHeight(); }, 100);
         //override height set by elfinder as soon as posiible
-        setTimeout(()=>{ setElfinderHeight(); }, 1000);
-        setTimeout(()=>{ setElfinderHeight(); }, 1500);
-        setTimeout(()=>{ setElfinderHeight(); }, 2000);
-        const resizingInterval = setInterval(setElfinderHeight, 3000);
+        WJ.adminPage.setTimeout(()=>{ setElfinderHeight(); }, 1000);
+        WJ.adminPage.setTimeout(()=>{ setElfinderHeight(); }, 1500);
+        WJ.adminPage.setTimeout(()=>{ setElfinderHeight(); }, 2000);
+        WJ.adminPage.setInterval(setElfinderHeight, 3000);
     }
 
     function setElfinderHeight() {
@@ -449,7 +453,7 @@ script.
             dialogContentHeight -= footer.outerHeight();
         }
 
-        setTimeout(function(){
+        WJ.adminPage.setTimeout(function(){
             dialogContent.css("height", dialogContentHeight);
             dialogContentCodeMirror.css("height", "100%");
         }, 50);

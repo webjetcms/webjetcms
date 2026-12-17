@@ -1,0 +1,8 @@
+- var pageScriptName = htmlWebpackPlugin.options.filename.replace(/^.*[\\/]/, "").replace(/\.html$/, "")
+each js in WPF.js
+    if js.includes("/pages_" + pageScriptName + ".")
+        script(type="text/javascript" src=js data-wj-page-script=pageScriptName)
+
+script(type="module" data-th-if="${appIncludePathJs != null}" data-th-attr="data-wj-app-module=${appIncludePathJs}").
+    import * as appModule from "[[${appIncludePathJs}]]";
+    window.appModule = appModule;

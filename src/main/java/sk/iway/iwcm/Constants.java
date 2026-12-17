@@ -1514,6 +1514,8 @@ public class Constants {
 		setInt("logonBlockedAfterUnsuccessCount", 5, MOD_SECURITY,
 				"Pocet neuspesnych prihlaseni po ktorych sa aplikuje delay 'logonBlockedDelayAfterUnsuccessCount' ");
 
+		setString("adminFragmentRoutes", "", MOD_SYSTEM_ADMIN,
+				"Čiarkou oddelené adresy stránok vlastných aplikácií, ktoré podporujú načítanie obsahu bez obnovenia administrácie, napr. /apps/contact/admin/");
 		setString("adminLoaderBannedUrls",
 				"/admin/FCKeditor/editor_set_user.jsp|/admin/refresher.jsp|/components/media/get_media.jsp", MOD_SYSTEM_ADMIN,
 				"Zoznam URL pre ktore sa nebude zobrazovat loader pri ajax dotazoch");

@@ -1,11 +1,17 @@
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "basketStatsUrl", "bindFilter", "chartForms", "chartsInitialized", "createCharts", "createPieChart",
+        "formatCount", "formatDecimal", "formatMoney", "getCurrencyCode", "getRevenueChartTitle", "getSalesChartData",
+        "getStatsUrl", "initializeDatePickers", "loadStats", "restoreDateRange", "revenueWithVatSeriesLabel",
+        "revenueWithoutVatSeriesLabel", "updateCharts", "updateSummary"
+    );
     window.helpLink = "/redactor/apps/eshop/stats/README";
 
-    const basketStatsUrl = "/admin/rest/eshop/stats";
-    const revenueWithVatSeriesLabel = /*[[#{apps.eshop.stats.revenue}]]*/ "Revenue with VAT";
-    const revenueWithoutVatSeriesLabel = /*[[#{apps.eshop.stats.revenue_without_vat}]]*/ "Revenue without VAT";
-    const chartForms = {};
-    let chartsInitialized = false;
+    var basketStatsUrl = "/admin/rest/eshop/stats";
+    var revenueWithVatSeriesLabel = /*[[#{apps.eshop.stats.revenue}]]*/ "Revenue with VAT";
+    var revenueWithoutVatSeriesLabel = /*[[#{apps.eshop.stats.revenue_without_vat}]]*/ "Revenue without VAT";
+    var chartForms = {};
+    var chartsInitialized = false;
 
     WJ.breadcrumb({
         id: "stats",
@@ -110,7 +116,7 @@
         WJ.showLoader();
 
         try {
-            const response = await fetch(getStatsUrl(), {
+            const response = await WJ.adminPage.fetch(getStatsUrl(), {
                 headers: {
                     "X-CSRF-Token": window.csrfToken
                 }

@@ -1,9 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("advancedCards", "queryString", "urlFormName", "urlParams");
     window.helpLink = "/redactor/apps/multistep-form/stat";
 
-    const queryString = window.location.search;
-    const urlParams = new URLSearchParams(queryString);
-    const urlFormName = urlParams.get('formName');
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var urlFormName = urlParams.get('formName');
 
     WJ.breadcrumb({
         id: "form-stats",
@@ -20,7 +21,7 @@
         }
     });
 
-    const advancedCards = ["viewCount", "responseAttempts", "errorsCount", "conversionRate"];
+    var advancedCards = ["viewCount", "responseAttempts", "errorsCount", "conversionRate"];
 </script>
 
 <script type="module" th:inline="javascript">
@@ -281,7 +282,7 @@
         WJ.showLoader();
 
         try {
-            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-stat-data"));
+            const data = await WJ.adminPage.trackRequest($.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-stat-data")));
 
             updateStatCards(data);
             await renderStatsCharts(data);
@@ -293,7 +294,7 @@
         }
     }
 
-    window.addEventListener("stat-chart-update", async (e) => {
+    WJ.adminPage.on(window, "stat-chart-update", async (e) => {
         const chartId = e?.detail?.id;
         if(chartId == null || statsChartsInstance == null) return;
 
@@ -301,7 +302,7 @@
         //WJ.showLoader();
 
         try {
-            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
+            const data = await WJ.adminPage.trackRequest($.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId})));
             await updateStatsCharts(data);
         } catch(error) {
             console.error("Error fetching chart new data:", error);

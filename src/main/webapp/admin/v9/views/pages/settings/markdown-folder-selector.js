@@ -1,8 +1,9 @@
+WJ.adminPage.ownGlobals("MarkdownFolderSelector");
 /**
  * Uses the shared directory tree picker to select a configured Markdown root or its subdirectory.
  * The configured root is kept separate from the relative directory used to scope indexing.
  */
-class MarkdownFolderSelector {
+var MarkdownFolderSelector = class MarkdownFolderSelector {
     /**
      * Appends the tree picker and backing inputs, initially disabling selection.
      *
@@ -52,7 +53,7 @@ class MarkdownFolderSelector {
      */
     async initialize(folder, directory, message) {
         try {
-            const response = await fetch("/admin/rest/settings/embedding-chunks/markdown-folders", {
+            const response = await WJ.adminPage.fetch("/admin/rest/settings/embedding-chunks/markdown-folders", {
                 headers: { "X-CSRF-Token": window.csrfToken }
             });
             if (!response.ok) throw new Error("HTTP " + response.status);

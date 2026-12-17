@@ -34,13 +34,17 @@ block content
         }
 
     script.
+        WJ.adminPage.ownGlobals(
+            "configurationDatatable", "exportDialogCustomCallback", "fillValue", "importDialogCustomCallback",
+            "updateTemporaryFieldsVisibility"
+        );
         window.helpLink = "/admin/setup/configuration/README";
 
         var configurationDatatable;
 
         function fillValue(){
             var name = $("#DTE_Field_name").val();
-            $.ajax({
+            WJ.adminPage.trackRequest($.ajax({
                 url: '/admin/rest/settings/configuration/autocomplete/detail',
                 data: { name: name },
                 success: function(data) {
@@ -49,7 +53,7 @@ block content
                     $('#DTE_Field_description').val(data.description);
                     $('#DTE_Field_dateChanged').val(WJ.formatDateTimeSeconds(data.dateChanged));
                 }
-            });
+            }));
         }
 
         function updateTemporaryFieldsVisibility() {
@@ -186,7 +190,7 @@ block content
                     }).show();
                 };
 
-                if (delay > 0) inactiveValueTooltipShowTimeout = window.setTimeout(showTooltip, delay);
+                if (delay > 0) inactiveValueTooltipShowTimeout = WJ.adminPage.setTimeout(showTooltip, delay);
                 else showTooltip();
             }
 
@@ -196,7 +200,7 @@ block content
                 inactiveValueTooltipShowTimeout = null;
                 if (activeInactiveValueTooltipTrigger !== trigger) return;
 
-                inactiveValueTooltipHideTimeout = window.setTimeout(function () {
+                inactiveValueTooltipHideTimeout = WJ.adminPage.setTimeout(function () {
                     inactiveValueTooltipHideTimeout = null;
                     const tooltipId = trigger.getAttribute("aria-describedby");
                     const tooltipElement = tooltipId == null ? null : document.getElementById(tooltipId);
@@ -226,7 +230,7 @@ block content
                     if (activeInactiveValueTooltipTrigger != null) hideInactiveValueTooltip(activeInactiveValueTooltipTrigger);
                 });
 
-            $(document).on("keydown.configurationValueTooltip", function (event) {
+            $(document).on("keydown.configurationValueTooltip.wjAdminPage", function (event) {
                 if (event.key === "Escape" && activeInactiveValueTooltipTrigger != null) {
                     disposeInactiveValueTooltip(activeInactiveValueTooltipTrigger);
                 }

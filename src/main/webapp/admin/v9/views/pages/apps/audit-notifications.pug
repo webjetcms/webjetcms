@@ -3,8 +3,9 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("auditNotificationsTable");
         window.helpLink = "/sysadmin/audit/audit-notifications";
-        let auditNotificationsTable;
+        var auditNotificationsTable;
         window.domReady.add(function () {
             let url = "/admin/rest/audit/notify";
             let columns = [(${layout.getDataTableColumns("sk.iway.iwcm.system.audit.jpa.AuditNotifyEntity")})];

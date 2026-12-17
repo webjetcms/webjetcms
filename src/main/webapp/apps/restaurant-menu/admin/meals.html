@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
-    let url = "/admin/rest/restaurant-menu/meals";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.restaurant_menu.jpa.RestaurantMenuMealsEntity")})]*/ '';
+    WJ.adminPage.ownGlobals("columns", "url");
+    var url = "/admin/rest/restaurant-menu/meals";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.restaurant_menu.jpa.RestaurantMenuMealsEntity")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("mealsDataTable");
     var mealsDataTable;
 
     window.domReady.add(function () {

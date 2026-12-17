@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/redactor/apps/seo/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.ManagementKeywordsEntity")})]*/ '';
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.ManagementKeywordsEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+WJ.adminPage.ownGlobals("managementKeywordsDataTable");
 var managementKeywordsDataTable;
 
 window.domReady.add(function () {

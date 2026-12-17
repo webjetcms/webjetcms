@@ -1,7 +1,9 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.qa.jpa.QuestionsAnswersEntity")})]*/ '';
+    WJ.adminPage.ownGlobals("columns");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.qa.jpa.QuestionsAnswersEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+WJ.adminPage.ownGlobals("qaDataTable");
 var qaDataTable;
 
 window.domReady.add(function () {

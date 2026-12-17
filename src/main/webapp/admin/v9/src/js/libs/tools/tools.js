@@ -233,7 +233,8 @@ export class Tools {
         /** @type {string} */
         let updatedUrl = url + updatedQuery + window.location.hash;
 
-        window.history.pushState({path: updatedUrl}, '', updatedUrl);
+        if (window.WJ?.pushPageState) window.WJ.pushPageState({path: updatedUrl}, updatedUrl);
+        else window.history.pushState({path: updatedUrl}, '', updatedUrl);
     }
 
     /**

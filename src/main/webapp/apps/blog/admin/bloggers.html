@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/blog/bloggers";
-    let url = "/admin/rest/blogger";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.blog.jpa.BloggerBean")})]*/ '';
+    var url = "/admin/rest/blogger";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.blog.jpa.BloggerBean")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("bloggerDataTable");
     var bloggerDataTable;
 
     window.domReady.add(function () {

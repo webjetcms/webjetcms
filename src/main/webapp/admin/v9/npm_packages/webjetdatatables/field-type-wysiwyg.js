@@ -237,7 +237,9 @@ export function typeWysiwyg() {
 
                 //console.log("data field: ", EDITOR.field( 'data' ).val());
                 if (conf.wjeditor==null) {
+                    const page = window.WJ?.adminPage;
                     window.createDatatablesCkEditor().then(module => {
+                        if (page?.signal.aborted) return;
                         //allow to use module for Page Builder
                         window.datatablesCkEditorModule = module;
                         //console.log("Creating WYSIWYG editor, module=", module);
@@ -265,7 +267,7 @@ export function typeWysiwyg() {
                         }
                         if (typeof window.CKEDITOR == "undefined") {
                             //este nedobehol load ckeditora
-                            setTimeout(() => {
+                            (page || globalThis).setTimeout(() => {
                                 if (typeof window.CKEDITOR != "undefined") conf.wjeditor = new module.DatatablesCkEditor(options);
                             }, 2100);
                         } else {
@@ -293,7 +295,7 @@ export function typeWysiwyg() {
                 const iframe = document.getElementById(id+"-pageBuilderIframe");
                 if (event.detail.document !== iframe?.contentDocument) return;
                 captureDirtySnapshot(conf, conf.dirtyResetRequest);
-            });
+            }, {signal: window.WJ?.adminPage?.signal});
 
             EDITOR.on( 'close', function ( e, type ) {
                 //console.log("EDITOR.onClose");
@@ -421,6 +423,7 @@ export function typeWysiwyg() {
                 }
             }
 
+            window.WJ?.adminPage?.ownGlobals("switchEditorType", "pbSetWindowSize", "ckEditorInstance", "editorTypeForced");
             window.pbSetWindowSize = function(size) {
                 var iframeElement = null;
 
@@ -531,6 +534,12 @@ export function typeWysiwyg() {
 
             // reset dirty status
             getThisField(conf).resetDirty(conf);
+        },
+
+        destroy: function (conf) {
+            conf.editorOpen = false;
+            conf.editorSession = null;
+            conf.wjeditor?.ckEditorInstance?.destroy(true);
         },
 
         enable: function ( conf ) {

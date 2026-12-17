@@ -1,7 +1,9 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.gdpr.GdprDataDeletingEntity')})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("dataDeletingDataTable");
     var dataDeletingDataTable;
 
     window.domReady.add(function () {

@@ -1,10 +1,14 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/eshop/invoice/README";
-    let url = "/admin/rest/eshop/basket";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.basket.jpa.BasketInvoiceEntity")})]*/ '';
+    var url = "/admin/rest/eshop/basket";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.basket.jpa.BasketInvoiceEntity")})]*/ '';
 </script>
 
 <script>
+    WJ.adminPage.ownGlobals(
+        "actualCurrent", "basketInvoiceDataTable", "itemsDataTable", "order", "paymentsDataTable", "tabs"
+    );
     var basketInvoiceDataTable;
     var itemsDataTable = null;
     var paymentsDataTable = null;
@@ -47,12 +51,12 @@
         });
 
         let resizing = false;
-        window.addEventListener('WJ.DTE.resize', function (e) {
+        WJ.adminPage.on(window, 'WJ.DTE.resize', function (e) {
             const activeOrderTab = $("#pills-dt-basketInvoiceDataTable-order_status-tab.nav-link.active");
             if(activeOrderTab.length > 0) {
                 if(resizing === false) {
                     resizing = true;
-                    setTimeout(() => {
+                    WJ.adminPage.setTimeout(() => {
                         const body = $("#basketInvoiceDataTable_modal").find("div.DTE_Body.modal-body");
                         if(body.length > 0) {
                             $("#dataDiv").height( body.height() );
@@ -63,7 +67,7 @@
             }
         });
 
-        window.addEventListener("WJ.DT.executeAction", function(e) {
+        WJ.adminPage.on(window, "WJ.DT.executeAction", function(e) {
             if("refundPayment" === e.detail.action) {
                 // setPayment footer and update invoice status
                 setPaymentsFooter(true);
@@ -73,7 +77,7 @@
             }
         });
 
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id == "DTE_Field_editorFields.payments") {
                 paymentsDataTable = event.detail.conf.datatable;
 
@@ -82,7 +86,7 @@
                     setPaymentsFooter(true);
                 });
 
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     setPaymentsFooter(false);
                 }, 500);
 
@@ -125,7 +129,7 @@
                     setItemsFooter(true);
                 });
 
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     setItemsFooter(false);
                 }, 500);
 
@@ -183,7 +187,7 @@
             }
         });
 
-        window.addEventListener("WJ.DTE.opened", function(e) {
+        WJ.adminPage.on(window, "WJ.DTE.opened", function(e) {
             if ("basketInvoiceDataTable" === e.detail.id) {
                 try {
                     //this is not available on delete
@@ -205,7 +209,7 @@
             }
         });
 
-        window.addEventListener('WJ.DTE.tabclick', function (e) {
+        WJ.adminPage.on(window, 'WJ.DTE.tabclick', function (e) {
             //console.log("tabclick, id=", e.detail.id, " e=", e);
             let id = e.detail.id;
             //console.log("tab clicked, e=", e, "id=", id);
@@ -246,10 +250,10 @@
         }
 
         function getActualPriceInfo() {
-            return $.ajax({
+            return WJ.adminPage.trackRequest($.ajax({
                 url: url + "/getPriceInfo?invoiceId=" + basketInvoiceDataTable.EDITOR.currentJson['id'],
                 method: "GET"
-            }).then(
+            })).then(
                 function(priceInfo) { return priceInfo; },
                 function() { return null; }
             );

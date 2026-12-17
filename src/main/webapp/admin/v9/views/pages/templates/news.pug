@@ -1,10 +1,11 @@
 extends ../../partials/layout
 
 block content
-    script(type="text/javascript", src="/components/news/js/bootstrap-contextmenu.js")
-    script(type="text/javascript", src="/components/news/js/jquery.caret.js")
+    script(type="text/javascript", data-wj-library="", src="/components/news/js/bootstrap-contextmenu.js")
+    script(type="text/javascript", data-wj-library="", src="/components/news/js/jquery.caret.js")
 
     script.
+        WJ.adminPage.ownGlobals("newsTempsDataTable");
         window.helpLink = "/frontend/templates/news/README";
 
         var newsTempsDataTable;

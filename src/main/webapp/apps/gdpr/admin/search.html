@@ -1,4 +1,5 @@
 <script>
+    WJ.adminPage.ownGlobals("openDetails", "searchDataTable");
     var searchDataTable;
 
     function openDetails(url) {
@@ -26,7 +27,7 @@
         //presun filter hodnota do hlavicky
         $("#pills-value-tab").html("");
         $("div#searchDataTable_extfilter").appendTo("#pills-value-tab");
-        setTimeout(function() {
+        WJ.adminPage.setTimeout(function() {
             $("#pills-value-tab").find("div.input-group-prepend").remove();
         }, 100);
 

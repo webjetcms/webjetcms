@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/eshop/product-list/README";
-    let columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
-    let url = "/admin/rest/eshop/product-list";
+    var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
+    var url = "/admin/rest/eshop/product-list";
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("productListDataTable");
     var productListDataTable;
 
     window.domReady.add(function () {
@@ -146,7 +148,7 @@
         }
 
         //After addFolder action is executed, reload select with folders
-        window.addEventListener('WJ.DT.executeAction', function (e) {
+        WJ.adminPage.on(window, 'WJ.DT.executeAction', function (e) {
             //Sub group added successfully - reload select
             ChartTools.setSelect("/admin/rest/eshop/product-list/product-groups", $('#groupSelect').val(), "groupSelect", true);
         });

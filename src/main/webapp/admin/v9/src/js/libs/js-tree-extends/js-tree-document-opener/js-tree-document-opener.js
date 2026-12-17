@@ -26,7 +26,7 @@ export class JsTreeDocumentOpener extends AbstractJsTreeOpener {
         /** @type {number[]} */
         const store = this.getCurrentStore();
         if (Tools.empty(store) && !this.notFound) {
-            setTimeout(()=> {
+            (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                 //console.log("calling openEditor, id=", this._currentId);
                 //inak robilo problem otvorenie /admin/v9/webpages/web-pages-list/?groupid=8694&docid=141
                 this.openEditor(this._currentId);

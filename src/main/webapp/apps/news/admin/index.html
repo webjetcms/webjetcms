@@ -1,10 +1,12 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("webpageColumns");
     window.helpLink = "/redactor/apps/news/README";
     var webpageColumns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("getJstreeUrl", "newsDataTable", "newsInclude", "selectedNode");
     var newsDataTable;
-    const newsInclude = new URLSearchParams(window.location.search).get("include");
+    var newsInclude = new URLSearchParams(window.location.search).get("include");
 
     window.getJstreeUrl = function() {
         let url = $("#SomStromcek").data("rest-url");
@@ -37,7 +39,7 @@
             window.selectedNode = selectedFolder;
             $("#news-folders-empty").toggleClass("d-none", selectedFolder != null);
             if (selectedFolder && (!window.location.hash || /^#\d+\*?$/.test(window.location.hash))) {
-                window.history.replaceState(null, "", "#" + selectedFolder.groupIdList);
+                window.history.replaceState(window.history.state, "", "#" + selectedFolder.groupIdList);
             }
 
             if (tablePromise == null) {
@@ -86,7 +88,7 @@
             }
         });
 
-        window.addEventListener("hashchange", function() {
+        WJ.adminPage.on(window, "hashchange", function() {
             if (/^#\d+\*?$/.test(window.location.hash)) treeElement.jstree(true).refresh(false, true);
         });
     });

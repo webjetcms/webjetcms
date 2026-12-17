@@ -1,16 +1,23 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "advancedSettingColumns", "basicSettingColumns", "columns", "emailSettingColumns", "formColumnsToKeep", "tabs",
+        "url"
+    );
     window.helpLink = "/redactor/apps/form/README";
-    let url = "/admin/rest/forms-list";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
-    const formColumnsToKeep = ["id", "formName", "recipients", "count", "createDate", "formType", "savedb"];
-    const basicSettingColumns = ["forward", "forwardAsContent", "forwardFail", "isPdf", "allowOnlyOneSubmit", "overwriteOldForms", "doubleOptIn", "messageAsAttach", "messageAsAttachFileName", "encryptKey", "encrypKeyInfo", "useFormDoc", "formmailSendUserInfoDoc", "useFormMailDoc"];
-    const emailSettingColumns = ["ccEmails", "bccEmails", "replyTo", "subject", "forceTextPlain", "formMailEncoding", "addTechInfo", "emailTextBefore", "emailTextAfter", "fieldsEmailHeader"];
-    const advancedSettingColumns = ["rowView", "formAddClasses", "formCss", "forwardType", "afterSendInterceptor", "formProcessor", "maxSizeInKilobytes", "maxCombinedSizeInKilobytes", "allowedExtensions", "pictureHeight", "pictureWidth"];
+    var url = "/admin/rest/forms-list";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
+    var formColumnsToKeep = ["id", "formName", "recipients", "count", "createDate", "formType", "savedb"];
+    var basicSettingColumns = ["forward", "forwardAsContent", "forwardFail", "isPdf", "allowOnlyOneSubmit", "overwriteOldForms", "doubleOptIn", "messageAsAttach", "messageAsAttachFileName", "encryptKey", "encrypKeyInfo", "useFormDoc", "formmailSendUserInfoDoc", "useFormMailDoc"];
+    var emailSettingColumns = ["ccEmails", "bccEmails", "replyTo", "subject", "forceTextPlain", "formMailEncoding", "addTechInfo", "emailTextBefore", "emailTextAfter", "fieldsEmailHeader"];
+    var advancedSettingColumns = ["rowView", "formAddClasses", "formCss", "forwardType", "afterSendInterceptor", "formProcessor", "maxSizeInKilobytes", "maxCombinedSizeInKilobytes", "allowedExtensions", "pictureHeight", "pictureWidth"];
 
     var tabs = /*[(${layout.getDataTableTabs("sk.iway.iwcm.components.forms.FormsEntity")})]*/ [];
 </script>
 
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals(
+        "columnsFetchPromise", "editorWasInitialized", "filteredColumns", "formsDataTable", "openFormHtml"
+    );
     var formsDataTable;
 
     WJ.breadcrumb({
@@ -29,7 +36,7 @@
         window.location.href="/apps/form/admin/detail/?formName="+ formName;
     };
 
-    let filteredColumns = [];
+    var filteredColumns = [];
     columns.forEach(function(column) {
         if(formColumnsToKeep.includes(column.data)) filteredColumns.push(column);
         else if(column.data.startsWith("formSettings.")) {
@@ -53,7 +60,7 @@
     });
 
     filteredColumns = window.WJ.DataTable.moveColumn(filteredColumns, "formSettings.recipients", "formName");
-    let columnsFetchPromise = Promise.resolve();
+    var columnsFetchPromise = Promise.resolve();
 
     var editorWasInitialized = false;
     window.domReady.add(function () {

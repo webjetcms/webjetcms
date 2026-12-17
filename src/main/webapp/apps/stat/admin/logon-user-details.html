@@ -1,10 +1,12 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url", "userId");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/logon-user-details";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.LogonUserDetailsDTO")})]*/ '';
-    let userId = 1;
+    var url = "/admin/rest/stat/logon-user-details";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.LogonUserDetailsDTO")})]*/ '';
+    var userId = 1;
 </script>
 <script>
+    WJ.adminPage.ownGlobals("logonUserDetailsDataTable");
     var logonUserDetailsDataTable;
 
     WJ.breadcrumb({
@@ -37,13 +39,13 @@
         setUserId();
         if (userId == null || userId == "" || userId < 1) window.location.href="/apps/stat/admin/logon-user/";
 
-        $.get({
+        WJ.adminPage.trackRequest($.get({
             url: url+"/user-name/?userId="+userId,
             success: function(response) {
                 //console.log("response=", response);
                 $("span.statUserName").text(response);
             }
-        });
+        }));
 
         logonUserDetailsDataTable = WJ.DataTable({
             url: url,

@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/error";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.ErrorDTO")})]*/ '';
+    var url = "/admin/rest/stat/error";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.ErrorDTO")})]*/ '';
 </script>
 <script>
+     WJ.adminPage.ownGlobals("errorDataTable");
      var errorDataTable;
 
     WJ.breadcrumb({

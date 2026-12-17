@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("changedWebPagesDataTable");
         window.helpLink = "/sysadmin/audit/audit-changed-webpages";
         var changedWebPagesDataTable;
         window.domReady.add(function () {
