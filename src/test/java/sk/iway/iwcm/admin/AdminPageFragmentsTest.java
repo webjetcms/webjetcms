@@ -161,6 +161,12 @@ class AdminPageFragmentsTest {
             assertEquals(1, gallery.select("script[data-wj-page-script=gallery][src]").size());
             assertTrue(gallery.select("script[src*=/dist/js/]:not([data-wj-page-script])").isEmpty());
             assertMainMatchesFullPage(engine, context, gallery.expectFirst("main#main-content"));
+
+            when(layout.getCustomAdminJavascript()).thenReturn("/components/example/admin/script.js");
+            context.setVariable("adminFragmentRequest", false);
+            var customized = Jsoup.parse(engine.process(APP_VIEW, context));
+            assertNotNull(customized.selectFirst("head script[src='/components/example/admin/script.js']"));
+            assertFalse(customized.expectFirst("main#main-content").hasAttr("data-wj-fragment"));
         }
     }
 
