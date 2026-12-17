@@ -39,6 +39,7 @@
         $("div#numberKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         numberKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,

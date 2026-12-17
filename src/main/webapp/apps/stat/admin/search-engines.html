@@ -48,6 +48,7 @@
         $("div#searchEnginesQueryDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         searchEnginesQueryDataTable = WJ.DataTable({
             url: searchEnginesQueryUrl,
             serverSide: false, //false lebo sa nevyužíva repositár

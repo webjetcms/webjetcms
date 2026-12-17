@@ -44,6 +44,7 @@
         botId = params.get("botId");
         dayDate = params.get("dayDate");
         const defaultSearch = await ChartTools.initReportingFilter(params.get("rootDir"));
+        if (defaultSearch === false) return;
 
         WJ.adminPage.trackRequest($.get({
             url: url + "/botTitle?botId=" + botId,

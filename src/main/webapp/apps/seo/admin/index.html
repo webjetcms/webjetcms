@@ -37,6 +37,7 @@
         $("div#botsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         botsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,

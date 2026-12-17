@@ -84,6 +84,16 @@ function assertReport(f, id) {
     ]);
 }
 
+test('Leaving during the folder lookup skips the picker, table and chart', async t => {
+    const f = openReport(t);
+    f.w.WJ.adminPage.dispose();
+    f.$('#rootDir').remove();
+    await f.started;
+    assert.equal(f.$('webjet-dte-jstree').length, 0);
+    assert.deepEqual(f.tables, []);
+    assert.deepEqual(f.requests, []);
+});
+
 for (const [label, status, body, contentType] of [
     ['204', 204, '', ''], ['JSON null', 200, 'null', 'application/json'],
     ['empty 200', 200, '', ''], ['invalid JSON', 200, '{', 'application/json'],

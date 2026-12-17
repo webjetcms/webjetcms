@@ -33,6 +33,7 @@
         let pieChartVisits;
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         refererDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár

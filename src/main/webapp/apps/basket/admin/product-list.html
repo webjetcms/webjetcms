@@ -9,6 +9,7 @@
     var productListDataTable;
 
     window.domReady.add(function () {
+        const page = WJ.adminPage;
         let filtersReady = false;
         //Add filter to tab
         $("#pills-dateRange-tab").html("");
@@ -79,6 +80,7 @@
         }
 
         window.importWebPagesDatatable().then(async module => {
+            if (page.signal?.aborted) return;
             let wpdInstance = new module.WebPagesDatatable({
                 url: url,
                 columns: columns,
@@ -129,10 +131,12 @@
                 ChartTools.setSelect("/admin/rest/eshop/product-list/product-groups", $('#groupSelect').val(), "groupSelect", false),
                 ChartTools.setSelect("/admin/rest/eshop/product-list/supported-currencies", $('#currencySelect').val(), "currencySelect", false)
             ]);
+            if (page.signal?.aborted) return;
             filtersReady = true;
             $("#groupSelect, #currencySelect").prop("disabled", false).selectpicker("refresh");
             updateTable();
         }).catch(() => {
+            if (page.signal?.aborted) return;
             WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
         });
 
