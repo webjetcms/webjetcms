@@ -29,6 +29,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 import sk.iway.iwcm.system.datatable.annotations.DataTableTab;
 import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
+import sk.iway.iwcm.system.jpa.AllowSafeHtmlWithBlankTargetConverter;
 
 /**
  * Defines a field or layout item within a multistep form in a specific domain.
@@ -101,7 +102,7 @@ public class FormItemEntity extends BaseEditorFields {
 
     @Column(name = "label")
     @DataTableColumn(inputType = DataTableColumnType.QUILL, title = "components.formsimple.label-field", className="quill-oneline", hidden = true)
-    @jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)
+    @jakarta.persistence.Convert(converter = AllowSafeHtmlWithBlankTargetConverter.class)
     private String label;
 
     @Lob

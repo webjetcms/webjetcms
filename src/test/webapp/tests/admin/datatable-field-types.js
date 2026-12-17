@@ -220,6 +220,8 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
     DT.waitForLoader('formStepsDataTable');
     I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
     DT.waitForLoader('formItemsDataTable');
+    // Check the server-rendered label before Quill recreates target and rel on reopen.
+    I.waitForElement('.stepPreview a.autotest-modal-link[target="_blank"][rel~="noopener"][rel~="noreferrer"]', 10);
     I.seeAttributesOnElements('.stepPreview a.autotest-modal-link', attributes);
     checkAttributes('.stepPreview');
     I.seeTextEquals('Open new modal', '.stepPreview #autotest-quill-paste');

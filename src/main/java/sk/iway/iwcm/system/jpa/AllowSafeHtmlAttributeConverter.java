@@ -9,7 +9,6 @@ import jakarta.persistence.Converter;
 
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.HtmlSanitizer;
-import org.owasp.html.PolicyFactory;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -35,14 +34,12 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
    @Override
    public String convertToEntityAttribute(String databaseValue)
    {
-      //V pripade potreby vypnutia je mozne do konf. premennej xssHtmlAllowedFields pridat hodnotu jpaentity
-      if (databaseValue!=null && DB.isHtmlAllowed("jpaentity")==false)
-      {
-         String safeHTML = sanitize(databaseValue);
-         return safeHTML;
-      }
+      return sanitizeOnRead(databaseValue, false);
+   }
 
-      return databaseValue;
+   static String sanitizeOnRead(String databaseValue, boolean allowBlankTarget) {
+      if (databaseValue == null || DB.isHtmlAllowed("jpaentity")) return databaseValue;
+      return sanitize(databaseValue, allowBlankTarget);
    }
 
    /**
@@ -54,9 +51,11 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
     * @return sanitized HTML, or an empty string for {@code null}
     */
    public static String sanitize(String unsafeHtml) {
-      //odfiltruj nebezpecny kod na zaklade OWASP sanitizera
-      //https://owasp.org/www-project-java-html-sanitizer/
-      PolicyFactory policy = new HtmlPolicyBuilder()
+      return sanitize(unsafeHtml, false);
+   }
+
+   private static String sanitize(String unsafeHtml, boolean allowBlankTarget) {
+      HtmlPolicyBuilder policy = new HtmlPolicyBuilder()
          .allowCommonInlineFormattingElements()
          .allowCommonBlockElements()
          .allowStyling()
@@ -69,9 +68,12 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
          .allowAttributes("role", "id", "title", "lang").globally()
          .allowAttributes("dir").matching(true, "ltr", "rtl", "auto").globally()
          .allowAttributes("tabindex").matching(false, "-1", "0").globally()
-         .allowAttributes(collectDynamicAttributes(unsafeHtml)).globally()
-         .toFactory();
-      String safeHTML = policy.sanitize(unsafeHtml);
+         .allowAttributes(collectDynamicAttributes(unsafeHtml)).globally();
+      if (allowBlankTarget) {
+         // OWASP adds rel="noopener noreferrer" to links with a target and a permitted href.
+         policy.allowAttributes("target").matching(true, "_blank").onElements("a");
+      }
+      String safeHTML = policy.toFactory().sanitize(unsafeHtml);
       safeHTML = Tools.replace(safeHTML, Constants.NON_BREAKING_SPACE, "&nbsp;");
       //allow + as normal char, e.g. in webpage title
       safeHTML = Tools.replace(safeHTML, "&#43;", "+");
