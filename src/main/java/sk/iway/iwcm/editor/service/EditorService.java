@@ -301,6 +301,12 @@ public class EditorService {
             sk.iway.iwcm.doc.PlannedChangesService.rejectPrivateReferences(editedDoc);
         }
 
+		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
+		if (!isNewPage && disableHistory && (!editedDoc.getEditorFields().isRequestPublish() ||
+				(editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, prop.getText("editor.historyRequired"));
+		}
+
 		DocHistory editedHistory = DocDetailsToDocHistoryMapper.INSTANCE.docDetailsToDocHistory(editedDoc);
         // The mapper copies the source revision's ID via setHistoryId(); clear it so every save inserts a new history record instead of overwriting the source revision.
         editedHistory.setId(null);
@@ -328,7 +334,6 @@ public class EditorService {
 		dt.diff("after session set");
 
 		//vypne zapisovanie zaznamov do documents_history tabulky. true - nezapise zaznam do documents_history
-		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
 		if(disableHistory) {
 			Logger.debug(EditorService.class, "Write into documents_history is disabled");
 			historyId = 1;

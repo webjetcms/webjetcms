@@ -36,11 +36,15 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
+import sk.iway.iwcm.doc.PlannedAccess;
+import sk.iway.iwcm.editor.DocNoteDB;
+import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.ParentGroupsResult;
 import sk.iway.iwcm.editor.rest.WebpagesDatatable;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
+import sk.iway.iwcm.editor.util.EditorUtils;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.spirit.MediaDB;
@@ -111,6 +115,47 @@ class EditorSavePermissionsTest {
         }
         assertEquals(10, original.getGroupId());
         assertEquals("autotest original", original.getTitle());
+    }
+
+    /** Without history only immediate updates can be saved, never pending approvals or future changes. */
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "false, true"})
+    void savesOnlyImmediateUpdatesWithoutHistory(boolean needsApproval, boolean scheduled) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        when(user.getEditableGroups(true)).thenReturn("10");
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        when(pages.getGroupId(42)).thenReturn(10L);
+        when(approval.needApprove()).thenReturn(needsApproval);
+        ReflectionTestUtils.setField(editor, "request", new MockHttpServletRequest());
+        ReflectionTestUtils.setField(editor, "docRepo", pages);
+        ReflectionTestUtils.setField(editor, "historyRepo", history);
+        ReflectionTestUtils.setField(editor, "approveService", approval);
+        ReflectionTestUtils.setField(editor, "docNoteDB", mock(DocNoteDB.class));
+        EditorService service = spy(editor);
+        doNothing().when(service).setVirtualPath(any());
+        DocDetails submitted = page(42, 10);
+        submitted.setDocLink("/sample.html");
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.setPublishAfterStart(scheduled);
+        if (scheduled) submitted.setPublishStart(System.currentTimeMillis() + 60000);
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
+             var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            if (needsApproval || scheduled) {
+                var error = assertThrows(ResponseStatusException.class, () -> service.saveEditedDoc(submitted));
+                assertEquals(400, error.getStatusCode().value());
+                verify(pages, never()).save(any());
+            } else {
+                service.saveEditedDoc(submitted);
+                verify(pages).save(submitted);
+            }
+            verifyNoInteractions(history);
+            assertFalse(service.isPageSavedAsWorkVersion());
+        }
     }
 
     /** A folder can use a shared template but cannot make an unrelated or restricted page a template. */

@@ -645,7 +645,7 @@ export class WebPagesDatatable {
             //console.log("Open, e=", e, "mode=", mode, "action=", action);
             if ("main"===mode && (
                     ("create"===action && self.webpagesDatatable.hasPermission("create")) ||
-                    ("edit"===action && self.webpagesDatatable.hasPermission("edit"))
+                    ("edit"===action && self.webpagesDatatable.hasPermission("edit") && !this.currentJson?.editorFields?.historyDisabled)
                     )
                 ) {
                 //pridaj pole pre ulozenie stranky

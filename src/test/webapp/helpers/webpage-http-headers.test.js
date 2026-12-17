@@ -40,14 +40,26 @@ function fixture(t, hidden = []) {
     window.WJ = { translate: key => key, initTooltip() {}, urlAddPath: (url, suffix) => url + suffix };
     const context = vm.createContext({ window, $, WJ: window.WJ });
     const filename = path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js/pages/web-pages-list/web-pages-datatable.js');
-    // Expose only the entry point to this private behavior; execute its unchanged source.
+    // Expose only the event binding entry points; execute their unchanged source.
     const source = fs.readFileSync(filename, 'utf8').replace(/^import .*$/gm, '')
-        .replace('export class WebPagesDatatable {', 'class WebPagesDatatable { bindHeadersForTest() { this.#bindHttpHeaders(); }');
+        .replace('export class WebPagesDatatable {', 'class WebPagesDatatable { bindHeadersForTest() { this.#bindHttpHeaders(); } bindOpenForTest() { this.#bindOpen(); }');
     const WebPagesDatatable = vm.runInContext(source + '\nWebPagesDatatable;', context, { filename });
     const instance = new WebPagesDatatable({});
     instance.webpagesDatatable = { DATA: { id: 'datatableInit', url: '/admin/rest/web-pages' }, EDITOR: editor };
     return { instance, editor, requests, $ };
 }
+
+test('Disabling history hides the working copy checkbox only for existing pages', t => {
+    for (const [action, historyDisabled, visible] of [['edit', true, false], ['edit', false, true], ['create', true, true]]) {
+        const { instance, editor, $ } = fixture(t);
+        editor.currentJson.editorFields.historyDisabled = historyDisabled;
+        instance.webpagesDatatable.hasPermission = () => true;
+        $('#datatableInit_modal').append('<div class="DTE_Form_Buttons"><button class="btn-close-editor"></button></div>');
+        instance.bindOpenForTest();
+        $(editor).triggerHandler('open', ['main', action]);
+        assert.equal($('#webpagesSaveCheckbox').length, visible ? 1 : 0);
+    }
+});
 
 test('Header preview retains stored values for configured-out fields and uses live visible fields', t => {
     const f = fixture(t, ['title', 'editorFields.groupDetails']);

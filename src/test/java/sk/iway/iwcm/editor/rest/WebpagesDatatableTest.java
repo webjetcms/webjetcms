@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,6 +121,31 @@ class WebpagesDatatableTest {
         verify(facade, never()).save(any());
     }
 
+    /** Without history, a draft edit must update the page and its copies with the submitted visibility. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void savesDirectlyWithoutHistory(boolean available) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        doReturn(true).when(controller).isWebpageToolRequest();
+        var copies = List.of(new GroupDetails());
+        published.getEditorFields().setGroupCopyDetails(copies);
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails submitted = page("");
+        submitted.setData("<p>Updated</p>");
+        submitted.setAvailable(available);
+        submitted.getEditorFields().setRequestPublish(false);
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.submittedRow(request, 123)).thenReturn(Map.of(
+                    "data", submitted.getData(), "available", available, "editorFields", Map.of("requestPublish", false)));
+
+            DocDetails saved = controller.editItem(submitted, 123);
+
+            assertTrue(saved.getEditorFields().isRequestPublish());
+            assertEquals(available, saved.isAvailable());
+            assertEquals(copies, saved.getEditorFields().getGroupCopyDetails());
+        }
+    }
+
     /** A tool can clear either access list explicitly and inherits omitted lists from the selected revision. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
@@ -213,8 +239,10 @@ class WebpagesDatatableTest {
             doReturn(page("Folder default")).when(facade).getDocForEditor(-1, -1, 25);
         }
 
-        @Test
-        void fullBodyKeepsProtectedFolderDefaultAndCurrentEditorFolder() {
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void fullBodyKeepsProtectedFolderDefaultAndCurrentEditorFolder(boolean disableHistory) {
+            constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(disableHistory);
             fieldSetting("fieldA").setHiddenEditor(true);
             assertEquals(25, controller.getDefaultOptions(Pageable.unpaged(), false).getGroupId());
             assertEquals("10", request.getSession().getAttribute(Constants.SESSION_GROUP_ID));
