@@ -106,6 +106,8 @@ const config = {
     },
     module: {
         rules: [
+            // axe must execute in the preview's window, without bundler rewrites to its UMD wrapper.
+            { resourceQuery: /review-source/, type: 'asset/source' },
             //PUG templates are rendered outside module rules by shared dev/prod renderers
             {
                 test: /\.m?js$/,

@@ -73,7 +73,7 @@ public class AppBean
 
 		List<String> images = new ArrayList<>();
 
-		int lastSlash = galleryImagesPath.lastIndexOf('/');
+		int lastSlash = galleryImagesPath == null ? -1 : galleryImagesPath.lastIndexOf('/');
 		if (lastSlash > 0)
 		{
 			String basePath = galleryImagesPath.substring(0, lastSlash);
@@ -168,6 +168,12 @@ public class AppBean
 	public String getItemKey()
 	{
 		return itemKey;
+	}
+
+	/** Returns the item key used by category settings, qualified for individual app variants. */
+	public String getCategoryItemKey() {
+		if (itemKey == null || itemKey.isBlank()) return "";
+		return variant == null || variant.isBlank() ? itemKey : itemKey + ":" + variant.trim();
 	}
 
 	public void setItemKey(String itemKey)

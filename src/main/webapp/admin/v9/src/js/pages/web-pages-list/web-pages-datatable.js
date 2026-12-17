@@ -1,4 +1,5 @@
 import { EditorPreview } from './preview'
+import { EditorReview } from './editor-review';
 import { GroupActions } from './group-actions'
 
 /**
@@ -90,6 +91,8 @@ export class WebPagesDatatable {
             datatable: this.webpagesDatatable
         });
         preview.bindEvents();
+        this.review = new EditorReview(this.webpagesDatatable);
+        this.review.bindEvents();
 
         //we need this as static function to click on toastr notify bubble
         var self = this;

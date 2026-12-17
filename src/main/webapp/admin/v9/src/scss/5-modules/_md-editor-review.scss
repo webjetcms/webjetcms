@@ -1,0 +1,133 @@
+// Review is part of the editor shell; the content and its toolbar keep their own styles.
+.modal.DTED {
+    --wj-review-width: min(340px, 45vw);
+    .modal-header .dialog-buttons .wj-editor-review-toggle {
+        width: auto;
+        padding: 3px 9px;
+        font-size: 14px;
+        line-height: 22px;
+        .ti { margin-right: 5px; color: inherit; }
+        &[aria-expanded="true"] { color: $primary; background: rgba($primary, .08); border-color: $primary; }
+    }
+    &.wj-editor-review-open {
+        // Override the content tab's padding reset as well as ordinary metadata tabs.
+        .DTE_Body.modal-body,
+        .DTE_Body.modal-body.has-content {
+            position: relative;
+            padding-right: var(--wj-review-width) !important;
+        }
+        .modal-header .modal-title { padding-right: 245px; }
+    }
+    .wj-editor-review {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: var(--wj-review-width);
+        padding: 16px;
+        overflow: auto;
+        overscroll-behavior: contain;
+        background: $white;
+        border-left: 1px solid $nice-gray-300;
+        font: 14px/1.45 $base-font-family;
+        color: $secondary;
+        text-align: left;
+        z-index: 2;
+        &[hidden] { display: none; }
+        @media (prefers-reduced-motion: no-preference) {
+            &:not([hidden]) { animation: wj-review-enter 180ms ease-out; }
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        p { margin: 0 0 10px; }
+        .btn { font-size: 13px; min-height: 30px; white-space: normal; }
+        .btn .ti { margin-right: 5px; }
+        .form-label { display: block; font-size: 13px; margin: 14px 0 5px; }
+        .form-control { width: 100%; min-height: 32px; height: 32px; margin-bottom: 6px; }
+        :focus-visible { outline: 2px solid $primary; outline-offset: 2px; }
+        summary { cursor: pointer; font-size: 13px; padding: 6px 0; color: $secondary; }
+        details[open] > summary { margin-bottom: 6px; }
+        &.is-stale .wj-editor-review__status { font-weight: 600; }
+    }
+    .wj-editor-review__heading {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        h2 { font-size: 18px; font-weight: 500; margin: 0; }
+        .btn { width: 30px; min-width: 30px; height: 30px; padding: 0; }
+        .btn .ti { margin: 0; font-size: 18px; }
+    }
+    .wj-editor-review__hint, .wj-editor-review__status { font-size: 13px; color: $gray-text; }
+    .wj-editor-review__section {
+        border-top: 1px solid $nice-gray-300;
+        margin-top: 18px;
+        padding-top: 16px;
+        h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+        h3 > .ti { font-size: 20px; }
+    }
+    .wj-editor-review__count {
+        margin-left: auto;
+        min-width: 24px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: $nice-gray;
+        font-size: 12px;
+        text-align: center;
+    }
+    .wj-editor-review__finding {
+        padding: 11px 0;
+        border-bottom: 1px solid $nice-gray-200;
+        > .btn { margin: 8px 0 0 24px; }
+        > p { margin: 5px 0 0 24px; }
+        &.is-error > .wj-editor-review__finding-title > .ti { color: $danger; }
+        &.is-review > .wj-editor-review__finding-title > .ti { color: #876000; }
+        &.is-pass > .wj-editor-review__finding-title > .ti { color: #277440; }
+    }
+    .wj-editor-review__finding-title {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        .ti { font-size: 17px; line-height: 20px; flex-shrink: 0; }
+        strong { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+    }
+    .wj-editor-review__target {
+        margin-bottom: 12px;
+        code { display: block; max-height: 88px; overflow: auto; overflow-wrap: anywhere; padding: 7px; margin: 5px 0; background: $nice-gray; color: $secondary; font-size: 11px; }
+        .btn { margin: 3px 0 8px; }
+        p { white-space: pre-line; }
+    }
+    .wj-editor-review__secondary { margin-top: 8px; }
+    .wj-editor-review__snippet {
+        margin: 12px 0 8px;
+        padding: 12px;
+        border: 1px solid $nice-gray-300;
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+        h4 { font-size: 12px; font-weight: 500; color: $gray-text; margin: 0 0 8px; }
+        p { font-size: 12px; margin-bottom: 5px; }
+        .wj-editor-review__snippet-title { font-size: 16px; color: #185abc; line-height: 1.3; }
+        .wj-editor-review__url { font-size: 11px; }
+    }
+    .wj-editor-review__failure { color: $danger; }
+    // The CMS hides modal window controls on small screens; keep the review entry point available.
+    @media (max-width: 991.98px), (max-height: 760px) {
+        .modal-header .dialog-buttons:has(.wj-editor-review-toggle) {
+            display: block !important;
+            > button:not(.wj-editor-review-toggle) { display: none !important; }
+        }
+        &:has(.wj-editor-review-toggle) .modal-header .md-tabs { padding-right: 140px; }
+    }
+    @media (max-width: 767.98px) {
+        .modal-header .dialog-buttons .wj-editor-review-toggle { font-size: 0; width: 30px; padding: 0; .ti { font-size: 18px; margin: 0; } }
+        &:has(.wj-editor-review-toggle) .modal-header .md-tabs { padding-right: 88px; }
+    }
+}
+
+@keyframes wj-review-enter {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+// Render at a real desktop viewport for contrast/layout checks, outside the visible administration.
+.wj-editor-review-frame { position: fixed; left: -100000px; top: 0; width: 1200px; height: 900px; border: 0; pointer-events: none; }

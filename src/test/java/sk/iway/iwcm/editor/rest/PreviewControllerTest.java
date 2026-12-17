@@ -8,7 +8,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.List;
+import java.util.Map;
 
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
@@ -27,11 +30,12 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAccess;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.EditorDB;
+import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
 
-/** Verifies preview content and planned media after session serialization removes editor fields. */
+/** Verifies unsaved preview URLs, content and planned media, including session serialization. */
 class PreviewControllerTest {
     private MockedStatic<DocDB> documents;
     private MockedStatic<GroupsDB> groups;
@@ -150,6 +154,42 @@ class PreviewControllerTest {
         assertEquals("forward:/404.jsp", controller.preview(request, response));
     }
 
+    /** Preview URLs and header rules use the destination folder and the current URL mode. */
+    @ParameterizedTest
+    @CsvSource({
+        "false, true, renamed.html, /moved/renamed.html",
+        "true, true, '', /moved/unsaved-title.html",
+        "false, false, /preview-test.html, /preview-test.html"
+    })
+    void resolvesUnsavedPreviewAndHeaders(boolean automatic, boolean inherited, String generationInput, String resolvedPath) throws Exception {
+        DocDetails doc = previewDocument();
+        doc.setGroupId(67);
+        doc.getEditorFields().getGroupDetails().setGroupId(88);
+        doc.setGenerateUrlFromTitle(automatic);
+        doc.setUrlInheritGroup(inherited);
+        doc.setEditorVirtualPath("renamed.html");
+        when(GroupsDB.getInstance().getDomain(88)).thenReturn("moved.test");
+        editor.when(() -> EditorDB.setVirtualPath(any(EditorForm.class))).thenAnswer(invocation -> {
+            EditorForm form = invocation.getArgument(0);
+            assertEquals(88, form.getGroupId());
+            assertEquals(generationInput, form.getVirtualPath());
+            form.setVirtualPath(resolvedPath);
+            return null;
+        });
+        WebpagesDatatable datatable = new WebpagesDatatable(null, null, null);
+        Map<String, String> expected = Map.of("X-Robots-Tag", "noindex");
+        try (MockedStatic<PathFilter> filter = mockStatic(PathFilter.class)) {
+            filter.when(() -> PathFilter.previewPageHeaders(resolvedPath, doc, request, response)).thenReturn(expected);
+            assertEquals(expected, datatable.httpHeaders(doc, request, response));
+            assertEquals(88, doc.getGroupId());
+        }
+        doc.setGroupId(67);
+        JSONObject result = new JSONObject(datatable.preview(doc, request));
+        assertEquals(resolvedPath, result.getString("virtualPath"));
+        assertEquals("moved.test", result.getString("domainName"));
+        assertEquals(resolvedPath, ((DocDetails) request.getSession().getAttribute("ShowdocAction.showDocData")).getVirtualPath());
+    }
+
     private DocDetails previewDocument() {
         DocDetails doc = new DocDetails();
         doc.setDocId(42);
@@ -163,7 +203,9 @@ class PreviewControllerTest {
     }
 
     private DocDetails submitAndSerialize(DocDetails doc) throws Exception {
-        assertEquals("{\"ok\": true}", new WebpagesDatatable(null, null, null).preview(doc, request));
+        JSONObject result = new JSONObject(new WebpagesDatatable(null, null, null).preview(doc, request));
+        assertTrue(result.getBoolean("ok"));
+        assertEquals("/preview-test.html", result.getString("virtualPath"));
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
             out.writeObject(request.getSession().getAttribute("ShowdocAction.showDocData"));

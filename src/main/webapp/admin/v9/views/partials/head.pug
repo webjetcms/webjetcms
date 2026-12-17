@@ -15,8 +15,9 @@ link(rel='icon' href=require('../../../src/images/favicon-cms.ico') type='image/
 
 
 // Outpul all style files
+- const fileTimeUrl = url => WPF.versionByFileTime ? "assetUrl=${T(sk.iway.iwcm.Tools).getPathWithTimestamp('" + url + "')}" : undefined;
 each css in WPF.css
-    link(href=css, rel='stylesheet')
+    link(href=css, data-th-with=fileTimeUrl(css), data-th-href=WPF.versionByFileTime ? '${assetUrl}' : undefined, rel='stylesheet')
 
 script.
     window.userLng = "[[${layout.lng}]]";
@@ -45,7 +46,8 @@ script.
     }
 
 // Serialize user settings as a JavaScript string so stored text cannot close the script element.
-script(data-th-inline="javascript").
+script(data-th-inline="javascript" data-th-with="ckEditorUrl=${T(sk.iway.iwcm.Tools).getPathWithTimestamp('/admin/skins/webjet8/ckeditor/dist/ckeditor.js')}").
+    window.wjCkEditorUrl = /*[[${ckEditorUrl}]]*/ "/admin/skins/webjet8/ckeditor/dist/ckeditor.js";
     window.currentUser = JSON.parse(/*[[${layout.userDto}]]*/ "{}");
     window.webPagesEditorTabs = JSON.parse(/*[[${layout.getDataTableTabs('sk.iway.iwcm.doc.DocDetails')}]]*/ "[]");
     window.adminHelpContext = {
@@ -76,7 +78,7 @@ script(src="/admin/scripts/login-location.js" data-th-if="${layout.loginLocation
 
 each js in WPF.js
     - if (js.indexOf("pages_")==-1 || js.indexOf("pages_"+filename+".")!=-1)
-        script(type='text/javascript', src=js)
+        script(type='text/javascript', src=js, data-th-with=fileTimeUrl(js), data-th-src=WPF.versionByFileTime ? '${assetUrl}' : undefined)
 
 div(class="head-script" data-th-if="${appIncludePathJs != null}" data-th-remove="tag")
     script(type="module").

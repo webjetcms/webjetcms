@@ -94,6 +94,17 @@ if (editingMode == InlineEditor.EditingMode.pageBuilder) { %>
             window.dispatchEvent(new CustomEvent(name, {detail: detail}));
         };
 
+        const devices = $(".wj-editor-controls__devices a");
+        window.WJ.initTooltip(devices, "wj-editor-controls-tooltip");
+        const disposeDeviceTooltips = event => {
+            if (event.persisted) return;
+            devices.each((_, device) => {
+                window.parent.bootstrap.Tooltip.getInstance(device)?.dispose();
+                window.parent.jQuery(device).off(".wjTooltipA11y").removeAttr("aria-describedby");
+            });
+        };
+        document.addEventListener("WJ.PageBuilder.close", disposeDeviceTooltips, { once: true });
+        window.addEventListener("pagehide", disposeDeviceTooltips);
         let pageDiv = $("#wjInline-docdata");
         // Keep initial user input out of the snapshot while inline editors normalize their HTML.
         document.body.inert = true;
@@ -625,18 +636,22 @@ if ("true".equals(request.getParameter("inlineEditingNewPage"))) {
             <div id='wjInlineCkEditorToolbarElement'></div>
         </form>
         <div class="exit-inline-editor" id="DTE_Field_data-editorTypeSelector">
-            <iwcm:text key="editor.type_select.label.js"/><br>
-            <select onchange="window.parent.switchEditorType(this)">
-                <option value=""><iwcm:text key="editor.type_select.standard.js"/></option>
-                <option value="html"><iwcm:text key="editor.type_select.html.js"/></option>
-                <option value="pageBuilder" selected="selected"><iwcm:text key="editor.type_select.page_builder.js"/></option>
-            </select>
-            <br/>
-            <div>
-                <iwcm:text key="pagebuilder.modal.tab.size"/>:
-                <a href="javascript:window.parent.pbSetWindowSize('phone')" title="<iwcm:text key='pagebuilder.modal.visibility.sm'/>"><img src="/admin/webpages/page-builder/images/device-mobile.svg"/></a>
-                <a href="javascript:window.parent.pbSetWindowSize('tablet')" title="<iwcm:text key='pagebuilder.modal.visibility.md'/>"><img src="/admin/webpages/page-builder/images/device-tablet.svg"/></a>
-                <a href="javascript:window.parent.pbSetWindowSize('desktop')" title="<iwcm:text key='pagebuilder.modal.visibility.xl'/>"><img src="/admin/webpages/page-builder/images/device-desktop.svg"/></a>
+            <div class="wj-editor-controls">
+                <span id="wj-inline-editor-mode-label"><iwcm:text key="editor.type_select.label.js"/></span>
+                <select aria-labelledby="wj-inline-editor-mode-label" onchange="window.parent.switchEditorType(this)">
+                    <option value=""><iwcm:text key="editor.type_select.standard.js"/></option>
+                    <option value="html"><iwcm:text key="editor.type_select.html.js"/></option>
+                    <option value="pageBuilder" selected><iwcm:text key="editor.type_select.page_builder.js"/></option>
+                </select>
+                <span id="DTE_Field_data-previewSizeLabel"><iwcm:text key="pagebuilder.modal.tab.size"/>:</span>
+                <div class="wj-editor-controls__devices" role="group" onkeydown="if (event.key === ' ') { event.preventDefault(); event.target.click(); }" aria-labelledby="DTE_Field_data-previewSizeLabel">
+                    <a href="javascript:window.parent.pbSetWindowSize('phone')" role="button" data-device="phone" aria-pressed="false"
+                        aria-label="<iwcm:text key='pagebuilder.modal.visibility.sm'/>" data-bs-title="<iwcm:text key='pagebuilder.modal.visibility.sm'/>" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-mobile" aria-hidden="true"></span></a>
+                    <a href="javascript:window.parent.pbSetWindowSize('tablet')" role="button" data-device="tablet" aria-pressed="false"
+                        aria-label="<iwcm:text key='pagebuilder.modal.visibility.md'/>" data-bs-title="<iwcm:text key='pagebuilder.modal.visibility.md'/>" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-tablet" aria-hidden="true"></span></a>
+                    <a href="javascript:window.parent.pbSetWindowSize('desktop')" role="button" data-device="desktop" aria-pressed="true"
+                        aria-label="<iwcm:text key='pagebuilder.modal.visibility.xl'/>" data-bs-title="<iwcm:text key='pagebuilder.modal.visibility.xl'/>" data-bs-placement="bottom" data-bs-fallback-placements='["top"]'><span class="ti ti-device-desktop" aria-hidden="true"></span></a>
+                </div>
             </div>
         </div>
     </div>

@@ -8,11 +8,11 @@ An overview of shortcuts for the text editor and other parts of the administrati
 
 ## Toolbar in a narrow window
 
-If all the tools don't fit side by side, you can find some of the groups under the **… More tools** button. This way, the bar won't wrap into another strip and the editor and size switcher will remain available. This works in the Standard Editor and in the Page Builder, for example in mobile view. After expanding the window, the groups will return to their original locations.
+In a narrow window, toolbar groups wrap onto additional rows. In the Page Builder phone preview, you can still insert an image or an app directly from the toolbar.
 
-![More Tools panel in the mobile preview of Page Builder](toolbar-overflow.png)
+![Toolbar groups on multiple rows in the phone preview](toolbar-overflow.png)
 
-The panel remains open while formatting text, so you can use multiple tools in a row. You can close it by clicking outside the panel, clicking **…** again, using the cross, or pressing the **Escape** key. It also closes when you move to another block or open a dialog. You can scroll longer contents of the panel.
+If your theme uses a single toolbar row, open the additional groups with **… More tools**. The panel remains open while formatting text, so you can use multiple tools in a row. You can close it by clicking outside the panel, clicking **…** again, using the cross, or pressing the **Escape** key. It also closes when you move to another block or open a dialog. You can scroll longer contents of the panel.
 
 If a dialog, such as Image, Link, or Applications, does not fit within the width of the preview in Page Builder, it will automatically open to the size of the browser window. When you confirm or close the dialog, the original preview width and page offset will be restored. The **Shrink** button is not displayed during auto-expansion.
 
@@ -33,23 +33,21 @@ If you want the text not to wrap after typing a space, you can insert a **fixed 
 
 ### Paste from another document
 
-**Classic text insertion** from the toolbar using the icon or the key combination ```CTRL + v```. When inserting text in this way, the text is also inserted with the original formatting of the source text. However, this method is undesirable mainly because it leaves the text styling uniform throughout the website according to predefined styles.
+Click <button type="button" class="editor-button editor-button--large editor-button--paste" disabled aria-label="Paste"><i class="ti ti-clipboard-text" aria-hidden="true"></i></button> **Paste** on the toolbar or press `Ctrl+V`. The pasted text retains its original formatting, which may differ from the page style.
 
-![](paste.png)
-
-**Paste unformatted text** from the toolbar using the ![](paste_text.png ":no-zoom" icon). You can also use the shortcut for pasting without formatting provided by your browser. Its appearance depends on the browser and operating system, for example ```CTRL + t``` or ```CTRL + SHIFT + v```
+**Paste unformatted text** from the toolbar using the <button type="button" class="editor-button" disabled aria-label="Paste as plain text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button> icon. You can also use the shortcut for pasting without formatting provided by your browser. Its appearance depends on the browser and operating system, for example ```CTRL + t``` or ```CTRL + SHIFT + v```
 This method of inserting text inserts text without any formatting, so it is most suitable for inserting regular text.
 
-**Pasting text from ```Word``` / ```Excel``` file** from the toolbar using the ![](paste_from_word.png ":no-zoom") icon.
+**Pasting text from ```Word``` / ```Excel``` file** from the toolbar using the <button type="button" class="editor-button" disabled aria-label="Paste from Word"><i class="ti ti-file-word" aria-hidden="true"></i></button> icon.
 This option inserts text with paragraphs and tables preserved, but stripped of all styles from the original document.
 
 ### Copying text
 
-Copying text is possible by selecting the text and clicking the ![](copy.png ":no-zoom" ) icon (or by pressing the key combination ```CTRL + c```).
+Copying text is possible by selecting the text and clicking the <button type="button" class="editor-button editor-button--muted" disabled aria-label="Copy"><i class="ti ti-copy" aria-hidden="true"></i></button> icon (or by pressing the key combination ```CTRL + c```).
 
 ### Cut text
 
-You can cut text by selecting the text and clicking the ![](cut.png ":no-zoom" ) icon (or using the key combination ```CTRL + x```).
+You can cut text by selecting the text and clicking the <button type="button" class="editor-button editor-button--muted" disabled aria-label="Cut"><i class="ti ti-cut" aria-hidden="true"></i></button> icon (or using the key combination ```CTRL + x```).
 
 ## Working with styles and text formatting
 
@@ -63,7 +61,7 @@ A button in the toolbar displays the current element, such as **Paragraph** or *
 
 Click in the text or select a section of it and open **Styles** in the toolbar. The selected style is applied immediately and the window remains open so you can set multiple properties in a row. The changes are not transferred to the web until you save the page.
 
-![Styles menu with element selection, active styles and previews](roller.png)
+![Styles menu with element selection, active styles and previews](roletka.png)
 
 For proper functionality, it is necessary to have correctly set [CSS selectors](../../../frontend/page-builder/blocks.md#structure-selectors) and created [additional comments](../../../frontend/examples/template-bare/README.md#searching-and-style-groups) in the website's CSS file.
 
@@ -97,7 +95,7 @@ If you have **Container** selected, it will reset the appearance of the containe
 
 At the top of the menu is the **Paragraph Format** category with the options **Paragraph** and **Heading 1–6**. Click in the paragraph and select the desired heading level. This option changes the type of the entire paragraph and its meaning in the document structure. The CSS style alone, which makes the font larger, does not make the paragraph a heading.
 
-![Paragraph format with paragraph selection and heading levels](paragraph-format.png)
+![Paragraph format with paragraph selection and heading levels](format-odseku.png)
 
 Choose heading levels according to the structure of your content: main heading, section titles, then their subsections. If your template already displays the main heading from the page title, you don't need to add it again in the content. Selecting **Paragraph** will change the heading back to a regular paragraph; any separately set CSS styles will be preserved.
 
@@ -109,27 +107,27 @@ Defining the available styles is described in the [web designer manual](../../..
 
 Another way to format text is by using the following standard tools (they are applied by selecting the text you want to edit):
 
-- ![](bold.png ":no-zoom"), **bold font**
-- ![](italic.png ":no-zoom"), *italics*
-- ![](underline.png ":no-zoom"),<ins> underline</ins>
-- ![](strike.png ":no-zoom"), ~~strikethrough~~
-- ![](subscript.png ":no-zoom"), <sub>superscript</sub>
-- ![](superscript.png ":no-zoom"), <sup>subscript</sup>
+- <button type="button" class="editor-button" disabled aria-label="Bold"><i class="ti ti-bold" aria-hidden="true"></i></button>, **bold font**
+- <button type="button" class="editor-button" disabled aria-label="Italic"><i class="ti ti-italic" aria-hidden="true"></i></button>, *italics*
+- <button type="button" class="editor-button" disabled aria-label="Underline"><i class="ti ti-underline" aria-hidden="true"></i></button>, <ins>underline</ins>
+- <button type="button" class="editor-button" disabled aria-label="Strikethrough"><i class="ti ti-strikethrough" aria-hidden="true"></i></button>, ~~strikethrough~~
+- <button type="button" class="editor-button" disabled aria-label="Subscript"><i class="ti ti-subscript" aria-hidden="true"></i></button>, <sub>subscript</sub>
+- <button type="button" class="editor-button" disabled aria-label="Superscript"><i class="ti ti-superscript" aria-hidden="true"></i></button>, <sup>superscript</sup>
 
-We recommend not using text formatting using the text color change tool ![](bcg_color.png ":no-zoom") and text undercoloring tool ![](text_color.png ":no-zoom"), as it causes graphic inconsistency on the web page and degrades its value within the website.
+Use predefined styles to keep the page consistent. Setting the text color <button type="button" class="editor-button editor-button--menu" disabled aria-label="Text Color"><i class="ti ti-text-color" aria-hidden="true"></i></button> or background color <button type="button" class="editor-button editor-button--menu" disabled aria-label="Background Color"><i class="ti ti-highlight" aria-hidden="true"></i></button> manually can override those styles.
 
 ## Removing formatting
 
 To change a heading to a regular paragraph, click inside it and select **Paragraph** from the **Styles → Paragraph Format** menu. Remove CSS styles individually by clicking on the active item or the **×** next to its name.
 
-If you want to remove common formatting from text, such as bold or italics, you can do this in two ways. Either select the text and click on the formatting tool again until the formatting is removed, or use the universal formatting removal tool ![](remove_format.png ":no-zoom")
+If you want to remove common formatting from text, such as bold or italics, you can do this in two ways. Either select the text and click on the formatting tool again until the formatting is removed, or use the universal formatting removal tool <button type="button" class="editor-button" disabled aria-label="Remove Format"><i class="ti ti-clear-formatting" aria-hidden="true"></i></button>
 
-This tool works by selecting formatted text and clicking ![](remove_format.png ":no-zoom") to remove the formatting from the selected text. This tool also removes combined formatting from text (e.g. italics and bold text together)
+This tool works by selecting formatted text and clicking <button type="button" class="editor-button" disabled aria-label="Remove Format"><i class="ti ti-clear-formatting" aria-hidden="true"></i></button> to remove the formatting from the selected text. This tool also removes combined formatting from text (e.g. italics and bold text together)
 
 ## Lists (bulleted/numbered) and text indentation
 
-To create a numbered list, use the ![](numbered_list.png ":no-zoom") icon.
-To create a bulleted (unnumbered) list, use the ![](bulleted_list.png ":no-zoom") icon.
+To create a numbered list, use the <button type="button" class="editor-button" disabled aria-label="Insert/Remove Numbered List"><i class="ti ti-list-numbers" aria-hidden="true"></i></button> icon.
+To create a bulleted (unnumbered) list, use the <button type="button" class="editor-button" disabled aria-label="Insert/Remove Bulleted List"><i class="ti ti-list" aria-hidden="true"></i></button> icon.
 
 To create a list from a regular paragraph, click in the paragraph and click the icon for the desired list (numbered or bulleted).
 
@@ -139,13 +137,13 @@ If you want to change the bullet type for a numbered list, click on the list ite
 
 ![](list_settings.png)
 
-If you want to create a nested list, click in the list item and click the right indent icon ![](indent.png ":no-zoom") to create a nested list. You can cancel the nested list by clicking the left indent icon ![](outdent.png ":no-zoom").
+If you want to create a nested list, click in the list item and click the right indent icon <button type="button" class="editor-button" disabled aria-label="Increase Indent"><i class="ti ti-indent-increase" aria-hidden="true"></i></button> to create a nested list. You can cancel the nested list by clicking the left indent icon <button type="button" class="editor-button editor-button--muted" disabled aria-label="Decrease Indent"><i class="ti ti-indent-decrease" aria-hidden="true"></i></button>.
 
 To end the list creation, press the ```ENTER``` key twice at the end of the list.
 
 ## File links and file uploads
 
-To create a link to a document/file, select the text that should be the link, click the Link icon ![](link.png ":no-zoom") or use the shortcut ```CTRL + k```, a dialog box for creating a link will appear:
+To create a link to a document/file, select the text that should be the link, click the Link icon <button type="button" class="editor-button" disabled aria-label="Link"><i class="ti ti-link" aria-hidden="true"></i></button> or use the shortcut ```CTRL + k```, a dialog box for creating a link will appear:
 
 ![](link_dialog.png)
 
@@ -176,7 +174,7 @@ In the **Link** dialog, they are indicated by an icon<i class="ti ti-folder-x"><
 
 According to the website accessibility guideline, all downloadable text files found on websites should be published primarily in the ```PDF``` format. The formats used by the ```Word``` and ```Excel``` (```DOC``` and ```XLS```) application are not compliant.
 
-If you have permission, you can also create new sub-directories in the given file directory by clicking on the ![](elfinder_addFolder.png ":no-zoom") icon.
+If you have permission, you can also create new sub-directories in the given file directory by clicking on the <button type="button" class="editor-button editor-button--action editor-button--add" disabled aria-label="New folder"><i class="ti ti-folder-plus" aria-hidden="true"></i></button> icon.
 File names on the server should not contain spaces, special characters, or accented letters.
 
 ## Inserting and editing links to other websites
@@ -185,7 +183,7 @@ You insert links to other pages in a similar way to a link to a document/file:
 
 ![](link_dialog-webpage.png)
 
-- Select the text (word) that should be clickable as a link. Then click on the Link icon ![](link.png ":no-zoom") or use the shortcut ```CTRL+ k```. A dialog box will open in which you need to select the **Web pages** item and in the tree structure find the page you want to create a link to. After clicking on the page name, the address of the selected page will be copied to the URL address field. By confirming ```OK```, a link to the selected web page will be created on the page.
+- Select the text (word) that should be clickable as a link. Then click on the Link icon <button type="button" class="editor-button" disabled aria-label="Link"><i class="ti ti-link" aria-hidden="true"></i></button> or use the shortcut ```CTRL+ k```. A dialog box will open in which you need to select the **Web pages** item and in the tree structure find the page you want to create a link to. After clicking on the page name, the address of the selected page will be copied to the URL address field. By confirming ```OK```, a link to the selected web page will be created on the page.
 
 - If you want to insert a link to a page located on another website (link to an external website), enter its address directly into the URL address field (also with the prefix ```https://```). At the same time, the **Target** field (in the Target tab) will automatically change to **New window (```_blank```)**, which will ensure that when you click on this link, the page will open in a new browser window/tab. The **Target** field is also set to **New window (```_blank```)** if you want to create a link to a downloadable document. If you do not want the link to open in a new window, the **Target** parameter should be set to **Same window ```_self```**. However, for links to external websites and documents, opening the link in a new window is recommended.
 
@@ -199,13 +197,15 @@ In the advanced tab, you can set additional attributes such as element ID, title
 
 ![](link_dialog_button_advanced.png)
 
-Similarly, there is a dialog box for buttons (element `button`) also with SVG icon support. You insert it by clicking on the menu selection menu for inserting a form and then the Button option. More information is in the [web designer section](../../../frontend/setup/ckeditor.md#button).
+Choose **Button** from the form controls menu. Its settings also let you add an SVG icon. See the [web designer guide](../../../frontend/setup/ckeditor.md#button) for details.
+
+![Form controls in the editor toolbar](form-menu.png)
 
 ![](wjformbutton.png)
 
 ## Inserting images
 
-To insert an image into a page, place the cursor on the row or table cell where the image should be located and click the image insertion icon ![](image.png ":no-zoom").
+To insert an image into a page, place the cursor on the row or table cell where the image should be located and click the image insertion icon <button type="button" class="editor-button editor-button--large editor-button--image" disabled aria-label="Image"><i class="ti ti-photo" aria-hidden="true"></i></button>.
 
 If you want to change an existing image, you must first click once on the image you wish to change. Then you must click on the same icon to insert/change image or via the context menu on the item **Image properties**. The further procedure is identical in both cases.
 
@@ -324,7 +324,7 @@ There are two ways to create a table. Use a predefined styled table, or insert a
 
 ### Creating a color table
 
-You can create a table by clicking on the **Insert Table** icon, ![](table.png ":no-zoom"):
+You can create a table by clicking on the **Insert Table** icon, <button type="button" class="editor-button editor-button--menu" disabled aria-label="Table"><i class="ti ti-table" aria-hidden="true"></i></button>:
 
 ![](table_preview.png)
 
@@ -338,7 +338,7 @@ Here you can set the number of columns and rows. If you want the table to fit th
 
 When inserting a table from other applications or documents via the keyboard shortcut ```CTRL + v```, the system automatically asks you if you want to clean the table. If you click ```OK```, the editor will clean the table from unwanted formatting characters from the original document, but will leave the table structure in its original form.
 
-The table will remain in the page content even if you use the text insertion tool from the ```Word``` / ```Excel``` file ![](paste_from_word.png ":no-zoom").
+The table will remain in the page content even if you use the text insertion tool from the ```Word``` / ```Excel``` file <button type="button" class="editor-button" disabled aria-label="Paste from Word"><i class="ti ti-file-word" aria-hidden="true"></i></button>.
 
 ### Editing an existing table
 
@@ -374,21 +374,29 @@ The Cell Properties dialog box will appear, where you can set the vertical or ho
 
 ## Embedding an application
 
-To insert an application, click on the blue cube application icon ![](components.png ":no-zoom"). A dialog box with a list of applications will appear:
+Click **Apps** <button type="button" class="editor-button editor-button--large editor-button--apps" disabled aria-label="Apps"><i class="ti ti-box" aria-hidden="true"></i></button> in the editor toolbar. **Discover** shows featured apps with previews. Click **Insert** on a featured card to open its settings.
 
-![](appstore.png)
+![Featured apps in Discover](appstore.png)
 
-You can enter the name of the application in the search:
+Select a category on the left or choose **All apps**. An app can appear in several categories. By default, **Map** appears under both **Contact** and **Events**. A category can start with one or two large preview cards. Administrators can [change the categories, their members and their featured cards](../../../custom-apps/appstore/README.md#app-categories).
 
-![](appstore-search.png)
+![Gallery and video cards in the Images and video category](../../../custom-apps/appstore/category-featured.png)
 
-After clicking on the application name, details about the application will be displayed - its description, photos and the option to embed the application into the page:
+In a narrow window, use the menu above the list to select a category or **All apps**.
 
-![](appstore-insert.png)
+![Category menu above the app list](appstore-narrow.png)
 
-When you click the "Insert into Page" button, the application is inserted into the page and the application settings are displayed:
+Type part of an app name, such as `map`, in **Search**. You can omit accents. The number beside **Search results** counts matches across all available apps. Click the × in the search field to return to the selected category.
 
-![](appstore-editorcomponent.png)
+![Search results for map](appstore-search.png)
+
+Click the app name to read its description and see its previews. **Return to the list** takes you back to your previous selection and keeps your search text.
+
+![Map app description and preview](appstore-insert.png)
+
+Click **Add to page** to open the map settings. Confirm the settings to add the map to the editor.
+
+![Map settings before insertion](appstore-editorcomponent.png)
 
 If the application is already embedded in the page, clicking inside the application will display the same application settings window. You can easily edit its existing settings.
 
@@ -420,19 +428,19 @@ If any of these values ​​are set, the application output is automatically wr
 
 The page editor offers the ability to insert predefined blocks (```HTML``` objects) into a page. For example, a table, text, contact form, etc. You can also insert content from another page into the current page (e.g. a repeating form).
 
-To view blocks, click the ![](../../apps/htmlbox/htmlbox_icon.png ":no-zoom") icon in the page editor, which will display a dialog box with block categories.
+To view blocks, click the <button type="button" class="editor-button editor-button--large editor-button--blocks" disabled aria-label="Insert a pre-built block"><i class="ti ti-layout-board-split" aria-hidden="true"></i></button> icon in the page editor, which will display a dialog box with block categories.
 
 More information in the application description [pre-made blocks](../../apps/htmlbox/README.md).
 
 ## Inserting special characters
 
-There may be cases when you need to type characters that the Slovak keyboard does not contain, for example, the Dollar sign (```There may be cases when you need to type characters that the Slovak keyboard does not contain, for example, the Dollar sign (``), Euro (```€```) or at sign (```@```). To make your work easier, you can insert special characters using a ready-made module. By clicking on the ![](specialchar.png ":no-zoom") icon, a dialog box with a menu of special (and standard) characters will appear.
+To insert a character that is missing from your keyboard (such as `$`, `€`, or `@`), click <button type="button" class="editor-button" disabled aria-label="Insert Special Character"><i class="ti ti-omega" aria-hidden="true"></i></button> **Insert Special Character** and choose it from the dialog.
 
 ![](specialchar_dialog.png)
 
 After clicking on the desired character, that character will be written at the cursor position. Special characters are inserted as text, so they have no additional settings.
 
-!> Warning: the icon for inserting special characters may in some cases be changed to the ![](../../../frontend/webpages/fontawesome/editor-toolbar-icon.png ":no-zoom") icon for inserting [FontAwesome](../../../frontend/webpages/fontawesome/README.md) images.
+!> Warning: the icon for inserting special characters may in some cases be changed to the <button type="button" class="editor-button" disabled aria-label="Insert Font Awesome icon"><i class="ti ti-icons" aria-hidden="true"></i></button> icon for inserting [FontAwesome](../../../frontend/webpages/fontawesome/README.md) images.
 
 ## Inserting text in hard-to-reach places
 

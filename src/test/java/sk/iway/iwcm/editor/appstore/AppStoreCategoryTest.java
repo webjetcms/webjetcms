@@ -1,0 +1,136 @@
+package sk.iway.iwcm.editor.appstore;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.editor.appstore.AppManager.Category;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
+
+class AppStoreCategoryTest {
+
+    private static final String PREFIX = "components.appstore.category.";
+
+    private static List<AppBean> apps(String... itemKeys) {
+        return Arrays.stream(itemKeys).map(itemKey -> {
+            AppBean app = new AppBean("sk");
+            app.setItemKey(itemKey);
+            return app;
+        }).toList();
+    }
+
+    private static Category category(String id, Set<String> members, String... featured) {
+        return new Category(id, "apps", Integer.MAX_VALUE, members, List.of(featured));
+    }
+
+    @Test
+    void sortsOverlappingCategoriesAndFeaturesOnlyVisibleMembersInConfiguredOrder() {
+        var visible = apps("gallery", "video", "calendar", "calendar", "map", "");
+        visible.get(0).setNameKey("gallery.title");
+        visible.get(3).setVariant("news");
+        var definitions = Map.of(
+            PREFIX + "media.apps", " gallery, video, gallery, calendar:news, hidden, ",
+            PREFIX + "media.featured", "hidden, map, video, video, calendar:news, gallery",
+            PREFIX + "media.icon", "camera", PREFIX + "media.order", "10",
+            PREFIX + "events.apps", "calendar,gallery", PREFIX + "events.order", "20",
+            PREFIX + "events.featured", "gallery", PREFIX + "old.apps", "gallery.title",
+            PREFIX + "other.featured", "gallery, ,map"
+        );
+        assertEquals(List.of(
+            new Category("media", "camera", 10, Set.of("gallery", "video", "calendar:news"), List.of("video", "calendar:news")),
+            new Category("events", "apps", 20, Set.of("calendar", "gallery"), List.of("gallery")),
+            category("other", Set.of("map", ""), "map")
+        ), AppManager.resolveCategories(definitions, visible));
+        assertTrue(AppManager.resolveCategories(definitions, List.of()).isEmpty());
+    }
+
+    @Test
+    void updatesMembershipAndIgnoresInvalidOrReservedSettings() {
+        var visible = apps("first", "second");
+        var definitions = new HashMap<>(Map.of(
+            PREFIX + "discover.apps", "first", PREFIX + "all.apps", "first", PREFIX + "other.apps", "first",
+            PREFIX + "unknown.label", "first", "unrelated.portfolio.apps", "first", PREFIX + "bad id.apps", "first",
+            PREFIX + "custom.icon", "extra classes", PREFIX + "custom.order", "unsorted",
+            PREFIX + "custom.featured", "-", PREFIX + "another.apps", "first"
+        ));
+        var another = category("another", Set.of("first"));
+        definitions.put(PREFIX + "custom.apps", "first");
+        assertEquals(List.of(another, category("custom", Set.of("first")), category("other", Set.of("second"))),
+            AppManager.resolveCategories(definitions, visible));
+        definitions.put(PREFIX + "custom.apps", "second");
+        assertEquals(List.of(another, category("custom", Set.of("second"))), AppManager.resolveCategories(definitions, visible));
+        for (String disabled : List.of("", "-")) {
+            definitions.put(PREFIX + "custom.apps", disabled);
+            assertEquals(List.of(another, category("other", Set.of("second"))), AppManager.resolveCategories(definitions, visible));
+        }
+    }
+
+    @Test
+    void duplicateModuleKeysKeepMembershipButCannotBeFeatured() {
+        var visible = apps("legacy", "legacy", "gallery", "video");
+        visible.get(0).setComponentClickAction("editor_a");
+        visible.get(1).setComponentClickAction("editor_b");
+        String keys = "legacy,gallery,video";
+        for (String id : List.of("media", "other")) {
+            var definitions = Map.of(PREFIX + id + ".apps", keys, PREFIX + id + ".featured", keys);
+            var expected = List.of(category(id, Set.of("legacy", "gallery", "video"), "gallery", "video"));
+            assertEquals(expected, AppManager.resolveCategories(definitions, visible));
+            assertEquals(expected, AppManager.resolveCategories(definitions,
+                List.of(visible.get(1), visible.get(0), visible.get(2), visible.get(3))));
+        }
+    }
+
+    @Test
+    void appliesOnlyTheCurrentDomainsCategoryOverridesAcrossLanguages() {
+        var sk = mock(Prop.class);
+        var en = mock(Prop.class);
+        String shop = "shop-" + PREFIX;
+        String domain = "example.org-" + PREFIX;
+        when(sk.getTextStartingWith(shop)).thenReturn(Map.of(shop + "media.apps", "gallery,video", shop + "media.featured", "gallery"));
+        when(en.getTextStartingWith(shop)).thenReturn(Map.of(shop + "media.featured", "video"));
+        when(en.getTextStartingWith(domain)).thenReturn(Map.of(domain + "events.apps", "calendar"));
+        when(en.getTextStartingWith(PREFIX)).thenReturn(Map.of(PREFIX + "media.apps", "gallery", PREFIX + "media.featured", "gallery"));
+        var apps = apps("gallery", "video", "calendar");
+        var request = new RequestBean();
+        try (var config = mockStatic(Constants.class);
+             var requests = mockStatic(SetCharacterEncodingFilter.class);
+             var domains = mockStatic(MultiDomainFilter.class);
+             var props = mockStatic(Prop.class)) {
+            config.when(Constants::isConstantsAliasSearch).thenReturn(true);
+            config.when(() -> Constants.getString("defaultLanguage")).thenReturn("en");
+            requests.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(request);
+            domains.when(() -> MultiDomainFilter.getDomainAlias("shop.example.org")).thenReturn("shop");
+            props.when(() -> Prop.getInstance("sk")).thenReturn(sk);
+            props.when(() -> Prop.getInstance("en")).thenReturn(en);
+
+            request.setDomain("shop.example.org");
+            assertEquals(List.of(category("media", Set.of("gallery", "video"), "video"), category("other", Set.of("calendar"))),
+                AppManager.getCategories(apps));
+            request.setDomain("example.org");
+            var media = category("media", Set.of("gallery"), "gallery");
+            assertEquals(List.of(category("events", Set.of("calendar")), media, category("other", Set.of("video"))),
+                AppManager.getCategories(apps));
+            config.when(Constants::isConstantsAliasSearch).thenReturn(false);
+            assertEquals(List.of(media, category("other", Set.of("video", "calendar"))), AppManager.getCategories(apps));
+        }
+    }
+
+    @Test
+    void appWithoutArtworkHasNoPreview() {
+        assertTrue(new AppBean("sk").getGalleryImages().isEmpty());
+    }
+}

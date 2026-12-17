@@ -14,13 +14,13 @@ For an application to appear in the list, its class must have the annotation ```
 
 ```java
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class DemoComponent extends WebjetComponentAbstract {
 	...
 }
 
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "Kontakty", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Kontakty", itemKey = "app-demo-contact", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class ContactApp extends WebjetComponentAbstract {
 	...
 }
@@ -53,9 +53,37 @@ The annotation is searched in the following packages (including subpackages):
 
 Applications with a package starting with ```sk.iway.iwcm``` are placed at the end of the application list, others are placed at the beginning. It is assumed that you want customer applications to be displayed at the beginning of the application list.
 
-If you want to place the application in the promo list (at the top), edit the config variable ```appstorePromo```, which contains the list of promo application keys.
+The `appstorePromo` configuration variable controls which apps are featured in **Discover**. Enter their keys separated by commas, for example `cmp_content-block,basket`. Each card uses the first preview image from the app details, or the app icon if there is no image. Apps without a category appear under **Other**.
 
 !>**Warning:** the application is inserted into the page as `@Scope(value = WebApplicationContext.SCOPE_REQUEST, proxyMode = ScopedProxyMode.TARGET_CLASS)`, if it is present multiple times in the page, the class is reused and its attributes and variables are preserved during the execution of the HTTP request.
+
+## App categories
+
+In **Settings → Translation keys**, select the `components.appstore.category` prefix in the tree. Each category has a name and a key ending in `.apps` that lists its members. Edit that list, save the changes and reopen the **Apps** dialog.
+
+The following keys create a **Portfolio** category containing the gallery and video apps.
+
+```properties
+components.appstore.category.portfolio=Portfolio
+components.appstore.category.portfolio.apps=menuGallery,cmp_video
+components.appstore.category.portfolio.featured=menuGallery
+components.appstore.category.portfolio.icon=photo
+components.appstore.category.portfolio.order=25
+```
+
+- **Name.** Enter the display name for each language you use. The category identifier (`portfolio` in the example) can contain lowercase ASCII letters, digits, hyphens and underscores. It must start with a letter or digit. The dialog reserves `discover`, `all` and `other`.
+- **Apps.** In `.apps`, enter comma-separated `itemKey` values from the `@WebjetAppStore` annotation. For example, the banner system uses `menuBanner`. For an app with a `variant`, use `itemKey:variant`. The calendar uses `cmp_calendar` and the news calendar uses `cmp_calendar:news`. For an app without a variant, the `itemKey` alone is enough. An app can belong to several categories.
+- To check a key, open **All apps** and inspect the app button’s `data-item-key` attribute. Legacy JSP apps use their module’s `itemKey`. Apps without a key stay in **Other**. If your existing `.apps` or `.featured` lists use `nameKey`, replace those entries with the corresponding `itemKey` values.
+- **Featured apps.** In `.featured`, enter one or two keys from `.apps` in the order you want their large cards to appear above the list. In the example, the gallery gets a large card and video stays in the list. The card uses an image from the app details, falling back to the app icon. Apps outside the category and apps the editor cannot access are skipped. Set `.featured` to `-` to hide all large cards in that category. For **Other**, use `components.appstore.category.other.featured`. The **Discover** view still uses `appstorePromo`.
+- **Icon and order.** Both are optional. For `.icon`, use a Tabler icon name without the `ti-` prefix. The default icon is `apps`. A lower `.order` number places the category earlier. Categories without a number follow the numbered ones. Ties are sorted by identifier.
+- **Shared settings.** Enter `.apps`, `.featured`, `.icon` and `.order` once in the administration field for the default language (`defaultLanguage`). If no default is configured, use the Slovak field. When changing defaults in the source, keep these values identical in `text-webjet9.properties`, `text_en-webjet9.properties` and `text_cz-webjet9.properties`. Translate the category names for each language.
+- **Domain overrides.** With `constantsAliasSearch` enabled, you can override an individual key for one domain. For example, `demo-components.appstore.category.media.featured=cmp_video` makes Video the only large card in that category for the domain with alias `demo`. The remaining settings are shared. If the domain has no alias, use its domain name as the prefix.
+
+If several available JSP apps share a module key, adding it to `.apps` includes them all. In `.featured`, the picker skips an ambiguous key and uses the next unambiguous key in the list. Sorting apps by translated name therefore does not change which app gets the large card.
+
+Editors see a category only if they can access at least one of its apps. To hide a built-in category, set its `.apps` to `-`. Apps with no other category appear under **Other**. Assigning an app to a category does not change its access rights.
+
+![Gallery and video featured in the Images and video category](category-featured.png)
 
 ## Application parameters
 
@@ -64,7 +92,7 @@ Each application can have configurable parameters. These are defined directly in
 ```java
 
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "fti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "fti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class DemoComponent extends WebjetComponentAbstract {
 
 	private String stringField;
@@ -107,7 +135,7 @@ import java.util.Date;
 import java.util.List;
 
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 @Getter
 @Setter
 public class DemoComponent extends WebjetComponentAbstract {
@@ -302,7 +330,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
  * @see sk.iway.iwcm.system.spring.services.WebjetSecurityService
  */
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "Kontakty", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Kontakty", itemKey = "app-demo-contact", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 @Getter
 @Setter
 public class ContactApp extends WebjetComponentAbstract {

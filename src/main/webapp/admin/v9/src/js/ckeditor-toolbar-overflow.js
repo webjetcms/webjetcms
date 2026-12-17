@@ -1,6 +1,6 @@
 const openToolbars = new WeakMap();
 
-/** Keeps CKEditor's original toolbar groups in one ribbon, with an overflow palette. */
+/** Lays out CKEditor's original toolbar groups around the editor mode selector. */
 export class CkEditorToolbarOverflow {
     /**
      * Enhance one rendered editor; its original controls and commands remain authoritative.
@@ -38,25 +38,10 @@ export class CkEditorToolbarOverflow {
         this.button.type = 'button';
         this.button.className = 'wj-cke-toolbar__more';
         this.button.title = labels.more;
-        this.button.setAttribute('data-bs-placement', 'bottom');
         this.button.setAttribute('aria-label', labels.more);
         this.button.setAttribute('aria-haspopup', 'dialog');
         this.button.setAttribute('aria-expanded', 'false');
         this.toolbox.append(this.button);
-        if (window.WJ?.initTooltip && window.jQuery) {
-            const $button = window.jQuery(this.button);
-            window.WJ.initTooltip($button, 'wj-cke-toolbar-tooltip');
-            this.tooltip = window.bootstrap.Tooltip.getInstance(this.button);
-            this.listen(this.button, 'inserted.bs.tooltip', () => {
-                const tooltip = this.doc.getElementById(this.button.getAttribute('aria-describedby'));
-                if (tooltip) tooltip.style.zIndex = this.layer();
-            });
-            this.cleanups.push(() => {
-                this.tooltip.dispose();
-                $button.off('.wjTooltipA11y .wjFocusWithoutTooltip');
-            });
-        }
-
         this.palette = this.doc.createElement('div');
         this.palette.id = editor.id + '-more-tools';
         this.palette.className = 'wj-cke-overflow cke cke_reset cke_reset_all cke_' + editor.lang.dir;
@@ -82,6 +67,7 @@ export class CkEditorToolbarOverflow {
         // Keep the palette there too, so their z-index can place them above it.
         const inlineHost = editor.elementMode === CKEDITOR.ELEMENT_MODE_INLINE ? this.toolbox.closest('.cke') : null;
         (inlineHost || this.toolbox.closest('.modal, [role="dialog"]') || this.doc.body).append(this.palette);
+        this.bindTooltips();
         this.focusElement = new CKEDITOR.dom.element(this.palette);
         editor.focusManager.add(this.focusElement, true);
 
@@ -166,6 +152,68 @@ export class CkEditorToolbarOverflow {
         this.layout();
     }
 
+    /** Initialize command tooltips on first interaction, including inside the Page Builder iframe. */
+    bindTooltips() {
+        if (!window.WJ?.initTooltip || !window.jQuery) return;
+        this.tooltip = this.initTooltip(this.button);
+        this.initTooltip(this.dismiss);
+        const activate = event => {
+            const control = event.target.closest('a.cke_button[title], a.cke_combo_button[title]');
+            if (control?.title && !window.bootstrap.Tooltip.getInstance(control)) this.initTooltip(control);
+        };
+        const floatingTools = this.editor.ui.space('floatingtools')?.$;
+        for (const host of [this.row, this.body, floatingTools].filter(Boolean)) {
+            this.listen(host, 'mouseover', activate, true);
+            this.listen(host, 'focus', activate, true);
+        }
+    }
+
+    /** Use CKEditor's localized command title as plain text, including its keyboard shortcut. */
+    initTooltip(control) {
+        const $control = window.jQuery(control);
+        const description = control.getAttribute('aria-describedby');
+        control.dataset.bsTitle = control.title;
+        control.removeAttribute('title');
+        control.dataset.bsPlacement = 'bottom';
+        window.WJ.initTooltip($control, 'wj-cke-toolbar-tooltip');
+        const tooltip = window.bootstrap.Tooltip.getInstance(control);
+        this.listen(control, 'inserted.bs.tooltip', () => {
+            const tip = this.doc.getElementById(control.getAttribute('aria-describedby'));
+            if (tip) tip.style.zIndex = this.layer() + 1;
+        });
+        const restoreDescription = () => {
+            if (description) control.setAttribute('aria-describedby', description);
+        };
+        this.listen(control, 'hidden.bs.tooltip', restoreDescription);
+        this.listen(control, 'show.bs.tooltip', event => {
+            if (!control.getClientRects().length || control.getAttribute('aria-expanded') === 'true') event.preventDefault();
+        });
+        this.listen(control, 'click', () => tooltip.hide(), true);
+
+        const picker = this.editor.wjstylescombo;
+        if (control.classList.contains('cke_button__wjstyles') && picker) {
+            picker.summaryTooltip = {
+                setTitle: text => {
+                    if (control.dataset.bsTitle === text) return;
+                    control.dataset.bsTitle = text;
+                    tooltip.setContent({ '.tooltip-inner': text });
+                },
+                focus: () => window.WJ.focusWithoutTooltip(control)
+            };
+            this.cleanups.push(() => { delete picker.summaryTooltip; });
+        }
+        this.cleanups.push(() => {
+            tooltip.dispose();
+            $control.off('.wjTooltipA11y .wjFocusWithoutTooltip');
+            control.title = control.dataset.bsTitle;
+            delete control.dataset.bsTitle;
+            delete control.dataset.bsPlacement;
+            control.removeAttribute('aria-describedby');
+            restoreDescription();
+        });
+        return tooltip;
+    }
+
     listen(target, name, callback, capture = false) {
         target.addEventListener(name, callback, capture);
         this.cleanups.push(() => target.removeEventListener(name, callback, capture));
@@ -187,11 +235,25 @@ export class CkEditorToolbarOverflow {
         if (!this.toolbox.getClientRects().length) { this.close(); return; }
         const rect = this.toolbox.getBoundingClientRect();
         let end = 8;
+        let selectorHeight = 0;
         if (this.selector?.getClientRects().length) {
             const selector = this.selector.getBoundingClientRect();
-            if (selector.left < rect.right && selector.right > rect.left && selector.top < rect.bottom && selector.bottom > rect.top) end = rect.right - selector.left + 8;
+            if (selector.left < rect.right && selector.right > rect.left && selector.top < rect.bottom && selector.bottom > rect.top) {
+                end = rect.right - selector.left + 8;
+                selectorHeight = selector.bottom - rect.top;
+            }
         }
         this.toolbox.style.setProperty('--wj-cke-toolbar-end', end + 'px');
+        const wrap = this.win.getComputedStyle(this.toolbox).getPropertyValue('--wj-cke-toolbar-wrap').trim() === 'wrap';
+        this.toolbox.classList.toggle('wj-cke-toolbar--wrap', wrap);
+        if (wrap) {
+            this.toolbox.style.setProperty('--wj-cke-selector-height', selectorHeight + 'px');
+            if (!this.body.childElementCount) {
+                this.button.hidden = true;
+                this.row.style.minHeight = '';
+                return;
+            }
+        }
         // Remove hidden while measuring: a client's layered [hidden] !important rule
         // can outrank our display override. The measure class keeps controls invisible.
         const paletteHidden = this.palette.hidden;
@@ -208,7 +270,7 @@ export class CkEditorToolbarOverflow {
         const available = this.toolbox.clientWidth - 8 - end;
         let width = this.groups.reduce((sum, group) => sum + group.width, 0);
         const hidden = new Set();
-        if (width > available) {
+        if (!wrap && width > available) {
             const order = this.groups.slice().reverse();
             const removal = order.filter(group => !group.priority).concat(order.filter(group => group.priority));
             for (const group of removal) {
@@ -284,6 +346,7 @@ export class CkEditorToolbarOverflow {
         this.body.scrollTop = 0;
         this.position();
         this.focusGroup(this.groups.find(group => group.element.parentElement === this.body));
+        if (this.tooltip && this.body.contains(this.doc.activeElement)) window.WJ.focusWithoutTooltip(this.doc.activeElement);
     }
 
     close(focus = false) {

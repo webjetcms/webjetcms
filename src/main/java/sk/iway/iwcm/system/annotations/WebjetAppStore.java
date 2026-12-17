@@ -16,9 +16,10 @@ public @interface WebjetAppStore {
     String domainName() default "";
     boolean commonSettings() default true;
     boolean[] custom() default {};
+    /** Identifies the app for permission checks and for the category settings ending in .apps and .featured. */
     String itemKey() default "";
 
-    //variant of the app, for multiple apps with same itemKey set different variant to keep them separate
+    /** Distinguishes apps with the same itemKey. Category settings address a variant as itemKey:variant. */
     String variant() default "";
 
     String componentPath() default ""; //If this APP is for old JSP components enter path to JSP file, eg. /components/gallery/gallery.jsp

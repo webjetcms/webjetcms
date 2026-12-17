@@ -41,7 +41,7 @@ import sk.iway.iwcm.users.UsersDB;
  * @see sk.iway.iwcm.system.spring.services.WebjetSecurityService
  */
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "apps.contact.title", descKey = "apps.contact.desc", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg", commonSettings = false)
+@WebjetAppStore(nameKey = "apps.contact.title", itemKey = "app-demo-contact", descKey = "apps.contact.desc", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg", commonSettings = false)
 @Getter
 @Setter
 public class ContactApp extends WebjetComponentAbstract {

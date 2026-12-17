@@ -114,7 +114,7 @@ Scenario('apps screenshot for editor-components.jsp send link', ({ I, DT, DTE, D
     //if (1==1) return;
 });
 
-Scenario('apps screenshot for editor-components.jsp 2', ({ I, DT, DTE, Document }) => {
+Scenario('apps screenshot for editor-components.jsp 2', ({ I, DT, DTE, Document, Apps }) => {
     screenshotWebAndApp(I, Document, 48204, "/components/inquiry", "#resultsDiv-1", tabLink1Spring);
     screenshotWebAndApp(I, Document, 77667, "/components/inquirysimple", ".inquiryBoxDefault", tabLink1, tabLink2);
     screenshotWebAndApp(I, Document, 21343, "/components/banner", ".container", tabLinkNone, tabLink3Spring, 640, 480);
@@ -136,14 +136,8 @@ Scenario('apps screenshot for editor-components.jsp 2', ({ I, DT, DTE, Document 
 
     I.amOnPageLng("/admin/v9/webpages/web-pages-list/?docid=77768");
     DTE.waitForEditor();
-    I.wait(4);
-    I.click("a.cke_button__components");
-    I.waitForElement("div.cke_editor_data_dialog");
-    I.wait(2);
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent")
-    I.clickCss("#components-emoticon-title");
-    I.clickCss("div.app-components-emoticon-title div.app-buy a");
+    DTE.waitForCkeditor();
+    Apps.openAppForInsert(null, "#components-emoticon-title");
     Document.screenshot(basePath+"/components/emoticon/screenshot-1"+lngSuffix+".jpg");
 });
 
@@ -156,7 +150,7 @@ Scenario('apps screenshot for editor-components.jsp 3', ({ I, DT, DTE, Document,
     }, 800, 600);
 
     // MULTISTEP FORM
-    Apps.insertApp('Formulár', '#multistep_form-title', 156274 , false);
+    Apps.insertApp(null, '#multistep_form-title', 156274, false);
     Document.screenshotElement(".cke_dialog_ui_iframe", basePath+"/components/multistep-form/screenshot-1"+lngSuffix+".jpg");
     I.amOnPage("/apps/form/admin/form-steps/?formName=Registracia-na-online-kurz");
     Document.screenshotElement(".ly-content .container", basePath+"/components/multistep-form/screenshot-2"+lngSuffix+".jpg");
@@ -229,22 +223,16 @@ Scenario('apps screenshot for editor-components.jsp 4', ({ I, DT, DTE, Document 
     });
 });
 
-Scenario('apps screenshot for editor-components.jsp 5', ({ I, DT, DTE, Document, i18n }) => {
+Scenario('apps screenshot for editor-components.jsp 5', ({ I, DT, DTE, Document, Apps }) => {
 
     I.amOnPageLng("/admin/v9/webpages/web-pages-list/?docid=57");
     DTE.waitForEditor();
     I.wait(8);
     I.switchTo("#DTE_Field_data-pageBuilderIframe");
-    I.clickCss("a.cke_button__components");
-    I.wait(6);
-    I.switchTo();
-    I.switchTo("#DTE_Field_data-pageBuilderIframe");
-    I.switchTo("iframe.cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent")
-    I.forceClickCss("#components-seo-title");
-    I.wait(3);
-    I.click(i18n.get("Add to page"));
-    I.wait(3);
+    Apps.openAppPicker();
+    Apps.openAppDetail("#components-seo-title", "SEO");
+    Apps.addAppToPage();
+    I.waitForVisible("#fieldInputS", 10);
     Document.screenshot(basePath+"/components/seo/screenshot-1"+lngSuffix+".png");
 
     screenshotWebAndApp(I, Document, 72299, "/components/site_browser", ".ly-content .container", tabLink1Spring, tabLink2WaitSpring, 800, 600);

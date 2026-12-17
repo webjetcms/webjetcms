@@ -19,3 +19,30 @@ $ti-font-name-filled: "tabler-icons-filled";
 @import "~@tabler/icons-webfont/dist/tabler-icons";
 
 @import "5-modules/md-dt-ckeditor";
+
+// The PageBuilder iframe does not load the administration's Bootstrap tooltip styles.
+.tooltip.wj-editor-controls-tooltip { z-index: 102001; }
+
+.tooltip.wj-editor-controls-tooltip, .tooltip.wj-cke-toolbar-tooltip {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: 14px/1.5 "Asap", sans-serif;
+    opacity: 0;
+    pointer-events: auto;
+
+    &.show { opacity: 1; }
+
+    .tooltip-inner {
+        max-width: 240px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: $secondary;
+        color: $white;
+        font: inherit;
+        text-align: center;
+    }
+
+    .tooltip-arrow { display: none; }
+}
