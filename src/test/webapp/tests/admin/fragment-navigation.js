@@ -189,6 +189,8 @@ Scenario('Leaving Files releases elFinder and returning opens one working instan
     I.waitForVisible('#finder .elfinder-navbar-dir', 15);
     I.assertEqual(await I.grabNumberOfVisibleElements('#finder.elfinder'), 1);
     I.assertTrue(await I.executeScript(() => Boolean(document.querySelector('#finder').elfinder)));
+    I.executeScript(() => history.back());
+    I.waitForVisible(tab(audit) + '.active', 10);
     await checkShell(I);
 });
 

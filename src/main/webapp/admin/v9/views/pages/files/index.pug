@@ -104,6 +104,7 @@ block content
                 enableByMouseOver: false,
                 width: '100%',
                 rememberLastDir: [(${rememberLastDir})],
+                useBrowserHistory: !WJ.adminPageUrlChanged,
                 customData: {volumes: "files"},
                 sortType: 'sort_priority',
                 requestType: 'post',
@@ -212,6 +213,30 @@ block content
                 });
                 boot.dfrdsBeforeBootup.push(canBoot);
             }).elfinder('instance');
+            if (WJ.adminPageUrlChanged) {
+                // Keep the first folder in the Files entry so Back can leave this screen.
+                const finder = elFinderInstance;
+                const path = location.pathname + location.search;
+                const onFilesPage = () => location.pathname + location.search === path;
+                let firstFolder = true;
+                finder.bind('open', () => {
+                    if (!onFilesPage()) return;
+                    const thash = finder.cwd().hash;
+                    const url = path + '#elf_' + thash;
+                    if (firstFolder) {
+                        firstFolder = false;
+                        history.replaceState({ ...history.state, thash }, '', url);
+                        WJ.adminPageUrlChanged();
+                    } else if (history.state?.thash !== thash) {
+                        WJ.pushPageState({ thash }, url);
+                    }
+                });
+                WJ.adminPage.on(window, 'popstate', () => {
+                    const target = history.state?.thash;
+                    if (!onFilesPage() || !target || target === finder.cwd().hash) return;
+                    finder.request({ data: { cmd: 'open', target, onhistory: 1 }, syncOnFail: true });
+                });
+            }
             elFinderInstance.bind('destroy', () => {
                 for (const instance of openEditors) instance.toTextArea();
                 openEditors.clear();
