@@ -55,7 +55,9 @@ window.initSubmenuTabsClick = function() {
         const href = $this.attr("href") || "";
         const samePageAnchor = this.hash && this.origin === location.origin && this.pathname === location.pathname && this.search === location.search;
         if (!samePageAnchor && !href.startsWith("#") && !href.startsWith("javascript:")) return;
-        $this.parents(".md-tabs").find("li a.active").removeClass("active");
+        const $active = $this.parents(".md-tabs").find("li a.active");
+        if (samePageAnchor && !location.hash && !e.isDefaultPrevented()) $active.attr("data-wj-default-tab", "");
+        $active.removeClass("active");
         $this.addClass("active").closest("ul").removeClass("open");
         if ($(".ly-sidebar").hasClass("active")) $(".js-sidebar-toggler").trigger("click");
     });
@@ -66,9 +68,19 @@ function initShell() {
     WJ.initHelpMenu();
     WJ.initUserMenu();
 
-    window.addEventListener("hashchange", () => {
-        const link = Array.from(document.querySelectorAll(".ly-submenu a.nav-link")).find(anchor => anchor.hash && anchor.href === location.href);
-        if (!link) return;
+    window.addEventListener("hashchange", event => {
+        if (event.oldURL.split("#")[0] !== event.newURL.split("#")[0]) return;
+        const link = location.hash
+            ? Array.from(document.querySelectorAll(".ly-submenu a.nav-link")).find(anchor => anchor.href === location.href)
+            : document.querySelector(".ly-submenu [data-wj-default-tab]");
+        if (!link || link.classList.contains("active")) return;
+        if (link.dataset.wjToggle === "tab") {
+            // Run both native and jQuery tab handlers without adding a history entry.
+            const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+            click.preventDefault();
+            link.dispatchEvent(click);
+            return;
+        }
         $(link).closest(".md-tabs").find("a.active").removeClass("active");
         link.classList.add("active");
     });

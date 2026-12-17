@@ -73,6 +73,24 @@ Scenario('Header tabs and history restore the requested URL and initialize a Dat
     I.stopMockingRoute('**' + logLevels);
 });
 
+Scenario('Back and Forward restore both the Mirroring tab and its table', ({ I }) => {
+    I.amOnPage('/admin/v9/webpages/mirroring/');
+    I.waitForVisible('#groupsMirroringTable_wrapper', 10);
+    I.clickCss('#pills-docs-tab');
+    I.waitForVisible('#docsMirroringTable_wrapper', 10);
+    I.clickCss('#pills-settings-tab');
+    I.waitForVisible('#mirroringConfDataTable_wrapper', 10);
+
+    I.executeScript(() => history.back());
+    I.waitForVisible('#docsMirroringTable_wrapper', 10);
+    I.seeElement('#pills-docs-tab.active');
+    I.dontSeeElement('#mirroringConfDataTable_wrapper');
+    I.executeScript(() => history.back());
+    I.waitForVisible('#groupsMirroringTable_wrapper', 10);
+    I.executeScript(() => history.forward());
+    I.waitForVisible('#docsMirroringTable_wrapper', 10);
+});
+
 Scenario('Quick search opens an application and the same URL can be loaded directly', async ({ I }) => {
     I.amOnPage(audit);
     I.waitForVisible('button.js-search-toggler', 10);

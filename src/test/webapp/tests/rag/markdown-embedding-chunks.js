@@ -34,14 +34,14 @@ Scenario('Markdown folder tree scopes the table and preserves the web-page tab',
     DT.waitForLoader();
     await checkTableFolder(I, folders[1], 'admin', false);
 
-    I.clickCss('#pills-document-tab');
+    I.executeScript(() => history.back());
     I.waitForVisible('#editorApprootDir', 10);
     DT.waitForLoader();
     I.dontSeeCheckboxIsChecked('#includeSubfolders');
     I.assertFalse(await I.executeScript(() => embeddingChunksDataTable.column('sourcePath:name').visible()), 'Markdown paths must be hidden for web pages.');
     I.assertTrue(await I.executeScript(() => embeddingChunksDataTable.column('entityId:name').visible()), 'Web page IDs must remain visible.');
 
-    I.clickCss('#pills-markdown-tab');
+    I.executeScript(() => history.forward());
     I.waitForVisible(treeButton, 10);
     I.seeInField(folderInput, folders[1] + '/admin');
     I.dontSeeCheckboxIsChecked('#markdownIncludeSubfolders');

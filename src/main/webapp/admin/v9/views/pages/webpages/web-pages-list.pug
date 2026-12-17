@@ -851,6 +851,7 @@ block content
 
                         //console.log("folders tab clicked, e=", e, "shift=", e.shiftKey);
 
+                        const updateHistory = !e.isDefaultPrevented();
                         let click = groupsUrlClickParam;
                         let urlGroupDetails = null;
                         if ("pills-system-tab"==id) {
@@ -876,7 +877,7 @@ block content
 
                         //zmaz groupid parameter z URL aby sa nam potom znova neoznacil adresar ale zobrazil root
                         let url = window.location.protocol + '//' + window.location.host + window.location.pathname;
-                        WJ.pushPageState({path: url}, url);
+                        if (updateHistory) WJ.pushPageState({path: url}, url);
                         //$("#SomStromcek").jstree(true).deselect_all(true);
 
                         //clear search text
