@@ -568,6 +568,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 
 	         wrapper.setCharacterEncoding(currentEncoding);
 
+	         request.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
 	         chain.doFilter(request, wrapper);
 
 	         //ExportDelegate.writeExport((HttpServletResponse) servletResponse, servletRequest, wrapper);

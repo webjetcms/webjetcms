@@ -22,6 +22,13 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
+- Proxy při ukládání zkontroluje formát lokálních pravidel i název serveru pro `ProxyBySocket` (#459).
+- FFmpeg zpracuje také videa a zvukové soubory s typografickou pomlčkou nebo středovou tečkou v názvu souboru či složky. U videa kratšího než tři sekundy vytvoří náhled z prvního snímku (#459).
+- Průzkumník souborů a hromadné nahrávání ohlásí chybu, pokud úložiště soubor nezapíše (#459).
+- Při částečném importu proxy pravidel se zachová uložený port i vynechané přepínače. Proxy rozlišuje sousední cesty jako `/shop` a `/shop-help` a při přesměrování v rámci mapování zachová cookie vzdálené aplikace (#459).
+- Průzkumník souborů při nahrazení fotografie ověří příponu původního i cílového názvu pro čištění metadat. ImageMagick také zpracuje povolené názvy obrázků a složek s typografickou pomlčkou nebo středovou tečkou (#459).
+- Web stránky – automatické zrcadlení stránek a složek vyžaduje dostupný modul **Zrcadlení** i při vyplněné proměnné `structureMirroringConfig`. Bez modulu se v nastaveních stromu nezobrazí volba **Zobrazit zrcadlení**. K ponechání zrcadlení po klonování potřebuje uživatel i právo na zrcadlení. [Jednorázové klonování](redactor/apps/clone-structure/README.md) se nespustí, pokud by zrušilo stávající propojení (#454).
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
 - Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
 - Import konfigurace ukládá každý XML soubor do vlastní složky v `syncExportStorageDir`. Správce, který soubor nahrál, může import potvrdit i po opětovném přihlášení. Nedokončené importy starší 24 hodin odstraňuje stejný denní úkol jako při importu webových stránek.
@@ -39,6 +46,8 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Bezpečnost
 
+- Při [aktivaci instalátoru](install/setup/README.md#aktivace-režimu-setup) WebJET zkontroluje délku tokenu `WEBJET_SETUP_TOKEN`. Pokud token přesáhne 72 bajtů v kódování UTF-8, chybová zpráva uvede název nastavení i povolený limit (#459).
+- **Proxy** – před aktualizací zkontrolujte [mapování adresářů](redactor/apps/proxy/README.md#kontrola-mapování-před-aktualizací) typu `ProxyByHttpClient4` i `ProxyByHttpClient`. Koncový lomítko uveďte na obou cestách nebo jej na obou vynechejte. WebJET stávající záznamy automaticky neupraví. Při mapování `/local/` → `/remote` skončí požadavek na `/local/item` chybou HTTP 400 (#459).
 - Jádro WebJET CMS můžete ručně zkontrolovat akcí CodeQL na GitHube nebo na macOS skriptem `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otevře lokální HTML report v prohlížeči. [Spuštění analýzy a přístup k výsledkům](developer/backend/security.md#statická-bezpečnostní-analýza-zdrojového-kódu-sast)
 - Při přihlášení přes OAuth2 se podrobnosti o účtu a synchronizaci skupin zapisují na úrovni `DEBUG`. Účet se v diagnostice iv auditu označuje přihlašovacím jménem. [Logování OAuth2](install/oauth2/oauth2.md#logování)
 - Audit při změně konfigurační proměnné vynechá původní hodnotu, pokud byla šifrována nebo pokud správce šifruje novou hodnotu. Platí to i při vypnutí šifrování. [Citlivé údaje v auditu](sysadmin/audit/README.md#citlivé-údaje-v-audite)

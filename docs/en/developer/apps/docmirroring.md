@@ -76,11 +76,17 @@ The `bindDeleteMirrors` function in `admin/v9/src/js/pages/web-pages-list/delete
 
 ## Cloning and unmirroring
 
+For `keepMirroring=true`, the Mirroring module must be available and the user must have `cmp_mirroring` rights. Otherwise, the server returns `403` before starting the cloning and the existing links are preserved.
+
+For `keepMirroring=false`, `CloneStructureService` checks the entire target subtree including the root before the first write. It checks the source subtree only if the source root does not have a positive `sync_id`. If it finds a value of `sync_id > 0` in the table `groups` or `documents` in any of the checked subtrees, it rejects the cloning even if the mirroring module is inactive.
+
 `CloneStructureService` stores a temporary mapping in the attribute `RequestBean` named `structureMirroringConfig` during cloning. The methods `MirroringService.isEnabled` and `getRootIds` will use this mapping only in the given request. `MirroringService.isCloneAction()` will recognize cloning by the presence of the attribute. The validated source and target folder IDs are read from the parameters `srcGroupId` and `destGroupId` in `RequestBean`.
 
 Cloning does not change the global values ​​`structureMirroringDisabledOnCreate` or `syncGroupAndWebpageTitle`. Mirror services will preserve the display of source pages and the way folders are displayed in the menu when cloning; `GroupsService.canSyncTitle` will disable the synchronization of folder names with the main page during this request. Concurrent requests use the normal settings.
 
-The original attribute value is restored in the `finally` block. At `keepMirroring=true`, the mapping is then merged with the current shared configuration and saved via `ConfDB.setName`. The `saveMirroringConfig` method is synchronized within a single JVM so that concurrent clones do not overwrite each other's added mappings. At `keepMirroring=false`, the shared configuration is not changed; `syncId` is removed in the target and also in the source, if the source did not have its own `syncId` before cloning.
+The original attribute value is restored in block `finally`. At `keepMirroring=true`, the mapping is then merged with the current shared configuration and saved via `ConfDB.setName`. The `saveMirroringConfig` method is synchronized within a single JVM so that concurrent clonings do not overwrite each other's added mappings. At `keepMirroring=false`, the service preserves the shared configuration and resets only the `sync_id` allocated during cloning in the source. It resets all `sync_id` in the target subtree.
+
+It cleans temporary IDs in batches. If the write fails, it logs the error in the server log and continues with the next write. When finished, it displays a warning about incomplete cleanup.
 
 `POST /apps/clone_structure/admin/cancel_sync` accepts the parameter `rootGroupId` and requires the right `cmp_clone_structure`. An invalid or non-existent ID is rejected with the status `400`. Before calling `MirroringService.clearSyncId`, `GroupsDB.isGroupEditable` is checked for the entire subtree including the root; with `multiDomainEnabled=true` also for the membership in the current domain. With `adminCheckUserGroups=true`, `DocDB.canAccess(doc, user, true)` is additionally checked for each page. In case of insufficient rights or an incorrect domain, `403` is returned without changing the links.
 

@@ -27,6 +27,10 @@ public class Proxy
 		//utility class
 	}
 
+	static boolean usesHttpClient(ProxyBean proxy) {
+		return "ProxyByHttpClient4".equals(proxy.getProxyMethod()) || "ProxyByHttpClient".equals(proxy.getProxyMethod());
+	}
+
 	/**
 	 * Volanie proxy metody na zaklade nastaveneho parametra proxyMethod
 	 * @param proxy
@@ -37,12 +41,7 @@ public class Proxy
 	 */
 	public static void service(ProxyBean proxy, HttpServletRequest req, HttpServletResponse response) throws ServletException, IOException
 	{
-		/*if ("ProxyByHttpClient".equals(proxy.getProxyMethod()))
-		{
-			ProxyByHttpClient.service(proxy, req, response);
-			return;
-		}
-		else*/ if ("ProxyByHttpClient4".equals(proxy.getProxyMethod()) || "ProxyByHttpClient".equals(proxy.getProxyMethod()))
+		if (usesHttpClient(proxy))
 		{
 			ProxyByHttpClient4.service(proxy, req, response);
 			return;
