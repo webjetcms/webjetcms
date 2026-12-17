@@ -686,6 +686,11 @@ public class IwcmFile
 		}
 	}
 
+	/** Returns the local storage path when directory entries and lengths come from the filesystem. */
+	public Path localStoragePath() {
+		return isRemote() || isJarPackaging ? null : file.toPath();
+	}
+
 	public long getLength() {
 		return length();
 	}
