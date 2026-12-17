@@ -25,8 +25,12 @@ function getHtmlAttributes(node) {
     return attributes;
 }
 
-/** Applies HTML metadata without changing native link or text-formatting attributes. */
+/** Restores HTML metadata and same-tab behavior on imported links. */
 function setHtmlAttributes(node, value, className) {
+    if (value?.sameTab) {
+        node.removeAttribute('target');
+        node.removeAttribute('rel');
+    }
     if (hasHtmlAttributes(value)) {
         Object.keys(getHtmlAttributes(node)).forEach(name => node.removeAttribute(name));
         Object.entries(value.htmlAttributes).forEach(([name, content]) => {
@@ -197,6 +201,10 @@ export function registerHtmlAttributeFormats() {
             static formats(node, scroll) {
                 const value = super.formats(node, scroll);
                 const htmlAttributes = getHtmlAttributes(node);
+                // Quill adds target="_blank" to every link it rebuilds from HTML.
+                if (name === 'link' && scroll?.preserveLinkTarget && value && node.target.toLowerCase() !== '_blank') {
+                    return { value, htmlAttributes, sameTab: true };
+                }
                 if (Object.keys(htmlAttributes).length > 0) {
                     return { value: value ?? true, htmlAttributes };
                 }

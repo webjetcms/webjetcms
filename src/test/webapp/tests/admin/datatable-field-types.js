@@ -96,6 +96,7 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
         ' <strong data-a11y-dialog-hide="" aria-label="Close"><em data-custom="nested">Nested</em></strong>' +
         ' <span data-a11y-dialog-show="styled" style="font-weight:bold">Styled</span>' +
         ' <a data-a11y-dialog-show="nohref" role="button" tabindex="0">Without URL</a>' +
+        ' <a href="#terms" target="_self">Terms</a>' +
         ' <span lang="en">Please <a href="/terms" id="autotest-quill-anchor" data-a11y-dialog-show="terms">Open <span class="highlight"><span class="inner-highlight">terms</span></span> now</a> to continue.</span>' +
         ' <span id="autotest-quill-nested" data-a11y-dialog-show="consent" role="button" tabindex="0">Open <span class="highlight"><span class="inner-highlight" style="color: #ff0000">modal</span></span></span>' +
         ' <span id="autotest-quill-paste" data-a11y-dialog-show="consent" role="button" tabindex="0">Open modal</span>';
@@ -109,6 +110,8 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
         I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-hide] em', { 'data-custom': 'nested' });
         I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-show="styled"]', { 'data-a11y-dialog-show': 'styled' });
         I.seeElement(selector + ' a[data-a11y-dialog-show="nohref"]:not([href])');
+        I.seeElement(selector + ' a[href="#terms"]:not([target])');
+        I.seeElement(selector + ' #autotest-quill-anchor[href="/terms"]:not([target])');
         I.seeNumberOfElements(selector + ' [data-a11y-dialog-show="terms"]', 1);
         I.seeTextEquals('Open terms now', selector + ' span[lang="en"] a#autotest-quill-anchor');
         I.seeElement(selector + ' #autotest-quill-anchor .highlight .inner-highlight');

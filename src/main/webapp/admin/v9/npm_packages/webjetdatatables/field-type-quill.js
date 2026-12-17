@@ -352,6 +352,7 @@ export function typeQuill() {
             // Add the matcher to the clipboard module
             const clipboard = conf._quill.clipboard;
             if (oneLine) {
+                conf._quill.scroll.preserveLinkTarget = conf.className.split(/\s+/).includes('quill-preserve-link-target');
                 const normalizeHTML = clipboard.normalizeHTML.bind(clipboard);
                 clipboard.normalizeHTML = doc => {
                     normalizeHTML(doc);

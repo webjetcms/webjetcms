@@ -101,7 +101,7 @@ public class FormItemEntity extends BaseEditorFields {
     private transient Integer[] regexValidationArr;
 
     @Column(name = "label")
-    @DataTableColumn(inputType = DataTableColumnType.QUILL, title = "components.formsimple.label-field", className="quill-oneline", hidden = true)
+    @DataTableColumn(inputType = DataTableColumnType.QUILL, title = "components.formsimple.label-field", className="quill-oneline quill-preserve-link-target", hidden = true)
     @jakarta.persistence.Convert(converter = AllowSafeHtmlWithBlankTargetConverter.class)
     private String label;
 
