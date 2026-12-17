@@ -2573,6 +2573,7 @@ export const dataTableInit = options => {
                     "data-dtbtn": "import"
                 },
                 action: function () {
+                    if (window.datatableImportModal.TABLE !== TABLE) $("#dt-settings-import1").trigger("click");
                     window.datatableImportModal.tableId = TABLE.DATA.id;
                     //nastav importu aktualnu datatable
                     window.datatableImportModal.TABLE = TABLE;
