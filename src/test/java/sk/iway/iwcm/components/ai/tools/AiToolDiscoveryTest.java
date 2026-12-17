@@ -333,16 +333,20 @@ class AiToolDiscoveryTest {
         }
     }
 
-    /** A stale folder ID must produce a translated DataTable error on both read routes. */
+    /** A missing folder or parent of a new folder must produce a translated error on both read routes. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void missingFolderReportsRequestedId(boolean tool) throws Exception {
+    @CsvSource({"true, 999", "false, 999", "true, -1", "false, -1"})
+    void missingFolderReportsRequestedId(boolean tool, int id) throws Exception {
         useWebsiteBuilder();
         assertNotNull(registry.lookup("groups_get_one"));
-        var request = tool ? toolRequest("groups_get_one", Map.of("id", 999)) : get("/admin/rest/groups/999");
+        var args = id == -1 ? Map.of("id", id, "groupId", 999) : Map.of("id", id);
+        var request = tool ? toolRequest("groups_get_one", args) : get("/admin/rest/groups/{id}", id);
+        if (!tool && id == -1) request.param("groupId", "999");
         try (var access = mockStatic(GroupsDB.class); var translations = mockStatic(Prop.class)) {
-            var groups = mock(GroupsDB.class);
+            var groups = mock(GroupsDB.class, CALLS_REAL_METHODS);
+            doReturn(null).when(groups).getGroup(999);
             access.when(GroupsDB::getInstance).thenReturn(groups);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), eq(999))).thenCallRealMethod();
             var prop = mock(Prop.class);
             translations.when(() -> Prop.getInstance(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(prop);
             when(prop.getTextWithParams("java.GroupsTreeRestController.move.group_not_found", "999"))
@@ -351,6 +355,7 @@ class AiToolDiscoveryTest {
             var response = perform(request, 200);
             assertEquals("exception: Folder 999 not found", json.readTree(response.getContentAsByteArray()).required("error").asString());
             verify(groups).getGroup(999);
+            verify(groups, never()).getNewGroupDetails("", 999);
         }
     }
 

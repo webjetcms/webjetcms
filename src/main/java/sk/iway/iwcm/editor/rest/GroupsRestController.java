@@ -241,6 +241,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             int parentGroupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
 
             if (GroupsDB.isGroupEditable(user, parentGroupId)==false) return null;
+            if (parentGroupId > 0 && groupsDB.getGroup(parentGroupId) == null)
+                throwError("java.GroupsTreeRestController.move.group_not_found", String.valueOf(parentGroupId));
 
             group = groupsDB.getNewGroupDetails("", parentGroupId);
             group.setDomainName(Constants.getBoolean("multiDomainEnabled") ? DocDB.getDomain(getRequest()) : "");
