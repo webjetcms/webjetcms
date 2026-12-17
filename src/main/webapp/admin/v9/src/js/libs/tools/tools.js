@@ -217,6 +217,7 @@ export class Tools {
         } catch (e) {
         }
 
+        if (searchObject[queryKey] === String(queryValue) && !excludeCopy.some(key => Object.hasOwn(searchObject, key))) return;
         if (queryValue!=null && queryValue!="") searchObject[queryKey] = queryValue;
         /** @type {string} */
         let updatedQuery = '';
