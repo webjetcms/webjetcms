@@ -9,6 +9,7 @@ const { JSDOM } = require('jsdom');
 function fixture(t) {
     const dom = new JSDOM('<button id="trigger">Reset</button>');
     t.after(() => dom.window.close());
+    const $ = require('jquery')(dom.window);
     const trigger = dom.window.document.querySelector('button');
     trigger.focus();
     const calls = [];
@@ -17,17 +18,31 @@ function fixture(t) {
         translate: key => key,
         focusWithoutTooltip: element => { calls.push(['focus', element]); element.focus(); }
     };
-    const context = vm.createContext({ document: dom.window.document, WJ, toastr: {
+    const context = vm.createContext({ $, document: dom.window.document, WJ, toastr: {
         info: (message, title, options) => {
             toastOptions = options;
-            return { off: namespace => calls.push(['off', namespace]) };
+            const toast = $('<div>').html(message).appendTo('body');
+            toast.off = namespace => calls.push(['off', namespace]);
+            return toast;
         }
     } });
     const source = fs.readFileSync(path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js/webjet.js'), 'utf8');
     const start = source.indexOf('    function confirm(options) {');
     vm.runInContext(source.slice(start, source.indexOf('\n    /**', start + 1)), context);
-    return { trigger, calls, confirm: context.confirm, hidden: () => toastOptions.onHidden() };
+    return { $, trigger, calls, confirm: context.confirm, shown: () => toastOptions.onShown(), hidden: () => toastOptions.onHidden() };
 }
+
+test('Removing page-owned UI on navigation disables a pending confirmation', t => {
+    const { $, confirm, shown } = fixture(t);
+    const success = t.mock.fn();
+    confirm({ title: 'Delete users', success });
+    shown();
+    const button = $('[id^="confirmationYes"]')[0];
+    $('[data-wj-page-owned]').remove();
+    button.click();
+    assert.equal(button.isConnected, false);
+    assert.equal(success.mock.callCount(), 0);
+});
 
 test('Shared confirmation runs optional close cleanup before restoring tooltip-safe focus', t => {
     const { trigger, calls, confirm, hidden } = fixture(t);

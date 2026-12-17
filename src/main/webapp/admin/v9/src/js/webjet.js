@@ -81,15 +81,13 @@ const WJ = (() => {
             changeDomainImpl(domainName);
         }
         else {
+            select.value = $(select).data('previous');
+            $(select).selectpicker('val', select.value);
             WJ.confirm({
                 title: title,
                 message: message,
                 success: () => {
                     changeDomainImpl(domainName);
-                },
-                cancel: () => {
-                    select.value = $(select).data('previous');
-                    $(select).selectpicker('val', select.value);
                 }
             });
         }
@@ -647,6 +645,7 @@ const WJ = (() => {
                 closeHtml: '<button class="btn btn-close toast-close-button" aria-label="'+WJ.translate('button.close')+'"><i class="ti ti-x" aria-hidden="true"></i></button>'
             }
         );
+        toastrInstance?.attr('data-wj-page-owned', '');
     }
 
     /**

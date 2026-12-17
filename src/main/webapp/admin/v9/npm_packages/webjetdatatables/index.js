@@ -3843,6 +3843,7 @@ export const dataTableInit = options => {
      * @param {*} ids
      */
     function _executeAction(action, ids, customData = null) {
+        if (page.signal?.aborted) return;
         $("#"+DATA.id+"_wrapper .dt-processing").show();
 
         $.post({
