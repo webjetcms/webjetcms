@@ -37,28 +37,16 @@
         //
         $("div#select_wrapper").insertBefore("button.buttons-create");
 
-        //Init select
-        ChartTools.setSelect(url + "/supported-deliveries", null, "deliveryMethodSelect");
-
-        $("#deliveryMethodSelect").on("change", function() {
-            deliveryMethodsDataTable.setAjaxUrl(WJ.urlUpdateParam(url, "deliveryMethod", $('#deliveryMethodSelect').val()));
+        const $method = $("#deliveryMethodSelect");
+        const createButton = deliveryMethodsDataTable.button(".buttons-create");
+        createButton.disable();
+        $method.on("change", function() {
+            if (!this.isConnected || !this.value) return;
+            deliveryMethodsDataTable.setAjaxUrl(WJ.urlUpdateParam(url, "deliveryMethod", this.value));
+            createButton.enable();
         });
-
-    });
-
-    WJ.adminPage.on(window, 'load', () => {
-        const maxIteration = 5;
-        let currentiteration = 0;
-        const interval = WJ.adminPage.setInterval(() => {
-            currentiteration++;
-            let value =  $('#deliveryMethodSelect').val();
-            if(value != null && value !== "") {
-                deliveryMethodsDataTable.setAjaxUrl(WJ.urlUpdateParam(url, "deliveryMethod", value));
-                clearInterval(interval);
-            } else if(currentiteration === maxIteration) {
-                clearInterval(interval);
-            }
-        }, 300);
+        ChartTools.setSelect(url + "/supported-deliveries", null, "deliveryMethodSelect")
+            .then(() => $method.trigger("change"));
     });
 </script>
 
