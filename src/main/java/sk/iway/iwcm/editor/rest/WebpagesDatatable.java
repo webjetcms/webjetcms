@@ -319,9 +319,14 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
         List<NotifyBean> notifyList = new ArrayList<>();
         DocDetails docToReturn = WebpagesService.getOneItem(id, groupId, Tools.getIntValue(history, -1), editorFacade, docAtrDefRepository, notifyList, getRequest());
+        if (tool && id > 0 && docToReturn == null) throw unavailablePage(id);
         addNotify(notifyList);
 
         return docToReturn;
+    }
+
+    static ResponseStatusException unavailablePage(Long id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Webpage " + id + " is unavailable.");
     }
 
     @Override

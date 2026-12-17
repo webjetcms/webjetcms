@@ -52,6 +52,7 @@ import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.OptionDto;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -221,6 +222,19 @@ public class WebpagesRestController extends WebpagesDatatable {
             .filter(group -> remove == false || assigned.contains(group.getUserGroupId()))
             .map(group -> new OptionDto(group.getUserGroupName(), String.valueOf(group.getUserGroupId()), null))
             .toList();
+    }
+
+    /** Check all tool targets before the DataTable starts applying the action one page at a time. */
+    @Override
+    @PreAuthorize("@WebjetSecurityService.checkAccessAllowedOnController(this)")
+    @PostMapping("/action/{action}")
+    public ResponseEntity<DatatableResponse<DocDetails>> action(@PathVariable String action, @RequestParam("ids[]") Long[] ids) {
+        if (isWebpageToolRequest()) {
+            for (Long id : ids) {
+                if (id == null || id < 1 || id > Integer.MAX_VALUE || !exists(id.intValue())) throw unavailablePage(id);
+            }
+        }
+        return super.action(action, ids);
     }
 
     /** Applies a group delta to freshly loaded editor data through the normal save workflow. */

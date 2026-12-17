@@ -789,6 +789,43 @@ class AiToolDiscoveryTest {
     }
 
     @Test
+    void webpageActionsCheckAllTargetsBeforeProcessingTheFirstPage() throws Exception {
+        useWebsiteBuilder();
+        WebpagesRestController controller = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        var page = new DocDetails();
+        page.setDocId(101);
+        doReturn(true).when(controller).exists(101);
+        doReturn(false).when(controller).exists(999);
+        doReturn(page).when(controller).getOneItem(101);
+        doReturn(true).when(controller).checkItemPerms(page, 101L);
+        doReturn(true).when(controller).processAction(page, "addPerexGroup");
+
+        var response = perform(toolRequest("webpages_action", Map.of(
+                "action", "addPerexGroup", "ids[]", List.of(101, 999), "customData", 30)), 404);
+        assertTrue(response.getContentAsString().contains("999"));
+        verify(controller, never()).getOneItem(101);
+
+        perform(toolRequest("webpages_action", Map.of(
+                "action", "addPerexGroup", "ids[]", List.of(101), "customData", 30)), 200);
+        verify(controller).processAction(page, "addPerexGroup");
+    }
+
+    @Test
+    void webpageActionsReportPagesThatDisappearAfterValidation() throws Exception {
+        useWebsiteBuilder();
+        WebpagesRestController controller = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        doReturn(true).when(controller).exists(999);
+
+        var response = perform(toolRequest("webpages_action", Map.of(
+                "action", "addPerexGroup", "ids[]", List.of(999), "customData", 30)), 404);
+        assertTrue(response.getContentAsString().contains("999"));
+        verify(context.getBean(EditorFacade.class)).getDocForEditor(eq(999), eq(-1), anyInt());
+
+        perform(post("/admin/rest/web-pages/action/addPerexGroup").param("ids[]", "999").param("customData", "30"), 200);
+        verify(controller, never()).processAction(any(), anyString());
+    }
+
+    @Test
     void webpageToolsRequireExplicitPublicationChoicesAndCannotUseTheBatchEditor() throws Exception {
         useWebsiteBuilder();
         var folder = Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site");
