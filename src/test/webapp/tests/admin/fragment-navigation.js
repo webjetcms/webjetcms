@@ -117,6 +117,7 @@ Scenario('The SQL monitoring tab initializes its application module on every vis
     const sql = monitoring + 'sql/';
     I.amOnPage(monitoring);
     I.waitForVisible(tab(sql), 10);
+    const filterCount = await I.executeScript(() => $.fn.dataTable.ext.search.length);
     rememberShell(I);
     for (let visit = 0; visit < 2; visit++) {
         I.clickCss(tab(sql));
@@ -126,6 +127,7 @@ Scenario('The SQL monitoring tab initializes its application module on every vis
         await checkShell(I);
         I.executeScript(() => history.back());
         I.waitForVisible(tab(monitoring) + '.active', 10);
+        I.assertEqual(await I.executeScript(() => $.fn.dataTable.ext.search.length), filterCount);
     }
 });
 

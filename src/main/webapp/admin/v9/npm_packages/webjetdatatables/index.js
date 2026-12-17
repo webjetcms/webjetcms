@@ -2158,9 +2158,8 @@ export const dataTableInit = options => {
             CustomFields.update(EDITOR, action);
         });
 
-        $.fn.dataTable.ext.search.push(
-            function (settings, data, dataIndex) {
-
+        if (!DATA.serverSide || DATA.isLocalJson) {
+            const tableFilter = function (settings, data) {
                 if (typeof TABLE === "undefined" || typeof TABLE.DATA === "undefined" || typeof TABLE.DATA.id === "undefined") return true;
 
                 // When you have more serverSide:false tables, search will apply search from all tables in page
@@ -2252,9 +2251,16 @@ export const dataTableInit = options => {
                 });
 
                 return isOk;
+            };
 
-            }
-        );
+            const filters = $.fn.dataTable.ext.search;
+            filters.push(tableFilter);
+            dataTableInit.on('destroy.dt', function (event) {
+                if (event.target !== this) return;
+                const index = filters.indexOf(tableFilter);
+                if (index >= 0) filters.splice(index, 1);
+            });
+        }
 
         var editButtonExtends = "edit";
         if (DATA.fetchOnEdit) editButtonExtends = "editRefresh";
