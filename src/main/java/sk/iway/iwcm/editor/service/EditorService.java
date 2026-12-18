@@ -42,6 +42,7 @@ import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.DocPublishService;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
@@ -1512,6 +1513,9 @@ public class EditorService {
 
 		//Do update itself
 		updateWebpage(editedDoc, dt);
+		if (editedDoc.getEditorFields().isRequestPublish()) {
+			DocPublishService.syncExistingCopies(docDB, editedDoc.getDocId());
+		}
 
 		//Update docHistory record (no more waiting)
 		historyRepo.save(editedHistory);

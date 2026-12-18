@@ -14,6 +14,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.editor.DocNoteBean;
 import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
@@ -177,24 +178,7 @@ public class DocPublishService {
             // set until all live copies are saved, allowing a retry after a partial failure.
             if (planned != null) planned.publishMedia(docDetails);
 
-            // Propagate published content to multigroup copies, preserving each copy's URL,
-            // redirect and folder. Read the master from the database after the page flush.
-            DocDetails masterDocDetails = null;
-            for(Integer slaveDocId : MultigroupMappingDB.getSlaveDocIds(docDetails.getDocId()))
-            {
-                if (masterDocDetails == null) masterDocDetails = docDB.getDoc(docDetails.getDocId(), -1, false);
-                DocDetails slaveDoc = docDB.getBasicDocDetails(slaveDocId, false);
-                if (slaveDoc != null) {
-                    masterDocDetails.setVirtualPath(slaveDoc.getVirtualPath());
-                    masterDocDetails.setExternalLink(slaveDoc.getExternalLink());
-                    masterDocDetails.setDocId(slaveDocId);
-                    masterDocDetails.setGroupId(slaveDoc.getGroupId());
-                    if (DocDB.saveDoc(masterDocDetails) == false) {
-                        throw new IllegalStateException("Could not publish multigroup page " + slaveDocId);
-                    }
-                }
-
-            }
+            syncExistingCopies(docDB, docDetails.getDocId());
 
             // Copy the revision's editor note to the live page, retaining its author and timestamp.
             DocNoteBean historyNote = DocNoteDB.getInstance().getDocNote(-1, docDetails.getHistoryId());
@@ -243,6 +227,32 @@ public class DocPublishService {
             // Restore the triggering request and release the per-page guard on success, skip or error.
             SetCharacterEncodingFilter.setCurrentRequestBean(previous);
             publishing.remove(docId);
+        }
+    }
+
+    /** Propagate the published page to existing copies without changing their mappings. */
+    public static void syncExistingCopies(DocDB docDB, int masterDocId) {
+        List<Integer> copyIds = MultigroupMappingDB.getSlaveDocIds(masterDocId);
+        if (copyIds.isEmpty()) return;
+
+        DocDetails published = docDB.getDoc(masterDocId, -1, false);
+        if (published == null) throw new IllegalStateException("Could not load published page " + masterDocId);
+        boolean keepOrder = Constants.getBoolean("multiGroupKeepSortPriority");
+        for (int copyId : copyIds) {
+            DocDetails copy = docDB.getBasicDocDetails(copyId, false);
+            if (copy == null) continue;
+
+            published.setDocId(copyId);
+            published.setGroupId(copy.getGroupId());
+            published.setVirtualPath(copy.getVirtualPath());
+            published.setExternalLink(copy.getExternalLink());
+            if (keepOrder) published.setSortPriority(copy.getSortPriority());
+            // setSyncId ignores zero, so explicitly clear the previous copy's ID.
+            int syncId = DocMirroringServiceV9.getSyncId(copyId);
+            published.setSyncId(syncId > 0 ? syncId : -1);
+            if (DocDB.saveDoc(published) == false) {
+                throw new IllegalStateException("Could not publish multigroup page " + copyId);
+            }
         }
     }
 
