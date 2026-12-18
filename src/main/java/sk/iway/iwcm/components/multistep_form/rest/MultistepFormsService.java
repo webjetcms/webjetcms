@@ -17,10 +17,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.text.StringEscapeUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1161,7 +1163,7 @@ public class MultistepFormsService {
         JSONObject cleaned = new JSONObject(json.replace("|", "").replace("~", ""));
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
         for (FormItemEntity field : fields) {
-            if ("radio".equals(field.getFieldType()) || isFieldtypeIterable(field.getFieldType(), prop)) {
+            if (isChoiceField(field.getFieldType(), prop)) {
                 cleaned.put(field.getItemFormId(), received.opt(field.getItemFormId()));
             }
         }
@@ -1798,8 +1800,8 @@ public class MultistepFormsService {
                 continue;
             }
 
-            // Trim text field values when trimValue is enabled (iterable/wysiwyg fields are excluded)
-            if (Tools.isTrue(stepItem.getTrimValue()) && !"radio".equals(stepItem.getFieldType()) && !isFieldtypeIterable(stepItem.getFieldType(), prop) && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
+            // Preserve exact choice values even if a previous field type had trimming enabled.
+            if (Tools.isTrue(stepItem.getTrimValue()) && !isChoiceField(stepItem.getFieldType(), prop) && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
                 String value = received.optString(itemFormId, "");
                 received.put(itemFormId, value.trim());
             }
@@ -1885,14 +1887,35 @@ public class MultistepFormsService {
         return Parser.unescapeEntities(value, true);
     }
 
+    private static boolean isChoiceField(String type, Prop prop) {
+        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getSingleCheckbox(type, prop) != null;
+    }
+
+    /** Detect a standalone checkbox in the server template, including custom field types. */
+    private static Element getSingleCheckbox(String type, Prop prop) {
+        String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
+        if (!Strings.CI.contains(html, "checkbox") || html.contains("${iterable}")) return null;
+
+        var inputs = Jsoup.parseBodyFragment(html).select("input[type=checkbox]");
+        return inputs.size() == 1 ? inputs.first() : null;
+    }
+
     /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
     private boolean hasInvalidOption(FormItemEntity field, Object answer, Prop prop, HttpServletRequest request, Map<String, Set<String>> radioOptions) {
         String type = field.getFieldType();
         if (answer == null || "".equals(answer)) return false;
         boolean radio = "radio".equals(type);
-        if (!radio && !isFieldtypeIterable(type, prop)) return false;
+        Element checkbox = getSingleCheckbox(type, prop);
+        if (!radio && checkbox == null && !isFieldtypeIterable(type, prop)) return false;
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
+        if (checkbox != null) {
+            String expected = checkbox.hasAttr("value") ? checkbox.attr("value") : "on";
+            if (expected.contains("${value}")) {
+                expected = expected.replace("${value}", renderedOptionValue(Tools.getStringValue(field.getValue(), ""), request));
+            }
+            return selected.length() != 1 || !expected.equals(selected.get(0));
+        }
         if (radio) {
             return selected.length() != 1 || !(selected.get(0) instanceof String value)
                 || !radioOptions.getOrDefault(field.getItemFormId(), Set.of()).contains(value);

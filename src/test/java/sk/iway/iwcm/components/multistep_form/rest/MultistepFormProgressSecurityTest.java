@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -151,7 +152,10 @@ class MultistepFormProgressSecurityTest {
             if (call.getMethod().getName().equals("getText")) {
                 String key = call.getArgument(0);
                 if (key.equals("components.formsimple.input.verify_code")) return "<input class='verify-code-single'>";
-                if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox'>";
+                if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox' value='${value}'>";
+                if (key.equals("components.formsimple.input.suhlasPodmienky")) return "<input type='checkbox' value='true'>";
+                if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
+                if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
                 if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
                 if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' value='${value}'>${value-label}";
                 if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' value='${value}'>${value-label}";
@@ -325,7 +329,7 @@ class MultistepFormProgressSecurityTest {
     @Test
     void conditionallyHiddenCaptchaDoesNotConsumeAToken() throws Exception {
         condition(fields.get(1), ConditionType.VISIBILITY, "invoice", "yes");
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         submit(1, first("Dummy", "bad"));
         assertTrue(captchaCalls.isEmpty());
         allowFinal = true;
@@ -398,9 +402,9 @@ class MultistepFormProgressSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {"draft", "failed-resubmit", "session-answer", "choices"})
     void changedEarlierValuesCannotReuseOldConfirmation(String change) throws Exception {
-        if (change.equals("choices")) field(1, "options", "checkbox", false);
+        if (change.equals("choices")) field(1, "options", "checkboxgroup", false).setValue("a,b|c");
         JSONObject valid = first("Dummy", token(1)).put("options", new JSONArray().put("a,b").put("c"));
-        submit(1, valid);
+        assertEquals(2, submit(1, valid).getLong("step-id"));
         switch (change) {
             case "draft" -> draft(1, new JSONObject().put("name", "Changed"));
             case "failed-resubmit" -> assertTrue(submit(1, first("", token(2))).has("fieldErrors"));
@@ -451,7 +455,7 @@ class MultistepFormProgressSecurityTest {
     @Test
     void returningPreservesHiddenDraftButClearsConfirmedAnswer() throws Exception {
         defineSteps(3);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         FormItemEntity company = field(2, "company", "text", true);
         condition(company, ConditionType.VISIBILITY, "invoice", "yes");
         field(3, "last", "text", false);
@@ -493,6 +497,61 @@ class MultistepFormProgressSecurityTest {
         assertEquals(-1, submit(1, first("Only step", token(1))).getLong("step-id"));
         assertEquals(List.of(Map.of("name", "Only step")), saved);
         assertEquals(List.of("counter", "custom", "save"), finalEffects);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"suhlasPodmienky, true", "checkbox, yes", "customConsent, A&B", "defaultConsent, on"})
+    void singleCheckboxRequiresItsExactRenderedValue(String type, String expected) throws Exception {
+        field(2, "consent", type, true).setValue("yes");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject();
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").getString("consent").contains("checkform.title.required"));
+        assertTrue(submit(2, answers.put("consent", "")).getJSONObject("fieldErrors").getString("consent").contains("checkform.title.required"));
+        for (Object invalid : List.of("false", "unknown", expected + "~", "|" + expected, true, JSONObject.NULL,
+                new JSONArray(List.of(expected, expected)))) {
+            assertEquals("components.multistep_form.invalid_option",
+                submit(2, answers.put("consent", invalid)).getJSONObject("fieldErrors").getString("consent"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_consent"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("consent", expected)).getLong("step-id"));
+        assertEquals(expected, saved.get(0).get("consent"));
+    }
+
+    @Test
+    void optionalConsentRejectsUnknownValuesButAllowsNoSelection() throws Exception {
+        field(2, "consent", "suhlasPodmienky", false);
+        submit(1, first("Dummy", token(1)));
+        setBody(request, new JSONObject().put("consent", "false"));
+        var result = controller.saveForm(FORM, 2L, "en", request);
+        JSONObject response = new JSONObject(result.getBody());
+        assertEquals("VALIDATION_FAILED", response.getString("code"));
+        assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("consent"));
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("", saved.get(0).get("consent"));
+    }
+
+    @Test
+    void confirmedCheckboxPreservesItsExactValueAndIsRecheckedBeforeSave() throws Exception {
+        FormItemEntity consent = field(1, "consent", "checkbox", true);
+        consent.setTrimValue(true);
+        consent.setValue(" A&amp;B~C|D ");
+        String value = " A&B~C|D ";
+        assertEquals(2, submit(1, first("Dummy", token(1)).put("consent", value)).getLong("step-id"));
+        assertArrayEquals(new String[] {value}, MultistepFormsService.getSavedSelectedValues(FORM, "consent", request));
+        consent.setValue("updated");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("consent"));
+        assertTrue(finalEffects.isEmpty());
+        assertEquals(2, submit(1, first("Dummy", token(2)).put("consent", "updated")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("updated", saved.get(0).get("consent"));
     }
 
     @Test
@@ -642,7 +701,7 @@ class MultistepFormProgressSecurityTest {
     @ValueSource(strings = {"visibility", "requirement"})
     void hiddenAndOptionalConditionalFieldsRemainPermitted(String kind) throws Exception {
         FormItemEntity dependent = field(1, "company", "text", true);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
         submit(1, first("Dummy", token(1)));
         allowFinal = true;
@@ -654,7 +713,7 @@ class MultistepFormProgressSecurityTest {
     @ValueSource(strings = {"visibility", "requirement"})
     void activeConditionalRequiredFieldMustPass(String kind) throws Exception {
         FormItemEntity dependent = field(2, "company", "text", true);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
         submit(1, first("Dummy", token(1)).put("invoice", "yes"));
         // A client cannot hide a second-step required field by spoofing a first-step condition value.

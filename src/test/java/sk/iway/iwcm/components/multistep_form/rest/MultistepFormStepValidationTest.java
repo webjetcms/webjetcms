@@ -175,7 +175,7 @@ class MultistepFormStepValidationTest {
             Prop prop = mock(Prop.class);
             when(prop.getText("checkform.title.required")).thenReturn("Required field");
             when(prop.getText("validation.expression.valueFailedExpression")).thenReturn("Invalid format");
-            when(prop.getText("components.formsimple.input.checkbox")).thenReturn("<input type=\"checkbox\">");
+            when(prop.getText("components.formsimple.input.checkbox")).thenReturn("<input type=\"checkbox\" value=\"yes\">");
             RegExpEntity regex = new RegExpEntity();
             regex.setId(1L);
             regex.setType("alphanumeric");

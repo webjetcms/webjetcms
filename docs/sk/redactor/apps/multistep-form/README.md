@@ -112,6 +112,8 @@ V karte **Pokročilé** môžete nastaviť ďalšie voliteľné parametre ako:
 
 Pri odoslaní kroku musí každá vybraná hodnota patriť medzi **Povolené možnosti**. Ak má napríklad možnosť text *Slovensko* a hodnotu `SK`, formulár prijme hodnotu `SK`. Ak návštevník zadá inú hodnotu, pri poli sa zobrazí správa **Zadaná hodnota v poli nie je platná.** a výber môže opraviť. Platí to aj pre automatické dopĺňanie. Ak počas vypĺňania zanikne už vybraná možnosť, pri konečnom odoslaní sa formulár vráti na krok s týmto výberom.
 
+Pri samostatnom zaškrtávacom poli WebJET automaticky overí hodnotu zaškrtnutej možnosti. Pre **Súhlas s podmienkami** nemusíte nastavovať povolenú hodnotu. Ak chcete vyžadovať súhlas pri odoslaní formulára, zapnite **Povinné pole**.
+
 Ak v jednom kroku zoskupíte viac položiek **Výberové pole (radio)** rovnakým názvom a nastavením povinnosti, návštevník môže odoslať hodnotu ktorejkoľvek zobrazenej položky z tejto skupiny.
 
 - **Použiť prepojenie na číselník** - prepínač, ktorý určuje, či sa možnosti výberového poľa zadávajú manuálne cez **Povolené možnosti**, alebo sa načítajú dynamicky z aplikácie [Číselníky](../../apps/enumeration/README.md).
