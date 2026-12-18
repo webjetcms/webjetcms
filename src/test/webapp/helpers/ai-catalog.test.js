@@ -88,11 +88,25 @@ test('the webpage skill distinguishes routine edits from draft requests when his
     assert.match(disabled, /requests a draft or asks not to publish.*explicit confirmation before saving directly/);
 });
 
-test('Website Builder and the webpage skill require a preview and separate confirmation for permanent deletion', () => {
+function webpagePolicies() {
     const skill = readEntry('skills', 'Webpages_Management_1.0.md');
     const builder = readEntry('assistants', 'DOC-HTML-01 Website Builder.md');
     const policy = JSON.parse(builder.instructions).cms_operations.action_and_publication_policy.join('\n');
-    for (const instructions of [skill.instructions, policy]) {
+    return [skill.instructions, policy];
+}
+
+test('Website Builder and the webpage skill distinguish immediate attribute and copy changes from draft content', () => {
+    for (const instructions of webpagePolicies()) {
+        assert.match(instructions, /editorFields\.attrs.*editorFields\.groupCopyDetails.*immediately.*draft.*approval.*scheduled/i);
+        assert.match(instructions, /preserve.*attributes.*linked copies.*unless/i);
+        assert.match(instructions, /content-only edits, omit|omit both optional fields for content-only edits/i);
+        assert.match(instructions, /groupCopyDetails=\[\] only.*explicitly.*remove all linked copies/i);
+        assert.match(instructions, /live site.*unchanged.*explain.*wait for explicit confirmation before saving/i);
+    }
+});
+
+test('Website Builder and the webpage skill require a preview and separate confirmation for permanent deletion', () => {
+    for (const instructions of webpagePolicies()) {
         assert.match(instructions, /webpages_get_deletion_preview.*groups_get_deletion_preview/);
         assert.match(instructions, /groups_handle_editor.*action=remove/);
         assert.match(instructions, /preview fails.*flag is missing.*stop/);
@@ -115,20 +129,38 @@ test('localized deletion tools warn about disabled history in the short preview'
     }
 });
 
-test('localized webpage edit tools preserve visibility and ask for confirmation only for draft or no-publish requests', () => {
+test('localized webpage edit tools preserve visibility and distinguish immediate changes from draft content', () => {
     const key = 'components.ai.tools.webpages_edit.description=';
-    for (const [locale, routine, confirmation] of [
-        ['', /bežnej úprave.*editorFields\.requestPublish=true.*bez ďalšieho potvrdenia.*zachovajte.*available/, /pracovnú verziu alebo zakazuje publikovanie.*výslovný súhlas/],
-        ['_cz', /běžné úpravě.*editorFields\.requestPublish=true.*bez dalšího potvrzení.*zachovejte.*available/, /pracovní verzi nebo zakazuje publikování.*výslovný souhlas/],
-        ['_en', /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/, /requests a draft or asks not to publish.*explicit confirmation/]
+    for (const [locale, ...rules] of [
+        ['',
+            /bežnej úprave.*editorFields\.requestPublish=true.*bez ďalšieho potvrdenia.*zachovajte.*available/,
+            /pracovnú verziu alebo zakazuje publikovanie.*výslovný súhlas/,
+            /okamžite.*pracovnej verzii.*schvaľovaní.*plánovan/,
+            /samotného obsahu obe polia vynechajte/,
+            /editorFields\.groupCopyDetails=\[\] iba na výslovnú žiadosť.*všetkých prepojených kópií/,
+            /verejný web.*bez zmeny.*výslovný súhlas/],
+        ['_cz',
+            /běžné úpravě.*editorFields\.requestPublish=true.*bez dalšího potvrzení.*zachovejte.*available/,
+            /pracovní verzi nebo zakazuje publikování.*výslovný souhlas/,
+            /okamžitě.*pracovní verzi.*schvalování.*plánovan/,
+            /samotného obsahu obě pole vynechte/,
+            /editorFields\.groupCopyDetails=\[\] pouze na výslovnou žádost.*všech propojených kopií/,
+            /veřejný web.*beze změny.*výslovný souhlas/],
+        ['_en',
+            /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/,
+            /requests a draft or asks not to publish.*explicit confirmation/,
+            /immediately.*draft.*approval.*scheduled/,
+            /Omit both fields for content-only edits/,
+            /editorFields\.groupCopyDetails=\[\] only.*explicitly.*remove all linked copies/,
+            /live site.*unchanged.*explicit confirmation/]
     ]) {
         const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
         const description = fs.readFileSync(file, 'utf8').split('\n').find(line => line.startsWith(key))?.slice(key.length);
         assert.ok(description, file);
         // The tool preview only includes the first 160 characters.
         assert.match(description.slice(0, 160), /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*HTTP 400/, file);
-        assert.match(description, routine, file);
-        assert.match(description, confirmation, file);
+        assert.match(description, /editorFields\.attrs.*editorFields\.groupCopyDetails/, file);
+        for (const rule of rules) assert.match(description, rule, file);
     }
 });
 
