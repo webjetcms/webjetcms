@@ -20,6 +20,8 @@ Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej �
 
 Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky priamo (`requestPublish=true`) bez ďalšieho potvrdenia a zachová jej dostupnosť. Ak výslovne žiadate pracovnú verziu alebo si neželáte zmenu publikovať, asistent vám vysvetlí obmedzenie a počká na váš súhlas s priamym uložením. WebJET v tomto režime odmietne uloženie pracovnej verzie (`requestPublish=false`) s chybou HTTP 400.
 
+Pred zmazaním stránky alebo priečinka má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Ak je história vypnutá (`historyDisabled=true`), WebJET zmaže položky natrvalo bez presunu do koša. Aj pri prázdnom zozname zrkadlených položiek má asistent vtedy vysvetliť rozsah zmazania a počkať na vaše výslovné potvrdenie. Rovnaké pravidlo platí pre položky, ktoré už sú v koši.
+
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)

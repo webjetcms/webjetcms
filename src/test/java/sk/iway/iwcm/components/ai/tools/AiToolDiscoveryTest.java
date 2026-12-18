@@ -1186,6 +1186,14 @@ class AiToolDiscoveryTest {
         return request;
     }
 
+    /** The assistant needs the history flag in both deletion preview response schemas. */
+    @ParameterizedTest
+    @ValueSource(strings = {"webpages_get_deletion_preview", "groups_get_deletion_preview"})
+    void deletionPreviewExposesHistorySetting(String tool) {
+        var schema = registry.lookup(tool).definition().outputSchema();
+        assertEquals("boolean", json.valueToTree(schema).at("/properties/historyDisabled/type").asText());
+    }
+
     @Test
     void groupLookupsAndDeletionPreviewsAreReadOnlyForTextPresets() {
         assistant.setAction("generate_text");

@@ -88,6 +88,33 @@ test('the webpage skill distinguishes routine edits from draft requests when his
     assert.match(disabled, /requests a draft or asks not to publish.*explicit confirmation before saving directly/);
 });
 
+test('Website Builder and the webpage skill require a preview and separate confirmation for permanent deletion', () => {
+    const skill = readEntry('skills', 'Webpages_Management_1.0.md');
+    const builder = readEntry('assistants', 'DOC-HTML-01 Website Builder.md');
+    const policy = JSON.parse(builder.instructions).cms_operations.action_and_publication_policy.join('\n');
+    for (const instructions of [skill.instructions, policy]) {
+        assert.match(instructions, /webpages_get_deletion_preview.*groups_get_deletion_preview/);
+        assert.match(instructions, /groups_handle_editor.*action=remove/);
+        assert.match(instructions, /preview fails.*flag is missing.*stop/);
+        assert.match(instructions, /historyDisabled=true.*already in Trash.*permanent.*separate explicit confirmation/);
+        assert.match(instructions, /historyDisabled=false.*active items.*Trash/);
+    }
+});
+
+test('localized deletion tools warn about disabled history in the short preview', () => {
+    for (const [locale, confirmation] of [['', /výslovné potvrdenie/], ['_cz', /výslovné potvrzení/], ['_en', /explicit confirmation/]]) {
+        const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
+        const lines = fs.readFileSync(file, 'utf8').split('\n');
+        for (const name of ['webpages_get_deletion_preview', 'groups_get_deletion_preview', 'webpages_delete', 'groups_delete', 'groups_handle_editor']) {
+            const key = 'components.ai.tools.' + name + '.description=';
+            const description = lines.find(line => line.startsWith(key))?.slice(key.length);
+            assert.ok(description, file + ' ' + name);
+            assert.match(description.slice(0, 160), /historyDisabled=true/, file + ' ' + name);
+            assert.match(description, confirmation, file + ' ' + name);
+        }
+    }
+});
+
 test('localized webpage edit tools preserve visibility and ask for confirmation only for draft or no-publish requests', () => {
     const key = 'components.ai.tools.webpages_edit.description=';
     for (const [locale, routine, confirmation] of [
