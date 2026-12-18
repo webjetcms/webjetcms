@@ -1217,6 +1217,74 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** Direct folder writes return the current approval notice on the row. The editor reports it once per batch. */
+    @ParameterizedTest
+    @CsvSource({"groups_add, false", "groups_edit, false", "groups_edit, true", "groups_handle_editor, false"})
+    void folderSaveReturnsApprovalNoticeOnlyWhenPending(String tool, boolean cachedFields) throws Exception {
+        useWebsiteBuilder();
+        boolean create = "groups_add".equals(tool);
+        boolean batch = "groups_handle_editor".equals(tool);
+        var approval = context.getBean(ApproveService.class);
+        when(approval.needApprove()).thenReturn(true);
+        String key = create ? "approve.group.new.notification.text" : "approve.group.notification.text";
+        when(approval.getApproverNotifBody(key)).thenReturn("Sent to Alex for approval");
+        var schedules = context.getBean(GroupSchedulerDtoRepository.class);
+        when(schedules.save(any(GroupSchedulerDto.class))).thenAnswer(call -> call.getArgument(0));
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        stored.setGroupName("News");
+        if (cachedFields) stored.setEditorFields(new GroupEditorField());
+        var fields = folderEditorFields();
+        var row = Map.of("groupName", "Sports", "navbarName", "Sports", "internal", false, "editorFields", fields);
+        Map<String, ?> args = switch (tool) {
+            case "groups_add" -> Map.of("body", row);
+            case "groups_edit" -> Map.of("id", 10, "body", row);
+            default -> Map.of("body", Map.of("action", "edit", "data", Map.of("10", row)));
+        };
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var access = mockStatic(GroupsDB.class);
+                var documents = mockStatic(DocDB.class); var events = mockStatic(WebjetEventPublisher.class);
+                var customFields = mockStatic(CustomFieldsService.class); var facade = mockStatic(EditorFacade.class)) {
+            constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
+            constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(false);
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(false);
+            var groups = stubFolderSave(access, documents, stored);
+            when(groups.save(any(GroupDetails.class))).thenAnswer(call -> {
+                GroupDetails hidden = call.getArgument(0);
+                assertTrue(hidden.isInternal());
+                hidden.setGroupId(12);
+                return true;
+            });
+            var response = perform(toolRequest(tool, args), create ? 201 : 200);
+            var body = json.readTree(response.getContentAsByteArray());
+            var notices = batch ? body.required("notify") : body.at("/editorFields/notify");
+            assertEquals(1, notices.size(), body::toString);
+            assertEquals("info", notices.at("/0/type").asText());
+            assertEquals("Sent to Alex for approval", notices.at("/0/text").asText());
+            var pending = ArgumentCaptor.forClass(GroupSchedulerDto.class);
+            verify(schedules).save(pending.capture());
+            assertFalse(pending.getValue().getInternal());
+            if (batch) {
+                assertFalse(body.at("/data/0/editorFields").hasNonNull("notify"));
+                return;
+            }
+            assertEquals(create ? 12 : 10, body.required("groupId").asInt());
+            assertEquals(create ? "Sports" : "News", body.required("groupName").asText());
+            assertEquals(create, body.required("internal").asBoolean());
+            if (cachedFields) assertNull(stored.getEditorFields().getNotify());
+
+            // A subsequent write can resubmit editor fields from an earlier response.
+            fields.put("notify", notices);
+            when(approval.needApprove()).thenReturn(!create);
+            when(approval.isSelfApproved()).thenReturn(!create);
+            when(groups.setGroup(any(GroupDetails.class), eq(true))).thenReturn(true);
+            var completed = perform(toolRequest(tool, args), create ? 201 : 200);
+            var saved = json.readTree(completed.getContentAsByteArray());
+            assertEquals("Sports", saved.required("groupName").asText());
+            assertFalse(saved.required("editorFields").hasNonNull("notify"));
+            verify(schedules).save(any(GroupSchedulerDto.class));
+        }
+    }
+
     /** The folder tool must return the pending approval notice without deleting the folder. */
     @Test
     void folderDeleteReturnsApprovalNotice() throws Exception {

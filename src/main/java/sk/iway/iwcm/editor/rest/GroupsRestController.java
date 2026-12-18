@@ -324,9 +324,12 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     @Override
     public GroupDetails editItem(GroupDetails entity, long id) { //NOSONAR
         validateToolEditorFields(getRequest(), entity, null);
+        boolean toolRequest = AiToolService.isToolRequest(getRequest(), GroupsRestController.class);
+        // A tool may resubmit editor fields from an earlier response.
+        if (toolRequest) entity.getEditorFields().setNotify(null);
         GroupsDB groupsDB = GroupsDB.getInstance();
         GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
-        if (entity.getGroupId() > 0 && AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+        if (entity.getGroupId() > 0 && toolRequest) {
             // The folder may have disappeared since validation. Never fall back to a new folder for an edit.
             if (groupDetails == null) throw InvalidFolderToolInput.unavailable(entity.getGroupId());
             restoreOmittedToolFields(entity, groupDetails, id);
@@ -550,16 +553,28 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(groupDetails, false, user);
             pendingDto.setGroupId(groupDetails.getGroupId());
             if(createdEmptyWebPageDocId != -1) pendingDto.setDefaultDocId(createdEmptyWebPageDocId);
-            pendingDto.setInternal( entity.isInternal() ); // copy from entity because in group can chnage it for sake of approval
+            // Keep the requested visibility for approval even when the new folder is temporarily hidden.
+            pendingDto.setInternal(entity.isInternal());
             pendingDto = groupSchedulerDtoRepository.save(pendingDto);
 
             approveService.sendGroupApproveRequestEmail(pendingDto, oldGroupDetails, null);
-            addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody(isEdit ? "approve.group.notification.text" : "approve.group.new.notification.text"), NotifyBean.NotifyType.INFO, 5000));
+            var notice = new NotifyBean(getProp().getText("approve.group.notification.title"),
+                    approveService.getApproverNotifBody(isEdit ? "approve.group.notification.text" : "approve.group.new.notification.text"),
+                    NotifyBean.NotifyType.INFO, 5000);
+            addNotify(notice);
 
-            if(isEdit == true) {
-                // Retun original groups until approval is done
-                return oldGroupDetails;
+            if (toolRequest && !AiToolService.isEditorToolRequest(getRequest())) {
+                // Direct writes return just the row. Its editor fields can be shared with a cached folder.
+                GroupDetails result = isEdit ? oldGroupDetails : entity;
+                var fields = new GroupEditorField();
+                if (result.getEditorFields() != null) NullAwareBeanUtils.copyProperties(result.getEditorFields(), fields);
+                // The tool input schema requires an array if a later request echoes the notice.
+                notice.setButtons(List.of());
+                fields.setNotify(List.of(notice));
+                result.setEditorFields(fields);
+                if (!isEdit) result.setInternal(groupDetails.isInternal());
             }
+            if (isEdit) return oldGroupDetails;
         }
 
         int groupId = entity.getGroupId();
