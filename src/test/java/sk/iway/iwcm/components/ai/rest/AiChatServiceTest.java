@@ -209,13 +209,14 @@ class AiChatServiceTest {
     @ValueSource(booleans = {false, true})
     void restoresCreatedEntitiesFromHistory(boolean legacy) throws Exception {
         var result = new Result(legacy ? "webpages_add" : "products_create", Map.of(), 201,
-            legacy ? Map.of("id", 42, "historyId", 85, "publicationStatus", "DRAFT") : Map.of("id", 42), false);
+            legacy ? Map.of("id", 42, "groupId", 9, "historyId", 85, "publicationStatus", "DRAFT") : Map.of("id", 42), false);
         ObjectNode stored = JSON.valueToTree(WriteOutcome.from(result, false));
         if (legacy) stored.set("createdPage", JSON.valueToTree(result.result()));
         String href = legacy ? "/admin/v9/webpages/web-pages-list/?docid=42&historyid=85" : "/admin/v9/products/?id=42";
         var entity = new AiCreatedEntity(42, href, null, null);
         when(toolService.createdEntities(result)).thenReturn(List.of(entity));
         var outcome = reopenHistory(List.of(stored), List.of(result)).get(0);
+        assertEquals(List.of(42L), outcome.ids());
         assertEquals(List.of(entity), outcome.createdEntities());
         assertEquals(href, JSON.valueToTree(outcome).at("/createdEntities/0/href").textValue());
     }
@@ -228,18 +229,41 @@ class AiChatServiceTest {
             new WriteOutcome(name, 201, false, false, List.of(41L)),
             new WriteOutcome(name, 201, false, true, List.of(42L)),
             new WriteOutcome(name, 201, true, false, List.of(43L)),
+            new WriteOutcome("groups_add", 201, false, false, List.of(45L)),
             new WriteOutcome("old_tool", 201, false, false, List.of(44L),
                 List.of(new AiCreatedEntity(44, "https://example.test/unverified", null, null))));
         var results = List.of(
             new Result(name, Map.of(), 201, Map.of("id", 40), false),
             new Result(name, Map.of(), 201, Map.of("id", 42, "error", "rejected"), false),
-            new Result(name, Map.of(), 201, Map.of("id", 43), true));
+            new Result(name, Map.of(), 201, Map.of("id", 43), true),
+            new Result("groups_add", Map.of(), 201, Map.of("groupId", 46), false));
         var outcomes = reopenHistory(stored, results);
         assertTrue(outcomes.stream().allMatch(outcome -> outcome.createdEntities().isEmpty()));
         verify(toolService, never()).createdEntities(any());
         assertEquals(List.of(41L), outcomes.get(0).ids());
         assertTrue(outcomes.get(1).rejected());
         assertTrue(outcomes.get(2).uncertain());
+        assertEquals(List.of(45L), outcomes.get(3).ids());
+    }
+
+    /** Direct folder writes used to store empty ID lists even when the response contained groupId. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void restoresDirectFolderWrites(boolean legacy) throws Exception {
+        var add = new Result("groups_add", Map.of(), 201, Map.of("groupId", 42), false);
+        var edit = new Result("groups_edit", Map.of("id", 43), 200, Map.of("groupId", 43), false);
+        var results = List.of(add, edit);
+        var stored = results.stream().map(result -> legacy
+            ? new WriteOutcome(result.name(), result.status(), false, false, List.of())
+            : WriteOutcome.from(result, false)).toList();
+        var folder = new AiCreatedEntity(42, "/admin/v9/webpages/web-pages-list/?groupid=42", null, null);
+        when(toolService.createdEntities(add)).thenReturn(List.of(folder));
+
+        var outcomes = reopenHistory(stored, results);
+        assertEquals(List.of(42L), outcomes.get(0).ids());
+        assertEquals(List.of(folder), outcomes.get(0).createdEntities());
+        assertEquals(List.of(43L), outcomes.get(1).ids());
+        assertTrue(outcomes.get(1).createdEntities().isEmpty());
     }
 
     /** Two calls to the same batch editor retain the links belonging to the creation action. */
@@ -255,6 +279,7 @@ class AiChatServiceTest {
         when(toolService.createdEntities(create)).thenReturn(entities);
         var outcomes = reopenHistory(stored, List.of(create, read, edit));
         assertEquals(2, outcomes.size());
+        assertEquals(List.of(42L, 43L), outcomes.get(0).ids());
         assertEquals(entities, outcomes.get(0).createdEntities());
         assertTrue(outcomes.get(1).createdEntities().isEmpty());
         verify(toolService, never()).createdEntities(read);

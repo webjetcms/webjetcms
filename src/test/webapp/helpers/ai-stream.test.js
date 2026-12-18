@@ -81,7 +81,7 @@ test('any tool can link created records without adding navigation to the next mo
     const responses = [[folder], [custom]];
     const { runToolSteps, createdEntityLinks } = loadTransport(() => {
         const links = responses.shift();
-        return Response.json({ id: links[0].id }, {
+        return Response.json(links[0] === folder ? { groupId: folder.id } : { id: custom.id }, {
             status: 201, headers: { 'X-WebJET-AI-Created-Entities': JSON.stringify(links) }
         });
     });
@@ -89,7 +89,7 @@ test('any tool can link created records without adding navigation to the next mo
     await assert.rejects(runToolSteps(7, observations => {
         for (const result of observations) {
             assert.equal(result.createdEntities, undefined);
-            assert.deepEqual(Object.keys(result.result), ['id']);
+            assert.deepEqual(Object.keys(result.result), [result.name === 'groups_add' ? 'groupId' : 'id']);
         }
         if (observations.length === 2) throw new Error('Final answer interrupted');
         return { toolCall: { name: observations.length ? 'custom_publish' : 'groups_add', write: true, arguments: {} } };
@@ -224,6 +224,19 @@ test('a corrected folder batch can run only after a confirmed rejection before s
         }
         assert.equal(first.rejected, true);
         assert.equal(first.uncertain, type !== 'invalid-arguments');
+    }
+});
+
+test('direct folder writes report groupId while page writes report their own ID', async () => {
+    for (const [name, status, body] of [
+        ['groups_add', 201, { groupId: 42 }],
+        ['groups_edit', 200, { groupId: 42 }],
+        ['webpages_add', 201, { id: 42, groupId: 9 }]
+    ]) {
+        const { runToolSteps } = loadTransport(() => Response.json(body, { status }));
+        const steps = [{ toolCall: { name, write: true, arguments: {} } }, { ...done }];
+        const result = await runToolSteps(7, () => steps.shift());
+        assert.equal(result.toolStatus, name + ' — HTTP ' + status + ' (ID 42)');
     }
 });
 

@@ -147,7 +147,7 @@ export function createdEntityLinks(outcome) {
 
 function writeOutcome(observation, call, entitiesHeader) {
     const { name, status, uncertain, result } = observation;
-    const idField = name === 'groups_handle_editor' ? 'groupId' : 'id';
+    const idField = ['groups_add', 'groups_edit', 'groups_handle_editor'].includes(name) ? 'groupId' : 'id';
     const ids = (Array.isArray(result?.data) ? result.data : [result]).map(row => row?.[idField]).filter(id => Number.isSafeInteger(id) && id > 0);
     const outcome = { name, status, uncertain, ids, rejected: rejected(observation, call) };
     if (entitiesHeader && !uncertain && !outcome.rejected) {

@@ -164,12 +164,21 @@ public class AiChatEntry {
             return new WriteOutcome(name, 0, true, false, List.of());
         }
 
+        private static boolean isDirectFolderWrite(String name) {
+            return "groups_add".equals(name) || "groups_edit".equals(name);
+        }
+
+        /** Older direct folder summaries omitted groupId. Never replace a different recorded ID. */
+        public boolean matchesStoredIds(List<Long> storedIds) {
+            return ids.equals(storedIds) || (isDirectFolderWrite(name) && ids.size() == 1 && storedIds != null && storedIds.isEmpty());
+        }
+
         public static WriteOutcome from(Result observation, boolean rowReorder) {
             Map<?, ?> body = observation.result() instanceof Map<?, ?> map ? map : Map.of();
             boolean rejected = observation.status() < 200 || observation.status() >= 300 || Result.hasErrors(body)
                     || (rowReorder && Boolean.FALSE.equals(observation.result()));
             List<?> rows = body.get("data") instanceof List<?> data ? data : List.of(body);
-            String idField = "groups_handle_editor".equals(observation.name()) ? "groupId" : "id";
+            String idField = isDirectFolderWrite(observation.name()) || "groups_handle_editor".equals(observation.name()) ? "groupId" : "id";
             List<Long> ids = new ArrayList<>();
             for (Object row : rows) {
                 if (row instanceof Map<?, ?> record) {

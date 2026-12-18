@@ -559,7 +559,7 @@ public class AiChatService implements DisposableBean {
                 var result = results.get(j);
                 if (result.status() != outcome.status() || !outcome.name().equals(result.name())) continue;
                 var restored = observedWrite(result);
-                if (!restored.ids().equals(outcome.ids())) continue;
+                if (!restored.matchesStoredIds(outcome.ids())) continue;
                 nextResult = j;
                 if (!outcome.rejected() && !outcome.uncertain()) outcomes.set(i, withCreatedEntities(restored, result));
                 break;
