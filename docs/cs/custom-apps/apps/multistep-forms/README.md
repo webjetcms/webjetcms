@@ -8,6 +8,12 @@ Kontrola používá nastavení **Povinné pole** a před validací ořízne úvo
 
 Chyba se zobrazí u pole. Kontrola neukládá údaje ani nevolá zpracovatele. Úplná validace včetně podmínek proběhne při odeslání kroku.
 
+Pro pole s nastavením **Povolené možnosti** odesílejte hodnotu možnosti. Více zaškrtnutých možností odešlete jako pole řetězců. Pokud hodnota nepatří mezi možnosti, služba `save-form` vrátí HTTP 200 s kódem `VALIDATION_FAILED` a zprávou v `fieldErrors` pod identifikátorem pole. Pokud možnost zanikla v již potvrzeném kroku, odpověď obsahuje také `errorStepId`. Klient může načíst příslušný krok a zobrazit u pole vrácenou zprávu.
+
+U samostatného zaškrtávacího pole odešlete přesnou hodnotu atributu `value` jako řetězec. Standardní typ `suhlasPodmienky` očekává `"true"`, typ `checkbox` používá hodnotu nastavenou redaktorem přes `${value}`. Pokud v šabloně atribut `value` chybí, odešlete `"on"`. Nezaškrtnuté pole vynechejte. U povinného pole taková odpověď neprojde validací.
+
+Pokud se změnila definice potvrzeného kroku, například redaktor smazal samostatné rádiové tlačítko, služba vrátí HTTP 400 s kódem `FORM_STEP_UNCONFIRMED` a identifikátorem `errorStepId`. Klient uloží rozpracovaný krok a vrátí návštěvníka na krok, který musí znovu potvrdit.
+
 ## Rozpracované údaje při návratu
 
 Tlačítko **Zpět** dočasně uloží hodnoty aktuálního kroku do HTTP session, odděleně od potvrzených odpovědí. Zachovají se i neúplné hodnoty, skrytá pole, zrušené výběry a dokončená nahrávání. Toto uložení nevyžaduje úspěšnou validaci a funguje i při vypnuté kontrole při opuštění pole.

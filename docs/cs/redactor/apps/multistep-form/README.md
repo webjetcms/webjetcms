@@ -94,7 +94,7 @@ Editor pro přidávání a úpravu položek je speciální tím, že mění svů
 - **Typ pole** - určuje jaký druh vstupu bude položka představovat (např. textové pole, výběr z rozbalovacího seznamu, zaškrtávací políčko atd.). Jednotlivá pole [připravuje designér web sídla](../formsimple/README.md#informace-pro-web-designera) a jsou stejné jako pro aplikaci formulář snadno.
 - **Povinné pole** - zda je položka povinná k vyplnění.
 - **Povolená hodnota** - pro pokročilou validaci vstupu uživatele umíte zvolit libovolný počet regulárních výrazů, které musí být splněny, aby byl vstup platný. Každá možnost používá formát **kód - název**, například **alphabetLowercase - povoleno jen malé znaky**. Název se zobrazuje v jazyce administrace. Podle názvu i kódu můžete vyhledávat. Kód odpovídá sloupci **Kód** v sekci [Regulární výrazy](../form/regexps.md).
-- **Oříznout mezery** - pokud je zvoleno, úvodní a koncové mezery se z hodnoty odstraní ještě před validací a uložením. Nastavení je dostupné pro podporovaná textová pole; nepoužívá se pro výběrová pole a formátované textové pole.
+- **Oříznout mezery** - pokud je zvoleno, úvodní a koncové mezery se z hodnoty odstraní ještě před vyhodnocením podmínek zobrazení a povinnosti polí, validací a uložením. Nastavení je dostupné pro podporovaná textová pole. Nepoužívá se pro výběrová pole a formátované textové pole.
 - **Název pole** - název, který se zobrazí uživateli. Pokud není zadán použije se název shodný s typem pole.
 - **Podrobnější popis** - volitelná nápověda, která se ve formuláři zobrazuje za názvem pole. Editor podporuje odstavce, seznamy, odkazy a rozsáhlejší HTML obsah. Pole je dostupné pro všechny typy položek hned za názvem pole a přenáší se i při kopírování položky. Vlastní HTML šablony polí mohou nápovědu vložit značkou `${hint}`.
 - **Identifikátor položky ve formuláři** - technický identifikátor se automaticky vytvoří z názvu položky bez HTML značek a doplní se rozlišující příponou tak, aby byl ve formuláři jedinečný. Zobrazuje se až při úpravě uložené položky a nelze jej měnit. Používá se v podmínkách, uložených datech a v [značkách hodnot položek](#značky-hodnot-položek).
@@ -109,6 +109,12 @@ V kartě **Pokročilé** můžete nastavit další volitelné parametry jako:
 - **Povolené možnosti** - u položky typu výběrové pole (select, checkbox skupina, radio skupina, automatické doplňování apod.) můžete manuálně definovat seznam možností. Každá možnost se skládá z textu zobrazeného uživateli a hodnoty odeslané při odeslání formuláře. Možnosti lze přidávat, odebírat a měnit jejich pořadí pomocí `drag & drop`. Přepínačem **Přidat prázdnou možnost** - můžete do výběrového seznamu nebo skupiny výběrových polí vložit na začátek i volbu bez hodnoty. U nového pole je přepínač vypnutý. Pole se zobrazuje pouze pokud není povolena možnost **Použít propojení na číselník**.
 
 ![](form-item-editor-advanced.png)
+
+Při odeslání kroku musí každá vybraná hodnota patřit mezi **Povolené možnosti**. Pokud má například možnost text *Slovensko* a hodnotu `SK`, formulář přijme hodnotu `SK`. Pokud návštěvník zadá jinou hodnotu, u pole se zobrazí zpráva **Zadaná hodnota v poli není platná.** a výběr může opravit. Platí to i pro automatické doplňování. Pokud během vyplňování zanikne již vybraná možnost, při konečném odeslání se formulář vrátí na krok s tímto výběrem.
+
+U samostatného zaškrtávacího pole WebJET automaticky ověří hodnotu zaškrtnuté možnosti. Pro **Souhlas s podmínkami** nemusíte nastavovat povolenou hodnotu. Chcete-li vyžadovat souhlas při odeslání formuláře, zapněte **Povinné pole**.
+
+Pokud v jednom kroku seskupíte více položek **Výběrové pole (radio)** stejným názvem a nastavením povinnosti, návštěvník může odeslat hodnotu kterékoli zobrazené položky z této skupiny.
 
 - **Použít odkaz na číselník** - přepínač, který určuje, zda se možnosti výběrového pole zadávají manuálně přes **Povolené možnosti**, nebo se načítají dynamicky z aplikace [Číselníky](../../apps/enumeration/README.md).
 - **Propojení na číselník** - zobrazí se u položky typu výběrové pole, pokud je povolena možnost **Použít propojení na číselník**. Nastavíte číslo (ID) číselníku, sloupec číselníku pro text zobrazený uživateli a sloupec pro odesílanou hodnotu. Možnosti se tak generují dynamicky z dat číselníku a při změně údajů v číselníku se automaticky aktualizují i ​​ve formuláři.

@@ -8,6 +8,12 @@ The check uses the **Required Field** setting and trims leading and trailing spa
 
 An error is displayed next to the field. The check does not save data or call the handler. Full validation, including conditions, occurs when the step is submitted.
 
+For fields with the **Allowed options** setting, send the option value. Send multiple checked options as a string array. If the value is not an option, the `save-form` service returns an HTTP 200 with a code of `VALIDATION_FAILED` and a message in `fieldErrors` under the field identifier. If the option expired in an already confirmed step, the response also contains `errorStepId`. The client can load the corresponding step and display the returned message for the field.
+
+For a single checkbox, send the exact value of the `value` attribute as a string. The standard type `suhlasPodmienky` expects `"true"`, the type `checkbox` uses the value set by the editor via `${value}`. If the `value` attribute is missing from the template, send `"on"`. Omit the unchecked field. For a required field, such a response will not pass validation.
+
+If the definition of a confirmed step has changed, for example, the editor deleted a separate radio button, the service returns an HTTP 400 with code `FORM_STEP_UNCONFIRMED` and identifier `errorStepId`. The client saves the in-progress step and returns the visitor to the step, which they must confirm again.
+
 ## Data processed upon return
 
 The **Back** button temporarily saves the values ​​of the current step to the HTTP session, separate from the confirmed responses. Incomplete values, hidden fields, canceled selections, and completed uploads are also preserved. This saving does not require successful validation and works even if field exit checking is disabled.
