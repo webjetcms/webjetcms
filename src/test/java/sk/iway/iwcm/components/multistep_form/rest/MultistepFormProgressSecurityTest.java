@@ -163,6 +163,7 @@ class MultistepFormProgressSecurityTest {
                 if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox' value='${value}'>";
                 if (key.equals("components.formsimple.input.suhlasPodmienky")) return "<input type='checkbox' value='true'>";
                 if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
+                if (key.equals("components.formsimple.input.settingsConsent")) return "<input type='checkbox' value='${settings.fieldA}-${value}'>";
                 if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
                 if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
                 if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
@@ -510,8 +511,9 @@ class MultistepFormProgressSecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"suhlasPodmienky, true", "checkbox, yes", "customConsent, A&B", "defaultConsent, on"})
+    @CsvSource({"suhlasPodmienky, true", "checkbox, yes", "customConsent, A&B", "defaultConsent, on", "settingsConsent, A&B-${value}-yes"})
     void singleCheckboxRequiresItsExactRenderedValue(String type, String expected) throws Exception {
+        settings.setFieldA("A&amp;B-${value}");
         field(2, "consent", type, true).setValue("yes");
         submit(1, first("Dummy", token(1)));
         JSONObject answers = new JSONObject();
@@ -621,6 +623,33 @@ class MultistepFormProgressSecurityTest {
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         assertEquals("Česká republika", saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<option value='${settings.fieldA}'>Default region</option>", "<option>${settings.fieldA}</option>"})
+    void customSelectValidatesRenderedSettingsOnBlurAndAtEachSave(String option) throws Exception {
+        countrySelectTemplate = "<select name='${id}'>" + option + "</select>";
+        field(1, "country", "countrySelect", true);
+        settings.setFieldA("SK");
+
+        setBody(request, new JSONObject().put("country", "SK"));
+        assertTrue(service.validateField(FORM, 1L, "country", request).isEmpty());
+        for (String invalid : List.of("CZ", "${settings.fieldA}")) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+
+        assertEquals(2, submit(1, first("Visitor", token(3)).put("country", "SK")).getLong("step-id"));
+        settings.setFieldA("CZ");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(4)).put("country", "CZ")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("CZ", saved.get(0).get("country"));
     }
 
     @ParameterizedTest

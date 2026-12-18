@@ -113,6 +113,7 @@ public class MultistepFormsService {
     private static final String ITEM_KEY_LABEL_PREFIX = "components.formsimple.label.";
     private static final String ITEM_KEY_HIDE_FIELDS_PREFIX = "components.formsimple.hide.";
     private static final String ITEM_KEY_INPUT_PREFIX = "components.formsimple.input.";
+    private static final String SETTINGS_PLACEHOLDER_PREFIX = "${settings.";
     private static final String MULTIPLE_CHOICE_SELECTOR = "input[type=checkbox], select[multiple]:not([disabled]):has(option)";
     private static final String AUTOCOMPLETE_FIELD_TYPE = "autocomplete";
     private static final String INVALID_OPTION_KEY = "components.multistep_form.invalid_option";
@@ -1150,9 +1151,12 @@ public class MultistepFormsService {
         JSONObject received = prepareSubmittedValues(new JSONObject().put(fieldId, value), List.of(field), request);
 
         Map<String, String> errors = new HashMap<>();
-        validateFields(fields, received, false, null, request, errors, getRadioOptions(fields, Set.of(), request));
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).contains(SETTINGS_PLACEHOLDER_PREFIX)
+            ? formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId()) : null;
+        validateFields(fields, received, false, null, request, errors, getRadioOptions(fields, Set.of(), request), formSettings);
         if (errors.containsKey(fieldId) && Tools.isNotEmpty(field.getCustomError())) {
-            errors.put(fieldId, Prop.getInstance(PageLng.getUserLng(request)).getText(field.getCustomError()));
+            errors.put(fieldId, prop.getText(field.getCustomError()));
         }
         return errors;
     }
@@ -1266,7 +1270,7 @@ public class MultistepFormsService {
         // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
         if (nextStep == null) {
             SaveFormService.checkSubmissionRate(formSettings, request, true);
-            if (reportInvalidConfirmedOptions(formName, stepId, request, response)) {
+            if (reportInvalidConfirmedOptions(formName, stepId, request, response, formSettings)) {
                 SpamProtection.cancelPost("form", request);
                 return;
             }
@@ -1302,7 +1306,7 @@ public class MultistepFormsService {
             .map(Entry::getKey)
             .collect(Collectors.toSet());
         Map<String, Set<String>> radioOptions = getRadioOptions(stepItems, hiddenRadioIds, request);
-        validateFields(stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions);
+        validateFields(stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions, formSettings);
         // Clear hidden answers after validation so cleanup cannot change dependent field conditions.
         for (String fieldId : hiddenFields) received.put(fieldId, "");
 
@@ -1334,7 +1338,7 @@ public class MultistepFormsService {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             for (FormItemEntity field : stepItems) {
                 String id = field.getItemFormId();
-                if (!hiddenFields.contains(id) && hasInvalidOption(field, received.opt(id), prop, request, radioOptions)) {
+                if (!hiddenFields.contains(id) && hasInvalidOption(field, received.opt(id), prop, request, radioOptions, formSettings)) {
                     errors.put(id, prop.getText(INVALID_OPTION_KEY));
                 }
             }
@@ -1397,8 +1401,9 @@ public class MultistepFormsService {
     private record StepConfirmation(String sessionId, String sessionKey, String attemptId, int position, String answers,
             Map<String, String> dependencies, String rules, Set<Long> hiddenRadioIds) implements Serializable { }
 
-    /** A choice can disappear from a manual list or an enumeration after its step was confirmed. */
-    private boolean reportInvalidConfirmedOptions(String formName, Long finalStepId, HttpServletRequest request, JSONObject response) throws UnconfirmedStepException {
+    /** Recheck earlier selections against the current options and form settings before the final save. */
+    private boolean reportInvalidConfirmedOptions(String formName, Long finalStepId, HttpServletRequest request, JSONObject response,
+            FormSettingsEntity formSettings) throws UnconfirmedStepException {
         String key = getSessionKey(formName, request);
         HttpSession session = request.getSession();
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
@@ -1415,7 +1420,7 @@ public class MultistepFormsService {
             Map<String, String> errors = new LinkedHashMap<>();
             for (FormItemEntity field : step.getValue()) {
                 String id = field.getItemFormId();
-                if (hasInvalidOption(field, answers.opt(id), prop, request, radioOptions)) {
+                if (hasInvalidOption(field, answers.opt(id), prop, request, radioOptions, formSettings)) {
                     errors.put(id, prop.getText(Tools.isEmpty(field.getCustomError()) ? INVALID_OPTION_KEY : field.getCustomError()));
                 }
             }
@@ -1773,9 +1778,12 @@ public class MultistepFormsService {
      * @param request               HTTP request with localization/session context
      * @param errors                mutable map collecting field validation errors
      * @param radioOptions          visible individual radio values grouped by logical field ID
+     * @param formSettings          settings used to render options in custom field templates
      * @throws SaveFormException when anti-spam XSS checks fail
      */
-    private void validateFields(List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled, FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors, Map<String, Set<String>> radioOptions) throws SaveFormException {
+    private void validateFields(List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
+            FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors,
+            Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) throws SaveFormException {
         Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
         List<RegExpEntity> allRegExps = FormDB.getInstance().getAllRegularExpressionAsEntity();
 
@@ -1821,7 +1829,7 @@ public class MultistepFormsService {
                 }
             }
 
-            if (hasInvalidOption(stepItem, answer, prop, request, radioOptions)) {
+            if (hasInvalidOption(stepItem, answer, prop, request, radioOptions, formSettings)) {
                 errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
                 continue;
             }
@@ -1902,13 +1910,17 @@ public class MultistepFormsService {
         return options;
     }
 
+    private String replaceUserCodes(String value, HttpServletRequest request) {
+        if (!value.contains("!")) return value;
+        return DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(value)).toString();
+    }
+
     private String renderedOptionValue(String value, HttpServletRequest request) {
-        if (value.contains("!")) value = DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(value)).toString();
-        return Parser.unescapeEntities(value, true);
+        return Parser.unescapeEntities(replaceUserCodes(value, request), true);
     }
 
     private static boolean isChoiceField(String type, Prop prop) {
-        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getTemplateChoiceControl(type, prop) != null;
+        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getTemplateChoiceControl(getChoiceTemplate(type, prop)) != null;
     }
 
     /** Insert one sample item where it is rendered so option elements belong to their select. */
@@ -1921,12 +1933,16 @@ public class MultistepFormsService {
         return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
     }
 
-    /** Finds the standalone checkbox or select with predefined options in a custom field template. */
-    private static Element getTemplateChoiceControl(String type, Prop prop) {
+    /** Iterable fields get their choices from the configured list or enumeration. */
+    private static String getChoiceTemplate(String type, Prop prop) {
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
-        if (!Strings.CI.contains(html, "checkbox") && !Strings.CI.contains(html, "<select")) return null;
-        if (html.contains("${iterable}")) return null;
+        if (!Strings.CI.contains(html, "checkbox") && !Strings.CI.contains(html, "<select")) return "";
+        return html.contains("${iterable}") ? "" : html;
+    }
 
+    /** Finds the standalone checkbox or select with predefined options in a custom field template. */
+    private static Element getTemplateChoiceControl(String html) {
+        if (html.isEmpty()) return null;
         var template = Jsoup.parseBodyFragment(html);
         var checkboxes = template.select("input[type=checkbox]");
         if (!checkboxes.isEmpty()) return checkboxes.size() == 1 ? checkboxes.first() : null;
@@ -1935,19 +1951,25 @@ public class MultistepFormsService {
     }
 
     /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
-    private boolean hasInvalidOption(FormItemEntity field, Object answer, Prop prop, HttpServletRequest request, Map<String, Set<String>> radioOptions) {
+    private boolean hasInvalidOption(FormItemEntity field, Object answer, Prop prop, HttpServletRequest request,
+            Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) {
         String type = field.getFieldType();
         if (answer == null || "".equals(answer)) return false;
         boolean radio = "radio".equals(type);
-        Element control = getTemplateChoiceControl(type, prop);
+        String html = getChoiceTemplate(type, prop);
+        boolean usesSettings = html.contains(SETTINGS_PLACEHOLDER_PREFIX);
+        if (usesSettings || html.contains("${value}")) {
+            // Expand both in one pass so literal placeholders in setting values stay intact.
+            Map<String, String> replacements = usesSettings ? FormsService.getSettingsReplacementMap(formSettings) : new HashMap<>();
+            replacements.put("value", Tools.getStringValue(field.getValue(), ""));
+            html = FormsService.replaceFields(html, replacements);
+        }
+        Element control = getTemplateChoiceControl(replaceUserCodes(html, request));
         if (!radio && control == null && !isFieldtypeIterable(type, prop)) return false;
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
         if (control != null && control.nameIs("input")) {
             String expected = control.hasAttr("value") ? control.attr("value") : "on";
-            if (expected.contains("${value}")) {
-                expected = expected.replace("${value}", renderedOptionValue(Tools.getStringValue(field.getValue(), ""), request));
-            }
             return selected.length() != 1 || !expected.equals(selected.get(0));
         }
         if (radio) {

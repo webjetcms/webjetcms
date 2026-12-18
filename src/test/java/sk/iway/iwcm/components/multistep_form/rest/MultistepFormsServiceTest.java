@@ -131,7 +131,7 @@ class MultistepFormsServiceTest {
             databases.when(FormDB::getInstance).thenReturn(database);
 
             received = ReflectionTestUtils.invokeMethod(service, "prepareSubmittedValues", received, List.of(field), request);
-            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors, Map.of());
+            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors, Map.of(), null);
 
             assertEquals(requiredError || regexError, errors.containsKey("name"));
             assertEquals(requiredError, errors.getOrDefault("name", "").contains("Required field"));
