@@ -1955,12 +1955,11 @@ public class MultistepFormsService {
         return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
     }
 
-    /** Individual radio rows and iterable fields get their choices from the form configuration. */
+    /** Individual radio rows and remote autocomplete have separate sources of allowed values. */
     private static String getChoiceTemplate(String type, Prop prop) {
-        if ("radio".equals(type)) return "";
+        if ("radio".equals(type) || AUTOCOMPLETE_FIELD_TYPE.equals(type)) return "";
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
-        if (!Strings.CI.containsAny(html, "checkbox", "radio", "<select")) return "";
-        return html.contains("${iterable}") ? "" : html;
+        return Strings.CI.containsAny(html, "checkbox", "radio", "<select", "${iterable}") ? html : "";
     }
 
     /** Finds checkboxes, radio buttons or a single select with predefined options in a custom field template. */
@@ -2035,10 +2034,9 @@ public class MultistepFormsService {
                 allowed.add(value);
             }
         } else {
-            if (selected.length() > 1 && !hasChoiceControl(type, prop, MULTIPLE_CHOICE_SELECTOR)) return true;
+            if (!AUTOCOMPLETE_FIELD_TYPE.equals(type) || selected.length() != 1) return true;
             for (LabelValue option : FormsService.getIterableOptions(field.getValue(), type, prop)) {
-                String value = option.getValue();
-                allowed.add(AUTOCOMPLETE_FIELD_TYPE.equals(type) ? value : renderedOptionValue(value, request));
+                allowed.add(option.getValue());
             }
         }
         for (Object value : selected) {

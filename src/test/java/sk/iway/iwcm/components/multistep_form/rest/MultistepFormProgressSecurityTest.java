@@ -181,9 +181,10 @@ class MultistepFormProgressSecurityTest {
                 if (key.equals("components.formsimple.input.countryRadios")) return countryRadioTemplate;
                 if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
                 if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
-                if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
-                if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' value='${value}'>${value-label}";
-                if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' value='${value}'>${value-label}";
+                if (key.equals("components.formsimple.input.select")) return "<select name='${id}'>${iterable}</select>";
+                if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup").contains(key)) return "${iterable}";
+                if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' name='${id}' value='${value}'>${value-label}";
+                if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' name='${id}' value='${value}'>${value-label}";
                 if (key.equals("components.formsimple.iterable.select") || key.equals("components.formsimple.iterable.multiSelect")) return "<option value='${value}'>${value-label}</option>";
                 return key;
             }
@@ -782,6 +783,32 @@ class MultistepFormProgressSecurityTest {
         }
         allowFinal = true;
         assertEquals(-1, submit(2, answers.put("country", "SK")).getLong("step-id"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "checkboxgroup", "radiogroup"})
+    void iterableChoicesRequireTheRenderedValue(String type) throws Exception {
+        Prop prop = Prop.getInstance(request);
+        String key = "components.formsimple.iterable." + type;
+        String template = prop.getText(key).replace("${value}", "r-${value}");
+        Mockito.when(prop.getText(key)).thenReturn(template);
+        field(1, "country", type, true).setValue("Slovensko:SK|Česko:CZ");
+
+        JSONObject invalid = submit(1, first("Visitor", token(1)).put("country", "SK"));
+        assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("country"));
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "r-SK")).getLong("step-id"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SK, false", "Other, true"})
+    void iterableSelectRespectsDisabledGroupsAndStaticOptions(String value, boolean valid) throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.select")).thenReturn(
+            "<select name='${id}'><optgroup disabled>${iterable}</optgroup><option value='Other'>Other</option></select>");
+        field(1, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+
+        JSONObject result = submit(1, first("Visitor", token(1)).put("country", value));
+        if (valid) assertEquals(2, result.getLong("step-id"));
+        else assertEquals("components.multistep_form.invalid_option", result.getJSONObject("fieldErrors").getString("country"));
     }
 
     @Test
