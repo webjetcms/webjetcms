@@ -287,7 +287,7 @@ export function typeQuill() {
             function removeStylesAndClasses(node, delta) {
                 for (const op of delta.ops) {
                     for (const name of Object.keys(op.attributes || {})) {
-                        if (name === 'link' && op.attributes.link.sameTab) {
+                        if (name === 'link' && op.attributes.link.sameTab != null) {
                             op.attributes.link.htmlAttributes = {};
                         } else if (['bold', 'italic', 'list', 'link', 'header', 'div'].includes(name)) {
                             op.attributes[name] = getNativeFormat(op.attributes[name]);

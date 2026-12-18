@@ -6,8 +6,7 @@ Before(({ I, login }) => {
 
 let modalLabel;
 
-/** Verifies single-line labels across typing, pasting, source editing and reopening editor values. */
-Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
+function openFormItemEditor(I, DT, DTE) {
     I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
     DT.waitForLoader('formStepsDataTable');
     I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
@@ -15,6 +14,11 @@ Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
     I.clickCss('#formItemsDataTable_wrapper button.buttons-create');
     DTE.waitForEditor('formItemsDataTable');
     DTE.selectOption('fieldType', 'Popiska (info text)');
+}
+
+/** Verifies single-line labels across typing, pasting, source editing and reopening editor values. */
+Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
+    openFormItemEditor(I, DT, DTE);
 
     const field = '#formItemsDataTable_modal #DTE_Field_label';
     const editor = field + ' .ql-editor';
@@ -66,16 +70,49 @@ Scenario('type-quill-oneline', async ({ I, DT, DTE }) => {
     DTE.cancel('formItemsDataTable');
 });
 
+/** Adjacent links and pasted replacements must keep their own targets. */
+Scenario('type-quill-oneline-link-targets', ({ I, DT, DTE }) => {
+    openFormItemEditor(I, DT, DTE);
+    for (const name of ['label', 'hint']) {
+        const field = '#formItemsDataTable_modal #DTE_Field_' + name;
+        const editor = field + ' .ql-editor';
+        I.clickCss(field + ' button:has(.ti-code)');
+        I.waitForVisible('.ql-html-textArea', 5);
+        I.fillField('.ql-html-textArea', '<a href="/terms">Terms</a><a href="/privacy" target="_blank">Privacy</a><a href="/help">Help</a>' +
+            '<a href="/more" target="_blank">More</a><a role="button" data-a11y-dialog-show="details">Details</a>');
+        I.clickCss('button.ql-html-buttonOk');
+        I.seeElement(editor + ' a[href="/terms"]:not([target])');
+        I.seeElement(editor + ' a[href="/privacy"][target="_blank"]');
+        I.seeElement(editor + ' a[href="/help"]:not([target]):not([rel])');
+        I.seeElement(editor + ' a[role="button"]:not([href]):not([target]):not([rel])');
+
+        // Replace the first link twice, changing the target in both directions.
+        for (const [html, expected] of [
+            ['<a href="/new" target="_blank">New</a>', 'a[href="/new"][target="_blank"][rel~="noopener"][rel~="noreferrer"]'],
+            ['<a href="/local">Local</a>', 'a[href="/local"]:not([target]):not([rel])']
+        ]) {
+            I.executeScript(({ field, html }) => {
+                const quill = Quill.find(document.querySelector(field + ' .editor'));
+                quill.history.cutoff();
+                quill.setSelection(0, quill.root.querySelector('a').textContent.length, 'user');
+                const clipboardData = new DataTransfer();
+                clipboardData.setData('text/html', html);
+                quill.root.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+            }, { field, html });
+            I.seeElement(editor + ' ' + expected);
+        }
+        I.executeScript(selector => Quill.find(document.querySelector(selector)).history.undo(), field + ' .editor');
+        I.seeElement(editor + ' a[href="/new"][target="_blank"]');
+        I.executeScript(selector => Quill.find(document.querySelector(selector)).history.redo(), field + ' .editor');
+        I.seeElement(editor + ' a[href="/local"]:not([target])');
+    }
+    DTE.cancel('formItemsDataTable');
+});
+
 /** Preserves inline element metadata through source editing, persistence and reopening. */
 Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
     modalLabel = 'autotest-quill-modal-' + I.getRandomText();
-    I.amOnPage('/apps/form/admin/form-steps/?formName=Multistepform_1');
-    DT.waitForLoader('formStepsDataTable');
-    I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
-    DT.waitForLoader('formItemsDataTable');
-    I.clickCss('#formItemsDataTable_wrapper button.buttons-create');
-    DTE.waitForEditor('formItemsDataTable');
-    DTE.selectOption('fieldType', 'Popiska (info text)');
+    openFormItemEditor(I, DT, DTE);
 
     const field = '#formItemsDataTable_modal #DTE_Field_label';
     const link = field + ' .ql-editor a.autotest-modal-link';
