@@ -18,6 +18,7 @@ import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.editor.DocNoteBean;
 import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
+import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
@@ -214,6 +215,11 @@ public class DocPublishService {
             if( Constants.getBoolean("webpagesNotifyAutorOnPublish") == true ) sendMailToPageAuthor(docHistory, docDB);
 
             docDB.updateInternalCaches(docDetails.getDocId());
+
+            // Saving the folder can sync its title back to the page, so refresh the live page first.
+            if (group != null && group.getDefaultDocId() == docId && GroupsService.canSyncTitle(docId, docDetails.getGroupId())) {
+                DocDB.changeGroupTitle(docDetails.getGroupId(), docId, docDetails.getTitle());
+            }
 
             // Refresh templates only for pages in System or the configured template-content folders.
             if(docDetails.getFullPath().startsWith("/System") || docDetails.getGroupId() == Constants.getInt("tempGroupId") || docDetails.getGroupId() == Constants.getInt("menuGroupId") || docDetails.getGroupId() == Constants.getInt("headerFooterGroupId"))

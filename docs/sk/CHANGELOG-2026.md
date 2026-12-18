@@ -38,6 +38,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Pri zmene titulku hlavnej stránky sa [názov priečinka](redactor/webpages/group.md#synchronizácia-názvu-priečinka-a-web-stránky) zosúladí až pri publikovaní. Uloženie pracovnej verzie, odoslanie na schválenie aj naplánovanie publikovania ponechajú pôvodný názov a URL priečinka (#401).
 - Pri publikovaní schválenej webovej stránky WebJET aktualizuje obsah aj prístupové práva vo všetkých jej [prepojených kópiách](redactor/webpages/editor/README.md#zaradenie-v-stromovej-štruktúre) (#401).
 - Pri [presune priečinka](redactor/webpages/group.md) WebJET overí celú cestu k nadradenému priečinku. Presun odmietne aj vtedy, keď niektorý priečinok v ceste chýba alebo by presun vytvoril cyklus (#401).
 - V konvertore [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a vo všetkých poliach [editora Quill](developer/datatables-editor/standard-fields.md#quill) sme povolili atribút `target="_blank"` na otváranie odkazov v novej karte (#462).

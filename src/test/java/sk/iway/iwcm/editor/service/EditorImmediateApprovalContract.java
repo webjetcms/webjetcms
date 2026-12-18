@@ -81,7 +81,9 @@ abstract class EditorImmediateApprovalContract {
         mail = mockStatic(SendMail.class); isolation.add(mail);
         props = mockStatic(Prop.class); isolation.add(props);
         planned = mockStatic(PlannedAccess.class); isolation.add(planned);
-        isolation.add(mockStatic(GroupsService.class));
+        var titleSync = mockStatic(GroupsService.class);
+        isolation.add(titleSync);
+        titleSync.when(() -> GroupsService.canSyncTitle(eq(101), anyInt())).thenReturn(true);
         isolation.add(mockStatic(TemplatesDB.class));
     }
 
@@ -324,6 +326,7 @@ abstract class EditorImmediateApprovalContract {
         assertEquals(new Date(NOW), approved.getApproveDate());
         verify(cache).getDoc(101, -1, false);
         verify(cache).updateInternalCaches(101);
+        docStatics.verify(() -> DocDB.changeGroupTitle(saved.getGroupId(), 101, "Dummy requested"));
         docStatics.verify(() -> DocDB.udpdatePerexGroupDoc(eq(101), any()));
         events.verify(() -> WebjetEventPublisher.publishEvent(any()), times(2));
         assertEquals(List.of(WebjetEventType.ON_START, WebjetEventType.AFTER_SAVE), published);

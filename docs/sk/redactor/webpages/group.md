@@ -82,6 +82,8 @@ Zobrazí históriu zmien v nastavení priečinka s dátumom a menom redaktora, k
 
 Konfiguračná premenná `syncGroupAndWebpageTitle` nastavená na hodnotu `true` zabezpečuje synchronizáciu názvu priečinka a názvu **hlavnej** web stránky. To znamená, že ak sa zmení názov priečinka, automatický sa zmení názov hlavnej web stránky tak, aby bol rovnaký a naopak.
 
+Ak zmeníte titulok hlavnej stránky, priečinok sa premenuje až pri **publikovaní stránky**. Pri uložení pracovnej verzie, počas čakania na schválenie aj do termínu plánovaného publikovania zostane názov priečinka nezmenený.
+
 Existujú však výnimky, kedy táto synchronizácia nenastane ani ak je zapnutá táto konfiguračná premenná.
 
 ### Výnimka 1

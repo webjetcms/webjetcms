@@ -31,6 +31,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
+import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -207,17 +208,9 @@ class EditorSavePermissionsTest {
         }
     }
 
-    /** Without history only immediate updates can be saved, never pending approvals or future changes. */
-    @ParameterizedTest
-    @CsvSource({"false, false", "true, false", "false, true"})
-    void savesOnlyImmediateUpdatesWithoutHistory(boolean needsApproval, boolean scheduled) {
-        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+    private EditorService editorForUpdate(DocDetailsRepository pages, DocHistoryRepository history, ApproveService approval) {
         when(user.getEditableGroups(true)).thenReturn("10");
-        var pages = mock(DocDetailsRepository.class);
-        var history = mock(DocHistoryRepository.class);
-        var approval = mock(ApproveService.class);
         when(pages.getGroupId(42)).thenReturn(10L);
-        when(approval.needApprove()).thenReturn(needsApproval);
         ReflectionTestUtils.setField(editor, "request", new MockHttpServletRequest());
         ReflectionTestUtils.setField(editor, "docRepo", pages);
         ReflectionTestUtils.setField(editor, "historyRepo", history);
@@ -225,6 +218,56 @@ class EditorSavePermissionsTest {
         ReflectionTestUtils.setField(editor, "docNoteDB", mock(DocNoteDB.class));
         EditorService service = spy(editor);
         doNothing().when(service).setVirtualPath(any());
+        return service;
+    }
+
+    /** A draft, approval request or future revision must not rename the live folder. */
+    @ParameterizedTest
+    @ValueSource(strings = {"draft", "approval", "scheduled", "publish", "sync-disabled"})
+    void syncsFolderTitleOnlyOnPublication(String mode) {
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        when(approval.needApprove()).thenReturn(mode.equals("approval"));
+        when(approval.getApproveUserIds()).thenReturn("9");
+        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
+            DocHistory revision = call.getArgument(0);
+            revision.setId(123L);
+            if (mode.equals("approval")) assertEquals(",9,", revision.getAwaitingApprove());
+            return revision;
+        });
+        DocDetails submitted = page(42, 10);
+        submitted.setTitle("New title");
+        submitted.setDocLink("/sample.html");
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.getEditorFields().setRequestPublish(!mode.equals("draft"));
+        submitted.setPublishAfterStart(mode.equals("scheduled"));
+        if (submitted.isPublishAfterStart()) submitted.setPublishStart(System.currentTimeMillis() + 60000);
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
+             var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            groupService.when(() -> GroupsService.canSyncTitle(42, 10)).thenReturn(!mode.equals("sync-disabled"));
+            assertEquals(123, service.saveEditedDoc(submitted));
+            boolean publish = mode.equals("publish") || mode.equals("sync-disabled");
+            verify(pages, times(publish ? 1 : 0)).save(submitted);
+            docAccess.verify(() -> DocDB.changeGroupTitle(10, 42, "New title"), times(mode.equals("publish") ? 1 : 0));
+            assertEquals(mode.equals("publish"), service.isForceReload());
+        }
+    }
+
+    /** Without history only immediate updates can be saved, never pending approvals or future changes. */
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "false, true"})
+    void savesOnlyImmediateUpdatesWithoutHistory(boolean needsApproval, boolean scheduled) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        when(approval.needApprove()).thenReturn(needsApproval);
         DocDetails submitted = page(42, 10);
         submitted.setDocLink("/sample.html");
         submitted.setEditorFields(new DocEditorFields());

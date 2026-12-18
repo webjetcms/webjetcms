@@ -645,12 +645,6 @@ public class EditorService {
 	 * @param dt
 	 */
 	private void updateWebpage(DocDetails editedDoc, DebugTimer dt) {
-		//premenovanie Groupy ak je stranka defaultna pre Grupu.
-		if((!sk.iway.iwcm.doc.PlannedAccess.enabled() || !editedDoc.isPublishAfterStart()) && GroupsService.canSyncTitle(editedDoc.getDocId(), editedDoc.getGroupId())) {
-			DocDB.changeGroupTitle(editedDoc.getGroupId(), editedDoc.getDocId(), editedDoc.getTitle());
-			forceReload = true;
-		}
-
 		//Request publish could be set as false during loadApproveTables action (when author has no right to do this, and approve is needed)
 		if (editedDoc.getEditorFields().isRequestPublish() == false) {
 			editedDoc.setAvailable(false);
@@ -670,8 +664,14 @@ public class EditorService {
 			}
 		}
 
-		//Unlike insert, update is gonna happen only IF requestPublish = true (sooo user have rights to do that)
-		if (editedDoc.getEditorFields().isRequestPublish()) docSave(editedDoc, false, dt);
+		// Folder changes are public, so wait for the final publication decision.
+		if (editedDoc.getEditorFields().isRequestPublish()) {
+			if (GroupsService.canSyncTitle(editedDoc.getDocId(), editedDoc.getGroupId())) {
+				DocDB.changeGroupTitle(editedDoc.getGroupId(), editedDoc.getDocId(), editedDoc.getTitle());
+				forceReload = true;
+			}
+			docSave(editedDoc, false, dt);
+		}
 	}
 
 	/**
