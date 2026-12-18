@@ -1,13 +1,14 @@
 package sk.iway.iwcm.components.monitoring.rest;
 
-import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,6 +17,7 @@ import sk.iway.iwcm.components.monitoring.jpa.MonitoringActualBean;
 import sk.iway.iwcm.components.monitoring.jpa.MonitoringEntity;
 import sk.iway.iwcm.components.monitoring.jpa.MonitoringRepository;
 import sk.iway.iwcm.stat.rest.StatService;
+import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 
 /**
@@ -26,10 +28,7 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 @PreAuthorize("@WebjetSecurityService.hasPermission('cmp_server_monitoring')")
 public class MonitoringRestController extends DatatableRestControllerV2<MonitoringEntity, Long>{
 
-    private MonitoringRepository monitoringRepository;
-    private Date dateFrom;
-    private Date dateTo;
-    private Integer maxDataCount = 500;
+    private final MonitoringRepository monitoringRepository;
 
     @Autowired
     public MonitoringRestController(MonitoringRepository monitoringRepository) {
@@ -43,52 +42,32 @@ public class MonitoringRestController extends DatatableRestControllerV2<Monitori
     }
 
     @Override
-    public Page<MonitoringEntity> getAllItems(Pageable pageable){
-        //Generate 14 days date range (dateFrom, dateTo)
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(new Date());
-        cal.add(Calendar.DAY_OF_YEAR, -14);
-        dateFrom = cal.getTime();
-        dateTo = new Date();
-
-        //If page size is bigger than set constant (in this case maxDataCount = 500) first aggregate data of one month range then return. Or return directly.
-        if(pageable.getPageSize() >= this.maxDataCount) {
-            Page<MonitoringEntity> pageableData = monitoringRepository.findAllByDayDateGreaterThanEqualAndDayDateLessThanEqual(pageable, dateFrom, dateTo);
-            MonitoringManager monitoringManger = new MonitoringManager(pageableData, dateFrom, dateTo);
-            return new sk.iway.iwcm.system.datatable.DatatablePageImpl<>(monitoringManger.returnAggregatedData());
-        } else {
-            Page<MonitoringEntity> pageableData = monitoringRepository.findAll(pageable);
-            return pageableData;
-        }
+    public Page<MonitoringEntity> getAllItems(Pageable pageable) {
+        return monitoringRepository.findAll(pageable);
     }
 
     @Override
     public Page<MonitoringEntity> searchItem(Map<String, String> params, Pageable pageable, MonitoringEntity search) {
 
-        String stringRange = "";
-        //Get dateRange param from map
-        for (Map.Entry<String, String> entry : params.entrySet()) {
-            if(entry.getKey().equals("searchDayDate")) {
-                stringRange = (String) entry.getValue();
-                stringRange = stringRange.substring("daterange:".length());
-                break;
-            }
+        boolean forChart = "true".equals(params.get("pagination"));
+        if (!forChart && !params.containsKey("searchDayDate")) {
+            // "All data" drops the column search but the exporter still sends the external period.
+            if (isExporting()) params.remove("searchdayDate");
+            return super.searchItem(params, pageable, search);
         }
 
-        Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        dateFrom = dateRangeArr[0];
-        dateTo = dateRangeArr[1];
-
-        /*If pagination param is set to true or page size is bigger than set constant (in this case maxDataCount = 500) first aggregate data in set date
-        range then return. Or return data directly withou aggregation.*/
-        String paggination = params.get("pagination");
-        if( (paggination != null && paggination.equals("true")) || pageable.getPageSize() >= this.maxDataCount) {
-            Page<MonitoringEntity> pageableData = monitoringRepository.findAllByDayDateGreaterThanEqualAndDayDateLessThanEqual(pageable, dateFrom, dateTo);
-            MonitoringManager monitoringManger = new MonitoringManager(pageableData, dateFrom, dateTo);
-            return new sk.iway.iwcm.system.datatable.DatatablePageImpl<>(monitoringManger.returnAggregatedData());
-        } else {
-            return monitoringRepository.findAllByDayDateGreaterThanEqualAndDayDateLessThanEqual(pageable, dateFrom, dateTo);
+        Map<String, String> columns = new HashMap<>();
+        getSearchProperties(params, columns, new BeanWrapperImpl(search), null, false);
+        // Monitoring ranges include the exact end time selected above the charts.
+        Date[] range = StatService.processDateRangeString(columns.remove("dayDate"));
+        Specification<MonitoringEntity> filters = getSearchConditions(columns, params, search)
+            .and((root, query, builder) -> builder.between(root.get("dayDate"), range[0], range[1]));
+        Page<MonitoringEntity> records = monitoringRepository.findAll(filters, pageable);
+        if (forChart) {
+            MonitoringManager manager = new MonitoringManager(records, range[0], range[1]);
+            return new DatatablePageImpl<>(manager.returnAggregatedData());
         }
+        return records;
     }
 
     @RequestMapping("/actual")

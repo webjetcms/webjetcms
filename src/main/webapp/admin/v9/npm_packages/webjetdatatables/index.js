@@ -3818,7 +3818,7 @@ export const dataTableInit = options => {
                 if (searchBtn.length > 0) {
                     searchBtn.trigger("click")
                 } else if (extfilter.length > 0) {
-                    //try extfilter
+                    extfilter.find("input.min, input.max").val("");
                     extfilter.find(".filtrujem").trigger("click");
                 }
 
