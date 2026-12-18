@@ -743,6 +743,41 @@ class MultistepFormProgressSecurityTest {
 
     @ParameterizedTest
     @CsvSource({"VISIBILITY, true", "VISIBILITY, false", "REQUIREMENT, true", "REQUIREMENT, false"})
+    void conditionsUseTheSameCountryForScalarAndArrayAnswers(ConditionType type, boolean arrayAnswer) throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        condition(field(2, "district", "text", type == ConditionType.VISIBILITY), type, "country", "SK");
+        submit(1, first("Visitor", token(1)));
+        JSONObject answers = new JSONObject().put("country", arrayAnswer ? new JSONArray(List.of("SK")) : "SK");
+        allowFinal = true;
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("district"));
+        assertTrue(saved.isEmpty());
+
+        assertEquals(-1, submit(2, answers.put("district", "Bratislava")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("Bratislava", saved.get(0).get("district"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checkboxConditionsUseTheStoredTextForEmptyAndMultipleSelections(boolean empty) throws Exception {
+        field(2, "regions", "checkboxgroup", false).setValue("West:EU, West|East:EU, East");
+        String expected = empty ? "" : "EU, West,EU, East";
+        FormItemEntity details = field(2, "details", "text", false);
+        FormItemsConditionEntity rule = condition(details, ConditionType.REQUIREMENT, "regions", empty ? "" : "EU, West,EU");
+        rule.setOperator(empty ? OperatorType.EMPTY : OperatorType.STARTS_WITH);
+        List<String> choices = empty ? List.of() : List.of("EU, West", "EU, East");
+        JSONObject answers = new JSONObject().put("regions", new JSONArray(choices));
+        submit(1, first("Visitor", token(1)));
+        allowFinal = true;
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("details"));
+
+        assertEquals(-1, submit(2, answers.put("details", "Confirmed")).getLong("step-id"));
+        assertEquals(expected, saved.get(0).get("regions"));
+        assertArrayEquals(choices.toArray(String[]::new), MultistepFormsService.getSavedSelectedValues(FORM, "regions", request));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VISIBILITY, true", "VISIBILITY, false", "REQUIREMENT, true", "REQUIREMENT, false"})
     void conditionsUseTrimmedValuesRegardlessOfFieldOrder(ConditionType type, boolean countryFirst) throws Exception {
         FormItemEntity country = field(2, "country", "text", true);
         country.setTrimValue(true);

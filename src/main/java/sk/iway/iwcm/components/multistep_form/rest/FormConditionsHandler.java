@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -180,7 +181,7 @@ public class FormConditionsHandler {
 
                 // First check current step data (received JSON), then previous steps from session.
                 String actualValue = currentStepFields == null || currentStepFields.contains(fieldId)
-                    ? received.optString(fieldId, null) : null;
+                    ? getSubmittedConditionValue(received, fieldId) : null;
                 if (actualValue == null) {
                     actualValue = getSessionValue(fieldId, sessionPrefix);
                 }
@@ -250,6 +251,18 @@ public class FormConditionsHandler {
             }
         }
         return rules.toString();
+    }
+
+    /** Compare submitted selections in the same comma-separated form used for confirmed answers. */
+    private static String getSubmittedConditionValue(JSONObject received, String fieldId) {
+        if (received.optJSONArray(fieldId) != null) {
+            try {
+                return Tools.join(MultistepFormsService.asArray(fieldId, received), ",");
+            } catch (JSONException ignored) {
+                // Preserve the comparison for malformed input; field validation reports the invalid selection.
+            }
+        }
+        return received.optString(fieldId, null);
     }
 
     /** Reads a saved answer from the HTTP session, returning an empty string if it is missing. */

@@ -2214,7 +2214,7 @@ public class MultistepFormsService {
      * @param received JSON payload
      * @return normalized array of submitted values, never {@code null}
      */
-    private String[] asArray(String name, JSONObject received) {
+    static String[] asArray(String name, JSONObject received) {
         if(received.has(name) == false) return new String[0];
 
         Object raw = received.opt(name);
