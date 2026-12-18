@@ -639,6 +639,47 @@ class MultistepFormProgressSecurityTest {
         assertEquals("EU, West,EU, East", saved.get(0).get("regions"));
     }
 
+    @Test
+    void repeatedCheckboxCannotBypassTheRequiredPhoneNumber() throws Exception {
+        field(2, "channels", "checkboxgroup", true).setValue("Telefón:tel|E-mail:email");
+        condition(field(2, "phone", "text", false), ConditionType.REQUIREMENT, "channels", "tel");
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("channels", new JSONArray(List.of("tel", "tel")));
+        assertEquals("components.multistep_form.invalid_option", submit(2, answers).getJSONObject("fieldErrors").getString("channels"));
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_channels"));
+        answers.put("channels", "tel");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("phone"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("phone", "123456789")).getLong("step-id"));
+        assertEquals("tel", saved.get(0).get("channels"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"checkboxgroup", "multiSelect", "countrySelect"})
+    void repeatedValuesAreLimitedToTheNumberOfMatchingOptions(String type) throws Exception {
+        countrySelectTemplate = """
+            <select multiple name="${id}">
+                <option value="tel">Kontaktovať ráno</option>
+                <option value="tel">Kontaktovať večer</option>
+                <option value="email">E-mail</option>
+            </select>
+            """;
+        FormItemEntity channels = field(1, "channels", type, true);
+        if (!"countrySelect".equals(type)) channels.setValue("Kontaktovať ráno:tel|Kontaktovať večer:tel|E-mail:email");
+        JSONObject invalid = first("Visitor", token(1)).put("channels", new JSONArray(List.of("tel", "tel", "tel")));
+        assertEquals("components.multistep_form.invalid_option", submit(1, invalid).getJSONObject("fieldErrors").getString("channels"));
+
+        JSONObject valid = first("Visitor", token(2)).put("channels", new JSONArray(List.of("tel", "tel")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "tel", "tel" }, MultistepFormsService.getSavedSelectedValues(FORM, "channels", request));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("tel,tel", saved.get(0).get("channels"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"radiogroup", "select", "autocomplete"})
     void singleChoiceRequiresOneExactConfiguredValue(String type) throws Exception {

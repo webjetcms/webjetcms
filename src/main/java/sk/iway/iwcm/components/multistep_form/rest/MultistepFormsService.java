@@ -1995,7 +1995,8 @@ public class MultistepFormsService {
                 || !radioOptions.getOrDefault(field.getItemFormId(), Set.of()).contains(value);
         }
 
-        Set<String> allowed = new HashSet<>();
+        // Each rendered option can be selected once, even when several options share a value.
+        List<String> allowed = new ArrayList<>();
         if (control != null) {
             if (control.hasAttr("disabled") || (selected.length() > 1 && !control.hasAttr("multiple"))) return true;
             for (Element option : control.select("option:not([disabled])")) {
@@ -2012,7 +2013,7 @@ public class MultistepFormsService {
             }
         }
         for (Object value : selected) {
-            if (!(value instanceof String) || !allowed.contains(value)) return true;
+            if (!(value instanceof String text) || !allowed.remove(text)) return true;
         }
         return false;
     }
