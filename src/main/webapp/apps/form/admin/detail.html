@@ -9,9 +9,10 @@
 </style>
 
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "tabs");
     window.helpLink = "/redactor/apps/form/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
-    let tabs = /*[(${layout.getDataTableTabs("sk.iway.iwcm.components.forms.FormsEntityBasic")})]*/ [];
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
+    var tabs = /*[(${layout.getDataTableTabs("sk.iway.iwcm.components.forms.FormsEntityBasic")})]*/ [];
     window.FormDetail.init({
         columns: columns,
         tabs: tabs,

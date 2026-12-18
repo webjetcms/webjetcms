@@ -38,6 +38,11 @@ function fixture(t) {
     const context = vm.createContext({
         window, document: window.document, Option: window.Option, URLSearchParams, $, columns: [], url: tableUrl,
         WJ: window.WJ = {
+            adminPage: {
+                ownGlobals() {},
+                trackRequest: request => request,
+                on: (target, type, callback) => target.addEventListener(type, callback)
+            },
             DataTable: { mergeColumns() {} }, translate: key => key,
             notifyError: (...args) => notifications.push(args),
             urlUpdateParam(url, name, value) {

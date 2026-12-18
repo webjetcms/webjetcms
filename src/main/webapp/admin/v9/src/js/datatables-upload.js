@@ -186,17 +186,17 @@ function adminUploadInit(options) {
                 });
             }
 
-            $(document).on('initAddedFileFromImageOutside', (e, file) => {
+            $(document).on('initAddedFileFromImageOutside.wjAdminPage', (e, file) => {
                 fromImageEditor = true;
                 this.emit('addedfile', file);
                 setStatus(file.toaster, "processing");
             });
 
-            $(document).on('initUploadProgressFromOutside', (e, file) => {
+            $(document).on('initUploadProgressFromOutside.wjAdminPage', (e, file) => {
                 this.emit('uploadprogress', file);
             });
 
-            $(document).on('initErrorMessageFromOutside', (e, file, errorMessage) => {
+            $(document).on('initErrorMessageFromOutside.wjAdminPage', (e, file, errorMessage) => {
                 this.emit('error', file, errorMessage);
             });
 

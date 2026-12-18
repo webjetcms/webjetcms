@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/referer";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.RefererDTO")})]*/ '';
+    var url = "/admin/rest/stat/referer";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.RefererDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("refererDataTable");
     var refererDataTable;
 
     WJ.breadcrumb({
@@ -31,6 +33,7 @@
         let pieChartVisits;
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         refererDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -65,7 +68,7 @@
         async function createAmchart() {
             window.initAmcharts().then(module => {
 
-                    $.ajax({url: getGraphUrl(), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result) {
 
                         const pieConfig = {
                             yAxeName: "visits",
@@ -80,7 +83,7 @@
 
                         //After load data
                         WJ.hideLoader();
-                    }});
+                    }}));
 
             });
         }
@@ -88,10 +91,10 @@
         async function getDataAndUpdateAmchart() {
             WJ.showLoader();
 
-            await $.ajax({url: getGraphUrl(), success: function(result){
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result){
                 pieChartVisits.chartData = result['content'];
                 ChartTools.updateChart(pieChartVisits);
-            }});
+            }}));
 
             WJ.hideLoader();
 

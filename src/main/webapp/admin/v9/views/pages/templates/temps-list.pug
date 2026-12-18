@@ -4,9 +4,13 @@ block content
 
     script.
 
+        WJ.adminPage.ownGlobals(
+            "openDocDetails", "openGroupDetails", "tabs", "tempsTable", "updateColumnsDocDetails",
+            "updateColumnsGroupDetails"
+        );
         window.helpLink = "/frontend/templates/templates";
 
-        let tabs = [(${layout.getDataTableTabs('sk.iway.iwcm.doc.TemplateDetails')})];
+        var tabs = [(${layout.getDataTableTabs('sk.iway.iwcm.doc.TemplateDetails')})];
 
         var tempsTable;
         window.domReady.add(function () {

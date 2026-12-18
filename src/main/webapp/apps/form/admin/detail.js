@@ -1,3 +1,4 @@
+WJ.adminPage.ownGlobals("openFormHtml");
 (function() {
     if (!window.FormDetail) {
         window.FormDetail = {};
@@ -90,7 +91,8 @@
         };
 
         let filteredColumns = [];
-        const columnsFetchPromise = fetch(baseUrl + "columns/" + encodeURIComponent(formName), {
+        const page = WJ.adminPage;
+        const columnsFetchPromise = page.fetch(baseUrl + "columns/" + encodeURIComponent(formName), {
             method: 'GET',
             headers: {
                 'Accept': 'application/json',
@@ -102,7 +104,7 @@
             return resp.json();
         })
         .then(data => {
-            if (!data) return;
+            if (page.signal.aborted || !data) return;
 
             // First filter on base columns
             filteredColumns = baseColumns.filter(col =>
@@ -256,9 +258,10 @@
                 $("#pills-form-stats-tab").parents("li").hide();
             }
         })
-        .catch(err => { console.error(err); });
+        .catch(err => { if (!page.signal.aborted) console.error(err); });
 
         function initFormDetailDataTable() {
+            if (page.signal.aborted) return;
             const order = [];
             order.push([2, 'desc']);
 
@@ -316,7 +319,7 @@
 
             //
             formDetailDataTable.on( 'init.dt', function () {
-                setTimeout(() => {
+                page.setTimeout(() => {
                     //zmaz ine ako startswith moznosti selectpickerov
                     $("#formDetailDataTable_wrapper th form select.selectpickerbinded").each(function(index, element) {
                         let $this = $(this);

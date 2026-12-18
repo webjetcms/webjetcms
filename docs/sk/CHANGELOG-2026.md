@@ -83,6 +83,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Výkon
 
+- Administrácia pri prechode medzi štandardnými obrazovkami načíta iba ich obsah. Hlavička a menu ostanú na mieste. Na predchádzajúcu obrazovku sa môžete vrátiť tlačidlom **Späť** v prehliadači. [Ovládanie administrácie](redactor/admin/README.md#menu)
 - Pri importe web stránok zo ZIP archívu sa úplná obnova cache priečinkov a stránok vykoná na konci importu. Opakované požiadavky na tú istú obnovu dostanú ostatné uzly klastra iba raz (#435).
 
 ## Pre programátora

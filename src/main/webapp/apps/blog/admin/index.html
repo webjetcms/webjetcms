@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("sectionColumns", "webpageColumns");
     window.helpLink = "/redactor/apps/blog/README";
     var webpageColumns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
     var sectionColumns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.blog.jpa.BlogSectionBean')})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("bloggerArticlesDataTable", "getJstreeUrl", "selectedNode");
     var bloggerArticlesDataTable;
 
     window.getJstreeUrl = function() {
@@ -35,7 +37,7 @@
             $("#blog-folders-empty").toggleClass("d-none", selectedFolder != null);
             $(".tree-col .buttons-add-folder").prop("disabled", selectedFolder == null);
             if (selectedFolder && (!window.location.hash || /^#(?:-1|\d+)$/.test(window.location.hash))) {
-                window.history.replaceState(null, "", "#" + selectedFolder.id);
+                window.history.replaceState(window.history.state, "", "#" + selectedFolder.id);
             }
 
             if (tablePromise == null) {
@@ -116,7 +118,7 @@
             sectionTable.wjCreate();
         });
 
-        window.addEventListener("hashchange", function() {
+        WJ.adminPage.on(window, "hashchange", function() {
             if (/^#(?:-1|\d+)$/.test(window.location.hash)) treeElement.jstree(true).refresh(false, true);
         });
     });

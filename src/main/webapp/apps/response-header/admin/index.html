@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/admin/settings/response-header/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.response_header.jpa.ResponseHeaderEntity")})]*/ '';
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.response_header.jpa.ResponseHeaderEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("responseHeadersDataTable");
     var responseHeadersDataTable;
 
     window.domReady.add(function () {

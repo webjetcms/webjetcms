@@ -33,7 +33,7 @@ export class JsTreeFolderOpener extends AbstractJsTreeOpener {
             if (node != undefined && node != null && typeof node.state != "undefined" && node.state.loaded === true) {
                 //nod je uz nahraty, vyvolaj next
                 let that = this;
-                setTimeout(()=> {
+                (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                     that.next();
                 }, 100);
             }
@@ -45,7 +45,7 @@ export class JsTreeFolderOpener extends AbstractJsTreeOpener {
             let docid = this.query?.["docid"] ?? null;
             //console.log("Mam docid=", docid);
             if (docid != null && docid === "-1") {
-                setTimeout(()=>{
+                (window.WJ?.adminPage || globalThis).setTimeout(()=>{
                     //console.log("Je to -1, otvaram novu stranku");
                     $("#"+window.jsTreeDocumentOpener.dataTable.DATA.id+"_wrapper div.dt-buttons button.buttons-create").trigger("click");
                 }, 300);

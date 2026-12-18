@@ -1,11 +1,13 @@
 <script data-th-inline="javascript">
+        WJ.adminPage.ownGlobals("columns", "url");
         window.helpLink = "/redactor/apps/banner/banner-stat/README";
-        let url = "/admin/rest/banner-stat";
-        let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.banner.model.BannerBean")})]*/ '';
+        var url = "/admin/rest/banner-stat";
+        var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.banner.model.BannerBean")})]*/ '';
 </script>
 
 
 <script>
+    WJ.adminPage.ownGlobals("bannerStatDataTable", "redirect");
     var bannerStatDataTable;
 
     WJ.breadcrumb({
@@ -68,18 +70,18 @@
         async function createAmcharts() {
             window.initAmcharts().then(module => {
 
-                $.ajax({url: getGraphUrl("views"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("views"), success: function(result) {
                     lineChartViews = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["statViews"], [undefined]), "dayDate", '[[#{stat.graph.banner_top_views}]]', "bannerStat-lineViews", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
                     ChartTools.createAmchart(lineChartViews);
-                }});
+                }}));
 
-                $.ajax({url: getGraphUrl("clicks"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("clicks"), success: function(result) {
                     lineChartClicks = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["statClicks"], [undefined]), "dayDate", '[[#{stat.graph.banner_top_clicks}]]', "bannerStat-lineClicks", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
                     ChartTools.createAmchart(lineChartClicks);
 
                     //After last load data
                     WJ.hideLoader();
-                }});
+                }}));
 
             });
         }
@@ -87,15 +89,15 @@
         async function getDataAndUpdateAmcharts() {
             WJ.showLoader();
 
-            await $.ajax({url: getGraphUrl("views"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("views"), success: function(result) {
                 lineChartViews.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartViews);
-            }});
+            }}));
 
-            await $.ajax({url: getGraphUrl("clicks"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("clicks"), success: function(result) {
                 lineChartClicks = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartClicks);
-            }});
+            }}));
 
             WJ.hideLoader();
 

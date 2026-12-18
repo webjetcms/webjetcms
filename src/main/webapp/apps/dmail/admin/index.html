@@ -1,4 +1,5 @@
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("campaingsDataTable", "columns");
     var campaingsDataTable, columns;
 
     window.domReady.add(function () {
@@ -35,7 +36,7 @@
 
             if(iseventSet == false) {
                 $("#DTE_Field_editorFields-pageToSend").on("change", function() {
-                    setTimeout(function() {
+                    WJ.adminPage.setTimeout(function() {
                         let oldSubject = campaingsDataTable.EDITOR.field("subject").val();
                         let newValue = $("#editorAppDTE_Field_editorFields-pageToSend").find("input").val();
                         if(newValue != undefined && newValue != null) {
@@ -127,7 +128,7 @@
             }
         });
 
-        window.addEventListener('WJ.DTE.tabclick', function (e) {
+        WJ.adminPage.on(window, 'WJ.DTE.tabclick', function (e) {
             //console.log("tabclick, id=", e.detail.id, " e=", e);
             let id = e.detail.id;
             //console.log("tab clicked, e=", e, "id=", id);
@@ -150,7 +151,7 @@
             }
         });
 
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id == "DTE_Field_recipientsTab") {
                 recipientTable = event.detail.conf.datatable;
 

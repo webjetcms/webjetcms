@@ -1,8 +1,13 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationStatDTO")})]*/ '';
+    WJ.adminPage.ownGlobals("columns");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.reservation.jpa.ReservationStatDTO")})]*/ '';
 </script>
 <script type="text/javascript">
 
+    WJ.adminPage.ownGlobals(
+        "areEventsBound", "doublePieChartDayObjects", "doublePieChartDayUsers", "doublePieChartTimeObjects",
+        "doublePieChartTimeUsers", "lineChart", "reservationStatDataTable", "url"
+    );
     window.helpLink = "/redactor/apps/reservation/reservations-stat/README";
 
     var reservationStatDataTable;
@@ -10,13 +15,13 @@
     var areEventsBound = false;
 
     //Times charts
-    let doublePieChartTimeObjects;
-    let doublePieChartTimeUsers;
+    var doublePieChartTimeObjects;
+    var doublePieChartTimeUsers;
     //Days charts
-    let doublePieChartDayObjects;
-    let doublePieChartDayUsers;
+    var doublePieChartDayObjects;
+    var doublePieChartDayUsers;
     //Line chart - using both
-    let lineChart;
+    var lineChart;
 
     WJ.breadcrumb({
         id: "reservationStat",
@@ -63,7 +68,7 @@
 
         //Create and set amcharts
         window.initAmcharts().then(module => {
-            $.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
+            WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
 
                 const doublePieConfig = {
                     yAxeName_inner: "valueB",
@@ -79,11 +84,11 @@
                 doublePieChartTimeUsers = new ChartTools.DoublePieChartForm(doublePieConfig);
                 ChartTools.createAmchart(doublePieChartTimeUsers);
 
-                $.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
                     doublePieChartTimeObjects = new ChartTools.DoublePieChartForm("valueB", "valueA", "category", '[[#{reservation.reservation_stat.hours_object_chart.title}]]', "reservationStat-doublePieTimeObjects", result, "inner", "reservation.reservation_stat.hours_object_chart.label.js");
                     ChartTools.createAmchart(doublePieChartTimeObjects);
 
-                    $.ajax({url: getGraphUrl("line"), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("line"), success: function(result) {
                         lineChart = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["value"], [undefined]), "dayDate", '[[#{reservation.reservation_stat.hours_line_chart.title}]]', "reservationStat-lineDays", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days);
                         ChartTools.createAmchart(lineChart);
 
@@ -94,9 +99,9 @@
                         ChartTools.createAmchart(doublePieChartDayObjects);
 
                         WJ.hideLoader();
-                    }});
-                }});
-            }});
+                    }}));
+                }}));
+            }}));
         });
 
         $("#reservationType button").on("click", function() {
@@ -129,15 +134,15 @@
 
             if(reservationType == "typeDays") {
                 //Update day charts
-                await $.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
                     doublePieChartDayUsers.chartData =  result;
                     ChartTools.updateChart(doublePieChartDayUsers);
-                }});
+                }}));
 
-                await $.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
                     doublePieChartDayObjects.chartData =  result;
                     ChartTools.updateChart(doublePieChartDayObjects);
-                }});
+                }}));
 
                 //hide time charts
                 $("#timeCharts").hide();
@@ -147,15 +152,15 @@
 
             } else if(reservationType == "typeHours") {
                 //Update time charts
-                await $.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "users"), success: function(result) {
                     doublePieChartTimeUsers.chartData =  result;
                     ChartTools.updateChart(doublePieChartTimeUsers);
-                }});
+                }}));
 
-                await $.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pie", "objects"), success: function(result) {
                     doublePieChartTimeObjects.chartData =  result;
                     ChartTools.updateChart(doublePieChartTimeObjects);
-                }});
+                }}));
 
                 //hide day charts
                 $("#dayCharts").hide();
@@ -164,7 +169,7 @@
                 $("#timeCharts").show();
             }
 
-            await $.ajax({url: getGraphUrl("line"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("line"), success: function(result) {
                 //Update chart title depending on selected reservation type
                 if("typeHours" == reservationType) {
                     lineChart.chartTitle = '[[#{reservation.reservation_stat.hours_line_chart.title}]]';
@@ -174,7 +179,7 @@
 
                 lineChart.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChart);
-            }});
+            }}));
 
             WJ.hideLoader();
 

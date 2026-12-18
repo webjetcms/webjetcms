@@ -1,6 +1,14 @@
 <script type="text/javascript" src="/admin/skins/webjet8/ckeditor/dist/plugins/webjet/js/fck_dialog_common.jsp"></script>
 <script type="text/javascript" data-th-inline="javascript">
 
+    WJ.adminPage.ownGlobals(
+        "actualAction", "applySelectedArchiveDirectory", "columns", "dir", "fileArchiveAcceptedFiles",
+        "fileArchiveAdminUpload", "fileArchiveDataTable", "fileArchiveSelectedDir", "fileArchiveTreeDir",
+        "getCurrentArchiveTreePath", "getJstreeUrl", "isCkEditorLinkDialog", "isFilePickerDialog",
+        "isLoadingHistoryFiles", "navigateArchiveTree", "patternsDataTable", "queryString", "removeEditorFields",
+        "selectArchiveLink", "somStromcek", "toSearchPathRegex", "treeInitialJson", "txtUrlOnChange", "urlParams",
+        "versionsDataTable", "waitingFilesDataTable", "wjCkMapping"
+    );
     var fileArchiveDataTable;
     var fileArchiveAdminUpload;
     var isLoadingHistoryFiles = false;
@@ -10,18 +18,18 @@
         { wj: "txtUrl", tab: "info", ck: "url" }
     ];
 
-    let versionsDataTable = null;
-    let waitingFilesDataTable = null;
-    let patternsDataTable = null;
-    let columns = null;
+    var versionsDataTable = null;
+    var waitingFilesDataTable = null;
+    var patternsDataTable = null;
+    var columns = null;
 
     var fileArchiveTreeDir = /*[[${layout.getConstant('fileArchivDefaultDirPath')}]]*/ '/files/archiv/';
     var fileArchiveSelectedDir = fileArchiveTreeDir;
     var fileArchiveAcceptedFiles = /*[[${fileArchiveAcceptedFiles}]]*/ [];
 
-    const queryString = window.location.search;
-    const urlParams = new URLSearchParams(queryString);
-    let dir = urlParams.get('dir');
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var dir = urlParams.get('dir');
     if (dir != null) {
         fileArchiveTreeDir = dir;
         fileArchiveSelectedDir = dir;
@@ -134,7 +142,7 @@
                 });
 
                 //open parent and select target folder
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     tree.open_node(parentPath);
                     tree.deselect_all(true);
                     tree.select_node(folderPath);
@@ -203,7 +211,7 @@
             }
             $("#create-folder-name-input").val("");
             createFolderModal.show();
-            setTimeout(function() {
+            WJ.adminPage.setTimeout(function() {
                 $("#create-folder-name-input").focus();
             }, 600);
         });
@@ -324,7 +332,7 @@
         });
 
         window.onload = function () {
-            setTimeout(function () {
+            WJ.adminPage.setTimeout(function () {
                 $("select.dt-filter-editorFields\\.statusIcons").val('referenceId:eq:-1');
                 $("select.dt-filter-editorFields\\.statusIcons").selectpicker('refresh');
             }, 100);
@@ -563,14 +571,14 @@
 
         if (fileArchiveAdminUpload) {
             fileArchiveAdminUpload.on("addedfile", function(file) {
-                setTimeout(function() {
+                WJ.adminPage.setTimeout(function() {
                     if (file.accepted !== true || file.status === "error"
                         || file.wjAdminUploadRequestParams != null || pendingBulkUploadFiles.indexOf(file) !== -1) return;
 
                     pendingBulkUploadFiles.push(file);
 
                     clearTimeout(bulkUploadCollectionTimer);
-                    bulkUploadCollectionTimer = setTimeout(openBulkUploadEditor, 250);
+                    bulkUploadCollectionTimer = WJ.adminPage.setTimeout(openBulkUploadEditor, 250);
                 }, 0);
             });
 
@@ -613,7 +621,7 @@
             }
         });
 
-        window.addEventListener('WJ.treeInitialJson.done', (e) => {
+        WJ.adminPage.on(window, 'WJ.treeInitialJson.done', (e) => {
             if (dir != null) {
                 applySelectedArchiveDirectory(dir);
             }
@@ -638,7 +646,7 @@
         }
 
         function loadHistoryVersions() {
-            $.ajax({
+            WJ.adminPage.trackRequest($.ajax({
                 url: "/admin/rest/file-archive/history-versions?id=" + fileArchiveDataTable.EDITOR.field("id").val(),
                 type: "GET",
                 dataType: "json",
@@ -662,7 +670,7 @@
                     }
                     isLoadingHistoryFiles = false;
                 }
-            });
+            }));
         }
 
         fileArchiveDataTable.EDITOR.on('open', function (e, type, action) {
@@ -814,7 +822,7 @@
             setArchiveUploadDisabled(false);
         });
 
-        window.addEventListener('WJ.AdminUpload.success', (e) => {
+        WJ.adminPage.on(window, 'WJ.AdminUpload.success', (e) => {
             if (!e.detail || !e.detail.uploader) return;
 
             if (e.detail.uploader === fileArchiveAdminUpload) {
@@ -832,7 +840,7 @@
             }
         });
 
-        window.addEventListener("WJ.DTE.innerTableInitialized", function(event) {
+        WJ.adminPage.on(window, "WJ.DTE.innerTableInitialized", function(event) {
             if(event.detail.conf.id == "DTE_Field_editorFields.listOfVersions") {
                 if(versionsDataTable == null) {
                     versionsDataTable = event.detail.conf.datatable;

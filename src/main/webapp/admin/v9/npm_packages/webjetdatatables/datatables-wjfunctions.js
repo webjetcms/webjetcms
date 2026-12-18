@@ -99,7 +99,7 @@ export function bindEditorLocking(EDITOR) {
         callAddEditorLocking(EDITOR)
 
         //then set interval to call function
-        EDITOR.lockingCallInterval = window.setInterval(callAddEditorLocking, 60000, EDITOR)
+        EDITOR.lockingCallInterval = (window.WJ?.adminPage || globalThis).setInterval(callAddEditorLocking, 60000, EDITOR)
     })
 
     EDITOR.on('close', function (e, type) {
@@ -227,7 +227,7 @@ export function bindKeyboardSave(EDITOR) {
                     false
                 );
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
 
         //zachytenie CTRL+S/CMD+S
         document.addEventListener("keydown", function(e) {
@@ -237,7 +237,7 @@ export function bindKeyboardSave(EDITOR) {
                 //console.log("Dispatching WJ.DTE.save");
                 WJ.dispatchEvent("WJ.DTE.save", {});
             }
-        }, false);
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 }
 
@@ -441,9 +441,9 @@ function calculateAutoHeight(DATA) {
  * @param {*} TABLE
  */
 export function bindOnResize(TABLE, DATA) {
-    $(window).on("resize", function() {
+    $(window).on("resize.wjAdminPage", function() {
         clearTimeout(TABLE.resizedFinished);
-        TABLE.resizedFinished = setTimeout(function(){
+        TABLE.resizedFinished = (window.WJ?.adminPage || globalThis).setTimeout(function(){
             //console.log('Resized finished., id=', TABLE.DATA.id);
             resizeTabContent(TABLE.EDITOR);
 
@@ -452,13 +452,13 @@ export function bindOnResize(TABLE, DATA) {
     });
 
     if(DATA.autoHeight === true) {
-        window.setInterval(()=> {
+        (window.WJ?.adminPage || globalThis).setInterval(()=> {
             calculateAutoHeight(DATA);
         }, 5000);
-        setTimeout(()=>{
+        (window.WJ?.adminPage || globalThis).setTimeout(()=>{
             calculateAutoHeight(DATA);
         }, 300);
-        setTimeout(()=>{
+        (window.WJ?.adminPage || globalThis).setTimeout(()=>{
             calculateAutoHeight(DATA);
         }, 1000);
 
@@ -479,7 +479,7 @@ export function bindDialogDragDrop(TABLE) {
 
     if(window.location.href.indexOf("showOnlyEditor=true") != -1) return; //showOnlyEditor sets the window to full screen, disable drag & drop
 
-    $("body").on("mousedown", "#"+TABLE.DATA.id+"_modal .DTE_Header", function (mousedownEvt) {
+    $("body").on("mousedown.wjAdminPage", "#"+TABLE.DATA.id+"_modal .DTE_Header", function (mousedownEvt) {
         var $draggable = $(this);
         var x = mousedownEvt.pageX - $draggable.offset().left,
             y = mousedownEvt.pageY - $draggable.offset().top;
@@ -487,7 +487,7 @@ export function bindDialogDragDrop(TABLE) {
         //console.log("drag, x=", x, "y=", y);
         var modalContent = $("#"+TABLE.DATA.id+"_modal div.modal-content");
 
-        $("body").on("mousemove.draggable", function (mousemoveEvt) {
+        $("body").on("mousemove.draggable.wjAdminPage", function (mousemoveEvt) {
             //console.log("draggable, left=", mousemoveEvt.pageX - x, "top=", mousemoveEvt.pageY - y);
             //console.log("modalContent=", modalContent);
             modalContent.offset({
@@ -495,7 +495,7 @@ export function bindDialogDragDrop(TABLE) {
                 "top": mousemoveEvt.pageY - y
             });
         });
-        $("body").one("mouseup", function () {
+        $("body").one("mouseup.wjAdminPage", function () {
             $("body").off("mousemove.draggable");
         });
     });
@@ -505,7 +505,7 @@ export function bindDialogDragDrop(TABLE) {
         //console.log("WJ DTE RESIZE, modalContent=", modalContent);
         modalContent.css("left", "auto");
         modalContent.css("top", "auto");
-    });
+    }, {signal: window.WJ?.adminPage?.signal});
 }
 
 /**
@@ -516,7 +516,7 @@ export function bindColumnReorder(TABLE) {
     TABLE.on( 'column-reorder', function ( e, settings, details ) {
         //console.log("Som column reorder, details=", details);
 
-        setTimeout( function () {
+        (window.WJ?.adminPage || globalThis).setTimeout( function () {
             //fixni atribut data-column-index v druhom riadku hlavicky
             $("#"+TABLE.DATA.id+"_wrapper .dt-scroll-head table.dataTable thead tr:first th").each(function(i){
                 let $this = $(this);
@@ -941,7 +941,7 @@ export function fixDatatableHeaderInputs(tableInstance) {
 
         $this.on("change", function() {
             //to prevent UI change with clicking on filter button
-            setTimeout(()=> {
+            (window.WJ?.adminPage || globalThis).setTimeout(()=> {
                 if ($this.val() != "") $this.addClass("has-value");
                 else $this.removeClass("has-value");
 
@@ -1088,7 +1088,7 @@ export function updateFilterSelect(DATA, fieldName) {
     let dteSelect = $("#DTE_Field_"+fieldNameSelector);
     //console.log("dteSelect=", dteSelect);
     if (typeof dteSelect.data("selectpicker") !== "undefined") {
-        setTimeout(()=>{
+        (window.WJ?.adminPage || globalThis).setTimeout(()=>{
             //console.log("Updating selectpicker DTE timeout ", dteSelect);
             dteSelect.selectpicker('refresh');
         }, 100);
@@ -1227,7 +1227,7 @@ export function initializeHeaderFilters(dataTableSelector, extfilterExists, DATA
             //console.log("Options=", options);
             if (typeof options != "undefined" && options != null && options.length>0) {
                 //ak mame definovane data priamo v JSON definicii musime ich inicializovat
-                setTimeout(function() {
+                (window.WJ?.adminPage || globalThis).setTimeout(function() {
                     dtWJ.updateFilterSelect(DATA, fieldName);
                 }, 300);
             }
@@ -1302,10 +1302,10 @@ export function iframeHideParentFooterOnEditorOpen(TABLE) {
         var className = "dte-parent-button-disabled";
         window.addEventListener("WJ.DTE.opened", function(e) {
             $(window.parent.parent.parent.document).find(selector).addClass(className);
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
         window.addEventListener("WJ.DTE.close", function(e) {
             $(window.parent.parent.parent.document).find(selector).removeClass(className);
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 }
 

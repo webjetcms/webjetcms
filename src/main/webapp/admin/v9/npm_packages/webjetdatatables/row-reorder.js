@@ -27,7 +27,7 @@ export function setRowReorderData(DATA) {
                 //console.log("WJ.DTE.opened, rowReorderDataSrc=", DATA.rowReorderDataSrc);
                 setNewReorderValue(e.detail.dte.TABLE);
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 }
 

@@ -1,10 +1,12 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/calendar/suggest-events/README";
-    let url = "/admin/rest/calendar-suggest-events";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.calendar.jpa.SuggestEventEntity")})]*/ [];
+    var url = "/admin/rest/calendar-suggest-events";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.calendar.jpa.SuggestEventEntity")})]*/ [];
 </script>
 
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("redirect", "suggestEventsDatatTable");
     var suggestEventsDatatTable;
 
     window.redirect = function (id) {

@@ -17,17 +17,22 @@ block content
 
 
     script.
+        WJ.adminPage.ownGlobals(
+            "commands", "editor", "elFinderInstance", "elfinderMetadataAutopopup", "elfinderMetadataEnabled",
+            "fileToolbar", "files", "filesRespository", "haveFileIndexerPerm", "hideButtons", "initializeElfinder",
+            "showAllowedButtons"
+        );
         window.helpLink = "/redactor/files/fbrowser/README";
-        let editor = null;
+        var editor = null;
         var elFinderInstance;
         var filesRespository;
 
         //ThymeLeaf variables
-        let elfinderMetadataEnabled = [(${elfinderMetadataEnabled})];
-        let elfinderMetadataAutopopup = [(${elfinderMetadataAutopopup})];
-        let haveFileIndexerPerm = [(${haveFileIndexerPerm})];
+        var elfinderMetadataEnabled = [(${elfinderMetadataEnabled})];
+        var elfinderMetadataAutopopup = [(${elfinderMetadataAutopopup})];
+        var haveFileIndexerPerm = [(${haveFileIndexerPerm})];
 
-        let commands = [
+        var commands = [
             'archive', 'back', 'copy', 'cut', 'download', 'duplicate', 'edit', 'extract',
             'forward', 'getfile', 'help', 'home', 'info', 'mkdir', 'mkfile', 'netmount',
             'open', 'paste', 'quicklook', 'reload', 'rename', 'resize', 'rm',
@@ -35,7 +40,7 @@ block content
             'wjedit', 'wjsearch', 'wjfileopen', 'wjfileupdate', 'wjfileprops', 'wjdirprops', 'wjeditswitch'
         ];
 
-        let files = [
+        var files = [
             'wjeditswitch', 'wjfileopen', 'wjfileupdate',
             '|',
             'quicklook',
@@ -53,7 +58,7 @@ block content
             'info', 'wjfileprops', 'wjdirprops'
         ];
 
-        let toolbar = [
+        var fileToolbar = [
             ['back', 'up', 'forward'],
             ['paste', 'cut', 'copy'],
             ['upload', 'mkdir', 'reload'],
@@ -80,6 +85,7 @@ block content
                 ]
             });
 
+            const openEditors = new Set();
             elFinderInstance = $('#finder').elfinder({
                 'bind': {
                     'upload.pre mkdir.pre mkfile.pre rename.pre archive.pre ls.pre': [
@@ -98,6 +104,7 @@ block content
                 enableByMouseOver: false,
                 width: '100%',
                 rememberLastDir: [(${rememberLastDir})],
+                useBrowserHistory: !WJ.adminPageUrlChanged,
                 customData: {volumes: "files"},
                 sortType: 'sort_priority',
                 requestType: 'post',
@@ -152,9 +159,6 @@ block content
                         editors: [{
                                 mimes: ['text/plain', 'text/html', 'text/jsp', 'text/javascript', 'text/css', 'text/xml', 'text/x-js', 'text/markdown'],
                                 load: function(textarea) {
-                                    var ta = $(textarea),
-                                        taBase = ta.parent(),
-                                        dialog = taBase.parent();
                                     editor = CodeMirror.fromTextArea(textarea, {
                                         lineNumbers: true,
                                         styleActiveLine: true,
@@ -171,12 +175,17 @@ block content
                                         mode: "application/x-ejs",
                                         theme: "eclipse"
                                     });
+                                    openEditors.add(editor);
                                     resizeElfinderDialog(textarea);
+                                    return editor;
                                 },
                                 close: function(textarea, instance) {
+                                    openEditors.delete(instance);
+                                    instance.toTextArea();
+                                    if (editor === instance) editor = null;
                                 },
-                                save: function(textarea, editorX) {
-                                    textarea.value = editor.getValue();
+                                save: function(textarea, instance) {
+                                    textarea.value = instance.getValue();
                                 }
                             }
                         ]
@@ -187,7 +196,7 @@ block content
                 },
                 ui: ['toolbar', 'tree', 'path', 'stat'],
                 uiOptions: {
-                    toolbar: toolbar,
+                    toolbar: fileToolbar,
                     navdock: {
                         disabled: true
                     },
@@ -195,7 +204,44 @@ block content
                         subTreeMax: 5000
                     }
                 }
+            }, function(finder, boot) {
+                // A departed screen must not boot when its language or stylesheet finishes loading.
+                const page = WJ.adminPage;
+                const canBoot = $.Deferred();
+                $.when(...boot.dfrdsBeforeBootup).done(() => {
+                    if (!page.signal.aborted) canBoot.resolve();
+                });
+                boot.dfrdsBeforeBootup.push(canBoot);
             }).elfinder('instance');
+            if (WJ.adminPageUrlChanged) {
+                // Keep the first folder in the Files entry so Back can leave this screen.
+                const finder = elFinderInstance;
+                const path = location.pathname + location.search;
+                const onFilesPage = () => location.pathname + location.search === path;
+                let firstFolder = true;
+                finder.bind('open', () => {
+                    if (!onFilesPage()) return;
+                    const thash = finder.cwd().hash;
+                    const url = path + '#elf_' + thash;
+                    if (firstFolder) {
+                        firstFolder = false;
+                        history.replaceState({ ...history.state, thash }, '', url);
+                        WJ.adminPageUrlChanged();
+                    } else if (history.state?.thash !== thash) {
+                        WJ.pushPageState({ thash }, url);
+                    }
+                });
+                WJ.adminPage.on(window, 'popstate', () => {
+                    const target = history.state?.thash;
+                    if (!onFilesPage() || !target || target === finder.cwd().hash) return;
+                    finder.request({ data: { cmd: 'open', target, onhistory: 1 }, syncOnFail: true });
+                });
+            }
+            elFinderInstance.bind('destroy', () => {
+                for (const instance of openEditors) instance.toTextArea();
+                openEditors.clear();
+                editor = null;
+            });
 
             var toolbarFixApplied = false;
             elFinderInstance.bind('lazydone', function(event) {

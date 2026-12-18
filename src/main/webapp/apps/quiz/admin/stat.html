@@ -1,17 +1,22 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "quizId", "quizType", "url");
     window.helpLink = "/redactor/apps/quiz/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.quiz.jpa.QuizStatDTO")})]*/ '';
-    let url = "/admin/rest/quiz/stat";
-    let quizId = -1;
-    let quizType = "0";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.quiz.jpa.QuizStatDTO")})]*/ '';
+    var url = "/admin/rest/quiz/stat";
+    var quizId = -1;
+    var quizType = "0";
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals(
+        "barChartQuizStat", "lineChartQuizStatAll", "lineChartQuizStatRated", "lineChartQuizStatRight",
+        "lineChartQuizStatWrong", "quizStatDataTable"
+    );
     var quizStatDataTable;
-    let barChartQuizStat;
-    let lineChartQuizStatAll;
-    let lineChartQuizStatRated;
-    let lineChartQuizStatRight;
-    let lineChartQuizStatWrong;
+    var barChartQuizStat;
+    var lineChartQuizStatAll;
+    var lineChartQuizStatRated;
+    var lineChartQuizStatRight;
+    var lineChartQuizStatWrong;
 
     WJ.selectMenuItem("/apps/quiz/admin/");
 
@@ -48,7 +53,7 @@
         if (quizId == null || quizId == "" || quizId < 1) window.location.href="/apps/quiz/admin/";
 
         //Customize showed columns by quiz type
-        $.get({
+        WJ.adminPage.trackRequest($.get({
             url: "/admin/rest/quiz/quizInfo?quizId=" + quizId,
             success: function(result) {
                 $("span.statPageTitle").text(result["name"]);
@@ -58,7 +63,7 @@
                     quizStatDataTable.column(6).visible(false);
                 }
             }
-        });
+        }));
 
         quizStatDataTable = WJ.DataTable({
             url: url,
@@ -82,17 +87,17 @@
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
-                $.ajax({url: url + "/all?quizId=" + quizId + "&chartType=" + ChartTools.ChartType.Bar_Horizontal, success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: url + "/all?quizId=" + quizId + "&chartType=" + ChartTools.ChartType.Bar_Horizontal, success: function(result) {
                     barChartQuizStat = new ChartTools.BarChartForm("question", "percentageOfRightAnswers", '[[#{components.quiz.stat.percentualGraph}]]', "quizStat-correctAnswers", result['content']);
                     ChartTools.createAmchart(barChartQuizStat);
 
 
-                    $.ajax({url: url + "/lineChartDataRight?quizId=" + quizId + "&dayDate=", success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: url + "/lineChartDataRight?quizId=" + quizId + "&dayDate=", success: function(result) {
                         lineChartQuizStatAll = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["chartValue"], [undefined]), "dayDate", '[[#{components.quiz.stat.answersGraph}]]', "quizStat-answersInTime", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
                         ChartTools.createAmchart(lineChartQuizStatAll);
 
                         //Do SHIT
-                        $.ajax({url: url + "/lineChartDataRated?quizId=" + quizId + "&dayDate=", success: function(result) {
+                        WJ.adminPage.trackRequest($.ajax({url: url + "/lineChartDataRated?quizId=" + quizId + "&dayDate=", success: function(result) {
 
                             //One source of data - 3 different graphs. That's a success
                             if(quizType == "0") {
@@ -117,9 +122,9 @@
 
                                 WJ.hideLoader();
                             }
-                        }});
-                    }});
-                }});
+                        }}));
+                    }}));
+                }}));
             });
         }
 
@@ -130,17 +135,17 @@
 
             let dateRangeValue = ChartTools.getDateRange(null);
 
-            await $.ajax({url: url + "/all?quizId=" + quizId + "&chartType=" + ChartTools.ChartType.Bar_Horizontal + "&dayDate=" + dateRangeValue, success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: url + "/all?quizId=" + quizId + "&chartType=" + ChartTools.ChartType.Bar_Horizontal + "&dayDate=" + dateRangeValue, success: function(result) {
                 barChartQuizStat.chartData = result['content'];
                 ChartTools.updateChart(barChartQuizStat);
-            }});
+            }}));
 
-            await $.ajax({url: url + "/lineChartDataRight?quizId=" + quizId + "&dayDate=" +dateRangeValue, success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: url + "/lineChartDataRight?quizId=" + quizId + "&dayDate=" +dateRangeValue, success: function(result) {
                 lineChartQuizStatAll.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartQuizStatAll);
-            }});
+            }}));
 
-            await $.ajax({url: url + "/lineChartDataRated?quizId=" + quizId + "&dayDate=" + dateRangeValue, success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: url + "/lineChartDataRated?quizId=" + quizId + "&dayDate=" + dateRangeValue, success: function(result) {
                 //One source of data - 3 different graphs. That's a success
                 if(quizType == "0") {
                     lineChartQuizStatRight.chartData = ChartTools.convertDataForLineChart(result);
@@ -152,7 +157,7 @@
                     lineChartQuizStatRated.chartData = ChartTools.convertDataForLineChart(result);
                     ChartTools.updateChart(lineChartQuizStatRated);
                 }
-            }});
+            }}));
 
             WJ.hideLoader();
 

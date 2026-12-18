@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("missingKeysTable");
         window.helpLink = "/admin/settings/missing-keys/README";
         var missingKeysTable;
         window.domReady.add(function () {

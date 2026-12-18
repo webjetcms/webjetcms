@@ -280,7 +280,7 @@ export function typeAttrs() {
             let EDITOR = this;
             window.addEventListener("WJ.DTE.opened", function(e) {
                 editorOnOpened(EDITOR, conf);
-            });
+            }, {signal: window.WJ?.adminPage?.signal});
 
             return htmlCode;
         },

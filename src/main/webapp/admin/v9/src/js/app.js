@@ -29,6 +29,8 @@ import ReadyExtender from './libs/ready-extender/ready-extender';
 window.domReady = new ReadyExtender();
 
 import WJ from '../js/webjet.js';
+import { AdminPage } from './admin-page';
+import { initAdminNavigation, pushPageState } from './admin-navigation';
 
 import '../js/plugins/jquery.cookie.js';
 import '../js/plugins/modernizr-custom.js';
@@ -56,6 +58,9 @@ import { Translator } from './libs/translator/translator';
 window.moment = moment;
 window.numeral = numeral;
 window.WJ = WJ;
+WJ.adminPage = new AdminPage();
+WJ.initAdminNavigation = initAdminNavigation;
+WJ.pushPageState = pushPageState;
 window.Quill = Quill;
 window.toastr = toastr;
 window.AutoCompleter = AutoCompleter;

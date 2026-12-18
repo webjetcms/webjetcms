@@ -31,9 +31,39 @@ function writeHtmlFile(outputFile, html) {
     fs.writeFileSync(outputFile, html);
 }
 
+// Only normal administration screens participate. Modal, iframe and component templates
+// keep their document lifecycle. Application screens opt in explicitly.
+function writeFragmentRoutes(options) {
+    const routes = new Set(["/admin/v9/"]);
+    const standalone = new Set(["/apps/default", "/users/self", "/files/file_prop", "/files/folder_prop",
+        "/webpages/approve-group", "/webpages/approve-del-group"]);
+    for (const page of options.pages) {
+        const template = fs.readFileSync(path.join(options.baseDir, "views/pages", page + ".pug"), "utf8");
+        if (standalone.has(page) || !template.startsWith("extends ../../partials/layout")) continue;
+        routes.add("/admin/v9" + page + "/");
+        if (page.endsWith("/index")) routes.add("/admin/v9" + page.slice(0, -5));
+    }
+    const apps = JSON.parse(fs.readFileSync(path.join(options.baseDir, "views/fragment-apps.json"), "utf8"));
+    for (const [app, pages] of Object.entries(apps)) {
+        const base = "/apps/" + app + "/admin/";
+        for (const page of pages) {
+            if (!fs.existsSync(path.join(options.baseDir, "../..", base, page + ".html"))) {
+                throw new Error("Missing fragment screen " + base + page + ".html");
+            }
+            routes.add(base + page + "/");
+            if (page === "index") {
+                routes.add(base);
+                routes.add(base + "index.html");
+            }
+        }
+    }
+    writeHtmlFile(path.join(options.distDir, "fragment-routes.txt"), [...routes].sort().join("\n"));
+}
+
 function compileAllPugPages(options) {
     const startTime = Date.now();
 
+    writeFragmentRoutes(options);
     options.pages.forEach(page => {
         const html = compilePugToHtml({
             baseDir: options.baseDir,

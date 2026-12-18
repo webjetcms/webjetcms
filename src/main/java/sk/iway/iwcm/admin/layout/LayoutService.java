@@ -25,9 +25,15 @@ public class LayoutService
     private HttpServletRequest request;
     private Identity user;
     LayoutBean layout;
+    private final boolean contentOnly;
 
     public LayoutService(HttpServletRequest request) {
+        this(request, false);
+    }
+
+    public LayoutService(HttpServletRequest request, boolean contentOnly) {
         this.request = request;
+        this.contentOnly = contentOnly;
         user = UsersDB.getCurrentUser(request);
     }
 
@@ -37,10 +43,15 @@ public class LayoutService
             HeaderBean header = new HeaderBean();
             layout.setHeader(header);
 
-            setGlobalData();
-            setHeaderData();
-            layout.setSystemInfo(new SystemInfo(request, layout.getHeader().getCurrentDomain()));
-            setMenuData();
+            if (contentOnly) {
+                setPageIdentity();
+                setDomainNameSelect();
+            } else {
+                setGlobalData();
+                setHeaderData();
+                layout.setSystemInfo(new SystemInfo(request, layout.getHeader().getCurrentDomain()));
+                setMenuData();
+            }
 
         }
         return layout;
@@ -59,17 +70,21 @@ public class LayoutService
         return name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
     }
 
-    public LayoutService setGlobalData() {
-        String brand = InitServlet.getBrandSuffix();
-        //if (request.getParameter("brand")!=null) brand = request.getParameter("brand");
-        layout.setBrand(brand);
-        layout.setVersion(InitServlet.getActualVersionLong());
-        setUser();
+    private void setPageIdentity() {
+        layout.setUser(user);
         String lng = Prop.getLngForJavascript(request);
         layout.setLng(lng);
         String lngWebjet = lng;
         if ("cs".equals(lngWebjet)) lngWebjet = "cz";
         layout.setLngWebjet(lngWebjet);
+    }
+
+    public LayoutService setGlobalData() {
+        String brand = InitServlet.getBrandSuffix();
+        //if (request.getParameter("brand")!=null) brand = request.getParameter("brand");
+        layout.setBrand(brand);
+        layout.setVersion(InitServlet.getActualVersionLong());
+        setPageIdentity();
         layout.setCsrfToken(CSRF.getCsrfToken(request.getSession(), true));
         if (user.isAdmin()) layout.setLoginLocationUrl(sk.iway.iwcm.users.devices.AdminLoginLocation.takeRetryUrl(request));
         layout.setPropertiesLastModified(AdminPropRestController.getLastModified(layout.getLngWebjet()));
@@ -105,11 +120,6 @@ public class LayoutService
 
 
     /************************* GLOBAL *************************/
-
-    private void setUser()
-    {
-        layout.setUser(user);
-    }
 
     private void setNopermsCss() {
         StringBuilder css = new StringBuilder();
@@ -164,42 +174,23 @@ public class LayoutService
      */
     private void setDomainNameSelect()
     {
-        List<String> userDomains;
         String currentDomain = CloudToolsForCore.getDomainName();
-        //tu pouzijeme multiDomainEnabled a nie enableStaticFilesExternalDir aby sa vyberove menu zobrazovalo aj v multidomain prostredi pre filtrovanie vo web strankach
-        if (InitServlet.isTypeCloud()==false && Constants.getBoolean("multiDomainEnabled"))
-        {
-            userDomains = GroupsDB.getInstance().getUserRootDomainNames(user);
-        }
-        else
-        {
-            userDomains = new ArrayList<>();
-            userDomains.add(currentDomain);
-        }
-
-        if (Constants.getBoolean("multiDomainEnabled") && userDomains.isEmpty()==false) {
-            //over, ze currentDomain je v zozname, ak nie, setni ako current prvu v zozname
-            boolean found = false;
-            for (String domainName : userDomains) {
-                if (domainName.equals(currentDomain)) {
-                    found = true;
-                    break;
-                }
-            }
-            if (found==false) {
+        // Validate the selected domain on fragment requests as well as on full page loads.
+        if (!InitServlet.isTypeCloud() && Constants.getBoolean("multiDomainEnabled")) {
+            List<String> userDomains = GroupsDB.getInstance().getUserRootDomainNames(user);
+            if (!userDomains.isEmpty() && !userDomains.contains(currentDomain)) {
                 String firstDomain = userDomains.get(0);
                 if (Tools.isNotEmpty(firstDomain)) {
-                    //musime setnut domenu do session
+                    currentDomain = firstDomain;
                     request.getSession().setAttribute("preview.editorDomainName", firstDomain);
                     RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-                    if (rb != null) {
-                        rb.setDomain(firstDomain);
-                    }
+                    if (rb != null) rb.setDomain(firstDomain);
                 }
             }
+            if (!contentOnly) layout.getHeader().setDomains(userDomains);
+        } else if (!contentOnly) {
+            layout.getHeader().setDomains(List.of(currentDomain));
         }
-
-        layout.getHeader().setDomains(userDomains);
         layout.getHeader().setCurrentDomain(currentDomain);
     }
 

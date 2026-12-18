@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("logonColumns", "logonUrl");
     window.helpLink = "/redactor/apps/stat/README";
-    let logonUrl = "/admin/rest/stat/logon-user";
-    let logonColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.LogonUserDTO")})]*/ '';
+    var logonUrl = "/admin/rest/stat/logon-user";
+    var logonColumns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.LogonUserDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("actualLogonUserDataTable", "getUserDetails", "logonUserDataTable");
     var logonUserDataTable;
     var actualLogonUserDataTable;
 

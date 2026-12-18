@@ -3,6 +3,10 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals(
+            "openDocDetails", "openGroupDetails", "openUserDetails", "tabs", "updateColumnsDocDetails",
+            "updateColumnsGroupDetails", "updateColumnsUserDetails", "userGroupsDataTable"
+        );
         window.helpLink = "/admin/users/user-groups";
         var userGroupsDataTable;
 

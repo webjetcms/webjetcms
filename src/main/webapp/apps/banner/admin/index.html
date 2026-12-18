@@ -1,4 +1,5 @@
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("bannerDataTable");
     var bannerDataTable;
 
     window.domReady.add(function () {
@@ -85,7 +86,7 @@
         });
 
         let bannerLocationOnBannerTypeChange;
-        $(document).on('change', "#DTE_Field_bannerType", function() {
+        $(document).on('change.wjAdminPage', "#DTE_Field_bannerType", function() {
             //console.log("On banneryType change");
 
             let bannerType = $("#DTE_Field_bannerType").val();
@@ -109,7 +110,7 @@
             bannerLocationOnBannerTypeChange = bannerDataTable.EDITOR.field("bannerLocation").get();
         });
 
-        window.addEventListener('WJ.DTE.tabclick', function (e) {
+        WJ.adminPage.on(window, 'WJ.DTE.tabclick', function (e) {
             //console.log("tabclick, id=", e.detail.id, " e=", e);
             let id = e.detail.id;
             //console.log("tab clicked, e=", e, "id=", id);
@@ -137,7 +138,7 @@
                 }
 
                 //ziskam vyskladanu absolutnu URL
-                $.get({
+                WJ.adminPage.trackRequest($.get({
                     url: "/admin/rest/banner/generate-url-for-campaign-title",
                     data: params,
                     success: function (data) {
@@ -151,18 +152,18 @@
                         }
 
                     }
-                });
+                }));
             }
         }
 
         //ak sa zmeni Kampanovy banner refreshni URL
-        $(document).on('change keyup blur', "#DTE_Field_campaignTitle", function() {
+        $(document).on('change.wjAdminPage keyup.wjAdminPage blur.wjAdminPage', "#DTE_Field_campaignTitle", function() {
             reloadCampaignTitleUrlShowcase();
         });
 
         //ak sa zmeni Adresa umiestnenia bannera refreshni URL
         let bannerLocationEl = bannerDataTable.EDITOR.field("bannerLocation");
-        $(document).on('change', bannerLocationEl, function () {
+        $(document).on('change.wjAdminPage', bannerLocationEl, function () {
             //musi byt takato podmienka, pretoze pri pridani/editacii zaznamu baneru sa inicialne volala asi 10x
             if(bannerLocationOnBannerTypeChange != bannerLocationEl.get()) {
                 reloadCampaignTitleUrlShowcase();

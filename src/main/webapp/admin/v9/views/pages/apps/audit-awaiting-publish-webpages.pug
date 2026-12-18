@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("awaitingPublishWebpagesDataTable");
         window.helpLink = "/sysadmin/audit/audit-awaiting-publish-webpages";
         var awaitingPublishWebpagesDataTable;
         window.domReady.add(function () {

@@ -1,12 +1,15 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/eshop/product-list/README";
-    let columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
-    let url = "/admin/rest/eshop/product-list";
+    var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
+    var url = "/admin/rest/eshop/product-list";
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("productListDataTable");
     var productListDataTable;
 
     window.domReady.add(function () {
+        const page = WJ.adminPage;
         let filtersReady = false;
         //Add filter to tab
         $("#pills-dateRange-tab").html("");
@@ -77,6 +80,7 @@
         }
 
         window.importWebPagesDatatable().then(async module => {
+            if (page.signal?.aborted) return;
             let wpdInstance = new module.WebPagesDatatable({
                 url: url,
                 columns: columns,
@@ -127,10 +131,12 @@
                 ChartTools.setSelect("/admin/rest/eshop/product-list/product-groups", $('#groupSelect').val(), "groupSelect", false),
                 ChartTools.setSelect("/admin/rest/eshop/product-list/supported-currencies", $('#currencySelect').val(), "currencySelect", false)
             ]);
+            if (page.signal?.aborted) return;
             filtersReady = true;
             $("#groupSelect, #currencySelect").prop("disabled", false).selectpicker("refresh");
             updateTable();
         }).catch(() => {
+            if (page.signal?.aborted) return;
             WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
         });
 
@@ -146,7 +152,7 @@
         }
 
         //After addFolder action is executed, reload select with folders
-        window.addEventListener('WJ.DT.executeAction', function (e) {
+        WJ.adminPage.on(window, 'WJ.DT.executeAction', function (e) {
             //Sub group added successfully - reload select
             ChartTools.setSelect("/admin/rest/eshop/product-list/product-groups", $('#groupSelect').val(), "groupSelect", true);
         });

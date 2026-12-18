@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/seo/README";
-    let url = "/admin/rest/seo/bots-details";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.BotsDetailsDTO")})]*/ '';
+    var url = "/admin/rest/seo/bots-details";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.BotsDetailsDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("botId", "botsDetailsDataTable", "dayDate", "lineChartVisits");
     var botsDetailsDataTable;
     var botId;
     var dayDate;
@@ -42,14 +44,15 @@
         botId = params.get("botId");
         dayDate = params.get("dayDate");
         const defaultSearch = await ChartTools.initReportingFilter(params.get("rootDir"));
+        if (defaultSearch === false) return;
 
-        $.get({
+        WJ.adminPage.trackRequest($.get({
             url: url + "/botTitle?botId=" + botId,
             success: function(response) {
                 //console.log("response=", response);
                 $("span.seoPageTitle").text(response);
             }
-        });
+        }));
 
         botsDetailsDataTable = WJ.DataTable({
             url: url,
@@ -79,22 +82,22 @@
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl(), success: function(result) {
                     lineChartVisits = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["viewCount"], ["components.stat.user.viewstats.views.js"]), "dayDate", '[[#{components.stat.seo.google.position.graph.title}]]', "botsDetails-lineVisits", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
                     ChartTools.createAmchart(lineChartVisits);
 
                     WJ.hideLoader();
-                }});
+                }}));
 
             });
         }
 
         async function getDataAndUpdateAmcharts() {
             WJ.showLoader();
-            await $.ajax({url: getUrl(), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl(), success: function(result) {
                 lineChartVisits.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartVisits);
-            }});
+            }}));
             WJ.hideLoader();
 
             //add table filter params

@@ -1,18 +1,23 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "serverMonitoringEnable");
     window.helpLink = "/sysadmin/monitoring/README";
     var columns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.components.monitoring.jpa.MonitoringEntity')})]*/ '';
     var serverMonitoringEnable = /*[(${layout.getConstantBoolean('serverMonitoringEnable')})]*/ true;
 </script>
 <script>
-    let serverMonitoringRecordsTable;
-    let selectedOption;
+    WJ.adminPage.ownGlobals(
+        "convertData", "createAmcharts", "getDataAndUpdateAmcharts", "getGraphUrl", "lineCache", "lineDbActive",
+        "lineDbIdle", "lineMemFree", "lineMemTotal", "lineSessions", "selectedOption", "serverMonitoringRecordsTable"
+    );
+    var serverMonitoringRecordsTable;
+    var selectedOption;
 
-    let lineMemFree;
-    let lineMemTotal;
-    let lineSessions;
-    let lineCache;
-    let lineDbActive;
-    let lineDbIdle;
+    var lineMemFree;
+    var lineMemTotal;
+    var lineSessions;
+    var lineCache;
+    var lineDbActive;
+    var lineDbIdle;
 
     WJ.breadcrumb({
         id: "records",
@@ -124,7 +129,7 @@
 
     async function createAmcharts() {
         window.initAmcharts().then(module => {
-            $.ajax({url: getGraphUrl(), success: function(result) {
+            WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result) {
                 convertedData = convertData(result['content']);
 
                 lineMemFree = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["memFree"], [""]), "dayDate", '[[#{components.monitoring.chart.memFree}]]', "serverMonitoring-lineMemFree", convertedData, ChartTools.DateType.Auto);
@@ -143,7 +148,7 @@
 
                 //After last load data
                 WJ.hideLoader();
-            }});
+            }}));
         });
     }
 
@@ -157,9 +162,9 @@
         WJ.showLoader();
 
         var lineData = null;
-        await $.ajax({url: getGraphUrl(), success: function(result) {
+        await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(), success: function(result) {
             lineData = convertData(result['content']);
-        }});
+        }}));
 
         //Change charts dataset
         lineMemFree.chartData = lineData;

@@ -96,7 +96,7 @@ initDateTimeAccessibility();
 
 export const dataTableInit = options => {
 
-    //console.log("Initializing DT, options=", options);
+    const page = window.WJ?.adminPage || window;
 
     /*
     options
@@ -381,11 +381,11 @@ export const dataTableInit = options => {
                 completeFocusRequest();
             };
 
-            if (event.type === 'pointerdown') setTimeout(cancelDefaultFocus, 0);
+            if (event.type === 'pointerdown') page.setTimeout(cancelDefaultFocus, 0);
             else cancelDefaultFocus();
         });
 
-        setTimeout(async function() {
+        page.setTimeout(async function() {
             if (!isCurrentFocusRequest()) return;
 
             const priorityField = action === 'remove' ? null : getPriorityEditorField(dte);
@@ -523,6 +523,7 @@ export const dataTableInit = options => {
         return $.ajax({
             url: url,
             success: function (json) {
+                if (page.signal?.aborted) return;
                 //console.log("refreshSuccess, TABLE=", TABLE, "row=", TABLE.row, "id=", DATA.editorId);
                 //console.log("refreshRow, id=", json[DATA.editorId], " json=", json);
                 if (typeof json.error != "undefined" && json.error != null && json.error!="") {
@@ -599,7 +600,7 @@ export const dataTableInit = options => {
 
         //console.log("Fixing options width")
         //fixni sirky stlpcov ked sa zmenia sirky optionov
-        setTimeout(function () {
+        page.setTimeout(function () {
             dtWJ.adjustColumns(TABLE);
         }, 100);
 
@@ -637,7 +638,7 @@ export const dataTableInit = options => {
                     if (customField.label===null || customField.label=="null") {
                         if (column.header().className.indexOf("dt-format-date")!=-1) {
                             //date field muset be hidden in setTimeout to initialize datepicker
-                            setTimeout(function(mycolumn) {
+                            page.setTimeout(function(mycolumn) {
                                 mycolumn.visible(false);
                             }, 30, column);
                         } else {
@@ -705,7 +706,7 @@ export const dataTableInit = options => {
         }
 
         //update checkboxes
-        setTimeout(()=> {
+        page.setTimeout(()=> {
             //console.log("Updating checkboxes:", $('#' + DATA.id + '_modal .DTE_Form_Content').find('input[type="checkbox"]'));
             $('#' + DATA.id + '_modal .DTE_Form_Content').find('input[type="checkbox"]').parent("div").addClass("custom-control form-switch");
             $('#' + DATA.id + '_modal .DTE_Form_Content').find('input[type="checkbox"]').addClass("form-check-input");
@@ -1040,7 +1041,7 @@ export const dataTableInit = options => {
                         ];
                         $.fn.dataTable.Editor.fieldTypes.select._addOptions(conf, options, true);
                         //by timeout, because set function is also called during paging
-                        setTimeout(()=>{
+                        page.setTimeout(()=>{
                             if (conf._input.parents("div.modal.DTED").hasClass("show")) {
                                 WJ.notifyWarning(
                                     WJ.translate("datatable.select.error.js", conf.data),
@@ -1396,7 +1397,7 @@ export const dataTableInit = options => {
                     if (results.some(result => result.value.error)) return;
                     const json = results[results.length - 1].value;
                     window.dispatchEvent(new CustomEvent('WJ.DTE.xhrfetch', { detail: { json } }));
-                    setTimeout(() => {
+                    page.setTimeout(() => {
                         $.fn.dataTable.ext.buttons.edit.action.call(this, e, dt, node, config);
                     }, 100);
                 } finally {
@@ -1602,7 +1603,7 @@ export const dataTableInit = options => {
 
         EDITOR.on('opened', function (e, type, action) {
             configureEditorAccessibility(EDITOR, action);
-            setTimeout(()=> {
+            page.setTimeout(()=> {
                 WJ.dispatchEvent('WJ.DTE.opened', {
                     dte: EDITOR,
                     id: DATA.id,
@@ -1628,7 +1629,7 @@ export const dataTableInit = options => {
                 //console.log("IS NOT CLOSED, CLOSING MANUALLY");
                 $.fn.dataTable.Editor.display.bootstrap.close(EDITOR, null);
             }
-            setTimeout(()=> {
+            page.setTimeout(()=> {
                 dtWJ.adjustColumns(e.currentTarget.TABLE);
             }, 1000);
             const eventClose = new CustomEvent('WJ.DTE.closeclick', {
@@ -1653,7 +1654,7 @@ export const dataTableInit = options => {
         EDITOR.on('submitSuccess', function (e, json, data, action) {
             //console.log("Editor.on submitSuccess, json=", json, "DATA=", DATA, "data=", data, "action=", action);
             if (DATA.isLocalJson === false) {
-                setTimeout(function() {
+                page.setTimeout(function() {
                     if (json.forceReload === true) {
                         //serverSide is reloading by datatable directly
                         if (EDITOR.TABLE.DATA.serverSide===false) {
@@ -1823,7 +1824,7 @@ export const dataTableInit = options => {
                     tabsHtml += '</div>';
                     //toto musime setnut vzdy, pretoze sa meni HTML kod hlavicky
                     $('#dt-header-tabs-' + DATA.id).html(tabsHtml);
-                    setTimeout(function () {
+                    page.setTimeout(function () {
                         $('#pills-dt-editor-' + DATA.id + ' a').on('click', function (e) {
                             e.preventDefault();
 
@@ -2094,7 +2095,7 @@ export const dataTableInit = options => {
                         $('#' + DATA.id + '_modal .DTE_Body_Content').addClass('modal-body-bg');
                     }
 
-                    setTimeout(function () {
+                    page.setTimeout(function () {
                         //console.log("Initializing btn-close-editor handler id=", "#"+DATA.id+"_modal", " el=", $("#"+DATA.id+"_modal .btn-close-editor"));
                         //musi byt bindnute dynamicky, kedze button.btn-close-editor sa dynamicky pridava/odobera
                         $("#" + DATA.id + "_modal").on("click", ".btn-close-editor", function (e) {
@@ -2157,9 +2158,8 @@ export const dataTableInit = options => {
             CustomFields.update(EDITOR, action);
         });
 
-        $.fn.dataTable.ext.search.push(
-            function (settings, data, dataIndex) {
-
+        if (!DATA.serverSide || DATA.isLocalJson) {
+            const tableFilter = function (settings, data) {
                 if (typeof TABLE === "undefined" || typeof TABLE.DATA === "undefined" || typeof TABLE.DATA.id === "undefined") return true;
 
                 // When you have more serverSide:false tables, search will apply search from all tables in page
@@ -2251,9 +2251,16 @@ export const dataTableInit = options => {
                 });
 
                 return isOk;
+            };
 
-            }
-        );
+            const filters = $.fn.dataTable.ext.search;
+            filters.push(tableFilter);
+            dataTableInit.on('destroy.dt', function (event) {
+                if (event.target !== this) return;
+                const index = filters.indexOf(tableFilter);
+                if (index >= 0) filters.splice(index, 1);
+            });
+        }
 
         var editButtonExtends = "edit";
         if (DATA.fetchOnEdit) editButtonExtends = "editRefresh";
@@ -2572,6 +2579,7 @@ export const dataTableInit = options => {
                     "data-dtbtn": "import"
                 },
                 action: function () {
+                    if (window.datatableImportModal.TABLE !== TABLE) $("#dt-settings-import1").trigger("click");
                     window.datatableImportModal.tableId = TABLE.DATA.id;
                     //nastav importu aktualnu datatable
                     window.datatableImportModal.TABLE = TABLE;
@@ -2798,7 +2806,7 @@ export const dataTableInit = options => {
 
                 //we need to have timeout because on localData TABLE is not yet initialized
                 //with REMOTE data it is initialized because of REST service call
-                setTimeout(()=> {
+                page.setTimeout(()=> {
 
                     //console.log("init, this=", this, "settings=", settings, "json=", json);
                     //console.log("initComplete, TABLE=", TABLE.DATA.id);
@@ -3088,7 +3096,7 @@ export const dataTableInit = options => {
 
             const requestDraw = data.draw;
             const requestNumber = ++ajaxRequestNumber;
-            const isCurrentRequest = () => requestNumber === ajaxRequestNumber && !oSettings.bDestroying;
+            const isCurrentRequest = () => !page.signal?.aborted && requestNumber === ajaxRequestNumber && !oSettings.bDestroying;
             var sSource = DATA.url;
 
             //console.log("datatable2SpringData, data:", data, "\nfnCallback:", fnCallback, "\noSettings:", oSettings, "\nTABLE:", TABLE, "\nsSource:", sSource);
@@ -3295,13 +3303,13 @@ export const dataTableInit = options => {
                 //zresetuj, aby sa nabuduce uz pouzilo ajax volanie
                 DATA.initialData = null;
 
-                setTimeout(()=> {
+                page.setTimeout(()=> {
                     // Reject obsolete initial data before DataTables updates JSON, options or application callbacks.
                     if (!isCurrentRequest()) return;
                     fnCallback(data);
                 }, 10);
 
-                setTimeout(()=> {
+                page.setTimeout(()=> {
                     if (!isCurrentRequest()) return;
                     //porovnaj sortovanie, ak nesedi voci inicialnemu, musis reloadnut
                     //console.log("sort=", TABLE.order(), "init=", TABLE.DATA.order);
@@ -3461,7 +3469,7 @@ export const dataTableInit = options => {
                         stateSaveCallback: dtWJ.stateSaveCallback,
                         stateLoadCallback: dtWJ.stateLoadCallback,
                         footerCallback: function (row, data, start, end, display) {
-                            setTimeout(() => {
+                            page.setTimeout(() => {
                                 FooterSum.footerCallback(TABLE);
                             }, 100);
                         }
@@ -3503,6 +3511,7 @@ export const dataTableInit = options => {
                             return response.json();
                         })
                         .then(data => {
+                            if (page.signal?.aborted) return;
                             //console.log("Row reorder success:", data);
                             if(false == data) {
                                 WJ.notifyError(WJ.translate('datatables.row_reorder.title.js'), WJ.translate("datatables.row_reorder.error.js"), 2000);
@@ -3514,6 +3523,7 @@ export const dataTableInit = options => {
                             TABLE.ajax.reload(null, false);
                         })
                         .catch(error => {
+                            if (page.signal?.aborted) return;
                             //console.error("Row reorder error:", error);
                             WJ.notifyError(WJ.translate('datatables.row_reorder.title.js'), WJ.translate("datatables.row_reorder.error.js"), 2000);
 
@@ -3521,6 +3531,7 @@ export const dataTableInit = options => {
                             TABLE.ajax.reload(null, false);
                         })
                         .finally(() => {
+                            if (page.signal?.aborted) return;
                             // Hide processing indicator
                             TABLE.buttons(".buttons-edit").processing(false);
                         });
@@ -3593,7 +3604,6 @@ export const dataTableInit = options => {
             $(dataTableInit).on('destroy.dt', function () {
                 $('#datatableExportModal').off();
                 $('#datatableImportModal').off();
-                $(dataTableInit).off();
 
                 // Kontrola ci su na selektore este nejake eventy
                 // $.each($._data($(dataTableInit)[0], "events"), function(i, event) {
@@ -3606,7 +3616,7 @@ export const dataTableInit = options => {
                 //console.log("colvis changed, e=", e);
                 //rerender header filters
                 if (colvisTimeout != null) clearTimeout(colvisTimeout);
-                colvisTimeout = setTimeout(() => {
+                colvisTimeout = page.setTimeout(() => {
                     dtWJ.initializeHeaderFilters(dataTableSelector+"_wrapper div.dt-scroll-head table ", false, DATA, TABLE);
                 }, 50);
             });
@@ -3839,6 +3849,7 @@ export const dataTableInit = options => {
      * @param {*} ids
      */
     function _executeAction(action, ids, customData = null) {
+        if (page.signal?.aborted) return;
         $("#"+DATA.id+"_wrapper .dt-processing").show();
 
         $.post({
@@ -3848,6 +3859,7 @@ export const dataTableInit = options => {
                 customData: customData
             },
             success: function (json) {
+                if (page.signal?.aborted) return;
                 //console.log("Done, json=", json);
                 if (typeof json.error != "undefined" && json.error != null && json.error!="") {
                     WJ.notifyError(json.error);
@@ -3861,7 +3873,7 @@ export const dataTableInit = options => {
                 if(typeof json.notify != "undefined" && json.notify != null) {
                     showNotify(json.notify);
                 }
-                window.setTimeout(function () {
+                page.setTimeout(function () {
                     //aby mal filesystem cas na zmenu (napr. obrazkov) pred reloadom
                     TABLE.ajax.reload();
                 }, 500);
@@ -3872,6 +3884,7 @@ export const dataTableInit = options => {
                 });
             },
             error: function (xhr, ajaxOptions, thrownError) {
+                if (page.signal?.aborted) return;
                 //console.log("Error, xhr=", xhr, " ajaxOptions=", ajaxOptions, " thrownError=", thrownError);
                 WJ.dispatchEvent('WJ.DT.executeActionCancel', {
                     action: action,
@@ -4019,6 +4032,7 @@ export const dataTableInit = options => {
         $.get({
             url: url,
             success: function(json) {
+                if (page.signal?.aborted) return;
                 //console.log("wjUpdateOptions success, json=", json);
                 updateOptionsFromJson(json);
                 if (callback != null) callback();
@@ -4060,7 +4074,7 @@ export const dataTableInit = options => {
     }
 
     //nastav tooltip na export a import tlacidlo, BS5 nevie mat naraz toggle dialog aj title
-    setTimeout(function() {
+    page.setTimeout(function() {
         var $exportButtons = $(".btn-export-dialog");
         if ($exportButtons.length > 0) {
             $exportButtons.each(function(index, element) {
@@ -4116,7 +4130,7 @@ export const dataTableInit = options => {
             var selectedRows = TABLE.rows({ selected: true }).data();
             if (selectedRows.length<2) {
                 //data-action is set after this, we must do this in timeout
-                setTimeout(()=> {
+                page.setTimeout(()=> {
                     //title vypiseme len pri editacii jedneho zaznamu
                     let title = dtWJ.getTitle(EDITOR);
                     if (title != null && title != "") {
@@ -4271,7 +4285,7 @@ export const dataTableInit = options => {
 
     window.addEventListener("WJ.DTE.opened", function() {
         dtWJ.resizeTabContent(EDITOR);
-    });
+    }, {signal: window.WJ?.adminPage?.signal});
     dtWJ.bindOnResize(TABLE, DATA);
     dtWJ.bindDialogDragDrop(TABLE);
     dtWJ.bindColumnReorder(TABLE);
@@ -4295,3 +4309,28 @@ export const dataTableInit = options => {
 
     return TABLE;
 }
+
+
+/** Release the current document's Editor forms, nested tables and pending table reads. */
+dataTableInit.destroyPageTables = function () {
+    $(document).off(".dte-bs5");
+    for (const element of $.fn.dataTable.tables().reverse()) {
+        if (!$.fn.dataTable.isDataTable(element)) continue;
+        const table = $(element).DataTable();
+        const editor = table.editor();
+        const modal = editor?._bootstrapDisplay?.dom.content;
+        table.settings()[0].jqXHR?.abort?.();
+        if (editor?.s) {
+            editor.off("preClose.wjOpener");
+            editor.editorAi?.destroy();
+            editor.destroy();
+        }
+        if (modal?.length) {
+            bootstrap.Modal.getInstance(modal[0])?.dispose();
+            modal.remove();
+        }
+        table.destroy(true);
+    }
+    delete window.datatableImportModal?.TABLE;
+    delete window.datatableExportModal?.TABLE;
+};

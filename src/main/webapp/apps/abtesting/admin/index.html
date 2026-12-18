@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("url", "webpageColumns");
     var webpageColumns = /*[(${layout.getDataTableColumns('sk.iway.iwcm.doc.DocDetails')})]*/ '';
-    let url = "/admin/rest/abtesting/list";
+    var url = "/admin/rest/abtesting/list";
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("abTestingDataTable");
     var abTestingDataTable;
 
     window.domReady.add(function () {

@@ -1,10 +1,12 @@
 <div data-th-include="apps/enumeration/admin/partials/enumeration-type.html" data-th-remove="tag"></div>
 
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns");
     window.helpLink = "/redactor/apps/enumeration/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.enumerations.model.EnumerationDataBean")})]*/ '';
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.enumerations.model.EnumerationDataBean")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("disableDeletedEnum", "enumerationDataDataTable", "getJstreeUrl", "selectedTypeNode");
     var enumerationDataDataTable = null;
     var selectedTypeNode = null;
 
@@ -64,7 +66,7 @@
         });
         enumerationTypeDataTable.EDITOR.on("submitSuccess", function(e, json, data, action) {
             if (action === "create" && json.data && json.data.length) {
-                window.history.replaceState(null, "", "#" + json.data[0].id);
+                window.history.replaceState(window.history.state, "", "#" + json.data[0].id);
             }
             $("#tree-folder-search-input").val("");
             let url = treeElement.data("rest-url");
@@ -83,7 +85,7 @@
             selectedTypeId = node ? node.a_attr["data-type-id"] : "0";
             selectTypeRow();
             $("#enumeration-types-empty").toggleClass("d-none", node != null);
-            if (node) window.history.replaceState(null, "", "#" + selectedTypeId);
+            if (node) window.history.replaceState(window.history.state, "", "#" + selectedTypeId);
             const url = WJ.urlAddParam(dataUrl, "enumerationTypeId", selectedTypeId);
             if (enumerationDataDataTable == null) {
                 enumerationDataDataTable = WJ.DataTable({
@@ -102,10 +104,10 @@
                     const editor = enumerationDataDataTable.EDITOR;
                     editor.field("typeId").hide();
                     if (action === "create") editor.field("typeId").val(selectedTypeId);
-                    $.get(dataUrl + "/enum-type", { enumerationTypeId: selectedTypeId }, function(type) {
+                    WJ.adminPage.trackRequest($.get(dataUrl + "/enum-type", { enumerationTypeId: selectedTypeId }, function(type) {
                         editor.field("editorFields.childEnumTypeName")[type.allowChildEnumerationType ? "show" : "hide"]();
                         editor.field("editorFields.parentEnumDataName")[type.allowParentEnumerationData ? "show" : "hide"]();
-                    });
+                    }));
                 });
             } else {
                 enumerationDataDataTable.setAjaxUrl(url);
@@ -132,7 +134,7 @@
                 else if (nodeBounds.bottom > treeBounds.bottom) treeElement[0].scrollTop += nodeBounds.bottom - treeBounds.bottom;
             }
         });
-        window.addEventListener("hashchange", function() {
+        WJ.adminPage.on(window, "hashchange", function() {
             treeElement.jstree(true).refresh(false, true);
         });
 

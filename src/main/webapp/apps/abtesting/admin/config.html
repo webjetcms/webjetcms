@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
-    let url = "/admin/rest/abtesting/config";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.configuration.model.ConfPrefixDto")})]*/ '';
+    WJ.adminPage.ownGlobals("columns", "url");
+    var url = "/admin/rest/abtesting/config";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.configuration.model.ConfPrefixDto")})]*/ '';
 </script>
 
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("abtestingConfDataTable");
     var abtestingConfDataTable;
 
     window.domReady.add(function () {

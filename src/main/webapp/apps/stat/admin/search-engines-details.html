@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/search-engines-details";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDetailsDTO")})]*/ '';
+    var url = "/admin/rest/stat/search-engines-details";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.SearchEnginesDetailsDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("searchEnginesDetailsDataTable");
     var searchEnginesDetailsDataTable;
 
     WJ.breadcrumb({

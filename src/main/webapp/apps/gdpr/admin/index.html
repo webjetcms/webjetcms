@@ -1,8 +1,10 @@
 <script data-th-inline="javascript">
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.gdpr.CookieManagerBean")})]*/ '';
+    WJ.adminPage.ownGlobals("columns");
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.gdpr.CookieManagerBean")})]*/ '';
 </script>
 
 <script>
+    WJ.adminPage.ownGlobals("cookiesDataTable");
     var cookiesDataTable;
 
     window.domReady.add(function () {

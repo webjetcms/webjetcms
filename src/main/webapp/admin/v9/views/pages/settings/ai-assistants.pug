@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("aiAssistantsDataTable", "fieldsWereSet", "hideOnCreate", "hideOnEdit", "url");
         window.helpLink = "/redactor/ai/settings/README";
         var aiAssistantsDataTable;
 
@@ -10,7 +11,7 @@ block content
         var hideOnCreate = [];
         var hideOnEdit = [];
 
-        let url = "/admin/rest/ai/assistant-definition/";
+        var url = "/admin/rest/ai/assistant-definition/";
 
         window.domReady.add(function () {
             let tokenUsageChart = null;
@@ -131,7 +132,7 @@ block content
 
             aiAssistantsDataTable.EDITOR.on("opened", loadTokenUsageChart);
             aiAssistantsDataTable.EDITOR.on("close", clearTokenUsageChart);
-            $(document).on("shown.bs.tab", "#pills-dt-datatableInit-tokenLimits-tab", loadTokenUsageChart);
+            $(document).on("shown.bs.tab.wjAdminPage", "#pills-dt-datatableInit-tokenLimits-tab", loadTokenUsageChart);
 
             function updateTokenLimitsVisibility() {
                 var enabled = $("#DTE_Field_useTokenLimits_0").is(":checked");
@@ -167,7 +168,7 @@ block content
                 try {
                     const [, result] = await Promise.all([
                         window.initAmcharts(),
-                        $.getJSON(url + "token-usage", {assistantId: aiAssistantsDataTable.EDITOR.currentJson.id})
+                        WJ.adminPage.trackRequest($.getJSON(url + "token-usage", {assistantId: aiAssistantsDataTable.EDITOR.currentJson.id}))
                     ]);
                     if (!panel[0].isConnected) return;
                     const chartData = Object.entries(result).map(([day, tokens]) => ({
@@ -228,7 +229,7 @@ block content
             }
 
             function changeFieldsVisibility(provider, action) {
-                $.ajax({
+                WJ.adminPage.trackRequest($.ajax({
                     type: "GET",
                     url: url + "provider-fields",
                     data: {
@@ -260,7 +261,7 @@ block content
                     error: function(xhr, ajaxOptions, thrownError) {
 
                     }
-                });
+                }));
             }
 
             function getTranslatedKey(keyToTranslate, fieldId) {
@@ -269,7 +270,7 @@ block content
                 let data = { key: keyToTranslate };
                 if (fieldId === "editorFields-translatedDescription") data.model = $("#DTE_Field_model").val() || "";
 
-                $.ajax({
+                WJ.adminPage.trackRequest($.ajax({
                     url: url + "translate-key",
                     method: "get",
                     contentType: "application/x-www-form-urlencoded; charset=UTF-8",
@@ -277,7 +278,7 @@ block content
                     success: function(response) {
                         $("#DTE_Field_" + fieldId).val(response);
                     }
-                });
+                }));
             }
         });
 

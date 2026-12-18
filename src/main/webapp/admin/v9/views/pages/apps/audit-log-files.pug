@@ -3,11 +3,12 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("columns", "getAbsolutePath", "logFilesDataTable", "sanitizeFileName", "url");
         window.helpLink = "/sysadmin/audit/audit-log-files";
 
         var logFilesDataTable;
-        let url = "/admin/rest/audit/log-files";
-        let columns = [(${layout.getDataTableColumns("sk.iway.iwcm.system.audit.jpa.LogFileBean")})];
+        var url = "/admin/rest/audit/log-files";
+        var columns = [(${layout.getDataTableColumns("sk.iway.iwcm.system.audit.jpa.LogFileBean")})];
 
         function sanitizeFileName(fileName) {
             //just for better doc screenshots
@@ -39,14 +40,14 @@ block content
             $("div#logFilesDataTable_extfilter").appendTo("#pills-filter-tab");
             $("div#logFilesDataTable_extfilter").css('display', 'block');
 
-            $.ajax({
+            WJ.adminPage.trackRequest($.ajax({
                 url: '/admin/rest/audit/log-files/log-dir',
                 success: function (data) {
                     let textContainer = $("<div class='btn btn-sm buttons-text' id='absolutePath'></div>");
                     textContainer.html(sanitizeFileName(data))
                     $(".dt-buttons").append(textContainer);
                 }
-            });
+            }));
 
             var order = [];
             order.push([2, 'desc']);

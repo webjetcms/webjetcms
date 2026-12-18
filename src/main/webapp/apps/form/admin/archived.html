@@ -1,12 +1,14 @@
 
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "columnsToKeep", "url");
     window.helpLink = "/redactor/apps/form/README";
-    let url = "/admin/rest/forms/archive-list";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
-    const columnsToKeep = ["id", "formName", "count", "createDate"];
+    var url = "/admin/rest/forms/archive-list";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.forms.FormsEntity")})]*/ '';
+    var columnsToKeep = ["id", "formName", "count", "createDate"];
 </script>
 
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("filteredColumns", "formDetailArchivedTable", "openFormHtml");
     var formDetailArchivedTable;
 
     window.openFormHtml = function (formName) {
@@ -14,7 +16,7 @@
         window.location.href="/apps/form/admin/archived-detail/?formName="+ formName;
     }
 
-    let filteredColumns = columns.filter(col => columnsToKeep.includes(col.data));
+    var filteredColumns = columns.filter(col => columnsToKeep.includes(col.data));
     window.WJ.DataTable.mergeColumns(filteredColumns, { name: "createDate", title: '[[#{formslist.datum_posledneho}]]' });
     window.WJ.DataTable.mergeColumns(filteredColumns, {
         name:"formName",

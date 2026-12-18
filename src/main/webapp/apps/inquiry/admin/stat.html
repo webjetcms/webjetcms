@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/inquiry/inquiry-stat";
-    let url = "/admin/rest/inquiry-stat";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.inquiry.jpa.InquiryUsersVoteEntity")})]*/ '';
+    var url = "/admin/rest/inquiry-stat";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.inquiry.jpa.InquiryUsersVoteEntity")})]*/ '';
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("inquiryStatDataTable");
     var inquiryStatDataTable;
 
     WJ.breadcrumb({
@@ -48,14 +50,14 @@
         parseUrlParam();
 
         // Obtain text of the question
-        $.get({
+        WJ.adminPage.trackRequest($.get({
             url: "/admin/rest/inquiry-stat/supportValues?questionId=" + questionId,
             success: function(response) {
                 //Response is JSON object
                 //console.log("responseObject=", response);
                 setSupportValues(response);
             }
-        });
+        }));
 
         inquiryStatDataTable = WJ.DataTable({
             url: WJ.urlAddParam(url, "questionId", questionId),
@@ -83,15 +85,15 @@
 
         //Create and set amcharts
         window.initAmcharts().then(module => {
-            $.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
+            WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
                 pieChart = new ChartTools.PieChartForm("value", "label", '[[#{stat.graph.inquiryPie}]]', "inquiryStat-pieVotes", result);
                 ChartTools.createAmchart(pieChart);
-            }});
+            }}));
 
-            $.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
+            WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
                 lineChart = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["value"], [undefined]), "dayDate", '[[#{stat.graph.answer}]]', "inquiryStat-lineVotes", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
                 ChartTools.createAmchart(lineChart);
-            }});
+            }}));
 
             //After last load data
             WJ.hideLoader();
@@ -129,15 +131,15 @@
         async function updateTableAndCharts() {
             WJ.showLoader();
 
-            await $.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
                 pieChart.chartData = result;
                 ChartTools.updateChart(pieChart);
-            }});
+            }}));
 
-            await $.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
                 lineChart.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChart);
-            }});
+            }}));
 
             inquiryStatDataTable.setAjaxUrl(WJ.urlUpdateParam(inquiryStatDataTable.getAjaxUrl(), "questionId", questionId));
             inquiryStatDataTable.setAjaxUrl(WJ.urlUpdateParam(WJ.urlUpdateParam(inquiryStatDataTable.getAjaxUrl(), "dayDate", ChartTools.getDateRange(null))));

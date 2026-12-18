@@ -1,11 +1,17 @@
 <script type="text/javascript" data-th-inline="javascript">
+    WJ.adminPage.ownGlobals(
+        "basketStatsUrl", "bindFilter", "chartForms", "chartsInitialized", "createCharts", "createPieChart",
+        "formatCount", "formatDecimal", "formatMoney", "getCurrencyCode", "getRevenueChartTitle", "getSalesChartData",
+        "getStatsUrl", "initializeDatePickers", "loadStats", "restoreDateRange", "revenueWithVatSeriesLabel",
+        "revenueWithoutVatSeriesLabel", "updateCharts", "updateSummary"
+    );
     window.helpLink = "/redactor/apps/eshop/stats/README";
 
-    const basketStatsUrl = "/admin/rest/eshop/stats";
-    const revenueWithVatSeriesLabel = /*[[#{apps.eshop.stats.revenue}]]*/ "Revenue with VAT";
-    const revenueWithoutVatSeriesLabel = /*[[#{apps.eshop.stats.revenue_without_vat}]]*/ "Revenue without VAT";
-    const chartForms = {};
-    let chartsInitialized = false;
+    var basketStatsUrl = "/admin/rest/eshop/stats";
+    var revenueWithVatSeriesLabel = /*[[#{apps.eshop.stats.revenue}]]*/ "Revenue with VAT";
+    var revenueWithoutVatSeriesLabel = /*[[#{apps.eshop.stats.revenue_without_vat}]]*/ "Revenue without VAT";
+    var chartForms = {};
+    var chartsInitialized = false;
 
     WJ.breadcrumb({
         id: "stats",
@@ -24,6 +30,7 @@
     });
 
     window.domReady.add(async function () {
+        const page = WJ.adminPage;
         $("#pills-dateRange-tab").html("");
         $("#basketStatsFilter").appendTo("#pills-dateRange-tab");
 
@@ -35,12 +42,14 @@
             "currencySelect",
             false
         );
+        if (page.signal.aborted) return;
         await ChartTools.setSelect(
             "/admin/rest/eshop/basket/supported-statuses",
             [],
             "invoiceStatusSelect",
             true
         );
+        if (page.signal.aborted) return;
         bindFilter();
         loadStats();
     });
@@ -107,10 +116,11 @@
     }
 
     async function loadStats() {
+        const page = WJ.adminPage;
         WJ.showLoader();
 
         try {
-            const response = await fetch(getStatsUrl(), {
+            const response = await page.fetch(getStatsUrl(), {
                 headers: {
                     "X-CSRF-Token": window.csrfToken
                 }
@@ -118,22 +128,26 @@
             if (!response.ok) throw new Error("Statistics request failed with status " + response.status);
 
             const data = await response.json();
+            if (page.signal.aborted) return;
             updateSummary(data);
 
             if (chartsInitialized === false) {
-                await createCharts(data);
+                await window.initAmcharts();
+                if (page.signal.aborted) return;
+                createCharts(data);
                 chartsInitialized = true;
             } else {
                 await updateCharts(data);
             }
         } catch (error) {
+            if (page.signal.aborted) return;
             console.error("Error fetching e-shop statistics:", error);
             WJ.notifyError(
                 /*[[#{apps.eshop.stats.load_error.title}]]*/ "Statistics could not be loaded",
                 /*[[#{apps.eshop.stats.load_error.text}]]*/ "Refresh the page or change the selected date range and try again."
             );
         } finally {
-            WJ.hideLoader();
+            if (!page.signal.aborted) WJ.hideLoader();
         }
     }
 
@@ -187,9 +201,7 @@
         return /*[[#{apps.eshop.stats.revenue_chart}]]*/ "Revenue over time" + currencyLabel;
     }
 
-    async function createCharts(data) {
-        await window.initAmcharts();
-
+    function createCharts(data) {
         chartForms.sales = new ChartTools.LineChartForm({
             yAxeNames: ChartTools.getLineChartYAxeNameObjs(["revenue"], [undefined]),
             xAxeName: "dayDate",

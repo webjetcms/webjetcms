@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("cronTable");
         window.helpLink = "/admin/settings/cronjob/README";
         var cronTable;
         window.domReady.add(function () {

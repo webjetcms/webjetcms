@@ -45,6 +45,7 @@ function openReport(t, savedCriteria) {
         abort() {}
     }));
     w.WJ = {
+        adminPage: w.eval(read('admin/v9/src/js/admin-page.js').replace(/^export /m, '') + '\nnew AdminPage();'),
         breadcrumb() {}, showLoader() {}, hideLoader: onPause, translate: key => key,
         dispatchEvent(name, detail) { w.dispatchEvent(new w.CustomEvent(name, {detail})); },
         notifyError(message) { assert.fail(message); },
@@ -82,6 +83,16 @@ function assertReport(f, id) {
         ['/admin/rest/stat/top/search/findByColumns', id], ['/admin/rest/stat/top/lineChartData', id]
     ]);
 }
+
+test('Leaving during the folder lookup skips the picker, table and chart', async t => {
+    const f = openReport(t);
+    f.w.WJ.adminPage.dispose();
+    f.$('#rootDir').remove();
+    await f.started;
+    assert.equal(f.$('webjet-dte-jstree').length, 0);
+    assert.deepEqual(f.tables, []);
+    assert.deepEqual(f.requests, []);
+});
 
 for (const [label, status, body, contentType] of [
     ['204', 204, '', ''], ['JSON null', 200, 'null', 'application/json'],

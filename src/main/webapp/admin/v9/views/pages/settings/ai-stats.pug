@@ -3,15 +3,19 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals(
+            "aiStatDataTable", "barChartTop10Users", "lineChartDaysTokens", "lineChartDaysUsage", "pieChartMostTokens",
+            "pieChartMostUsed", "topUsersDataTable"
+        );
         window.helpLink = "/redactor/ai/stat/README";
         var aiStatDataTable;
         var topUsersDataTable;
 
-        let pieChartMostUsed;
-        let pieChartMostTokens;
-        let lineChartDaysUsage;
-        let lineChartDaysTokens;
-        let barChartTop10Users;
+        var pieChartMostUsed;
+        var pieChartMostTokens;
+        var lineChartDaysUsage;
+        var lineChartDaysTokens;
+        var barChartTop10Users;
 
         WJ.breadcrumb({
             id: 'ai-stats',
@@ -95,31 +99,31 @@ block content
             async function createAmcharts() {
                 window.initAmcharts().then(module => {
 
-                    $.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
                         lineChartDaysUsage = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["usage"], [undefined]), "dayDate", '[[\#{components.ai_assistants.stats.lineChartDaysUsage}]]', "ai-lineChartDaysUsage", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days, simplifyLabel);
                         ChartTools.createAmchart(lineChartDaysUsage);
 
                         lineChartDaysTokens = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["tokens"], [undefined]), "dayDate", '[[\#{components.ai_assistants.stats.lineChartDaysTokens}]]', "ai-lineChartDaysTokens", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days, simplifyLabel);
                         ChartTools.createAmchart(lineChartDaysTokens);
-                    }});
+                    }}));
 
-                    $.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
                         pieChartMostUsed = new ChartTools.PieChartForm("value", "label", '[[\#{components.ai_assistants.stats.pieChartMostUsed}]]', "ai-pieChartMostUsed", result, null, simplifyLabel);
                         ChartTools.createAmchart(pieChartMostUsed);
-                    }});
+                    }}));
 
-                    $.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
                         pieChartMostTokens = new ChartTools.PieChartForm("value", "label", '[[\#{components.ai_assistants.stats.pieChartMostTokens}]]', "ai-pieChartMostTokens", result, null, simplifyLabel);
                         ChartTools.createAmchart(pieChartMostTokens);
-                    }});
+                    }}));
 
-                    $.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
+                    WJ.adminPage.trackRequest($.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
                         barChartTop10Users = new ChartTools.BarChartForm("label", "value", '[[\#{components.ai_assistants.stats.top_token_users}]]', "ai-barChartTop10Users", result);
                         ChartTools.createAmchart(barChartTop10Users);
 
                         //After last load data
                         WJ.hideLoader();
-                    }});
+                    }}));
                 });
             }
 
@@ -153,28 +157,28 @@ block content
             async function getDataAndUpdateAmcharts() {
                 WJ.showLoader();
 
-                await $.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
                     pieChartMostUsed.chartData = result;
                     ChartTools.updateChart(pieChartMostUsed);
-                }});
+                }}));
 
-                await $.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
                     pieChartMostTokens.chartData = result;
                     ChartTools.updateChart(pieChartMostTokens);
-                }});
+                }}));
 
-                await $.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
                     barChartTop10Users.chartData = result;
                     ChartTools.updateChart(barChartTop10Users);
-                }});
+                }}));
 
-                await $.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
+                await WJ.adminPage.trackRequest($.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
                     lineChartDaysUsage.chartData = ChartTools.convertDataForLineChart(result);
                     ChartTools.updateChart(lineChartDaysUsage);
 
                     lineChartDaysTokens.chartData = ChartTools.convertDataForLineChart(result);
                     ChartTools.updateChart(lineChartDaysTokens);
-                }});
+                }}));
 
                 WJ.hideLoader();
             }

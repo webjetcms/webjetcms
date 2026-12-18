@@ -65,6 +65,32 @@ window.domReady.add(function () {
 }, 10);
 ```
 
+## Navigácia v administrácii
+
+Pri kliknutí na odkaz na podporovanú administračnú obrazovku prehliadač zavolá jej bežnú URL metódou `GET` s hlavičkou `X-WebJET-Fragment: main`. Controller pripraví model a overí oprávnenia rovnako ako pri priamom otvorení stránky. Pre čiastočné načítanie vráti HTML element `main#main-content` s atribútom `data-wj-fragment="main"` a rovnomennou hlavičkou odpovede `X-WebJET-Fragment: main`. Pri priamom otvorení adresy alebo obnovení stránky dostane prehliadač celý dokument.
+
+Pre [vlastnú aplikáciu](../../custom-apps/admin-menu-item/README.md#frontend) môžete tento režim zapnúť cez konfiguračnú premennú `adminFragmentRoutes`. Zadajte cesty k jednotlivým kompatibilným stránkam oddelené čiarkou, napríklad `/apps/contact/admin/,/apps/contact/admin/detail/`. Prázdna hodnota ponechá vlastné aplikácie pri štandardnom načítaní celej stránky. Do menu aj do obsahu vkladajte bežné odkazy s atribútom `href`, aby fungovali aj pri otvorení v novej karte.
+
+Skript obrazovky sa vykoná pri každej návšteve. Premenné `let` a `const` umiestnite do `window.domReady.add(...)`. Pri opakovanej deklarácii na najvyššej úrovni klasického skriptu by prehliadač vyhlásil chybu `SyntaxError`. Nasledujúci príklad zobrazuje počet minút od poslednej obnovy zoznamu. Aplikácia po načítaní kontaktov vyvolá vlastnú udalosť `contacts:refreshed`. WebJET pri odchode zruší časovač aj poslucháč udalosti.
+
+```javascript
+window.domReady.add(function () {
+    const status = document.querySelector('#minutes-since-refresh');
+    let updated = Date.now();
+    const showTime = () => {
+        status.textContent = Math.floor((Date.now() - updated) / 60000);
+    };
+    WJ.adminPage.on(window, 'contacts:refreshed', () => {
+        updated = Date.now();
+        showTime();
+    });
+    WJ.adminPage.setInterval(showTime, 60000);
+    showTime();
+});
+```
+
+Pri načítaní dát použite `WJ.adminPage.fetch(url)`. Pre knižnicu s vlastnou metódou na uvoľnenie zdrojov zaregistrujte `WJ.adminPage.onDispose(() => widget.destroy())`. Ak staršia aplikácia vystavuje funkciu cez `window.editContact`, zaregistrujte jej názov cez `WJ.adminPage.ownGlobals("editContact")`, aby ju WebJET pri odchode uvoľnil. Pri overovaní aplikácie navštívte jej obrazovku dvakrát a skontrolujte, že každé uloženie alebo klávesová skratka spustí obsluhu iba raz.
+
 ## Rspack
 
 Skladanie a kompilácia ```pug/js/css``` sa vykonáva pomocou [Rspack](https://rspack.dev/) (cez `npm` skripty v `admin/v9/package.json`).

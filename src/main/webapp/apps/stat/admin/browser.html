@@ -1,9 +1,11 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/stat/README";
-    let url = "/admin/rest/stat/browser";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.BrowsersDTO")})]*/ '';
+    var url = "/admin/rest/stat/browser";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.stat.jpa.BrowsersDTO")})]*/ '';
 </script>
 <script>
+    WJ.adminPage.ownGlobals("browserDataTable");
     var browserDataTable;
 
     WJ.breadcrumb({
@@ -33,6 +35,7 @@
         let lineChartVisits;
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         browserDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -66,43 +69,43 @@
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
-                $.ajax({url: getUrl("browser-pieVisits"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-pieVisits"), success: function(result) {
                     pieChartBrowsers = new ChartTools.PieChartForm("visits", "browser", '[[#{stat.graph.browserPie}]]', "browser-pieVisits", result);
                     ChartTools.createAmchart(pieChartBrowsers);
-                }});
+                }}));
 
-                $.ajax({url: getUrl("browser-pieVisitsPlatform"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-pieVisitsPlatform"), success: function(result) {
                     pieChartPlatforms = new ChartTools.PieChartForm("visits", "platform", '[[#{stat.graph.platformPie}]]', "browser-pieVisitsPlatform", result);
                     ChartTools.createAmchart(pieChartPlatforms);
-                }});
+                }}));
 
-                $.ajax({url: getUrl("browser-lineVisits"), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-lineVisits"), success: function(result) {
                     lineChartVisits = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["visits"], [undefined]), "dayDate", '[[#{stat.graph.browser}]]', "browser-lineVisits", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days);
                     ChartTools.createAmchart(lineChartVisits);
 
                     //After last load data
                     WJ.hideLoader();
-                }});
+                }}));
             });
         }
 
         async function getDataAndUpdateAmcharts() {
             WJ.showLoader();
 
-            await $.ajax({url: getUrl("browser-pieVisits"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-pieVisits"), success: function(result) {
                 pieChartBrowsers.chartData = result;
                 ChartTools.updateChart(pieChartBrowsers);
-            }});
+            }}));
 
-            await $.ajax({url: getUrl("browser-pieVisitsPlatform"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-pieVisitsPlatform"), success: function(result) {
                 pieChartPlatforms.chartData = result;
                 ChartTools.updateChart(pieChartPlatforms);
-            }});
+            }}));
 
-            await $.ajax({url: getUrl("browser-lineVisits"), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl("browser-lineVisits"), success: function(result) {
                 lineChartVisits.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartVisits);
-            }});
+            }}));
 
             WJ.hideLoader();
 

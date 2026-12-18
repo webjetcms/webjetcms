@@ -72,6 +72,8 @@ Kliknutím na ikonu hlavnej sekcie sa zobrazia menu položky zvolenej sekcie:
 
 ![](menu-items.png)
 
+Pri prechode medzi štandardnými obrazovkami ostáva hlavička aj ľavé menu na mieste. WebJET načíta obsah vybratej obrazovky a aktualizuje názov, aktívnu položku menu a adresu v prehliadači. Tlačidlami **Späť** a **Dopredu** sa môžete medzi navštívenými obrazovkami vrátiť. Adresu môžete aj skopírovať alebo odkaz otvoriť v novej karte.
+
 Výber domény s ktorou pracujete (pri viac doménovej inštalácii) sa nachádza v spodnej časti ľavého menu.
 
 ![](domain-selector.png)

@@ -36,14 +36,10 @@ export class EditorAi {
         this.aiUserInterface = new AiUserInterface(EDITOR, this);
 
         this._chatPageHide = () => this.disposeChats();
-        window.addEventListener("pagehide", this._chatPageHide);
+        window.addEventListener("pagehide", this._chatPageHide, {signal: window.WJ?.adminPage?.signal});
         if (typeof EDITOR.on === "function") {
             EDITOR.on("close.aiChat", () => this.disposeChats());
-            EDITOR.on("destroy.aiChat", () => {
-                this.disposeChats();
-                window.removeEventListener("pagehide", this._chatPageHide);
-                $(document).off("hidden.bs.modal.aiChat", this._chatModalHidden);
-            });
+            EDITOR.on("destroy.aiChat", () => this.destroy());
             this._chatModalHidden = event => {
                 if (event.target.id === this.EDITOR.TABLE?.DATA?.id + "_modal") this.disposeChats();
             };
@@ -55,6 +51,14 @@ export class EditorAi {
         }
     }
 
+    destroy() {
+        this.disposeChats();
+        this.aiBrowserExecutor.destroy();
+        this.aiRestExecutor.destroy();
+        window.removeEventListener("pagehide", this._chatPageHide);
+        if (this._chatModalHidden) $(document).off("hidden.bs.modal.aiChat", this._chatModalHidden);
+    }
+
     bindEvents() {
         //it must be WJ.DTE.open because of ckeditor button initialization
         window.addEventListener("WJ.DTE.open", (event) => {
@@ -63,7 +67,7 @@ export class EditorAi {
                 //console.log("WJ.DTE.open event triggered");
                 this.bindEditorButtons();
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
         //also opened for custom fields initialized async
         window.addEventListener("WJ.DTE.opened", (event) => {
             //console.log("WJ.DTE.opened event received, detail=", event.detail, "this.id=", this.EDITOR.TABLE.DATA.id);
@@ -71,7 +75,7 @@ export class EditorAi {
                 //console.log("WJ.DTE.opened event triggered");
                 this.bindEditorButtons();
             }
-        });
+        }, {signal: window.WJ?.adminPage?.signal});
     }
 
     /**

@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("jstreePerms", "permissionGroupsDataTable");
         window.helpLink = "/admin/users/perm-groups";
         window.jstreePerms = [(${jstreePerms})];
         var permissionGroupsDataTable;

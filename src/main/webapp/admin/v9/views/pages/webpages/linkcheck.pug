@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("editWebPage", "linkCheckDataTable", "linkCheckUrl", "openLink", "setTableDefaultUrl");
         window.helpLink = "/redactor/webpages/linkcheck";
         WJ.headerTabs({
             id: 'linkcheck',

@@ -66,7 +66,7 @@ export function typeIframe() {
 
             window.addEventListener('WJ.DTE.tabclick', function (evt) {
                 onTabClickInit(evt, conf);
-            });
+            }, {signal: window.WJ?.adminPage?.signal});
         },
 
         enable: function ( conf ) {

@@ -25,7 +25,9 @@ html.pg-homepage(data-th-lang="${layout.lngIso}")
 
         div.ly-content-wrapper
             div.ly-content(data-scrollbar)
-                main#main-content.ly-container.container(tabindex="-1")
+                main#main-content.ly-container.container(tabindex="-1" data-th-fragment="adminMain" data-th-attr="data-wj-fragment=${adminFragmentSupported == true and layout.customAdminJavascript == null ? 'main' : null},data-wj-domain=${layout.header.currentDomain},data-wj-language=${layout.lngWebjet}")
+                    th:block(data-th-if="${adminFragmentRequest == true}")
+                        include ./page-scripts
 
                     div.breadcrumb-language-select(style="display:none")
                         select(name="languageSelect" id="breadcrumbLanguageSelect")

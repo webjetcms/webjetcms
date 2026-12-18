@@ -3,6 +3,7 @@ extends ../../partials/layout
 block content
 
     script.
+        WJ.adminPage.ownGlobals("redirectCleaningTable");
         window.helpLink = "/redactor/webpages/redirects/README";
         var redirectCleaningTable;
 
@@ -93,7 +94,7 @@ block content
                 updateExecuteButton();
             });
 
-            window.addEventListener("WJ.DT.executeActionCancel", function (event) {
+            WJ.adminPage.on(window, "WJ.DT.executeActionCancel", function (event) {
                 if (!event.detail || event.detail.tableId !== "redirectCleaningTable") return;
                 setRunning(false);
                 updateExecuteButton();

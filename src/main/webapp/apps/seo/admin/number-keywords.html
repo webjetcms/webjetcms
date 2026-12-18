@@ -1,11 +1,13 @@
 <script data-th-inline="javascript">
+    WJ.adminPage.ownGlobals("columns", "url");
     window.helpLink = "/redactor/apps/seo/README";
-    let columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.NumberKeywordsDTO")})]*/ '';
-    let url = "/admin/rest/seo/number-keywords";
+    var columns = /*[(${layout.getDataTableColumns("sk.iway.iwcm.components.seo.jpa.NumberKeywordsDTO")})]*/ '';
+    var url = "/admin/rest/seo/number-keywords";
 </script>
 <script type="text/javascript">
+    WJ.adminPage.ownGlobals("barChartKeywordsNumber", "getSearchAll", "numberKeywordsDataTable");
     var numberKeywordsDataTable;
-    let barChartKeywordsNumber;
+    var barChartKeywordsNumber;
 
     WJ.breadcrumb({
         id: "numberKeywords",
@@ -37,6 +39,7 @@
         $("div#numberKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        if (defaultSearch === false) return;
         numberKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,
@@ -72,12 +75,12 @@
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
+                WJ.adminPage.trackRequest($.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
                     barChartKeywordsNumber = new ChartTools.BarChartForm("name", "numberOfKeywords", '[[#{components.seo.keywords.searchengines.graph.title2}]]', "numberKeywords-barKeywords", result);
                     ChartTools.createAmchart(barChartKeywordsNumber);
 
                     WJ.hideLoader();
-                }});
+                }}));
             });
         }
 
@@ -87,10 +90,10 @@
 
             //Reload bar chart data
             WJ.showLoader();
-            await $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
+            await WJ.adminPage.trackRequest($.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
                 barChartKeywordsNumber.chartData = result;
                 ChartTools.updateChart(barChartKeywordsNumber);
-            }});
+            }}));
             WJ.hideLoader();
 
             //Update values and reload table
