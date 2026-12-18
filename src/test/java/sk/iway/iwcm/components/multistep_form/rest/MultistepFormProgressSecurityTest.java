@@ -698,6 +698,36 @@ class MultistepFormProgressSecurityTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"VISIBILITY, true", "VISIBILITY, false", "REQUIREMENT, true", "REQUIREMENT, false"})
+    void conditionsUseTrimmedValuesRegardlessOfFieldOrder(ConditionType type, boolean countryFirst) throws Exception {
+        FormItemEntity country = field(2, "country", "text", true);
+        country.setTrimValue(true);
+        FormItemEntity region = field(2, "region", "select", true);
+        region.setValue("Bratislava:BA|Trnava:TT");
+        region.setTrimValue(true);
+        condition(region, type, "country", "SK");
+        if (!countryFirst) Collections.swap(fields, fields.indexOf(country), fields.indexOf(region));
+
+        submit(1, first("Dummy", token(1)));
+        assertEquals(List.of("country"), service.getTrimFieldIds(FORM, 2L, request));
+        JSONObject answers = new JSONObject().put("country", "SK ");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("region"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("region", "BA")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("BA", saved.get(0).get("region"));
+    }
+
+    @Test
+    void conditionsPreserveSpacesWhenTrimmingIsDisabled() throws Exception {
+        condition(field(2, "region", "text", true), ConditionType.VISIBILITY, "note", "SK");
+        submit(1, first("Dummy", token(1)));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject().put("note", "SK ")).getLong("step-id"));
+        assertEquals("SK ", saved.get(0).get("note"));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"visibility", "requirement"})
     void hiddenAndOptionalConditionalFieldsRemainPermitted(String kind) throws Exception {
         FormItemEntity dependent = field(1, "company", "text", true);

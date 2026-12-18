@@ -180,6 +180,7 @@ public class MultistepFormsRestController {
             result.put("html", formHtmlHandler.getFormStepHtml(stepId, request));
             result.put("domIdPrefix", formHtmlHandler.getDomIdPrefix());
             result.put("validateOnBlur", Constants.getBoolean("multistepform_validateOnBlur"));
+            result.put("trimFieldIds", multistepFormsService.getTrimFieldIds(formName, stepId, request));
             result.put("visibilityConditions", formConditionsHandler.getVisibilityConditions(stepId));
             result.put("requirementConditions", formConditionsHandler.getRequirementConditions(stepId));
             result.put("savedValues", savedStepData.getFirst());

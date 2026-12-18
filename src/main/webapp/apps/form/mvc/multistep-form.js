@@ -63,6 +63,7 @@ export class MultistepForm {
 
         // Store submitted field values from previous steps for cross-step visibility conditions
         this.submittedValues = {};
+        this.trimFieldIds = new Set();
 
         // Maps logical form item IDs used by metadata/data to instance-specific DOM IDs.
         this.domIdPrefix = '';
@@ -177,6 +178,7 @@ export class MultistepForm {
             const json = await r.json();
             const html = json.html || '';
             this.domIdPrefix = typeof json.domIdPrefix === 'string' ? json.domIdPrefix : '';
+            this.trimFieldIds = new Set(json.trimFieldIds || []);
             const visibilityConditions = json.visibilityConditions || {};
             const requirementConditions = json.requirementConditions || {};
             const savedValues = json.savedValues || {};
@@ -616,7 +618,7 @@ export class MultistepForm {
                 if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
                 if (!el.checked) return;
             }
-            const value = el.value;
+            const value = includeHidden ? el.value : this._trimFieldValue(key, el.value);
             if (Object.hasOwn(result, key)) {
                 if (Array.isArray(result[key])) {
                     result[key].push(value);
@@ -1200,6 +1202,16 @@ export class MultistepForm {
         }
     }
 
+    /** Match Java String.trim(), which removes only characters up to U+0020. */
+    _trimFieldValue(fieldId, value) {
+        if (!this.trimFieldIds.has(fieldId)) return value;
+        let start = 0;
+        let end = value.length;
+        while (start < end && value.charCodeAt(start) <= 32) start++;
+        while (end > start && value.charCodeAt(end - 1) <= 32) end--;
+        return value.slice(start, end);
+    }
+
     /**
      * Get the current value of a form field by its name/id.
      * Handles radio buttons, checkboxes, and standard inputs.
@@ -1228,7 +1240,7 @@ export class MultistepForm {
 
         // Standard input/select/textarea
         const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (el) return el.value || '';
+        if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps
         if (Object.hasOwn(this.submittedValues, fieldId)) {

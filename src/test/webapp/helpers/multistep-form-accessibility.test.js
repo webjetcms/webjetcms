@@ -13,7 +13,7 @@ before(async () => { browser = await chromium.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
 
 /** Creates real form controllers with isolated HTTP fixtures and no jQuery dependency. */
-async function createPage(t, additionalFields = () => "", visibilityConditions = {}) {
+async function createPage(t, additionalFields = () => "", visibilityConditions = {}, trimFieldIds = []) {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.route("**/*", async route => {
@@ -27,6 +27,7 @@ async function createPage(t, additionalFields = () => "", visibilityConditions =
             return route.fulfill({ json: {
                 domIdPrefix: prefix,
                 validateOnBlur: true,
+                trimFieldIds,
                 visibilityConditions,
                 html: `<form action="/rest/v1/multistep-form/save-form">
                     <div class="form-group">
@@ -217,6 +218,28 @@ test("submission errors reset independently across form instances and after a st
     const emailErrorId = await page.locator(".cs-error-f1-email").getAttribute("id");
     assert.equal(await page.locator("#f1-email").getAttribute("aria-describedby"), `f1-help ${emailErrorId}`);
     assert.equal(await page.locator("#f1-email").getAttribute("aria-invalid"), "true");
+});
+
+test("visibility and submitted values use the configured trimming while drafts keep spaces", async t => {
+    const page = await createPage(t, prefix => `<div class="form-group">
+        <input id="${prefix}region">
+    </div>`, { region: { conditions: [{ fieldId: "message", value: "SK" }] } }, ["message"]);
+    const region = page.locator("#f1-region");
+    const message = page.locator("#f1-message");
+    await region.waitFor({ state: "hidden" });
+    await page.locator("#f1-email").fill(" user@example.com ");
+    await message.fill(" SK ");
+    await region.click();
+    await region.fill("BA");
+    assert.equal(await message.inputValue(), " SK ");
+    assert.deepEqual(await page.evaluate(() => {
+        const form = firstForm.wrapper.querySelector("form");
+        const { message, email, region } = firstForm._collectStepValues(form).result;
+        const draft = firstForm._collectStepValues(form, true).result.message;
+        return { message, email, region, draft };
+    }), { message: "SK", email: " user@example.com ", region: "BA", draft: " SK " });
+    await message.fill("SK\u00a0");
+    await region.waitFor({ state: "hidden" });
 });
 
 test("visibility follows the individual radio while submission uses the group name", async t => {

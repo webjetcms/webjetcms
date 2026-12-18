@@ -130,6 +130,7 @@ class MultistepFormsServiceTest {
             props.when(() -> Prop.getInstance("en")).thenReturn(prop);
             databases.when(FormDB::getInstance).thenReturn(database);
 
+            received = ReflectionTestUtils.invokeMethod(service, "prepareSubmittedValues", received, List.of(field), request);
             ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors, Map.of());
 
             assertEquals(requiredError || regexError, errors.containsKey("name"));

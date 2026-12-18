@@ -1155,8 +1155,37 @@ public class MultistepFormsService {
         return errors;
     }
 
-    /** Keep exact choice values for membership checks while removing legacy storage separators from free input. */
+    /** Trim all eligible values before any visibility or requirement condition is evaluated. */
     private JSONObject prepareSubmittedValues(JSONObject received, List<FormItemEntity> fields, HttpServletRequest request) {
+        received = removeStorageSeparators(received, fields, request);
+        for (String itemFormId : getTrimFieldIds(fields, request)) {
+            String value = received.optString(itemFormId, "");
+            received.put(itemFormId, value.trim());
+        }
+        return received;
+    }
+
+    /** Use the same fields for condition evaluation in the browser and on the server. */
+    List<String> getTrimFieldIds(String formName, Long stepId, HttpServletRequest request) {
+        return getTrimFieldIds(getStepItemsForValidation(formName, stepId), request);
+    }
+
+    private List<String> getTrimFieldIds(List<FormItemEntity> stepItems, HttpServletRequest request) {
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        List<String> trimFieldIds = new ArrayList<>();
+        for (FormItemEntity stepItem : stepItems) {
+            if (stepItem.getFieldType().startsWith(MULTIUPLOAD_PREFIX) || "captcha".equals(stepItem.getFieldType())) continue;
+
+            // Preserve exact choice values even if a previous field type had trimming enabled.
+            if (Tools.isTrue(stepItem.getTrimValue()) && !isChoiceField(stepItem.getFieldType(), prop) && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
+                trimFieldIds.add(stepItem.getItemFormId());
+            }
+        }
+        return trimFieldIds;
+    }
+
+    /** Keep exact choice values for membership checks while removing legacy storage separators from free input. */
+    private JSONObject removeStorageSeparators(JSONObject received, List<FormItemEntity> fields, HttpServletRequest request) {
         String json = received.toString();
         if (!json.contains("|") && !json.contains("~")) return received;
 
@@ -1736,12 +1765,11 @@ public class MultistepFormsService {
     /**
      * Validates step fields against required, CAPTCHA, XSS, and regular-expression rules.
      * Multi-upload fields are handled separately by {@link #validateFileFields}.
-     * Eligible text values are trimmed in the submitted payload. When condition evaluation
-     * is disabled, only the static required flag is used and visibility rules are ignored.
+     * When condition evaluation is disabled, only the static required flag is used and visibility rules are ignored.
      * Regular-expression rules also check empty required fields, but skip empty optional fields.
      *
      * @param stepItems             field definitions belonging to the current step
-     * @param received              mutable submitted field values, updated when trimming is enabled
+     * @param received              prepared submitted field values
      * @param spamProtectionEnabled whether CAPTCHA validation is active
      * @param formConditionsHandler shared evaluator for this validation, or {@code null} to skip conditions
      * @param request               HTTP request with localization/session context
@@ -1798,12 +1826,6 @@ public class MultistepFormsService {
             if (hasInvalidOption(stepItem, answer, prop, request, radioOptions)) {
                 errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
                 continue;
-            }
-
-            // Preserve exact choice values even if a previous field type had trimming enabled.
-            if (Tools.isTrue(stepItem.getTrimValue()) && !isChoiceField(stepItem.getFieldType(), prop) && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
-                String value = received.optString(itemFormId, "");
-                received.put(itemFormId, value.trim());
             }
 
             // Check if field is required (static flag or dynamic requirement conditions) - IF requiredByFields is set (is not null) use it as higher priority indicator
