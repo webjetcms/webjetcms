@@ -835,6 +835,24 @@ class MultistepFormProgressSecurityTest {
         assertEquals("Česká republika", saved.get(0).get("country"));
     }
 
+    @Test
+    void removingTheLastStaticOptionRequiresClearingTheEarlierSelection() throws Exception {
+        countrySelectTemplate = "<select name='${id}'><option value='SK'>Slovensko</option></select>";
+        field(1, "country", "countrySelect", false);
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("country", "SK")).getLong("step-id"));
+
+        countrySelectTemplate = "<select name='${id}'></select>";
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("", saved.get(0).get("country"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"<option value='${settings.fieldA}'>Default region</option>", "<option>${settings.fieldA}</option>"})
     void customSelectValidatesRenderedSettingsOnBlurAndAtEachSave(String option) throws Exception {

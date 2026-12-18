@@ -1962,13 +1962,13 @@ public class MultistepFormsService {
         return Strings.CI.containsAny(html, "checkbox", "radio", "<select", "${iterable}") ? html : "";
     }
 
-    /** Finds checkboxes, radio buttons or a single select with predefined options in a custom field template. */
+    /** Finds checkboxes, radio buttons or a single select even when its last option has been removed. */
     private static Elements getTemplateChoiceControls(String html) {
         if (html.isEmpty()) return new Elements();
         var template = Jsoup.parseBodyFragment(html);
         var inputs = template.select("input[type=checkbox], input[type=radio]");
         if (!inputs.isEmpty()) return inputs;
-        var selects = template.select("select:has(option)");
+        var selects = template.select("select");
         return selects.size() == 1 ? selects : new Elements();
     }
 
