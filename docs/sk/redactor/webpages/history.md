@@ -2,7 +2,9 @@
 
 V karte História sa zobrazujú publikované historické verzie web stránky a **aktuálne rozpracované (ešte nepublikované) verzie**. Pri publikovaní rozpracovanej verzie sa z histórie zmažú dočasné/pracovné verzie stránky a v histórii sa ponechá publikovaná verzia.
 
-Plánované verzie majú v stĺpci **Bude publikované** zobrazený dátum, kedy daná verzie bude/bola publikovaná. Ak máte naplánovanú stránku na publikovanie a chcete ju zrušiť stačí ju zmazať. Bez oprávnenia na čistenie databázy môžete zmazať len verzie plánované na publikovanie v budúcnosti. Ak uložíte novú verziu stránky s rovnakým dátumom publikovania ako už existujúca naplánovaná verzia, pôvodne naplánovanej verzia sa publikovanie zruší. Takéto verzie majú dátum v stĺpci **Bude publikované** zobrazený preškrtnutým písmom.
+V stĺpci **Bude publikované** vidíte termín publikovania naplánovanej verzie. Ak chcete publikovanie zrušiť, zmažte túto verziu. Bez oprávnenia na čistenie databázy môžete zmazať len verzie plánované na publikovanie v budúcnosti.
+
+Ak naplánujete inú verziu stránky na rovnaký termín, WebJET zruší pôvodný plán a jeho dátum v stĺpci **Bude publikované** preškrtne. Ak pri úprave naplánovanej verzie zvolíte **Uložiť pracovnú verziu**, pôvodný plán zostane v platnosti. Pracovná verzia si zachová dátum začiatku, ale automaticky sa nezverejní.
 
 S oprávnením **Čistenie databázy** môžete priamo v Histórii zmazať aj staršie publikované, pracovné alebo zrušené plánované verzie. Musíte mať aj právo upravovať danú stránku. **Aktuálne publikovanú verziu a verzie čakajúce na schválenie nemožno zmazať.**
 

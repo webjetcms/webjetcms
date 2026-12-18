@@ -228,9 +228,17 @@ public class EditorService {
 		//kontrola prav
 		checkPermissions(currentUser, editedDoc, false);
 
-        boolean plannedChange = sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.isPublishAfterStart();
+        // Approval and scheduling can later clear requestPublish. Only an explicit work copy must leave the schedule alone.
+        boolean workCopy = !editedDoc.getEditorFields().isRequestPublish();
+        boolean plannedPublishingEnabled = sk.iway.iwcm.doc.PlannedAccess.enabled();
+        if (workCopy && !plannedPublishingEnabled) {
+            editedDoc.setPublishAfterStart(false);
+            editedDoc.getEditorFields().setPublishAfterStart(false);
+        }
+
+        boolean plannedChange = plannedPublishingEnabled && editedDoc.isPublishAfterStart();
         // Prevent saving the active planned revision with scheduling disabled; cancellation must be explicit.
-        if (sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.getDocId() > 0) {
+        if (plannedPublishingEnabled && editedDoc.getDocId() > 0) {
             Long active = sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(editedDoc.getDocId());
             if (!plannedChange && active != null && active.intValue() == editedDoc.getHistoryId()) {
                 throw new IllegalArgumentException(prop.getText("planned.schedulingRequired"));
@@ -352,7 +360,8 @@ public class EditorService {
 		// If history is not disabled
 		if (!disableHistory) {
 			// zisti, ci v historii na ten isty datum a cas nema byt nieco vypublikovane
-			if (!sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.getPublishStartDate() != null && (editedDoc.getPublishStartDate().getTime()+60000)>Tools.getNow()) {
+			if (!workCopy && !plannedPublishingEnabled && editedDoc.getPublishStartDate() != null
+					&& (editedDoc.getPublishStartDate().getTime()+60000)>Tools.getNow()) {
 				Date publishStartDate = editedDoc.getPublishStartDate();
 				// check if there is any other DocHistory with same publishStartDate (+-5 seconds)
 				Date publishStartDateFrom = new Date(publishStartDate.getTime() - 5000L);

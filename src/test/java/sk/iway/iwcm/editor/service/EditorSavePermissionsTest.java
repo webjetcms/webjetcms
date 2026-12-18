@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -219,6 +220,66 @@ class EditorSavePermissionsTest {
         EditorService service = spy(editor);
         doNothing().when(service).setVirtualPath(any());
         return service;
+    }
+
+    /** A draft can inherit the scheduled date and checkbox. Only a publication request may replace the plan. */
+    @ParameterizedTest
+    @CsvSource({"false, true, true", "false, true, false", "false, false, false", "true, true, true", "true, true, false"})
+    void preservesScheduleWhenSavingWorkCopy(boolean requestPublish, boolean publishAfterStart, boolean requiresApproval) {
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        doAnswer(call -> {
+            when(approval.needApprove()).thenReturn(requiresApproval);
+            return null;
+        }).when(approval).loadApproveTables(10);
+        when(approval.getApproveUserIds()).thenReturn("9");
+
+        var scheduled = new DocHistory();
+        scheduled.setId(456L);
+        scheduled.setDocId(42);
+        scheduled.setPublishStart(System.currentTimeMillis() + 3_600_000L);
+        scheduled.setPublicable(true);
+        if (requiresApproval) scheduled.setAwaitingApprove(",9,");
+        when(history.findByDocIdAndPublishStartDateBetween(eq(42), any(), any())).thenReturn(List.of(scheduled));
+        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
+            DocHistory revision = call.getArgument(0);
+            revision.setId(457L);
+            return revision;
+        });
+
+        var submitted = page(42, 10);
+        submitted.setHistoryId(scheduled.getHistoryId());
+        submitted.setDocLink("/sample.html");
+        submitted.setPublishStartDate(scheduled.getPublishStartDate());
+        var fields = new DocEditorFields();
+        fields.setGroupDetails(groups.getGroup(10));
+        fields.setRequestPublish(requestPublish);
+        fields.setPublishAfterStart(publishAfterStart);
+        submitted.setEditorFields(fields);
+        fields.toDocDetails(submitted);
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
+             var cloud = mockStatic(CloudToolsForCore.class)) {
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            assertEquals(457, service.saveEditedDoc(submitted));
+        }
+
+        var saved = ArgumentCaptor.forClass(DocHistory.class);
+        verify(history).saveAndFlush(saved.capture());
+        var revision = saved.getValue();
+        assertEquals(scheduled.getPublishStartDate(), revision.getPublishStartDate());
+        assertFalse(revision.getActual());
+        assertEquals(requestPublish, revision.getPublicable());
+        assertEquals(requestPublish, revision.isPublishAfterStart());
+        assertEquals(requestPublish, fields.isPublishAfterStart());
+        assertEquals(requestPublish && requiresApproval ? ",9," : null, revision.getAwaitingApprove());
+        assertEquals(!requestPublish, scheduled.getPublicable());
+        verify(history, times(requestPublish ? 1 : 0)).save(scheduled);
+        assertEquals(!requestPublish, service.isPageSavedAsWorkVersion());
+        verify(pages, never()).save(any());
     }
 
     /** A draft, approval request or future revision must not rename the live folder. */
