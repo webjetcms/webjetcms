@@ -1294,22 +1294,9 @@ public class MultistepFormsService {
         FormConditionsHandler formConditions = new FormConditionsHandler(formName, request,
             stepItems.stream().map(FormItemEntity::getItemFormId).collect(Collectors.toSet()));
         String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
-        Map<String, Boolean> hiddenByField = new HashMap<>();
-        Set<Long> hiddenRadioIds = new HashSet<>();
-        for (FormItemEntity item : stepItems) {
-            boolean hidden = Tools.isTrue(formConditions.isFieldHiddenByCondition(item, received));
-            if (hidden && "radio".equals(item.getFieldType())) hiddenRadioIds.add(item.getId());
-            // Radio options share an answer; clear it only when every option is hidden.
-            hiddenByField.merge(item.getItemFormId(), hidden, Boolean::logicalAnd);
-        }
-        Set<String> hiddenFields = hiddenByField.entrySet().stream()
-            .filter(Entry::getValue)
-            .map(Entry::getKey)
-            .collect(Collectors.toSet());
-        Map<String, Set<String>> radioOptions = getRadioOptions(stepItems, hiddenRadioIds, request);
+        StepVisibility visibility = clearHiddenAnswers(stepItems, received, formConditions);
+        Map<String, Set<String>> radioOptions = getRadioOptions(stepItems, visibility.hiddenRadioIds(), request);
         validateFields(stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions, formSettings);
-        // Clear hidden answers after validation so cleanup cannot change dependent field conditions.
-        for (String fieldId : hiddenFields) received.put(fieldId, "");
 
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
@@ -1339,7 +1326,7 @@ public class MultistepFormsService {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             for (FormItemEntity field : stepItems) {
                 String id = field.getItemFormId();
-                if (!hiddenFields.contains(id) && hasInvalidOption(field, received.opt(id), prop, request, radioOptions, formSettings)) {
+                if (!visibility.hiddenFields().contains(id) && hasInvalidOption(field, received.opt(id), prop, request, radioOptions, formSettings)) {
                     errors.put(id, prop.getText(INVALID_OPTION_KEY));
                 }
             }
@@ -1348,10 +1335,10 @@ public class MultistepFormsService {
         if(errors.isEmpty()) {
             //Save step of form - its LOCAL save into session, NOT db save
             saveStepData(formName, stepId, received, request);
-            updateDraftAfterSave(formName, stepId, hiddenFields, request);
+            updateDraftAfterSave(formName, stepId, visibility.hiddenFields(), request);
             StepConfirmation confirmation = new StepConfirmation(request.getSession().getId(), getSessionKey(formName, request),
                 (String) request.getSession().getAttribute(attemptKey), validStepEntity.getCurrentPosition(), getConfirmedValues(formName, stepId, request).toString(),
-                formConditions.getSessionDependencies(), validationRules, hiddenRadioIds);
+                formConditions.getSessionDependencies(), validationRules, visibility.hiddenRadioIds());
             request.getSession().setAttribute(getSessionKey(formName, request) + CONFIRMED_STEP_SUFFIX + stepId, confirmation);
 
             // Validation success
@@ -1396,6 +1383,40 @@ public class MultistepFormsService {
 
             // increment field error count
             tryIncrementFieldErrorCount(formName, CloudToolsForCore.getDomainId(), new ArrayList<>(errors.keySet()));
+        }
+    }
+
+    private record StepVisibility(Set<String> hiddenFields, Set<Long> hiddenRadioIds) { }
+
+    /** Clear hidden answers in batches so dependent conditions see the same values regardless of field order. */
+    private StepVisibility clearHiddenAnswers(List<FormItemEntity> items, JSONObject received, FormConditionsHandler conditions) {
+        Map<String, Object> cleared = new HashMap<>();
+        for (int pass = 0; ; pass++) {
+            Set<Long> hiddenRadioIds = new HashSet<>();
+            Map<String, Boolean> hiddenByField = new HashMap<>();
+            for (FormItemEntity item : items) {
+                boolean hidden = Tools.isTrue(conditions.isFieldHiddenByCondition(item, received));
+                if (hidden && "radio".equals(item.getFieldType())) hiddenRadioIds.add(item.getId());
+                // Radio options share an answer. Clear it only when every option is hidden.
+                hiddenByField.merge(item.getItemFormId(), hidden, Boolean::logicalAnd);
+            }
+            boolean changed = false;
+            for (Entry<String, Boolean> field : hiddenByField.entrySet()) {
+                String id = field.getKey();
+                if (field.getValue() && !"".equals(received.opt(id))) {
+                    cleared.put(id, received.opt(id));
+                    received.put(id, "");
+                    changed = true;
+                } else if (!field.getValue() && cleared.containsKey(id) && pass < hiddenByField.size()) {
+                    // EMPTY can reveal a submitted answer. Stop restoring after the longest possible acyclic chain.
+                    received.put(id, cleared.remove(id));
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                hiddenByField.values().removeIf(Boolean.FALSE::equals);
+                return new StepVisibility(hiddenByField.keySet(), hiddenRadioIds);
+            }
         }
     }
 

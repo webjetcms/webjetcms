@@ -299,6 +299,73 @@ test("multiple selects preserve exact choices across submission, drafts and cond
     assert.deepEqual(await selected(), []);
 });
 
+test("hiding a checked contract removes the invoice option until the customer switches back", async t => {
+    const hasContract = { conditions: [{ fieldId: "contract", value: "yes" }] };
+    const page = await createPage(t, prefix => `
+        <div class="form-group"><select id="${prefix}customer">
+            <option value="person">Person</option><option value="company">Company</option>
+        </select></div>
+        <div class="form-group"><input type="checkbox" name="${prefix}contract" value="yes"></div>
+        <div class="form-group">
+            <div class="form-check"><input type="radio" name="${prefix}payment" value="card"></div>
+            <div class="form-check"><input type="radio" name="${prefix}payment" value="invoice"></div>
+        </div>`, {
+        "payment:1": hasContract,
+        contract: { conditions: [{ fieldId: "customer", value: "company" }] }
+    }, [], { email: hasContract });
+    const customer = page.locator("#f1-customer");
+    const contract = page.locator('[name="f1-contract"]');
+    const invoice = page.locator('[name="f1-payment"][value="invoice"]');
+    const email = page.locator("#f1-email");
+    const answers = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+
+    await customer.selectOption("company");
+    await contract.check();
+    await invoice.check();
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+
+    await customer.selectOption("person");
+    await contract.waitFor({ state: "hidden" });
+    await invoice.waitFor({ state: "hidden" });
+    assert.equal(await page.locator('[name="f1-payment"][value="card"]').isVisible(), true);
+    assert.equal(await email.getAttribute("data-requirement-required"), null);
+    const person = await answers();
+    assert.equal(person.contract, undefined);
+    assert.equal(person.payment, undefined);
+
+    await customer.selectOption("company");
+    await invoice.waitFor({ state: "visible" });
+    assert.equal(await contract.isChecked(), true);
+    assert.equal(await invoice.isChecked(), true);
+    assert.equal((await answers()).payment, "invoice");
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+});
+
+test("an empty condition ignores a hidden company name and reacts when it returns", async t => {
+    const page = await createPage(t, prefix => `
+        <div class="form-group"><input type="checkbox" name="${prefix}invoice" value="yes"></div>
+        <div class="form-group"><input id="${prefix}company"></div>
+        <div class="form-group"><input id="${prefix}companyReason"></div>`, {
+        company: { conditions: [{ fieldId: "invoice", value: "yes" }] },
+        companyReason: { conditions: [{ fieldId: "company", operator: "empty" }] }
+    });
+    const invoice = page.locator('[name="f1-invoice"]');
+    const company = page.locator("#f1-company");
+    const reason = page.locator("#f1-companyReason");
+    await invoice.check();
+    await company.fill("Example");
+    await reason.waitFor({ state: "hidden" });
+    await invoice.uncheck();
+    await company.waitFor({ state: "hidden" });
+    await reason.fill("Private purchase");
+    const answers = await page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+    assert.equal(answers.company, undefined);
+    assert.equal(answers.companyReason, "Private purchase");
+    await invoice.check();
+    await reason.waitFor({ state: "hidden" });
+    assert.equal(await company.inputValue(), "Example");
+});
+
 test("visibility follows the individual radio while submission uses the group name", async t => {
     const whenEmpty = { conditions: [{ fieldId: "delivery", operator: "empty" }] };
     const page = await createPage(t, prefix => `<div class="form-group">

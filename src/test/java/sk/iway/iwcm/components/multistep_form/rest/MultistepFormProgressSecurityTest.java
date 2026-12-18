@@ -788,6 +788,65 @@ class MultistepFormProgressSecurityTest {
         assertEquals("", saved.get(0).get("country"));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void hiddenCheckboxCannotEnableAnIndividualRadio(boolean checkboxFirst) throws Exception {
+        field(2, "customer", "select", true).setValue("Firma:company|Osoba:person");
+        FormItemEntity contract = field(2, "contract", "checkbox", false);
+        contract.setValue("yes");
+        condition(contract, ConditionType.VISIBILITY, "customer", "company");
+        field(2, "payment", "radio", true).setValue("card");
+        FormItemEntity invoice = field(2, "payment", "radio", true);
+        invoice.setValue("invoice");
+        condition(invoice, ConditionType.VISIBILITY, "contract", "yes");
+        if (!checkboxFirst) Collections.swap(fields, fields.indexOf(contract), fields.indexOf(invoice));
+
+        submit(1, first("Visitor", token(1)));
+        JSONObject answers = new JSONObject().put("customer", "person").put("contract", "yes").put("payment", "invoice");
+        assertEquals("components.multistep_form.invalid_option", submit(2, answers).getJSONObject("fieldErrors").getString("payment"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("customer", "company")).getLong("step-id"));
+        assertEquals("yes", saved.get(0).get("contract"));
+        assertEquals("invoice", saved.get(0).get("payment"));
+    }
+
+    @Test
+    void chainedHiddenAnswersAreEmptyForVisibilityAndRequirements() throws Exception {
+        FormItemEntity contract = field(2, "contract", "checkbox", false);
+        contract.setValue("yes");
+        condition(contract, ConditionType.VISIBILITY, "name", "Company");
+        condition(field(2, "reference", "text", false), ConditionType.VISIBILITY, "contract", "yes");
+        condition(field(2, "address", "text", false), ConditionType.REQUIREMENT, "reference", "").setOperator(OperatorType.EMPTY);
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("contract", "yes").put("reference", "123");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("address"));
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("address", "Bratislava")).getLong("step-id"));
+        assertEquals("", saved.get(0).get("contract"));
+        assertEquals("", saved.get(0).get("reference"));
+        assertEquals("Bratislava", saved.get(0).get("address"));
+    }
+
+    @Test
+    void mutuallyExclusiveFieldsCannotKeepRestoringEachOther() throws Exception {
+        condition(field(2, "phone", "text", true), ConditionType.VISIBILITY, "email", "").setOperator(OperatorType.EMPTY);
+        condition(field(2, "email", "text", true), ConditionType.VISIBILITY, "phone", "").setOperator(OperatorType.EMPTY);
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("phone", "123456789").put("email", "visitor@example.com");
+        assertEquals(Set.of("phone", "email"), submit(2, answers).getJSONObject("fieldErrors").keySet());
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("email", "")).getLong("step-id"));
+        assertEquals("123456789", saved.get(0).get("phone"));
+        assertEquals("", saved.get(0).get("email"));
+    }
+
     @Test
     void processorAdjustedSelectionMustStillBeAllowed() throws Exception {
         field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
