@@ -80,19 +80,13 @@ public class InMemoryLoggingDB {
             return null;
         }
 
-        String xmlDecoderAllowedClasses = Constants.getString("XMLDecoderAllowedClasses");
         try {
-            Constants.setString("XMLDecoderAllowedClasses", xmlDecoderAllowedClasses + ",org.apache.commons.collections4.queue.CircularFifoQueue");
             CircularFifoQueue<InMemoryLoggingEvent> deserialize = deserialize(content.get(0));
             eraseLogging();
             return deserialize;
-
         }
         catch (IOException e) {
             Logger.error(InMemoryLoggingDB.class, e);
-        }
-        finally {
-            Constants.setString("XMLDecoderAllowedClasses", xmlDecoderAllowedClasses);
         }
 
         return null;

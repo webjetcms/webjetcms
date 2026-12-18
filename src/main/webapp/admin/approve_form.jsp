@@ -6,6 +6,17 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <iwcm:checkLogon admin="true"/>
+<%
+int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
+int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+%>
+
 
 <html>
 <head>
@@ -20,12 +31,10 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 	{
 		request.setAttribute("user", "user");
 	}
-
-	int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
 	if (historyId>0)
 	{
 		DocDB docDB = DocDB.getInstance();
-		DocDetails doc = docDB.getDoc(-1, historyId);
+		DocDetails doc = authorizedHistory;
 		if (doc != null)
 		{
 			// stranka je zamietnuta
@@ -47,9 +56,9 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 			}
 
 			//stranka je v kosi
-			String trashPath = sk.iway.iwcm.doc.GroupsTreeService.getTrashDirPath();
 			DocDetails currentDoc = docDB.getBasicDocDetails(doc.getDocId(), false);
-			if (currentDoc == null || currentDoc.getGroup().getFullPath().contains(trashPath) || doc.getGroup().getFullPath().contains(trashPath)) {
+			sk.iway.iwcm.doc.GroupsDB groups = sk.iway.iwcm.doc.GroupsDB.getInstance();
+			if (currentDoc == null || groups.isInTrash(currentDoc.getGroupId()) || groups.isInTrash(doc.getGroupId())) {
 				request.setAttribute("isInTrash", "true");
 			}
 		}
@@ -113,7 +122,8 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 										<td><iwcm:text key="user.password"/></td>
 									</iwcm:notPresent>
 									<td rowspan="2" valign="bottom">
-										<input type="hidden" name="historyid" value="<%=Tools.getRequestParameter(request, "historyid")%>">
+										<input type="hidden" name="historyid" value="<%=historyId%>">
+										<input type="hidden" name="docid" value="<%=docId%>">
 									</td>
 									<td><img src="images/dot.gif" width=20 height=10></td>
 									<td rowspan="2" valign="top"><iwcm:text key="approve.reject.notes"/>:</td>

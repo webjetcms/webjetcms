@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -18,7 +17,7 @@ import static sk.iway.iwcm.test.AvifAssertions.assertAnimation;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
-import java.io.File;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -44,8 +43,11 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.gallery.ImageInfo;
 import sk.iway.iwcm.gallery.GalleryDB;
+import sk.iway.iwcm.io.FileHistoryBean;
+import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.io.s3.S3Storage;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies AVIF processing and preservation of originals when the codec is unavailable. */
@@ -80,14 +82,14 @@ class ImageToolsAvifTest extends BaseWebjetTest {
             Constants.setString("imageMagickDir", System.getenv().getOrDefault("AVIF_TEST_IMAGEMAGICK_DIR", "/usr/bin"));
             requireCodec();
             Constants.setString("imageMagickCustomParams_resize_png", "-invalid-image-test-option");
-            Path source = directory.resolve("source." + extension);
+            Path source = directory.resolve("Draft B · 08 (B11a–c)." + extension);
             if ("avif".equals(extension)) {
                 Files.copy(Path.of("src/test/webapp/tests/webpages/autotest-transparent.avif"), source);
             } else {
                 ImageIO.write(new BufferedImage(120, 80, BufferedImage.TYPE_INT_ARGB), "png", source.toFile());
             }
             byte[] original = Files.readAllBytes(source);
-            Path target = directory.resolve("new folder/thumbnail.AVIF");
+            Path target = directory.resolve("Galéria – leto/thumbnail.AVIF");
 
             assertEquals(0, ImageTools.executeImageMagick(new IwcmFile(source.toFile()), new IwcmFile(target.toFile()),
                 List.of("from", "-resize", "60x40", "to")));
@@ -118,6 +120,47 @@ class ImageToolsAvifTest extends BaseWebjetTest {
         }
     }
 
+    /** A conversion from S3 records only the published image in file history. */
+    @Test
+    void versionsPublishedImageOnly() throws Exception {
+        byte[] source = Files.readAllBytes(Path.of("src/test/webapp/tests/webpages/autotest-transparent.avif"));
+        S3Storage storage = mock(S3Storage.class);
+        when(storage.open("defaulthost/images/source.avif")).thenReturn(new ByteArrayInputStream(source));
+        List<FileHistoryBean> revisions = new ArrayList<>();
+        var web = new MockServletContext() {
+            @Override
+            public String getRealPath(String path) {
+                return directory.resolve(path.substring(1)).toString();
+            }
+        };
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var s3 = mockStatic(S3Storage.class);
+             var database = mockConstruction(FileHistoryDB.class, (db, context) ->
+                 when(db.save(any(FileHistoryBean.class))).thenAnswer(call -> {
+                     FileHistoryBean revision = call.getArgument(0);
+                     revision.setId(revisions.size() + 1);
+                     revisions.add(revision);
+                     return true;
+                 }))) {
+            config.when(Constants::getServletContext).thenReturn(web);
+            config.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(true);
+            config.when(() -> Constants.getBoolean("iwfs_useVersioning")).thenReturn(true);
+            config.when(() -> Constants.getString("imageMagickDir"))
+                .thenReturn(System.getenv().getOrDefault("AVIF_TEST_IMAGEMAGICK_DIR", "/usr/bin"));
+            s3.when(S3Storage::getInstance).thenReturn(storage);
+            requireCodec();
+
+            IwcmFile input = IwcmFile.fromVirtualPath("/images/source.avif");
+            IwcmFile output = IwcmFile.fromVirtualPath("/result.avif");
+            assertEquals(0, ImageTools.executeImageMagick(input, output, List.of("from", "-resize", "20x16!", "to")));
+            assertEquals(List.of("/result.avif"), revisions.stream().map(FileHistoryBean::getFileUrl).toList());
+            FileHistoryBean revision = revisions.get(0);
+            Path history = Path.of(IwcmFile.fromVirtualPath(revision.getHistoryPath() + revision.getId()).getPath());
+            assertDimensions(directory.resolve("result.avif"), 20, 16);
+            assertArrayEquals(Files.readAllBytes(directory.resolve("result.avif")), Files.readAllBytes(history));
+        }
+    }
+
     /** Real AVIF conversion stages DB input/output locally and cleans up files; database I/O is simulated. */
     @ParameterizedTest
     @CsvSource({"true,true,false", "true,false,false", "false,true,false", "true,true,true", "true,false,true"})
@@ -126,7 +169,7 @@ class ImageToolsAvifTest extends BaseWebjetTest {
         try {
             Constants.setString("imageMagickDir", System.getenv().getOrDefault("AVIF_TEST_IMAGEMAGICK_DIR", "/usr/bin"));
             requireCodec();
-            Path staging = Files.createDirectory(directory.resolve("staging"));
+            List<Path> stagedFiles = new ArrayList<>();
             Path source = directory.resolve("database/source.avif");
             Path target = directory.resolve((targetInDB ? "database/" : "local/") + "result.avif");
             Path original = Path.of("src/test/webapp/tests/webpages/"
@@ -136,19 +179,19 @@ class ImageToolsAvifTest extends BaseWebjetTest {
                 storage.when(() -> IwcmFsDB.getVirtualPath(anyString())).thenAnswer(call -> call.getArgument(0));
                 storage.when(() -> IwcmFsDB.useDBStorage(anyString()))
                     .thenAnswer(call -> ((String) call.getArgument(0)).contains("/database/"));
-                storage.when(() -> IwcmFsDB.getTempFilePath(anyString()))
-                    .thenAnswer(call -> staging.resolve(Path.of((String) call.getArgument(0)).getFileName()).toString());
-                storage.when(() -> IwcmFsDB.writeFileToDisk(any(File.class), any(File.class), eq(true)))
-                    .thenAnswer(call -> {
-                        Files.copy(original, ((File) call.getArgument(1)).toPath());
-                        return null;
-                    });
                 files.when(() -> FileTools.getFileExtension(anyString())).thenCallRealMethod();
+                files.when(() -> FileTools.copyToTempFile(any(IwcmFile.class), any(Path.class))).thenAnswer(call -> {
+                    Path destination = call.getArgument(1);
+                    stagedFiles.add(destination);
+                    Files.copy(original, destination, StandardCopyOption.REPLACE_EXISTING);
+                    return true;
+                });
                 files.when(() -> FileTools.copyFile(any(IwcmFile.class), any(IwcmFile.class))).thenAnswer(call -> {
-                    Path encoded = Path.of(((IwcmFile) call.getArgument(0)).getAbsolutePath());
+                    Path input = Path.of(((IwcmFile) call.getArgument(0)).getAbsolutePath());
                     Path destination = Path.of(((IwcmFile) call.getArgument(1)).getAbsolutePath());
+                    stagedFiles.add(input);
                     Files.createDirectories(destination.getParent());
-                    Files.copy(encoded, destination);
+                    Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
                     return true;
                 });
 
@@ -162,9 +205,8 @@ class ImageToolsAvifTest extends BaseWebjetTest {
             assertDimensions(target, 20, 16);
             assertTransparent(target);
             if (animated) assertAnimation(target, 20, 16, 70, 230);
-            try (var stagedFiles = Files.list(staging)) {
-                assertEquals(0, stagedFiles.count(), "Temporary database input and output must be removed");
-            }
+            assertEquals(sourceInDB ? 2 : 1, stagedFiles.size(), "Track each temporary database input and output");
+            assertTrue(stagedFiles.stream().noneMatch(Files::exists), "Temporary database input and output must be removed");
         } finally {
             Constants.setString("imageMagickDir", previous);
         }
@@ -211,16 +253,17 @@ class ImageToolsAvifTest extends BaseWebjetTest {
 
             if (databaseWatermark) {
                 List<Path> staged = new ArrayList<>();
-                try (var storage = mockStatic(IwcmFsDB.class, CALLS_REAL_METHODS)) {
+                try (var storage = mockStatic(IwcmFsDB.class, CALLS_REAL_METHODS);
+                     var files = mockStatic(FileTools.class, CALLS_REAL_METHODS)) {
                     storage.when(() -> IwcmFsDB.useDBStorage(anyString()))
                         .thenAnswer(call -> "/watermarks/default.svg".equals(call.getArgument(0)));
                     storage.when(IwcmFsDB::getFatIdTable).thenReturn(Map.of("/watermarks/default.svg", 1));
-                    storage.when(() -> IwcmFsDB.writeFileToDisk(any(File.class), any(File.class), eq(true)))
+                    files.when(() -> FileTools.copyToTempFile(any(IwcmFile.class), any(Path.class)))
                         .thenAnswer(call -> {
-                            Path temporary = ((File) call.getArgument(1)).toPath();
+                            Path temporary = call.getArgument(1);
                             staged.add(temporary);
                             Files.copy(directory.resolve("watermarks/default.svg"), temporary, StandardCopyOption.REPLACE_EXISTING);
-                            return null;
+                            return true;
                         });
                     GalleryDB.applyWatermarkOnUpload(new IwcmFile(target.toFile()));
                 }

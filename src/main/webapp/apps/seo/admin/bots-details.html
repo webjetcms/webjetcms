@@ -7,7 +7,6 @@
     var botsDetailsDataTable;
     var botId;
     var dayDate;
-    var rootDir;
     var lineChartVisits;
 
     WJ.breadcrumb({
@@ -31,7 +30,7 @@
         ]
     });
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.selectMenuItem("/apps/seo/admin/");
         WJ.showLoader();
 
@@ -39,8 +38,10 @@
         $("#pills-dateRange-tab").html("");
         $("div#botsDetailsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
-        //Set params from url
-        setParams();
+        const params = new URLSearchParams(window.location.search);
+        botId = params.get("botId");
+        dayDate = params.get("dayDate");
+        const defaultSearch = await ChartTools.initReportingFilter(params.get("rootDir"));
 
         $.get({
             url: url + "/botTitle?botId=" + botId,
@@ -56,15 +57,13 @@
             columns: columns,
             id: "botsDetailsDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_botId = botId;
-                data.fixed_searchRootDir = rootDir;
+                data.fixed_searchRootDir = $('#rootDir').val();
             },
         });
         botsDetailsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
-
-        ChartTools.initGroupIdSelect();
 
         dtWJ.fixTableSize(botsDetailsDataTable);
 
@@ -77,17 +76,6 @@
         });
 
         ChartTools.bindFilter(getDataAndUpdateAmcharts);
-
-        function setParams() {
-            const queryString = window.location.search;
-            const urlParams = new URLSearchParams(queryString);
-            const botIdUrl = urlParams.get('botId');
-            botId = botIdUrl;
-            const dayDateUrl = urlParams.get('dayDate');
-            dayDate = dayDateUrl;
-            const rootDirUrl = urlParams.get('rootDir');
-            rootDir = rootDirUrl;
-        }
 
         async function createAmcharts() {
             window.initAmcharts().then(module => {
@@ -111,7 +99,6 @@
 
             //add table filter params
             botsDetailsDataTable.setAjaxUrl(WJ.urlUpdateParam(botsDetailsDataTable.getAjaxUrl(), "searchDayDate", ChartTools.getDateRange(null)));
-            botsDetailsDataTable.setAjaxUrl(WJ.urlUpdateParam(botsDetailsDataTable.getAjaxUrl(), "searchRootDir", $('#rootDir').val()));
 
             //reload table values
             botsDetailsDataTable.ajax.reload();

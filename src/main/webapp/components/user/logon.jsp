@@ -27,16 +27,16 @@ pageContext.setAttribute("lng", lng);
 // OAuth2 support
 pageContext.setAttribute("logonUrls", sk.iway.iwcm.system.spring.oauth2.OAuth2LoginHelper.getLogonUrls(false, request));
 
-if(request.getParameter("loginName") != null)
+String loginName = request.getParameter("loginName");
+boolean passwordResetRequested = "POST".equals(request.getMethod()) && Tools.isNotEmpty(loginName);
+if (passwordResetRequested)
 {
-	//posli heslo emailom
-	String loginName = sk.iway.iwcm.tags.support.ResponseUtils.filter(request.getParameter("loginName"));
 	//nastavime URL na zaslanie hesla na aktualnu login stranku, kde potom includneme podla parametrov form na zmenu hesla
 	if (pageParams.getBooleanValue("sendPasswordUrlSameAsLogin", true))
 	{
 		request.setAttribute("sendPasswordUrl", PathFilter.getOrigPath(request));
 	}
-	boolean ret = UsersDB.sendPassword(request,loginName);
+	UserChangePasswordService.sendPassword(request, loginName);
 }
 
 if(request.getParameter("login") != null && request.getParameter("auth")!=null)
@@ -93,7 +93,7 @@ if("true".compareTo(socialErrorRights) == 0){	//ak chyba, vypisem ju
 
 		<iwcm:present name="error.logon.wrong.pass">
 			<p class="alert alert-danger"><span class='error'><iwcm:text key="logon.err.wrongPass"/></span></p>
-			<form name="passwdSendForm" method="get" action="<%=PathFilter.getOrigPathDocId(request) %>">
+			<form name="passwdSendForm" method="post" action="<%=PathFilter.getOrigPathDocId(request) %>">
 				<iwcm:text key="components.user.forgot_password"/>.
 				<a href="javascript:document.passwdSendForm.submit();"><iwcm:text key="components.user.send_login_info"/></a>.
 				<input class="input" type="hidden" name="loginName" value="<%=sk.iway.iwcm.tags.support.ResponseUtils.filter(request.getParameter("username"))%>" />
@@ -109,9 +109,9 @@ if("true".compareTo(socialErrorRights) == 0){	//ak chyba, vypisem ju
 			<p><span class='error'><iwcm:text key="logon.err.dateLoginDissabled" param1='<%=(String)request.getAttribute("error.logon.wrong.dateLoginDissabled-start")%>' param2='<%=(String)request.getAttribute("error.logon.wrong.dateLoginDissabled-end")%>'/></span></p>
 		</iwcm:present>
 
-		<iwcm:present name="passResultEmail">
-		   <p class="alert alert-success"><iwcm:text key="logon.lost_password_send_success"/></p>
-		</iwcm:present>
+		<% if (passwordResetRequested && request.getAttribute("error.logon.user.blocked") == null) { %>
+			<p class="alert alert-success"><iwcm:text key='<%=Constants.getBoolean("passwordUseHash") ? "logon.hash.lost_password_send_success" : "logon.lost_password_send_success"%>' param1=""/></p>
+		<% } %>
 
 		<iwcm:present name="unauthorized">
 			<p class="alert alert-danger"><span class='error'><iwcm:text key="components.user.logon.unauthorized"/></span></p>
@@ -170,7 +170,7 @@ if("true".compareTo(socialErrorRights) == 0){	//ak chyba, vypisem ju
 						   String name = (String)parameters.nextElement();
 						   if ("docid".equals(name) || "docId".equals(name) || "username".equals(name) ||
 							 "password".equals(name) || "doShowdocAction".equals(name) || "emailLogon".equals(name) ||
-							 "newPassword".equals(name) || "retypeNewPassword".equals(name) || "origDocId".equals(name)) continue;
+							 "newPassword".equals(name) || "retypeNewPassword".equals(name) || "origDocId".equals(name) || "loginName".equals(name)) continue;
 
 						   String values[] = request.getParameterValues(name);
 						   for (int i=0; i<values.length; i++)

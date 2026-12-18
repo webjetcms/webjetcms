@@ -44,6 +44,7 @@ import net.sourceforge.stripes.controller.DispatcherServlet;
 import net.sourceforge.stripes.controller.StripesFilterIway;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.doc.GetProtectedFileServlet;
+import sk.iway.iwcm.rest.PublicRestErrorFilter;
 import sk.iway.iwcm.system.context.ContextFilter;
 
 class ServletRegistrationContractTest {
@@ -53,6 +54,24 @@ class ServletRegistrationContractTest {
     private final SpringBootStarter.ProductionServletInfrastructureConfiguration
         productionInfrastructureConfiguration =
             new SpringBootStarter.ProductionServletInfrastructureConfiguration();
+
+    @Test
+    void setupSecurityCoversForwardsBeforeTheEncodingFilter() {
+        var setup = new SetupApplicationConfiguration();
+        var registration = setup.setupSecurityFilterChainRegistration();
+        assertEquals(Ordered.HIGHEST_PRECEDENCE + 5, registration.getOrder());
+        assertTrue(registration.getOrder() < setup.setupCharacterEncodingFilterRegistration().getOrder());
+        assertEquals(EnumSet.allOf(DispatcherType.class), registration.determineDispatcherTypes());
+    }
+
+    @Test
+    void publicRestErrorsCoverRequestsAndForwardsBeforeAuthentication() {
+        var registration = productionInfrastructureConfiguration.publicRestErrorFilterRegistration();
+        assertTrue(registration.getOrder() < SecurityFilterProperties.DEFAULT_FILTER_ORDER);
+        assertFilterRegistration(registration, PublicRestErrorFilter.class, "publicRestErrors",
+            Ordered.HIGHEST_PRECEDENCE + 1, Set.of("/*"), Set.of(),
+            EnumSet.of(DispatcherType.REQUEST, DispatcherType.FORWARD));
+    }
 
     @Test
     void setupSessionCleanupRunsBeforeConfiguredSecurityFilter() {

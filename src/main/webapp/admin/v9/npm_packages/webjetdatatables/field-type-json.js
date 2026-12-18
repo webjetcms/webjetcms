@@ -88,12 +88,14 @@ export function typeJson() {
             if (conf.component == null)
             {
                 const dataTableName = this.s.table.slice(1);
-                const mode = conf.className.split(" ").find(className => className.indexOf("dt-tree-") !== -1);
+                const classes = conf.className.split(/\s+/);
+                const mode = classes.find(className => className.startsWith("dt-tree-") && className !== "dt-tree-edit");
                 conf.component = createWebjetDteJsTree({
                     inputElement: conf._input[0],
                     dataTableName,
                     dataTable: EDITOR.TABLE,
                     mode,
+                    showPageEdit: classes.includes("dt-tree-edit") && mode?.startsWith("dt-tree-page") && WJ.hasPermission("menuWebpages"),
                     attributes: conf.attr,
                     value: fixNullData(conf.jsonData, conf.className)
                 });

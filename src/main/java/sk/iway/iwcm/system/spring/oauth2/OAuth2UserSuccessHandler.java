@@ -35,6 +35,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
         try {
+            beginLocalLogin(request.getSession());
             Object principal = authentication.getPrincipal();
             String email = null;
             OAuth2User oauth2User = null;
@@ -51,28 +52,51 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
                 return;
             }
 
-            UserDetails userDetails = UsersDB.getUserByEmail(email, 1);
+            String providerId = getProviderId(authentication);
+            if (isEmailVerified(oauth2User, providerId) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 email is not verified by provider '" + providerId + "'");
+                handleError(request, response, "oauth2_email_not_verified", "/");
+                return;
+            }
+
+            List<UserDetails> matches = UsersDB.getUsersByEmail(email);
+            UserDetails userDetails = matches.isEmpty() ? null : matches.get(0);
+            if (matches.size() > 1 || (userDetails != null && !isSameEmail(email, userDetails))) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "No unique matching account for OAuth2 email");
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
+            // Session of an administrator account grants access to the administration,
+            // so it must not be created through a client that is not allowed for admin login
+            if (userDetails != null && userDetails.isAdmin() && OAuth2LoginHelper.isClientAllowedForAdmin(providerId) == false) {
+                Logger.warn(OAuth2UserSuccessHandler.class, "OAuth2 provider '" + providerId + "' is not allowed for admin login (oauth2_clientsIncludeAdmin)");
+                handleError(request, response, "oauth2_login_not_allowed", "/");
+                return;
+            }
+
             if (userDetails == null) {
                 // Create new user
                 userDetails = createNewUserFromOAuth2(authentication,oauth2User, email);
                 if (userDetails == null) {
-                    Logger.error(OAuth2UserSuccessHandler.class, "Failed to create user for email: " + email);
+                    Logger.error(OAuth2UserSuccessHandler.class, "Failed to create OAuth2 user");
                     handleError(request, response, "oauth2_user_create_failed", "/");
                     return;
                 }
-                Logger.info(OAuth2UserSuccessHandler.class, "Created new user for email: " + email);
+                Logger.debug(OAuth2UserSuccessHandler.class, "Created new OAuth2 user");
             } else {
                 // Update existing user with new data from OAuth2
                 updateExistingUserFromOAuth2(oauth2User, userDetails);
             }
 
+            Logger.debug(OAuth2UserSuccessHandler.class, "Resolved OAuth2 account: {}", userDetails.getLogin());
+
             // Apply user groups from OAuth2 only for configured providers
-            String providerId = getProviderId(authentication);
             if (shouldSyncPermissions(providerId)) {
-                Logger.info(OAuth2UserSuccessHandler.class, "Applying OAuth2 user groups for provider: " + providerId);
+                Logger.debug(OAuth2UserSuccessHandler.class, "Applying OAuth2 user groups for provider: " + providerId);
                 applyOAuth2UserGroups(oauth2User, userDetails);
             } else {
-                Logger.info(OAuth2UserSuccessHandler.class, "Skipping group synchronization for provider '" + providerId + "' (not configured in oauth2_clientsWithPermissions)");
+                Logger.debug(OAuth2UserSuccessHandler.class, "Skipping group synchronization for provider '" + providerId + "' (not configured in oauth2_clientsWithPermissions)");
             }
 
             HttpSession session = request.getSession();
@@ -80,6 +104,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
 
             Identity identity = new Identity(userDetails);
             identity.setValid(true);
+            if (requireAdminTwoFactor(identity, request, response, false)) return;
 
             LogonTools.setUserToSession(session, identity);
 
@@ -92,20 +117,13 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             }
             LogonTools.afterSuccessLogon(request, response);
 
-            // Redirect after login
-            if (identity.isAdmin() && session.getAttribute("adminAfterLogonRedirect") != null) {
-                response.sendRedirect(AdminDeviceService.getAfterLoginRedirect(request));
-            } else if (afterLogonRedirect != null) {
-                response.sendRedirect(afterLogonRedirect);
-            } else {
-                response.sendRedirect("/");
-            }
+            response.sendRedirect(OAuth2LoginHelper.getUserAfterLoginRedirect(request, identity, afterLogonRedirect));
 
             //update request bean to current user for correct logging
             SetCharacterEncodingFilter.registerDataContext(request);
             Adminlog.add(Adminlog.TYPE_USER_LOGON, "OAuth2 - user successfully loged: name=" + userDetails.getLogin(), -1, -1);
         } catch (Exception ex) {
-            Logger.error(OAuth2UserSuccessHandler.class, "onAuthenticationSuccess error: " + ex.getMessage());
+            Logger.error(OAuth2UserSuccessHandler.class, "Error handling OAuth2 login: " + ex.getClass().getSimpleName());
             handleError(request, response, "oauth2_exception", "/");
         }
     }
@@ -117,10 +135,10 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
     private void applyOAuth2UserGroups(OAuth2User oauth2User, UserDetails userDetails) {
         try {
             List<String> oauth2Groups = extractGroupsFromOAuth2(oauth2User);
-            Logger.info(OAuth2UserSuccessHandler.class, "Found OAuth2 groups for user " + userDetails.getEmail() + ": " + oauth2Groups);
+            Logger.debug(OAuth2UserSuccessHandler.class, "Found " + oauth2Groups.size() + " OAuth2 groups for user " + userDetails.getLogin());
 
             if (oauth2Groups.isEmpty()) {
-                Logger.info(OAuth2UserSuccessHandler.class, "No OAuth2 groups found for user " + userDetails.getEmail());
+                Logger.debug(OAuth2UserSuccessHandler.class, "No OAuth2 groups found for user " + userDetails.getLogin());
                 return;
             }
 
@@ -138,7 +156,7 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
                 }
 
             } catch (Exception ex) {
-                Logger.error(OAuth2UserSuccessHandler.class, "Error loading groups for user: " + userDetails.getEmail(), ex);
+                Logger.error(OAuth2UserSuccessHandler.class, "Error loading groups: " + ex.getClass().getSimpleName());
                 return;
             }
 
@@ -146,11 +164,11 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             synchronizeUserGroups(userDetails, matchingUserGroups);
 
             if (matchingUserGroups.isEmpty()) {
-                Logger.info(OAuth2UserSuccessHandler.class, "No matching user groups found for user " + userDetails.getEmail());
+                Logger.debug(OAuth2UserSuccessHandler.class, "No matching user groups found for user " + userDetails.getLogin());
             }
 
         } catch (Exception ex) {
-            Logger.error(OAuth2UserSuccessHandler.class, "Error applying OAuth2 user groups for user: " + userDetails.getEmail(), ex);
+            Logger.error(OAuth2UserSuccessHandler.class, "Error applying OAuth2 user groups: " + ex.getClass().getSimpleName());
         }
     }
 
@@ -161,9 +179,9 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
         try {
             // Remove from all user groups
             userDetails.setUserGroupsIds(null);
-            Logger.info(OAuth2UserSuccessHandler.class, "Removed user from all user groups: " + userDetails.getEmail());
+            Logger.debug(OAuth2UserSuccessHandler.class, "Removed user from all user groups: " + userDetails.getLogin());
         } catch (Exception ex) {
-            Logger.error(OAuth2UserSuccessHandler.class, "Error removing all group assignments for user: " + userDetails.getEmail(), ex);
+            Logger.error(OAuth2UserSuccessHandler.class, "Error removing all group assignments: " + ex.getClass().getSimpleName());
         }
     }
 
@@ -171,7 +189,6 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
      * Synchronizes user groups - removes old and adds new
      */
     private void synchronizeUserGroups(UserDetails userDetails, List<UserGroupDetails> newUserGroups) {
-        String userEmail = userDetails != null ? userDetails.getEmail() : "unknown";
         try {
             if (userDetails == null) {
                 Logger.error(OAuth2UserSuccessHandler.class, "UserDetails is null, cannot synchronize groups");
@@ -192,16 +209,16 @@ public class OAuth2UserSuccessHandler extends AbstractOAuth2SuccessHandler {
             // Save all changes
             boolean saved = UsersDB.saveUser(userDetails);
             if (saved) {
-                Logger.info(OAuth2UserSuccessHandler.class, "Successfully synchronized user groups: " + userDetails.getUserGroupsIds());
+                Logger.debug(OAuth2UserSuccessHandler.class, "Successfully synchronized user groups: " + userDetails.getUserGroupsIds());
                 if (!newUserGroups.isEmpty()) {
-                    Logger.info(OAuth2UserSuccessHandler.class, "Synchronized user " + userDetails.getEmail() + " to " + newUserGroups.size() + " user groups");
+                    Logger.debug(OAuth2UserSuccessHandler.class, "Synchronized user " + userDetails.getLogin() + " to " + newUserGroups.size() + " user groups");
                 }
             } else {
-                Logger.error(OAuth2UserSuccessHandler.class, "Failed to save user groups synchronization for user: " + userDetails.getEmail());
+                Logger.error(OAuth2UserSuccessHandler.class, "Failed to save synchronized user groups");
             }
 
         } catch (Exception ex) {
-            Logger.error(OAuth2UserSuccessHandler.class, "Error synchronizing user groups for user: " + userEmail, ex);
+            Logger.error(OAuth2UserSuccessHandler.class, "Error synchronizing user groups: " + ex.getClass().getSimpleName());
         }
     }
 }

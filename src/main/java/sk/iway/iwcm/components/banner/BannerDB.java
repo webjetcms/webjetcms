@@ -73,6 +73,7 @@ import sk.iway.iwcm.users.SettingsAdminDB;
  */
 public class BannerDB
 {
+	private static final String LATEST_STAT_DATE = "CASE WHEN stat_date IS NULL OR stat_date < ? THEN ? ELSE stat_date END";
 	private static Random random = new Random();
 
 	private BannerDB() {
@@ -85,11 +86,21 @@ public class BannerDB
 	 */
 	public static List<BannerBean> getAllBanners()
 	{
-		JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-		ReadAllQuery dbQuery = new ReadAllQuery(BannerBean.class);
+		return getAllBanners(null);
+	}
 
+	/**
+	 * Lists all banners in the current domain, including inactive and page-restricted banners.
+	 * @param bannerGroup banner group to search, or null to include every group
+	 * @return matching banners
+	 */
+	public static List<BannerBean> getAllBanners(String bannerGroup)
+	{
+		JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
 		ExpressionBuilder builder = new ExpressionBuilder();
+		ReadAllQuery dbQuery = new ReadAllQuery(BannerBean.class, builder);
 		Expression expr = builder.get("domainId").equal(CloudToolsForCore.getDomainId());
+		if (bannerGroup != null) expr = expr.and(builder.get("bannerGroup").equal(bannerGroup));
 		dbQuery.setSelectionCriteria(expr);
 
 		Query query = em.createQuery(dbQuery);
@@ -306,48 +317,41 @@ public class BannerDB
 	 */
 	public static boolean saveBanner(BannerBean banBean, int banId)
 	{
-		boolean saveOK = false;
+		String auditMessage;
 		try
 		{
 			banBean.setDomainId(CloudToolsForCore.getDomainId());
-			//		uloz banner do DB
 			JpaEntityManager em = JpaTools.getEclipseLinkEntityManager();
-			em.getTransaction().begin();
-
-			if (banId<1)
-			{
-				em.persist(banBean);
-				Adminlog.add(Adminlog.TYPE_BANNER_CREATE, "Vytvoreny banner: "+banBean.getName(), -1, -1);
+			var transaction = em.getTransaction();
+			transaction.begin();
+			try {
+				if (banId < 1) {
+					// WebJET's sequence generator checks the ID before @PrePersist runs.
+					banBean.setId(null);
+					em.persist(banBean);
+					auditMessage = "Vytvoreny banner: " + banBean.getName();
+				} else {
+					banBean.setBannerId(banId);
+					BannerBean original = em.find(BannerBean.class, banBean.getId());
+					if (original == null || original.getDomainId() != banBean.getDomainId()) return false;
+					BeanDiff diff = new BeanDiff().setOriginal(original).setNew(banBean);
+					auditMessage = "Upraveny banner: " + banBean.getName() + new BeanDiffPrinter(diff);
+					banBean = em.merge(banBean);
+				}
+				if (banBean.getStatClicks() == null) banBean.setStatClicks(0);
+				if (banBean.getStatViews() == null) banBean.setStatViews(0);
+				transaction.commit();
+			} finally {
+				if (transaction.isActive()) transaction.rollback();
 			}
-			else
-			{
-				//BannerBean original = em.find(BannerBean.class, banId);
-//				SQLTemplate template = new SQLTemplate(BannerBean.class, "SELECT * FROM banner", true);
-				BeanDiff diff = new BeanDiff().setNewLoadJpaOriginal(banBean, banBean.getBannerId());
-				Adminlog.add(Adminlog.TYPE_BANNER_UPDATE, "Upraveny banner: "+banBean.getName()+new BeanDiffPrinter(diff), banId, -1);
-				banBean = em.merge(banBean);
-			}
-			//banBean.setObjectId(new ObjectId(BannerBean.class, "bannerId", 222));
-
-			if (banBean.getStatClicks() == null)
-			{
-				banBean.setStatClicks(Integer.valueOf(0));
-			}
-			if (banBean.getStatViews() == null)
-			{
-				banBean.setStatViews(Integer.valueOf(0));
-			}
-
-			em.getTransaction().commit();
-
-			saveOK = true;
 		}
 		catch (Exception ex)
 		{
 			Logger.error(ex);
+			return false;
 		}
-
-		return saveOK;
+		Adminlog.add(banId < 1 ? Adminlog.TYPE_BANNER_CREATE : Adminlog.TYPE_BANNER_UPDATE, auditMessage, banBean.getBannerId(), -1);
+		return true;
 	}
 
 	/**
@@ -873,10 +877,11 @@ public class BannerDB
 	 */
 	public static boolean statAddClick(int bannerId, HttpServletRequest request)
 	{
+		Timestamp clickTime = new Timestamp(Tools.getNow());
 		StatWriteBuffer.add(
-			"UPDATE banner_banners SET stat_clicks = stat_clicks + 1, stat_date = ? WHERE banner_id=?",
+			"UPDATE banner_banners SET stat_clicks = stat_clicks + 1, stat_date = " + LATEST_STAT_DATE + " WHERE banner_id=?",
 			"banner_banners",
-			new Timestamp(Tools.getNow()),
+			clickTime, clickTime,
 			bannerId
 		);
 
@@ -884,7 +889,7 @@ public class BannerDB
 			"INSERT INTO banner_stat_clicks (banner_id, insert_date, ip, host, domain_id) VALUES (?, ?, ?, ?, ?)",
 			"banner_stat_clicks",
 			bannerId,
-			new Timestamp(Tools.getNow()),
+			clickTime,
 			DB.prepareString(Tools.getRemoteIP(request), 16),
 			DB.prepareString(Tools.getRemoteHost(request), 128),
 			CloudToolsForCore.getDomainId()
@@ -900,10 +905,11 @@ public class BannerDB
 	 */
 	public static boolean statAddView(int bannerId)
 	{
+		Timestamp viewTime = new Timestamp(Tools.getNow());
 		StatWriteBuffer.add(
-			"UPDATE banner_banners SET stat_views = stat_views + 1, stat_date = ? WHERE banner_id=?",
+			"UPDATE banner_banners SET stat_views = stat_views + 1, stat_date = " + LATEST_STAT_DATE + " WHERE banner_id=?",
 			"banner_banners",
-			new Timestamp(Tools.getNow()),
+			viewTime, viewTime,
 			bannerId
 		);
 
@@ -912,7 +918,7 @@ public class BannerDB
 		"INSERT INTO banner_stat_views_day (banner_id, insert_date, views, domain_id) VALUES (?, ?, 1, ?)",
 		"banner_stat_views_day",
 			bannerId,
-			new java.sql.Date(Tools.getNow()),
+			new java.sql.Date(viewTime.getTime()),
 			CloudToolsForCore.getDomainId()
 		);
 

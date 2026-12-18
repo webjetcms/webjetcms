@@ -405,6 +405,29 @@ public class UsersDB
 	}
 
 	/**
+	 * Returns all users matching the email in the current user domain scope.
+	 * @param email email address to look up
+	 * @return matching users, or an empty list if no account matches
+	 * @throws IllegalStateException if the lookup fails
+	 */
+	public static List<UserDetails> getUsersByEmail(String email) {
+		String sql = "SELECT * FROM users WHERE " + DB.fixAiCiCol("email") + "=?" + getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection();
+				PreparedStatement statement = connection.prepareStatement(sql)) {
+			statement.setString(1, DB.fixAiCiValue(email));
+			try (ResultSet rs = statement.executeQuery()) {
+				List<UserDetails> users = new ArrayList<>();
+				while (rs.next()) {
+					users.add(new UserDetails(rs));
+				}
+				return users;
+			}
+		} catch (Exception ex) {
+			throw new IllegalStateException("Could not look up users by email", ex);
+		}
+	}
+
+	/**
 	 * Vrati pouzivatela so zadanym emailom (prveho co najde)
 	 * @param email
 	 * @return

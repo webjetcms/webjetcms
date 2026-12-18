@@ -81,6 +81,13 @@ public class PasskeyAdminRestController extends DatatableRestControllerV2<Passke
     }
 
     @Override
+    public boolean beforeDelete(PasskeyCredentialEntity entity) {
+        // Both DELETE and Editor remove must authorize the stored owner, not the submitted userId.
+        PasskeyCredentialEntity stored = getOneItem(entity.getId());
+        return stored != null && checkItemPerms(stored, stored.getId());
+    }
+
+    @Override
     public void beforeSave(PasskeyCredentialEntity entity) {
         // Prevent userId from being changed
         Long userId = getCurrentUserId();

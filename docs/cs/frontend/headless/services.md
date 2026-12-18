@@ -1,18 +1,18 @@
 # Headless REST služby
 
-Všechny služby jsou dostupné pod základní cestou:
+Headless REST služby používají základní cestu `/rest/v1/headless/`. [Verzování veřejného REST API](../../custom-apps/spring/public-services.md#verzování-veřejného-rest-api)
 
-```txt
-/rest/headless/v1/
-```
+Pokud zdrojová IP adresa nemá povolený přístup k danému kontroléru, služba vrátí HTTP `401`. Platí to i pro přihlášeného administrátora. Viz [nastavení přístupu k veřejným REST službám](../../custom-apps/spring/public-services.md).
 
-Odpovědi jsou ve formátu JSON. Chybové odpovědi mají strukturu:
+Odpovědi jsou ve formátu JSON. Detail stránky podporuje také HTML. Následující příklad zobrazuje odpověď HTTP `404` při čtení neexistující stránky. Stejná pole dostanete i při chybě navigace, novinek nebo vyhledávání. [Chybové odpovědi veřejného REST API](../../custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
 
 ```json
 {
   "status": 404,
   "error": "Not Found",
-  "message": "Page not found: /neexistujuca-stranka"
+  "code": "PAGE_NOT_FOUND",
+  "message": "Page not found.",
+  "correlationId": "302ff889-799a-424e-8caf-33a8d530f16c"
 }
 ```
 
@@ -20,9 +20,15 @@ Odpovědi jsou ve formátu JSON. Chybové odpovědi mají strukturu:
 
 ## Stránky
 
-### GET `/rest/headless/v1/pages/by-path`
+### GET `/rest/v1/headless/pages/by-path`
 
 Vrátí obsah stránky podle její virtuální cesty.
+
+Pro JSON i HTML platí stejná pravidla. Pokud má stránka vypnuto **Zobrazovat** nebo návštěvník nemá právo na její čtení, služba vrátí HTTP `404`. Přístup určují skupiny uživatelů nastavené na stránce. Pokud stránka nemá vlastní skupiny, použijí se skupiny její složky a při prázdném nastavení obou se použije `passwordProtectedAutoId`. Veřejná stránka skrytá z menu zůstává dostupná přes svou cestu.
+
+Stránky v interních složkách jsou dostupné přes cestu pouze u `webpagesAvailableInInternalFolders=true`. Při `showOnlyActualPublishedDoc=true` služba vrátí `404` i před začátkem nebo po skončení publikování. Při vypnuté kontrole dat zůstává dostupná například archivní stránka se zapnutým **Zobrazovat**.
+
+Zveřejněnou přihlašovací stránku může na aktuální doméně otevřít i nepřihlášený návštěvník. Vyberte ji v kartě **Přístup** složky v poli **Stránka s formulářem pro přihlášení**. Pokud pole necháte prázdné, použije se nastavení nejbližší nadřazené složky, která má přihlašovací stránku nastavenou. Ostatní stránky v chráněné sekci nadále vyžadují členství v přístupové skupině.
 
 ![](gallery.png)
 
@@ -37,7 +43,7 @@ Vrátí obsah stránky podle její virtuální cesty.
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
+curl "https://cms.example.com/rest/v1/headless/pages/by-path?path=/o-nas"
 ```
 
 **Odpověď:**
@@ -61,11 +67,17 @@ curl "https://cms.example.com/rest/headless/v1/pages/by-path?path=/o-nas"
 
 Pole `body` obsahuje kompletní HTML tělo stránky včetně všech WebJET komponent (news, formuláře, …) tak, jak by se zobrazilo v klasickém režimu. Frontend jej může vložit přímo do DOM nebo použít jen části.
 
+S hlavičkou `Accept: text/html` dostane klient vykreslené HTML přímo v těle odpovědi. Platí to i pro náhled podle ID.
+
 ---
 
-### GET `/rest/headless/v1/preview/pages/by-id`
+### GET `/rest/v1/headless/preview/pages/by-id`
 
 Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – náhled před uveřejněním.
+
+Náhled podle ID i parametr `preview=true` při čtení podle cesty vyžadují přihlášení do administrace. Bez něj služba vrátí HTTP `403`. Administrátor může také zobrazit nezveřejněnou stránku aktuální domény. Při běžném požadavku podle cesty se i pro administrátora kontroluje stav zveřejnění.
+
+Při `adminCheckUserGroups=true` oba náhledy kontrolují přístupové skupiny. Přednost má nastavení stránky, poté její složky a nakonec `passwordProtectedAutoId`. Pokud administrátor nemá právo stránku číst, služba vrátí HTTP `404`.
 
 **Parametry:**
 
@@ -78,9 +90,11 @@ Vrátí obsah stránky podle `docId` (ID dokumentu). Určeno pro CMS editor – 
 
 ## Navigace
 
-### GET `/rest/headless/v1/navigation`
+### GET `/rest/v1/headless/navigation`
 
-Vrátí stromovou strukturu navigace.
+Vrátí strom složek pro aktuálního návštěvníka. Vynechá interní složky, složky skryté v menu a větve, ke kterým návštěvník nemá přístup. Má-li složku nastavenou hlavní stránku a návštěvník ji nemůže zobrazit, vynechá se celá složka is potomky. Složka bez nastavené hlavní stránky může ve stromu zůstat jako položka bez odkazu.
+
+Při zadání `rootGroupId` se kontrolují i ​​nadřazené složky. Pokud je vybraná složka ve skryté nebo nepřístupné větvi, služba vrátí prázdné pole `[]`. Při neznámé nebo nepřístupné cestě `rootPath` se použije výchozí kořen domény a stejná pravidla viditelnosti.
 
 **Parametry:**
 
@@ -94,7 +108,7 @@ Vrátí stromovou strukturu navigace.
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
+curl "https://cms.example.com/rest/v1/headless/navigation?rootPath=/&depth=2"
 ```
 
 **Odpověď:**
@@ -125,7 +139,7 @@ curl "https://cms.example.com/rest/headless/v1/navigation?rootPath=/&depth=2"
 
 ## Novinky (News)
 
-### POST `/rest/headless/v1/news`
+### POST `/rest/v1/headless/news`
 
 Vrátí stránkovaný seznam novinek. Používá POST kvůli složitější vstupní struktuře.
 
@@ -200,9 +214,13 @@ Headless API pro novinky nyní povoluje načíst pouze adresáře nakonfigurovan
 
 ## Vyhledávání
 
-### GET `/rest/headless/v1/actions/search`
+### GET `/rest/v1/headless/actions/search`
 
-Fulltextové vyhledávání v dokumentech.
+Vyhledává v publikovaných stránkách se zapnutým vyhledáváním. Pro každou shodu platí stejná přístupová práva jako při čtení detailu stránky. Pokud stránka nemá vlastní skupiny uživatelů, rozhodují skupiny její složky. Pokud jsou obě nastavení prázdná, použije se `passwordProtectedAutoId`.
+
+Počet `totalElements` az něj odvozený `totalPages` vycházejí z databázového vyhledávání před kontrolou práv složky. Pokud má strana deset shod a jedna patří do nepřístupné složky, v `items` dostanete devět položek. Pokud jsou nepřístupné všechny, `items` bude prázdné i na straně, po které následují další výsledky. Pro přechod na další stranu použijte `page` a `totalPages`. Při zapnutém `searchActionOptimize` může být celkový počet odhadnut.
+
+Pokud frontend volá službu ze serveru, při vyhledávání přihlášeného návštěvníka pošlete i cookie jeho relace. Odpověď obsahuje hlavičku `Cache-Control: no-store`.
 
 ![](search.png)
 
@@ -219,7 +237,7 @@ Fulltextové vyhledávání v dokumentech.
 **Příklad volání:**
 
 ```bash
-curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&size=20"
+curl "https://cms.example.com/rest/v1/headless/actions/search?q=produkt&page=0&size=20"
 ```
 
 **Odpověď:**
@@ -238,7 +256,7 @@ curl "https://cms.example.com/rest/headless/v1/actions/search?q=produkt&page=0&s
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 3,
+  "totalElements": 1,
   "totalPages": 1
 }
 ```

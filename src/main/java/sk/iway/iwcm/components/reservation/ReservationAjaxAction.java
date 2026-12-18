@@ -19,9 +19,9 @@ import net.sourceforge.stripes.validation.ValidateNestedProperties;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.reservation.rest.ReservationService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 import sk.iway.iwcm.users.UsersDB;
@@ -50,7 +50,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 				@Validate(field = "surname", required = true, on = "saveReservation"),
 				@Validate(field = "email", required = true, on = "saveReservation"),
 				@Validate(field = "purpose", required = true, on = "saveReservation"),
-				@Validate(field = "accepted", on = "saveReservation"), @Validate(field = "hashValue", on = "saveReservation"),
 				@Validate(field = "phoneNumber", on = "saveReservation")})
 	private ReservationBean reservation;
 	@ValidateNestedProperties({@Validate(field = "reservationObjectId", on = "bSaveReservationObject"),
@@ -76,6 +75,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 	public void setContext(ActionBeanContext context)
 	{
 		super.setContext(context);
+		Identity user = UsersDB.getCurrentUser(context.getRequest());
 		reservationObjectId = Tools.getIntValue(context.getRequest().getParameter("reservationObject.reservationObjectId"), -1);
 		if (reservationObjectId > 0)
 		{
@@ -93,7 +93,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 
 			//20897 - pridana editacia konkretnej rezervacie
 			int reservationId = Tools.getIntValue(Tools.getParameter(getRequest(), "reservation.reservationId"), -1);
-			if(reservationId>0)
+			if (reservationId > 0 && ReservationManager.canViewReservationDetails(user))
 				reservation = ReservationManager.getReservationById(reservationId);
 		}
 		else
@@ -101,7 +101,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 			reservationObject = new ReservationObjectBean();
 			reservationObject.setTimeUnit("30");
 		}
-		Identity user = UsersDB.getCurrentUser(context.getRequest());
 		if (getReservation() == null || getReservation().getReservationId() < 1)
 		{
 			if (getReservation() == null)
@@ -249,6 +248,8 @@ public class ReservationAjaxAction extends WebJETActionBean
 	 */
 	public Resolution bSaveReservation() throws ParseException
 	{
+		if (reservation.getReservationId() > 0 && !isAdminLoggedWithPerms("cmp_reservation"))
+			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		Prop prop = Prop.getInstance(getRequest());
 		ReservationObjectBean rob = ReservationManager.getReservationObject(reservation.getReservationObjectId());
 		if (ReservationManager.isConflict(reservation) >= rob.getMaxReservations())
@@ -320,14 +321,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 			}
 		}
 
-		String lng = PageLng.getUserLng(getRequest());
-
-		//20897 - pridana editacia konkretnej rezervacie
-		if (reservation.getReservationId()>0 && isAdminLogged()==false)
-			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
-
-		int approvalStatusChange = getReservationStatusChange(reservation);
-		int saveOK = ReservationManager.addReservation(reservation, Tools.getServerName(getRequest()), prop, lng);
+		int saveOK = ReservationManager.addReservation(reservation, Tools.getBaseHref(getRequest()), prop);
 		if (saveOK > 0)
 		{
 			if (saveOK == 1)
@@ -335,15 +329,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 			if (saveOK == 2)
 				getRequest().setAttribute("errorText", prop.getText("components.reservation.reservation_manager.addReservation.two"));
 			return (new ForwardResolution("/components/maybeError.jsp"));
-		}
-
-		//poslanie emailu zakaznikovy o zmene stavu schvalenia rezervacie
-		if(approvalStatusChange>0)
-		{
-			if(approvalStatusChange==1)
-				ReservationManager.sendApprovalStatusChangedEmail(reservation, true, getRequest());
-			else if(approvalStatusChange==2)
-				ReservationManager.sendApprovalStatusChangedEmail(reservation, false, getRequest());
 		}
 
 		if (getRequest().getParameter("rezobjid") != null)
@@ -403,7 +388,7 @@ public class ReservationAjaxAction extends WebJETActionBean
 	 */
 	public Resolution bSaveReservationObject()
 	{
-		if (isAdminLogged() == false)
+		if (!isAdminLoggedWithPerms("cmp_reservation"))
 			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		Prop prop = Prop.getInstance(getRequest());
 		String pattern = "^[\\d]{1,2}:[\\d]{1,2}$";
@@ -492,55 +477,13 @@ public class ReservationAjaxAction extends WebJETActionBean
 	}
 
 	/**
-	 * Vymazanie rezervacie z databazy
-	 *
-	 * @return
-	 */
-	public Resolution bDeleteReservation()
-	{
-		if (isAnyUserLogged() == false)
-			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
-		Identity currUser = getCurrentUser();
-		int delOK = ReservationManager.deleteReservation(reservation.getReservationId(), (reservationObject == null)
-					? ""
-					: reservationObject.getPasswd(), currUser != null ? getCurrentUser().getEmail() : "");
-		Prop prop = Prop.getInstance(getRequest());
-		if (delOK > 0)
-		{
-			if (delOK == 1)
-				getRequest().setAttribute("errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.one"));
-			if (delOK == 2)
-				getRequest().setAttribute("errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.two"));
-			if (delOK == 3)
-				getRequest().setAttribute(
-							"errorText",
-							prop.getText("components.reservation.reservation_manager.deleteReservation.three", String
-										.valueOf(ReservationManager.getReservationObject(
-													ReservationManager.getReservationObjectId(reservation.getReservationId()))
-													.getCancelTimeBefor())));
-			return (new ForwardResolution("/components/maybeError.jsp"));
-		}
-		else
-		{
-			getRequest().setAttribute("delText", prop.getText("components.reservation.reservation_manager.deleteReservation.zero"));
-		}
-		if (reservationObject != null && Tools.isNotEmpty(reservationObject.getPasswd()))
-		{
-			return (new ForwardResolution("/components/reloadParentClose.jsp"));
-		}
-		return (new ForwardResolution("/components/maybeError.jsp"));
-	}
-
-	/**
 	 * Vymazanie rezervacneho objektu z databazy
 	 *
 	 * @return
 	 */
 	public Resolution bDeleteReservationObject()
 	{
-		if (isAdminLogged() == false)
+		if (!isAdminLoggedWithPerms("cmp_reservation"))
 			return new ForwardResolution(RESOLUTION_NOT_LOGGED);
 		int delOK = ReservationManager.deleteReservationObject(reservationObject.getReservationObjectId());
 		deleteObjectPrices(reservationObject.getReservationObjectId());
@@ -569,21 +512,10 @@ public class ReservationAjaxAction extends WebJETActionBean
 		return (new ForwardResolution("/components/maybeError.jsp"));
 	}
 
-	/**
-	 * Akceptacia rezervacie odkazom z mejlu
-	 *
-	 * @return
-	 */
+	/** Opens the reservation in the administration for approval links sent by older versions. */
 	public Resolution accept()
 	{
-		boolean acceptOK = ReservationManager.acceptReservation(reservation.getReservationId(), reservation.getHashValue());
-		//posleme mail o schvaleni zakaznikovy
-		if(acceptOK)
-			ReservationManager.sendApprovalStatusChangedEmail(reservation, true, getRequest());
-		Prop prop = Prop.getInstance(getRequest());
-		getRequest().setAttribute("acceptText",
-					prop.getText("components.reservation.reservation_manager.acceptReservation." + acceptOK));
-		return (new ForwardResolution("/components/reservation/reservation_list.jsp"));
+		return new RedirectResolution(ReservationService.getAdminReservationPath(reservation.getReservationId()));
 	}
 
 	private void deleteObjectPrices(int id)
@@ -612,33 +544,6 @@ public class ReservationAjaxAction extends WebJETActionBean
 		}
 		catch(Exception e)
 		{}
-	}
-
-	/**
-	 * porovna staru rezervaciu ulozenu v databaze s novou aktualnou rezervaciou a vrati cislo reprezentujuce zmenu schvalenia rezervacie
-	 * 0 - ziadna zmena, alebo niektora rezervacia je null
-	 * 1 - stara bola neschvalena, nova je schvalena
-	 * 2 - stara bola schvalena, nova je neschvalena
-	 * @param reservation
-	 * @return
-	 */
-	private int getReservationStatusChange(ReservationBean reservation)
-	{
-		int statusChange = 0;
-
-		if(reservation!=null)
-		{
-			ReservationBean oldReservation = ReservationManager.getReservationById(reservation.getReservationId());
-			if(oldReservation!=null)
-			{
-				if(!oldReservation.isAccepted() && reservation.isAccepted())
-					statusChange = 1;
-				else if(oldReservation.isAccepted() && !reservation.isAccepted())
-					statusChange = 2;
-			}
-		}
-
-		return statusChange;
 	}
 
 	public ReservationObjectBean getReservationObject()

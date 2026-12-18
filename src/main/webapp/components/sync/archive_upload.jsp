@@ -15,7 +15,7 @@ request.setAttribute("disableAutoResize", "true");
 %>
 <%@ include file="/admin/layout_top_dialog.jsp" %>
 
-<%@page import="sk.iway.iwcm.i18n.Prop"%><script>
+<script>
 if (window.name && window.name=="componentIframe")
 {
 	document.write("<LINK rel='stylesheet' href='/components/iframe.css'>");
@@ -34,21 +34,21 @@ window.resizeTo(newWidth, newHeight);
 
 </script>
 <%
-Prop prop = Prop.getInstance(Constants.getServletContext(), request);
-
 if (Tools.getRequestParameter(request, "sync")!=null)
 {
 	pageContext.include("/SyncArchive.action");
-	%>
-	<script type="text/javascript">
-	<!--
-	//window.alert("Sync dir: ${syncDir}");
-	window.location.href='/components/sync/sync_dir.jsp?localGroupId=<%=Tools.getParameterNotNull(request, "localGroupId")%>&remoteGroupId=<%=Tools.getParameterNotNull(request, "remoteGroupId")%>&syncDir=${syncDir}&compareBy=${compareBy}&btnLoadData=btnLoadData';
-	//-->
-	</script>
-	<%
 }
 %>
+<c:if test="${not empty requestScope.importId}">
+	<c:url var="previewUrl" value="/components/sync/sync_dir.jsp">
+		<c:param name="localGroupId" value="${param.localGroupId}"/>
+		<c:param name="remoteGroupId" value="${param.remoteGroupId}"/>
+		<c:param name="importId" value="${requestScope.importId}"/>
+		<c:param name="compareBy" value="${requestScope.compareBy}"/>
+		<c:param name="btnLoadData" value="btnLoadData"/>
+	</c:url>
+	<script>window.location.href = '${previewUrl}';</script>
+</c:if>
 <div class="padding10">
 
 	<iwcm:stripForm action="<%=PathFilter.getOrigPath(request)%>" beanclass="sk.iway.iwcm.stripes.SyncArchiveActionBean" id="form" class="row me-3">

@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.codec.binary.Base64;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.GenericFilterBean;
 
@@ -22,13 +23,14 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.common.NonInteractiveLogin;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.AdminLogonController;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
- * SpringSecurity filter na prihlasovanie sa pomocou API tokenu
- * Pridany do chain je v V9SpringConfig.configureSecurity
+ * Authenticates a request using the configured API token header. After a successful
+ * login, the session is invalidated even if a downstream filter throws an exception.
  */
 public class ApiTokenAuthFilter extends GenericFilterBean {
 
@@ -61,12 +63,14 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
         }
     }
 
-    /**
-	 * Prihlasenie pouzivatela pomocou tokenu v HTTP hlavicke
-	 * Token je vo formate base64(login:token) a v DB je ulozeny v api_key ako salt|hash
-	 * @param request
-	 * @param response
-	 * @return
+	/**
+	 * Opens a {@link NonInteractiveLogin} while checking the header credentials and
+	 * establishing the session identity. An account requiring 2FA follows the normal
+	 * credential failure path. The attempt closes before the downstream filters run.
+	 *
+	 * @param request request containing the configured API token header
+	 * @param response current HTTP response
+	 * @return true if the filter authenticated this request, false otherwise
 	 */
 	private static boolean logUserViaApiKey(HttpServletRequest request, HttpServletResponse response) {
 		boolean logged = false;
@@ -75,7 +79,8 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
 			if (springSecurityAllowedAuths == null || springSecurityAllowedAuths.contains("api-token")==false) return false;
 
 			String loginToken = request.getHeader(Constants.getString("logonTokenHeaderName"));
-			if (Tools.isNotEmpty(loginToken)) {
+			if (Tools.isEmpty(loginToken)) return false;
+			try (var loginAttempt = new NonInteractiveLogin(request)) {
 				try{
 					if (Base64.isBase64(loginToken)) {
 						Base64 b64 = new Base64();
@@ -117,6 +122,8 @@ public class ApiTokenAuthFilter extends GenericFilterBean {
 
 				}
 			}
+		} catch (BadCredentialsException ex) {
+			return logged;
 		} catch (Exception ex) {
 			Logger.error(ApiTokenAuthFilter.class, ex);
 		}

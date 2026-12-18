@@ -2,7 +2,11 @@ package sk.iway.iwcm.components.users.userdetail;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +55,13 @@ public class UserDetailsSelfController extends DatatableRestControllerV2<UserDet
         DatatablePageImpl<UserDetailsSelfEntity> page = new DatatablePageImpl<>(all);
 
         return page;
+    }
+
+    @Override
+    public void addSpecSearch(Map<String, String> params, List<Predicate> predicates, Root<UserDetailsSelfEntity> root, CriteriaBuilder builder) {
+        super.addSpecSearch(params, predicates, root, builder);
+        // Keep self ownership mandatory for both search and export, regardless of client filters.
+        predicates.add(builder.equal(root.get("id"), Long.valueOf(getUser().getUserId())));
     }
 
     @Override

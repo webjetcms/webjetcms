@@ -13,11 +13,21 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.StringReader;
 import java.net.URL;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
+
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.zefer.pd4ml.PD4Constants;
 import org.zefer.pd4ml.PD4ML;
@@ -32,12 +42,13 @@ import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
-import sk.iway.iwcm.doc.GroupDetails;
-import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.system.WJResponseWrapper;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.metadata.MetadataCleanerPdf;
+import sk.iway.iwcm.system.stripes.IncludePageParamsRequestWrapper;
+import sk.iway.iwcm.users.UsersDB;
 
 public class PdfTools {
 
@@ -47,50 +58,87 @@ public class PdfTools {
 
     }
 
-    /**
-     * Do zadaneho output streamu vygeneruje PDF verziu zadaneho docId
-     * @param docId
-     * @param request
-     * @param output
-     * @return
-     */
+    /** Render the current visitor's view of a page without making a second HTTP request. */
     public static boolean getPdfVersion(int docId, HttpServletRequest request, OutputStream output)
     {
         try
-         {
-             DocDetails doc = DocDB.getInstance().getDoc(docId);
-             if (doc == null) return false;
-             GroupDetails group = GroupsDB.getInstance().getGroup(doc.getGroupId());
-             if (group != null)
-             {
-                if (Tools.isNotEmpty(group.getDomainName())) request.getSession().setAttribute("preview.editorDomainName", group.getDomainName());
-             }
+        {
+            DocDetails doc = DocDB.getInstance().getDoc(docId);
+            if (!DocDB.isPageVisibleToUser(doc, UsersDB.getCurrentUser(request)))
+            {
+                return false;
+            }
 
-             String qs = request.getQueryString();
-             if (Tools.isEmpty(qs)) qs = "a=1";
+            RequestDispatcher dispatcher = request.getRequestDispatcher("/showdoc.do");
+            if (dispatcher == null)
+            {
+                return false;
+            }
 
-             StringBuilder url = new StringBuilder(Tools.getBaseHrefLoopback(request)).append("/showdoc.do?docid=").append(docId).append("&NO_WJTOOLBAR=true&isPdfVersion=true&").append(qs);
+            HttpServletRequest pageRequest = createPdfRequest(docId, request);
+            // Capture HTML only. The rendered page must not send cookies or headers to the PDF client.
+            WJResponseWrapper pageResponse = new WJResponseWrapper(null, pageRequest);
+            HttpSession session = request.getSession();
+            Object previewDomain = session.getAttribute("preview.editorDomainName");
+            Object previousLanguageScope = request.getAttribute(PageLng.REQUEST_ONLY);
+            try
+            {
+                // Other tabs can read or change the visitor's language during the forward.
+                pageRequest.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
+                dispatcher.forward(pageRequest, pageResponse);
+            }
+            finally
+            {
+                request.setAttribute(PageLng.REQUEST_ONLY, previousLanguageScope);
+                // Resolving a page on the admin host can select a preview domain in DocDB.
+                if (!Objects.equals(previewDomain, session.getAttribute("preview.editorDomainName")))
+                {
+                    Tools.sessionSetAttribute(session, "preview.editorDomainName", previewDomain);
+                }
+            }
+            if (pageResponse.getStatus() != HttpServletResponse.SC_OK || pageResponse.getRedirectURL() != null
+                    || pageResponse.containsHeader("Location") || request.getAttribute("is404") != null)
+            {
+                return false;
+            }
+            String data = pageResponse.getOutputOfStreamAsString();
+            if (Tools.isEmpty(data))
+            {
+                return false;
+            }
 
-             if (request.getParameter("forward")==null) url.append("&forceBrowserDetector=pdfprint");
+            request.setAttribute("docId", Integer.toString(docId));
+            renderHtmlCode(data, output, request);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Logger.error(PdfTools.class, e);
+            return false;
+        }
+    }
 
-             String data = Tools.downloadUrl(url.toString(), SetCharacterEncodingFilter.getEncoding());
-
-             if (Tools.isEmpty(data)) return false;
-
-             //asi nastalo presmerovanie na https verziu, loopback nefunguje
-             if (data.startsWith("<html><body>\n<a href='")) data = "";
-
-             request.setAttribute("docId", Integer.toString(docId));
-             renderHtmlCode(data, output, request);
-
-             return true;
-         }
-         catch (Exception e)
-         {
-             Logger.error(PdfTools.class, e);
-         }
-
-         return false;
+    private static HttpServletRequest createPdfRequest(int docId, HttpServletRequest request)
+    {
+        // Keep component filters and the custom template, but pin the page and print options.
+        Map<String, String> params = new HashMap<>();
+        params.put("docid", Integer.toString(docId));
+        params.put("NO_WJTOOLBAR", "true");
+        params.put("isPdfVersion", "true");
+        params.put("dontUpdateLastDocId", "true");
+        if (request.getParameter("forward") == null)
+        {
+            params.put("forceBrowserDetector", "pdfprint");
+        }
+        return new IncludePageParamsRequestWrapper(request, params,
+                List.of("groupid", "historyid", "doShowdocAction", "inlineEditorAdmin", "forceBrowserDetector"))
+        {
+            @Override
+            public Enumeration<String> getParameterNames()
+            {
+                return Collections.enumeration(getParameterMap().keySet());
+            }
+        };
     }
 
     public static void renderHtmlCode(String data, OutputStream output, HttpServletRequest request) throws IOException

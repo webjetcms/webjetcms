@@ -36,6 +36,7 @@ import sk.iway.iwcm.admin.layout.MenuService;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.spring.WebjetAuthentificationProvider;
 import sk.iway.iwcm.system.spring.services.WebjetSecurityService;
 import sk.iway.iwcm.users.PermissionGroupDB;
@@ -85,6 +86,23 @@ class ModulesDomainTest {
     void hidesModuleFromPermissionListsOnAnotherDomainWhenUsersAreSplit() {
         assertTrue(modules.getUserEditItems(mock(Prop.class)).isEmpty());
         assertTrue(modules.getUserMenuItems(user).isEmpty());
+    }
+
+    /** Cloud login disables the global statistics permission and the permission editor hides it. */
+    @Test
+    void cloudDisablesGlobalStatisticsPermission() {
+        String permission = "cmp_stat_seeallgroups";
+        constants.when(Constants::getInstallName).thenReturn("cloud");
+        constants.when(() -> Constants.getString("multiwebSpecialPerms-" + user.getUserId())).thenReturn(permission);
+        cloudTools.when(CloudToolsForCore::isControllerDomain).thenReturn(true);
+        cloudTools.when(() -> CloudToolsForCore.setPermissions(user, null)).thenCallRealMethod();
+        cloudTools.when(() -> CloudToolsForCore.isModuleDisabled(permission)).thenCallRealMethod();
+
+        try (var directories = mockConstruction(IwcmFile.class)) {
+            CloudToolsForCore.setPermissions(user, null);
+        }
+        assertTrue(user.getDisabledItemsTable().containsKey(permission));
+        assertTrue(CloudToolsForCore.isModuleDisabled(permission));
     }
 
     @ParameterizedTest
@@ -196,12 +214,13 @@ class ModulesDomainTest {
 
     @Test
     void checksCachedRestPermissionsAfterEveryDomainSwitch() {
+        user.setAdmin(true);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
             "admin", "password", List.of(new SimpleGrantedAuthority("ROLE_Group_admin"),
                 new SimpleGrantedAuthority("ROLE_Permission_cmp_multiweb"),
                 new SimpleGrantedAuthority("ROLE_Permission_cmp_external"),
                 new SimpleGrantedAuthority("ROLE_Permission_editor"))));
-        WebjetSecurityService security = new WebjetSecurityService(null, null);
+        WebjetSecurityService security = adminSessionSecurity();
 
         assertFalse(security.hasPermission("cmp_multiweb"));
         assertFalse(security.hasPermission("cmp_multiweb&editor"));
@@ -226,7 +245,7 @@ class ModulesDomainTest {
                 (identity, context) -> identity.setDisabledItemsTable(new Hashtable<>()))) {
             Authentication authentication = WebjetAuthentificationProvider.authenticate(user);
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            WebjetSecurityService security = new WebjetSecurityService(null, null);
+            WebjetSecurityService security = adminSessionSecurity();
 
             assertFalse(security.hasPermission("cmp_multiweb"));
             cloudTools.when(CloudToolsForCore::getDomainName).thenReturn("admin.example.com");
@@ -241,6 +260,12 @@ class ModulesDomainTest {
 
         assertFalse(user.isEnabledItem("cmp_multiweb"));
         assertTrue(modules.getAvailableModules().isEmpty());
+    }
+
+    private WebjetSecurityService adminSessionSecurity() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        return new WebjetSecurityService(request.getSession(), request);
     }
 
     private boolean hasModuleInPermissionTree() {

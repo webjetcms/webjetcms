@@ -14,6 +14,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.admin.ThymeleafEvent;
+import sk.iway.iwcm.common.ImageTools;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorKit;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -102,6 +103,7 @@ public class ElfinderListener {
         model.addAttribute("lng",  Prop.getLng(request, false));
         model.addAttribute("uploadIcon",  "wjIconBig-uploadImage");
         model.addAttribute("editorImageDialogCopyAltToTitle", Constants.getBoolean("editorImageDialogCopyAltToTitle"));
+        model.addAttribute("supportedImageExtensions", String.join(",", ImageTools.getSupportedImageExtensions()));
         model.addAttribute("elfinderMetadataEnabled", Constants.getBoolean("elfinderMetadataEnabled"));
         model.addAttribute("editorAdvancedImageAlignment", Constants.getBoolean("editorAdvancedImageAlignment"));
         model.addAttribute("setfield", Tools.getRequestParameter(request, "setfield"));

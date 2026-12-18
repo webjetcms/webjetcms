@@ -16,6 +16,7 @@ import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.cluster.PageImportCache;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
 import sk.iway.iwcm.tags.support.ResponseUtils;
@@ -957,6 +958,20 @@ public class GroupsDB extends DB
 	 */
 	public boolean setGroup(GroupDetails group, boolean publishEvents, boolean addGroupSchedulerRecord)
 	{
+		return setGroup(group, publishEvents, addGroupSchedulerRecord, false);
+	}
+
+	/**
+	 * Saves an existing folder and applies its internal flag to the subtree before updating page search paths.
+	 * The editor publishes the save events around the complete edit, including its other recursive changes.
+	 */
+	public boolean updateGroupWithSubgroupVisibility(GroupDetails group) {
+		if (group.getGroupId() < 1) return false;
+		return setGroup(group, false, true, true);
+	}
+
+	private boolean setGroup(GroupDetails group, boolean publishEvents, boolean addGroupSchedulerRecord, boolean applyInternalToSubgroups)
+	{
 		if (publishEvents) (new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_START)).publishEvent();
 
 		if (InitServlet.isTypeCloud() && group.getGroupId()>0 && Tools.isNotEmpty(group.getDomainName()))
@@ -997,7 +1012,7 @@ public class GroupsDB extends DB
 			//premenovanie nazvu hlavnej stranky Grupy, podla nazvu Grupy
 			if(newGroup.getDefaultDocId() > 0 && GroupsService.canSyncTitle(newGroup)) {
 				changeDocTitle(newGroup);
-				DocDB.getInstance(true);
+				PageImportCache.refreshDocumentsAfterSave();
 			}
 
 			Logger.println(this,"GroupsDB.setGroup: " + newGroup.getGroupName());
@@ -1136,9 +1151,7 @@ public class GroupsDB extends DB
 			else
 			{
 				//vymaz staru a vloz novu - mozu ist na ine miesto v zozname
-				GroupDetails oldGroup = getGroup(newGroup.getGroupId());
-				replaceGroupInCache(oldGroup, newGroup);
-				newGroup.setFullPath(getPath(newGroup.getGroupId()));
+				GroupDetails oldGroup = replaceGroupInCache(newGroup);
 				group.setFullPath(newGroup.getFullPath());
 
 				BeanDiff diff = new BeanDiff().setNew(newGroup).setOriginal(oldGroup).blacklist("syncStatus", "groupIdName", "fullPath");
@@ -1152,11 +1165,17 @@ public class GroupsDB extends DB
 			//oznam ostatnym, ze nastala zmena
 			ClusterDB.addRefresh(GroupsDB.class);
 
-			//aktualizuj FT fieldy
-			DocDB.updateFileNameField(newGroup.getGroupId());
+			try {
+				if (applyInternalToSubgroups) {
+					GroupsDB.getInstance().setAttributeToSubgroups(newGroup.getGroupId(), "internal", newGroup.isInternal());
+				}
+			} finally {
+				// The parent is already saved even if updating the descendants fails.
+				DocDB.updateFileNameField(newGroup.getGroupId());
+			}
 
-			//ak sa jedna o system adresar, refreshnem zoznam tychto stranok
-			if("System".equalsIgnoreCase(newGroup.getGroupName())) getAllSystemFolders(true);
+			// A recursive visibility update has already reloaded all folders, including the system folders.
+			if (!applyInternalToSubgroups && "System".equalsIgnoreCase(newGroup.getGroupName())) getAllSystemFolders(true);
 
 			if (publishEvents) (new WebjetEvent<GroupDetails>(newGroup, WebjetEventType.AFTER_SAVE)).publishEvent();
 
@@ -1490,7 +1509,7 @@ public class GroupsDB extends DB
 			if (group != null && Tools.isNotEmpty(group.getDomainName())) return group.getDomainName();
 		}
 
-		return(getDomain(groups, groupId));
+		return getURLPathDomainGroup(idToGroups, groupId)[1];
 	}
 
 	/**
@@ -3259,17 +3278,27 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Replaces a group already existing in cache with a new one, preserving
-	 * their natural sort.
-	 * @param inCache old one
-	 * @param notInCache new one
+	 * Replaces a cached folder in sort order and updates descendant paths after a rename or move.
+	 * @param newGroup saved folder
+	 * @return previously cached folder
 	 */
-	private static void replaceGroupInCache(GroupDetails inCache,GroupDetails notInCache)
+	private static GroupDetails replaceGroupInCache(GroupDetails newGroup)
 	{
 		GroupsDB groupsDB = GroupsDB.getInstance();
-		groupsDB.removeGroupFromCache(inCache, true);
+		GroupDetails oldGroup = groupsDB.getGroup(newGroup.getGroupId());
+		groupsDB.removeGroupFromCache(oldGroup, true);
 		groupsDB = GroupsDB.getInstance();
-		groupsDB.insertGroupInCache(notInCache);
+		groupsDB.insertGroupInCache(newGroup);
+
+		String fullPath = groupsDB.getPath(newGroup.getGroupId());
+		newGroup.setFullPath(fullPath);
+		// Callers can edit the cached name or parent ID in place before saving.
+		if (!fullPath.equals(oldGroup.getFullPath())) {
+			for (GroupDetails descendant : groupsDB.getGroupsTree(newGroup.getGroupId(), false, true)) {
+				descendant.setFullPath(groupsDB.getPath(descendant.getGroupId()));
+			}
+		}
+		return oldGroup;
 	}
 
 	private static Map<Integer ,GroupDetails> getGroupDetailsMap()
@@ -3484,33 +3513,36 @@ public class GroupsDB extends DB
 	 */
 	public GroupDetails getLocalSystemGroup()
 	{
-		String groupName = "System";
 		RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-		if (rb == null)
-		{
-			return null;
-		}
+		return rb == null ? null : getLocalSystemGroup(rb.getDomain());
+	}
 
-		String domain = rb.getDomain();
+	/** Finds the domain's System folder, including legacy folders below a language root. */
+	public GroupDetails getLocalSystemGroup(String domain)
+	{
 		if (Tools.isEmpty(domain)) return null;
-		int rootGroupId = GroupsDB.getDomainId(domain);
-		if (rootGroupId < 1) return null;
+		Integer rootGroupId = domainIds.get(domain);
+		if (rootGroupId == null) return null;
 
+		GroupDetails otherRootSystem = null;
 		for (GroupDetails group : groups)
 		{
-			if (group.getParentGroupId()==rootGroupId && groupName.equalsIgnoreCase(group.getGroupName()))
-			{
-				//vratime adresar, System v hlavnom priecinku domeny (stary system)
-				return (group);
-			}
-			else if (group.getParentGroupId()<1 && groupName.equalsIgnoreCase(group.getGroupName()) && domain.equalsIgnoreCase(group.getDomainName()))
-			{
-				//ak sa jedna o ROOT priecinok System v aktualnej domene, vrat ten (WJ9 rezim)
-				return group;
+			if (!"System".equalsIgnoreCase(group.getGroupName())) continue;
+			int parentId = group.getParentGroupId();
+			boolean sameDomain = domain.equalsIgnoreCase(group.getDomainName());
+			if (parentId < 1 && sameDomain) return group;
+			// Legacy folders may inherit their domain from the parent.
+			if (!sameDomain && Tools.isNotEmpty(group.getDomainName()) && Constants.getBoolean("multiDomainEnableNested")) continue;
+			if (parentId == rootGroupId) return group;
+
+			if (otherRootSystem == null && parentId > 0 && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
+				GroupDetails parent = getGroup(parentId);
+				if (parent != null && parent.getParentGroupId() == 0 && domain.equalsIgnoreCase(parent.getDomainName())) {
+					otherRootSystem = group;
+				}
 			}
 		}
-
-		return (null);
+		return otherRootSystem;
 	}
 
 	/**
@@ -3981,6 +4013,34 @@ public class GroupsDB extends DB
 		return new ArrayList<>(domainsSet);
 	}
 
+	/**
+	 * Pri zmene atributu nastavi jeho hodnotu do databazy dynamickym SQL prikazom
+	 * @param groupId - ID adresara
+	 * @param attributeName - meno DB stlpca
+	 * @param attributeValue - hodnota
+	 */
+	public void setAttributeToSubgroups(int groupId, String attributeName, Object attributeValue) {
+		// A folder created on another node may not yet be in this node's cached hierarchy.
+		String groupIds = GroupsDB.getInstance(true).getSubgroupsIds(groupId);
+		String column = DB.removeSlashes(attributeName);
+
+		Adminlog.add(Adminlog.TYPE_GROUP, "Force " + column + " to subgroups: " + groupIds + " value=" + attributeValue, groupId, -1);
+
+		String sql = "UPDATE groups SET " + column + "=? WHERE " + DB.getInCondition("group_id", groupIds);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+			if (attributeValue instanceof String string) statement.setString(1, string);
+			else if (attributeValue instanceof Integer integer) statement.setInt(1, integer);
+			else if (attributeValue instanceof Boolean bool) statement.setBoolean(1, bool);
+			else statement.setObject(1, attributeValue);
+
+			statement.execute();
+		} catch (Exception ex) {
+			throw new IllegalStateException("Failed to update " + attributeName + " for subgroups of " + groupId, ex);
+		} finally {
+			GroupsDB.getInstance(true);
+		}
+	}
+
     /**
      * Nastav jazyk na podadresare
      *
@@ -4000,7 +4060,7 @@ public class GroupsDB extends DB
             ps.setString(1, language);
             ps.execute();
         } catch (Exception ex) {
-            sk.iway.iwcm.Logger.error(ex);
+            throw new IllegalStateException("Failed to update the language for subgroups of " + parentGroupId, ex);
         } finally {
             try {
                 if (ps != null)
@@ -4068,7 +4128,7 @@ public class GroupsDB extends DB
             ps.setString(1, passwordProtectedString);
             ps.execute();
         } catch (Exception ex) {
-            sk.iway.iwcm.Logger.error(ex);
+            throw new IllegalStateException("Failed to update permissions for subgroups of " + parentGroupId, ex);
         } finally {
             try {
                 if (ps != null)
@@ -4102,7 +4162,7 @@ public class GroupsDB extends DB
             ps.setInt(1, templateId);
             ps.execute();
         } catch (Exception ex) {
-            sk.iway.iwcm.Logger.error(ex);
+            throw new IllegalStateException("Failed to update the template for subgroups of " + parentGroupId, ex);
         } finally {
             try {
                 if (ps != null)
@@ -4131,7 +4191,7 @@ public class GroupsDB extends DB
             ps.setInt(1, templateId);
             ps.execute();
         } catch (Exception ex) {
-            sk.iway.iwcm.Logger.error(ex);
+            throw new IllegalStateException("Failed to update the template for pages in folder " + parentGroupId, ex);
         } finally {
             try {
                 if (ps != null)

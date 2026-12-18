@@ -15,6 +15,9 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAccess;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 
@@ -73,7 +76,16 @@ class EditorPlannedApprovalTest {
                  (mock, context) -> doNothing().when(mock).fromDocDetails(any(), anyBoolean(), anyBoolean()))) {
             access.when(PlannedAccess::enabled).thenReturn(enabled);
 
-            editor(cache, histories).approveDocHistory(history);
+            EditorService editor = editor(cache, histories);
+            // Ordinary approval checks the persisted page and destination before publication.
+            DocDetails current = new DocDetails();
+            current.setDocId(42);
+            current.setGroupId(1);
+            when(cache.getDoc(42, -1, false)).thenReturn(current);
+            GroupsDB groupCache = mock(GroupsDB.class);
+            when(groupCache.getGroup(1)).thenReturn(new GroupDetails());
+            ReflectionTestUtils.setField(editor, "groupsDB", groupCache);
+            editor.approveDocHistory(history);
 
             assertEquals(7, history.getApprovedBy());
             assertTrue(history.getActual());

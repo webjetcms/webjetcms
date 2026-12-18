@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.ArrayList;
@@ -15,6 +14,7 @@ import java.util.List;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.news.NewsQuery;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.SearchActionOutput;
 import sk.iway.iwcm.headless.dto.HeadlessNewsRequest;
 import sk.iway.iwcm.headless.dto.HeadlessNewsResponse;
 
@@ -243,10 +243,10 @@ class HeadlessNewsServiceTest {
         try (MockedStatic<CloudToolsForCore> cloudToolsMock = mockStatic(CloudToolsForCore.class)) {
             cloudToolsMock.when(() -> CloudToolsForCore.isGroupFromMyDomain(42)).thenReturn(false);
 
-            Page<DocDetails> result = new HeadlessSearchService().searchDocuments(
+            SearchActionOutput result = new HeadlessSearchService().searchDocuments(
                     "test", PageRequest.of(0, 10), "42", null);
 
-            assertTrue(result.isEmpty());
+            assertTrue(result.getResults().isEmpty());
         }
     }
 }

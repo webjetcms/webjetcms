@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.database.SimpleQuery;
 
@@ -24,6 +25,15 @@ import sk.iway.iwcm.database.SimpleQuery;
  */
 public class MultigroupMappingDB
 {
+	/** Returns the masters of existing pages in the supplied editable mirror folders. */
+	public static List<Long> getMasterIdsBySlaveGroups(List<Integer> groupIds)
+	{
+		if (groupIds.isEmpty()) return List.of();
+		String sql = "SELECT DISTINCT m.master_id FROM multigroup_mapping m JOIN documents d ON d.doc_id=m.doc_id"
+			+ " WHERE m.master_id>0 AND " + DB.getInCondition("d.group_id", groupIds);
+		return new SimpleQuery().forListNumber(sql).stream().map(Number::longValue).toList();
+	}
+
 	public static void newMultigroupMapping(int docId, int masterId, boolean redirect)
 	{
 		MultigroupMapping mapping = new MultigroupMapping();

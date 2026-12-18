@@ -1,14 +1,21 @@
 Feature('apps.dmail.unsubscribed');
 
+const unsubscribedUrl = '/apps/dmail/admin/unsubscribed/';
+const unsubscribedTable = 'unsubscribedDataTable';
+
 Before(({ I, login }) => {
     login('admin');
 });
 
-Scenario('unsubscribed-zakladne testy @baseTest', async ({I, DataTables}) => {
+function openUnsubscribed(I, DT) {
+    I.retry(0).openAdminTable(unsubscribedUrl, `#${unsubscribedTable}_wrapper .dt-scroll-headInner input.dt-filter-email`);
+    DT.waitForLoader(unsubscribedTable);
+}
 
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+Scenario('unsubscribed-zakladne testy @baseTest', async ({I, DT, DataTables}) => {
+    openUnsubscribed(I, DT);
     await DataTables.baseTest({
-        dataTable: 'unsubscribedDataTable',
+        dataTable: unsubscribedTable,
         perms: 'menuEmail',
         createSteps: function(I, options) {
         },
@@ -34,7 +41,7 @@ async function unsubscribeEmail(I, TempMail, url, email) {
 }
 
 function verifyUnsubscribed(I, DT, emailCorrect, emailNotFound) {
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+    openUnsubscribed(I, DT);
     DT.filterContains("email", emailCorrect);
     DT.checkTableRow("unsubscribedDataTable", 1, [null, emailCorrect]);
 
@@ -43,12 +50,14 @@ function verifyUnsubscribed(I, DT, emailCorrect, emailNotFound) {
 }
 
 function deleteUnsubscribed(I, DT, DTE, email) {
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+    openUnsubscribed(I, DT);
     DT.filterContains("email", email);
     I.click("button.dt-filter-id");
     I.click("button.btn.btn-sm.buttons-selected.buttons-remove");
-    DTE.waitForEditor("unsubscribedDataTable");
+    DTE.waitForEditor(unsubscribedTable);
     I.click("Zmazať", "div.DTE_Action_Remove");
+    DTE.waitForModalClose(`${unsubscribedTable}_modal`);
+    DT.waitForLoader(unsubscribedTable);
 }
 
 async function handleTempMailSubmission(I, TempMail, email) {
@@ -70,14 +79,13 @@ Scenario("Unsubscibed emails", async ({I, DT, DTE, Document, TempMail}) => {
     var email2 = "autotest.test23."+random+TempMail.getTempMailDomain();
 
     await unsubscribeEmail(I, TempMail, "/newsletter/odhlasenie-z-newsletra.html", email1);
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+    openUnsubscribed(I, DT);
     Document.switchDomain("test23.tau27.iway.sk");
     await unsubscribeEmail(I, TempMail, "/test23-newsletter/email-unsubscribe.html", email2);
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+    openUnsubscribed(I, DT);
     Document.switchDomain(I.getDefaultDomainName());
 
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
-
+    openUnsubscribed(I, DT);
     DT.filterContains("email", "test_domain_filter");
     DT.checkTableRow("unsubscribedDataTable", 1, ["81", "test_domain_filter_webjet9@test.sk"]);
     I.dontSee("test_domain_filter_test23@test.sk");
@@ -87,6 +95,7 @@ Scenario("Unsubscibed emails", async ({I, DT, DTE, Document, TempMail}) => {
     //
     I.say("Change domain");
     Document.switchDomain("test23.tau27.iway.sk");
+    openUnsubscribed(I, DT);
     DT.filterContains("email", "test_domain_filter");
     DT.checkTableRow("unsubscribedDataTable", 1, ["82", "test_domain_filter_test23@test.sk"]);
     I.dontSee("test_domain_filter_webjet9@test.sk");
@@ -105,7 +114,7 @@ Scenario('logout', async ({I}) => {
 });
 
 Scenario("BUG - unsubscribe multiple - set domainId", ({I, DT, DTE}) => {
-    I.amOnPage("/apps/dmail/admin/unsubscribed/");
+    openUnsubscribed(I, DT);
     I.click("button.buttons-create");
     DTE.waitForEditor("unsubscribedDataTable");
 

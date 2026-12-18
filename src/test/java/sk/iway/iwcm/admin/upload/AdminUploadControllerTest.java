@@ -3,6 +3,7 @@ package sk.iway.iwcm.admin.upload;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import org.json.JSONObject;
@@ -11,6 +12,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.i18n.Prop;
 
 /**
  * Verifies validation performed by the administrative upload conflict endpoints.
@@ -43,7 +45,8 @@ class AdminUploadControllerTest {
     @Test
     void scheduledArchiveUploadRejectsImmediateReplacement() {
         String originalArchiveRoot = Constants.getString("fileArchivDefaultDirPath");
-        try {
+        try (var uploads = mockStatic(AdminUploadServlet.class)) {
+            uploads.when(() -> AdminUploadServlet.getTempFileSize("key")).thenReturn(128L);
             Constants.setString("fileArchivDefaultDirPath", "/custom/archive/");
 
             Identity user = mock(Identity.class);
@@ -64,10 +67,31 @@ class AdminUploadControllerTest {
                 "key", "/custom/archive/reports/", "document.pdf", "fileArchive", request));
 
             assertFalse(response.getBoolean("success"));
-            assertEquals(FileArchiveBulkUploadOptions.ERROR_SAVE_LATER_REPLACE,
+            assertEquals(Prop.getInstance(request).getText(FileArchiveBulkUploadOptions.ERROR_SAVE_LATER_REPLACE),
                 response.getString("error"));
         } finally {
             Constants.setString("fileArchivDefaultDirPath", originalArchiveRoot);
+        }
+    }
+
+    /** A staged file can disappear between conflict validation and the move. */
+    @Test
+    void overwriteReportsMissingStagedFile() throws Exception {
+        Identity user = mock(Identity.class);
+        when(user.isAdmin()).thenReturn(true);
+        when(user.isFolderWritable("/files/")).thenReturn(true);
+        when(user.isEnabledItem("editor_unlimited_upload")).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/upload/overwrite");
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        try (var uploads = mockStatic(AdminUploadServlet.class)) {
+            uploads.when(() -> AdminUploadServlet.getTempFileSize("key")).thenReturn(1L);
+            uploads.when(() -> AdminUploadServlet.moveAndReplaceFile("key", "/files/", "test.txt")).thenReturn(null);
+
+            JSONObject response = new JSONObject(new AdminUploadController().overwrite("key", "/files/",
+                    "test.txt", "file", request));
+            uploads.verify(() -> AdminUploadServlet.moveAndReplaceFile("key", "/files/", "test.txt"));
+            assertFalse(response.getBoolean("success"));
+            assertEquals("multiple_files_upload.upload_error", response.getString("error"));
         }
     }
 

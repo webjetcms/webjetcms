@@ -42,6 +42,19 @@ A wildcard is one asterisk at the beginning and one at the end of the pattern, o
 
 WebJET does not add automatic exceptions for `localhost` or loopback addresses. An empty list means that the WebJET selector also routes these requests through the configured proxy. A non-empty normalized list is also written to the JVM property `http.nonProxyHosts` with the separator `|` during initialization. An empty list does not overwrite an existing JVM value. Additionally, clients using the default Java selector can invoke its automatic loopback exceptions.
 
+## Allowed domains for redirects
+
+In the `allowedExternalHosts` setting, you can allow external HTTP and HTTPS addresses for return from Q&A, Survey, classic forms, and the antispam protection disable page. If the list is empty, only local paths are allowed. The list also applies to tracked links in bulk emails when `replaceExternalLinks` is enabled.
+
+Enter domain names without the protocol and path. The following example uses one domain per line. You can also separate domains with a comma.
+
+```text
+example.com
+portal.example.net
+```
+
+Each entry allows the specified domain and its subdomains. The first entry will allow `https://www.example.com/kontakt/` as well. The second will allow `help.portal.example.net`, for example. You would need a separate entry to redirect to `shop.example.net`.
+
 ## Sending emails
 
 SMTP is set by WebJET CMS configuration variables. At startup, it is also possible to use parameters with the prefix `webjet.`, for example `-Dwebjet.smtpServer=smtp.example.com`. Direct JVM properties `mail.smtp.*` are not downloaded. Each sending uses its own settings and mail session so that applications on a common application server do not affect each other.
@@ -111,6 +124,8 @@ The easiest way is to run in auto mode, set the config variable `clusterNames` t
 - value `"auto-"+Tools.getNow()`
 
 The value is truncated to the first 16 characters. If the `clusterHostnameTrimFromEnd` variable is set to `true`, the last 16 characters are used (e.g. Kubernetes creates `hostname` with a random value at the end).
+
+When restoring the configuration or cache, you can find the sender in the `node_source` column of the `cluster_refresher` table in the format `menoUzla:UUID`. The sender's name contains at most the first 16 characters of the value `clusterMyNodeName`. The full name of the recipient is used in the `node_name` column to deliver the addressed notification. Each WebJET instance receives its own UUID at startup. Thanks to this, it skips its own notification and takes over the change from another node with the same name. Older notifications without a UUID are processed by all relevant nodes.
 
 The configuration variable `clusterAutoRandomDelay` sets the maximum random delay time in milliseconds added in `clusterNames=auto` mode when starting `ClusterRefresher`, `Sender` and before starting `CRON` tasks. It helps to distribute the start of tasks across cluster nodes and reduce the risk of database `deadlock`. The value `0` disables the delay completely.
 

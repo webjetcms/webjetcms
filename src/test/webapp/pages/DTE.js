@@ -194,8 +194,6 @@ module.exports = {
       */
      async fillCkeditor(htmlCode) {
           this.waitForCkeditor();
-          I.clickCss('#trEditor');
-          I.pressKey('ArrowLeft');
           await I.executeScript(html => new Promise(resolve => {
                window.ckEditorInstance.setData(html, resolve);
           }), htmlCode);

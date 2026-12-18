@@ -384,7 +384,7 @@ public class GalleryTreeService {
 
                     //update paths in doc
                     if(updateInDoc) {
-                        DocDB.getInstance().replaceTextAll(virtualPath, newPath);
+                        DocDB.getInstance().replaceTextAll(virtualPath, newPath, UsersDB.getCurrentUser(getRequest()));
                     }
                 }
             } catch (Exception e) {

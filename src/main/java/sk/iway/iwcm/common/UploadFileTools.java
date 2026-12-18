@@ -115,10 +115,29 @@ public class UploadFileTools {
      */
     public static String getPageUploadSubDir(int docId, int groupId, String newPageTitle, String prefix)
     {
+        return getPageUploadSubDir(docId, groupId, newPageTitle, prefix, null);
+    }
+
+    /**
+     * Derives the upload directory from an already authorized editor snapshot.
+     * Existing pages use their stored URL, title and folder rather than client fields or another cache read.
+     * This method does not authorize the caller or the resulting file directory.
+     *
+     * @param page stored existing page, or a new page with an authorized stored folder
+     * @param prefix optional upload root
+     * @return upload subdirectory using the configured page/folder policy
+     */
+    public static String getPageUploadSubDir(DocDetails page, String prefix)
+    {
+        return getPageUploadSubDir(page.getDocId(), page.getGroupId(), page.getTitle(), prefix, page);
+    }
+
+    private static String getPageUploadSubDir(int docId, int groupId, String newPageTitle, String prefix, DocDetails page)
+    {
         StringBuilder path = new StringBuilder();
         if (Constants.getBoolean("galleryUploadDirVirtualPath") && docId > 0)
         {
-            String virtualPath = DocDB.getURLFromDocId(docId, null);
+            String virtualPath = page == null ? DocDB.getURLFromDocId(docId, null) : Tools.replace(page.getVirtualPath(), "*", "");
             if (Tools.isNotEmpty(virtualPath))
             {
                 virtualPath = clearVirtualPath(virtualPath);
@@ -140,7 +159,7 @@ public class UploadFileTools {
             String domainAlias = AdminTools.getDomainNameFileAliasAppend();
             if (Tools.isNotEmpty(domainAlias))
             {
-                if (prefix.startsWith("/images/gallery")) {
+                if (prefix != null && prefix.startsWith("/images/gallery")) {
                     path.setLength(0);
                     path.append("/images"+domainAlias+prefix.substring("/images".length()));
                 } else {
@@ -162,7 +181,7 @@ public class UploadFileTools {
             String pageUrlName = null;
             if (docId > 0) {
                 GroupDetails group = groupsDB.getGroup(groupId);
-                DocDetails doc = DocDB.getInstance().getBasicDocDetails(docId, false);
+                DocDetails doc = page == null ? DocDB.getInstance().getBasicDocDetails(docId, false) : page;
                 if (doc != null && group != null && group.getDefaultDocId()!=doc.getDocId())
                 {
                     String url = doc.getVirtualPath();

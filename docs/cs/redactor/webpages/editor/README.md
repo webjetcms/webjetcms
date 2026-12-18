@@ -49,6 +49,8 @@ V poli URL adresa nastavujete adresu web stránky na internetu (část za domén
 
 Pole se **při uložení nové web stránky automaticky vyplní** podle URL adresy složky a pole Název položky v menu, nemusíte jej manuálně vyplňovat.
 
+Pokud ručně zadaná URL adresa nebo zděděná koncovka obsahuje mezery nebo diakritiku, editor při uložení nahradí mezery pomlčkami, odstraní diakritiku a převede adresu na malá písmena. Například z `/Novinky/Nová správa.html` vznikne `/novinky/nova-sprava.html`.
+
 Z pohledu optimalizace pro vyhledávače by URL adresa stránky měla obsahovat klíčová slova. Ty ale musí být ideální i v titulku stránky, nadpisech a v textu stránky.
 
 Pokud URL adresu stránky změníte, automaticky se vytvoří přesměrování v aplikaci Přesměrování cest. Pokud jiná stránka odkazuje na původní URL adresu bude přesměrována na novou adresu stránky.
@@ -75,6 +77,8 @@ Hodnota URL adresy se bude měnit při:
 - při přesunu web stránky do jiné složky
 
 přičemž jak je napsáno výše koncová část se přebere podle zadané hodnoty.
+
+Pokud je adresa obsazena, editor uloží přidělenou koncovku, například `sprava-2.html`. Stránka ji použije i po přesunu do jiné složky.
 
 Při změně URL adresy stránky se automaticky vytvoří přesměrování v aplikaci Přesměrování cest ze staré URL adresy na novou.
 
@@ -111,10 +115,16 @@ Poznámka: kromě přidání domény ve WebJET CMS je třeba její nastavení na
 Přejmenování domény provedete v editačním okně složky. V poli doména zadejte novou hodnotu a zvolte možnost **Změnit přesměrování domény, konfigurační proměnné a překladové texty s prefixem domény**. Při zaškrtnutí této možnosti se provedou změny:
 
 - Zadaná doména se nastaví i všem podsložkám.
-- Doména se nastaví také pro složku `Systém`.
+- Pokud je doménová složka `System` přímo v kořeni a cílová doména ještě nemá vlastní `System`, změní se doména i jemu. Pokud je pod jazykovou složkou, přejde na novou doménu spolu s touto jazykovou větví.
 - Změní se doména ze staré hodnoty na novou v přesměrování cest, konfiguračních proměnných a překladových textech.
 
-Máte-li v doméně více kořenových složek (např. podle jazyků), proveďte změnu domény postupně na všech složkách.
+Pokud má web samostatné kořenové složky pro více jazyků, zapněte **Změnit doménu ve všech složkách původní domény**. Stačí uložit jednu kořenovou složku. Doména se změní i ostatním složkám původní domény a jejich stránkám. Složka `System` zůstane na svém místě is původními stránkami. Přesměrování a nastavení domény se změní pouze tehdy, pokud zapnete i volbu pro přesměrování.
+
+Pokud web používá externí adresář pro statické soubory, při hromadném přejmenování se přesune is obrázky a soubory ke stažení bez ohledu na volbu pro přesměrování. Pokud již obě domény mají vlastní adresáře, editor změnu odmítne, aby se jejich obsah nesmíchal.
+
+Pro hromadnou změnu potřebujete oprávnění `multiDomain` a právo upravovat všechny dotčené složky bez dalšího schvalování. Ochrana složky `System` před přímou úpravou nebrání hromadnému přejmenování domény. Pokud cílová i původní doména mají vlastní složku `System`, editor změnu odmítne a obsah obou složek zůstane zachován.
+
+Pokud by naplánovaná změna nebo změna čekající na schválení později obnovila původní doménu, editor zobrazí ID složky. Po vyřešení této změny můžete doménu přejmenovat.
 
 ## Karta Šablona
 

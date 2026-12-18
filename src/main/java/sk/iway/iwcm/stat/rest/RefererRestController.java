@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.StatNewDB;
@@ -51,7 +52,7 @@ public class RefererRestController extends DatatableRestControllerV2<RefererDTO,
     }
 
     private List<RefererDTO> getDataAndConvertIntoItems() {
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         List<RefererDTO> items = new ArrayList<>();
         int maxRows = MAX_ROWS;
         if (getRequest().getParameter("searchChartType")==null) maxRows = 5;

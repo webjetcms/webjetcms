@@ -10,6 +10,7 @@
  * @property {function(WebjetDteJsTreeCompatibilityContext, Object): Object} [dataTable.DATA.jsonField.getItem] - Maps a tree selection to the stored item.
  * @property {function(WebjetDteJsTreeCompatibilityContext, Object): (string|number)} [dataTable.DATA.jsonField.getKey] - Returns the identity used to detect duplicate selections.
  * @property {string} [mode=""] - Tree selection mode encoded by the DataTable field class.
+ * @property {boolean} [showPageEdit=false] - Show a pencil that opens the selected page in an editor dialog.
  * @property {Object.<string, string>|null} [attributes] - DataTable field attributes that configure labels, endpoints, roots, and filtering.
  * @property {Object|Object[]|null|string} [value] - Initial item or items; `null` and the empty string represent no selection.
  */
@@ -188,9 +189,25 @@ export class WebjetDteJsTreeElement extends HTMLElement {
         input.setAttribute("aria-label", this._findLabel());
         inputGroup.appendChild(input);
 
-        const edit = button("btn-webjet-jstree-item-edit", "ti-focus-2", WJ.translate("button.select"));
-        edit.addEventListener("click", () => this._openModal(index));
-        inputGroup.appendChild(edit);
+        const select = button("btn-webjet-jstree-item-edit", "ti-focus-2", WJ.translate("button.select"));
+        select.addEventListener("click", () => this._openModal(index));
+        inputGroup.appendChild(select);
+
+        const docId = Number(item?.docId);
+        if (this._options.showPageEdit && Number.isInteger(docId) && docId > 0) {
+            const editPage = button("btn-webjet-jstree-item-edit-page", "ti-pencil", WJ.translate("button.edit"));
+            editPage.addEventListener("click", () => {
+                WJ.openIframeModalDatatable({
+                    url: `/admin/v9/webpages/web-pages-list/?docid=${docId}&showOnlyEditor=true`,
+                    width: Math.min(1170, window.innerWidth - 20),
+                    height: window.innerHeight - 80,
+                    buttonTitleKey: "button.save",
+                    onEdit: () => this.dispatchEvent(new CustomEvent("webjet-jstree-page-saved", { bubbles: true, detail: { docId } }))
+                });
+                document.getElementById("modalIframe").addEventListener("hidden.bs.modal", () => editPage.focus(), { once: true });
+            });
+            inputGroup.appendChild(editPage);
+        }
 
         if (this._isRemovable()) {
             const remove = button("btn-webjet-jstree-item-remove", "ti-trash", WJ.translate("button.delete"));

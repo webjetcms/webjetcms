@@ -17,7 +17,7 @@
             ]
         });
 
-        window.domReady.add(function () {
+        window.domReady.add(async function () {
             WJ.showLoader();
             //presun filter do hlavicky
             $("#pills-dateRange-tab").html("");
@@ -29,6 +29,7 @@
             var order = [];
             order.push([1, 'desc']);
 
+            const defaultSearch = await ChartTools.initReportingFilter();
             statsDataTable = WJ.DataTable({
                 url: url,
                 serverSide: false, //false lebo sa nevyužíva repositár
@@ -36,7 +37,7 @@
                 id: "statsDataTable",
                 idAutoOpener: false,
                 order: order,
-                defaultSearch: ChartTools.getSearchCriteria(),
+                defaultSearch,
                 autoHeight: false,
                 onPreXhr: function(TABLE, e, settings, data) {
                     data.fixed_searchFilterBotsOut = $('#botFilterOut').is(':checked');
@@ -49,8 +50,6 @@
                     title: "[[#{components.summary.total_title}]]",
                 }
             });
-
-            ChartTools.initGroupIdSelect();
 
             statsDataTable.hideButton("import");
             statsDataTable.hideButton("create");

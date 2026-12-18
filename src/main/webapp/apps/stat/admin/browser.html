@@ -22,7 +22,7 @@
         ]
     });
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#browserDataTable_extfilter").appendTo("#pills-dateRange-tab");
@@ -32,21 +32,20 @@
         let pieChartPlatforms;
         let lineChartVisits;
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         browserDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
             columns: columns,
             id: "browserDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchFilterBotsOut = $('#botFilterOut').is(':checked');
                 data.fixed_searchRootDir = $('#rootDir').val();
             }
         });
-
-        ChartTools.initGroupIdSelect();
 
         browserDataTable.hideButton("import");
         browserDataTable.hideButton("create");

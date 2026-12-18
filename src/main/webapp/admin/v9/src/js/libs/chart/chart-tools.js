@@ -2030,68 +2030,99 @@ export async function createServerMonitoringChart(rootName, type) {
 
 /* SUPPORT LOGIC, like methods that work with ext filters etc. */
 
-export async function initGroupIdSelect() {
-    await $("input.webjet-dte-jstree, input.webjet-dte-jstree-alldomains").each(async function(index) {
-        var $element = $(this);
-        //console.log("html=", $element[0].outerHTML, "val=", $element.val(), "text=", $element.data("text"));
-        var id = $element.attr("id");
-        var htmlCode = $('<div class="webjet-component" id="editorApp'+id+'"></div>');
-        htmlCode.insertAfter($element);
-
-        let groupId = $element.val();
-        let fullPath = $element.data("text");
-
-        await $.ajax({url: "/admin/rest/groups/tree/defaultValue?groupId=" + groupId, success: function(inputData) {
-            if(inputData != null) {
-                //console.log("inputData=", inputData);
-                if(inputData["groupId"] != groupId) {
-                    //console.log("Inside");
-                    groupId = inputData["groupId"];
-
-                    //console.log(groupId);
-
-                    //-1 group does not have name, soo use default set name (in other cases use real group name)
-                    if(groupId != -1) fullPath = inputData["groupName"];
-                }
-            }
-        }});
-
-        let conf = {
-            jsonData: [{
-                "groupId": groupId,
-                "fullPath": fullPath
-            }],
-            className: $element.hasClass("webjet-dte-jstree-alldomains") ? "dt-tree-groupid-alldomains-all" : "dt-tree-groupid-root",
-            _id: id
-        };
-        const component = createWebjetDteJsTree({
-            inputElement: $element[0],
-            dataTable: { DATA: {} },
-            mode: conf.className,
-            value: fixNullData(conf.jsonData, conf.className)
-        });
-        $element.parent().find("div.webjet-component")[0].appendChild(component);
-        $element.data("webjetComponent", component);
-        $element.hide();
-    });
+function isValidGroupId(id) {
+    return Number.isSafeInteger(id) && (id > 0 || id === -1);
 }
 
-function fixNullData(data, click) {
-    //console.log("fixNullData, data=", data, "click=", click);
-    //ak to je pole neriesime, ponechame bezo zmeny
-    if (click.indexOf("-array")!=-1) return data;
-    //ak to nie je pole, musime nafejkovat jeden objekt aby sa pole aspon zobrazilo (a dala sa zmenit hodnota)
-    if (data.length==0) {
-        let emptyItem = {
-            fullPath: ""
+export async function initGroupIdSelect(treeUrl = "/admin/rest/groups/tree") {
+    const inputs = document.querySelectorAll("input.webjet-dte-jstree, input.webjet-dte-jstree-alldomains");
+    await Promise.all(Array.from(inputs, async input => {
+        const requestedId = Number(input.value);
+        const $input = $(input);
+        $input.hide();
+        let group;
+        if (input.value !== "") {
+            try {
+                group = await $.ajax({url: treeUrl + "/defaultValue", data: {groupId: input.value}, dataType: "json"});
+            } catch {
+                // Leave the picker available for a new selection if the default cannot be loaded.
+            }
         }
-        if (click.indexOf("dt-tree-page")!=-1) emptyItem.docId = -1;
-        else if (click.indexOf("dt-tree-group")!=-1) emptyItem.groupId = -1;
-        else emptyItem.id = -1;
 
-        return [emptyItem];
+        const groupId = isValidGroupId(group?.groupId) ? group.groupId : null;
+        let fullPath = "";
+        if (groupId === -1) fullPath = input.dataset.textEmpty || input.dataset.text || "";
+        else if (groupId !== null) {
+            fullPath = group.groupName || group.fullPath || "";
+            if (groupId === requestedId && group.fullPath && group.fullPath === input.dataset.text) {
+                fullPath = group.fullPath;
+            }
+        }
+        input.value = groupId ?? "";
+        input.dataset.text = fullPath;
+        $input.removeData("text");
+
+        const mode = input.classList.contains("webjet-dte-jstree-alldomains") ? "dt-tree-groupid-alldomains-all" : "dt-tree-groupid-root";
+        const component = createWebjetDteJsTree({
+            inputElement: input,
+            dataTable: { DATA: {} },
+            mode,
+            attributes: { "data-dt-field-dt-url": treeUrl },
+            value: [{groupId, fullPath}]
+        });
+        $("<div>", {class: "webjet-component", id: "editorApp" + input.id}).insertAfter(input).append(component);
+        $input.data("webjetComponent", component);
+        if (groupId === null) {
+            const message = WJ.translate("button.select");
+            input.setCustomValidity(message);
+            component.querySelector("input").placeholder = message;
+            $input.on("change", function clearValidity() {
+                if (isValidGroupId(Number(input.value))) {
+                    input.setCustomValidity("");
+                    $input.off("change", clearValidity);
+                }
+            });
+        }
+    }));
+}
+
+/** Restores the reporting filters and waits for an authorized default or the user's first selection. */
+export async function initReportingFilter(requestedGroupId = null) {
+    const criteria = getSearchCriteria();
+    const input = document.getElementById("rootDir");
+    if (requestedGroupId !== null && requestedGroupId !== input.value) {
+        input.value = requestedGroupId;
+        input.dataset.text = "";
     }
-    return data;
+    if (!isValidGroupId(Number(input.value))) input.value = "";
+    // DataTables reapplies defaultSearch on its first request. The picker owns the validated root.
+    if (criteria) {
+        delete criteria["#rootDir"];
+        delete criteria["#rootDir-text"];
+        delete criteria["#rootDir-domain"];
+    }
+
+    await initGroupIdSelect("/admin/rest/groups/tree/stat");
+    if (input.value === "") {
+        const saved = JSON.parse(window.sessionStorage.getItem(STAT_FILTER_STORAGE_KEY));
+        if (saved) {
+            // Keep "choose a folder" distinct from the default All on the next visit.
+            saved["#rootDir"] = "";
+            delete saved["#rootDir-text"];
+            saved["#rootDir-domain"] = $("#header\\.currentDomain").val();
+            window.sessionStorage.setItem(STAT_FILTER_STORAGE_KEY, JSON.stringify(saved));
+        }
+        WJ.hideLoader();
+        await new Promise(resolve => {
+            $(input).on("change", function onSelection() {
+                if (!isValidGroupId(Number(input.value))) return;
+                $(input).off("change", onSelection);
+                resolve();
+            });
+        });
+        WJ.showLoader();
+    }
+    return criteria;
 }
 
 export function bindFilter(callback) {

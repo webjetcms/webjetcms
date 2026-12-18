@@ -95,6 +95,7 @@ class RobotsTagTest extends BaseWebjetTest {
             Constants.setString("xRobotsTagUrls", "/test/");
             Constants.setString("xRobotsTagValue", "noarchive");
             assertEquals(Map.of("X-Robots-Tag", "noarchive"), PathFilter.previewPageHeaders("/test/page.html", doc, request, response));
+            assertEquals(Map.of("X-Robots-Tag", "noarchive"), PathFilter.previewPageHeaders("/%74est/page.html", doc, request, response));
             custom.when(() -> ResponseHeaderService.setResponseHeaders(Mockito.anyString(), Mockito.any(), Mockito.any())).thenAnswer(call -> {
                 jakarta.servlet.http.HttpServletResponse target = call.getArgument(2);
                 target.setHeader("x-robots-tag", "nosnippet");

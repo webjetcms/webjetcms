@@ -27,7 +27,7 @@ class VectorStoreRouterTest {
     void delegatesPostgreSqlSearchToPgVectorStore() {
         PgVectorStore pgVectorStore = mock(PgVectorStore.class);
         MariaDbVectorStore mariaDbVectorStore = mock(MariaDbVectorStore.class);
-        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore);
+        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore, mock(MsSqlVectorStore.class));
         float[] embedding = { 1.0f, 2.0f };
         List<VectorSearchResult> expected = List.of(mock(VectorSearchResult.class));
         when(pgVectorStore.search(embedding, "openai", "model", RagEntityType.DOCUMENT, 1, "sk", 5, Map.of()))
@@ -49,7 +49,7 @@ class VectorStoreRouterTest {
     void delegatesMariaDbIndexRecreation() {
         PgVectorStore pgVectorStore = mock(PgVectorStore.class);
         MariaDbVectorStore mariaDbVectorStore = mock(MariaDbVectorStore.class);
-        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore);
+        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore, mock(MsSqlVectorStore.class));
         when(mariaDbVectorStore.recreateIndex()).thenReturn(true);
 
         try (MockedStatic<VectorStoreDataSourceResolver> resolver = mockStatic(VectorStoreDataSourceResolver.class)) {
@@ -62,10 +62,22 @@ class VectorStoreRouterTest {
     }
 
     @Test
+    void delegatesSqlServerSchemaInitialization() {
+        MsSqlVectorStore mssql = mock(MsSqlVectorStore.class);
+        VectorStoreRouter router = new VectorStoreRouter(mock(PgVectorStore.class), mock(MariaDbVectorStore.class), mssql);
+        try (var resolver = mockStatic(VectorStoreDataSourceResolver.class)) {
+            resolver.when(VectorStoreDataSourceResolver::resolve).thenReturn(resolution(VectorStoreType.MSSQL));
+            when(mssql.initializeSchema()).thenReturn(true);
+            assertTrue(router.initializeSchema());
+            verify(mssql).initializeSchema();
+        }
+    }
+
+    @Test
     void unsupportedBackendReturnsSafeResults() {
         PgVectorStore pgVectorStore = mock(PgVectorStore.class);
         MariaDbVectorStore mariaDbVectorStore = mock(MariaDbVectorStore.class);
-        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore);
+        VectorStoreRouter router = new VectorStoreRouter(pgVectorStore, mariaDbVectorStore, mock(MsSqlVectorStore.class));
         Resolution unsupported = new Resolution(
             "rag_jpa", VectorStoreType.UNSUPPORTED, "MySQL", "8.4", "Unsupported RAG database product: MySQL", true
         );

@@ -50,7 +50,7 @@ Scenario('datatables header select', ({ I, DT, DTE }) => {
 
     I.say("odfiltruj data");
     I.amOnPage("/admin/v9/templates/temps-groups-list/");
-
+    I.waitForVisible("#datatableInit_wrapper .dt-scroll-headInner input.dt-filter-name", 30);
     DT.filterContains("name", key);
 
     I.see('InterWay Developer SK');

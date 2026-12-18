@@ -15,8 +15,12 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +44,11 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.components.WebjetComponentAbstract;
 import sk.iway.iwcm.components.WebjetComponentInterface;
+import sk.iway.iwcm.components.reservation.DayBookApp;
+import sk.iway.iwcm.components.reservation.MyReservationsApp;
+import sk.iway.iwcm.components.reservation.TimeBookApp;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.system.annotations.WebjetAppStore;
 import sk.iway.iwcm.system.monitoring.ExecutionTimeMonitor;
 import sk.iway.iwcm.users.UsersDB;
@@ -59,7 +67,16 @@ class WebjetComponentParserTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<UsersDB> users;
+    private MockedStatic<Constants> constants;
     private MockedStatic<Adminlog> audit;
+
+    private static String defaultExclusions;
+
+    @BeforeAll
+    static void loadDefaultExclusions() {
+        ConstantsV9.clearValuesWebJet9();
+        defaultExclusions = Constants.getString("componentsNotCacheable");
+    }
 
     @BeforeEach
     void setUp() {
@@ -72,8 +89,10 @@ class WebjetComponentParserTest {
         failingApp = register(APP_CLASS);
         cache = mock(Cache.class);
 
-        MockedStatic<Constants> constants = mockStatic(Constants.class);
+        constants = mockStatic(Constants.class);
         constants.when(() -> Constants.getString(anyString())).thenReturn("");
+        constants.when(() -> Constants.getString("componentsNotCacheable")).thenReturn(defaultExclusions);
+        constants.when(() -> Constants.getArray("componentsNotCacheable")).thenCallRealMethod();
         constants.when(Constants::getInstallName).thenReturn("test");
         mockStatic(Cache.class).when(Cache::getInstance).thenReturn(cache);
         mockStatic(PageLng.class).when(() -> PageLng.getUserLng(any())).thenReturn("en");
@@ -133,6 +152,45 @@ class WebjetComponentParserTest {
         verify(cache, never()).setObjectSeconds(anyString(), any(), anyInt(), eq(true));
         assertEquals("<b>Recovered</b>", parser.parse(request, response, APP_INCLUDE));
         verify(cache).setObjectSeconds(anyString(), eq("<b>Recovered</b>"), eq(300), eq(true));
+    }
+
+    /** A listed Spring bean renders on every request even when its include specifies a cache lifetime. */
+    @Test
+    void skipsCacheReadsAndWritesForConfiguredComponent() throws Exception {
+        constants.when(() -> Constants.getString("componentsNotCacheable")).thenReturn("/customer/profile.jsp, " + APP_CLASS);
+        when(parser.componentResolver.render(same(request), same(response), same(failingApp), any()))
+            .thenReturn("First response", "Second response");
+
+        assertEquals("First response", parser.parse(request, response, APP_INCLUDE));
+        assertEquals("Second response", parser.parse(request, response, APP_INCLUDE));
+        verify(cache, never()).getObject(anyString());
+        verify(cache, never()).setObjectSeconds(anyString(), any(), anyInt(), eq(true));
+    }
+
+    /** Personalized bookings render independently for two sessions on the same cached page. */
+    @ParameterizedTest
+    @ValueSource(classes = {MyReservationsApp.class, DayBookApp.class, TimeBookApp.class})
+    void rendersEachVisitorsBooking(Class<?> appClass) throws Exception {
+        var component = register(appClass.getName());
+        String include = "!INCLUDE(" + appClass.getName() + ", cacheMinutes=5)!";
+        var bookings = Map.of(41, "Alice's meeting", 73, "Bob's workshop");
+        users.when(() -> UsersDB.getCurrentUser(any(MockHttpServletRequest.class))).thenCallRealMethod();
+        users.when(() -> UsersDB.getCurrentUser(any(HttpSession.class))).thenCallRealMethod();
+        when(cache.getObject(anyString())).thenReturn("Previously cached booking");
+        when(parser.componentResolver.render(any(), any(), same(component), any())).thenAnswer(call -> {
+            MockHttpServletRequest visitor = call.getArgument(0);
+            return bookings.get(UsersDB.getCurrentUser(visitor).getUserId());
+        });
+        for (var booking : bookings.entrySet()) {
+            var visitor = new MockHttpServletRequest();
+            visitor.setParameter("docid", "42");
+            var user = new Identity();
+            user.setUserId(booking.getKey());
+            visitor.getSession().setAttribute(Constants.USER_KEY, user);
+            assertEquals(booking.getValue(), parser.parse(visitor, new MockHttpServletResponse(), include));
+        }
+        verify(cache, never()).getObject(anyString());
+        verify(cache, never()).setObjectSeconds(anyString(), any(), anyInt(), eq(true));
     }
 
     /** Detailed errors remain restricted to administrators and respect the suppression attribute. */

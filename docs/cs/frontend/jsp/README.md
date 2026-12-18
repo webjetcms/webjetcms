@@ -59,3 +59,5 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 
 </html>
 ```
+
+V administraci můžete použít například `<iwcm:combine type="js" set="adminStandardJs"/>`. Pro vlastní sadu vytvořte konfigurační proměnnou, například `combine-adminProjektJs`, a jako hodnotu zadejte cesty k souborům oddělené čárkou. Ve značce pak použijte `set="adminProjektJs"`. Do takové sady zařaďte pouze soubory určené i pro nepřihlášené návštěvníky. Při přímém volání `/admin/scripts/combine.jsp` musí parametr `set` obsahovat název sady. Při neznámém názvu nebo seznamu cest server vrátí HTTP 404.

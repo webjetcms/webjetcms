@@ -9,13 +9,17 @@ Scenario('Browser location appears above the backend IP in sessions and devices'
         contentType: 'application/json',
         body: JSON.stringify({ success: true, city: 'Bratislava', country_code: 'SK' })
     }));
-    await I.amOnPage('/logoff.do?forward=/admin/logon/');
-    const originalCookie = await I.grabCookie('wjdevice');
-    const origin = await I.executeScript(() => location.origin);
+    let originalCookie;
+    let cookieDomain;
     try {
-        await I.setCookie({ name: 'wjdevice', value: 'autotest-expired', domain: new URL(origin).hostname, path: '/', expires: 1 });
+        await I.amOnPage('/logoff.do?forward=/');
+        // Navigate directly because Chromium drops the User-Agent override on redirects.
         const userAgent = await I.executeScript(() => navigator.userAgent);
         await I.setPlaywrightRequestHeaders({ 'User-Agent': `${userAgent} WebJET-autotest-login-location` });
+        await I.amOnPage('/admin/logon/');
+        originalCookie = await I.grabCookie('wjdevice');
+        cookieDomain = await I.executeScript(() => location.hostname);
+        await I.setCookie({ name: 'wjdevice', value: 'autotest-expired', domain: cookieDomain, path: '/', expires: 1 });
         await I.waitForElement('script[data-save-url="/admin/logon/location/"]', 10);
         // Complete the staged hint before submitting, so this also verifies session replacement during login.
         await I.executeScript(() => window.webjetLoginLocationRequest);
@@ -39,9 +43,11 @@ Scenario('Browser location appears above the backend IP in sessions and devices'
         await confirmDeviceFromEmail(I, TempMail, { id: current.deviceId, browserName: current.browserName });
     } finally {
         await I.setPlaywrightRequestHeaders({});
-        await I.amOnPage('/logoff.do?forward=/');
-        if (originalCookie) await I.setCookie(originalCookie);
-        else await I.setCookie({ name: 'wjdevice', value: 'autotest-expired', domain: new URL(origin).hostname, path: '/', expires: 1 });
+        if (cookieDomain) {
+            await I.amOnPage('/logoff.do?forward=/');
+            if (originalCookie) await I.setCookie(originalCookie);
+            else await I.setCookie({ name: 'wjdevice', value: 'autotest-expired', domain: cookieDomain, path: '/', expires: 1 });
+        }
         await I.stopMockingRoute(provider);
     }
 });

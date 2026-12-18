@@ -1,21 +1,23 @@
 package sk.iway.iwcm.system;
 
-import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import net.sourceforge.stripes.action.ErrorResolution;
 import net.sourceforge.stripes.action.FileBean;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.HandlesEvent;
 import net.sourceforge.stripes.action.Resolution;
-import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
 
 /**
  *	ConfImportAction.java
- * Upload xml suboru pre import konfiguracie a pre import suboro pre file archiv
+ * Stages configuration XML and file archive ZIP uploads.
  *
  *@Title			webjet7
  *@Company		Interway s.r.o. (www.interway.sk)
@@ -25,78 +27,41 @@ import sk.iway.iwcm.system.stripes.WebJETActionBean;
  *@created		Date: 13.11.2013 16:22:33
  *@modified   	Date: 13.11.2013 16:22:33
  */
-public class ConfImportAction extends WebJETActionBean// pouziva sa aj pre upload file archivu
+public class ConfImportAction extends WebJETActionBean
 {
+    private FileBean xmlFile;
 
-		FileBean xmlFile = null;
+    @HandlesEvent("xmlFile")
+    public Resolution saveFile()
+    {
+        boolean archive = Boolean.TRUE.equals(getRequest().getAttribute("fileArchiveImport"));
+        if (!isAdminLoggedWithPerms(archive ? "menuFileArchivImportFiles" : "menuConfig"))
+            return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
 
-		@HandlesEvent("xmlFile")
-		public Resolution saveFile()
-		{
-			Identity user = getCurrentUser();
-			if(user == null)
-				return (new ForwardResolution("/components/maybeError.jsp"));
-
-			if(uploadFile(user))
+        String extension = archive ? ".zip" : ".xml";
+        if (xmlFile != null && xmlFile.getFileName() != null && xmlFile.getFileName().toLowerCase(Locale.ROOT).endsWith(extension))
+        {
+            try (InputStream input = xmlFile.getInputStream())
             {
+                String name = archive ? SyncImportStorage.unpackFileArchive(getCurrentUser(), input) : SyncImportStorage.storeConfiguration(getCurrentUser(), input);
+                getRequest().setAttribute("file_name", name);
                 getRequest().setAttribute("successful", "true");
-                getRequest().setAttribute("file_name", "" + xmlFile.getFileName());
             }
+            catch (IOException ex)
+            {
+                Logger.error(ex);
+            }
+        }
+        return new ForwardResolution(RESOLUTION_CONTINUE);
+    }
 
-			return (new ForwardResolution("/components/maybeError.jsp"));
-		}
+    public FileBean getXmlFile()
+    {
+        return xmlFile;
+    }
 
-		private boolean uploadFile(Identity usr)
-		{
-			if (usr != null && usr.isAdmin() && xmlFile != null)
-			{
-				try
-				{
-					String fileName = xmlFile.getFileName().toLowerCase();
-					if(fileName.endsWith(".xml") || fileName.endsWith(".zip"))
-					{
-						//IwcmFile fileXml = new IwcmFile(Tools.getRealPath("/WEB-INF/tmp/"+fileName));
-                        String path = "/WEB-INF/tmp/"; //NOSONAR
-                       // String attributeWritePath = null;
-
-                        if(getRequest().getAttribute("writePath") != null)
-                        {
-                            path = (String) getRequest().getAttribute("writePath");
-
-//                            if (Tools.isNotEmpty(attributeWritePath) && attributeWritePath.startsWith("/archiv/"))
-//                                path = attributeWritePath;
-                        }
-
-                        IwcmFile fileXml = new IwcmFile(Tools.getRealPath(path+fileName));
-						if(fileXml.getParentFile().exists() == false)
-							fileXml.mkdirs();
-
-						File f = new File(Tools.getRealPath(path+fileName));
-						Logger.debug(ConfImportAction.class, "Saving xmlFile to:"+f.getAbsolutePath());
-						IwcmFsDB.writeFiletoDest(xmlFile.getInputStream(),f,(int)xmlFile.getSize());
-						return true;
-					}
-					else
-						Logger.debug(this, "uploadFileProcedure, file= "+xmlFile.getFileName()+" has bad extension.");
-					return false;
-				}
-				catch (Exception ex)
-				{
-					sk.iway.iwcm.Logger.error(ex);
-					return false;
-				}
-			}
-			else
-				return false;
-		}
-
-		public FileBean getXmlFile()
-		{
-			return xmlFile;
-		}
-
-		public void setXmlFile(FileBean xmlFile)
-		{
-			this.xmlFile = xmlFile;
-		}
+    public void setXmlFile(FileBean xmlFile)
+    {
+        this.xmlFile = xmlFile;
+    }
 }

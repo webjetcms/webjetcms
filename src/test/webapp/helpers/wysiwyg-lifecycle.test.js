@@ -55,6 +55,7 @@ function fixture(t, editExisting = false) {
     };
     const context = vm.createContext({
         window, document: window.document, $, console: { ...console, error: (...args) => errors.push(args) },
+        Event: window.Event,
         setTimeout: window.setTimeout.bind(window),
         WJ: window.WJ
     });
@@ -112,6 +113,7 @@ function fixture(t, editExisting = false) {
             let hiddenHtml = '<p>Stale hidden content</p>';
             conf.wjeditor = Object.assign(Object.create(Editor.prototype), {
                 editingMode: 'pageBuilder', options: { fieldid: conf._id },
+                myWindow: window,
                 setJson: RichTextEditor.prototype.setJson,
                 resizeEditor() {},
                 ckEditorInstance: {

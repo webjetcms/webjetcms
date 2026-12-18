@@ -236,14 +236,14 @@ public class SetupActionsService {
 	}
 
 	public static String setupSaveAction(SetupFormBean setupForm, Model model, HttpServletRequest request, HttpServletResponse response) {
-		if (InitServlet.isWebjetInitialized()){
+		if (InitServlet.isWebjetInitialized()) {
 			System.out.println("WebJET is allready initialized");
 			return SAVED;
 		}
 
 		String data = readPoolman();
 
-		boolean createPoolman = data == null || data.length() < 30;
+		boolean createPoolman = Tools.isEmpty(data);
 		String postgresqlSchema = null;
 		if (POSTGRESQL_DRIVER.equals(setupForm.getDbDriver())) {
 			try {
@@ -272,6 +272,7 @@ public class SetupActionsService {
 			if (Tools.isEmpty(userName)) userName = null;
 			if (Tools.isEmpty(password)) password = null;
 
+			// codeql[java/ssrf] Only the token-authenticated installer can select and test the database server in explicitly enabled setup mode.
 			con = DriverManager.getConnection(getDBURLString(setupForm), userName, password);
 			validateDatabaseCharacterSet(con, setupForm.getDbDriver());
 			con.close();
@@ -296,9 +297,11 @@ public class SetupActionsService {
 
 				try {
 					if (setupForm.isDbUseSuperuser()) {
+						// codeql[java/ssrf] The authenticated installer chose this server and supplied superuser credentials to create the missing database.
 						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbSuperuserUsername(), getEnvPassword(setupForm.getDbSuperuserPassword()));
 					} else {
 						if (con != null) con.close();
+						// codeql[java/ssrf] The authenticated installer chose this server and authorized database creation with the regular database account.
 						con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
 					}
 
@@ -312,6 +315,7 @@ public class SetupActionsService {
 
 					setupForm.setDbName(origDBName);
 
+					// codeql[java/ssrf] Setup verifies the new database on the same server selected by the token-authenticated installer.
 					con = DriverManager.getConnection(getDBURLString(setupForm), setupForm.getDbUsername(), getEnvPassword(setupForm.getDbPassword()));
 					validateDatabaseCharacterSet(con, setupForm.getDbDriver());
 					con.close();
@@ -385,8 +389,6 @@ public class SetupActionsService {
 				setModelWithErr(model, setupForm, false, null, configurationError);
 				return FORWARD;
 			}
-
-			//setModelForSave(model, setupForm);
 
 			setModel(model, null, true, true);
 			SetupCompletionState.markCompleted(request);
@@ -555,7 +557,7 @@ public class SetupActionsService {
 	}
 
 	private static String escapeXml(String value) {
-		return StringEscapeUtils.escapeXml11(value == null ? "" : value);
+		return StringEscapeUtils.escapeXml10(value == null ? "" : value);
 	}
 
 	/**

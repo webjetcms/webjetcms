@@ -32,13 +32,19 @@ page import="java.util.regex.Matcher"%><%@
 page import="java.util.ArrayList"%><%@
 page import="java.util.List"%><%
 
+int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
+int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+
 String lng = PageLng.getUserLng(request);
 pageContext.setAttribute("lng", lng);
 
 PageParams pageParams = new PageParams(request);
-
-int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"),-1);
-int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"),-1);
 
 WJResponseWrapper respWrapper = new WJResponseWrapper(response,request);
 request.setAttribute(BuffTag.IS_BUFF_TAG, "true");

@@ -104,7 +104,7 @@ public class DemoRestController
 	 * Get current basic auth status. It's used in autotests api-auth.js
 	 * @return
 	 */
-	@GetMapping(path={"/rest/basic-auth-enabled"})
+	@GetMapping(path={"/rest/v1/basic-auth-enabled", "/rest/basic-auth-enabled"})
 	public String isBasicAuthEnabled()
 	{
 		return "{ \"result\": " + SpringSecurityConf.isBasicAuthEnabled() + " }";

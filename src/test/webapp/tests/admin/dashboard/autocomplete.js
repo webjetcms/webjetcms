@@ -56,6 +56,15 @@ Scenario('Create isolated autocomplete candidates with hidden matches before val
         pages[type] = saved.data;
         I.assertEqual(saved.data.length, count, 'Every autocomplete candidate must be saved.');
     }
+
+    // Allow a full cluster refresh cycle for the JSP to see the fixture before testing editable results.
+    const expectedCount = pages.hidden.length + pages.visible.length;
+    await I.retry({ retries: 32, minTimeout: 2000, maxTimeout: 2000 }).executeScript(async ({ query, expectedCount }) => {
+        const response = await fetch('/admin/skins/webjet6/_doc_autocomplete.jsp?docid=' + encodeURIComponent(query));
+        if (!response.ok) throw new Error('Autocomplete fixture lookup failed: ' + response.status);
+        const candidates = await response.json();
+        if (candidates.length !== expectedCount) throw new Error(`Found ${candidates.length} of ${expectedCount} fixture pages in autocomplete.`);
+    }, { query, expectedCount });
 });
 
 /** Checks both an otherwise empty preview and the twenty eligible result limit. */

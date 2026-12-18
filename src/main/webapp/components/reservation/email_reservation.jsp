@@ -1,5 +1,4 @@
 <%@page import="sk.iway.iwcm.components.reservation.ReservationObjectBean"%>
-<%@page import="sk.iway.iwcm.components.reservation.ReservationManager"%>
 <%@page import="sk.iway.iwcm.components.reservation.ReservationBean"%>
 <%@page import="sk.iway.iwcm.tags.WriteTag"%>
 <%@page import="sk.iway.iwcm.io.IwcmFile"%>
@@ -11,15 +10,11 @@
 <%@page import="sk.iway.iwcm.i18n.Prop"%>
 
 <%
-	int reservationId = Tools.getIntValue(request.getParameter("reservationId"), -1);
-	String hash = Tools.getParameter(request, "hash");
-	ReservationBean reservation = ReservationManager.getReservationById(reservationId);
-	if(reservation==null || Tools.isEmpty(hash) || !hash.equals(reservation.getHashValue())) return;
-	ReservationObjectBean reservationObject = ReservationManager.getReservationObject(reservation.getReservationObjectId());
-	if(reservationObject==null) return;
-
-	request.setAttribute("reservation", reservation);
-	request.setAttribute("reservationObject", reservationObject);
+	if (!(request.getAttribute("reservation") instanceof ReservationBean)
+			|| !(request.getAttribute("reservationObject") instanceof ReservationObjectBean)) {
+		response.sendError(404);
+		return;
+	}
 
 %>
 <html><head><style type='text/css'>

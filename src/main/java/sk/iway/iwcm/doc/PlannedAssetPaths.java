@@ -72,7 +72,17 @@ public final class PlannedAssetPaths {
     public static String localPath(String value) {
         String path = URI.create(value.replace(" ", "%20")).getRawPath();
         if (path == null) throw new IllegalArgumentException("Missing asset path");
-        path = URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
+        return decodeLocalPath(path);
+    }
+
+    /**
+     * Decodes the path component, preserving literal plus signs and validating its segments.
+     * @param rawPath encoded absolute virtual path with query and fragment already removed
+     * @return decoded virtual path
+     * @throws IllegalArgumentException if the encoding or path is invalid
+     */
+    static String decodeLocalPath(String rawPath) {
+        String path = URLDecoder.decode(rawPath.replace("+", "%2B"), StandardCharsets.UTF_8);
         if (!path.startsWith("/") || path.contains("\\") || path.contains("%") || path.contains(";") ||
             path.contains("//") || path.chars().anyMatch(c -> c < 32 || c == 127)) {
             throw new IllegalArgumentException("Invalid asset path");

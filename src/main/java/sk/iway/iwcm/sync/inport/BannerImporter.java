@@ -7,12 +7,14 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.banner.BannerDB;
 import sk.iway.iwcm.components.banner.model.BannerBean;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stripes.SyncDirWriterService;
 import sk.iway.iwcm.sync.export.Content;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 
 /**
  * Import bannerov.
@@ -56,6 +58,7 @@ public class BannerImporter
 		int importedBannersCount = 1;
 		Iterable<Numbered<BannerBean>> bannersToImport = Numbered.list(content.getBanners());
 		int bannersToImportCount = SyncDirWriterService.getCountToHandle(selectedBannersMap, bannersToImport, BANNER_PREFIX);
+		boolean bannersChanged = false;
 
 		for (Numbered<BannerBean> banner : bannersToImport)
 		{
@@ -64,9 +67,16 @@ public class BannerImporter
 				SyncDirWriterService.updateProgress("bammersImportCount", prop.getText("components.syncDirAction.progress.syncingBanner") + ": " + importedBannersCount + " / " + bannersToImportCount, writer);
 				importedBannersCount++;
 
-				createLocalContentBanner(banner.item);
+				BannerBean remote = banner.item;
+				if (saveLocalBanner(remote)) {
+					bannersChanged = true;
+				} else {
+					String message = prop.getText("components.banner.error") + " (" + remote.getBannerGroup() + ": " + remote.getName() + ")";
+					writer.println("<div class='alert alert-danger' role='alert'>" + ResponseUtils.filter(message) + "</div>");
+				}
 			}
 		}
+		if (bannersChanged) Cache.getInstance().removeObjectStartsWithName("BannerDB.");
 	}
 
 	/**
@@ -77,10 +87,10 @@ public class BannerImporter
 	 */
 	private static BannerBean getLocalBanner(BannerBean remoteBanner)
 	{
-		List<BannerBean> localBanners = BannerDB.getBanners(remoteBanner.getBannerGroup(), null);  // rovnaka skupina
+		List<BannerBean> localBanners = BannerDB.getAllBanners(remoteBanner.getBannerGroup());
 		for (BannerBean localBanner : localBanners)
 		{
-			if (Tools.areSame(remoteBanner.getName(), localBanner.getName()))  // rovnake meno
+			if (Tools.areSame(remoteBanner.getBannerGroup(), localBanner.getBannerGroup()) && Tools.areSame(remoteBanner.getName(), localBanner.getName()))
 			{
 				return localBanner;
 			}
@@ -88,17 +98,23 @@ public class BannerImporter
 		return null;
 	}
 
-	private static boolean createLocalContentBanner(BannerBean remoteBanner)
+	private static boolean saveLocalBanner(BannerBean remote)
 	{
-		BannerBean localBanner = getLocalBanner(remoteBanner);
-		if (null == localBanner)
-		{
-			remoteBanner.setBannerId(-1);
-			return BannerDB.saveBanner(remoteBanner, -1);
+		BannerBean local = getLocalBanner(remote);
+		// Assignment row IDs belong to the exporting database.
+		if (remote.getDocIds() != null) {
+			remote.getDocIds().forEach(assignment -> {
+				assignment.setId(null);
+				assignment.setBanner(remote);
+			});
 		}
-		int id = localBanner.getBannerId();
-		remoteBanner.setBannerId(id);
-		return BannerDB.saveBanner(remoteBanner, id);
+		if (remote.getGroupIds() != null) {
+			remote.getGroupIds().forEach(assignment -> {
+				assignment.setId(null);
+				assignment.setBanner(remote);
+			});
+		}
+		return BannerDB.saveBanner(remote, local == null ? -1 : local.getBannerId());
 	}
 
 }

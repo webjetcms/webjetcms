@@ -14,6 +14,22 @@ Before(({ I, login }) => {
    }
 });
 
+Scenario('Stiahnutie hotového exportu webových stránok', async ({ I }) => {
+    I.amOnPage("/components/import_web_pages/import_pages.jsp?groupId=59160");
+    I.checkOption("#type5");
+    I.clickCss("#btnOk");
+
+    const link = "a[href*='/export.sync?exportId=']";
+    I.waitForVisible(link, 60);
+    const filename = "autotest-export-" + I.getRandomText() + ".zip";
+    await I.handleDownloads(filename);
+    I.clickCss(link);
+    const downloaded = "../../../build/test/" + filename;
+    I.waitForFile(downloaded, 30);
+    I.seeFile(downloaded);
+    I.seeInThisFile("groups.xml");
+});
+
 Scenario('Over importovanie web stránok zo zip súboru (XML)', async ({ I, DT, DTE }) => {
 
     importGroupName = "Zip-Import-autotest-" + randomNumber;
@@ -69,6 +85,7 @@ Scenario('Over importovanie web stránok zo zip súboru (XML)', async ({ I, DT, 
     let primaryPageCheckbox = locate("#syncForm").find("input.doc-checkbox[data-id='doc_73280']");
     I.waitForElement(primaryPageCheckbox, 10);
     I.uncheckOption(primaryPageCheckbox);
+    I.seeInField("#doc_options_info", "1 / 2");
     I.clickCss("#btnOk");
 
     I.say("Check returned message's");
@@ -82,7 +99,7 @@ Scenario('Over importovanie web stránok zo zip súboru (XML)', async ({ I, DT, 
 
     I.say("Check values of info menu after import");
     I.seeInField("#group_options_info", "0 / 1");
-    //Here was chnged value from 2/2 to 1/2, because we imported one page, so only one left to import
+    // Only the page omitted from this import should still be selected for synchronization.
     I.seeInField("#doc_options_info", "1 / 2");
     I.seeInField("#file_options_info", "0 / 1");
     I.seeInField("#banner_options_info", "0 / 0");

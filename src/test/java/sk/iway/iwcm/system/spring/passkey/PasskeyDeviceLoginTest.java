@@ -30,8 +30,9 @@ class PasskeyDeviceLoginTest {
         when(authentication.getName()).thenReturn("passkey-admin");
         UserDetails user = mock(UserDetails.class);
         when(user.isAdmin()).thenReturn(true);
+        when(user.isAllowDateLogin()).thenReturn(true);
         try (var users = mockStatic(UsersDB.class); var logon = mockStatic(LogonTools.class);
-             var devices = mockStatic(AdminDeviceService.class)) {
+             var audit = mockStatic(Adminlog.class); var devices = mockStatic(AdminDeviceService.class)) {
             users.when(() -> UsersDB.getUser("passkey-admin")).thenReturn(user);
             devices.when(() -> AdminDeviceService.requireVerification(request)).thenReturn(true);
             new PasskeyAuthSuccessHandler().onAuthenticationSuccess(request, response, authentication);
@@ -49,6 +50,7 @@ class PasskeyDeviceLoginTest {
         when(authentication.getName()).thenReturn("passkey-admin");
         UserDetails user = mock(UserDetails.class);
         when(user.isAdmin()).thenReturn(true);
+        when(user.isAllowDateLogin()).thenReturn(true);
         try (var users = mockStatic(UsersDB.class); var logon = mockStatic(LogonTools.class);
              var audit = mockStatic(Adminlog.class); var devices = mockStatic(AdminDeviceService.class)) {
             users.when(() -> UsersDB.getUser("passkey-admin")).thenReturn(user);

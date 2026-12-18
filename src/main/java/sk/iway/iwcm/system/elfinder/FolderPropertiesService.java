@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
@@ -80,34 +81,18 @@ public class FolderPropertiesService {
             return;
 
         Identity loggedUser = UsersDB.getCurrentUser(request);    
-        if(loggedUser.isFolderWritable(srcPath) == false) 
+        if (!loggedUser.isFolderWritable(srcPath) || !loggedUser.isFolderWritable(newPath))
             return;
 
         FolderPropertiesRepository folderPropertiesRepository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
         FolderPropertiesEntity fromEntity = folderPropertiesRepository.findByDirUrl(srcPath).orElse(null);
-        FolderPropertiesEntity toEntity = folderPropertiesRepository.findByDirUrl(newPath).orElse(null);
+        if (fromEntity == null) return;
 
-        if(fromEntity != null && toEntity != null) {
-            //SWAP values
+        folderPropertiesRepository.saveForDirectory(newPath, null, toEntity -> {
             toEntity.setLogonDocId(fromEntity.getLogonDocId());
-            toEntity.setIndexFullText(fromEntity.isIndexFullText());
             toEntity.setPasswordProtected(fromEntity.getPasswordProtected());
-
-            folderPropertiesRepository.save(toEntity);
-        } else if(fromEntity != null && toEntity == null) {
-            //Create new entity for new path
-            fromEntity.setId(null);
-            fromEntity.setDirUrl(newPath);
-
-            folderPropertiesRepository.save(fromEntity);
-        } else if(fromEntity == null && toEntity == null) {
-            //BOTH null, create empty entity for new path
-            toEntity = new FolderPropertiesEntity();
-            toEntity.setDirUrl(newPath);
-            toEntity.setLogonDocId(-1);
-
-            folderPropertiesRepository.save(toEntity);
-        }
+            if (loggedUser.isEnabledItem("fileIndexer")) toEntity.setIndexFullText(fromEntity.isIndexFullText());
+        });
     }
 
     public static void deleteFolderProperties(String path, HttpServletRequest request) {
@@ -119,6 +104,21 @@ public class FolderPropertiesService {
             return;
 
         FolderPropertiesRepository folderPropertiesRepository = Tools.getSpringBean("folderPropertiesRepository", FolderPropertiesRepository.class);
-        folderPropertiesRepository.deleteByPathLike(path + "%");
+        // Normalize trailing slashes for matching, while keeping "/" as the root path.
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        // The repository uses LIKE ... ESCAPE '!': !!, !% and !_ match literal !, % and _.
+        // Escape existing '!' first so the escape prefixes added for '%' and '_' are not escaped again.
+        String exactPattern = path.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+            // SQL Server also interprets '[' as the start of a character set/range, such as [ab] or [a-z].
+            // Escape it only here: Oracle permits '!' only before '!', '%' or '_' in a LIKE pattern.
+            exactPattern = exactPattern.replace("[", "![");
+        }
+        // Add the intentional wildcard only after escaping the path. The slash excludes siblings:
+        // "/files/a/%" matches descendants of "/files/a", but not "/files/ab". Root must use "/%", not "//%".
+        String subtreePattern = (exactPattern.endsWith("/") ? exactPattern : exactPattern + "/") + "%";
+        folderPropertiesRepository.deleteByPathOrDescendants(exactPattern, subtreePattern);
     }
 }

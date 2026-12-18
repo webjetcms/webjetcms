@@ -20,7 +20,7 @@
             <tbody>
             <tr data-th-each="tableLine : ${tableLines}">
                 <td class="timeBookObjectName" data-th-text="${tableLine.key}">keyvalue</td>
-                <td data-th-each="tableCell : ${tableLine.value}" th:id="${tableCell.id}" data-th-text="${tableCell.value}" th:classappend="${tableCell.cssClass}" class="tableCell" th:attr="onclick=|selectCell('${tableCell.id}')|,data-price=${tableCell.price}"></td>
+                <td data-th-each="tableCell : ${tableLine.value}" th:id="${tableCell.id}" data-th-text="${tableCell.value}" th:classappend="${tableCell.cssClass}" class="tableCell" th:attr="data-price=${tableCell.price}" onclick="selectCell(this.id)"></td>
             </tr>
             </tbody>
         </table>
@@ -116,11 +116,13 @@
         }
 
         let getReservationPriceTimer;
+        let latestPriceRequest = 0;
         function setReservationPrice() {
-            let priceInput = $("#price");
-            if(selectedCells == null || selectedCells.length < 1) {
-                priceInput.val("");
-            } else {
+            // A previous request may already be in flight when the selection changes or is cleared.
+            const requestId = ++latestPriceRequest;
+            clearTimeout(getReservationPriceTimer);
+            const priceInput = $("#price").val("");
+            if(selectedCells != null && selectedCells.length > 0) {
                 let selectedCellsArr = selectedCells.split("+");
                 let firstInfo = selectedCellsArr[0].split("_");
                 let lastInfo = selectedCellsArr[selectedCellsArr.length - 1].split("_");
@@ -128,21 +130,19 @@
                 let email = $("#email").val();
                 if(email == undefined || email == null) email = "";
 
-                let url = "/rest/reservation-app/compute-reservation-price";
+                let url = "/rest/v1/reservation-app/compute-reservation-price";
                 url =  urlUpdateParam(url, "reservation-date", reservationDate.val());
                 url =  urlUpdateParam(url, "time-range", firstInfo[1] + "-" + (Number(lastInfo[1]) + 1) );
                 url =  urlUpdateParam(url, "object-id", reservationObjectId.val());
                 url =  urlUpdateParam(url, "email", email);
 
-                //to prevent call it multimple times by onchange events at open editor
-                clearTimeout(getReservationPriceTimer);
                 getReservationPriceTimer = setTimeout(function() {
                     $.ajax({
                         type: "GET",
                         url: url,
                         success: function(response) {
-                            if(response != null) {
-                                priceInput.val(response);
+                            if(requestId === latestPriceRequest && response != null) {
+                                priceInput.val(response.price ?? response);
                             }
                         }
                     });

@@ -1,6 +1,6 @@
 # Setting up a new installation
 
-Instructions for setting up a new installation/clean database for a new project in WebJET. For security reasons, installation is only allowed on the domain `localhost`, after installation you can use a standard domain name.
+For a new installation of WebJET CMS, you can fill an empty database via the installation form. You can run the setup locally or remotely. Before starting, you must explicitly enable it and set a login token.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ Instructions for setting up a new installation/clean database for a new project 
 
 - Server with at least 8 GB of memory (at least 12 GB for applications with a higher load), processor at least `Dual Core 2 GHz` (for servers with a higher load Quad core), disk space at least 40 GB.
 - Database `MariaDB 10.11+` or `MySQL 8.4+` (with UTF-8 encoding), or database `Microsoft SQL 2012+` or database `Oracle 11g+` or `PostgreSQL 16+`.
-- [Open JDK](https://adoptium.net/temurin/releases/) version 17 and [Tomcat](https://tomcat.apache.org/download-90.cgi) application server 9.
+- The current version of WebJET CMS requires [OpenJDK 17](https://adoptium.net/temurin/releases/) and the application server [Apache Tomcat 11](https://tomcat.apache.org/download-11.cgi). For requirements for older releases, see [versions overview](../versions.md).
 - Connection to SMTP server for sending emails.
 - A functional DNS server.
 - To speed up the generation of preview images, we recommend installing the [ImageMagick](https://imagemagick.org/script/download.php) library.
@@ -143,47 +143,42 @@ Example of setting specific properties:
 </poolman>
 ```
 
-## Filling the DB schema
+## Activating setup mode
 
-WebJET includes a built-in configuration that can populate an empty DB schema.
+During normal startup, setup is disabled. If WebJET cannot connect to the database, the installation form will not be automatically accessible. On a successfully initialized WebJET, setup remains disabled even with the switch set. License renewal has its own procedure and does not require setup to be enabled.
 
-- start WebJET/Tomcat
-- WebJET reports an error (multiple errors) when starting
+The token must be **at least 16 characters and no more than 72 bytes in UTF-8 encoding**. A character with a diacritic can take up more bytes. We recommend a random token with 64 hexadecimal characters. In the environment where you are running Tomcat, you generate and set it without printing to the console with the following commands.
 
-```log
-[27.11 8:32:49 {webjet} {InitServlet}] -----------------------------------------------
-[27.11 8:32:49 {webjet} {InitServlet}] WebJET initializing, root: ...
-[27.11 8:32:49 {webjet} {InitServlet}]
-[27.11 8:32:49 {webjet} {InitServlet}] Checking database connection:
-[27.11 8:32:49 {webjet} {InitServlet}]    Database connection: [OK]
-java.sql.SQLSyntaxErrorException: Table 'MENO-SCHEMY._conf_' doesn't exist
-...
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-...
+```sh
+export WEBJET_SETUP_ENABLED=true
+export WEBJET_SETUP_TOKEN="$(openssl rand -hex 32)"
 ```
 
-When trying to log in or access the WebJET website, you will receive an error message:
+The corresponding JVM properties are `webjet.setup.enabled` and `webjet.setup.token`. Store the token in a secret manager from which you can securely retrieve it when you log in. If the token is missing, empty, or does not meet the length requirements, the installer will not run.
 
-![](./error.png)
+!> **Important** – For remote installation, allow access only over HTTPS and limit it to administrators. Do not include the token in the URL, repository, or logs. Run only one node in the cluster during installation.
 
-- Open the [installation] URL (http://localhost/wjerrorpages/setup/setup) in your browser.
+## Filling the DB schema
 
-> WebJET processes everything that starts with `/wjerrorpages/` even if it is not started. It automatically provides a static file [/wjerrorpages/dberror.html](http://localhost/wjerrorpages/dberror.html) for any GET request. It is possible to have images in the `/wjerrorpages/` directory, but we recommend inserting them via `data:` directly into `dberror.html`.
-
-- The above URL has an exception and its use is allowed even if WebJET is not started correctly (but only on the domain `localhost` or `iwcm.interway.sk`).
-- The WebJET installation dialog will appear:
+1. Start Tomcat with the setup variables set.
+2. Open `https://MENO-SERVERA/wjerrorpages/setup/setup` in your browser. For local installation, you can use [localhost](http://localhost/wjerrorpages/setup/setup).
+3. On the login page, enter the username `setup` and the password `WEBJET_SETUP_TOKEN`. This account is for installation only.
+4. After logging in, the installation form will appear.
 
 ![](./setup.png)
 
-- Check/enter the data for setting up the database connection (the values ​​from the poolman.xml file are used by default). The installation creates a connection directly to the specified values ​​(ignores the values ​​in poolman.xml), so it needs them. However, if the file `poolman.xml` already exists, it will not overwrite it, so the values ​​in `poolman.xml` will be used for the next start. If the file does not exist, it will be created according to the specified values.
-- Enter a unique installation name (without spaces and diacritics, e.g. `interway2023`) and license number (if you are not using the Open Source version) and check the other values.
-- Click OK to start the installation. If the validation of the entered values ​​is successful, you will see the following message:
+- Check the database server, port, database name and user. WebJET can prefill them from the file `poolman.xml`. Enter the password and check the additional JDBC parameters. Passwords are not prefilled even after an error. Of the parameters, only `currentSchema` for PostgreSQL or `encoding` for Microsoft SQL Server are prefilled.
+- WebJET will verify the connection based on the data in the form. The file `poolman.xml` will be created only after a successful connection. If the file already exists, WebJET will use it when filling the database and at startup. Correct any incorrect data in the existing file directly in it.
+- Enter a unique installation name without spaces or diacritics, for example `interway2023`. For commercial versions, also enter the license number.
+- Click **OK**. WebJET will populate the database according to `/WEB-INF/sql/blank_web_DBTYPE.sql` and display a confirmation.
 
 ![](./setup-saved.png)
 
-In the background, WebJET will fill in the initial data (according to `/WEB-INF/sql/blank_web_DBTYPE.sql`) and then perform a restart. If the restart does not occur automatically (the server is not configured to automatically restart), restart the application server manually.
+After a successful installation, WebJET will terminate the login session and block further setup runs until a reboot. If an error occurs, you can correct the data and save again.
+
+1. Stop the application server.
+2. Remove `WEBJET_SETUP_ENABLED` and `WEBJET_SETUP_TOKEN` from the server environment or remove the corresponding JVM properties.
+3. Restart the application server in normal mode.
 
 You should see something like this in the log:
 
@@ -326,8 +321,73 @@ In the **Permissions** tab, enable the necessary permissions. At a minimum, add 
 
 After setting the rights, log out to apply the new rights and log back in. After logging in, go to the [Settings/Configuration](http://localhost/admin/v9/settings/configuration/) section and set the following config variables:
 
-- If the server is in an InterWay environment, or is located behind a proxy server/load balancer, set the variable `serverBeyoundProxy` to the value `true`. In this mode, WebJET expects the visitor's IP address in the HTTP header `x-forwarded-for` and the protocol used in `x-forwarded-proto`.
 - You can set the variable `logLevel` to the value `debug` for more detailed logging.
 - We recommend setting the variable `webEnableIPs` to the list of IP address prefixes from which you will access the website before launching (e.g. 127.0.0.1,10.,192.168.,195.168.35.4,195.168.35.5).
+
+## Reverse proxy and load balancer
+
+When accessing Tomcat directly, leave the default value `serverBeyoundProxy=false`. If you are using a reverse proxy or load balancer (LB), choose where the HTTP headers are processed.
+
+- **Tomcat with `RemoteIpValve`** – leave `serverBeyoundProxy=false`. Set up trusted proxy addresses in Tomcat. Use this mode even if clients can connect to Tomcat directly from an internal network or VPN.
+- **WebJET CMS** – set `serverBeyoundProxy=true` only after restricting access to the Tomcat connector to trusted proxies only. Do not use `RemoteIpValve` in this mode.
+
+!> **Important** – WebJET CMS does not verify the sender of headers with `serverBeyoundProxy=true` itself. On the input LB, reject requests with an unknown domain in the `Host` header and overwrite the `X-Forwarded-*` values ​​supplied by the client. Otherwise, the client may affect IP restrictions, audit records, and the domain used when downloading images to emails.
+
+The table shows the values ​​for one LB to which the visitor connects directly.
+
+| HTTP header | Value passed to the application server |
+| --- | --- |
+| `Host` | If routing to the node allows it, keep the website's verified domain. |
+| `X-Forwarded-Host` | The original verified domain of the website, even if LB sends the internal address of the node in the `Host` header. |
+| `X-Forwarded-For` | The source IP address of the visitor's connection to LB. In WebJET CMS, the header name is determined by `xForwardedForHeader`. |
+| `X-Forwarded-Proto` | The protocol between the visitor and the LB (`http` or `https`), even if the LB communicates with Tomcat via HTTP. In WebJET CMS, the header name is determined by `requestIsSecureHeaderName`. |
+
+### Setting up RemoteIpValve in Tomcat
+
+If Tomcat processes the headers, leave `serverBeyoundProxy=false` in WebJET CMS. In the `conf/server.xml` file, insert the following `<Valve>` into the `<Host>` element for the given website. The example for Tomcat 11.0.13 and later assumes that LB sends the internal node address in the `Host` header.
+
+```xml
+<Valve className="org.apache.catalina.valves.RemoteIpValve"
+       internalProxies="192.0.2.10/32"
+       remoteIpHeader="X-Forwarded-For"
+       protocolHeader="X-Forwarded-Proto"
+       hostHeader="X-Forwarded-Host" />
+```
+
+- In `internalProxies`, replace `192.0.2.10` with the source IP address of the LB that Tomcat sees. The `/32` suffix indicates a single IPv4 address. If you omit the attribute, [Tomcat trusts private networks by default](https://tomcat.apache.org/tomcat-11.0-doc/config/valve.html#Remote_IP_Valve).
+- If LB maintains the verified website domain in the `Host` header, omit the `hostHeader` attribute.
+- In older versions of the 11.0 series, use the regular expression `internalProxies="192\.0\.2\.10"` instead of the CIDR notation. The full example with the `<Host>` element can be found in [external configuration](../external-configuration.md#context-parameter).
+
+After changing `server.xml`, restart Tomcat.
+
+### Internal HTTP connections and baseHrefLoopback
+
+If WebJET CMS loads content from your own website via HTTP, you can set the base address for these connections in **Settings → Configuration** in the variable `baseHrefLoopback`. It uses it, for example, when loading dynamic images into PDF, such as charts or previews.
+
+When exporting via `/topdf/` or `/to.pdf/` WebJET CMS renders the page internally in the visitor's current session. The language of the exported page is used only for creating the PDF. The visitor's language is preserved in the session and in the cookie. This also applies when printing via `_printAsPdf=true`.
+
+WebJET CMS will also internally render the order details in the confirmation email and in the [order status change notification](../../redactor/apps/eshop/invoice/README.md#notification-tab). You do not need `baseHrefLoopback` to render these templates.
+
+If you are using your own version `/components/basket/invoice_email.jsp`, read the customer data from the order according to the parameters `invoiceId` and `auth`. When sending a notification from the administration, the template has access to the administrator session. Therefore, the data of the logged-in user may not belong to the customer.
+
+If the website is accessible directly on the given node via `http://127.0.0.1:8080`, set this address as fixed. WebJET CMS will then connect directly to the local Tomcat without going through LB.
+
+```properties
+baseHrefLoopback=http://127.0.0.1:8080
+```
+
+Specify the protocol, address, and port, if any, without the trailing slash. For example, if the application is deployed under path `/webjet`, use `http://127.0.0.1:8080/webjet`.
+
+- If `baseHrefLoopback` is empty, WebJET CMS will use `httpServerName`. If both values ​​are empty, it will derive the domain from the current HTTP request.
+- For multiple domains, you can use `http://SERVER_NAME:8080` for example. WebJET CMS will replace `SERVER_NAME` with the server name from the current request. For background tasks without HTTP requests, use a fixed address.
+- If you also use `natUrlTranslate`, check that the address translation rules do not change the target of the internal connection.
+
+!> **Important** – If the domain is derived from the request, allow only domains served by the given website on input. When using LB, validate `Host` and overwrite `X-Forwarded-Host` with the validated value. Otherwise, the visitor may influence which server WebJET CMS connects to.
+
+### Verifying the setting
+
+In both modes, verify the visitor's IP address in the audit and check the domain and protocol in the links generated by WebJET CMS. An example of NGINX configuration and detailed verification procedure can be found in the [Load Balancer Setup](../../sysadmin/pentests/README.md#load-balancer-setup).
+
+After setting `baseHrefLoopback`, generate a PDF page with a dynamic chart, for example, and check that the chart is displayed. For multiple domains, verify that the correct website content is loaded for each domain.
 
 Next, continue following the instructions for [template setup](../../frontend/setup/README.md).

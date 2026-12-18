@@ -16,11 +16,11 @@ class MariaDbVectorStoreTest {
     void serializesAndParsesMariaDbVectorText() {
         float[] embedding = {0.125f, -2.5f, 3.75f};
 
-        String serialized = MariaDbVectorStore.vectorToString(embedding);
+        String serialized = VectorStoreSql.vectorToString(embedding);
 
         assertEquals("[0.125,-2.5,3.75]", serialized);
-        assertArrayEquals(embedding, MariaDbVectorStore.parseVector(serialized));
-        assertArrayEquals(new float[0], MariaDbVectorStore.parseVector("[]"));
+        assertArrayEquals(embedding, VectorStoreSql.parseVector(serialized));
+        assertArrayEquals(new float[0], VectorStoreSql.parseVector("[]"));
     }
 
     @Test

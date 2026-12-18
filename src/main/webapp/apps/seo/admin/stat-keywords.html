@@ -30,20 +30,21 @@
         window.location.href="/apps/seo/admin/stat-keywords-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (statKeywordsDataTable.DATA.columns[1].searchVal);
     }
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.showLoader();
 
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#statKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         statKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
             columns: columns,
             id: "statKeywordsDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
                 data.fixed_searchWebPage = $('#webPageSelect').val();
@@ -54,7 +55,6 @@
         statKeywordsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
         //Init all selects
-        ChartTools.initGroupIdSelect();
         ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
         ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), $('#searchEngineSelect').val());
 

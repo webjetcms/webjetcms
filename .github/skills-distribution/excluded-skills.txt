@@ -4,3 +4,9 @@
 
 # CKEditor plugin development requires the core and libs-ckeditor4 repositories.
 wj-cke-stylescombo
+
+# Security remediation handoffs belong to the security-audit branch notebook.
+wj-security-next
+
+# Official product website content and decisions are specific to the core repository.
+wj-website-content

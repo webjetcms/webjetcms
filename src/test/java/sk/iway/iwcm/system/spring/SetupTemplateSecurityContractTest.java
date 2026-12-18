@@ -2,7 +2,7 @@ package sk.iway.iwcm.system.spring;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -11,14 +11,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.core.io.FileSystemResourceLoader;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +30,7 @@ import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 
 import sk.iway.iwcm.setup.SetupFormBean;
+import sk.iway.iwcm.setup.SetupSecurityConfiguration;
 
 class SetupTemplateSecurityContractTest {
 
@@ -44,7 +46,11 @@ class SetupTemplateSecurityContractTest {
                 .apply(springSecurity())
                 .build();
 
-            mockMvc.perform(get(TEMPLATE_URL).with(user("setup").roles("SETUP")))
+            var login = mockMvc.perform(formLogin().user("setup").password(SETUP_TOKEN))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+            MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+            mockMvc.perform(get(TEMPLATE_URL).session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"_csrf\"")))
                 .andExpect(content().string(containsString("type=\"password\"")))
@@ -55,8 +61,7 @@ class SetupTemplateSecurityContractTest {
     private AnnotationConfigWebApplicationContext createContext() {
         AnnotationConfigWebApplicationContext applicationContext = new AnnotationConfigWebApplicationContext();
         applicationContext.setServletContext(new MockServletContext("src/main/webapp", new FileSystemResourceLoader()));
-        TestPropertyValues.of(WebjetSetupProperties.TOKEN_PROPERTY + "=" + SETUP_TOKEN)
-            .applyTo(applicationContext);
+        TestPropertySourceUtils.addInlinedPropertiesToEnvironment(applicationContext, WebjetSetupProperties.TOKEN_PROPERTY + "=" + SETUP_TOKEN);
         applicationContext.register(TemplateTestConfiguration.class);
         applicationContext.refresh();
         return applicationContext;
@@ -65,7 +70,7 @@ class SetupTemplateSecurityContractTest {
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import({
-        SetupApplicationConfiguration.SetupSecurityConfiguration.class,
+        SetupSecurityConfiguration.class,
         SetupTemplateController.class
     })
     static class TemplateTestConfiguration {

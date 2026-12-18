@@ -11,6 +11,11 @@
 	ReservationBean reservation = (ReservationBean) request.getAttribute("reservation");
 	ReservationObjectBean reservationObject = (ReservationObjectBean) request.getAttribute("reservationObject");
 
+	if (reservation == null || reservationObject == null) {
+		response.sendError(404);
+		return;
+	}
+
 	boolean approve = true;
 	if("true".equals(Tools.getParameter(request, "cancel")))
 		approve = false;

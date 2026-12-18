@@ -12,8 +12,29 @@ Explanation of the pictograms used:
 - [ ] +if it starts with ```+``` the task was added to the list after the initial plan was created, such tasks are typically requested by customers and if they are implemented they will affect the schedule. This means that some other tasks may not be implemented in the given version due to lack of time.
 - [ ] ~~crossed out~~ task moved to another version, or solved in a different way, or canceled. The description always includes the version number it was moved to or the reason for cancellation.
 
+## 2027
+
+- [ ] Refactor the code to `Modulith` architecture, allowing for better separation of individual sections/modules.
+- [ ] Analyze the use of JS function `eval` in `ajax_form_send.js.jsp`.
+- [ ] Delete old `PathFilter.getCustomPath()`.
+- [ ] Add the basic API URL setting in the CMS separately for OpenAI, Gemini and OpenRouter.
+- [ ] Add MCP (Model Context Protocol) support to connect WebJET CMS with external artificial intelligence tools.
+- [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
+
+## SEO and GEO – options
+
+We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) to support website visibility in both search results (SEO) and AI service responses (GEO).
+
+- **SEO and GEO assistant in the page editor.** The assistant would compare queries from Google Search Console with the page content. For example, if people ask about the deadline for processing an application, it could look up the deadline in the approved documents, show the editor its source, and suggest a sentence to add. If the information in the documents is missing, it would alert the editor.
+- **Approved facts about a brand, product or service.** The product team would record the approved source, market and validity period for each piece of information. For example, if the campaign text promised weekend support for all variants of the service, the assistant would highlight the sentence and show the editor the passage according to which the support only applies to the selected variant. The editor would decide on the text's editing before publishing.
+- **Internal link suggestions while writing.** The assistant would highlight specific words in the written article and suggest which product page, instructions, or form they could link to. The editor could also search for published pages that are not yet linked from any other page on the website.
+- **From a visitor's question to the correct form.** If the question "Where can I add an attachment to a submitted application?" was repeated in a web search, the assistant would suggest to the editor which page to add a short answer and a direct link to the relevant form. After publication, the editor could track how many visitors went to the form after such a search.
+- **Public pages also in Markdown format.** On the same URL, an AI tool could request the main content of the published page, including headings, tables, and links, using the `Accept: text/markdown` header. For example, an editor would edit a price list only once, and after publishing, the new prices would be available in both HTML and Markdown.
+- **Citations and visits from AI services.** Marketing would see the number of citations for a page, as reported by available sources, such as Bing Webmaster Tools. In website statistics, they could track how many visits came through recognized links from AI services and how many of these visits led to, for example, a query being sent, if the website measures this objective.
+
 ## 2026
 
+- [x] Introduce [public REST API versioning](custom-apps/spring/public-services.md#public-rest-api-versioning) under `/rest/v1/` (#458).
 - [x] Semantic search - use AI to improve search with `RAG` (#211).
 - [x] AI - possibility to use small local models running directly on the CPU, at least for Semantic Search (#58561).
 - [x] `Headless` CMS - prepare REST interfaces for using WebJET CMS in `headless` mode (#58597) (#258).
@@ -68,8 +89,9 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [x] +Websites - before deleting a page or folder, show a warning with a list of mirrored items that will be deleted along with the selection (#58846).
 - [x] +Add support for AVIF images and animations (#371).
 - [x] + Possibility to change the order of fields in the datatables editor, the tab in which the field is located, or even create a new tab in which the fields are inserted. That is, to configure the values ​​that are currently set for annotations (#366).
-- [ ] +In the window of pre-prepared blocks, add the option to edit a block that is loaded from a web page (open the editor with the block's docid in a new tab) (#NNCZ-4456).
+- [x] +Pre-made blocks - add the ability to edit the selected web page in the dialog and return to the block in progress (#430).
 - [ ] +When I create a large ZIP file, the connection to the server is often interrupted (if there is a proxy, for example), an error is displayed, but after some time the ZIP is created. Either edit the error message so that the user knows that the connection was only interrupted, or somehow maintain the connection from the server by sending some status info so that the proxy does not interrupt the connection.
+- [ ] +Performing tasks from AI chat – the editor will be able to ask the assistant directly in the chat to, for example, create a working version of the page in the selected folder. The assistant will use the assigned tools within the scope of the editor's permissions ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 
@@ -167,7 +189,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [x] +Gallery - add the option to change the image size.
 - [ ] ~~+Forms - add the ability to call a Java class for form validation.~~
 - [x] +File indexing - add to Perex-Start of publication the date of the last file change (#57177).
-- [x] +Translation keys - add the ability to filter keys by conf. variable to the REST service `/rest/properties/` to prevent it from publicly obtaining all keys from WebJET CMS (#57202).
+- [x] +Translation keys - add the ability to filter keys by conf. variable to the REST service `/rest/v1/properties/` to prevent it from publicly obtaining all keys from WebJET CMS (#57202).
 - [x] +Websites - audit successful time publishing of a website, option to send notification to the website author (#57173).
 - [x] +Display license validity information 2 months before its expiration on the splash screen (#57169).
 - [ ] ~~+Tags - filter by current domain to make it the same as in other sections.~~

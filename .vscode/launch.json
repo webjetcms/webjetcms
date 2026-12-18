@@ -62,7 +62,7 @@
             "postDebugTask": "appStop",
             "timeout": 240000,
             "internalConsoleOptions": "neverOpen",
-            "projectName": "webjetcms"
+            "projectName": "${workspaceFolderBasename}"
         },
         {
             "type": "java",
@@ -119,6 +119,18 @@
             "hostName": "localhost",
             "port": 5005,
             "preLaunchTask": "appStartDockerPgSQL",
+            "postDebugTask": "appStop",
+            "timeout": 240000,
+            "internalConsoleOptions": "neverOpen",
+            "projectName": "${workspaceFolderBasename}"
+        },
+        {
+            "type": "java",
+            "name": "Debug Docker S3",
+            "request": "attach",
+            "hostName": "localhost",
+            "port": 5005,
+            "preLaunchTask": "appStartDockerS3",
             "postDebugTask": "appStop",
             "timeout": 240000,
             "internalConsoleOptions": "neverOpen",

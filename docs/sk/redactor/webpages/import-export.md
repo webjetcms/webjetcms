@@ -12,11 +12,15 @@ Najprv sa uistite, či sa nachádzate v adresári, ktorý chcete exportovať. Ot
 
 Výstup by mal vyzerať podobne ako na nasledujúcom obrázku. Úplne na konci výstupu sa zobrazí odkaz na ZIP súbor k stiahnutiu. Ponúknutý súbor si stiahnete na váš počítač. Tento súbor budete môcť následne použiť na import na inom prostredí CMS WebJET.
 
+Archív obsahuje médiá priradené k stránkam zvoleného priečinka a jeho podpriečinkov. Ak exportujete iba kópiu stránky umiestnenej vo viacerých priečinkoch, archív obsahuje aj médiá zdieľané s hlavnou stránkou. V režime MultiWeb export zahrnie iba médiá domény zvoleného priečinka. Pri obnove sa médiá uložia do domény cieľového priečinka. Ak sa médiá nepodarí načítať, WebJET zobrazí chybu a export ukončí bez vytvorenia ZIP súboru.
+
 ![](exported-window.png)
 
 ## Importovanie web stránok zo ZIP archívu
 
 Najprv sa uistite, či sa nachádzate v adresári, do ktorého chcete import aplikovať. Otvorte ponuku **Ďalšie akcie** a vyberte **Import/Export**. V okne zvoľte možnosť **Importovať web stránky zo ZIP archívu (xml)** a stlačte tlačidlo s textom **OK**. Budete vyzvaný k nahratiu ZIP súboru, ktorý by mal byť v rovnakom stave ako keď bol vyexportovaný cez možnosť **Exportovať web stránky do ZIP archívu (xml)**. Akékoľvek experimentovanie s jeho obsahom môže mať za následok nesprávne fungovanie importu s dôsledkom poškodenia výsledného obsahu web sídla.
+
+Pri prenose medzi doménami určuje cieľ importu priečinok, v ktorom ste otvorili **Import/Export**. WebJET v jeho doméne vyhľadá alebo vytvorí podpriečinky a v každom z nich porovná stránky z archívu s miestnymi stránkami.
 
 Máte taktiež možnosť zvoliť hodnotu **Synchronizovať stránky podľa**, ktorou rozhodnete, podľa akého parametra sa bude kontrolovať, či stránka už existuje alebo nie.
 Na výber máte možnosti:
@@ -61,7 +65,13 @@ Po prejdení celého zoznamu a po zvolení zaškrtávacích políčok na položk
 
 ![](imported-zip-window.png)
 
+Pri importe v klastri dostanú ostatné uzly požiadavky na obnovu cache po skončení importu. Ak sa import skončí chybou, požiadavky sa odošlú aj pre dovtedy uložené zmeny.
+
 K web stránke sa exportujú aj použité obrázky a súbory. Ak je v stránke použitá aplikácia Bannerový systém, Galéria alebo Anketa, exportujú sa aj základné dáta týchto aplikácií. Môžete zvoliť možnosti importu dát pre danú aplikáciu.
+
+Ak v cieľovej doméne už existuje banner s rovnakou skupinou a názvom, jeho označením v dialógu aktualizujete existujúci banner. Chýbajúci banner sa po označení vytvorí. Ak uloženie zlyhá, dialóg zobrazí skupinu a názov bannera a pokračuje ďalším vybraným bannerom.
+
+Ak v staršom archíve chýba zoznam médií alebo export do zoznamu zapísal výsledok neúspešného načítania, import zachová existujúce médiá prepisovaných stránok.
 
 ## Import štruktúry z Excel súboru
 
@@ -76,3 +86,19 @@ Pred importom sa uistite, či sa nachádzate v adresári, do ktorého chcete imp
 Po nahratí súboru a prípadne úprave nastavení importu sa proces spustí stlačením tlačidla s textom **OK**. Podľa štruktúry v Excel súbore sa na-importuje adresárová štruktúra a vytvoria sa prázdne stránky v každom adresáre s názvom rovnakým ako názov adresára.Postupne budú vypísané jednotlivé vytvorené stránky (aj s celou adresou v štruktúre). Čakajte, kým celý proces neskončí a nebude vypísané hlásenie o ukončení importu.
 
 ![](imported-excel-window.png)
+
+### Úložisko exportov a obnovy
+
+Odkaz na hotový ZIP funguje pre prihláseného administrátora s právom na synchronizáciu (`cmp_sync`) a prístupom k exportovanému priečinku v danej doméne.
+
+Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplánovaná úloha `AiTempFileRemover` (predvolene denne o 04:22) pri každom spustení odstráni hotové exportné ZIP súbory aj rozbalené importy staršie ako 24 hodín. Pri exporte rozhoduje čas posledného zápisu ZIP súboru, pri importe čas dokončenia rozbalenia. Ak už čistenie odstránilo rozpracovaný import, nahrajte ZIP znova. Históriu na vrátenie synchronizácie uchováva WebJET samostatne.
+
+Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Pri importe rozbalí ZIP do adresára `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Pri porovnaní a potvrdení importu server nájde tento adresár podľa parametra `importId` v požiadavke.
+
+Ako hodnotu `syncExportStorageDir` zadajte absolútnu cestu alebo použite makro `{ROOT_PATH}`, ako v predvolenej hodnote `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Ak majú zálohy prežiť opätovné nasadenie aplikácie, nastavte trvalý adresár mimo nasadenej aplikácie, napríklad `/var/lib/webjet/sync-export`. WebJET doň potrebuje zapisovať. Umiestnite ho mimo adresárov sprístupnených cez HTTP. V klastri použite rovnaké zdieľané úložisko na všetkých uzloch.
+
+Pri aktualizácii presuňte existujúce exporty webových stránok z `/files/protected/backup/` aj z adresárov jednotlivých domén. Presun vykonáva správca pri nasadení. Pred presunom identifikujte doménu a priečinok, ku ktorým export patrí.
+
+- ZIP súbory určené na dlhodobé uchovanie presuňte do samostatného neverejného archívu. Ak má byť starší ZIP dočasne dostupný cez aplikáciu, vytvorte preň v úložisku adresár s vlastným UUID (malými písmenami). Pred pôvodný názov ZIP súboru pridajte predponu s ID domény a priečinka, napríklad `<UUID>/d1-g42-web.zip`. Použite názov ZIP súboru zložený z písmen bez diakritiky, číslic, bodiek, pomlčiek a podčiarkovníkov. Odkaz má tvar `/export.sync?exportId=<UUID>`. Administrátor dostane súbor pod pôvodným názvom `web.zip`. Čistenie zohľadňuje čas posledného zápisu aj pri presunutých súboroch.
+- Súbory obnovy presuňte do `rollback/`. Napríklad snímku `42_01-01-2024_12-00-00.json` pre doménu 1 premenujte na `d1-g42_01-01-2024_12-00-00.json`. Použite ID prislúchajúce doméne priečinka. Na jednodoménovej inštalácii bez delenia dát použite `1`. V dialógu vrátenia synchronizácie overte, že WebJET ponúka pôvodné verzie.
+- Po overení presunu odstráňte z pôvodného webového adresára kópie týchto ZIP a JSON súborov aj pracovné XML súbory starých exportov. Staré priame odkazy nahraďte odkazmi na autorizované stiahnutie.

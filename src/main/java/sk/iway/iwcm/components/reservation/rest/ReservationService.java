@@ -264,6 +264,12 @@ public class ReservationService {
         ReservationService.prepareDates(reservation, isReservationForAllDay);
     }
 
+    /** Returns the administration view used by current and historical approval emails. */
+    public static String getAdminReservationPath(long reservationId) {
+        String path = "/apps/reservation/admin/";
+        return reservationId > 0 ? path + "#dt-filter-id=" + reservationId : path;
+    }
+
     /**
      * Get reservation object "email accepter" and send mail to notify accepter about new waiting reservation for this reservation object.
      * Email includes link to this reservation waiting for approve.
@@ -271,8 +277,13 @@ public class ReservationService {
      * @param request
      */
     public void sendAcceptationEmail(ReservationEntity reservation, HttpServletRequest request) {
+        if (reservation == null || reservation.getId() == null) return;
+        sendAcceptationEmail(reservation, request, reservation.getId());
+    }
+
+    void sendAcceptationEmail(ReservationEntity reservation, HttpServletRequest request, long savedId) {
         ReservationObjectEntity reservationObject = reservation.getReservationObjectForReservation();
-        if(reservation == null || reservationObject == null) return;
+        if(reservationObject == null) return;
         //Validate recipient email
         String recipientEmail = reservationObject.getEmailAccepter();
         try {
@@ -311,7 +322,7 @@ public class ReservationService {
         }
 
         message.append(prop.getText("components.reservation.mail.next4")).append("<br/> ").append(reservation.getPurpose()).append(" <br /><br />");
-        message.append(prop.getText("components.reservation.mail.next5")).append(" <a href=\"").append(Tools.getBaseHref(request)).append("/apps/reservation/admin/#dt-filter-id=").append(reservation.getId()).append("\">");
+        message.append(prop.getText("components.reservation.mail.next5")).append(" <a href=\"").append(Tools.getBaseHref(request)).append(getAdminReservationPath(savedId)).append("\">");
         message.append(prop.getText("components.reservation.mail.accept")).append("</a>");
 
 		SendMail.send(senderName, senderEmail, recipientEmail, null, null, subject, message.toString(), null);

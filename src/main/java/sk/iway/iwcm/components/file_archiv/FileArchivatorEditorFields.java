@@ -199,7 +199,7 @@ public class FileArchivatorEditorFields extends BaseEditorFields {
             if(dir.startsWith(FileArchivSupportMethodsService.SEPARATOR) == false) dir = FileArchivSupportMethodsService.SEPARATOR + dir;
             fileArchivatorOriginal.setShowFile(true);
             emails = currentUser.getEmail();
-        } else if(action == ProcessItemAction.EDIT) {
+        } else if(action == ProcessItemAction.EDIT || action == ProcessItemAction.GETONE) {
             dir = fileArchivatorOriginal.getFilePath();
             emails = currentUser.getEmail();
             prepareIconsAndClasses(fileArchivatorOriginal, repository);

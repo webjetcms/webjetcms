@@ -6,6 +6,8 @@ You can define group permissions in rights groups. Using the buttons located in 
 
 When a user logs in, all rights from the rights groups they have selected are set, and their individually set rights are also added.
 
+If you use central IAM, membership in a rights group can be determined by a role or group from Keycloak with the same name when logging into the administration. You set permissions for applications, pages, and folders for this group in WebJET CMS. [Group mapping when logging in via OAuth2](../../install/oauth2/oauth2.md#group-mapping)
+
 You can therefore create a rights group called "Editor" for which you define rights to web pages and the most frequently used applications (news, photo gallery). This way you do not have to set the rights individually. When creating and duplicating a rights group, the only mandatory parameter is "Group name". The Access rights tab is important, where you set the rights to the applications/modules that the group will contain.
 
 It is mandatory to enter a group name:

@@ -1871,6 +1871,8 @@ public class InitServlet extends HttpServlet
 		files.add("/admin/conf_editor_popup.jsp");
 		files.add("/admin/conf_prepared_editor.jsp");
 		files.add("/admin/conf_prepared_editor_delete.jsp");
+		// Remove the retired legacy copy endpoint from existing installations during update.
+		files.add("/admin/copy_file.jsp");
 		files.add("/admin/create_directory.jsp");
 		files.add("/admin/css/webjet5.css");
 		files.add("/admin/directory_tree.jsp");
@@ -4358,6 +4360,7 @@ public class InitServlet extends HttpServlet
 		files.add("/WEB-INF/classes/sk/iway/iwcm/editor/rest/WebApproveRestController.java");
 		files.add("/WEB-INF/classes/sk/iway/iwcm/editor/service/ApproveService.java");
 		files.add("/components/htmlbox/editor_toolbar.jsp");
+		files.add("/admin/cleanup.jsp");
 
 		//AspectJ is now woven at compile time; remove the obsolete load-time weaving descriptor
 		files.add("/WEB-INF/classes/META-INF/aop-ajc.xml");

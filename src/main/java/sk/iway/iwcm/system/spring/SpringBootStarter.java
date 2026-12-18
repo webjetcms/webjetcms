@@ -38,6 +38,7 @@ import org.springframework.web.filter.CharacterEncodingFilter;
 
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.rest.PublicRestErrorFilter;
 import sk.iway.iwcm.system.context.ContextFilter;
 
 /**
@@ -165,6 +166,18 @@ public class SpringBootStarter extends SpringBootServletInitializer {
             sk.iway.iwcm.components.upload.XhrFileUploadServlet.class.getName(),
             sk.iway.iwcm.admin.upload.AdminUploadServlet.class.getName()
         );
+
+        // Wrap public API requests before authentication and finish their JSON errors on MVC forwards.
+        @Bean
+        FilterRegistrationBean<PublicRestErrorFilter> publicRestErrorFilterRegistration() {
+            FilterRegistrationBean<PublicRestErrorFilter> registration = new FilterRegistrationBean<>();
+            registration.setFilter(new PublicRestErrorFilter());
+            registration.setName("publicRestErrors");
+            registration.addUrlPatterns("/*");
+            registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.FORWARD);
+            registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+            return registration;
+        }
 
         /**
          * Reject setup-only Spring Security sessions before the production

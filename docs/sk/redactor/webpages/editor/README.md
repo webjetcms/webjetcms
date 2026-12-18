@@ -49,6 +49,8 @@ V poli URL adresa nastavujete adresu web stránky na internete (časť za domén
 
 Pole sa **pri uložení novej web stránky automaticky vyplní** podľa URL adresy priečinku a poľa Názov položky v menu, nemusíte ho manuálne vypĺňať.
 
+Ak ručne zadaná URL adresa alebo zdedená koncovka obsahuje medzery alebo diakritiku, editor pri uložení nahradí medzery pomlčkami, odstráni diakritiku a prevedie adresu na malé písmená. Napríklad z `/Novinky/Nová správa.html` vznikne `/novinky/nova-sprava.html`.
+
 Z pohľadu optimalizácie pre vyhľadávače by URL adresa stránky mala obsahovať kľúčové slová. Tie ale musia byť ideálne aj v titulku stránky, nadpisoch a v texte stránky.
 
 Ak URL adresu stránky zmeníte, automaticky sa vytvorí presmerovanie v aplikácii Presmerovania ciest. Ak iná stránka odkazuje na pôvodnú URL adresu bude presmerovaná na novú adresu stránky.
@@ -75,6 +77,8 @@ Hodnota URL adresy sa bude meniť pri:
 - pri presune web stránky do iného priečinku
 
 pričom ako je napísané vyššie koncová časť sa preberie podľa zadanej hodnoty.
+
+Ak je adresa obsadená, editor uloží pridelenú koncovku, napríklad `sprava-2.html`. Stránka ju použije aj po presune do iného priečinka.
 
 Pri zmene URL adresy stránky sa automaticky vytvorí presmerovanie v aplikácii Presmerovania ciest zo starej URL adresy na novú.
 
@@ -111,10 +115,16 @@ Poznámka: okrem pridania domény vo WebJET CMS je potrebné jej nastavenie na a
 Premenovanie domény vykonáte v editačnom okne priečinka. V poli doména zadajte novú hodnotu a zvoľte možnosť **Zmeniť presmerovania domény, konfiguračné premenné a prekladové texty s prefixom domény**. Pri zaškrtnutí tejto možnosti sa vykonajú zmeny:
 
 - Zadaná doména sa nastaví aj všetkým podpriečinkom.
-- Doména sa nastaví aj pre priečinok `Systém`.
+- Ak je doménový priečinok `System` priamo v koreni a cieľová doména ešte nemá vlastný `System`, zmení sa doména aj jemu. Ak je pod jazykovým priečinkom, prejde na novú doménu spolu s touto jazykovou vetvou.
 - Zmení sa doména zo starej hodnoty na novú v presmerovani ciest, konfiguračných premenných a prekladových textoch.
 
-Ak máte v doméne viacero koreňových priečinkov (napr. podľa jazykov), vykonajte zmenu domény postupne na všetkých priečinkoch.
+Ak má web samostatné koreňové priečinky pre viaceré jazyky, zapnite **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. Stačí uložiť jeden koreňový priečinok. Doména sa zmení aj ostatným priečinkom pôvodnej domény a ich stránkam. Priečinok `System` zostane na svojom mieste aj s pôvodnými stránkami. Presmerovania a nastavenia domény sa zmenia len vtedy, ak zapnete aj voľbu pre presmerovania.
+
+Ak web používa externý adresár pre statické súbory, pri hromadnom premenovaní sa presunie aj s obrázkami a súbormi na stiahnutie bez ohľadu na voľbu pre presmerovania. Ak už obe domény majú vlastné adresáre, editor zmenu odmietne, aby sa ich obsah nezmiešal.
+
+Na hromadnú zmenu potrebujete oprávnenie `multiDomain` a právo upravovať všetky dotknuté priečinky bez ďalšieho schvaľovania. Ochrana priečinka `System` pred priamou úpravou nebráni hromadnému premenovaniu domény. Ak cieľová aj pôvodná doména majú vlastný priečinok `System`, editor zmenu odmietne a obsah oboch priečinkov zostane zachovaný.
+
+Ak by naplánovaná zmena alebo zmena čakajúca na schválenie neskôr obnovila pôvodnú doménu, editor zobrazí ID priečinka. Po vyriešení tejto zmeny môžete doménu premenovať.
 
 ## Karta Šablóna
 

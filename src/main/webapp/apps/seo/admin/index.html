@@ -27,13 +27,14 @@
     var order = [];
     order.push([2, 'desc']);
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.showLoader();
 
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#botsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         botsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,
@@ -41,15 +42,13 @@
             id: "botsDataTable",
             idAutoOpener: false,
             order: order,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
             }
         });
         botsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
-
-        ChartTools.initGroupIdSelect();
 
         //Create and set amcharts
         createAmcharts();

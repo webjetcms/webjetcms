@@ -61,9 +61,12 @@ A good place to set the variable is also ```<Parameter``` in the ```<Context``` 
             <Parameter name="webjet_meno-premennej" value="hodnota" override="true"/>
         </Context>
         <Valve className="org.apache.catalina.valves.RemoteIpValve"
+                internalProxies="192\.0\.2\.10"
                 remoteIpHeader="x-forwarded-for" protocolHeader="x-forwarded-proto" />
       </Host>
 ```
+
+In the `internalProxies` attribute, replace the sample address `192.0.2.10` with the source address of your proxy. In the regular expression, leave the backslashes before the periods. When using `RemoteIpValve`, leave `serverBeyoundProxy=false` in WebJET CMS. For information on setting up an inbound proxy, CIDR notation for Tomcat 11.0.13 and later, and verifying the IP address, see [Load Balancer setup guide](../sysadmin/pentests/README.md#load-balancer-setup).
 
 ## Empty value
 

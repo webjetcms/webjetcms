@@ -88,7 +88,7 @@
 
 - Upravený log pri štarte - citlivé informácie ako heslá, token, certifikáty z konfiguračných premenných sú nahradené výrazom `********` (#MR643).
 - [Pre verejné REST služby](custom-apps/spring/public-services.md) pridaná možnosť nastavovať povolené IP adresy pre každú službu samostatne (#57202).
-- Prekladové kľúče - pridaná možnosť filtrovať kľúče v REST službe [/rest/properties/](custom-apps/spring/public-services.md) podľa konf. premennej `propertiesRestControllerAllowedKeysPrefixes`, aby nebolo možné verejne získať všetky kľúče z WebJET CMS (#57202).
+- Prekladové kľúče - pridaná možnosť filtrovať kľúče v REST službe [/rest/v1/properties/](custom-apps/spring/public-services.md) podľa konf. premennej `propertiesRestControllerAllowedKeysPrefixes`, aby nebolo možné verejne získať všetky kľúče z WebJET CMS (#57202).
 - Do auditu pridaná HTTP hlavička `Referer` (#57565).
 
 ### Oprava chýb

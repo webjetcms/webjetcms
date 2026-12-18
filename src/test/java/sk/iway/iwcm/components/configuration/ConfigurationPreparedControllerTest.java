@@ -108,6 +108,9 @@ class ConfigurationPreparedControllerTest extends BaseWebjetTest {
         request.setParameter("export", "true");
         request.setParameter("searchValue", "^" + prefix + "$");
         var filters = DatatableRestControllerV2.getParamsMap(request);
+        assertTrue(controller.findByColumns(filters, ONE_ROW, new ConfPreparedEntity()).isEmpty());
+        request.setParameter("name", visible);
+        filters = DatatableRestControllerV2.getParamsMap(request);
         assertOnlyRow(controller.findByColumns(filters, ONE_ROW, new ConfPreparedEntity()), visibleId);
         assertTrue(controller.findByColumns(filters, ONE_ROW.next(), new ConfPreparedEntity()).isEmpty());
 
@@ -128,7 +131,7 @@ class ConfigurationPreparedControllerTest extends BaseWebjetTest {
         request.setParameter("name", visible);
         assertOnlyRow(controller.getAll(ONE_ROW), allowedId);
         assertEquals(visible, controller.getOne(allowedId).getName());
-        assertThrows(ConstraintViolationException.class, () -> controller.getOne(hiddenId));
+        assertNull(controller.getOne(hiddenId));
 
         ConfPreparedEntity submitted = entry(visible, future);
         assertThrows(ConstraintViolationException.class, () -> controller.delete(hiddenId, submitted));

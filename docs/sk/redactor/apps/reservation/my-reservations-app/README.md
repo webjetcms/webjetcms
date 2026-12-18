@@ -66,6 +66,8 @@ Rezervácia môže mať tieto stavy:
 
 ## Zmazanie rezervácie
 
+Pôvodný JSP formulár ukladá rezervácie bez priradenia k používateľskému účtu. Takéto rezervácie sa v aplikácii **Moje rezervácie** nezobrazujú. Zmazať ich môže správca v administrácii.
+
 Tlačidlo na zmazanie sa zobrazí iba pri rezerváciách, ktoré je možné zmazať. Rezerváciu je možné zmazať len vtedy, keď:
 
 - rezervácia je schválená,

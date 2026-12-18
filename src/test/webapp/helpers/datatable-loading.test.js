@@ -74,6 +74,45 @@ function fixture(t, serverSide, initialData) {
         footer: () => $(table.table().footer()).text().trim() };
 }
 
+for (const customEdit of [false, true]) {
+    test(`Single-row ${customEdit ? 'custom' : 'default'} edit follows the ID when a draw replaces the clicked row`, t => {
+        const { context, source, table, requests } = fixture(t, true);
+        const { $, window, DATA } = context;
+        require('datatables.net-editor')(window, $);
+        const editor = new $.fn.dataTable.Editor({ table: '#autotest', idSrc: 'id', fields: [{ name: 'title' }] });
+        const listRow = { DT_RowId: '25', id: 25, title: 'List title', amount: 10 };
+        const detail = { ...listRow, title: 'Detail title' };
+        const list = { content: [listRow], totalElements: 1, size: 10 };
+        requests.shift().respond(list);
+        DATA.editorId = 'id';
+        DATA.fetchOnEdit = true;
+        table.buttons = () => ({ processing() {} });
+        table.wjEdit = row => editor.edit(row, false);
+        if (customEdit) DATA.onEdit = (dt, row, after, before) => {
+            assert.equal(before.title, listRow.title);
+            assert.equal(after.title, detail.title);
+            dt.wjEdit(row);
+        };
+        const refreshStart = source.indexOf('    function refreshRow(');
+        vm.runInContext(source.slice(refreshStart, source.indexOf('    function showNotify(', refreshStart)), context);
+        const editStart = source.indexOf('    TABLE.wjEditFetch =');
+        vm.runInContext(source.slice(editStart, source.indexOf('    if (DATA.hideButtons', editStart)), context);
+
+        const opened = [];
+        editor.on('initEdit', (event, node, data) => opened.push(data?.title));
+        for (const result of [list, { ...list, content: [], totalElements: 0 }]) {
+            const clicked = table.row('#25').node();
+            table.wjEditFetch($(clicked));
+            const detailRequest = requests.shift();
+            table.ajax.reload();
+            requests.shift().respond(result);
+            assert.equal(clicked.isConnected, false);
+            detailRequest.respond(detail);
+            assert.deepEqual(opened, [detail.title]);
+        }
+    });
+}
+
 test('Bulk edit waits for every selected row before opening the editor', async t => {
     const { context, source, table, requests, timers, notifications } = fixture(t, false);
     const rows = [1, 2].map(id => ({ id, DT_RowId: String(id), title: 'List row', amount: 10 }));

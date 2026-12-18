@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.StatTableDB;
@@ -50,7 +51,7 @@ public class SearchEnginesDetailsRestController extends DatatableRestControllerV
 
     private List<SearchEnginesDetailsDTO> convertColumnsIntoItems() {
 
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         List<Column> columns = StatTableDB.getQueries(filter.getDateFrom(), filter.getDateTo(), filter.getUrl());
 
         List<SearchEnginesDetailsDTO> items = new ArrayList<>();

@@ -31,7 +31,7 @@ Tlačítko **Hledat…** v hlavičce otevře rychlé vyhledávání přes aktuá
 
 Menu **Pomocník** je dostupné v hlavičce na všech stránkách administrace. Nabízí:
 
-- **Pomoc k této stránce** – návod k otevřené části administrace. Pod odkazem je název aktuální stránky. Pokud stránka nemá přiřazený návod, položka se nezobrazí.
+- **Nápověda k této stránce** – kontextová nápověda pro redaktora nebo administrátora. Otevře kapitolu příručky přiřazenou k aktuální obrazovce. Například při správě aplikace **Nápovědy** otevře [návod k vytvoření a vložení vysvětlivky k výrazu](../apps/tooltip/README.md). Pod odkazem je název aktuální stránky. Položka se zobrazí pouze na obrazovkách s přiřazeným návodem.
 - **Dokumentace WebJET CMS** – úvodní stránka dokumentace v jazyce přihlášeného uživatele.
 - **Klávesové zkratky** – [přehled zkratek](keyboard-shortcuts.md) a míst, kde fungují.
 - **Co je nového ve verzi…** – konkrétní verze v dokumentaci. Počet i označení **Nové** se týkají novinek nainstalované verze, bez sociálních příspěvků. Označení zhasne po rozbalení novinek na úvodní obrazovce a vrátí se při změně jejich textu. Samotné otevření menu obsah neoznačí za přečtený.
@@ -39,7 +39,7 @@ Menu **Pomocník** je dostupné v hlavičce na všech stránkách administrace. 
 - **Poslat zpětnou vazbu** – dialog pro nápad, problém nebo pochvalu. Funguje i mimo úvodní obrazovku. Šipka zpět vás vrátí do menu; zavření křížkem zachová rozepsanou zprávu během otevření této stránky.
 - **Kontaktovat podporu** – stránka podpory nastavená pro jazyk uživatele.
 
-Odkazy na dokumentaci a podporu se otevírají v nové kartě. Ve spodní části menu je edice, verze a server WebJET CMS. Ikonou kopírování zkopírujete informace pro podporu.
+Odkazy na dokumentaci a podporu se otevírají v nové kartě. Odkazy **Nápověda k této stránce** a **Dokumentace WebJET CMS** směřují na nejnovější publikovanou příručku (`/latest/`). Číslo nainstalované verze naleznete ve spodní části menu spolu s edicí a serverem WebJET CMS. Pokud pracujete se starším vydáním, v menu **Verze** v dokumentaci si vyberte příručku pro příslušný rok, je-li k dispozici. Ikonou kopírování v menu **Nápověda** zkopírujete informace pro podporu.
 
 Menu lze ovládat klávesnicí: **Enter** nebo mezerník jej otevře, šipky procházejí položky a **Esc** jej zavře a vrátí fokus na tlačítko **Nápověda**.
 

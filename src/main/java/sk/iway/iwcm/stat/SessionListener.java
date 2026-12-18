@@ -3,6 +3,7 @@ package sk.iway.iwcm.stat;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
 import jakarta.servlet.http.HttpSessionListener;
+import sk.iway.iwcm.admin.upload.AdminUploadServlet;
 
 /**
  *  zachytava vytvorenie a zrusenie session
@@ -43,6 +44,7 @@ public class SessionListener implements HttpSessionListener
 	public void sessionDestroyed(HttpSessionEvent hse)
    {
       HttpSession session = hse.getSession();
+      AdminUploadServlet.cleanupSessionUploads(session);
 
       SessionHolder holder = SessionHolder.getInstance();
       SessionDetails sesDetails = holder.get(session.getId());

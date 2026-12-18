@@ -68,7 +68,7 @@ try
 
 	if (forumId>0)
 	{
-		if (user!=null && user.isAdmin())
+		if (user!=null && user.isAdmin() && user.isEnabledItem("cmp_diskusia"))
 		{
 			DocForumEntity forumBean = ForumDB.getForumBean(request, forumId);
 			forumForm.setAuthorName(forumBean.getAuthorName());

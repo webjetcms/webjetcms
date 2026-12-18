@@ -1,6 +1,8 @@
-Feature('admin.elfinder-upload-types');
+Feature('admin.elfinder-upload-types').tag('@singlethread');
 
 let folderName;
+let originalAllowAllFiles;
+const allowAllFilesKey = 'editorImageDialogAllowAllFiles';
 const pdfName = 'archive_replace.pdf';
 const imageName = 'mxjfiles-watermelon-23023.png';
 const fileSelector = name => `.elfinder-cwd-filename[title="${name}"]`;
@@ -27,9 +29,7 @@ function attachUpload(I, fixture, accept) {
     I.attachFile('.elfinder-dialog input[type=file]:not([directory])', fixture);
 }
 
-Scenario('image dialog rejects documents and accepts images in Files', async ({ I, DTE }) => {
-    folderName = 'autotest-upload-types-' + I.getRandomTextShort();
-
+function openImageDialogFiles(I, DTE) {
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=16');
     DTE.waitForEditor();
     I.clickCss('#trEditor');
@@ -38,9 +38,26 @@ Scenario('image dialog rejects documents and accepts images in Files', async ({ 
     I.switchTo('#wjImageIframeElement');
     I.waitForElement('#finder .elfinder-navbar', 20);
     I.waitForText('Médiá tejto stránky/Obrázky', 20, '.elfinder-path');
-    I.click(locate('.elfinder-navbar-dir').withText('Súbory').first());
+    // The picker finishes opening the default folder asynchronously after showing its path.
+    I.waitForURL('**/webpages/web-pages-list/**', { waitUntil: 'networkidle' });
+    I.seeNumberOfElements('#finder .elfinder-navbar-wrapper-root', 2);
+    I.click(locate('.elfinder-navbar-dir').withText('Súbory').first().find('.elfinder-navbar-icon'));
     I.waitForText('Médiá tejto stránky/Súbory', 15, '.elfinder-path');
+}
 
+Scenario('image dialog rejects documents and accepts images in Files', async ({ I, DTE, Document }) => {
+    folderName = 'autotest-upload-types-' + I.getRandomTextShort();
+    I.amOnPage('/admin/v9/settings/configuration/');
+    originalAllowAllFiles = await I.executeScript(async name => {
+        const response = await fetch('/admin/rest/settings/configuration/autocomplete/detail?name=' + name, {
+            headers: { 'X-CSRF-Token': window.csrfToken }
+        });
+        if (!response.ok) throw new Error('Cannot read image dialog configuration: ' + response.status);
+        return (await response.json()).displayValue;
+    }, allowAllFilesKey);
+    if (originalAllowAllFiles === 'true') Document.setConfigValue(allowAllFilesKey, 'false', true);
+
+    openImageDialogFiles(I, DTE);
     I.clickCss('.elfinder-button-icon-mkdir');
     I.waitForElement('.elfinder-cwd-filename textarea', 10);
     I.fillField('.elfinder-cwd-filename textarea', folderName);
@@ -72,7 +89,9 @@ Scenario('image dialog rejects documents and accepts images in Files', async ({ 
     attachUpload(I, 'tests/webpages/mxjfiles-watermelon-23023.png');
     I.waitForElement(fileSelector(imageName), 30);
     I.waitForInvisible('.elfinder-notify-upload', 30);
+    I.doubleClick(fileSelector(imageName));
     I.switchTo();
+    I.waitForInvisible('.cke_dialog', 10);
 });
 
 Scenario('link dialog still accepts documents in the same folder', ({ I, DTE }) => {
@@ -91,7 +110,54 @@ Scenario('link dialog still accepts documents in the same folder', ({ I, DTE }) 
     I.switchTo();
 });
 
-Scenario('cleanup media picker upload fixtures', async ({ I, DTE }) => {
+Scenario('image dialog manages documents but inserts only supported files when all files are enabled', async ({ I, DTE, Document }) => {
+    Document.setConfigValue(allowAllFilesKey, 'true', true);
+    openImageDialogFiles(I, DTE);
+    I.doubleClick(fileSelector(folderName));
+    I.waitForElement(fileSelector(pdfName), 15);
+    attachUpload(I, 'tests/apps/file-archive/docs/archive_file_test.pdf', '');
+    I.waitForElement(fileSelector('archive_file_test.pdf'), 30);
+    I.waitForInvisible('.elfinder-notify-upload', 30);
+    I.switchTo();
+
+    openImageDialogFiles(I, DTE);
+    I.doubleClick(fileSelector(folderName));
+    I.waitForElement(fileSelector('archive_file_test.pdf'), 15);
+    I.click(fileSelector(pdfName));
+    I.switchTo();
+    const contentBefore = await I.executeScript(() => window.getCkEditorInstance().getData());
+    const useLinkMessage = 'Na vloženie dokumentu použite dialóg Odkaz.';
+    I.amAcceptingPopups();
+    I.clickCss('.cke_dialog_ui_button_ok');
+    I.seeInPopup(useLinkMessage);
+    I.acceptPopup();
+    I.seeElement('.cke_dialog');
+
+    I.switchTo('#wjImageIframeElement');
+    I.amAcceptingPopups();
+    I.doubleClick(fileSelector('archive_file_test.pdf'));
+    I.seeInPopup(useLinkMessage);
+    I.acceptPopup();
+    I.switchTo();
+    I.seeElement('.cke_dialog');
+    I.assertEqual(await I.executeScript(() => window.getCkEditorInstance().getData()), contentBefore,
+        'Confirming a PDF must leave the editor content untouched');
+
+    I.switchTo('#wjImageIframeElement');
+    I.click(fileSelector(imageName));
+    I.switchTo();
+    I.clickCss('.cke_dialog_ui_button_ok');
+    I.waitForInvisible('.cke_dialog', 10);
+    const sources = await I.executeScript(() => {
+        const content = new DOMParser().parseFromString(window.getCkEditorInstance().getData(), 'text/html');
+        return Array.from(content.images, image => image.getAttribute('src').split('?')[0]);
+    });
+    I.assertTrue(sources.some(src => src.endsWith('/' + folderName + '/' + imageName)),
+        'Choosing the PNG after a rejected PDF must insert the selected image');
+});
+
+Scenario('cleanup media picker upload fixtures', async ({ I, DTE, Document }) => {
+    if (originalAllowAllFiles !== undefined) Document.setConfigValue(allowAllFilesKey, originalAllowAllFiles, true);
     openLinkDialog(I, DTE);
     const folders = await I.grabNumberOfVisibleElements(fileSelector(folderName));
     if (folders > 0) {

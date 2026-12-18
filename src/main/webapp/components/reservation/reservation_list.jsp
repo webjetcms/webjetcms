@@ -14,7 +14,6 @@
 <%@ taglib prefix="display" uri="/WEB-INF/displaytag.tld" %>
 <%@ taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<%@page import="sk.iway.iwcm.users.UserDetails"%>
 <%@page import="sk.iway.iwcm.users.UsersDB"%>
 <%
 	String lng = PageLng.getUserLng(request);
@@ -86,47 +85,18 @@ $(document).ready(function(){
 		document.filterForm.bFilter.click();
 	}
 
-	function passw(url, reservationId)
-	{
-		var newWindow;
-		newWindow = window.open(url+"?reservation.reservationId="+reservationId,"","left=200, top=300, height=100,width=400,location=1");
-		if (window.focus)
-			newWindow.focus();
-	}
-
-	function confirmDelete(reservationId)
-	{
-		if(window.confirm('<iwcm:text key="components.dictionary.delete_confirm"/>') == true)
-	   	{
-	   		document.deleteForm.elements["reservation.reservationId"].value = reservationId;
-	    	document.deleteForm.submit();
-	   	}
-	}
 	//]]>
 </script>
 <%
-	if (request.getParameter("bInputPasswd")!=null)
-		pageContext.include("/sk/iway/iwcm/components/reservation/ReservationAjax.action");
 	if (request.getParameter("bFilter")!=null)
-	  pageContext.include("/sk/iway/iwcm/components/reservation/ReservationAjax.action");
-	if (request.getParameter("bDeleteReservation")!=null)
 	  pageContext.include("/sk/iway/iwcm/components/reservation/ReservationAjax.action");
 	if (request.getParameter("bDeleteFilter")!=null)
 		  pageContext.include("/sk/iway/iwcm/components/reservation/ReservationAjax.action");
 
-	UserDetails currUser = UsersDB.getCurrentUser(session);
+	boolean showPersonalDetails = ReservationManager.canViewReservationDetails(UsersDB.getCurrentUser(session));
 %>
 <stripes:useActionBean var="reservationBean" beanclass="sk.iway.iwcm.components.reservation.ReservationAjaxAction" />
 	<%
-		String acceptText = (String)request.getAttribute("acceptText");
-		if (acceptText != null)
-			out.print("<div class='error' style='color: red; font-weight: bold;'><p>"+acceptText+"</p></div>");
-
-		String delText = (String)request.getAttribute("delText");
-
-		if (delText != null)
-			out.print("<div style='font-weight: bold;'><p>"+delText+"</p></div>");
-
 		//rzapach: #19288, komentar #7
 		String[] selectedObjectsIds = pageParams.getValue("showObjectIds", "").split(",");
 		List<ReservationBean> selectedObjectsReservations = new ArrayList<ReservationBean>();
@@ -174,46 +144,22 @@ $(document).ready(function(){
 		<a class="button" href="javascript:wjPopup('/components/reservation/addReservation.jsp?showObjectIds=<%=pageParams.getValue("showObjectIds", "")%>', 700, 450);"><iwcm:text key="components.reservation.reservation_list.addTitle"/></a>
 	</div>
 
-
-
-	<form action="<%=PathFilter.getOrigPath(request)%>" name="actionForm" style="display: none;">
-		<input type="hidden" name="bInputPasswd" value="true" />
-		<input type="hidden" name="reservation.reservationId" value="" />
-	</form>
-
-	<form action="<%=PathFilter.getOrigPath(request)%>" name="deleteForm" style="display: none;">
-		<input type="hidden" name="bDeleteReservation" value="true" />
-		<input type="hidden" name="reservation.reservationId" value="" />
-	</form>
-
 	<display:table name="selectedObjectsReservations" id="tableReservations" class="tabulkaStandard" pagesize="10" requestURI="<%=PathFilter.getOrigPath(request)%>">
-		<%ReservationBean reservationRow = (ReservationBean)tableReservations;  %>
-
 		<display:column title="#" sortable="false">
 			<%=pageContext.getAttribute("tableReservations_rowNum")%>
 		</display:column>
 		<display:column property="reservationObjectName" titleKey="components.reservation.reservation_list.object2" sortable="false" />
 		<display:column property="dateFrom"  titleKey="components.reservation.reservation_list.date_from2" sortable="false" decorator="sk.iway.displaytag.DateTimeDecorator"/>
 		<display:column property="dateTo" titleKey="components.reservation.reservation_list.date_to2" decorator="sk.iway.displaytag.DateTimeDecorator"/>
-		<display:column  titleKey="components.reservation.reservation_list.name" sortable="false" ><a href="mailto:${tableReservations.email}">${tableReservations.name} ${tableReservations.surname}</a></display:column>
-		<display:column property="purpose" titleKey="components.reservation.reservation_list.purpose"/>
+		<% if (showPersonalDetails) { %>
+			<display:column titleKey="components.reservation.reservation_list.name" sortable="false"><a href="mailto:${tableReservations.email}">${tableReservations.name} ${tableReservations.surname}</a></display:column>
+			<display:column property="purpose" titleKey="components.reservation.reservation_list.purpose"/>
+		<% } %>
 		<display:column titleKey="components.reservation.reservation_list.accept" style="text-align:center;" >
 			<%if (((ReservationBean)tableReservations).isAccepted()) { %>
 				<img src='/admin/images/icon-confirm.gif' border="0" alt='<iwcm:text key="components.reservation.admin_list.accepted.yes"/>' title='<iwcm:text key="components.reservation.admin_list.accepted.yes"/>' />
 			<%} else { %>
 				<img src='/admin/images/lock.gif' border="0" alt='<iwcm:text key="components.reservation.admin_list.accepted.no"/>' title='<iwcm:text key="components.reservation.admin_list.accepted.no"/>' />
-			<%} %>
-		</display:column>
-
-		<display:column titleKey="components.table.column.tools" style="text-align:center;">
-			<%if (ReservationManager.isDeletedWithoutPass(reservationRow.getReservationId()) || (currUser != null && currUser.getEmail().equals(reservationRow.getEmail()))){ %>
-				<a href="javascript:confirmDelete(${tableReservations.reservationId});">
-					<img src='/admin/images/icon_del.gif' border=0 alt='<iwcm:text key="button.delete"/>' />
-				</a>
-			<%} else { %>
-				<a href="javascript:passw('/components/reservation/inputPasswd.jsp', ${tableReservations.reservationId});">
-					<img src='/admin/images/icon_del.gif' border=0 alt='<iwcm:text key="button.delete" />' />
-				</a>
 			<%} %>
 		</display:column>
 	</display:table>

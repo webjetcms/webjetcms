@@ -48,6 +48,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
@@ -148,6 +149,9 @@ class EditorDataAscTest {
 
         RequestBean callerBean = new RequestBean();
         callerBean.setRequest(new MockHttpServletRequest());
+        Identity admin = new Identity();
+        admin.setAdmin(true);
+        callerBean.getRequest().getSession().setAttribute(Constants.USER_KEY, admin);
         SetCharacterEncodingFilter.setCurrentRequestBean(callerBean);
         EditorForm form = new EditorForm();
 

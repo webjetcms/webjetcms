@@ -2,11 +2,14 @@ package sk.iway.iwcm.stat;
 
 import java.util.Date;
 
+import org.springframework.security.access.AccessDeniedException;
+
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 
 @Getter
@@ -44,26 +47,28 @@ public class FilterHeaderDto {
     //Process rootGroupId into query + subTrees
     public static String groupIdToQuery(Integer groupId) {
 
-        groupId = CloudToolsForCore.fixRootGroupId(groupId);
+        groupId = resolveQueryRootGroupId(groupId);
+        if (groupId == null || groupId == -1) return "";
 
-        if(groupId == null || groupId == -1)
-            return "";
-        else {
-            GroupsDB groupsDB = GroupsDB.getInstance();
-            StringBuilder query = new StringBuilder();
-
-            int[] rootGroups = {groupId};
-            query.append(" AND group_id IN(" + groupId + ", ");
-            int[] childsGroupIds = groupsDB.expandGroupIdsToChilds(rootGroups);
-            for(int i = 0; i < childsGroupIds.length; i++)
-                if(i == childsGroupIds.length - 1)
-                    query.append(childsGroupIds[i] + "");
-                else
-                    query.append(childsGroupIds[i] + ", ");
-            query.append(") ");
-
-            return query.toString();
+        GroupsDB groupsDB = GroupsDB.getInstance();
+        if (groupsDB.getGroup(groupId) == null) return " AND 1=0 ";
+        int[] children = groupsDB.expandGroupIdsToChilds(new int[] {groupId});
+        StringBuilder query = new StringBuilder(" AND group_id IN(").append(groupId);
+        for (int child : children) {
+            query.append(", ").append(child);
         }
+        return query.append(") ").toString();
+    }
+
+    /** Only an implicit MultiWeb root can default to the domain when building a data query. */
+    static Integer resolveQueryRootGroupId(Integer groupId) {
+        if (!InitServlet.isTypeCloud()) return groupId;
+        int root = groupId == null || groupId < 1 ? CloudToolsForCore.getDomainId() : groupId;
+        GroupDetails group = root > 0 ? GroupsDB.getInstance().getGroup(root) : null;
+        if (group == null || !CloudToolsForCore.getDomainName().equals(group.getDomainName())) {
+            throw new AccessDeniedException("No statistics folder in the current domain");
+        }
+        return root;
     }
 
     public String toString() {
@@ -71,12 +76,12 @@ public class FilterHeaderDto {
     }
 
     public Integer getRootGroupId() {
-        return CloudToolsForCore.fixRootGroupId(rootGroupId);
+        return resolveQueryRootGroupId(rootGroupId);
     }
 
     public String getRootGroupIdQuery() {
         if (InitServlet.isTypeCloud()) {
-            return groupIdToQuery(getRootGroupId());
+            return groupIdToQuery(rootGroupId);
         }
         return rootGroupIdQuery;
     }

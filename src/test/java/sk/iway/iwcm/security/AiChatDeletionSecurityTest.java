@@ -81,9 +81,9 @@ class AiChatDeletionSecurityTest extends BaseWebjetTest {
         assertTrue(Files.exists(path("/files/protected/recent.txt")));
     }
 
-    /** Chat storage does not lock its parent folders or override ordinary administrator deletion. */
+    /** The parent stays unlocked, but recursive deletion must preserve its protected descendants. */
     @Test
-    void fileManagerDoesNotLockChatAncestors() throws Exception {
+    void recursiveDeletionPreservesPrivateChatAndSiblingFiles() throws Exception {
         var volume = new IwcmFsVolume("files", file("/"));
         Identity user = mock(Identity.class);
         when(user.getWritableFolders()).thenReturn("*");
@@ -92,9 +92,13 @@ class AiChatDeletionSecurityTest extends BaseWebjetTest {
         try (var users = mockStatic(FsService.class); var indexer = mockStatic(FileIndexerTools.class);
              var audit = mockStatic(Adminlog.class)) {
             users.when(FsService::getCurrentUser).thenReturn(user);
-            assertTrue(volume.deleteFolder(parent));
+            assertFalse(volume.deleteFolder(parent));
+            audit.verifyNoInteractions();
+            indexer.verifyNoInteractions();
         }
-        assertFalse(Files.exists(path("/files/protected")));
+        assertEquals("old content", Files.readString(path(THREAD + "/ai_chat.json")));
+        assertEquals("old content", Files.readString(path(THREAD + "/1.txt")));
+        assertEquals("recent content", Files.readString(path("/files/protected/recent.txt")));
     }
 
     /** The shared HTTP sender protects chat files for direct calls and the FilePathTools wrapper. */

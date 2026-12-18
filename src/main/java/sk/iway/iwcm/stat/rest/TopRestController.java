@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.ChartType;
 import sk.iway.iwcm.stat.Column;
@@ -49,7 +50,7 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
     @Override
     public Page<TopDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        filter = StatService.processRequestToStatFilter(getRequest(), null);
+        filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems());
         return page;
     }
@@ -57,7 +58,7 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
     @Override
     public Page<TopDTO> searchItem(Map<String, String> params, Pageable pageable, TopDTO search) {
         //Process received params into FilterHeaderDto
-        filter = StatService.processMapToStatFilter(params, null, getUser());
+        filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
         DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems());
         return page;
@@ -138,7 +139,8 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
                 @RequestParam("filterBotsOut") boolean filterBotsOut) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        Map<String,  Map<Date, Number>> hashTableData = StatGraphNewDB.getTimeData(5, dateRangeArr[0], dateRangeArr[1], rootGroupId, null, "top5", filterBotsOut);
+        int permittedRootGroupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        Map<String,  Map<Date, Number>> hashTableData = StatGraphNewDB.getTimeData(5, dateRangeArr[0], dateRangeArr[1], permittedRootGroupId, null, "top5", filterBotsOut);
         return hashtableToLineChartData(hashTableData);
     }
 

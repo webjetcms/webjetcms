@@ -27,6 +27,7 @@ import sk.iway.iwcm.calendar.EventTypeDB;
 import sk.iway.iwcm.calendar.EventTypeDetails;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.SettingsBean;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  *  CalendarActionBean.java
@@ -172,7 +173,8 @@ public class CalendarActionBean implements ActionBean
    public Resolution saveRemoveUserId()
    {
 		boolean saveOk = false;
-		if(userId != -1)
+		Identity user = UsersDB.getCurrentUser(context);
+		if (user != null && user.isValid() && user.getUserId() == userId)
 		{
 			CalendarInvitationDetails inv = CalendarDB.getInvitationByUser(calendarId, userId);
 			if(akcia.equals("save"))

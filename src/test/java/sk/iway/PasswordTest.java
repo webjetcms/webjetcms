@@ -74,6 +74,11 @@ class PasswordTest {
     }
 
     @Test
+    void defaultStringHashFitsAnUnescapedUrlParameter() {
+        assertTrue(Password.generateStringHash().matches("[A-Za-z0-9._~-]{32}"));
+    }
+
+    @Test
     void testGenerateStrongPassword() {
         String password = Password.generateStrongPassword();
 

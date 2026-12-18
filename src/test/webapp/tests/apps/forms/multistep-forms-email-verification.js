@@ -6,6 +6,8 @@ Feature('apps.forms.multistep-forms-email-verification');
 
 const maxAttempts = 3;
 const verifyEmail = "baseMultistepForm_verify";
+const submitButton = ".multistep-form-app button[type='submit']";
+let lastSubmissionAt = 0;
 
 Scenario('Check email verification', async ({ I, TempMail }) => {
     I.say("Go on page and submit forst page");
@@ -36,18 +38,19 @@ Scenario('Check email verification', async ({ I, TempMail }) => {
         const match = html.match(/\b\d{5}\b/);
         return match ? match[0] : null;
     }, contentSelector);
-    I.say("'Verify code from mail is : " + verifyCode);
+    I.assertTrue(verifyCode !== null, 'The verification email must contain a five-digit code.');
     I.closeCurrentTab();
 
     I.say("Try set bad code and test it");
-    I.fillField("#f1-verify_code-1", "11111");
+    I.fillField("#f1-verify_code-1", verifyCode === "11111" ? "22222" : "11111");
     I.clickCss("button[type='submit']");
     I.waitForText('Zadaný overovací kód je neplatný.', 10);
 
     I.say("Now enter correct code");
     I.fillField("#f1-verify_code-1", verifyCode);
     I.clickCss("button[type='submit']");
-    I.waitForText('Formulár bol úspešne odoslaný', 10);
+    await I.waitForText('Formulár bol úspešne odoslaný', 10, '.multistep-form-app .alert-success');
+    lastSubmissionAt = Date.now();
 });
 
 Scenario('Check email verification - max attempts', async ({ I, TempMail }) => {
@@ -68,12 +71,15 @@ Scenario('Check email verification - max attempts', async ({ I, TempMail }) => {
     I.closeCurrentTab();
 
     I.say("Try now max attempts");
+    // A successful submission from the previous scenario starts the 30-second form cooldown.
+    if (lastSubmissionAt) await I.waitForTime(lastSubmissionAt + 30000);
     for(let i = 1; i <= maxAttempts; i++) {
         I.fillField("#f1-verify_code-1", "11111");
-        I.clickCss("button[type='submit']");
+        I.clickCss(submitButton);
 
         if(i < maxAttempts) {
-            I.waitForText('Zadaný overovací kód je neplatný.', 10);
+            I.waitForEnabled(submitButton, 10);
+            I.waitForText('Zadaný overovací kód je neplatný.', 10, '.multistep-form-app .cs-error');
         }
     }
 

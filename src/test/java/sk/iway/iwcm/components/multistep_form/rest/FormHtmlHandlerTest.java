@@ -31,6 +31,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
@@ -272,7 +273,9 @@ class FormHtmlHandlerTest {
              MockedStatic<CloudToolsForCore> cloud = mockStatic(CloudToolsForCore.class);
              MockedStatic<Prop> props = mockStatic(Prop.class);
              MockedStatic<ShowDoc> showDoc = mockStatic(ShowDoc.class);
+             MockedStatic<Cache> caches = mockStatic(Cache.class);
              MockedStatic<FormHtmlHandler> handlers = mockStatic(FormHtmlHandler.class, CALLS_REAL_METHODS)) {
+            caches.when(Cache::getInstance).thenReturn(mock(Cache.class));
             cloud.when(CloudToolsForCore::getDomainId).thenReturn(7);
             props.when(() -> Prop.getInstance("en")).thenReturn(prop);
             handlers.when(() -> FormHtmlHandler.getCssDataLink(10, false, null)).thenReturn(new Pair<>("", ""));
@@ -283,7 +286,7 @@ class FormHtmlHandlerTest {
             FormHtmlHandler handler = new FormHtmlHandler("contact", 1, request);
             org.jsoup.nodes.Document page = Jsoup.parseBodyFragment(handler.getFormStepHtml(2L, request));
             assertEquals("A & B", page.selectFirst("form").attr("data-title"));
-            assertEquals("/rest/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
+            assertEquals("/rest/v1/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
             assertEquals("A & B", page.selectFirst("section").attr("data-title"));
             assertEquals("A & B", page.selectFirst(".row").attr("data-title"));
             assertEquals("A & B", page.selectFirst("i").text());

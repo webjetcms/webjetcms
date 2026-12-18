@@ -138,6 +138,7 @@ export class AiChat {
             let error = null;
             if (message.status === 'error') {
                 if (message.errorCategory === 'TOKEN_LIMIT_REACHED') error = WJ.translate('components.ai_assistants.token_limit.reached.js');
+                else if (message.errorCategory === 'PROMPT_INJECTION_BLOCKED') error = historyText('promptInjectionBlocked');
                 else error = historyText(message.errorCategory === 'ATTACHMENT_INVALID' ? 'attachmentUnreadable' : 'generationFailed');
             }
             return { ...message, confirmed: true,

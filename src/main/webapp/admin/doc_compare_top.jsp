@@ -7,11 +7,19 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%@page import="sk.iway.iwcm.Tools"%>
 <%@page import="sk.iway.iwcm.doc.*"%>
 
+<%
+int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
+int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+%>
 <%@ include file="/admin/skins/webjet8/layout_top_iframe.jsp" %>
 <%
 String key = Tools.getRequestParameter(request, "textKey");
-int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
-int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
 boolean actual = "true".equals(Tools.getRequestParameter(request, "actual"));
 boolean onlyBody = "true".equals(Tools.getRequestParameter(request, "forwarddoccompare"));
 %>
@@ -51,7 +59,7 @@ function showChanges(checkbox)
 				<iwcm:text key="<%=key %>" />
 			</a>
 		</li>
-		<% if (actual) { %>
+		<% if (actual && !"editor.delete.deletePage".equals(key)) { %>
 		<li style="color: white; padding-top: 13px;">
 			<input type="checkbox" onclick="showChanges(this)" id="showChangesCb">&nbsp;<label for="showChangesCb"><iwcm:text key="editor.compare.showDiferences"/></label>
 
@@ -69,7 +77,7 @@ function showChanges(checkbox)
 			DocDB docDB = DocDB.getInstance();
 			DocDetails doc;
 			if (actual) doc = docDB.getDoc(docId);
-			else doc = docDB.getDoc(docId, historyId);
+			else doc = authorizedHistory;
 
 			if (doc != null)
 			{

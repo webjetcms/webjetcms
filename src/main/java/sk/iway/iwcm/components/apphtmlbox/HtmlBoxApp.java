@@ -72,7 +72,7 @@ public class HtmlBoxApp extends WebjetComponentAbstract {
 
     private HashMap<String, String> customPageLinks = new HashMap<>();
 
-    @DataTableColumn(inputType = DataTableColumnType.JSON, title = "components.popup.docid", tab = "basic", className = "dt-tree-page-null")
+    @DataTableColumn(inputType = DataTableColumnType.JSON, title = "components.popup.docid", tab = "basic", className = "dt-tree-page-null dt-tree-edit")
     private DocDetailsDto docDetails = null;
 
     private List<OptionDto> getBlocksOptions(HttpServletRequest request) {

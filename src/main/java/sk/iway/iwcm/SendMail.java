@@ -2,9 +2,11 @@ package sk.iway.iwcm;
 
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.io.IwcmFileDataSource;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
@@ -269,23 +271,13 @@ public class SendMail
 			//Logger.println(this,"SendMailMultipart from:"+senderName+" <"+senderEmail+"> to:"+recipientEmail);
 			Logger.debug(SendMail.class,"SendMail["+Constants.getInstallName()+"]: sending email from: " + senderEmail + " to: " + recipientEmail+" subject: "+subject+"|");
 
-			if ("cloud".equals(Constants.getInstallName()))
+			String mailLog = "email from:" + senderEmail + " to:" + recipientEmail + " subject:" + subject;
+			if ("cloud".equals(Constants.getInstallName()) && !message.contains("Heslo:") && !message.contains("Password:"))
 			{
-				Logger.debug(SendMail.class, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject + " body:"+message);
+				mailLog += " body:" + DataSanitizer.maskHashParameter(message);
+				Logger.debug(SendMail.class, mailLog);
 			}
-
-			if(writeToAuditLog)
-			{
-				 if ("cloud".equals(Constants.getInstallName()) && message.indexOf("Heslo:")==-1 && message.indexOf("Password:")==-1)
-				 {
-					  //pre cloud (mimo dmailu) logujeme aj telo emailu
-					  Adminlog.add(Adminlog.TYPE_SENDMAIL, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject + " body:"+message, -1, -1);
-				 }
-				 else
-				 {
-					  Adminlog.add(Adminlog.TYPE_SENDMAIL, "email from:" + senderEmail + " to:" + recipientEmail+" subject:"+subject, -1, -1);
-				 }
-			}
+			if (writeToAuditLog) Adminlog.add(Adminlog.TYPE_SENDMAIL, mailLog, -1, -1);
 		}
 
 		try
@@ -716,10 +708,6 @@ public class SendMail
 
 					//inline attachment
 					String downloadUrl = url;
-					if (url.indexOf("http")==-1)
-					{
-						downloadUrl = baseHref + url;
-					}
 					downloadUrl = Tools.natUrl(downloadUrl);
 					u = new URL(downloadUrl);
 
@@ -767,9 +755,13 @@ public class SendMail
 					if (f.exists() && f.canRead() && f.isFile())
 					{
 						Logger.println(SendMail.class,"ATT file: " + url + " path="+f.getAbsolutePath());
-						if (IwcmFsDB.useDBStorage(url))
+						if (f.isS3())
 						{
-						fds = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
+							fds = new IwcmFileDataSource(f);
+						}
+						else if (IwcmFsDB.useDBStorage(url))
+						{
+							fds = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
 						}
 						else
 						{
@@ -796,6 +788,7 @@ public class SendMail
 						downloadUrl = Tools.natUrl(downloadUrl);
 						u = new URL(downloadUrl);
 
+						// codeql[java/ssrf] With serverBeyoundProxy=true, baseHref relies on a trusted proxy as the only entry point. It must overwrite X-Forwarded-Host with a validated site host.
 						uds = new URLDataSource(u);
 						at = new MimeBodyPart();
 						at.setDataHandler(new DataHandler(uds));
@@ -1062,7 +1055,11 @@ public class SendMail
 
 					FileDataSource fds = null;
 
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(file.getAbsolutePath())))
+					if (file.isS3())
+					{
+						fds = new IwcmFileDataSource(file);
+					}
+					else if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(file.getAbsolutePath())))
 					{
 						IwcmFsDB.writeFileToDisk(new File(file.getAbsolutePath()),new File(IwcmFsDB.getTempFilePath(file.getAbsolutePath())));
 						fds=new FileDataSource(IwcmFsDB.getTempFilePath(file.getAbsolutePath()));

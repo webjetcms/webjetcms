@@ -1,4 +1,5 @@
 <%@page import="sk.iway.iwcm.calendar.CalendarInvitationDetails"%>
+<%@page import="sk.iway.iwcm.users.UsersDB"%>
 <%@page import="java.io.File"%>
 <%@page import="sk.iway.iwcm.i18n.Prop"%>
 <%
@@ -29,11 +30,12 @@ String status = pageParams.getValue("status", null);
 
 int calendarInvitationId = Tools.getIntValue(request.getParameter("ciid"), -1);
 CalendarInvitationDetails invDetails = null;
-if (calendarInvitationId>0)
+Identity user = UsersDB.getCurrentUser(request);
+if (user != null && user.isValid() && calendarInvitationId > 0 && status != null && status.matches("[ADT-]"))
 {
 	invDetails = CalendarDB.getInvitation(calendarInvitationId);
 }
-if (invDetails!=null)
+if (invDetails != null && invDetails.getUserId() == user.getUserId())
 {
 	boolean saveOK = CalendarDB.setCalendarInvitationStatus(calendarInvitationId, status);
 	if (saveOK)

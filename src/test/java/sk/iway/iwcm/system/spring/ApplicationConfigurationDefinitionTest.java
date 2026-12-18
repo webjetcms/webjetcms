@@ -17,6 +17,7 @@ import sk.iway.dynamicinstall.DynamicInstallController;
 import sk.iway.dynamicinstall.SpringConfig;
 import sk.iway.iwcm.setup.LicenseController;
 import sk.iway.iwcm.setup.SetupController;
+import sk.iway.iwcm.setup.SetupSecurityConfiguration;
 import sk.iway.iwcm.setup.SetupSpringConfig;
 import sk.iway.webjet.v9.V9JpaDBConfig;
 import sk.iway.webjet.v9.V9SpringConfig;
@@ -33,8 +34,7 @@ class ApplicationConfigurationDefinitionTest {
             assertDefinitionCount(beanFactory, SetupController.class, 1);
             assertDefinitionCount(beanFactory, LicenseController.class, 0);
             assertBeanDefinitionCount(beanFactory, "setupCharacterEncodingFilterRegistration", 1);
-            assertDefinitionCount(beanFactory,
-                SetupApplicationConfiguration.SetupSecurityConfiguration.class, 1);
+            assertDefinitionCount(beanFactory, SetupSecurityConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory, "setupPasswordEncoder", 1);
             assertBeanDefinitionCount(beanFactory, "setupUserDetailsService", 1);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChain", 1);
@@ -53,6 +53,7 @@ class ApplicationConfigurationDefinitionTest {
                 SpringBootStarter.ProductionServletInfrastructureConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory,
                 "persistedSetupAuthenticationCleanupFilterRegistration", 0);
+            assertBeanDefinitionCount(beanFactory, "publicRestErrorFilterRegistration", 0);
             assertDefinitionCount(beanFactory, SpringBootStarter.ProductionServletConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory, "externalWarMultipartServletInitializer", 0);
             assertBeanDefinitionCount(beanFactory, "characterEncodingFilterRegistration", 0);
@@ -90,8 +91,7 @@ class ApplicationConfigurationDefinitionTest {
             assertDefinitionCount(beanFactory, SetupApplicationConfiguration.class, 0);
             assertDefinitionCount(beanFactory, SetupController.class, 0);
             assertBeanDefinitionCount(beanFactory, "setupCharacterEncodingFilterRegistration", 0);
-            assertDefinitionCount(beanFactory,
-                SetupApplicationConfiguration.SetupSecurityConfiguration.class, 0);
+            assertDefinitionCount(beanFactory, SetupSecurityConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChain", 0);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChainRegistration", 0);
 
@@ -101,6 +101,7 @@ class ApplicationConfigurationDefinitionTest {
             assertDefinitionCount(beanFactory, SpringBootStarter.ProductionServletConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory,
                 "persistedSetupAuthenticationCleanupFilterRegistration", 0);
+            assertBeanDefinitionCount(beanFactory, "publicRestErrorFilterRegistration", 0);
             assertProductionServletDefinitions(beanFactory, 0);
             assertDefinitionCount(beanFactory, BaseSpringConfig.class, 0);
             assertDefinitionCount(beanFactory, V9SpringConfig.class, 0);
@@ -131,6 +132,7 @@ class ApplicationConfigurationDefinitionTest {
                 SpringBootStarter.ProductionServletInfrastructureConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory,
                 "persistedSetupAuthenticationCleanupFilterRegistration", 1);
+            assertBeanDefinitionCount(beanFactory, "publicRestErrorFilterRegistration", 1);
             assertDefinitionCount(beanFactory, SpringBootStarter.ProductionServletConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory, "externalWarMultipartServletInitializer", 0);
             assertBeanDefinitionCount(beanFactory, "characterEncodingFilterRegistration", 1);
@@ -154,8 +156,7 @@ class ApplicationConfigurationDefinitionTest {
             assertBeanDefinitionCount(beanFactory, "setupCharacterEncodingFilterRegistration", 0);
             assertBeanDefinitionCount(beanFactory,
                 "licenseRecoveryCharacterEncodingFilterRegistration", 0);
-            assertDefinitionCount(beanFactory,
-                SetupApplicationConfiguration.SetupSecurityConfiguration.class, 0);
+            assertDefinitionCount(beanFactory, SetupSecurityConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChain", 0);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChainRegistration", 0);
         }
@@ -173,6 +174,7 @@ class ApplicationConfigurationDefinitionTest {
                 SpringBootStarter.ProductionServletInfrastructureConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory,
                 "persistedSetupAuthenticationCleanupFilterRegistration", 1);
+            assertBeanDefinitionCount(beanFactory, "publicRestErrorFilterRegistration", 1);
             assertDefinitionCount(beanFactory, SpringBootStarter.ProductionServletConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory, "externalWarMultipartServletInitializer", 1);
             assertProductionServletDefinitions(beanFactory, 0);
@@ -191,12 +193,12 @@ class ApplicationConfigurationDefinitionTest {
 
             assertDefinitionCount(beanFactory, SetupApplicationConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory, "setupCharacterEncodingFilterRegistration", 1);
-            assertDefinitionCount(beanFactory,
-                SetupApplicationConfiguration.SetupSecurityConfiguration.class, 1);
+            assertDefinitionCount(beanFactory, SetupSecurityConfiguration.class, 1);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChain", 1);
             assertBeanDefinitionCount(beanFactory, "setupSecurityFilterChainRegistration", 1);
             assertBeanDefinitionCount(beanFactory,
                 "persistedSetupAuthenticationCleanupFilterRegistration", 0);
+            assertBeanDefinitionCount(beanFactory, "publicRestErrorFilterRegistration", 0);
             assertDefinitionCount(beanFactory, WebjetEmbeddedTomcatConfiguration.class, 0);
             assertBeanDefinitionCount(beanFactory, "webjetTomcatHttpRedirectCustomizer", 0);
         }

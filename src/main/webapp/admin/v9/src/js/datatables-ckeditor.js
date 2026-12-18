@@ -157,9 +157,7 @@ export class DatatablesCkEditor {
 					//console.log("IFRAME CTRL+S, evt=", evt);
 
 					keyEvent.preventDefault();
-					try {
-						that.myWindow.top.WJ.dispatchEvent("WJ.DTE.save", {});
-					} catch (ex) {}
+					WJ.dispatchEvent("WJ.DTE.save", {});
 				}
 			});
 		});
@@ -886,6 +884,7 @@ export class DatatablesCkEditor {
 					{
 						//Need little adjustments
 						var cke_dialog_ui_html = this.getContentElement("wjImage", "wjImageIframe").getElement();
+						this.wjSelectedImageFile = null;
 						cke_dialog_ui_html.getParent().setStyle("padding", "0px");
 						cke_dialog_ui_html.getParent().setStyle("display", "flex");
 						cke_dialog_ui_html.getParent().getParent().getParent().getParent().getParent().getParent().setStyle("padding", "0px");
@@ -1004,7 +1003,15 @@ export class DatatablesCkEditor {
 							var txtUrl = this.getContentElement("info", "txtUrl").getValue();
 
 							var videoFile = "";
-							$.each(video, function(i,v)
+							const selected = this.wjSelectedImageFile;
+							const path = txtUrl.split(/[?#]/, 1)[0];
+							if (selected && (path === selected.path || path === "/thumb" + selected.path)) {
+								if (video.includes("." + selected.extension)) videoFile = txtUrl;
+								else if (!selected.isImage) {
+									alert(WJ.translate("editor.image.useLink.js"));
+									return false;
+								}
+							} else $.each(video, function(i,v)
 							{
 								if (txtUrl.indexOf(v) != -1) {
 									videoFile = txtUrl;
@@ -2721,17 +2728,9 @@ export class DatatablesCkEditor {
 			ckEditorElement.show();
 			pageBuilderElement.hide();
 			if (setData != null) data = setData;
-			else if (data == null) data = this.ckEditorInstance.getData();
-			if (data != null && "pageBuilder"===oldEditingMode) {
-				ck.setMode('wysiwyg');
-				ck.setData(data);
-			}
-			modeReady = new Promise(resolve => {
-				setTimeout(() => {
-					// Preserve the CodeMirror layout delay, but wait for the final content before taking a snapshot.
-					setMode('source').then(() => ck.setData(data, resolve));
-				}, 500);
-			});
+			else if (data == null) data = ck.getData();
+			// Page Builder already keeps the hidden CKEditor in source mode.
+			modeReady = setMode('source').then(() => this.setData(data));
 
 			//nastav select na korektnu hodnotu
 			editorTypeSelector.find("select").selectpicker("val", "html");
@@ -2786,11 +2785,15 @@ export class DatatablesCkEditor {
 			editorTypeSelector.show();
 		}
 
-		this.editorHeightLatest = 0;
-		setTimeout(() => {
+		return modeReady.then(() => {
+			// CodeMirror can have zero dimensions if it was initialized behind Page Builder.
+			this.editorHeightLatest = 0;
 			this.resizeEditor(this);
-		}, 500);
-		return modeReady;
+			if (newEditingMode === 'html') {
+				// Resizing alone keeps the gutter width measured while CodeMirror was hidden.
+				this.myWindow['codemirror_' + ck.id]?.refresh();
+			}
+		});
 	}
 
 	setStyleComboList(sessionCssParsed) {

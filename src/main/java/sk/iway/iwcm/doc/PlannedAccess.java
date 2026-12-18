@@ -58,16 +58,28 @@ public final class PlannedAccess {
      */
     public static boolean isPathAccessible(String path, HttpServletRequest request, HttpServletResponse response) {
         if (!PlannedAssetPaths.containsPlannedPath(path)) return true;
+        try {
+            return isLocalPathAccessible(PlannedAssetPaths.localPath(path), request, response);
+        } catch (IllegalArgumentException ex) {
+            PathFilter.setNoCacheHeaders(response);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return false;
+        }
+    }
+
+    /**
+     * Checks whether the current administrator can write to the planned asset's folder.
+     * @param localPath decoded and validated planned asset or thumbnail path
+     * @param request request providing the administrator session
+     * @param response receives no-cache headers and a 404 when access is denied
+     * @return whether the asset may be served
+     */
+    static boolean isLocalPathAccessible(String localPath, HttpServletRequest request, HttpServletResponse response) {
         PathFilter.setNoCacheHeaders(response);
         Identity user = UsersDB.getCurrentUser(request);
         if (user != null && user.isAdmin()) {
-            try {
-                String localPath = PlannedAssetPaths.localPath(path);
-                if (localPath.startsWith("/thumb/")) localPath = localPath.substring(6);
-                if (user.isFolderWritable(localPath.substring(0, localPath.lastIndexOf('/') + 1))) return true;
-            } catch (IllegalArgumentException exception) {
-                // Invalid URLs receive the same response as inaccessible files.
-            }
+            if (localPath.startsWith("/thumb/")) localPath = localPath.substring(6);
+            if (user.isFolderWritable(localPath.substring(0, localPath.lastIndexOf('/') + 1))) return true;
         }
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
         return false;

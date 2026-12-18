@@ -32,7 +32,7 @@ if(user != null && !user.isAdmin())
 	return;
 }
 
-List conf = ConfDB.getConfig();
+List conf = ConfDB.filterConfDetailsByPerms(user, ConfDB.getConfig());
 List<ConfDetails> confSearch = new ArrayList<ConfDetails>();
 
 Iterator iter;
@@ -42,7 +42,6 @@ ConfDetails con;
 while (iter.hasNext())
 {
 	con = (ConfDetails)iter.next();
-	//TODO: add prefix capability
 	confSearch.add(con);
 }
 encodeObject(confSearch, response.getOutputStream(), response, request);

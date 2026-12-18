@@ -101,6 +101,7 @@ Scenario('from struts to Spring', async ({I, DT, DTE}) => {
     I.clickCss("#pills-dt-qaDataTable-answer-tab");
 
     I.seeCheckboxIsChecked("#DTE_Field_allowPublishOnWeb_0");
+    I.dontSeeCheckboxIsChecked("#DTE_Field_publishOnWeb_0");
 
     //Close editor
     DTE.cancel();

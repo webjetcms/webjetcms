@@ -42,6 +42,19 @@ Zástupný význam má jedna hviezdička na začiatku a jedna na konci vzoru, pr
 
 WebJET nepridáva automatické výnimky pre `localhost` ani loopback adresy. Prázdny zoznam znamená, že WebJET selector smeruje aj tieto požiadavky cez nakonfigurovanú proxy. Neprázdny normalizovaný zoznam sa pri inicializácii zapíše aj do JVM property `http.nonProxyHosts` s oddeľovačom `|`. Prázdny zoznam existujúcu JVM hodnotu neprepíše. Klienti používajúci predvolený Java selector môžu navyše uplatniť jeho automatické loopback výnimky.
 
+## Povolené domény pre presmerovania
+
+V nastavení `allowedExternalHosts` môžete povoliť externé HTTP a HTTPS adresy pre návrat z aplikácií Otázky a odpovede, Anketa, klasické formuláre a zo stránky na vypnutie antispamovej ochrany. Pri prázdnom zozname sú povolené iba lokálne cesty. Zoznam platí aj pre sledované odkazy v hromadných e-mailoch pri zapnutom `replaceExternalLinks`.
+
+Zadajte názvy domén bez protokolu a cesty. Nasledujúci príklad používa jednu doménu na riadok. Domény môžete oddeliť aj čiarkou.
+
+```text
+example.com
+portal.example.net
+```
+
+Každá položka povoľuje uvedenú doménu aj jej subdomény. Prvá položka tak povolí aj `https://www.example.com/kontakt/`. Druhá povolí napríklad `help.portal.example.net`. Na presmerovanie na `shop.example.net` by ste potrebovali samostatnú položku.
+
 ## Odosielanie emailov
 
 SMTP sa nastavuje konfiguračnými premennými WebJET CMS. Pri štarte je možné použiť aj parametre s prefixom `webjet.`, napríklad `-Dwebjet.smtpServer=smtp.example.com`. Priame JVM properties `mail.smtp.*` sa nepreberajú. Každé odoslanie používa vlastné nastavenia a mailovú session, aby sa aplikácie na spoločnom aplikačnom serveri navzájom neovplyvňovali.
@@ -111,6 +124,8 @@ Najjednoduchšie je bežať v režime auto, konf. premennú `clusterNames` nasta
 - hodnota `"auto-"+Tools.getNow()`
 
 Hodnota je skrátená na prvých 16 znakov. Ak je premenná `clusterHostnameTrimFromEnd` nastavená na `true`, použije sa koncových 16 znakov (napr. kubernetes vytvára `hostname` s náhodnou hodnotou na konci).
+
+Pri obnove konfigurácie alebo cache nájdete odosielateľa v stĺpci `node_source` tabuľky `cluster_refresher` vo formáte `menoUzla:UUID`. Meno odosielateľa obsahuje najviac prvých 16 znakov hodnoty `clusterMyNodeName`. Na doručenie adresného oznámenia sa v stĺpci `node_name` používa celé meno príjemcu. Každá inštancia WebJETu dostane pri štarte vlastné UUID. Vďaka tomu preskočí vlastné oznámenie a prevezme zmenu aj od iného uzla s rovnakým menom. Staršie oznámenia bez UUID spracujú všetky príslušné uzly.
 
 Konfiguračná premenná `clusterAutoRandomDelay` nastavuje maximálny čas náhodného oneskorenia v milisekundách pridaný v režime `clusterNames=auto` pri štarte `ClusterRefresher`, `Sender` a pred spustením `CRON` úloh. Pomáha rozložiť štart úloh medzi uzly clustra a znížiť riziko databázového `deadlock`. Hodnota `0` oneskorenie úplne vypne.
 

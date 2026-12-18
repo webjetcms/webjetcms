@@ -23,6 +23,10 @@ import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.UploadFileTools;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.gallery.ImageInfo;
 import sk.iway.iwcm.io.IwcmFile;
@@ -72,6 +76,41 @@ public class UploadFileAction {
 		int groupId = Tools.getIntValue(request.getParameter("groupId"), -1);
 		int docId = Tools.getIntValue(request.getParameter("docId"), -1);
 		String title = request.getParameter("title");
+
+		// Authorize the stored editor target before counters, files or upload hooks.
+		DocDetails target;
+		if (docId > 0) {
+			target = DocDB.getInstance().getDoc(docId, -1, false);
+			if (target == null) {
+				response.sendError(HttpServletResponse.SC_FORBIDDEN);
+				return null;
+			}
+			boolean usesPagePath = Constants.getBoolean("galleryUploadDirVirtualPath") && Tools.isNotEmpty(target.getVirtualPath());
+			if (!usesPagePath && groupId != target.getGroupId()) {
+				response.sendError(HttpServletResponse.SC_FORBIDDEN);
+				return null;
+			}
+		} else {
+			target = new DocDetails();
+			target.setDocId(-1);
+			target.setGroupId(groupId);
+			target.setTitle(title);
+		}
+		if (target.getGroupId() < 1 || GroupsDB.getInstance().getGroup(target.getGroupId()) == null ||
+				(docId < 1 && !GroupsDB.isGroupEditable(user, target.getGroupId())) ||
+				!new EditorService().isPageEditable(user, target, false)) {
+			response.sendError(HttpServletResponse.SC_FORBIDDEN);
+			return null;
+		}
+
+		String subDir = UploadFileTools.getPageUploadSubDir(target, null);
+		if (ContextFilter.isRunning(request) && subDir.startsWith(request.getContextPath()))
+			subDir = ContextFilter.removeContextPath(request.getContextPath(), subDir);
+		if (!user.isFolderWritable(Constants.getString("imagesRootDir") + subDir)) {
+			response.sendError(HttpServletResponse.SC_FORBIDDEN);
+			return null;
+		}
+
 		String fileURL = "";
 		String realPath = null;
 		String fileName = null;
@@ -109,10 +148,6 @@ public class UploadFileAction {
 
 				//adresar odvodime podla posledne editovanej stranky
 				Logger.debug(UploadFileAction.class, "UPLOAD docId="+docId+" groupId="+groupId);
-
-				String subDir = UploadFileTools.getPageUploadSubDir(docId, groupId, title, null);
-				if (ContextFilter.isRunning(request) && subDir.startsWith(request.getContextPath()))
-					subDir = ContextFilter.removeContextPath(request.getContextPath(), subDir);
 
 				IwcmFile f = IwcmFile.fromVirtualPath(Constants.getString("imagesRootDir") + subDir, fileName);
 				if(f.exists())

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.seo.jpa.BotsDetailsDTO;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -40,14 +41,14 @@ public class BotsDetailsRestController extends DatatableRestControllerV2<BotsDet
 
     @Override
     public Page<BotsDetailsDTO> getAllItems(Pageable pageable) {
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         int botId = Tools.getIntValue(getRequest().getParameter("botId"), -1);
         return new DatatablePageImpl<>( SeoService.getUserStatViews(filter, botId) );
     }
 
     @Override
     public Page<BotsDetailsDTO> searchItem(Map<String, String> params, Pageable pageable, BotsDetailsDTO search) {
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         int botId = Tools.getIntValue(getRequest().getParameter("botId"), -1);
         return new DatatablePageImpl<>( SeoService.getUserStatViews(filter, botId) );
     }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "WebJET Security Next"
+  short_description: "Vyberie ďalšiu opravu a pripraví nový chat"
+  default_prompt: "Použi $wj-security-next: zosumarizuj výsledok aktuálnej opravy a priprav ďalší samostatný chat podľa bezpečnostného registra."

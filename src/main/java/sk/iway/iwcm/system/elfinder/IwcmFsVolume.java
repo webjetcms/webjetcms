@@ -3,6 +3,7 @@ package sk.iway.iwcm.system.elfinder;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,19 @@ public class IwcmFsVolume implements FsVolume
 	protected IwcmFile asFile(FsItem fsi)
 	{
 		return ((IwcmFsItem) fsi).getFile();
+	}
+
+	/** Publishes the complete S3 copy, or returns false if the destination uses another backend. */
+	public boolean copyToS3IfApplicable(FsItemEx source, FsItem destination) throws IOException
+	{
+		IwcmFile file = asFile(destination);
+		if (!file.isS3()) return false;
+		if (!canWrite(file.getParentFile())) throw new AccessDeniedException(file.getVirtualPath());
+		if (!FileTools.copyFile(source.openInputStream(), file)) throw new IOException("Cannot copy file to " + file.getVirtualPath());
+
+		Adminlog.add(Adminlog.TYPE_FILE_CREATE, "elfinder createFile, path=" + file.getVirtualPath(), -1, -1);
+		Adminlog.add(Adminlog.TYPE_FILE_SAVE, "elfinder saveFile, path=" + file.getVirtualPath(), -1, -1);
+		return true;
 	}
 
 	@Override
@@ -143,12 +157,32 @@ public class IwcmFsVolume implements FsVolume
 		//adresar / nedovolime zmazat, to je nezmysel zmazat cely web
 		if (file.isDirectory() && canWrite(file) && "/".equals(file.getVirtualPath())==false)
 		{
+			if (!canDeleteTree(file)) return false;
+
 			//JEEFF FileUtils.deleteDirectory(file);
 			deleted = FileTools.deleteDirTree(file);
 			Adminlog.add(Adminlog.TYPE_FILE_DELETE, "elfinder deleteFolder, path="+file.getVirtualPath()+" deleted="+deleted, -1, -1);
 		}
 
 		return deleted;
+	}
+
+	/** Checks directory permissions before any file in the selected tree is deleted. */
+	private boolean canDeleteTree(IwcmFile directory)
+	{
+		if (directory.isJarPackaging() && !IwcmFsDB.useDBStorage(directory.getVirtualPath())) return true;
+		boolean writable = canWrite(directory);
+		if (!writable && !directory.isFile()) return false;
+
+		IwcmFile[] children = directory.listFiles();
+		if (children == null) return false;
+		// DB storage can also classify an extensionless file as a directory. Only a leaf inherits its parent's permission.
+		if (!writable) return children.length == 0;
+		for (IwcmFile child : children)
+		{
+			if (child.isDirectory() && !canDeleteTree(child)) return false;
+		}
+		return true;
 	}
 
 	private boolean canWrite(IwcmFile file)

@@ -31,7 +31,7 @@
         window.location.href="/apps/stat/admin/top-details/?docId=" + docId + "&dateRange=" + dateRange;
     }
 
-    window.domReady.add(function () {
+    window.domReady.add(async function () {
         WJ.showLoader();
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
@@ -40,23 +40,24 @@
         let pieChartVisits;
         let lineChartVisits;
 
+        const defaultSearch = await ChartTools.initReportingFilter();
         topDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
             columns: columns,
             id: "topDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch,
             autoHeight: false,
+            onPreXhr: function(TABLE, e, settings, data) {
+                data.fixed_searchRootDir = $('#rootDir').val();
+            },
             summary: {
                 mode: "all",
                 columns: ["visits", "sessions", "uniqueUsers"],
                 title: "[[#{components.summary.total_title}]]",
             }
         });
-
-        //window.appModule.initGroupIdSelect();
-        ChartTools.initGroupIdSelect();
 
         topDataTable.hideButton("import");
         topDataTable.hideButton("create");
@@ -131,7 +132,6 @@
 
             //add table filter params
             topDataTable.setAjaxUrl(WJ.urlAddParam(url, "chartType", ChartTools.ChartType.Not_Chart));
-            topDataTable.setAjaxUrl(WJ.urlAddParam(topDataTable.getAjaxUrl(), "searchRootDir", $('#rootDir').val()));
             topDataTable.setAjaxUrl(WJ.urlAddParam(topDataTable.getAjaxUrl(), "searchFilterBotsOut", $('#botFilterOut').is(':checked')));
 
             //reload table values

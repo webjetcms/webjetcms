@@ -8,6 +8,17 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%@page import="sk.iway.iwcm.doc.DocDB"%>
 <%@ page import="sk.iway.iwcm.doc.DocDetails" %>
 <iwcm:checkLogon admin="true"/>
+<%
+int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
+int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+%>
+
 <iwcm:menu notName="menuWebpages">
 	<%
 	response.sendRedirect("/admin/403.jsp");
@@ -66,8 +77,6 @@ function setupScroll()
 </script>
 
 <%
-int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
-int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"),-1);
 boolean isNewDoc = false;
 String onlyBody = Tools.getRequestParameter(request, "onlyBody") != null ? "&forwarddoccompare=true" : "";
 String domain = DocDB.getInstance().getDomain(docId);
@@ -88,7 +97,7 @@ String framesetSize = "*,*,300";
         DocDetails doc = docDB.getDoc(docId);
         if (doc != null)
         {
-            DocDetails history = docDB.getDoc(docId, historyId, false);
+            DocDetails history = authorizedHistory;
 			if (history != null) {
 				//out.println(doc.getDateCreated()+" vs " + history.getDateCreated());
 				long abs = Math.abs(doc.getDateCreated() - history.getDateCreated());
@@ -122,7 +131,7 @@ String framesetSize = "*,*,300";
 	</frameset>
 
 <iwcm:present name="isApprove">
-		<frame name="approveFormId"  id="approveFormId" src="/admin/approve_form.jsp?historyid=<%=Tools.getRequestParameter(request, "historyid")%>" scrolling="no" >
+		<frame name="approveFormId"  id="approveFormId" src="/admin/approve_form.jsp?docid=<%=docId%>&historyid=<%=historyId%>" scrolling="no" >
 	</frameset>
 </iwcm:present>
 

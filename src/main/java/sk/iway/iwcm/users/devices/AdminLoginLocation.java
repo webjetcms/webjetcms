@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.stat.SessionClusterService;
@@ -17,7 +18,7 @@ import sk.iway.iwcm.stat.SessionHolder;
  * <p>The login flow has a pre-login lookup and one fallback after authentication:</p>
  * <ol>
  *   <li>The login page runs {@code /admin/scripts/login-location.js}, which calls the external
- *       IP lookup URL from {@link #getLookupUrl()} directly from the browser. It posts only the
+ *       IP lookup URL from {@link #getLookupUrl(HttpServletRequest)} directly from the browser. It posts only the
  *       city and country code to {@code /admin/logon/location/}, where
  *       {@link AdminLoginLocationController} delegates to {@link #prepare(HttpSession, Input)}.</li>
  *   <li>The validated hint is stored under {@link #PENDING}, with its receipt time.
@@ -29,7 +30,7 @@ import sk.iway.iwcm.stat.SessionHolder;
  *       records the device login and sends any new-device notification. {@link SessionHolder}
  *       also reads this location when updating session details.</li>
  *   <li>If the location is still missing, {@link sk.iway.iwcm.admin.layout.LayoutService} calls
- *       {@link #takeRetryUrl(HttpSession)} for the first rendered administration page, including
+ *       {@link #takeRetryUrl(HttpServletRequest)} for the first rendered administration page, including
  *       direct editor links. The same script retries the lookup and posts to
  *       {@code /admin/rest/security/login-location}. The controller updates the current session
  *       and cluster summary through {@link #setLocation(HttpSession, String)}. It also asks
@@ -80,10 +81,11 @@ public final class AdminLoginLocation {
      * <p>An empty API key selects the free endpoint; otherwise the URL includes the encoded paid
      * key, which is visible to the browser. Only success, city and country code are requested.</p>
      *
-     * @return lookup URL, or {@code null} when the configuration is {@code DISABLED}
+     * @param request current login or administration request
+     * @return lookup URL, or {@code null} if lookup is disabled or the device matches the E2E exclusion
      */
-    public static String getLookupUrl() {
-        if (!isEnabled()) return null;
+    public static String getLookupUrl(HttpServletRequest request) {
+        if (!isEnabled() || AdminDeviceService.isIgnoredDevice(request)) return null;
         String key = java.util.Objects.toString(Constants.getString("adminLoginLocationApiKey"), "").trim();
         return (key.isEmpty() ? "https://ipwho.is/?" : "https://ipwhois.pro/?key="
             + URLEncoder.encode(key, StandardCharsets.UTF_8) + "&") + "fields=success,city,country_code";
@@ -137,15 +139,16 @@ public final class AdminLoginLocation {
      * even if the browser lookup fails. {@link #beginLogin(HttpSession)} resets this marker for
      * the next successful login.</p>
      *
-     * @param session current administrator session, or {@code null} when no session exists
+     * @param request current administration request
      * @return lookup URL for the reserved attempt, or {@code null} if the session is absent,
-     *         lookup is disabled, a location is already present or a retry was already reserved
+     *         lookup is disabled for this request, a location is already present or a retry was already reserved
      */
-    public static String takeRetryUrl(HttpSession session) {
-        if (session == null) return null;
-        if (!isEnabled() || getLocation(session) != null || session.getAttribute(RETRIED) != null) return null;
-        session.setAttribute(RETRIED, Boolean.TRUE);
-        return getLookupUrl();
+    public static String takeRetryUrl(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null || getLocation(session) != null || session.getAttribute(RETRIED) != null) return null;
+        String lookupUrl = getLookupUrl(request);
+        if (lookupUrl != null) session.setAttribute(RETRIED, Boolean.TRUE);
+        return lookupUrl;
     }
 
     /**

@@ -28,8 +28,8 @@ Scenario('preview loads on Basic and follows unsaved settings', async ({ I, DTE 
     I.checkOption('#DTE_Field_searchable_1');
     I.waitForText('X-Robots-Tag: noindex, nofollow', 10, output);
     I.selectOption('#DTE_Field_followLinks', 'Povoliť nasledovanie odkazov (follow)');
-    I.waitForText('X-Robots-Tag: noindex', 10, output);
-    I.assertEqual((await I.grabTextFrom(output)).split('\n')[0], 'X-Robots-Tag: noindex', 'Follow must remove nofollow');
+    // The previous noindex, nofollow line has the same prefix until the preview request finishes.
+    I.waitForFunction(selector => document.querySelector(selector)?.textContent.split('\n')[0] === 'X-Robots-Tag: noindex', [output], 10);
     I.selectOption('#DTE_Field_followLinks', 'Zakázať nasledovanie odkazov (nofollow)');
     I.waitForText('X-Robots-Tag: noindex, nofollow', 10, output);
     I.checkOption('#DTE_Field_searchable_0');
@@ -116,6 +116,28 @@ for (const globalRemove of [true, false]) {
         DTE.cancel();
     });
 }
+
+Scenario('preview matches exact header rules after cleaning an unsaved manual URL', ({ I, DTE }) => {
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0');
+    I.jstreeNavigate(['name-autotest-' + suffix]);
+    I.clickCss('#datatableInit_wrapper button.buttons-create');
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.clickCss('#pills-dt-datatableInit-basic-tab');
+    I.uncheckOption('#DTE_Field_generateUrlFromTitle_0');
+    I.uncheckOption('#DTE_Field_urlInheritGroup_0');
+
+    const path = '/name-autotest-' + suffix + '/autotest-http-headers-' + suffix;
+    DTE.fillField('virtualPath', path + ' NÉWS a events.html');
+    I.clickCss('#DTE_Field_navbar');
+    I.waitForText('Referrer-Policy: no-referrer', 10, output);
+    DTE.fillField('virtualPath', path + ' NÉWS events.html');
+    I.clickCss('#DTE_Field_navbar');
+    I.waitForText('Referrer-Policy: same-origin', 10, output);
+
+    I.amAcceptingPopups();
+    DTE.cancel();
+});
 
 Scenario('restore configuration and remove header preview fixtures', ({ I, DT, Document }) => {
     if (originalRemove !== undefined) Document.setConfigValue('urlRemoveSpojky', String(originalRemove), true);

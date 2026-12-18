@@ -22,6 +22,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.common.NonInteractiveLogin;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.ModuleInfo;
 import sk.iway.iwcm.system.Modules;
@@ -35,10 +36,16 @@ public class WebjetAuthentificationProvider implements AuthenticationProvider
 
 	@Override
 	public Authentication authenticate(Authentication auth) throws AuthenticationException {
+		ServletRequestAttributes attr = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+		HttpServletRequest request = attr.getRequest();
+		try (var loginAttempt = new NonInteractiveLogin(request)) {
+			return authenticateCredentials(auth, request);
+		}
+	}
+
+	private Authentication authenticateCredentials(Authentication auth, HttpServletRequest request) {
 		Logger.debug(WebjetAuthentificationProvider.class, "WebjetAuthentificationProvider - authenticate - " + auth.getPrincipal());
 
-        ServletRequestAttributes attr = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
-        HttpServletRequest request = attr.getRequest();
         Prop prop = Prop.getInstance(request);
 
 		boolean isLogonBlocked = LogonTools.isLoginBlocked(request);
@@ -70,7 +77,8 @@ public class WebjetAuthentificationProvider implements AuthenticationProvider
             adminIdentity = new Identity();
             Map<String, String> errors = new Hashtable<>();
             String forward = LogonTools.logon((String)auth.getPrincipal(), (String) auth.getCredentials(), adminIdentity, errors, request, prop);
-            if (errors.get("ERROR_KEY")==null && "logon_ok_admin".equals(forward))
+            if (errors.get("ERROR_KEY")!=null) throw new BadCredentialsException("Bad credentials");
+            if ("logon_ok_admin".equals(forward))
             {
                 adminIdentity.setValid(true);
                 return LogonTools.setUserToSession(request.getSession(), adminIdentity);

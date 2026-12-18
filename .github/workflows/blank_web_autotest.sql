@@ -1229,6 +1229,7 @@ CREATE TABLE `cluster_refresher` (
   `node_name` varchar(255) DEFAULT NULL,
   `class_name` varchar(255) DEFAULT NULL,
   `refresh_time` datetime DEFAULT NULL,
+  `node_source` varchar(64) DEFAULT NULL,
   PRIMARY KEY (`cluster_refresh_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -1350,7 +1351,7 @@ VALUES
 	(6,'Zmazanie záznamov heatmapy','0','30','5','*','*','*','*','sk.iway.iwcm.stat.heat_map.HeatMapCleaner',NULL,'true',NULL,'0',0,1),
 	(7,'Zápis štatistiky návštevnosti','0','*','*','*','*','*','*','sk.iway.iwcm.stat.StatWriteBuffer',NULL,'true',NULL,'0',0,1),
 	(9,'Aktualizácia persistent cache','30','*/5','*','*','*','*','*','sk.iway.iwcm.system.cache.PersistentCacheDB',NULL,'true','node3','false',0,1),
-	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','2013','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
+	(10,'Publikovanie zmien v konfigurácii','0','*/5','*','*','*','*','*','sk.iway.iwcm.system.ConfPreparedPublisher',NULL,'false','all','false',0,1),
 	(11,'Publikovanie zmien súborov v Archíve súborov','0','*/5','*','*','*','*','*','sk.iway.iwcm.components.file_archiv.FileArchivatorInsertLater',NULL,'true','all','false',0,0);
 
 /*!40000 ALTER TABLE `crontab` ENABLE KEYS */;
@@ -2619,6 +2620,11 @@ CREATE TABLE `groups_scheduler` (
   `show_in_sitemap` tinyint(1) DEFAULT NULL,
   `logged_show_in_navbar` tinyint(1) DEFAULT NULL,
   `logged_show_in_sitemap` tinyint(1) DEFAULT NULL,
+  `awaiting_approve` varchar(500) DEFAULT NULL,
+  `approved_by` int(11) DEFAULT NULL,
+  `disapproved_by` int(11) DEFAULT NULL,
+  `approve_date` datetime DEFAULT NULL,
+  `is_delete` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`schedule_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -3207,6 +3213,25 @@ CREATE TABLE `quiz_results` (
   `description` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `quiz_id` (`quiz_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+
+# Dump of table rag_index_queue
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `rag_index_queue`;
+
+CREATE TABLE `rag_index_queue` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `entity_type` varchar(100) NOT NULL,
+  `entity_id` bigint(20) NOT NULL,
+  `action` varchar(20) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 0,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `source_path` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rag_queue` (`entity_type`,`entity_id`,`action`,`domain_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
@@ -4702,6 +4727,7 @@ CREATE TABLE `users` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `mobile_device` varchar(255) DEFAULT NULL,
   `api_key` varchar(255) DEFAULT NULL,
+  `webauthn_user_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `IX_login_name` (`login`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

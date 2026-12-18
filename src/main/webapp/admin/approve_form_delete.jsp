@@ -4,6 +4,17 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <iwcm:checkLogon admin="true"/>
+<%
+int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
+int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
+sk.iway.iwcm.doc.DocDetails authorizedHistory = sk.iway.iwcm.doc.HistoryAccess.getHistory(docId, historyId, sk.iway.iwcm.users.UsersDB.getCurrentUser(request));
+if (authorizedHistory == null) {
+    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+    out.clearBuffer();
+    return;
+}
+%>
+
 
 <html>
 <head>
@@ -19,26 +30,12 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 	{
 		request.setAttribute("user", "user");
 	}
-
-	int historyId = Tools.getIntValue(Tools.getRequestParameter(request, "historyid"), -1);
-	int docId = Tools.getIntValue(Tools.getRequestParameter(request, "docid"), -1);
-	if (historyId>0)
-	{
-		DocDB docDB = DocDB.getInstance();
-		DocDetails doc = docDB.getDoc(docId);
-		if (doc != null)
-		{
-		   doc = docDB.getDoc(-1, historyId);
-			if (doc==null)
-			{
-				request.setAttribute("allreadyRejected", "true");
-			}
-
-		}
-		else
-		{
-			request.setAttribute("allreadyDeleted", "true");
-		}
+	DocDetails currentDoc = DocDB.getInstance().getBasicDocDetails(docId, false);
+	if (currentDoc == null) {
+		request.setAttribute("allreadyDeleted", "true");
+	} else if (GroupsDB.getInstance().isInTrash(currentDoc.getGroupId()) ||
+			GroupsDB.getInstance().isInTrash(authorizedHistory.getGroupId())) {
+		request.setAttribute("isInTrash", "true");
 	}
 
 	String notes = Tools.getRequestParameter(request, "notes");
@@ -57,21 +54,21 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 	<div class="toggle_content" style="padding-top: 5px;">
 		<div id="tabMenu1" style="height: 100px;">
 
-			<iwcm:present name="allreadyRejected">
+			<iwcm:present name="isInTrash">
 				<span class="error">
-					<iwcm:text key="approve.del.allready_rejected"/>:
+					<iwcm:text key="webpage.is_in_trash"/>
 				</span>
 			</iwcm:present>
 
 
-			<iwcm:notPresent name="allreadyRejected">
+			<iwcm:notPresent name="isInTrash">
 
 				<iwcm:present name="allreadyDeleted">
 					<span class="error"><iwcm:text key="approve.del.allready_deleted"/>.</span>
 					<br><br><br><br><br><br>
 				</iwcm:present>
 
-				<iwcm:notPresent name="wrongApproveId">
+				<iwcm:notPresent name="allreadyDeleted">
 					<form action="approvedel.do" method="post">
 					<table border=0 align="left">
 						<tr>

@@ -22,7 +22,9 @@ public class SetupController {
     @GetMapping("/wjerrorpages/setup/setup") 
     public String setup(Model model, HttpServletRequest request, HttpServletResponse response) {
         try {
-            if (SetupCompletionState.rejectIfCompleted(request, response)) return null;
+            if (SetupCompletionState.rejectIfCompleted(request, response)) {
+                return null;
+            }
             String lng = request.getParameter("language");
             return SetupActionsService.setupAction(model, request, response, lng);
         } catch(Exception e) {
@@ -38,14 +40,18 @@ public class SetupController {
         boolean completed = false;
         try {
            started = SetupCompletionState.tryStart(request, response);
-           if (started == false) return null;
+           if (!started) {
+               return null;
+           }
            String view = SetupActionsService.setupSaveAction(setupForm, model, request, response);
            completed = SetupCompletionState.isCompleted(request);
            return view;
         } catch(Exception e) {
            sk.iway.iwcm.Logger.error(e);
         } finally {
-           if (started && completed == false) SetupCompletionState.resetAfterFailure(request);
+           if (started && !completed) {
+               SetupCompletionState.resetAfterFailure(request);
+           }
         }
 
         return null;

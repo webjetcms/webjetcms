@@ -7,10 +7,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.net.SocketException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Hashtable;
@@ -28,6 +31,7 @@ import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.io.s3.S3Path;
 import sk.iway.iwcm.common.AdminTools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
@@ -386,24 +390,31 @@ public class IwcmFsDB
 	}
 
 	/**
-	 * Vrati virtualnu cestu
+	 * Maps a physical path under the web root or configured external domain storage to a CMS path.
 	 *
-	 * @param realPath
-	 * @return
+	 * @param realPath physical filesystem path; may be null
+	 * @return CMS path with forward slashes, or {@code /} if the path is null or cannot be mapped
 	 */
 	public static String getVirtualPath(String realPath)
 	{
+		if (realPath == null) return "/";
 		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"))
 		{
 			String domainVirtualPath = FilePathTools.getVirtualPathHellper(realPath);
 			if (domainVirtualPath != null) return domainVirtualPath;
 		}
 
-		if (realPath == null || realPath.length() < Tools.getRealPath("/").length())
-		{
-			return "/";
+		String rootPath = Tools.getRealPath("/");
+		if (rootPath == null) return "/";
+		String root = rootPath.replace('\\', '/');
+		String absolute = realPath.replace('\\', '/');
+		if (!root.endsWith("/")) root += "/";
+		if (!absolute.startsWith(root)) {
+			try { absolute = new File(realPath).getCanonicalPath().replace('\\', '/'); }
+			catch (IOException ex) { return "/"; }
+			if (!absolute.startsWith(root)) return "/";
 		}
-		String path = "/" + realPath.substring(Tools.getRealPath("/").length()).replace('\\', '/'); //NOSONAR
+		String path = "/" + absolute.substring(root.length());
 		if (path.endsWith("/") && !"/".equals(path))
 		{
 			path = path.substring(0, path.length() - 1);
@@ -431,14 +442,15 @@ public class IwcmFsDB
 	}
 
 	/**
-	 * podla cesty zisti ci sa ma pouzit storage alebo nie.
+	 * Checks whether database storage is enabled for the path, giving S3 routing precedence.
+	 * Administration paths and JSP files are excluded from database storage.
 	 *
-	 * @param virtualPath
-	 *           virtualna cesta!
-	 * @return
+	 * @param virtualPath absolute CMS path
+	 * @return true if database storage is enabled and a configured database directory prefix matches
 	 */
 	public static boolean useDBStorage(String virtualPath) //NOSONAR
 	{
+		if (S3Path.usesS3(virtualPath)) return false;
 		if (useDBStorage==false) return false;
 
 		if (virtualPath.startsWith("/admin") || virtualPath.endsWith(".jsp")) return false;
@@ -476,17 +488,32 @@ public class IwcmFsDB
 	}
 
 	/**
-	 * Zapise obsah InputStreamu do file
+	 * Writes stream content through the destination's configured local, database or S3 storage.
+	 * Failed S3 transfers discard staged content; legacy local and database failures are logged.
 	 *
-	 * @param in
-	 *           vstupne data
-	 * @param file
-	 *           vystupny subor
-	 * @param size
-	 *           velkost vystupneho suboru
+	 * @param in source stream
+	 * @param file destination physical path used to resolve CMS storage
+	 * @param size content length used by database storage; S3 reads until end of stream
+	 * @param closeInStream whether to close the source stream after the write attempt
+	 * @throws UncheckedIOException if an S3 transfer or its stream cleanup fails
 	 */
 	public static void writeFiletoDest(InputStream in, File file, int size,boolean closeInStream)
 	{
+		IwcmFile destination = new IwcmFile(file);
+		if (destination.isS3()) {
+			try {
+				IwcmOutputStream output = new IwcmOutputStream(destination);
+				try { in.transferTo(output); }
+				catch (IOException | RuntimeException ex) { output.abort(); throw ex; }
+				output.close();
+			} catch (IOException ex) { throw new UncheckedIOException(ex); }
+			finally {
+				if (closeInStream) {
+					try { in.close(); } catch (IOException ex) { throw new UncheckedIOException(ex); }
+				}
+			}
+			return;
+		}
 		if (useDBStorage(getVirtualPath(file.getPath())))
 		{
 			Logger.error(IwcmFsDB.class, "writeFileToDest:" + file.getPath());
@@ -650,13 +677,19 @@ public class IwcmFsDB
 		}
 	}
 	/**
-	 * skopiruje subory iba v ramci databazy
+	 * Copies a database-backed file, or delegates to the general copier when either endpoint uses S3.
+	 * Other source backends require no action unless S3 is involved.
 	 *
-	 * @param src
-	 * @param dest
+	 * @param src source file
+	 * @param dest destination file
+	 * @throws UncheckedIOException if a copy involving S3 fails
 	 */
 	public static void copyTo(IwcmFile src, IwcmFile dest)
 	{
+		if (src.isS3() || dest.isS3()) {
+			if (!FileTools.copyFile(src, dest)) throw new UncheckedIOException(new IOException("S3 file copy failed"));
+			return;
+		}
 		if (useDBStorage(src.getVirtualPath()))
 		{
 			try
@@ -735,13 +768,33 @@ public class IwcmFsDB
 	}
 
 	/**
-	 * Zapise subor src z databazy na disk do outFile, ak je nastavene forceOwerwrite tak subor prepise bez ohladu na to, ci je novsi
-	 * @param src
-	 * @param outFile
-	 * @param forceOwerwrite
+	 * Copies a database or S3 file to local disk, optionally bypassing the modification-time check.
+	 * Local sources require no action. S3 errors propagate, while legacy database errors are logged.
+	 *
+	 * @param src physical source path used to resolve the remote CMS file
+	 * @param outFile local destination file
+	 * @param forceOwerwrite whether to copy even when the destination has the same modification time
+	 * @throws UncheckedIOException if reading S3 content or writing its local copy fails
 	 */
 	public static void writeFileToDisk(File src, File outFile, boolean forceOwerwrite)
 	{
+		copyFileToDisk(src, outFile, forceOwerwrite);
+	}
+
+	static boolean copyFileToDisk(File src, File outFile, boolean forceOwerwrite)
+	{
+		IwcmFile source = new IwcmFile(src);
+		if (source.isS3()) {
+			try {
+				if (outFile.exists() && !forceOwerwrite && outFile.lastModified() == source.lastModified()) return true;
+				Files.createDirectories(outFile.toPath().toAbsolutePath().getParent());
+				try (InputStream input = new IwcmInputStream(source); OutputStream output = new FileOutputStream(outFile)) {
+					input.transferTo(output);
+				}
+				outFile.setLastModified(source.lastModified());
+			} catch (IOException ex) { throw new UncheckedIOException(ex); }
+			return true;
+		}
 		if (useDBStorage(getVirtualPath(src.getPath())))
 		{
 			try
@@ -759,26 +812,27 @@ public class IwcmFsDB
 					if(!outFile.exists())
 						if(!outFile.createNewFile())
 							throw new IOException("Unable to create file: "+outFile.getAbsolutePath());
-					InputStream in = new IwcmInputStream(src);
-					int bytesRead = 0;
-					FileOutputStream fos = new FileOutputStream(outFile);
-					while ((bytesRead = in.read(buffer, 0, getBlockSize())) != -1)
+					try (InputStream in = new IwcmInputStream(src); FileOutputStream fos = new FileOutputStream(outFile))
 					{
-						fos.write(buffer, 0, bytesRead);
+						int bytesRead;
+						while ((bytesRead = in.read(buffer, 0, buffer.length)) != -1)
+						{
+							fos.write(buffer, 0, bytesRead);
+						}
 					}
-					in.close();
-					fos.close();
 
 					//jeeff: pretoze ak to tu nebolo, zapisalo, ale po restarte chcelo ulozit do DB!!!
 					outFile.setLastModified(src.lastModified()); //NOSONAR
 				}
 				//getModifiedTable().put(getVirtualPath(src.getPath()), outFile.lastModified());
+				return true;
 			}
 			catch (Exception e)
 			{
 				sk.iway.iwcm.Logger.error(e);
 			}
 		}
+		return false;
 	}
 
 	/**
@@ -789,14 +843,26 @@ public class IwcmFsDB
 	 */
 	public static void writeFileToDB(File src, File outFile)
 	{
+		copyFileToDB(src, outFile);
+	}
+
+	/**
+	 * Replaces a database file with the contents of a local file in one transaction.
+	 * @param src local source file
+	 * @param outFile physical path used to resolve the database destination
+	 * @return true if the replacement succeeded
+	 */
+	public static boolean copyFileToDB(File src, File outFile)
+	{
 			Logger.debug(IwcmFsDB.class, "writeFileToDB2:" + outFile.getPath());
 			Connection db_conn = null;
 			PreparedStatement ps = null;
 
 			int fatId = -1;
-			try
+			try (FileInputStream in = new FileInputStream(src))
 			{
 				db_conn = DBPool.getConnection();
+				db_conn.setAutoCommit(false);
 				if (getFatIdTable().get(getVirtualPath(outFile.getPath())) != null)
 				{
 					fatId = getFatIdTable().get(getVirtualPath(outFile.getPath()));
@@ -827,46 +893,44 @@ public class IwcmFsDB
 							.prepareStatement("insert into file_fat (file_fat_id,fsize,virtual_path,depth,last_modified) values (?,?,?,?,?)");
 				fatId = PkeyGenerator.getNextValue(FAT_ID_COLUMN);
 				ps.setInt(1, fatId);
-				ps.setLong(2, src.length());
+				long size = src.length();
+				ps.setLong(2, size);
 				ps.setString(3, getVirtualPath(outFile.getPath()));
 				ps.setInt(4, IwcmFsDB.getDepth(getVirtualPath(outFile.getPath())));
 				Date dt=new Date();
 				ps.setLong(5,dt.getTime());
 				ps.execute();
 				ps.close();
-				byte[] data = null;
-				FileInputStream in = new FileInputStream(src);
 				ps = db_conn.prepareStatement("insert into file_data (file_fat_id,data) values (?,?)");
-				long numberOfBlocks = (long) Math.ceil((double) src.length() / (double) getBlockSize());
-				for (int i = 0; i < numberOfBlocks; i++)
+				for (long remaining = size; remaining > 0;)
 				{
-					data = new byte[getBlockSize()];
-					in.read(data);
+					int count = (int) Math.min(remaining, getBlockSize());
+					byte[] data = in.readNBytes(count);
+					if (data.length != count || count == 0) throw new IOException("Incomplete file: " + src);
 					ps.setInt(1, fatId);
-					if (i == numberOfBlocks - 1)
-					{
-						byte[] tmp = new byte[(int) (getBlockSize() - (numberOfBlocks * getBlockSize() - src.length()))];
-						System.arraycopy(data, 0, tmp, 0, tmp.length);
-
-						ps.setBytes(2, tmp);
-					}
-					else
-						ps.setBytes(2, data);
+					ps.setBytes(2, data);
 					ps.execute();
-					data = null;
+					remaining -= count;
 				}
+				db_conn.commit();
 				getFatIdTable().put(getVirtualPath(outFile.getPath()), fatId);
 				getModifiedTable().put(getVirtualPath(outFile.getPath()), dt.getTime());
 				ClusterDB.addRefresh(IwcmFsDB.class);
 				ps.close();
-				in.close();
 				db_conn.close();
 				ps = null;
 				db_conn = null;
+				return true;
 			}
 			catch (Exception ex)
 			{
+				if (db_conn != null)
+				{
+					try { db_conn.rollback(); }
+					catch (SQLException rollbackError) { ex.addSuppressed(rollbackError); }
+				}
 				sk.iway.iwcm.Logger.error(ex);
+				return false;
 			}
 			finally
 			{
@@ -1238,8 +1302,9 @@ public class IwcmFsDB
 			}
 			String virtualPath = file.getVirtualPath();
 
-			//imgcache nebudeme ukladat, nema to zmysel
+			// Skip image cache entries and temporary working files.
 			if (virtualPath.contains("/WEB-INF/imgcache")) return false;
+			if (virtualPath.startsWith("/WEB-INF/tmp/")) return false;
 
 			if (virtualPath.indexOf(fileHistory) == -1)
 			{ 	// kvoli zacykleniu - do historie neukladam subory zadresara historie

@@ -264,6 +264,8 @@ public class StatGraphNewDB
 		if(withoutBots)
 			whitelistedQuery = StatNewDB.getWhiteListedUAQuery();
 
+		boolean hasDocList = Tools.isNotEmpty(docList) && !"-1".equals(docList);
+		String rootGroupWhere = hasDocList ? "" : StatDB.getRootGroupWhere("s.group_id", rootGroupId);
 		String[] suffixes = StatNewDB.getTableSuffix(from.getTime(), to.getTime());
 		for (int s=0; s<suffixes.length; s++)
 		{
@@ -277,7 +279,7 @@ public class StatGraphNewDB
 				db_conn = DBPool.getConnection();
 
 				StringBuilder sql;
-				if (Tools.isNotEmpty(docList) && "-1".equals(docList)==false)
+				if (hasDocList)
 				{
 					sql = new StringBuilder("SELECT s.doc_id, COUNT(s.doc_id) AS views").append(
 							" FROM stat_views").append(suffixes[s]).append(" s");
@@ -316,7 +318,7 @@ public class StatGraphNewDB
 					sql = new StringBuilder("SELECT s.doc_id, COUNT(s.doc_id) AS views").append(
 							" FROM stat_views").append(suffixes[s]).append(" s").append(
 							" WHERE view_time>=? AND view_time<=? ");
-					sql.append(StatDB.getRootGroupWhere("s.group_id", rootGroupId));
+					sql.append(rootGroupWhere);
 					sql.append(whitelistedQuery);
 					sql.append(" GROUP BY s.doc_id");
 					sql.append(" ORDER BY views DESC");
@@ -422,6 +424,7 @@ public class StatGraphNewDB
 						sql = new StringBuilder("SELECT s.doc_id, COUNT(s.doc_id) AS views, ");
 						sql.append(StatNewDB.getDMYSelect("s.view_time"));
 						sql.append(" FROM stat_views").append(suffixes[s]).append(" s WHERE s.doc_id=? AND s.view_time>=? AND s.view_time<=? ").append(whitelistedQuery);
+						sql.append(rootGroupWhere);
 						sql.append(" GROUP BY s.doc_id, ").append(StatNewDB.getDMYGroupBy("s.view_time")).append(" ORDER BY views DESC");
 
 						Logger.debug(StatGraphNewDB.class, "sql 2:"+sql.toString());

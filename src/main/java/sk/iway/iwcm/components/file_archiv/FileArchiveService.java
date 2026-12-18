@@ -904,9 +904,18 @@ public class FileArchiveService extends FileArchivSupportMethodsService {
 
 		if(moveBelowFileId < 1) return RECORD_NOT_FOUND;
 
-		//Verify, that moveBelowFileId is valid history version of this file
+		// service.referenceId is the edited record ID from fab.id. Resolve its owning main document
+		// from the stored reference: -1 identifies a main record, otherwise referenceId points to its main.
+		FileArchivatorBean editedFile = repository.findFirstByIdAndDomainId(referenceId, domainId).orElse(null);
+		if(editedFile == null) return RECORD_NOT_FOUND;
+		Long mainFileId = editedFile.getReferenceId() == -1 ? editedFile.getId() : editedFile.getReferenceId();
+
 		FileArchivatorBean fileMoveBelowBean = repository.findFirstByIdAndDomainId(Long.valueOf(moveBelowFileId), domainId).orElse(null);
 		if(fileMoveBelowBean == null) return RECORD_NOT_FOUND;
+		Long moveBelowReferenceId = fileMoveBelowBean.getReferenceId() == -1 ? fileMoveBelowBean.getId() : fileMoveBelowBean.getReferenceId();
+		// The insertion point may be the main record or its history, but must belong to the same document.
+		// Domain equality alone is insufficient; reject a different thread before any FS or DB write.
+		if(mainFileId < 1 || mainFileId.equals(moveBelowReferenceId) == false) return ACTION_NOT_SUPPORTED;
 
 		String dateStamp = FileArchivatorKit.getDateStampAsString(fab.getDateInsert());
 		String uniqueFileName = FileArchivatorKit.getUniqueFileName(fileToUploadName, getFileDirPath(), dateStamp);
@@ -915,15 +924,14 @@ public class FileArchiveService extends FileArchivSupportMethodsService {
 		String responseTxt = createWriteCheckFile( getFileDirPath() + uniqueFileName );
 		if(responseTxt != null) return "components.file_archiv.move_file_failed";
 
-		Long moveBelowReferenceId = fileMoveBelowBean.getReferenceId().longValue() == -1 ? fileMoveBelowBean.getId() : fileMoveBelowBean.getReferenceId();
-
-		prepareFileArchivatorBean(getFileDirPath(), uniqueFileName, moveBelowReferenceId, true);
+		// Use the verified main ID for both the new history record and the subsequent history reorder.
+		prepareFileArchivatorBean(getFileDirPath(), uniqueFileName, mainFileId, true);
 		fab.setOrderId(-1);
 
 		if(fab.saveWithDebugLog(getClass(), MOVE_BEHIND) == false) return "components.file_archiv.record_saved_fail";
 
 		//inkrementujeme order id - only allready uploaded files aka -1
-		for(FileArchivatorBean archivBean : repository.findAllByReferenceIdAndUploadedAndDomainId(moveBelowReferenceId, -1, domainId)) {
+		for(FileArchivatorBean archivBean : repository.findAllByReferenceIdAndUploadedAndDomainId(mainFileId, -1, domainId)) {
 			if(archivBean.getOrderId() > fileMoveBelowBean.getOrderId()) {
 				archivBean.setOrderId(archivBean.getOrderId() + 1);
 				archivBean.saveWithDebugLog(getClass(), MOVE_BEHIND);

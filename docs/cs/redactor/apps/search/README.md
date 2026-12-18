@@ -29,7 +29,7 @@ Systém podporuje následující typy vyhledávání:
 - **Lucene** – vyhledávání pomocí knihovny [Lucene](https://lucene.apache.org/), která tvoří základ i systému Elastic Search.
   - Nastavte konfigurační proměnnou `luceneAsDefaultSearch` na hodnotu `true`, nebo proměnnou `searchType` na hodnotu `lucene`.
   - Spusťte prvotní indexování přes `/components/search/lucene_console.jsp`.
-- **Sémantické vyhledávání** – vyhledávání pomocí pgvector.
+- **Sémantické vyhledávání** – vyhledávání podle významu textu.
   - Nastavte proměnnou `searchType` na hodnotu `semantic`, nebo zvolte typ přímo v aplikaci. Povolte sémantické vyhledávání nastavením proměnné `ragSemanticSearchEnabled` na `true`.
   - Více se dočtete v části [Sémantické vyhledávání](../semantic-search/README.md).
 - **Hybridní vyhledávání** – kombinuje sémantické vyhledávání s fulltextem nad indexovanými částmi textu.
@@ -40,15 +40,17 @@ Systém podporuje následující typy vyhledávání:
 
 RAG odpověď není samostatný typ vyhledávání. Je to doplněk k sémantickému nebo hybridnímu vyhledávání, který z nalezeného kontextu vygeneruje krátkou odpověď a zobrazí ji před seznamem výsledků.
 
+Při databázovém vyhledávání (`db`) se na vybrané straně výsledků ověří skupiny uživatelů návštěvníka. Pokud stránka nemá vlastní skupiny, použijí se skupiny její složky a potom výchozí nastavení `passwordProtectedAutoId`. Nepřístupné stránky se vynechají. Zobrazených položek proto může být méně, než odpovídá celkovému počtu shod.
+
 ### Porovnání typů vyhledávání
 
 | | Databázové (`db`) | Lucene | Sémantické (`semantic`) | Hybridní (`hybrid`) |
 | --- | --- | --- | --- | --- |
-| Technologie | SQL LIKE / FULLTEXT | `Apache Lucene` | Embeddingy nastaveného AI poskytovatele + `pgvector` | `pgvector` + fulltext nad chunky |
+| Technologie | SQL LIKE / FULLTEXT | `Apache Lucene` | Embeddingy nastaveného AI poskytovatele + vektorové vyhledávání | vektorové vyhledávání + fulltext nad chunky |
 | Shoda | Klíčová slova | Klíčová slova + skloňování | Sémantický význam | Sémantický význam i přesná slova |
 | Výsledky bez shody slov | Ne | Částečně | Ano | Ano |
 | Vhodné pro krátké dotazy | Omezeno | Ano | Částečně | Ano |
-| Požadavky | Primární DB | Lucene index | `PostgreSQL` + `pgvector` + AI poskytovatel s podporou embeddingů | `PostgreSQL` + `pgvector` + AI poskytovatel s podporou embeddingů |
+| Požadavky | Primární DB | Lucene index | PostgreSQL s pgvector, MariaDB Vector nebo SQL Server 2025+ + AI poskytovatel s podporou embeddingů | PostgreSQL s pgvector, MariaDB Vector nebo SQL Server 2025+ + AI poskytovatel s podporou embeddingů |
 | Cena | Zdarma | Zdarma | Podle zvoleného poskytovatele a modelu | Podle zvoleného poskytovatele a modelu |
 
 ## Zobrazení aplikace

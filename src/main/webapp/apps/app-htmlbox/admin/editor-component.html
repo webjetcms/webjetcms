@@ -29,6 +29,8 @@
                 }
             });
 
+            docDetails.addEventListener("webjet-jstree-page-saved", setIframeSrcForDoc);
+
             window.addEventListener("WJ.jstree.item.remove", function(e) {
                 let locationSearch = e.srcElement.location.search;
                 if(isNullOrUndefined(locationSearch) == false && locationSearch.includes("name=sk.iway.iwcm.components.apphtmlbox.HtmlBoxApp")) {

@@ -35,6 +35,7 @@ import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkEntity;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkRepository;
 import sk.iway.iwcm.rag.vectorjpa.EmbeddingChunkStatus;
 import sk.iway.iwcm.rag.vectorstore.VectorSearchResult;
+import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -110,6 +111,8 @@ public class MarkdownSearchService {
         if (SpamProtection.canPost("search", "", request) == false) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Search limit reached. Please try again later.");
         }
+        StatDB.addStatSearchLocal(normalizedQuery, 0, request);
+
         Cache cache = Cache.getInstance();
         String cacheQuery = Normalizer.normalize(normalizedQuery, Normalizer.Form.NFD)
             .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);

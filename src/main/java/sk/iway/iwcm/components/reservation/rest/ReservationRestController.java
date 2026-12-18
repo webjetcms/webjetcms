@@ -6,12 +6,12 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +36,6 @@ import sk.iway.iwcm.components.reservation.jpa.ReservationObjectTimesEntity;
 import sk.iway.iwcm.components.reservation.jpa.ReservationObjectTimesRepository;
 import sk.iway.iwcm.components.reservation.jpa.ReservationRepository;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
@@ -45,6 +44,7 @@ import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.NotifyBean.NotifyType;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.jpa.DefaultTimeValueConverter;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UsersDB;
 
 @RestController
@@ -321,35 +321,34 @@ public class ReservationRestController extends DatatableRestControllerV2<Reserva
         String unexpectedError = getProp().getText("html_area.insert_image.error_occured");
         String errorTitle = getProp().getText("reservation.reservations.password_for_delete.error_title");
 
-        //Check if reservation object need password
-        if(Tools.isTrue(entity.getEditorFields().getNeedPasswordToDelete())) {
-            Prop prop = getProp();
-            Optional<ReservationObjectEntity> optReservationObject = ror.findFirstByIdAndDomainId(entity.getReservationObjectId(), CloudToolsForCore.getDomainId());
+        int domainId = CloudToolsForCore.getDomainId();
+        ReservationEntity stored = reservationRepository.findFirstByIdAndDomainId(id, domainId).orElse(null);
+        ReservationObjectEntity reservationObject = stored == null || stored.getReservationObjectId() == null ? null
+            : ror.findFirstByIdAndDomainId(stored.getReservationObjectId(), domainId).orElse(null);
+        if (reservationObject == null) {
+            addNotify(new NotifyBean(errorTitle, getProp().getText("reservation.reservations.password_for_delete.error_entity_not_found"), NotifyType.ERROR, 15000));
+            return false;
+        }
 
-            if(!optReservationObject.isPresent()) {
-                addNotify(new NotifyBean(errorTitle, getProp().getText("reservation.reservations.password_for_delete.error_entity_not_found"), NotifyType.ERROR, 15000));
-                return false;
-            }
-
-            @SuppressWarnings("unchecked")
-            Map<Long, String> deletePasswords = (Map<Long, String>)getRequest().getSession().getAttribute(SESSION_ATRIBUTE_NAME);
-
-            String password = deletePasswords.get(entity.getReservationObjectId());
-
-            if(password == null) {
+        // Only the stored object's password determines whether deletion needs verification.
+        if (Tools.isNotEmpty(reservationObject.getPassword())) {
+            HttpSession session = getRequest().getSession(false);
+            Object passwords = session == null ? null : session.getAttribute(SESSION_ATRIBUTE_NAME);
+            Object password = passwords instanceof Map<?, ?> deletePasswords ? deletePasswords.get(stored.getReservationObjectId()) : null;
+            if (!(password instanceof String)) {
                 addNotify(new NotifyBean(errorTitle, unexpectedError, NotifyType.ERROR, 15000));
                 return false;
             }
 
-            //Verify password
-            if(optReservationObject.get().checkPasswordAndHashEquality(password, optReservationObject.get().getPassword())) reservationRepository.delete(entity);
-            else {
-                String errorText = prop.getText("reservation.reservations.password_for_delete.error_bad_password_1") + " <b>" + optReservationObject.get().getName() + " </b> ";
-                errorText += prop.getText("reservation.reservations.password_for_delete.error_bad_password_2") + " <b>" + id + " </b> ";
-                errorText += prop.getText("reservation.reservations.password_for_delete.error_bad_password_3");
+            if (!reservationObject.checkPasswordAndHashEquality((String) password, reservationObject.getPassword())) {
+                String errorText = getProp().getText("reservation.reservations.password_for_delete.error_bad_password_1") + " <b>" + ResponseUtils.filter(reservationObject.getName()) + " </b> ";
+                errorText += getProp().getText("reservation.reservations.password_for_delete.error_bad_password_2") + " <b>" + id + " </b> ";
+                errorText += getProp().getText("reservation.reservations.password_for_delete.error_bad_password_3");
                 addNotify(new NotifyBean(errorTitle, errorText, NotifyType.ERROR, 15000));
+                return false;
             }
-        } else reservationRepository.delete(entity);
+        }
+        reservationRepository.delete(stored);
 
         return true;
     }
@@ -365,7 +364,7 @@ public class ReservationRestController extends DatatableRestControllerV2<Reserva
                 //for some reason time part is lost even when in DB its saved good
                 entity.setDateFrom( DefaultTimeValueConverter.combineDateWithTime(entity.getDateFrom(), entity.getEditorFields().getReservationTimeFrom()) );
                 entity.setDateTo( DefaultTimeValueConverter.combineDateWithTime(entity.getDateTo(), entity.getEditorFields().getReservationTimeTo()) );
-                reservationService.sendAcceptationEmail(entity, getRequest());
+                reservationService.sendAcceptationEmail(entity, getRequest(), saved.getId());
             }
 
             //Send email only if reservation was created - new only

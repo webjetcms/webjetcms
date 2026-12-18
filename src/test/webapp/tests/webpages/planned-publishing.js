@@ -57,9 +57,11 @@ Scenario('Keep live content and an ordinary draft while preparing media', async 
     I.waitForElement(locate('.elfinder-navbar-dir.ui-state-active').withText('Obrázky'), 20);
     I.waitForInvisible('.elfinder-notify', 10);
     I.click(locate('.elfinder-navbar-dir').withText('Obrázky - plánované'));
-    I.waitForElement(locate('.elfinder-navbar-dir.ui-state-active').withText('Obrázky - plánované'), 10);
-    I.click('.elfinder-button-icon-mkdir');
-    I.fillField('.elfinder-cwd-filename[title="Nový priečinok"] textarea', title);
+    I.waitForText('Médiá tejto stránky/Obrázky - plánované', 15, '.elfinder-path');
+    I.clickCss('.elfinder-button:not(.ui-state-disabled) .elfinder-button-icon-mkdir');
+    const folderNameInput = '.elfinder-cwd-filename :is(input, textarea)';
+    I.waitForVisible(folderNameInput, 10);
+    I.fillField(folderNameInput, title);
     I.pressKey('Enter');
     I.waitForText(title, 10, '.elfinder-cwd-wrapper');
     I.doubleClick(locate('.elfinder-cwd-filename').withText(title));

@@ -15,6 +15,8 @@ import java.util.Optional;
 @Repository
 public interface DocHistoryRepository extends JpaRepository<DocHistory, Long>, JpaSpecificationExecutor<DocHistory> {
 
+    boolean existsByIdAndDocId(Long id, int docId);
+
     List<DocHistory> findByDocIdAndPublicableTrueOrderByIdDesc(Integer docId);
 
     List<DocHistory> findByPublicableTrue();
@@ -59,6 +61,26 @@ public interface DocHistoryRepository extends JpaRepository<DocHistory, Long>, J
     @Modifying
     @Query(value = "UPDATE DocHistory SET actual = :actual WHERE id IN :historyIds")
     public void updateActual(@Param("actual")boolean actual, @Param("historyIds")List<Integer> historyIds);
+
+    /** Updates only the pending state of the history snapshot authorized by the service. */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE DocHistory dh SET dh.awaitingApprove = :next, dh.disapprovedBy = :disapprovedBy, dh.syncStatus = 1 "
+        + "WHERE dh.id = :#{#history.id} AND dh.docId = :#{#history.docId} AND dh.groupId = :#{#history.groupId} "
+        + "AND dh.awaitingApprove = :#{#history.awaitingApprove} AND dh.approvedBy = -1 "
+        + "AND (dh.actual IS NULL OR dh.actual = false) AND (dh.disapprovedBy IS NULL OR dh.disapprovedBy <= 0) "
+        + "AND (dh.isDelete = :#{#history.isDelete} OR (dh.isDelete IS NULL AND :#{#history.isDelete} IS NULL))")
+    int updatePendingApprovalState(@Param("history") DocHistory history, @Param("next") String next,
+        @Param("disapprovedBy") Integer disapprovedBy);
+
+    /** Removes the authorized pending delete request before page changes or notifications. */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM DocHistory dh WHERE dh.id = :#{#history.id} "
+        + "AND dh.docId = :#{#history.docId} AND dh.groupId = :#{#history.groupId} "
+        + "AND dh.awaitingApprove = :#{#history.awaitingApprove} AND dh.approvedBy = -1 "
+        + "AND (dh.actual IS NULL OR dh.actual = false) AND (dh.disapprovedBy IS NULL OR dh.disapprovedBy <= 0) AND dh.isDelete = true")
+    int deletePendingApproval(@Param("history") DocHistory history);
 
     //
     @Transactional

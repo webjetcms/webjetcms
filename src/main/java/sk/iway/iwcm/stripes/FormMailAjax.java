@@ -15,6 +15,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.form.FormMailAction;
+import sk.iway.iwcm.form.FormMailNavigation;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.stripes.ActionContextJavaScriptResolution;
 import sk.iway.iwcm.tags.JSEscapeTag;
@@ -50,7 +51,8 @@ public class FormMailAjax implements ActionBean, ValidationErrorHandler
 
 		//POZOR vsetky request pemenne treba ziskavat z tohto, nie z context.getRequest() - inak by neslo nastavenie formu cez databazove hodnoty
 		HttpServletRequest request = FormMailAction.fillRequestWithDatabaseOptions(formName, context.getRequest(), null);
-		String forward = FormMailAction.saveForm(request, null, null, getContext());
+		FormMailAction.saveForm(request, null, null, getContext());
+		FormMailNavigation.Result navigation = FormMailNavigation.getResult(request);
 
 		if (context.getValidationErrors().size()>0)
 		{
@@ -59,39 +61,39 @@ public class FormMailAjax implements ActionBean, ValidationErrorHandler
 
 		//tato metoda berie hodnotu podla session, takze sa pouzije spravny jazyk
 		Prop prop = Prop.getInstance(PageLng.getUserLng(getContext().getRequest()));
-		if (forward.indexOf("formsend=true")!=-1)
+		if (navigation.failure() == null)
 		{
 			String key = "checkform.sent";
-			if (forward.indexOf("DoubleOptIn")!=-1) key = "checkform.sentDoubleOptIn";
+			if (navigation.doubleOptIn()) key = "checkform.sentDoubleOptIn";
 
 			context.getMessages().add(new SimpleMessage(prop.getTextWithSuffix(key, formName)));
-			String forwardOk = request.getParameter("forward");
-			if (Tools.isNotEmpty(forwardOk))
+			String forwardOk = navigation.target();
+			if (forwardOk != null)
 			{
 				context.getMessages().add(new SimpleMessage("<script type='text/javascript'>window.location.href=\""+ Tools.replace(JSEscapeTag.jsEscape(forwardOk), "&amp;", "&")+"\";</script>"));
 			}
 		}
-		else if (forward.indexOf("formfail=formIsAllreadySubmitted")!=-1)
+		else if ("formIsAllreadySubmitted".equals(navigation.failure()))
 		{
 			context.getValidationErrors().add("notSendMessage", new SimpleError(prop.getText("checkform.formIsAllreadySubmitted")));
 		}
-		else if (forward.indexOf("formfail=javascript")!=-1)
+		else if ("javascript".equals(navigation.failure()))
 		{
 			context.getValidationErrors().add("notSendMessage", new SimpleError(prop.getText("checkform.fail_javascript")));
 		}
-		else if (forward.indexOf("formfail=probablySpamBot")!=-1)
+		else if (navigation.failure().startsWith("probablySpamBot"))
 		{
 			context.getValidationErrors().add("notSendMessage", new SimpleError(prop.getText("checkform.fail_probablySpamBot")));
 		}
-		else if (forward.indexOf("formfail=requiredFields")!=-1)
+		else if ("requiredFields".equals(navigation.failure()))
 		{
 			context.getValidationErrors().add("recipients", new SimpleError(prop.getText("checkform.fail_requiredFields")));
 		}
-		else if (forward.indexOf("formfail=bad_file")!=-1)
+		else if ("bad_file".equals(navigation.failure()))
 		{
 			context.getValidationErrors().add("recipients", new SimpleError(prop.getText("checkform.bad_file")));
 		}
-		else if (forward.indexOf("formfail=captcha")!=-1)
+		else if ("captcha".equals(navigation.failure()))
 		{
 			context.getValidationErrors().add("recipients", new SimpleError(prop.getText("captcha.textNotCorrect")));
 		}

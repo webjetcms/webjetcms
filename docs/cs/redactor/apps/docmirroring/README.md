@@ -6,7 +6,7 @@ Funkcionalita je za účelem odlehčení redaktorů při vytváření stránek a
 
 ## Nastavení
 
-V rámci WebJET CMS zrcadlení struktury aktivuje nastavením konfigurační proměnné ```structureMirroringConfig``` s definicí, které adresáře mají být takto provázány.
+Zrcadlení vyžaduje licencovaný modul **Zrcadlení** (`cmp_mirroring`). V proměnné `structureMirroringConfig` nastavte, které složky se mají navzájem zrcadlit. Bez modulu WebJET toto nastavení ignoruje. Pokud jste proměnnou nastavili před aktivací modulu, po aktivaci ji znovu uložte, aby se propojily kořenové složky a jejich hlavní stránky.
 
 Formát zápisu je následující:
 

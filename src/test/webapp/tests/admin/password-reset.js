@@ -382,7 +382,7 @@ function setValueToRecoverPassword(I, valueToRecoverPassword, isAdminSection = t
   I.waitForVisible('input[name="loginName"]');
   I.fillField('input[name="loginName"]', valueToRecoverPassword);
   I.clickCss('button#register-submit-btn');
-  I.see('Ak Vaše konto existuje heslo Vám bolo zaslané na e-mailovú adresu.');
+  I.waitForText('Ak Vaše konto existuje heslo Vám bolo zaslané na e-mailovú adresu', 10, '.alert-success');
 }
 
 async function checkUsersSelectOptions(I, users, isAdminSection) {

@@ -63,10 +63,6 @@ public class WebjetSecurityService {
     }
 
     public boolean isAdmin() {
-        if (hasAuthority("ROLE_Group_admin")) {
-            return true;
-        }
-
         UserDetails currentUser = getUser();
         return currentUser != null && currentUser.isAdmin();
     }

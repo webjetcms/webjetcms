@@ -16,21 +16,19 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.reservation.rest.ReservationService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.i18n.Prop;
 
 /**
- * ReservationManager.java - vykonava pracu s databazou, posiela e-mail,
- * generuje hash pre ReservationAjaxAction.java
+ * Stores reservations and reservation objects for the legacy components and notifies approvers.
  *
  * @Title webjet4
  * @Company Interway s.r.o. (www.interway.sk)
@@ -44,6 +42,12 @@ public class ReservationManager
 {
 	protected ReservationManager() {
 		//utility class
+	}
+
+	/** Checks whether the current administrator can access personal reservation details. */
+	public static boolean canViewReservationDetails(Identity user)
+	{
+		return user != null && user.isValid() && user.isAdmin() && user.isEnabledItem("cmp_reservation");
 	}
 
 	private static ReservationBean fillReservationBean(ResultSet rs)
@@ -742,99 +746,76 @@ public class ReservationManager
 	 * @param prop
 	 *           - properties, ktore sa pouzije na pisanie emailu
 	 * @return 0 - ak ulozenie do databazy prebehlo v poriadku, 1 - ak pouzivatel
-	 *         nezadal objekt
+	 *         nezadal objekt, 2 - ak sa rezerváciu nepodarilo uložiť v aktuálnej doméne
 	 * @throws ParseException
 	 */
 	public static int addReservation(ReservationBean reservation, String serverName, Prop prop, String lng) throws ParseException
 	{
-		int returnValue = 0; // uspesne pridanie rezervacie
-		String dateFrom = "";
-		String dateTo = "";
-		if (reservation.getReservationObjectId() == 0)
-			return (1); // je potrebne vybrat objekt
-		boolean mustReservationAccepted = ReservationManager.mustReservationObjectAccepted(reservation.getReservationObjectId());
-		if (mustReservationAccepted)
-			reservation.setHashValue(ReservationManager.generateHash(reservation.getName() + reservation.getDateFrom()));
-		else
-			reservation.setHashValue("");
+		return addReservation(reservation, "http://" + serverName, prop);
+	}
 
-		//toto sa deje iba pri novej rezervacii, pri existujucej to meni admin
-		if(reservation.getReservationId()<1)
-		{
-			if (!mustReservationAccepted)
-				reservation.setAccepted(true);
-			else
-				reservation.setAccepted(false);
-		}
-		// ak musi byt rezervacia schvalena, nastav, ze to este nie je schvalene
-		// ak nemusi byt schvalena, nastav true, cize uz je to akoze schvalene
-		boolean accept = false;
-		if (reservation.isAccepted())
-			accept = true;
-		// formatovanie datumov do stringu kvoli rozdeleniu casu a datumu na dve
-		// polozky
-		DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-		dateFrom = formatter.format(reservation.getDateFrom());
-		dateTo = formatter.format(reservation.getDateTo());
-		DateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm");
-		Date from = sdf.parse(dateFrom + " " + reservation.getStartTime());
-		Date to = sdf.parse(dateTo + " " + reservation.getFinishTime());
-		Connection db_conn = null;
-		PreparedStatement ps = null;
+	static int addReservation(ReservationBean reservation, String baseHref, Prop prop) throws ParseException
+	{
+		if (reservation.getReservationObjectId() == 0) return 1;
 
-		String sql = "INSERT INTO reservation (reservation_object_id, date_from, date_to, name, surname, email, "
-					+ "purpose, accepted, hash_value, phone_number, domain_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-		if(reservation.getReservationId()>0)
+		boolean updating = reservation.getReservationId() > 0;
+		boolean needsApproval = !updating && mustReservationObjectAccepted(reservation.getReservationObjectId());
+		DateFormat day = new SimpleDateFormat("yyyy-MM-dd");
+		DateFormat dateTime = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+		Date from = dateTime.parse(day.format(reservation.getDateFrom()) + " " + reservation.getStartTime());
+		Date to = dateTime.parse(day.format(reservation.getDateTo()) + " " + reservation.getFinishTime());
+
+		// Approval decisions on existing records belong to the administration.
+		String sql;
+		if (updating) {
 			sql = "UPDATE reservation SET reservation_object_id=?, date_from=?, date_to=?, name=?, surname=?, email=?, "
-						+ "purpose=?, accepted=?, hash_value=?, phone_number=?, domain_id=? WHERE reservation_id=?";
+				+ "purpose=?, phone_number=? WHERE reservation_id=? AND domain_id=?";
+		} else {
+			String initialStatus = needsApproval ? "NULL" : DB.getBooleanSql(true);
+			sql = "INSERT INTO reservation (reservation_object_id, date_from, date_to, name, surname, email, "
+				+ "purpose, phone_number, domain_id, accepted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, " + initialStatus + ")";
+		}
 
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
-			int psCounter = 1;
-			ps.setInt(psCounter++, reservation.getReservationObjectId());
-			ps.setTimestamp(psCounter++, new Timestamp(from.getTime()));
-			ps.setTimestamp(psCounter++, new Timestamp(to.getTime()));
-			ps.setString(psCounter++, reservation.getName());
-			ps.setString(psCounter++, reservation.getSurname());
-			ps.setString(psCounter++, reservation.getEmail());
-			ps.setString(psCounter++, reservation.getPurpose());
-			ps.setBoolean(psCounter++, accept);
-			ps.setString(psCounter++, reservation.getHashValue());
-			ps.setString(psCounter++, reservation.getPhoneNumber());
-			ps.setInt(psCounter++, CloudToolsForCore.getDomainId());
-			//ak je to update nastavime co updateujeme
-			if(reservation.getReservationId()>0)
-				ps.setInt(psCounter++, reservation.getReservationId());
-			ps.executeUpdate();
-			ps.close();
-			db_conn.close();
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-			returnValue = 2;
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
+		int reservationId = reservation.getReservationId();
+		try (Connection connection = DBPool.getConnection()) {
+			connection.setAutoCommit(false);
+			try (PreparedStatement ps = needsApproval
+					? connection.prepareStatement(sql, new String[] { "reservation_id" })
+					: connection.prepareStatement(sql)) {
+				int index = 1;
+				ps.setInt(index++, reservation.getReservationObjectId());
+				ps.setTimestamp(index++, new Timestamp(from.getTime()));
+				ps.setTimestamp(index++, new Timestamp(to.getTime()));
+				ps.setString(index++, reservation.getName());
+				ps.setString(index++, reservation.getSurname());
+				ps.setString(index++, reservation.getEmail());
+				ps.setString(index++, reservation.getPurpose());
+				ps.setString(index++, reservation.getPhoneNumber());
+				if (updating) ps.setInt(index++, reservationId);
+				ps.setInt(index, CloudToolsForCore.getDomainId());
+				if (ps.executeUpdate() != 1) {
+					connection.rollback();
+					return 2;
+				}
+				if (needsApproval) {
+					try (ResultSet keys = ps.getGeneratedKeys()) {
+						if (!keys.next())
+							throw new SQLException("Missing generated reservation ID");
+						reservationId = keys.getInt(1);
+					}
+				}
+				connection.commit();
+			} catch (SQLException ex) {
+				connection.rollback();
+				throw ex;
 			}
-			catch (Exception ex2)
-			{
-			}
+		} catch (Exception ex) {
+			Logger.error(ex);
+			return 2;
 		}
-		if (mustReservationAccepted && reservation.getReservationId()<1)
-			ReservationManager.sendAcceptationEmail(reservation, serverName, prop, lng);
-		return returnValue;
+		if (!updating) reservation.setAccepted(!needsApproval);
+		if (needsApproval) sendAcceptationEmail(reservation, reservationId, baseHref, prop);
+		return 0;
 	}
 
 	private static String notNull(String s) {
@@ -842,67 +823,9 @@ public class ReservationManager
 		return s;
 	}
 
-	/**
-	 * Posle akceptacny e-mail na adresu schvalovatela, hned po submitnuti
-	 * rezervacie
-	 *
-	 * @param reservation
-	 *           - objekt, v ktorom su ulozene jednotlive vlastnosti danej
-	 *           rezervacie
-	 * @param serverName
-	 *           - nazov serveru, aby sme vedeli vyskladat spravny odkaz do mejlu
-	 * @param prop
-	 *           - properties, ktore sa pouzije na pisanie emailu
-	 */
-	private static void sendAcceptationEmail(ReservationBean reservation, String serverName, Prop prop, String lng)
+	/** Sends the approver a link to the newly inserted row in the administration. */
+	private static void sendAcceptationEmail(ReservationBean reservation, int reservationId, String baseHref, Prop prop)
 	{
-		int reservationId = -1;
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn
-						.prepareStatement("SELECT MAX(reservation_id) AS reservation_id FROM reservation WHERE reservation_object_id = ? AND"
-									+ " name = ? AND surname = ? AND email = ? " + CloudToolsForCore.getDomainIdSqlWhere(true));
-			int psCounter = 1;
-			ps.setInt(psCounter++, reservation.getReservationObjectId());
-			ps.setString(psCounter++, reservation.getName());
-			ps.setString(psCounter++, reservation.getSurname());
-			ps.setString(psCounter++, reservation.getEmail());
-			rs = ps.executeQuery();
-			while (rs.next())
-			{
-				reservationId = rs.getInt("reservation_id");
-			}
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
 		String recipientEmail = ReservationManager.getEmailAccepter(reservation.getReservationObjectId());
 		String senderName = notNull(reservation.getName()) + " " + notNull(reservation.getSurname());
 		String senderEmail = notNull(reservation.getEmail());
@@ -917,11 +840,10 @@ public class ReservationManager
 					+ prop.getText("components.reservation.mail.next2") + dateTimeFrom + " "
 					+ prop.getText("components.reservation.mail.next3") + dateTimeTo + " "
 					+ prop.getText("components.reservation.mail.next4") + "<br/> " + reservation.getPurpose() + " <br /><br />"
-					+ prop.getText("components.reservation.mail.next5") + "<a href=\"/sk/iway/"
-					+ "iwcm/components/reservation/ReservationAjax.action?accept&reservation.reservationId=" + reservationId
-					+ "&reservation.hashValue=" + reservation.getHashValue() + "&language="+lng+"\">"
+					+ prop.getText("components.reservation.mail.next5") + " <a href=\"" + baseHref
+					+ ReservationService.getAdminReservationPath(reservationId) + "\">"
 					+ prop.getText("components.reservation.mail.accept") + "</a>";
-		SendMail.send(senderName, senderEmail, recipientEmail, null, null, null, subject, message, "http://" + serverName, null);
+		SendMail.send(senderName, senderEmail, recipientEmail, null, null, null, subject, message, baseHref, null);
 	}
 
 	/** JVY - zatial iba rozpracovane - POKUS
@@ -1622,114 +1544,6 @@ public class ReservationManager
 	}
 
 	/**
-	 * Vrati hash danej rezervacie na zaklade id rezervacneho objektu, kvoli
-	 * spekulacnym schvalovaniam
-	 *
-	 * @param reservationId
-	 *           - identifikacne cislo rezervacie
-	 * @return unikatnu hashovu hodnotu rezervacie z tabulky reservation
-	 */
-	public static String getHashValue(int reservationId)
-	{
-		String hashValue = "";
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT hash_value FROM reservation WHERE reservation_id = ?"
-						+ CloudToolsForCore.getDomainIdSqlWhere(true));
-			int psCounter = 1;
-			ps.setInt(psCounter++, reservationId);
-			rs = ps.executeQuery();
-			while (rs.next())
-			{
-				hashValue = rs.getString("hash_value");
-			}
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
-		return hashValue;
-	}
-
-	/**
-	 * Akceptacia rezervacie odkazom z mejlu
-	 *
-	 * @param reservationId
-	 *           - identifikacne cislo rezervacie, ktoru chceme schvalit
-	 * @param hash
-	 *           - kod, ktory je potrebne zadat, aby sa predislo spekulativnym
-	 *           schvalovaniam
-	 * @return true ak sa schvalenie rezervacie podarilo, inak false
-	 */
-	public static boolean acceptReservation(int reservationId, String hash)
-	{
-		if (!hash.equals(ReservationManager.getHashValue(reservationId)))
-			return false;
-		int saveRows = 0;
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("UPDATE reservation SET accepted = "+DB.getBooleanSql(true)+" WHERE reservation_id = ?"
-						+ CloudToolsForCore.getDomainIdSqlWhere(true));
-			int psCounter = 1;
-			ps.setInt(psCounter++, reservationId);
-			saveRows = ps.executeUpdate();
-			ps.close();
-			db_conn.close();
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-		if (saveRows != 0)
-			return true; // update sa podaril
-		return false;
-	}
-
-	/**
 	 * Zisti, ci na vymazanie danej rezervacie je potrebne heslo
 	 *
 	 * @param reservationId
@@ -1924,35 +1738,4 @@ public class ReservationManager
 		return result;
 	}
 
-	public static void sendApprovalStatusChangedEmail(ReservationBean reservation, boolean approved, HttpServletRequest request)
-	{
-		if(reservation==null || reservation.getReservationId()<0 || Tools.isEmpty(reservation.getEmail()))
-			return;
-		ReservationObjectBean reservationObject = ReservationManager.getReservationObjectById(reservation.getReservationObjectId());
-		if(reservationObject==null || Tools.isEmpty(reservationObject.getName()))
-			return;
-
-		Prop prop = Prop.getInstance(PageLng.getUserLng(request));
-
-		String emailUrl = "/components/reservation/email_reservation.jsp";
-		String canceledString = "";
-		if(approved==false)
-			canceledString = "&cancel=true";
-
-		//data emailu
-		String downloadUrl = Tools.getBaseHrefLoopback(request) + emailUrl + "?reservationId=" + reservation.getReservationId() + "&hash="+reservation.getHashValue() + canceledString;
-		String data = Tools.downloadUrl(downloadUrl);
-
-		String senderName = SendMail.getDefaultSenderName("reservation", reservationObject.getName());
-		String fromEmail = SendMail.getDefaultSenderEmail("reservation", null);
-		String toEmail = reservation.getEmail();
-		String subject = prop.getText("components.reservation.approved");
-		if(approved==false)
-			subject = prop.getText("components.reservation.canceled");
-
-		if (Tools.isNotEmpty(data) && toEmail.indexOf('@')!=-1)
-		{
-			SendMail.send(senderName, fromEmail, toEmail, subject, data, request);
-		}
-	}
 }

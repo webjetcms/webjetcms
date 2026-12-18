@@ -38,8 +38,6 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.system.googleauth.GoogleAuthenticator;
-import sk.iway.iwcm.system.googleauth.GoogleAuthenticatorKey;
-import sk.iway.iwcm.system.googleauth.GoogleAuthenticatorQRGenerator;
 import sk.iway.iwcm.system.ntlm.AuthenticationFilter;
 import sk.iway.iwcm.system.spring.SpringUrlMapping;
 import sk.iway.iwcm.system.spring.oauth2.OAuth2LoginHelper;
@@ -76,6 +74,7 @@ public class AdminLogonController {
     private static final String CHANGE_PASSWORD_FORM = "/admin/skins/webjet8/logon-spring-change-password";
     private static final String TWOFA_PASSWORD_FORM = "/admin/skins/webjet8/logon-spring-2fa"; //NOSONAR
     private static final String LICENSE = "/wjerrorpages/setup/license";
+    private static final String ADMIN_HOSTS_CONFIG = "multiDomainAdminHost";
 
     private final UserDetailsRepository userDetailsRepository;
 
@@ -170,8 +169,7 @@ public class AdminLogonController {
                 // - with changePasswordActionSuccess parameter
                 return "redirect:/admin/logon/?act=changePasswordActionSuccess";
             } else {
-                String twoFaRedirect = set2FaAuthForm(user, request);
-                if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
+                if (LogonTools.requireTwoFactor(user, request, userDetailsRepository)) return TWOFA_PASSWORD_FORM;
                 if (AdminDeviceService.requireVerification(request)) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
                 LogonTools.afterSuccessLogon(request, response);
                 return "redirect:" + AdminDeviceService.getAfterLoginRedirect(request);
@@ -238,7 +236,28 @@ public class AdminLogonController {
     @GetMapping("logon/")
     public String showForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session)
     {
+        return prepareLogonForm(userForm, model, request, session, null);
+    }
+
+    @PostMapping(value = "logon/", params = "loginName")
+    public String requestPasswordReset(@RequestParam("loginName") String loginName, UserForm userForm, ModelMap model,
+            HttpServletRequest request, HttpSession session) {
+        return prepareLogonForm(userForm, model, request, session, loginName);
+    }
+
+    private String prepareLogonForm(UserForm userForm, ModelMap model, HttpServletRequest request, HttpSession session,
+            String passwordResetLogin)
+    {
+        String adminHosts = Constants.getString(ADMIN_HOSTS_CONFIG);
+        if (!isAdminHostAllowed(request, adminHosts)) {
+            if (Constants.getBoolean("adminLogonShowSimpleErrorMessage")) return "/404.jsp";
+
+            String[] hosts = Tools.getTokens(adminHosts, ",");
+            return "redirect:" + request.getScheme() + "://" + hosts[0] + "/admin/";
+        }
+
         if (session.getAttribute(AdminDeviceService.PENDING_LOGIN) != null) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
+        if (session.getAttribute(LogonTools.PENDING_TWO_FACTOR_USER) != null) return TWOFA_PASSWORD_FORM;
         Identity user = UsersDB.getCurrentUser(session);
         if (user != null && user.isAdmin())
         {
@@ -255,23 +274,6 @@ public class AdminLogonController {
         if  (request.getParameter("language")==null && request.getSession().getAttribute(Prop.SESSION_I18N_PROP_LNG)==null && Tools.isNotEmpty(Constants.getString("defaultLanguage")))
         {
             request.getSession().setAttribute(Prop.SESSION_I18N_PROP_LNG, Constants.getString("defaultLanguage"));
-        }
-
-        String adminHost = Constants.getString("multiDomainAdminHost");
-        //out.println("adminHost="+adminHost+" domain="+DocDB.getDomain(request));
-
-        String serverName = Tools.getServerName(request);
-        if (("iwcm.interway.sk".equals(request.getServerName())==false && "localhost".equals(request.getServerName())==false) && Tools.isNotEmpty(adminHost) && (","+adminHost+",").indexOf(","+serverName+",")==-1)
-        {
-            if (Constants.getBoolean("adminLogonShowSimpleErrorMessage"))
-            {
-                return "/404.jsp";
-            }
-            else
-            {
-                String[] hosts = Tools.getTokens(adminHost, ",");
-                return "redirect:"+request.getScheme()+"://"+hosts[0]+"/admin/";
-            }
         }
 
         if (Tools.isNotEmpty(Constants.getString("defaultLanguage"))) userForm.setLanguage(Constants.getString("defaultLanguage"));
@@ -293,17 +295,20 @@ public class AdminLogonController {
                 case "oauth2_email_not_found" -> prop.getText("logon.err.oauth2_email_not_found");
                 case "oauth2_user_create_failed" -> prop.getText("logon.err.oauth2_user_create_failed");
                 case "oauth2_exception" -> prop.getText("logon.err.oauth2_exception");
+                case "oauth2_email_not_verified" -> prop.getText("logon.err.oauth2_email_not_verified");
+                case "oauth2_login_not_allowed" -> prop.getText("logon.err.oauth2_login_not_allowed");
                 default -> prop.getText("logon.err.oauth2_unknown");
             };
             model.addAttribute("errors", errorMessage);
             session.removeAttribute("oauth2_logon_error");
         }
 
-        if(request.getParameter("loginName") != null)
-        {
-            String loginName = request.getParameter("loginName");
+        if (Tools.isNotEmpty(passwordResetLogin)) {
             request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
-            UserChangePasswordService.sendPassword(request,loginName);
+            UserChangePasswordService.sendPassword(request, passwordResetLogin);
+            if (request.getAttribute("error.logon.user.blocked") == null) {
+                model.addAttribute("passwordResetRequested", true);
+            }
         }
 
         String autoRedirect = addOAuth2UrlsToModel(request, model);
@@ -365,11 +370,13 @@ public class AdminLogonController {
 
     @PostMapping("logon/")
     public String submit(@ModelAttribute("userForm") UserForm userForm, BindingResult result, ModelMap model, HttpServletRequest request, HttpServletResponse response) {
+        requireAdminHost(request);
         if (InitServlet.verify(request) == false)
             return SpringUrlMapping.redirect(LICENSE);
 
-        //session fixation ochrana
-        LogonTools.invalidateSessionOnFirstPost(request);
+        // Both password login and Spring OAuth2 have already rotated the session before a challenge.
+        if (request.getSession().getAttribute(LogonTools.PENDING_TWO_FACTOR_USER) == null)
+            LogonTools.invalidateSessionOnFirstPost(request);
         HttpSession session = request.getSession();
 
         //fix: after passwordExpiryDay notifycation it was possible to go to logon and skip verification
@@ -415,8 +422,7 @@ public class AdminLogonController {
             return CHANGE_PASSWORD_FORM;
         }
 
-		twoFaRedirect = set2FaAuthForm(user, request);
-        if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
+        if (LogonTools.requireTwoFactor(user, request, userDetailsRepository)) return TWOFA_PASSWORD_FORM;
         if (AdminDeviceService.requireVerification(request)) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
 
         this.determineLanguage(session, request, response);
@@ -438,8 +444,24 @@ public class AdminLogonController {
     @GetMapping("logon/setadmin/")
     @ResponseBody
     public String setAdmin(HttpServletRequest request) {
+        requireAdminHost(request);
         OAuth2LoginHelper.setAdminLogin(request);
         return "OK";
+    }
+
+    private static void requireAdminHost(HttpServletRequest request) {
+        if (!isAdminHostAllowed(request, Constants.getString(ADMIN_HOSTS_CONFIG))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private static boolean isAdminHostAllowed(HttpServletRequest request, String adminHosts) {
+        if (Tools.isEmpty(adminHosts)) return true;
+
+        String requestHost = request.getServerName();
+        if ("localhost".equals(requestHost) || "iwcm.interway.sk".equals(requestHost)) return true;
+
+        return ("," + adminHosts + ",").contains("," + Tools.getServerName(request) + ",");
     }
 
     private void determineLanguage(HttpSession session, HttpServletRequest request, HttpServletResponse response) {
@@ -601,24 +623,41 @@ public class AdminLogonController {
 
         if (insertedCode != -1 && insertedCode == generatedCode)
         {
-            String token = (String)session.getAttribute("token");
-            session.removeAttribute("token");
-            Identity sessionUserAfterToken = (Identity)session.getAttribute("adminUser_waitingForToken");
-            session.removeAttribute("adminUser_waitingForToken");
-            if (sessionUserAfterToken!=null) {
-                LogonTools.setUserToSession(session, sessionUserAfterToken);
+            Identity user = (Identity)session.getAttribute(LogonTools.PENDING_TWO_FACTOR_USER);
+            boolean enrolling = session.getAttribute("QRURL") != null;
+            Boolean oauth2AdminLogin = (Boolean)session.getAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION);
 
-                //set user code
-                String currentCode = new SimpleQuery().forString("SELECT mobile_device FROM users WHERE user_id = ?", sessionUserAfterToken.getUserId());
-                if (Tools.isNotEmpty(token) && Tools.isEmpty(currentCode)) {
-                    new SimpleQuery().execute("UPDATE users SET mobile_device = ? WHERE user_id = ?", token, sessionUserAfterToken.getUserId());
-                    sessionUserAfterToken.setMobileDevice(token);
-                }
-                request.setAttribute(AdminDeviceService.SECOND_FACTOR_VERIFIED, Boolean.TRUE);
-                if (AdminDeviceService.requireVerification(request)) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
-                LogonTools.afterSuccessLogon(request, response);
+            LogonTools.clearTwoFactorChallenge(session);
+            session.removeAttribute(OAuth2LoginHelper.TWO_FACTOR_ADMIN_SECTION);
+            if (user == null) return "redirect:/admin/logon/";
+
+
+            SimpleQuery query = new SimpleQuery();
+            String currentKey = query.forString("SELECT mobile_device FROM users WHERE user_id = ?", user.getUserId());
+
+            if (!generatedToken.equals(currentKey)) {
+                if (!enrolling || (Tools.isNotEmpty(currentKey) && currentKey.length() >= 5)) return "redirect:/admin/logon/";
+                // Another login may have finished enrollment since the QR code was displayed.
+                int updated = query.executeWithUpdateCount("UPDATE users SET mobile_device = ? WHERE user_id = ? AND (mobile_device IS NULL OR mobile_device = ?)",
+                    generatedToken, user.getUserId(), currentKey);
+                if (updated != 1) return "redirect:/admin/logon/";
+                user.setMobileDevice(generatedToken);
             }
 
+            if (Boolean.TRUE.equals(oauth2AdminLogin)) LogonTools.logonUserWithAllChecks(user, request);
+            else LogonTools.setUserToSession(session, user);
+
+            request.setAttribute(AdminDeviceService.SECOND_FACTOR_VERIFIED, Boolean.TRUE);
+
+            if (AdminDeviceService.requireVerification(request)) return "redirect:" + AdminDeviceService.VERIFICATION_URL;
+
+            String publicTarget = Boolean.FALSE.equals(oauth2AdminLogin) ? (String)session.getAttribute("afterLogonRedirect") : null;
+            LogonTools.afterSuccessLogon(request, response);
+
+            if (oauth2AdminLogin != null) {
+                Adminlog.add(Adminlog.TYPE_USER_LOGON, user.getUserId(), "OAuth2 - user successfully logged in: " + user.getLogin(), -1, -1);
+                if (Boolean.FALSE.equals(oauth2AdminLogin)) return "redirect:" + OAuth2LoginHelper.getUserAfterLoginRedirect(request, user, publicTarget);
+            }
             return "redirect:" + AdminDeviceService.getAfterLoginRedirect(request);
         }
 
@@ -628,44 +667,6 @@ public class AdminLogonController {
         request.setAttribute("errors", prop.getText("admin.logon.2fa.wrongCode"));
         //wrongCode
         return TWOFA_PASSWORD_FORM;
-    }
-
-    /**
-     * Overi ci je zapnute 2FA, ak ano, vrati linku na formular
-     * @param user
-     * @param session
-     * @return
-     */
-    private String set2FaAuthForm(Identity user, HttpServletRequest request) {
-
-        String mobileDevice = userDetailsRepository.getMobileDeviceByUserId((long)user.getUserId());
-
-        //ak je aktivovana dvojfaktorova autentifikacia a user ma nastaveny devicekey
-        if (Tools.isNotEmpty(mobileDevice) || Constants.getBoolean("isGoogleAuthRequiredForAdmin") ) {
-            HttpSession session = request.getSession();
-
-            if (Tools.isEmpty(mobileDevice) || mobileDevice.length()<5) {  // - je forced gauth ^ cfg premennou
-                GoogleAuthenticator gAuth = new GoogleAuthenticator();
-                final GoogleAuthenticatorKey key = gAuth.createCredentials();
-                session.setAttribute("token", key.getKey());	// hodime si do session novo vygenerovane credentials
-                session.setAttribute("QRURL", GoogleAuthenticatorQRGenerator.getOtpAuthURL("WebJET " + Constants.getInstallName() + " (" + Tools.getServerName(request) + ")", user.getLogin(), key));
-                session.setAttribute("scratchcode", key.getScratchCodes().get(0).toString());
-            }else{
-                session.setAttribute("token", mobileDevice);
-            }
-
-            // Google Authenticator
-            //String token = RandomStringUtils.secure().next(4, false, true);
-            //sendToken(mobileDevice, token);
-            session.setAttribute("adminUser_waitingForToken", user);
-            LogonTools.clearUserFromSession(session);
-            //Logger.debug(LogonAction.class, "LogonAction dualFactorToken: "+mobileDevice);
-            // zobraz naspat admin
-            return TWOFA_PASSWORD_FORM;
-
-        }
-
-        return null;
     }
 
     public static int getUserFirstEditableGroup(Identity user)

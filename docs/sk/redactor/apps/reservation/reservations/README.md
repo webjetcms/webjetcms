@@ -138,7 +138,7 @@ Rovnako ako v karte **Schvaľovanie** aj tlačidlá ponúkajú 3 rôzne stavy a 
 
 Rezerváciu je potrebné schváliť v prípade, že rezervačný objekt má nastaveného schvaľovateľa a osoba čo vytvára/upravuje rezerváciu nie je schvaľovateľ. Prihlásená osoba NIE JE schvaľovateľ, ak sa jeho email nezhoduje s nastaveným emailom schvaľovateľa v rezervačnom objekte.
 
-V takomto prípade sa odošle na email schvaľovateľa žiadosť o schválenie rezervácie. Takáto žiadosť obsahuje základné informácie o rezervácií ako aj priamy odkaz na túto rezerváciu.
+Schvaľovateľ dostane e-mail s údajmi rezervácie a odkazom do administrácie. Po prihlásení otvorí rezerváciu a zvolí **Schváliť** alebo **Zamietnuť**. Potrebuje prístup do aplikácie **Rezervácie** a účet s e-mailovou adresou uvedenou pri rezervačnom objekte. Až po rozhodnutí dostane žiadateľ e-mail o zmene stavu.
 
 ### Automatické schválenie
 

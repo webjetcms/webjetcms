@@ -11,7 +11,7 @@ Nastavení složky zobrazíte kliknutím pravým tlačítkem na složku a volbou
 
 Karta **Základní** poskytuje základní informace o složce i možnost omezit přístupová práva pomocí Skupiny uživatelů.
 
-Možností "Indexovat soubory pro vyhledávání" povolujete indexování souborů dané složky.
+Možností **Indexovat soubory pro vyhledávání** povolujete indexování souborů dané složky. Pro změnu nastavení i pro ruční spuštění indexování potřebujete oprávnění **Indexování souborů**. Pokud jej nemáte, při prvním uložení vlastností se do složky zkopíruje nastavení indexování z nejbližší nadřazené složky s uloženými vlastnostmi. Pokud takové nastavení chybí, indexování zůstane vypnuto. Pozdější změna nadřazené složky již uloženou hodnotu neovlivní.
 
 ![](folder_settings_basic.png)
 
@@ -21,7 +21,7 @@ Karta **Indexování** se zobrazí POUZE pokud URL adresa dané složky začín�
 
 ![](folder_settings_index.png)
 
-Po stisku tlačítka "Indexuj" se spustí indexování, které může trvat několik minut.
+Po stisku tlačítka "Indexuj" se spustí indexování, které může trvat několik minut. Podsložky, do kterých nemáte právo zápisu, se přeskočí.
 
 Indexování není povoleno, nebo nebyly nalezeny soubory k indexování | Indexování je povoleno a byly nalezeny soubory k indexování
 :-----------------------------------------------------------------:|:-----------------------------------------------------------------:

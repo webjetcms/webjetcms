@@ -206,6 +206,7 @@ public class FormSettingsService {
      * @return settings, or {@code null} when the repository or settings are unavailable
      */
     public static FormSettingsEntity loadEntity(String formName) {
+        if (Tools.isEmpty(formName)) return null;
         FormSettingsRepository formSettingsRepository = Tools.getSpringBean("formSettingsRepository", FormSettingsRepository.class);
         if(formSettingsRepository == null) return null;
         return formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId());

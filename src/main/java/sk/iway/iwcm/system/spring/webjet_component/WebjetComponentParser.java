@@ -28,8 +28,10 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.PageParams;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.WebjetComponentInterface;
+import sk.iway.iwcm.components.monitoring.rest.MonitoringManager;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.BrowserDetector;
@@ -143,14 +145,13 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
     }
 
     /**
-     * Metóda parseComponentClass slúži na parsovanie triedy komponenty z !INCLUDE()!
-     * @param include
+     * Resolves the Spring bean named in an include.
+     * @param componentClass component name from the include
      * @return
      * @throws BeansException
      */
-    private WebjetComponentInterface parseComponentClass(String include) throws BeansException {
+    private WebjetComponentInterface resolveComponent(String componentClass) throws BeansException {
         WebjetComponentInterface result = null;
-        String componentClass = getComponentClass(include);
         if (componentClass != null) {
             // vyhladanie beanu s originalnym nazvom
             if (context.containsBean(componentClass)) {
@@ -195,7 +196,8 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
             return html;
         }
 
-        boolean writePerfStat = "true".equals(request.getParameter("_writePerfStat"));
+        boolean writePerfStat = MonitoringManager.isWritePerfStatEnabled(request);
+        if (writePerfStat && response != null) PathFilter.setNoCacheHeaders(response);
         // Check if we need to wrap the request for multipart handling
         HttpServletRequest processedRequest = processMultipartRequest(request);
 
@@ -203,7 +205,8 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
             for (String key : includes) {
                 try {
                     // Resolve the bean here so initialization failures affect only this include.
-                    WebjetComponentInterface component = parseComponentClass(StringEscapeUtils.unescapeHtml4(key));
+                    String componentClass = getComponentClass(StringEscapeUtils.unescapeHtml4(key));
+                    WebjetComponentInterface component = resolveComponent(componentClass);
                     if (component == null) continue;
 
                     PageParams pageParams;
@@ -232,6 +235,9 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
                         if (isCacheEnabled(request, key)) {
                             //Get cache time param
                             cacheMinutes = pageParams.getIntValue("cacheMinutes", -1);
+                            if (cacheMinutes > 0 && WriteTag.isComponentCacheExcluded(componentClass)) {
+                                cacheMinutes = 0;
+                            }
 
                             if(cacheMinutes > 0) {
                                 String cachedHtml = (String) cache.getObject(cacheKey);
@@ -256,7 +262,7 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
                                 return "";
                             }
 
-                            if (cacheMinutes > 0 && cacheKey != null) {
+                            if (cacheMinutes > 0 && cacheKey != null && !writePerfStat) {
                                 //Save new rendered html code to cache
                                 cache.setObjectSeconds(cacheKey, rendered, cacheMinutes * 60, true);
                             }
@@ -328,14 +334,14 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
     /**
      * Test if result of component can be cached:
      * - if user is admin, cache is disabled
-     * - if parameter _disableCache=true then cache is disabled
+     * - if an allowed client requests _disableCache=true then cache is disabled
      * - if component has parameter page other than 1 then cache is disabled
      * @param request
      * @param includeText
      * @return
      */
     private boolean isCacheEnabled(HttpServletRequest request, String includeText) {
-        if ("true".equals(request.getParameter("_disableCache"))) return false;
+        if (MonitoringManager.isCacheBypassEnabled(request)) return false;
         if (request.getAttribute("isPreview") != null) return false;
 
         Identity user = getUser(request);

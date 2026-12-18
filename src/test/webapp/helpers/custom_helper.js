@@ -49,6 +49,64 @@ class CustomWebjetHelper extends Helper {
     }
   }
 
+  async _after() {
+    // CodeceptJS has closed any disposable contexts, but session mode keeps routes in the shared context.
+    const contexts = this.helpers['Playwright'].browser?.contexts?.() ?? [];
+    for (const context of contexts) {
+      await context.unrouteAll({ behavior: 'ignoreErrors' });
+      await Promise.all(context.pages().map(page => page.unrouteAll({ behavior: 'ignoreErrors' })));
+    }
+  }
+
+  /**
+   * Opens an admin table and retries navigation once if a JavaScript bundle failed to load.
+   * @param {string} path - admin page path
+   * @param {string} readySelector - visible control created when the table initializes
+   * @param {number} [timeout=20] - seconds to wait for the control on each attempt
+   */
+  async openAdminTable(path, readySelector, timeout = 20) {
+    const playwright = this.helpers['Playwright'];
+    const { page } = playwright;
+    const origin = new URL(playwright.options.url).origin;
+    const failedBundles = new Set();
+    const record = (request, reason) => {
+      const { origin: requestOrigin, pathname } = new URL(request.url());
+      if (requestOrigin === origin && request.resourceType() === 'script' && pathname.startsWith('/admin/v9/dist/js/')) {
+        failedBundles.add(`${pathname} (${reason})`);
+      }
+    };
+    const onFailed = request => {
+      const failure = request.failure()?.errorText;
+      if (failure && failure !== 'net::ERR_ABORTED') record(request, failure);
+    };
+    const onResponse = response => {
+      if (response.status() >= 400) record(response.request(), `HTTP ${response.status()}`);
+    };
+    const open = async () => {
+      await playwright.amOnPage(path);
+      await playwright.waitForVisible(readySelector, timeout);
+    };
+
+    page.on('requestfailed', onFailed);
+    page.on('response', onResponse);
+    try {
+      await open();
+    } catch (error) {
+      if (!failedBundles.size) throw error;
+      console.log(`Reloading ${path} after failed admin bundles: ${[...failedBundles].join(', ')}`);
+      failedBundles.clear();
+      try {
+        await open();
+      } catch (retryError) {
+        if (!failedBundles.size) throw retryError;
+        throw new Error(`${retryError.message}\nFailed admin bundles: ${[...failedBundles].join(', ')}`, { cause: retryError });
+      }
+    } finally {
+      page.off('requestfailed', onFailed);
+      page.off('response', onResponse);
+    }
+  }
+
   /**
    * Returns a cookie matching the current page URL, including HttpOnly session cookies.
    * @param {string} name - cookie name

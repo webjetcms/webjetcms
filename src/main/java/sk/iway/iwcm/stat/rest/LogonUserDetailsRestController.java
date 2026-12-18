@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.stat.Column;
@@ -45,7 +46,7 @@ public class LogonUserDetailsRestController extends DatatableRestControllerV2<Lo
     @Override
     public Page<LogonUserDetailsDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null);
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         int userId = Tools.getIntValue(getRequest().getParameter("userId"), -1);
 
 	    List<Column> columns = StatTableDB.getUsrlogonDetails(MAX_ROWS, userId, filter.getDateFrom(), filter.getDateTo());
@@ -56,7 +57,7 @@ public class LogonUserDetailsRestController extends DatatableRestControllerV2<Lo
     @Override
     public Page<LogonUserDetailsDTO> searchItem(Map<String, String> params, Pageable pageable, LogonUserDetailsDTO search) {
         //Process received params into FilterHeaderDto
-        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser());
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         int userId = Tools.getIntValue(getRequest().getParameter("userId"), -1);
 
         Logger.debug(getClass(), "filter="+filter);

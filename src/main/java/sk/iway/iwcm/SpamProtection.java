@@ -41,6 +41,8 @@ public class SpamProtection
 
 	public static final String TIMEOUT_KEY = "spamProtectionTimeout";
 
+	private static final String COUNTED_POST_ATTRIBUTE = SpamProtection.class.getName() + ".countedPost.";
+
 	private static final int LOCKS_COUNT = 16;
 
 	private static Object[] locks;
@@ -180,6 +182,30 @@ public class SpamProtection
 	 */
 	public static boolean canPost(String module, String post, HttpServletRequest request)
 	{
+		return canPost(module, request, false);
+	}
+
+	/**
+	 * Checks the minimum interval and hourly limit for posts from the request's IP address
+	 * to the given module. When tracking is enabled, an allowed post counts immediately.
+	 *
+	 * <p>For example, the final step of a form calls {@code canPost("form", request, true)}
+	 * before verifying a single-use CAPTCHA. If the check denies the post, the CAPTCHA
+	 * remains available for a retry. If the check allows the post but field validation
+	 * returns an error, the caller uses {@code cancelPost("form", request)} so that
+	 * this attempt does not delay a correction.</p>
+	 *
+	 * @param module module name used to group posts and look up its configured limits
+	 * @param request HTTP request used to resolve the client IP address
+	 * @param cancellable {@code true} to let {@link #cancelPost(String, HttpServletRequest)}
+	 *        undo this count on the same request. Only the latest cancellable check for
+	 *        the same module and request can be undone. Use {@code false} for a final count.
+	 * @return {@code true} if the post may proceed, including when its IP is exempt,
+	 *         or {@code false} if the IP is missing or a limit blocks the post
+	 */
+	public static boolean canPost(String module, HttpServletRequest request, boolean cancellable)
+	{
+		if (cancellable) replaceCancellation(module, request, null);
 		String ip = Tools.getRemoteIP(request);
 
 		if (Tools.isEmpty(ip))
@@ -192,25 +218,16 @@ public class SpamProtection
 			}
 		}
 
-		UserTrackRecord trackRecord;
-
-		int hashCode = ip.hashCode();
-
-		if (hashCode < 0) {
-			hashCode *= -1;
-		}
-
 		int ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests-"+module, -1);
 		if (ignoreRequests == -1) ignoreRequests = Constants.getInt("spamProtectionIgnoreFirstRequests", 0);
 
-		synchronized(locks[hashCode % LOCKS_COUNT])
+		Runnable cancellation;
+		Object lock = locks[Math.abs(ip.hashCode() % LOCKS_COUNT)];
+		synchronized (lock)
 		{
-			trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
+			UserTrackRecord trackRecord = UserTrackRecord.getTrackRecordsFor(ip, module);
 
-			long timeout = Constants.getInt(TIMEOUT_KEY+"-"+module);
-			if (timeout < 1 && timeout >= -1) {
-				timeout = Constants.getInt(TIMEOUT_KEY);
-			}
+			long timeout = getTimeout(module);
 
 			if (timeout > 0)
 			{
@@ -229,8 +246,40 @@ public class SpamProtection
 					return false;
 				}
 			}
+			int hourlyLimit = getHourlyPostLimit(module);
+			if (hourlyLimit < 1) return true;
+			if (trackRecord.records.size() >= hourlyLimit) {
+				RequestBean.addError("SpamProtection limit pocet");
+				return false;
+			}
+
+			Long time = System.currentTimeMillis();
+			trackRecord.records.add(time);
+			if (!cancellable) return true;
+			// Validation may finish after the tracking map has been cleared.
+			cancellation = () -> {
+				synchronized (lock) {
+					trackRecord.records.remove(time);
+				}
+			};
 		}
-		return trackRecord.getToken(module);
+		replaceCancellation(module, request, cancellation);
+		return true;
+	}
+
+	/** Cancels the post counted for this request and module when validation returns field errors. */
+	public static void cancelPost(String module, HttpServletRequest request) {
+		Runnable cancel = replaceCancellation(module, request, null);
+		if (cancel != null) cancel.run();
+	}
+
+	private static Runnable replaceCancellation(String module, HttpServletRequest request, Runnable cancellation) {
+		String key = COUNTED_POST_ATTRIBUTE + module;
+		synchronized (request) {
+			Runnable previous = (Runnable) request.getAttribute(key);
+			request.setAttribute(key, cancellation);
+			return previous;
+		}
 	}
 
 	/**
@@ -384,22 +433,6 @@ public class SpamProtection
 				else
 					break;
 			}
-		}
-
-		public boolean getToken(String module)
-		{
-			int hourlyLimit = getHourlyPostLimit(module);
-			//limit je vypnuty pri nastaveni na -2
-			if (hourlyLimit < 1) return true;
-
-			if (records.size() >= hourlyLimit)
-			{
-				RequestBean.addError("SpamProtection limit pocet");
-				return false;
-			}
-			long now = System.currentTimeMillis();
-			records.add(now);
-			return true;
 		}
 
 		public long getWaitTime(String module){

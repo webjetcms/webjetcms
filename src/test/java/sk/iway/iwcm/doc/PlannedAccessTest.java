@@ -16,11 +16,12 @@ import sk.iway.iwcm.editor.InlineEditor;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.system.jpa.JpaTools;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.spirit.MediaDB;
 import sk.iway.spirit.model.Media;
 
 /** Anonymous and ordinary logged-in visitors receive identical private 404 responses. */
-class PlannedAccessTest {
+class PlannedAccessTest extends BaseWebjetTest {
     /** Private history stays editable in the admin iframe while ordinary previews remain read-only. */
     @Test
     void allowsInlineEditingOfPrivateHistoryInAdmin() {

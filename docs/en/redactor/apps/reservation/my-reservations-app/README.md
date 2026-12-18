@@ -66,6 +66,8 @@ A reservation can have the following statuses:
 
 ## Deleting a reservation
 
+The original JSP form stores reservations without assigning them to a user account. Such reservations are not displayed in the **My Reservations** application. They can be deleted by the administrator in the administration.
+
 The delete button only appears for reservations that can be deleted. A reservation can only be deleted when:
 
 - the reservation is approved,

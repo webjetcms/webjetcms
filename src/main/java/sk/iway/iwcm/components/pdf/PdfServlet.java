@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.PdfTools;
 
@@ -34,9 +35,7 @@ public class PdfServlet extends HttpServlet {
             else
                 res.setContentType("application/pdf");
 
-            //aby to islo aj v IE6: http://www.alagad.com/go/blog-entry/error-internet-explorer-cannot-download-filename-from-webserver
-            res.setHeader("Pragma", "public");
-            res.setHeader("Cache-Control", "max-age=0");
+            PathFilter.setNoCacheHeaders(res);
 
             res.setContentLength(baos.size());
             res.getOutputStream().write(baos.toByteArray());
@@ -45,6 +44,9 @@ public class PdfServlet extends HttpServlet {
         }
         else
         {
+            // An error page rendered into the capture buffer has not reached the client.
+            req.removeAttribute("404.allready.generated");
+            res.setStatus(HttpServletResponse.SC_NOT_FOUND);
             req.getRequestDispatcher("/404.jsp").forward(req, res);
         }
 

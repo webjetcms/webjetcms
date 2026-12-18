@@ -89,6 +89,10 @@
             ]
         });
 
+        if (document.getElementById("chartContainer") === null) {
+            WJ.notifyError(/*[[#{admin.operationPermissionDenied}]]*/ "", /*[[#{components.forms.permsDeniedNote}]]*/ "", 15000);
+            return;
+        }
         insertFilterToStatsPills();
         bindDateFilter();
         loadStats();
@@ -277,8 +281,7 @@
         WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/multistep-form-stat/get-stat-data"));
-            const data = await response.json();
+            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-stat-data"));
 
             updateStatCards(data);
             await renderStatsCharts(data);
@@ -298,8 +301,7 @@
         //WJ.showLoader();
 
         try {
-            const response = await fetch(getStatUrl("/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
-            const data = await response.json();
+            const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
             await updateStatsCharts(data);
         } catch(error) {
             console.error("Error fetching chart new data:", error);
@@ -307,6 +309,7 @@
     });
 </script>
 
+<th:block th:if="${param.formName != null and @formsServiceImpl.isFormAccessible(param.formName[0], layout.user)}">
 <div class="row header-container hide-while-loading g-3">
 
     <div class="col-12 col-sm-6 col-xl-3 header-wrapper-outher" data-stat-id="responsesCount">
@@ -454,6 +457,7 @@
 
     </div>
 </li>
+</th:block>
 
 <style>
     .header-container {

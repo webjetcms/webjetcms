@@ -1,9 +1,7 @@
 package sk.iway.iwcm.stripes;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-
-import sk.iway.iwcm.tags.support.ResponseUtils;
+import java.io.IOException;
+import java.io.InputStream;
 
 import net.sourceforge.stripes.action.ActionBean;
 import net.sourceforge.stripes.action.ActionBeanContext;
@@ -12,11 +10,10 @@ import net.sourceforge.stripes.action.FileBean;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.Resolution;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
-import sk.iway.iwcm.system.zip.ZipEntry;
-import sk.iway.iwcm.system.zip.ZipInputStream;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.sync.export.SyncImportStorage;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
@@ -59,60 +56,21 @@ public class SyncArchiveActionBean implements ActionBean
 	public Resolution sync()
 	{
 		Identity user = UsersDB.getCurrentUser(getContext().getRequest());
-		if (user == null || user.isAdmin()==false) return(new ForwardResolution("/components/maybeError.jsp"));
-
+		int groupId = Tools.getIntValue(context.getRequest().getParameter("localGroupId"), -1);
 		try
 		{
-			String virtualDir="/WEB-INF/tmp/" + new SimpleDateFormat("dd.MM.yyyy-HHmm").format(new Date());
-			/*if (Constants.getBoolean("multiDomainEnabled"))
-			{
-				virtualDir="/files/"+MultiDomainFilter.getDomainAlias(DocDB.getDomain(context.getRequest()))+"/protected/backup/"+ new SimpleDateFormat("dd.MM.yyyy-hhmm").format(new Date());
-			}*/
-			String backupDir = Tools.getRealPath(virtualDir);
-			IwcmFile backupDirFile = new IwcmFile(backupDir);
-			if (backupDirFile.exists()==false)
-			{
-				backupDirFile.mkdirs();
+			if (archive == null) throw new IOException("Missing page import archive");
+			String importId;
+			try (InputStream input = archive.getInputStream()) {
+				importId = SyncImportStorage.unpack(user, groupId, input);
 			}
-
-			ZipInputStream zis = new ZipInputStream(archive.getInputStream());
-			ZipEntry entry;
-			IwcmFile outFile;
-
-			while ((entry = zis.getNextEntry()) != null)
-			{
-				if (entry.getName().endsWith("/")) //je to adresar
-				{
-					outFile = new IwcmFile(backupDir + java.io.File.separatorChar + entry.getName());
-					outFile.mkdirs();
-				}
-				else
-				{
-					if (entry.getName().contains("/"))
-					{
-						int index = entry.getName().lastIndexOf('/') + 1;
-						String realDir = backupDir + java.io.File.separatorChar + entry.getName().substring(0, index).replace('/', java.io.File.separatorChar);
-						String realPath = realDir + entry.getName().substring(index);
-						IwcmFile outDir = new IwcmFile(realDir);
-						outDir.mkdirs();
-						outFile = new IwcmFile(realPath);
-					}
-					else
-					{
-						outFile = new IwcmFile(backupDir + java.io.File.separatorChar + entry.getName());
-					}
-					IwcmFsDB.writeFileToDisk(zis, new java.io.File(outFile.getPath()), false);
-				}
-				//new IwcmFile(outFile.getPath()).setLastModified(entry.getTime());//nastavime lastModified podla suboru zo zip archivu
-			}
-			zis.close();
-			context.getRequest().setAttribute("syncDir", ResponseUtils.filter(virtualDir));
-
+			context.getRequest().setAttribute("importId", importId);
 			context.getRequest().setAttribute("compareBy", Tools.getParameter(context.getRequest(), "compareBy"));
 		}
 		catch (Exception ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
+			Logger.error(ex);
+			context.getRequest().setAttribute("errorText", Prop.getInstance(context.getRequest()).getText("components.sync.importArchiveUnavailable"));
 		}
 		return new ForwardResolution("/components/maybeError.jsp");
 	}

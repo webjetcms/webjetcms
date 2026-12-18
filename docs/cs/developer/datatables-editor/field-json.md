@@ -87,6 +87,8 @@ všimněte si použití atributu ```data-dt-json-addbutton``` pro nastavení tex
 ```dt-tree-page-array``` - vrátený JSON objekt typu ```DocDetails``` a vytvára pole hodnôt s možnosťou pridať objekt, nahradiť niektorý existujúci a zmazať objekt.
 ![](field-json-page-array.png)
 
+Ak má redaktor upravovať vybranú webovú stránku priamo z poľa, pridajte do `className` triedu `dt-tree-edit`, napríklad `className = "dt-tree-page-null dt-tree-edit"`. Po výbere stránky otvorí ikona ceruzky jej editor v dialógu nad rozpracovaným formulárom.
+
 ```dt-tree-dir``` - vrátený JSON objekt typu ```DirTreeItem``` pre **výber adresára v súborovom systéme**
 
 ```dt-tree-dir-simple``` - vrátený **reťazec** s hodnotou pre **výber adresára v súborovom systéme**, možné zadať koreňový priečinok ako ```@DataTableColumnEditorAttr(key = "data-dt-field-root", value = "/images/gallery")```. Do ```data-dt-field-skipFolders``` je možné zadať meno konfiguračnej premennej s čiarkou oddeleným zoznamom priečinkov, ktoré sa nezobrazia v stromovej štruktúre (skryté priečinky). Taktiež je možné skryť rodičov zvoleného koreňového priečinka pomocou ```@DataTableColumnEditorAttr(key = "data-dt-field-hideRootParents", value = "true")```, prednastavené sa rodičia koreňového priečinka zobrazujú, aj keď sa nedajú zvoliť (pre lepší prehľad štruktúry). Zadaný koreňový priečinok sa zobrazí aj používateľovi s obmedzenými právami; ak ho nemôže zvoliť, zostane neaktívny.

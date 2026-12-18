@@ -7,7 +7,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Identity;
@@ -46,13 +48,13 @@ public class PasskeyAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHan
             UserDetails userDetails = UsersDB.getUser(username);
             if (userDetails == null) {
                 Logger.error(PasskeyAuthSuccessHandler.class, "User not found: " + username);
-                response.sendRedirect("/admin/logon/?error=passkey_user_not_found");
+                rejectLogin(request, response, "passkey_user_not_found");
                 return;
             }
 
-            if (userDetails.isAdmin() == false) {
-                Logger.warn(PasskeyAuthSuccessHandler.class, "User " + username + " does not have admin rights");
-                response.sendRedirect("/admin/logon/?error=passkey_access_denied");
+            if (userDetails.isAdmin() == false || userDetails.isAllowDateLogin() == false) {
+                Logger.warn(PasskeyAuthSuccessHandler.class, "User " + username + " does not have admin login access");
+                rejectLogin(request, response, "passkey_access_denied");
                 return;
             }
 
@@ -70,7 +72,14 @@ public class PasskeyAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHan
             response.sendRedirect(AdminDeviceService.getAfterLoginRedirect(request));
         } catch (Exception ex) {
             Logger.error(PasskeyAuthSuccessHandler.class, "PassKey onAuthenticationSuccess error: " + ex.getMessage(), ex);
-            response.sendRedirect("/admin/logon/?error=passkey_exception");
+            rejectLogin(request, response, "passkey_exception");
         }
+    }
+
+    /** Discards authentication saved before the success handler, including the request dispatch context. */
+    private void rejectLogin(HttpServletRequest request, HttpServletResponse response, String error) throws IOException {
+        LogonTools.clearUserFromSession(request.getSession());
+        new RequestAttributeSecurityContextRepository().saveContext(SecurityContextHolder.getContext(), request, response);
+        response.sendRedirect("/admin/logon/?error=" + error);
     }
 }

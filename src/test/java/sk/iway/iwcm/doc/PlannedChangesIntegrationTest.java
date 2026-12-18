@@ -26,7 +26,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ComponentScan.Filter;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -108,7 +107,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         group.setDomainName("planned-autotest.example.com");
         docsCache = mock(DocDB.class);
         when(docsCache.getDocLink(anyInt(), anyString(), isNull())).thenReturn("/autotest-planned");
-        docCache.when(DocDB::getInstance).thenReturn(docsCache);
+        DocDBForTest.stubInstances(docCache, docsCache);
         docCache.when(() -> DocDB.getRootGroupL(anyInt(), any(), anyInt())).thenReturn(new int[] {1, 0, 0});
         notes.when(DocNoteDB::getInstance).thenReturn(mock(DocNoteDB.class));
         constants.when(() -> Constants.getBoolean("webpagesNotifyAutorOnPublish")).thenReturn(false);
@@ -579,7 +578,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             workerUsers.when(() -> UsersDB.getUser(anyInt())).thenReturn(user);
             workerDomains.when(CloudToolsForCore::getDomainId).thenReturn(1);
             workerDomains.when(CloudToolsForCore::getDomainName).thenReturn(group.getDomainName());
-            workerDocs.when(DocDB::getInstance).thenReturn(docsCache);
+            DocDBForTest.stubInstances(workerDocs, docsCache);
             return publish(worker, service, historyId);
         }
     }
@@ -606,7 +605,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         return revision;
     }
 
-    @Configuration
+    /** Registered explicitly so that production component scans skip these test repositories. */
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {DocDetailsRepository.class, MediaRepository.class},
         includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {DocDetailsRepository.class, DocHistoryRepository.class, MediaRepository.class}))

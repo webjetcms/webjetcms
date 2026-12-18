@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.StatNewDB;
@@ -42,7 +43,7 @@ public class ViewsRestController extends DatatableRestControllerV2<VisitsDTO, Lo
     @Override
     public Page<VisitsDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        filter = StatService.processRequestToStatFilter(getRequest(), null);
+        filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         List<VisitsDTO> items = getDataAndConvertIntoPageItems();
         DatatablePageImpl<VisitsDTO> page = new DatatablePageImpl<>(items);
         return page;
@@ -51,7 +52,7 @@ public class ViewsRestController extends DatatableRestControllerV2<VisitsDTO, Lo
     @Override
     public Page<VisitsDTO> searchItem(Map<String, String> params, Pageable pageable, VisitsDTO search) {
         //Process received params into FilterHeaderDto
-        filter = StatService.processMapToStatFilter(params, null, getUser());
+        filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
         DatatablePageImpl<VisitsDTO> page = new DatatablePageImpl<>( getDataAndConvertIntoPageItems() );
         return page;

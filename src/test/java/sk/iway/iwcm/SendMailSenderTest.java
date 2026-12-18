@@ -60,6 +60,20 @@ class SendMailSenderTest {
         System.setProperties(systemProperties);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"&", "&amp;"})
+    void cloudAuditMasksTheModerationCodeButDeliversTheOriginalLink(String separator) throws Exception {
+        constants.when(Constants::getInstallName).thenReturn("cloud");
+        String link = "https://example.com/questions?id=15" + separator + "hash=moderation-code" + separator + "lng=sk";
+        assertTrue(SendMail.send("Moderator", "forms@example.com", "reader@example.com", "Q&A", link));
+
+        adminlog.verify(() -> Adminlog.add(Adminlog.TYPE_SENDMAIL,
+                "email from:forms@example.com to:reader@example.com subject:Q&A body:" + link.replace("moderation-code", "*****"), -1, -1));
+        var message = ArgumentCaptor.forClass(Message.class);
+        transport.verify(() -> Transport.send(message.capture()));
+        assertEquals(link, message.getValue().getContent());
+    }
+
     /**
      * Preserves either configured address, its display name and its explicit or absent reply-to.
      */

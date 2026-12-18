@@ -92,7 +92,7 @@ If you know the login, confirm it with the **It was me** link in the email or th
 
 ![](device-confirm-code.png)
 
-If you don't know the login, follow the [device blocking instructions](welcome.md#if-you-don't-know-the-login).
+If you don't know your login, follow the [device blocking instructions](welcome.md#if-you-don't-know-your-login). In the [video about logging in from a new browser](welcome.md#new-login-from-an-unknown-device) you will see confirmation of your own login and log out of the blocked browser.
 
 ![](device-block.png)
 
@@ -145,6 +145,8 @@ To use **two-step verification**, you must have the configuration variable `2fac
 If you are using authentication against the `ActiveDirectory/SSO` server, you can disable the functionality by setting the config variable `2factorAuthEnabled` to the value `false`.
 
 !>**Note:** if you want to force every administrator to use **two-step verification**, simply set the configuration variable `isGoogleAuthRequiredForAdmin` to the value `true`.
+
+An account with two-factor authentication enabled will not log in via HTTP Basic, API key (`x-auth-token`), `doFilterLogon`, or `wjlogontoken`. Use the login form. With mandatory two-factor authentication, this also applies to an administrator who has not yet set up an authentication application.
 
 ### Set up two-step verification
 

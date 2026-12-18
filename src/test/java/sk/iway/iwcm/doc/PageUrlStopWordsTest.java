@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -12,6 +13,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.util.HashMap;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,9 +28,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
@@ -33,8 +42,11 @@ import sk.iway.iwcm.common.EditorToolsForCore;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
+import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
+import sk.iway.iwcm.system.cluster.ClusterDB;
+import sk.iway.iwcm.system.fulltext.indexed.Documents;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies template overrides, legacy sanitization and page URL generation without database writes. */
@@ -126,6 +138,39 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
         assertEquals(globalRemove, Constants.getBoolean("urlRemoveSpojky"));
     }
 
+    /** Replaying a page notification after a full cache rebuild retains its generated URL. */
+    @Test
+    void incrementalRefreshKeepsTheGeneratedUrlOfALegacyPage() throws Exception {
+        Constants.setBoolean("urlRemoveSpojky", false);
+        page.setDocId(73);
+        String generated = DocDB.getURLForStoredDoc(page, group, FOLDER_PATH);
+        page.setVirtualPath(generated);
+        DocDB docs = mock(DocDB.class);
+        when(docs.getBasicDocDetails(73, false)).thenReturn(page);
+        doCallRealMethod().when(docs).updateInternalCaches(73);
+        ReflectionTestUtils.setField(docs, "cachedDocs", new HashMap<Integer, DocDetails>());
+
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        ResultSet row = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(row);
+        when(row.next()).thenReturn(true, false);
+        when(row.getInt("doc_id")).thenReturn(73);
+        when(row.getInt("group_id")).thenReturn(42);
+        when(row.getInt("temp_id")).thenReturn(123);
+        when(row.getString("title")).thenReturn(PAGE_NAME);
+        when(row.getTimestamp("date_created")).thenReturn(new Timestamp(1));
+        try (var pool = mockStatic(DBPool.class); var cluster = mockStatic(ClusterDB.class);
+             var cache = mockStatic(Cache.class); var index = mockStatic(Documents.class)) {
+            pool.when(DBPool::getConnection).thenReturn(connection);
+            cache.when(Cache::getInstance).thenReturn(mock(Cache.class));
+            docs.updateInternalCaches(73);
+            assertEquals(generated, page.getVirtualPath());
+            index.verify(() -> Documents.updateSingleDocument(73));
+        }
+    }
+
     /** Generated URLs use visible title text while the stored title and navigation HTML remain unchanged. */
     @ParameterizedTest
     @CsvSource(value = {
@@ -202,6 +247,18 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
         page.setVirtualPath("");
         page.setDocId(group.getDefaultDocId());
         assertEquals(FOLDER_PATH, DocDB.getURL(page, group, FOLDER_PATH));
+    }
+
+    /** Import comparison must generate the same URL as the URL index without changing the folder's home page. */
+    @Test
+    void resolvesStoredUrlsInAFolderWithoutAHomePage() {
+        Constants.setBoolean("urlRemoveSpojky", true);
+        group.setDefaultDocIdNoNavbar(-1);
+        page.setDocId(73);
+        assertEquals(FOLDER_PATH + "autotest-news-events.html", DocDB.getURLForStoredDoc(page, group, FOLDER_PATH));
+        assertEquals(-1, group.getDefaultDocId());
+        group.setDefaultDocIdNoNavbar(page.getDocId());
+        assertEquals(FOLDER_PATH, DocDB.getURLForStoredDoc(page, group, FOLDER_PATH));
     }
 
     /** Initial URL-cache loading must not initialize templates before JPA is ready. */
@@ -290,6 +347,49 @@ class PageUrlStopWordsTest extends BaseWebjetTest {
             legacyPage.setVirtualPath("");
             EditorDB.setVirtualPath(legacyPage);
             assertEquals(expectedUrl.replace("-2.html", ".html"), legacyPage.getVirtualPath());
+        }
+    }
+
+    /** A numbered inherited suffix survives loading from history and saving after the original URL becomes free. */
+    @ParameterizedTest
+    @CsvSource({
+        "79, .html, sprava.html, sprava-3.html, sprava-3.html",
+        "79, /, sprava, sprava-3/, sprava-3",
+        "-1, .html, '', sprava-3.html, sprava-3.html",
+        "-1, /, '', sprava-3/, sprava-3"
+    })
+    void editorKeepsAssignedInheritedSuffix(int docId, String extension, String submittedSuffix, String assignedPath, String assignedSuffix) {
+        Constants.setString("editorPageExtension", extension);
+        Constants.setBoolean("urlRemoveSpojky", true);
+        page.setDocId(docId);
+        page.setTitle("Sprava");
+        page.setNavbar(page.getTitle());
+        page.setGenerateUrlFromTitle(false);
+        page.setUrlInheritGroup(true);
+        page.setEditorVirtualPath(submittedSuffix);
+        page.setVirtualPath(submittedSuffix);
+
+        DocDB documents = mock(DocDB.class);
+        try (var docAccess = mockStatic(DocDB.class, CALLS_REAL_METHODS)) {
+            docAccess.when(DocDB::getInstance).thenReturn(documents);
+            when(documents.getDocIdFromURLImpl(anyString(), anyString())).thenReturn(77, 78, -1);
+            assertEquals(77, EditorService.computeVirtualPathForNewPage(page, groups));
+            assertEquals("/news-events/" + assignedPath, page.getVirtualPath());
+            assertEquals(assignedSuffix, page.getEditorVirtualPath());
+
+            page.setDocId(79);
+            page.setDocLink(page.getVirtualPath());
+            var mapper = DocDetailsToDocHistoryMapper.INSTANCE;
+            DocDetails restored = mapper.docHistoryToDocDetails(mapper.docDetailsToDocHistory(page));
+            assertEquals(assignedSuffix, restored.getEditorVirtualPath());
+            restored.setVirtualPath(restored.getEditorVirtualPath());
+            assertEquals(-1, EditorService.computeVirtualPathForNewPage(restored, groups));
+            assertEquals("/news-events/" + assignedPath, restored.getVirtualPath());
+
+            groupAccess.when(() -> GroupsDB.getURLPathGroup(List.of(group), 42)).thenReturn("/archive/");
+            restored.setVirtualPath(restored.getEditorVirtualPath());
+            assertEquals(-1, EditorService.computeVirtualPathForNewPage(restored, groups));
+            assertEquals("/archive/" + assignedPath, restored.getVirtualPath());
         }
     }
 }

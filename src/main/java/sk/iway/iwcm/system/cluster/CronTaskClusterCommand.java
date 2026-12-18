@@ -11,7 +11,7 @@ import sk.iway.iwcm.Tools;
  */
 final class CronTaskClusterCommand
 {
-	private static final String PREFIX = "crontab-";
+	static final String PREFIX = "crontab-";
 
 	private final String configuredNode;
 	private final long taskId;

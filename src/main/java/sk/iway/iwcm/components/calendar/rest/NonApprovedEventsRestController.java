@@ -78,9 +78,11 @@ public class NonApprovedEventsRestController extends DatatableRestControllerV2<N
 
     @Override
     public boolean processAction(NonApprovedEventEntity entity, String action) {
+        if (entity == null) return false;
+
         if ("approveEvent".equals(action)) {
             //Approve
-            int updatedRow = nonApprovedEventsRepository.updateApprove(entity.getId(), 1, CloudToolsForCore.getDomainId());
+            int updatedRow = nonApprovedEventsRepository.updateApprove(entity.getId(), 1, CloudToolsForCore.getDomainId(), getUser().getUserId());
 
             if(updatedRow == 1) {
                 addNotify(new NotifyBean(getProp().getText("calendar.approve_event_action"), getProp().getText("calendar.approve_event_action_success", entity.getTitle()), NotifyType.SUCCESS, 15000));
@@ -88,10 +90,10 @@ public class NonApprovedEventsRestController extends DatatableRestControllerV2<N
                 addNotify(new NotifyBean(getProp().getText("calendar.approve_event_action"), getProp().getText("calendar.approve_event_action_failed", entity.getTitle()), NotifyType.ERROR, 15000));
             }
 
-            return true;
+            return updatedRow == 1;
         } else if ("rejectEvent".equals(action)) {
             //Reject (dis-approve)
-            int updatedRow = nonApprovedEventsRepository.updateApprove(entity.getId(), 0, CloudToolsForCore.getDomainId());
+            int updatedRow = nonApprovedEventsRepository.updateApprove(entity.getId(), 0, CloudToolsForCore.getDomainId(), getUser().getUserId());
 
             if(updatedRow == 1) {
                 addNotify(new NotifyBean(getProp().getText("calendar.disapprove_event_action"), getProp().getText("calendar.disapprove_event_action_success", entity.getTitle()), NotifyType.SUCCESS, 15000));
@@ -99,7 +101,7 @@ public class NonApprovedEventsRestController extends DatatableRestControllerV2<N
                 addNotify(new NotifyBean(getProp().getText("calendar.disapprove_event_action"), getProp().getText("calendar.disapprove_event_action_failed", entity.getTitle()), NotifyType.ERROR, 15000));
             }
 
-            return true;
+            return updatedRow == 1;
         }
 
         //Uknown action

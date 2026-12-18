@@ -68,6 +68,7 @@ public class FilePropertiesRestController extends DatatableRestControllerV2<File
     }
 
     @GetMapping("/fulltext-index")
+    @PreAuthorize("@WebjetSecurityService.hasPermission('menuFbrowser&fileIndexer')")
     public void indexFolder(@RequestParam(required = true) String dir, @RequestParam(required = true) String file) {
         try {
             FilePropertiesService.indexFile(dir, file, getRequest(), response, getUser());

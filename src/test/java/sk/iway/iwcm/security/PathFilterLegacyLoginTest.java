@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,11 +21,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 import jakarta.servlet.FilterChain;
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
+import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.users.devices.AdminDeviceService;
@@ -108,7 +111,10 @@ class PathFilterLegacyLoginTest extends BaseWebjetTest {
     void preservesSuccessfulLegacyLogin(String mode) throws Exception {
         prepareCredentials(mode);
 
-        new PathFilter().doFilter(request, response, chain);
+        try (var query = mockConstruction(ComplexQuery.class, withSettings().defaultAnswer(RETURNS_SELF),
+                (lookup, context) -> when(lookup.list(any())).thenReturn(List.of(true)))) {
+            new PathFilter().doFilter(request, response, chain);
+        }
 
         Identity user = (Identity) request.getSession().getAttribute(Constants.USER_KEY);
         assertNotNull(user);
@@ -124,6 +130,22 @@ class PathFilterLegacyLoginTest extends BaseWebjetTest {
             assertEquals(200, response.getStatus());
             verify(chain).doFilter(request, response);
         }
+    }
+
+    /** A custom provider's identity is checked before it can enter the session. */
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "redir", "wjlogontoken"})
+    void rejectsLegacyLoginWhenSecondFactorIsRequired(String mode) throws Exception {
+        prepareCredentials(mode);
+        try (var query = mockConstruction(ComplexQuery.class, withSettings().defaultAnswer(RETURNS_SELF),
+                (lookup, context) -> when(lookup.list(any())).thenReturn(List.of(false)));
+             var audit = mockStatic(Adminlog.class)) {
+            new PathFilter().doFilter(request, response, chain);
+            logon.verify(() -> LogonTools.setLoginBlocked(request));
+        }
+        assertNull(request.getSession().getAttribute(Constants.USER_KEY));
+        assertNull(request.getSession().getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     /** Failed credentials never reach the device lookup or establish an authenticated session. */

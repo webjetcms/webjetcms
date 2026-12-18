@@ -1,6 +1,7 @@
 package sk.iway.iwcm.system.elfinder;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -62,12 +63,46 @@ public class FolderPropertiesRestController extends DatatableRestControllerV2<Fo
     }
 
     @Override
+    public FolderPropertiesEntity insertItem(FolderPropertiesEntity entity) {
+        // The folder dialog submits a create even when the path already has saved properties.
+        return folderPropertiesRepository.saveForDirectory(entity.getDirUrl(), entity.getId(), stored -> {
+            stored.setPasswordProtected(entity.getPasswordProtected());
+            stored.setLogonDocId(entity.getLogonDocId());
+            stored.setEditorFields(entity.getEditorFields());
+            if (getUser().isEnabledItem("fileIndexer")) stored.setIndexFullText(entity.isIndexFullText());
+        });
+    }
+
+    @Override
+    public FolderPropertiesEntity editItem(FolderPropertiesEntity entity, long id) {
+        return folderPropertiesRepository.saveForDirectory(entity.getDirUrl(), id, stored -> copyEntityIntoOriginal(entity, stored));
+    }
+
+    @Override
+    protected List<String> getNonEditableProperties(FolderPropertiesEntity entity) {
+        List<String> properties = super.getNonEditableProperties(entity);
+        if (!getUser().isEnabledItem("fileIndexer")) properties.add("indexFullText");
+        return properties;
+    }
+
+    @Override
     public void afterSave(FolderPropertiesEntity entity, FolderPropertiesEntity saved) {
         //refreshni zoznam v PathFilter
 		PathFilter.reloadProtectedDirs();
     }
 
+    @Override
+    public boolean beforeDelete(FolderPropertiesEntity entity) {
+        return false;
+    }
+
+    @Override
+    public void beforeDuplicate(FolderPropertiesEntity entity) {
+        throwError("config.not_permitted_action_err");
+    }
+
     @GetMapping("/fulltext-index")
+    @PreAuthorize("@WebjetSecurityService.hasPermission('menuFbrowser&fileIndexer')")
     public void indexFolder(@RequestParam(required = true) String dir) {
         try {
             FolderPropertiesService.indexFolder(dir, getRequest(), response);

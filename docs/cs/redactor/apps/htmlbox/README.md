@@ -29,7 +29,7 @@ Standardně jsou dostupné tyto skupiny/kategorie bloků:
 
 ## Web stránka
 
-Tato možnost umožňuje vložit obsah libovolné webové stránky pomocí výběru v poli `Doc ID`.
+V poli **Doc ID** vyberte stránku, jejíž obsah chcete vložit. Tužkou vedle pole otevřete editor zdrojové stránky, pokud potřebujete provést jednoduchou úpravu.
 
 **Způsob vložení:**
 

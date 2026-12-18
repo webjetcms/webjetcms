@@ -74,7 +74,7 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
         //For new entity set question and answer date
         if (entity.getQuestionDate()==null) entity.setQuestionDate(new Date());
 
-        if (Tools.isEmpty(entity.getHash())) entity.setHash(Password.generatePassword(16));
+        if (entity.getId() == null || entity.getId() < 1 || Tools.isEmpty(entity.getHash())) entity.setHash(Password.generateStringHash());
         if (entity.getSortPriority()==null) entity.setSortPriority(questionsAnswersService.getNewPriority(entity.getGroupName()));
 
         //ak sa vytvara otazka v admine nema toto nastavene, takze nastavime na true

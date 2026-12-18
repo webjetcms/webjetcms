@@ -43,7 +43,7 @@
 
 			$.ajax({
 				type: "GET",
-				url: "/rest/apps/eshop/modeOfTransports",
+				url: "/rest/v1/apps/eshop/modeOfTransports",
 				dataType: 'json',
 				data: {
 					"country": deliveryCountry

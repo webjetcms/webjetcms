@@ -17,6 +17,7 @@ import sk.iway.iwcm.components.proxy.ProxyDB;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.showdoc.StyleToHeadHelper;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.rest.PublicRestError;
 import sk.iway.iwcm.system.WJResponseWrapper;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.monitoring.ExecutionTimeMonitor;
@@ -479,6 +480,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 			catch (NullPointerException npe)
 			{
 				//nastala chyba pripojenia do DB
+				if (PublicRestError.isPublicRequest(request)) PublicRestError.recordException(request, npe);
    				printDbErrorMessage(pathNoContext, request, response);
    			return;
 			}
@@ -568,6 +570,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 
 	         wrapper.setCharacterEncoding(currentEncoding);
 
+	         request.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
 	         chain.doFilter(request, wrapper);
 
 	         //ExportDelegate.writeExport((HttpServletResponse) servletResponse, servletRequest, wrapper);
@@ -701,6 +704,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 				path = path.substring(req.getContextPath().length());
 			}
 		}
+		if (path != null) path = PathFilter.normalizePathForChecks(path);
 
    		PathFilter.setHeader(res, "X-Frame-Options", "xFrameOptions");
 		PathFilter.setAccessControlAllowOrigin(path, req, res);

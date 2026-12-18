@@ -29,7 +29,7 @@ The following block groups/categories are available by default:
 
 ## Website
 
-This option allows you to insert the content of any web page by selecting it in the `Doc ID` field.
+In the **Doc ID** field, select the page whose content you want to paste. The pencil next to the field will open the source page editor if you need to make a simple edit.
 
 **Insert method:**
 

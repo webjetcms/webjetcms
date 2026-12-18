@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -14,18 +16,80 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
+import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.system.UpdateDatabase;
 
 class SetupActionsServiceTest {
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "Database initialization failed")
+    void savesOnlyTheVerifiedCredentialsOnRetryAndCleansUpAfterFailure(String initializationError) throws SQLException {
+        String poolman = "/WEB-INF/classes/poolman.xml";
+        SetupFormBean form = new SetupFormBean();
+        form.setDbUsername("installer");
+        form.setDbPassword("incorrect");
+        var request = new MockHttpServletRequest();
+        request.addParameter("conf_installName", "customer");
+        var session = request.getSession();
+        var response = new MockHttpServletResponse();
+        SQLException failedLogin = new SQLException("Login failed");
+        SQLException failedSave = new SQLException("Cannot save settings");
+        try (var init = mockStatic(InitServlet.class); var pool = mockStatic(DBPool.class);
+                var files = mockStatic(FileTools.class); var jdbc = mockStatic(DriverManager.class);
+                var database = mockStatic(UpdateDatabase.class); var paths = mockStatic(IwcmFile.class)) {
+            IwcmFile generatedFile = mock(IwcmFile.class);
+            paths.when(() -> IwcmFile.fromVirtualPath(poolman)).thenReturn(generatedFile);
+            when(generatedFile.exists()).thenReturn(false, true);
+            when(generatedFile.delete()).thenReturn(true);
+            Connection connection = mock(Connection.class);
+            jdbc.when(() -> DriverManager.getConnection(anyString(), eq("installer"), eq("incorrect")))
+                .thenThrow(failedLogin);
+            jdbc.when(() -> DriverManager.getConnection(anyString(), eq("installer"), eq("correct&verified")))
+                .thenReturn(connection);
+            files.when(() -> FileTools.saveFileContent(eq(poolman), anyString())).thenReturn(true);
+            database.when(UpdateDatabase::fillEmptyDatabaseMySQL).thenReturn(initializationError);
+            Connection settings = mock(Connection.class);
+            pool.when(DBPool::getConnection).thenReturn(settings);
+            when(settings.prepareStatement(anyString())).thenThrow(failedSave);
+
+            SetupActionsService.setupSaveAction(form, new ExtendedModelMap(), request, response);
+            files.verify(() -> FileTools.saveFileContent(eq(poolman), anyString()), never());
+            pool.verify(() -> DBPool.getInstance(true), never());
+            assertEquals("", form.getDbPassword());
+
+            form.setDbPassword("correct&verified");
+            String view = SetupActionsService.setupSaveAction(form, new ExtendedModelMap(), request, response);
+            assertEquals("/admin/setup/setup", view);
+            assertFalse(SetupCompletionState.isCompleted(request));
+            assertEquals(session, request.getSession(false));
+            verify(settings, initializationError == null ? times(1) : never()).rollback();
+            verify(settings, never()).commit();
+            var xml = ArgumentCaptor.forClass(String.class);
+            files.verify(() -> FileTools.saveFileContent(eq(poolman), xml.capture()));
+            assertTrue(xml.getValue().contains("<password>correct&amp;verified</password>"));
+            pool.verify(() -> DBPool.getInstance(true));
+            verify(generatedFile).delete();
+        }
+    }
 
     @Test
     void createsPostgresqlDatabaseFromTemplateZeroWithUtf8Encoding() {

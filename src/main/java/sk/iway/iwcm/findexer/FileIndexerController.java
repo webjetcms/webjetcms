@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 @Controller
-@PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuFbrowser')")
+@PreAuthorize("@WebjetSecurityService.hasPermission('menuFbrowser&fileIndexer')")
 public class FileIndexerController {
 
     @GetMapping("/admin/fbrowser/fulltext-index/index/")

@@ -16,8 +16,6 @@ Scenario('Pattern basic tests', ({ I, DTE, DT}) => {
     const patternFileName = 'archive_file_test.pdf';
     const validPdfFileName = 'archive_file_test_second.pdf';
 
-    I.amOnPage(SL.fileArchive);
-
     // 1. Pridanie nového súboru do archívu
     I.say("Phase 1 - Add new file to archive and use first one as a pattern");
     I.amOnPage(SL.fileArchive);
@@ -63,6 +61,7 @@ Scenario('Pattern path change test', ({ I, DTE, DT }) => {
     I.say("Phase 1 - Change pattern file path");
     I.amOnPage(SL.fileArchive);
     DT.filterEquals('virtualFileName', patternVirtualFileName);
+    I.waitForText(patternVirtualFileName, 10, '#fileArchiveDataTable tbody');
     I.clickCss('button.buttons-select-all');
     SL.editFile(null, null, null, null, "Nahrať novú verziu", newFileName);
     I.fillField("#editorAppDTE_Field_editorFields-dir .input-group input", "/files/archiv/" + patternFolderName);
@@ -97,12 +96,14 @@ Scenario('Veritfy pattern is also deleted when main file is deleted', ({ I, DT }
 
 Scenario('Delete archiv entity and autotest folders', async ({I, DT}) => {
     I.amOnPage(SL.fileArchive);
-    DT.filterContains('virtualFileName', 'autotest-');
-    if (await I.grabNumberOfVisibleElements(".dt-empty") === 0) {
-        DT.deleteAll('fileArchiveDataTable');
-        I.waitForText('Nenašli sa žiadne vyhovujúce záznamy', 10);
+    for (const name of [patternVirtualFileName, validPdfVirtualFileName]) {
+        DT.filterEquals('virtualFileName', name);
+        if (await DT.getRecordCount('fileArchiveDataTable') > 0) {
+            DT.deleteAll('fileArchiveDataTable');
+            I.waitForText('Nenašli sa žiadne vyhovujúce záznamy', 10, '#fileArchiveDataTable');
+        }
     }
-
-    const folderSelector = ".elfinder-cwd-filename[title^='autotest--']";
-    await SL.removeFileByElfinder(folderSelector);
+    if (patternFolderName) {
+        await SL.removeFileByElfinder(`.elfinder-cwd-filename[title="${patternFolderName}"]`);
+    }
 });

@@ -34,6 +34,7 @@ import sk.iway.iwcm.io.FileCache;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.JarPackaging;
+import sk.iway.iwcm.io.s3.S3Path;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.system.Modules;
@@ -92,7 +93,16 @@ public class InitServlet extends HttpServlet
 		//not used anymore, initialized from spring on start
 		if (isSpringInitialized()) {
 
-			//run cron4j, it's here because it may need spring classes to run correctly
+			UpdateDatabase.updateWithSpringInitialized();
+			try {
+				S3Path.initializeDirectories();
+			} catch (RuntimeException ex) {
+				Logger.error(InitServlet.class, "Cannot initialize configured S3 directories", ex);
+			}
+			clusterRefresher = new ClusterRefresher();
+			setWebjetInitialized();
+
+			// Startup jobs can render pages and need a fully initialized WebJET.
 			try
 			{
 				SpringAppInitializer.dtDiff("Starting cron");
@@ -131,13 +141,7 @@ public class InitServlet extends HttpServlet
 				sk.iway.iwcm.Logger.error(e);
 			}
 
-			UpdateDatabase.updateWithSpringInitialized();
-
-			clusterRefresher = new ClusterRefresher();
-
 			SpringAppInitializer.dtDiff("WebJET INIT DONE");
-
-			setWebjetInitialized();
 
 			Logger.println(InitServlet.class,"---------------- INIT DONE, version: "+InitServlet.getActualVersionLong()+" --------------");
 		}
@@ -195,7 +199,7 @@ public class InitServlet extends HttpServlet
 			{
 				Logger.println(InitServlet.class,"   Database connection: [FAILED]");
 				Logger.println(InitServlet.class,"ERROR: Server halted (Database connection failed).");
-				Logger.println(InitServlet.class,"For a new installation, restart with webjet.setup.enabled=true and a configured webjet.setup.token.");
+				Logger.println(InitServlet.class,"For a new installation, restart with WEBJET_SETUP_ENABLED=true and a configured WEBJET_SETUP_TOKEN.");
 				return false;
 			}
 
@@ -540,7 +544,7 @@ public class InitServlet extends HttpServlet
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
-					Logger.println(InitServlet.class,"For a new installation, restart with webjet.setup.enabled=true and a configured webjet.setup.token.");
+					Logger.println(InitServlet.class,"For a new installation, restart with WEBJET_SETUP_ENABLED=true and a configured WEBJET_SETUP_TOKEN.");
 					return false;
 				} else {
 					sk.iway.iwcm.Logger.error(ex);
@@ -1179,6 +1183,10 @@ public class InitServlet extends HttpServlet
 					if(prop.getKey()==null)
 						continue;
 					name = prop.getKey().toString();
+					// Installation credentials must never be copied into runtime configuration.
+					if ("webjet.setup.token".equals(name)) {
+						continue;
+					}
 
 					if(prop.getValue()==null)
 						value=null;

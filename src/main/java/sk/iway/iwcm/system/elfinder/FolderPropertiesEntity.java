@@ -54,6 +54,7 @@ public class FolderPropertiesEntity {
     @DataTableColumn(
         inputType = DataTableColumnType.BOOLEAN,
         title = "fbrowse.dirprop.index_fulltext",
+        perms = "fileIndexer",
         tab = "basic"
     )
     private boolean indexFullText;

@@ -72,7 +72,8 @@ export class JstreeSettings {
             settings.showPriority = $("#jstree-settings-showorder").is(":checked");
             settings.showPages = $("#jstree-settings-showpages").is(":checked");
             settings.showFoldersDt = $("#jstree-settings-showfolders-dt").is(":checked");
-            settings.showMirrorings = $("#jstree-settings-showmirrorings").is(":checked");
+            const mirrorToggle = $("#jstree-settings-showmirrorings");
+            if (mirrorToggle.length) settings.showMirrorings = mirrorToggle.is(":checked");
             var treeWidth = parseInt($("#jstree-settings-treeWidth").val());
             settings.treeWidth = treeWidth;
 
@@ -152,7 +153,7 @@ export class JstreeSettings {
     }
 
     isShowMirrorings() {
-        return this.getSettings().showMirrorings === true;
+        return document.getElementById("jstree-settings-showmirrorings") !== null && this.getSettings().showMirrorings === true;
     }
 
     getTreeSortType() {

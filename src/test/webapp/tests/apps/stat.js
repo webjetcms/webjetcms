@@ -270,6 +270,12 @@ Scenario("stat-groupTree-perms", async ({ I }) => {
     I.waitForElement( locate(WebjetDteJsTree.tree + " > ul.jstree-container-ul > li.jstree-node.jstree-closed > a.jstree-anchor").withText("test23.tau27.iway.sk"), 10 );
     I.waitForElement( locate(WebjetDteJsTree.tree + " > ul.jstree-container-ul > li.jstree-node.jstree-closed > a.jstree-anchor").withText("mirroring.tau27.iway.sk"), 10 );
 
+    I.say("Admin search uses the ordinary folder picker for the same user.");
+    I.amOnPage("/admin/v9/search/index/");
+    I.waitForValue("#editorApprootDir webjet-dte-jstree input.form-control", caseB, 10);
+    I.clickCss("#editorApprootDir .btn-webjet-jstree-item-edit");
+    I.waitForElement('#editorApprootDir [data-rest-url^="/admin/rest/groups/tree?"] .jstree-node:not(.jstree-loading) > .jstree-anchor', 10);
+
     I.say("Check, that cmp_stat_seeallgroups permission wont work in another section than STAT. Check it using webpages tree");
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
     I.dontSeeElement( locate("div#SomStromcek > ul.jstree-container-ul > li.jstree-node > a.jstree-anchor").withText("Koreňový priečinok") );
