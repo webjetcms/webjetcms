@@ -37,6 +37,10 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.PlannedAccess;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrEntity;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrRepository;
 import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
@@ -53,6 +57,7 @@ import sk.iway.spirit.model.Media;
 /** Checks authorization against stored pages independently of submitted destinations. */
 class EditorSavePermissionsTest {
     private EditorService editor;
+    private final DocAtrDefRepository definitions = mock(DocAtrDefRepository.class);
     private Identity user;
     private DocDB documents;
     private GroupsDB groups;
@@ -94,6 +99,7 @@ class EditorSavePermissionsTest {
         editor = new EditorService();
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
+        ReflectionTestUtils.setField(editor, "docAtrDefRepository", definitions);
         ReflectionTestUtils.setField(editor, "currentUser", user);
         ReflectionTestUtils.setField(editor, "docDB", documents);
         ReflectionTestUtils.setField(editor, "groupsDB", groups);
@@ -115,6 +121,90 @@ class EditorSavePermissionsTest {
         }
         assertEquals(10, original.getGroupId());
         assertEquals("autotest original", original.getTitle());
+    }
+
+    private static DocAtrDefEntity attribute(long definitionId, Long valueId, Integer docId) {
+        var definition = new DocAtrDefEntity();
+        definition.setId(definitionId);
+        var value = new DocAtrEntity();
+        value.setId(valueId);
+        value.setDocId(docId);
+        value.setValueString("Updated");
+        definition.setDocAtrEntityFirst(value);
+        return definition;
+    }
+
+    /** A forged owner, foreign value, mismatched definition or unknown domain attribute must abort the whole save. */
+    @ParameterizedTest
+    @CsvSource({"3,501,99", "3,502,42", "3,502,", "3,,99", "4,501,42", "5,,42"})
+    void rejectsForeignAttributesBeforeSaving(long definitionId, Long valueId, Integer docId) {
+        when(user.getEditableGroups(true)).thenReturn("10");
+        var stored = attribute(3, 501L, 42);
+        stored.setDocAtrEntities(List.of(stored.getDocAtrEntityFirst()));
+        var submitted = page(42, 10);
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.getEditorFields().setAttrs(List.of(attribute(3, 501L, 42), attribute(definitionId, valueId, docId)));
+        try (var cloud = mockStatic(CloudToolsForCore.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(9);
+            when(definitions.findAllByDocId(42, 9)).thenReturn(List.of(stored, attribute(4, null, null)));
+            var error = assertThrows(ResponseStatusException.class, () -> editor.saveEditedDoc(submitted));
+            assertEquals(400, error.getStatusCode().value());
+            events.verifyNoInteractions();
+        }
+    }
+
+    /** The editor and AI use the resolved master, including for new values without a row ID. */
+    @ParameterizedTest
+    @CsvSource({"42,501,42,false,false", "43,501,42,true,false", "42,,,true,false", "43,501,,false,false",
+                "-1,502,99,false,false", "-1,502,99,true,false", "42,501,42,false,true"})
+    void savesAttributesOnResolvedPage(int pageId, Long valueId, Integer docId, boolean tool, boolean clean) {
+        when(user.getEditableGroups(true)).thenReturn("10");
+        groups.getGroup(10).setFullPath("/Products");
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        constants.when(() -> Constants.getBoolean("attrAlwaysCleanOnSave")).thenReturn(clean);
+        var values = mock(DocAtrRepository.class);
+        var pages = mock(DocDetailsRepository.class);
+        var request = new MockHttpServletRequest();
+        var copies = mock(MultigroupService.class);
+        when(copies.getMasterDocId(43)).thenReturn(42);
+        when(documents.getDoc(42, -1, true)).thenReturn(original);
+        when(pages.getGroupId(42)).thenReturn(10L);
+        when(pages.save(any())).thenReturn(original);
+        ReflectionTestUtils.setField(editor, "docAtrRepository", values);
+        ReflectionTestUtils.setField(editor, "docRepo", pages);
+        ReflectionTestUtils.setField(editor, "request", request);
+        ReflectionTestUtils.setField(editor, "approveService", mock(ApproveService.class));
+        ReflectionTestUtils.setField(editor, "docNoteDB", mock(DocNoteDB.class));
+        var service = spy(editor);
+        doNothing().when(service).setVirtualPath(any());
+        doReturn(original).when(service).getDoc(42, -1);
+        var facade = new EditorFacade(service, copies, mock(MediaService.class), null, request);
+        var stored = attribute(3, 501L, 42);
+        stored.setDocAtrEntities(pageId < 1 || valueId == null ? List.of() : List.of(stored.getDocAtrEntityFirst()));
+        var attr = attribute(3, valueId, docId);
+        var value = attr.getDocAtrEntityFirst();
+        value.setAtrDef(new DocAtrDefEntity());
+        var submitted = page(pageId, 10);
+        submitted.setDocLink("/sample.html");
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.getEditorFields().setGroupDetails(groups.getGroup(10));
+        submitted.getEditorFields().setAttrs(List.of(attr));
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var tools = mockStatic(AiToolService.class); var utils = mockStatic(EditorUtils.class);
+             var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class);
+             var approval = mockStatic(EditorFacade.class); var responseFields = mockConstruction(DocEditorFields.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, WebpagesRestController.class)).thenReturn(tool);
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(9);
+            when(definitions.findAllByDocId(pageId < 1 ? -1 : 42, 9)).thenReturn(List.of(stored));
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            facade.save(submitted);
+            verify(values, times(clean ? 1 : 0)).deleteAllByDocId(42);
+            verify(values).save(value);
+            assertSame(stored, value.getAtrDef());
+            assertEquals(42, value.getDocId());
+            assertEquals(pageId < 1 || clean ? null : valueId, value.getId());
+            assertEquals("Updated", value.getValueString());
+        }
     }
 
     /** Without history only immediate updates can be saved, never pending approvals or future changes. */
@@ -153,7 +243,7 @@ class EditorSavePermissionsTest {
                 service.saveEditedDoc(submitted);
                 verify(pages).save(submitted);
             }
-            verifyNoInteractions(history);
+            verifyNoInteractions(history, definitions);
             assertFalse(service.isPageSavedAsWorkVersion());
         }
     }

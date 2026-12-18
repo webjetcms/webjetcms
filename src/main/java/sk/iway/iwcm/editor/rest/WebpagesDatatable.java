@@ -236,11 +236,10 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     /**
      * Validates and prepares a webpage submitted by an AI tool before saving it.
-     * Checks the destination and copy folders, restores non-editable defaults from the destination,
-     * and prepares submitted attribute values as new records using definitions from the current domain.
+     * Checks the destination and copy folders and restores non-editable defaults from the destination.
      *
-     * @param entity submitted page to update in place with the validated folder, defaults and attribute values
-     * @throws ResponseStatusException if a destination is missing or disallowed, or an attribute definition is unknown
+     * @param entity submitted page to update in place with the validated folder and defaults
+     * @throws ResponseStatusException if a destination is missing or disallowed
      */
     private void validateToolCreate(DocDetails entity) {
         var fields = entity.getEditorFields();
@@ -253,17 +252,6 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         fields.setGroupDetails(folder);
         if (fields.getGroupCopyDetails() != null)
             for (var copy : fields.getGroupCopyDetails()) WebpagesService.requireCreateFolder(getUser(), copy.getGroupId());
-        if (fields.getAttrs() != null) {
-            for (var attr : fields.getAttrs()) {
-                var value = attr.getDocAtrEntityFirst();
-                if (value == null) continue;
-                var definition = docAtrDefRepository.findFirstByIdAndDomainId(attr.getId(), CloudToolsForCore.getDomainId())
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown page attribute."));
-                value.setAtrDef(definition);
-                value.setDocId(null);
-                value.setId(null);
-            }
-        }
     }
 
     /**

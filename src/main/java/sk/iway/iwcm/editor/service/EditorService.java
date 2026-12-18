@@ -50,6 +50,7 @@ import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrEntity;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrRepository;
 import sk.iway.iwcm.editor.DocNoteBean;
@@ -88,6 +89,7 @@ public class EditorService {
 	private DocDetailsRepository docRepo;
 	private DocHistoryRepository historyRepo;
 	private DocAtrRepository docAtrRepository;
+	private DocAtrDefRepository docAtrDefRepository;
 
 	//service
 	private MediaService mediaService;
@@ -121,13 +123,15 @@ public class EditorService {
 	public static final String DOT_HTML_EXT = ".html";
 
 	@Autowired
-    public EditorService(DocDetailsRepository docRepo, DocHistoryRepository historyRepo, DocAtrRepository docAtrRepository,
+	public EditorService(DocDetailsRepository docRepo, DocHistoryRepository historyRepo,
+			DocAtrRepository docAtrRepository, DocAtrDefRepository docAtrDefRepository,
 			MediaService mediaService, ApproveService approveService, HttpServletRequest request) {
 		this.request = request;
 
 		this.docRepo = docRepo;
 		this.historyRepo = historyRepo;
 		this.docAtrRepository = docAtrRepository;
+		this.docAtrDefRepository = docAtrDefRepository;
 
 		this.mediaService = mediaService;
 		this.approveService = approveService;
@@ -198,6 +202,7 @@ public class EditorService {
 
 		// Authorize the stored page before events or client-supplied changes can have side effects.
 		checkSavePermissions(currentUser, editedDoc);
+		validatePageAttributes(editedDoc);
 
 		//first update savedate and author, check permissions need this
 		editedDoc.setDateCreated(now);
@@ -1394,6 +1399,46 @@ public class EditorService {
 		}
 
 		return null;
+	}
+
+	/** The facade has already resolved linked copies to their master. Check all rows before saving the page. */
+	private void validatePageAttributes(DocDetails doc) {
+		if (doc.getEditorFields() == null || Tools.isEmpty(doc.getEditorFields().getAttrs())) return;
+
+		Integer docId = doc.getDocId();
+		Map<Long, DocAtrDefEntity> definitions = new HashMap<>();
+		for (var definition : docAtrDefRepository.findAllByDocId(docId, CloudToolsForCore.getDomainId())) {
+			definitions.put(definition.getId(), definition);
+		}
+
+		for (var attr : doc.getEditorFields().getAttrs()) {
+			if (attr == null) throw invalidPageAttribute();
+			var value = attr.getDocAtrEntityFirst();
+			if (value == null) continue;
+			var definition = definitions.get(attr.getId());
+			if (definition == null) throw invalidPageAttribute();
+			value.setAtrDef(definition);
+
+			if (docId < 1) {
+				// A new page or duplicate must never update the source page's values.
+				value.setId(null);
+				value.setDocId(null);
+				continue;
+			}
+
+			if (value.getDocId() != null && !docId.equals(value.getDocId())) throw invalidPageAttribute();
+			if (value.getId() != null) {
+				var rows = definition.getDocAtrEntities();
+				if (rows == null || rows.stream().noneMatch(row -> docId.equals(row.getDocId()) && value.getId().equals(row.getId())))
+					throw invalidPageAttribute();
+			}
+			value.setDocId(docId);
+		}
+	}
+
+	private ResponseStatusException invalidPageAttribute() {
+		return new ResponseStatusException(HttpStatus.BAD_REQUEST,
+				prop.getText("editor.atributes") + " – " + prop.getText("datatables.error.recordIsNotEditable"));
 	}
 
 	public void saveAttrs(DocDetails doc, List<DocAtrDefEntity> attrs, boolean cleanBeforeSave) {
