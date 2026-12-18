@@ -9,15 +9,19 @@ import jakarta.persistence.Converter;
 
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.HtmlSanitizer;
+import org.owasp.html.PolicyFactory;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Tools;
 
 /**
- * Sanitizes HTML fragments on JPA reads unless {@code xssHtmlAllowedFields}
- * includes {@code jpaentity}. Writes are unchanged. Use
- * {@link AllowSafeHtmlAttributeConverterWithSave} to sanitize in both directions.
+ * Attribute konverter pre JPA beany ktory umozni pouzit BEZPECNY HTML kod
+ * podla odporucani OWASP: https://owasp.org/www-project-java-html-sanitizer/
+ * ponechane je len zakladne HTML formatovanie
+ *
+ * pouzitie: k fieldu ktory ma mat povoleny HTML kod zadajte anotaciu
+ * @jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)
  */
 @Converter(autoApply = false)
 public class AllowSafeHtmlAttributeConverter implements AttributeConverter<String, String>
@@ -31,8 +35,14 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
    @Override
    public String convertToEntityAttribute(String databaseValue)
    {
-      if (databaseValue == null || DB.isHtmlAllowed("jpaentity")) return databaseValue;
-      return sanitize(databaseValue);
+      //V pripade potreby vypnutia je mozne do konf. premennej xssHtmlAllowedFields pridat hodnotu jpaentity
+      if (databaseValue!=null && DB.isHtmlAllowed("jpaentity")==false)
+      {
+         String safeHTML = sanitize(databaseValue);
+         return safeHTML;
+      }
+
+      return databaseValue;
    }
 
    /**
@@ -44,7 +54,9 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
     * @return sanitized HTML, or an empty string for {@code null}
     */
    public static String sanitize(String unsafeHtml) {
-      String safeHTML = new HtmlPolicyBuilder()
+      //odfiltruj nebezpecny kod na zaklade OWASP sanitizera
+      //https://owasp.org/www-project-java-html-sanitizer/
+      PolicyFactory policy = new HtmlPolicyBuilder()
          .allowCommonInlineFormattingElements()
          .allowCommonBlockElements()
          .allowStyling()
@@ -60,7 +72,8 @@ public class AllowSafeHtmlAttributeConverter implements AttributeConverter<Strin
          .allowAttributes("dir").matching(true, "ltr", "rtl", "auto").globally()
          .allowAttributes("tabindex").matching(false, "-1", "0").globally()
          .allowAttributes(collectDynamicAttributes(unsafeHtml)).globally()
-         .toFactory().sanitize(unsafeHtml);
+         .toFactory();
+      String safeHTML = policy.sanitize(unsafeHtml);
       safeHTML = Tools.replace(safeHTML, Constants.NON_BREAKING_SPACE, "&nbsp;");
       //allow + as normal char, e.g. in webpage title
       safeHTML = Tools.replace(safeHTML, "&#43;", "+");
