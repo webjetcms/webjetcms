@@ -1285,13 +1285,15 @@ class AiToolDiscoveryTest {
     }
 
     /** The picker needs visible context; execution must still recognize a preset with inaccessible writes. */
-    @Test
-    void serverRuntimeDistinguishesAssignedAndPermittedWrites() {
+    @ParameterizedTest
+    @CsvSource({"@tool(audit_probe_batch), cmp_quiz", "@group(configuration), menuConfig"})
+    void serverRuntimeDistinguishesAssignedAndPermittedWrites(String reference, String permission) {
         assistant.setAction("generate_text");
         assistant.setProvider("openai");
-        assistant.setInstructions("@tool(audit_probe_batch)");
+        assistant.setInstructions(reference);
+        permissions.add(permission);
         for (boolean permitted : List.of(true, false)) {
-            if (!permitted) permissions.remove("cmp_quiz");
+            if (!permitted) permissions.remove(permission);
             var request = adminRequest();
             var runtime = tools.runtimeMetadata(7, request);
             assertTrue(runtime.toolsWrite());
@@ -1299,6 +1301,35 @@ class AiToolDiscoveryTest {
             assertNull(runtime.tools());
             assertEquals(permitted, tools.hasInstructionContext(assistant, request));
         }
+    }
+
+    /** A missing write reference can otherwise turn a successful reply into a field replacement. */
+    @ParameterizedTest
+    @CsvSource({
+        "@tool(removed_write),",
+        "@group(removed_group),",
+        "@tool(ai_tools_preview) @skill(Quiz), @tool(removed_write)",
+        "@tool(ai_tools_preview) @skill(Quiz), @group(removed_group)"
+    })
+    void editorRejectsMissingToolReferences(String instructions, String skillInstructions) {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        assistant.setInstructions(instructions);
+        if (skillInstructions != null) linkSkills(skill("Quiz", skillInstructions));
+
+        var failure = assertThrows(ResponseStatusException.class, () -> tools.runtimeMetadata(7, adminRequest()));
+        assertEquals(HttpStatus.CONFLICT, failure.getStatusCode());
+        assertEquals("assistantChanged", failure.getReason());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, this::resolveAssistant).getStatusCode());
+    }
+
+    @Test
+    void backendTextGenerationKeepsUnavailableToolFallback() {
+        assistant.setAction("generate_text");
+        assistant.setProvider("openai");
+        assistant.setInstructions("@tool(removed_write)");
+        var runtime = tools.resolveForBackend(assistant, domain, adminRequest());
+        assertEquals("[tool unavailable]", runtime.assistant().getInstructions());
     }
 
     /** A broken skill link must not turn a write preset into a field replacement. */

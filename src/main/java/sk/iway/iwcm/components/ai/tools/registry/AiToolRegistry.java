@@ -119,6 +119,12 @@ public class AiToolRegistry {
         }
     }
 
+    /** Checks explicit references against the full catalog before user permissions are applied. */
+    public boolean hasAllReferences(Set<String> names, Set<String> groups) {
+        var catalog = index();
+        return catalog.byName().keySet().containsAll(names) && catalog.byGroup().keySet().containsAll(groups);
+    }
+
     /** Named links follow instruction order. Including a group orders the combined tools by catalog name. */
     public List<Entry> assignedEntries(Set<String> names, Set<String> groups) {
         if (names.isEmpty() && groups.isEmpty()) return List.of();

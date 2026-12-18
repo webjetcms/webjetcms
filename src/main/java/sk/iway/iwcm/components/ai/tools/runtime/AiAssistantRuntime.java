@@ -91,6 +91,11 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
             names.addAll(template.toolNames());
             groups.addAll(template.groupNames());
         }
+        // A missing reference can hide a write tool and turn the reply into a field replacement.
+        boolean editorText = lazySkills && "generate_text".equals(assistant.getAction());
+        if (editorText && !registry.hasAllReferences(names, groups)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "assistantChanged");
+        }
         if (lazySkills && !skillTemplates.isEmpty()) names.add(LOAD_SKILL);
 
         var visible = new LinkedHashMap<String, AiToolDefinition>();
@@ -120,8 +125,7 @@ public record AiAssistantRuntime(AssistantDefinitionEntity assistant, String ski
         }
         String instructions = own.render(toolLabel, groupLabel, name -> {
             Skill skill = linkedSkills.get(name);
-            // A missing skill can hide a write tool and turn the reply into a field replacement.
-            if (skill == null && lazySkills && "generate_text".equals(assistant.getAction())) {
+            if (skill == null && editorText) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "assistantChanged");
             }
             return skill == null ? "[skill unavailable]" : "skill " + skill.name();
