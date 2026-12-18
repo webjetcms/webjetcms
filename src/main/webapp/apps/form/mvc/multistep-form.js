@@ -592,7 +592,7 @@ export class MultistepForm {
     /**
      * Collect step values, synchronizing rich text and retaining empty draft selections.
      * @param {HTMLFormElement} form - Current step form.
-     * @param {boolean} [includeHidden=false] - Include hidden fields for draft preservation.
+     * @param {boolean} [includeHidden=false] - Preserve hidden fields and disabled choices in drafts.
      * @returns {{result: Object<string, string|string[]>, stepFieldIds: Set<string>}} Values and all current-step identifiers.
      */
     _collectStepValues(form, includeHidden = false) {
@@ -616,10 +616,9 @@ export class MultistepForm {
             if (!domKey) return;
             const key = this._toLogicalFieldId(domKey);
             stepFieldIds.add(key);
-            // Skip fields hidden by visibility conditions
-            if (!includeHidden && this._isControlHidden(el)) return;
+            if (!includeHidden && this._isControlUnavailable(el)) return;
             if (el.type === 'select-multiple') {
-                result[key] = Array.from(el.selectedOptions, option => option.value);
+                result[key] = this._getMultiSelectValues(el, includeHidden);
                 return;
             }
             if (el.type === 'checkbox' || el.type === 'radio') {
@@ -1140,9 +1139,19 @@ export class MultistepForm {
         field._visibilityTimeoutId = window.setTimeout(finishHide, transitionDurationMs);
     }
 
-    /** A radio option can have its own visibility wrapper inside the group. */
-    _isControlHidden(control) {
+    /** Submission and conditions ignore hidden controls and disabled selections. */
+    _isControlUnavailable(control) {
+        if (control.matches(':disabled')) return true;
+        if (control.type === 'select-one' && control.selectedOptions[0]?.matches(':disabled')) return true;
+        // A radio option can have its own visibility wrapper inside the group.
         return this._isFieldHidden(control.closest('.mf-visibility-animated, .form-group') || control.parentElement);
+    }
+
+    /** Drafts retain selected options even when the option or its optgroup is disabled. */
+    _getMultiSelectValues(select, includeDisabled = false) {
+        return Array.from(select.selectedOptions)
+            .filter(option => includeDisabled || !option.matches(':disabled'))
+            .map(option => option.value);
     }
 
     /**
@@ -1253,7 +1262,7 @@ export class MultistepForm {
         const radios = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`);
         if (radios.length > 0) {
             for (const radio of radios) {
-                if (radio.checked && !this._isControlHidden(radio)) return radio.value;
+                if (radio.checked && !this._isControlUnavailable(radio)) return radio.value;
             }
             return '';
         }
@@ -1262,14 +1271,14 @@ export class MultistepForm {
         const checkboxes = this.wrapper.querySelectorAll(`input[type="checkbox"][name="${domId}"]`);
         if (checkboxes.length > 0) {
             const checked = [];
-            checkboxes.forEach(cb => { if (cb.checked && !this._isControlHidden(cb)) checked.push(cb.value); });
+            checkboxes.forEach(cb => { if (cb.checked && !this._isControlUnavailable(cb)) checked.push(cb.value); });
             return checked.join(',');
         }
 
         // Standard input/select/textarea
         const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (el && this._isControlHidden(el)) return '';
-        if (el?.type === 'select-multiple') return Array.from(el.selectedOptions, option => option.value).join(',');
+        if (el && this._isControlUnavailable(el)) return '';
+        if (el?.type === 'select-multiple') return this._getMultiSelectValues(el).join(',');
         if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps

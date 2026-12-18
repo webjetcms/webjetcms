@@ -243,6 +243,42 @@ test("visibility and submitted values use the configured trimming while drafts k
     await region.waitFor({ state: "hidden" });
 });
 
+test("disabled choices are ignored on submit and in conditions but preserved in drafts", async t => {
+    const empty = ["country", "city", "consent", "delivery"].map(fieldId => ({ fieldId, operator: "empty" }));
+    const page = await createPage(t, prefix => `
+        <select name="${prefix}country" disabled><option selected>SK</option></select>
+        <select name="${prefix}city"><option disabled selected>BA</option><option>KE</option></select>
+        <select multiple name="${prefix}regions">
+            <option selected>SK</option><option disabled selected>CZ</option>
+            <optgroup disabled><option selected>DE</option></optgroup>
+        </select>
+        <input type="checkbox" name="${prefix}consent" checked disabled value="yes">
+        <fieldset disabled><input type="radio" name="${prefix}delivery" checked value="home"></fieldset>
+        <input name="${prefix}reference" readonly value="123">
+        <button type="submit">Next</button>
+        <button type="button" data-multistep-back-step="1">Back</button>`,
+        { email: { conditions: empty } }, [], { email: { conditions: [{ fieldId: "regions", value: "SK" }] } });
+    await page.route("**/save-form?*", route => route.fulfill({ json: { "form-name": "contact", "step-id": 2 } }));
+    await page.route("**/save-draft?*", route => route.fulfill({ json: { success: true } }));
+
+    const wrapper = page.locator("#multistep-form-wrapper-first");
+    const submit = page.waitForRequest("**/save-form?*");
+    await wrapper.getByText("Next").click();
+    assert.deepEqual((await submit).postDataJSON(), { email: "", message: "", regions: ["SK"], reference: "123", external: "" });
+    await page.waitForFunction(() => firstForm.stepId === 2);
+    assert.equal(await page.locator("#f1-email").isVisible(), true);
+    assert.equal(await page.locator("#f1-email").getAttribute("data-requirement-required"), "true");
+
+    const back = page.waitForRequest("**/save-draft?*");
+    await wrapper.getByText("Back").click();
+    const draft = (await back).postDataJSON();
+    assert.equal(draft.country, "SK");
+    assert.equal(draft.city, "BA");
+    assert.deepEqual(draft.regions, ["SK", "CZ", "DE"]);
+    assert.deepEqual(draft.consent, ["yes"]);
+    assert.deepEqual(draft.delivery, ["home"]);
+});
+
 test("multiple selects preserve exact choices across submission, drafts and conditional visibility", async t => {
     const page = await createPage(t);
     let savedValues = { choices: "a,b" };
