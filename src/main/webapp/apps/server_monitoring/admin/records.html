@@ -65,9 +65,28 @@
         serverMonitoringRecordsTable.hideButton("celledit");
         serverMonitoringRecordsTable.hideButton("remove");
 
-        //Onclick event for header date filter
-        $("#serverMonitoringRecordsTable_extfilter").on("click", "button.filtrujem", function() {
-            getDataAndUpdateAmcharts();
+        const periodFilter = $("#serverMonitoringRecordsTable_extfilter");
+        const tableFilters = $("#serverMonitoringRecordsTable_wrapper .dt-scroll-head");
+        const dateFields = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];
+        let syncedDateInput;
+        periodFilter.add(tableFilters).on("click", "button.filtrujem", function() {
+            const fromPeriodFilter = periodFilter.has(this).length > 0;
+            // Only a rebuilt header needs its empty dates restored. Existing inputs can be cleared.
+            const dateInput = tableFilters.find(dateFields[0])[0];
+            const fromTable = !fromPeriodFilter && dateInput && (dateInput === syncedDateInput ||
+                this.classList.contains("dt-filtrujem-dayDate") || dateFields.some(field => tableFilters.find(field).val()));
+            syncedDateInput = dateInput;
+            const source = fromTable ? tableFilters : periodFilter;
+            const target = fromTable ? periodFilter : tableFilters;
+            let periodChanged = false;
+            for (const field of dateFields) {
+                const value = source.find(field).val();
+                if (target.find(field).val() !== value) {
+                    target.find(field).val(value);
+                    periodChanged = true;
+                }
+            }
+            if (fromPeriodFilter || (fromTable && periodChanged)) getDataAndUpdateAmcharts();
         });
 
         if (serverMonitoringEnable == false) {

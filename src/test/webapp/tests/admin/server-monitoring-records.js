@@ -47,6 +47,81 @@ Scenario("filter podla datumu", async ({ I, DT }) => {
   DT.checkTableRow("serverMonitoringRecordsTable", 5, ["991620", "25.07.2020 08:04:00", "webjet4.dev.iwa", "1", "3", "90 159 792", "243 269 632", "7", "0", "0", "0"]);
 });
 
+Scenario("Filter recorded values by ID and combine column filters", async ({ I, DT }) => {
+  const table = "#serverMonitoringRecordsTable";
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  DT.waitForLoader();
+  I.waitForVisible("#graphsDiv", 20);
+  DT.setPageLength(500, "serverMonitoringRecordsTable");
+  I.waitForElement(table + " tbody tr:nth-child(500)", 10);
+
+  DT.filterId("id", "942942");
+  I.waitForText("942942", 10, table + " tbody");
+  I.seeNumberOfElements(table + " tbody tr", 1);
+
+  DT.filterContains("nodeName", "web25");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.clearFilter("nodeName");
+  I.waitForText("942942", 10, table + " tbody");
+
+  DT.filterContains("from-dbActive", "2");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.clearFilter("dbActive");
+  I.waitForText("942942", 10, table + " tbody");
+
+  await DT.hideColumn("Dátum záznamu", "serverMonitoringRecordsTable");
+  DT.setDates("25.07.2020 08:00", "25.07.2020 08:05", table + "_extfilter");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.clearFilter("dayDate");
+  I.waitForText("942942", 10, table + " tbody");
+  DT.checkExtfilterDates("", "");
+
+  DT.setDates("25.07.2020 08:00", "25.07.2020 08:05", table + "_extfilter");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.filterId("id", "991622");
+  I.waitForText("991622", 10, table + " tbody");
+  I.seeNumberOfElements(table + " tbody tr", 1);
+  DT.checkExtfilterDates("25.07.2020 08:00", "25.07.2020 08:05");
+  await DT.showColumn("Dátum záznamu", "serverMonitoringRecordsTable");
+  DT.filterId("id", "942942");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.clearFilter("dayDate");
+  I.waitForText("942942", 10, table + " tbody");
+  DT.checkExtfilterDates("", "");
+});
+
+Scenario("Clear both recorded date fields and submit via ID", ({ I, DT }) => {
+  const table = "#serverMonitoringRecordsTable";
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  DT.waitForLoader();
+  DT.setDates("25.07.2020 08:00", "25.07.2020 08:05", table + "_extfilter");
+  I.waitForText("991622", 10, table + " tbody");
+  I.clearField(".dt-scroll-head input.dt-filter-from-dayDate");
+  I.clearField(".dt-scroll-head input.dt-filter-to-dayDate");
+  DT.filterId("id", "942942");
+  I.waitForText("942942", 10, table + " tbody");
+  DT.checkExtfilterDates("", "");
+});
+
+Scenario("Export all recorded values ignores the selected period", async ({ I, DT, DTE }) => {
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  DT.waitForLoader();
+  DT.setDates("17.07.2020 13:55", "17.07.2020 14:00", "#serverMonitoringRecordsTable_extfilter");
+  DT.checkTableCell("serverMonitoringRecordsTable", 1, 1, "942942");
+
+  I.clickCss("button.btn-export-dialog");
+  DTE.waitForModal("datatableExportModal");
+  I.clickCss("#pills-export-advanced-tab");
+  I.checkOption("#dt-settings-page2"); // Limit the download to the first page.
+  I.checkOption("#dt-settings-search1");
+  const file = "autotest-monitoring-" + I.getRandomText() + ".xlsx";
+  I.handleDownloads(file);
+  I.clickCss("#submit-export");
+  await I.waitForFile("../../../build/test/" + file, 30);
+  const workbook = require("xlsx").readFile("../../../build/test/" + file);
+  I.assertTrue(workbook.Sheets[workbook.SheetNames[0]].A2.v >= 991624, "The export must include records from July 25 or later");
+});
+
 Scenario("aktualne hodnoty", async ({ I }) => {
   I.amOnPage("/apps/server_monitoring/admin/");
 
