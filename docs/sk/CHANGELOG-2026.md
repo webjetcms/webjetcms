@@ -18,7 +18,7 @@
 - Pri [ukladaní obrázka od asistenta](redactor/ai/datatables/README.md#obrázkové-polia) WebJET overí zadaný aj navrhnutý názov vo vybranom priečinku. Po návrate z dialógu použije aktuálny výber obrázka, názvu a umiestnenia (#401).
 - V [štatistike AI](redactor/ai/stat/README.md) sa filtre poskytovateľa, typu požiadavky a skupiny uplatnia aj na koláčové a denné grafy. Rebríček TOP 10 a tabuľka používateľov vychádzajú z rovnakých súčtov za zvolené obdobie (#401).
 - Odkazy v ukážkach a odpovediach [rýchleho vyhľadávania v dokumentácii](redactor/admin/search/README.md#rýchle-vyhľadávanie-v-hlavičke) otvoria príslušnú stránku príručky vrátane odkazovaného nadpisu (#401).
-- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Vývojová verzia CMS používa `webjet-ai` vo verzii `2.2.1-SNAPSHOT` (#401).
+- Anotácia [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) sprístupní vlastné REST operácie asistentom. Tabuľku stránkovanú v prehliadači označte `@Datatable(clientSidePaging = true)`, aby nástroj ponúkal podporované parametre. Integrácia používa `webjet-ai` vo verzii `2.2.1` (#401).
 
 ### Objektové úložisko S3
 

@@ -291,7 +291,7 @@ Pri súbežnom lokálnom vývoji CMS a susedného repozitára `webjet-ai` použi
 
 Voľbu `--include-build ../webjet-ai` pridajte ku každému príkazu Gradle, pri ktorom chcete použiť lokálne zmeny knižnice.
 
-Pre vývoj natívnych volaní nástrojov je v adresári `libs/` pribalený súbor `webjet-ai-2.2.1-SNAPSHOT.jar`. Pre modul `webjet-ai-local` určuje premenná `webjetAiVersion` v `build.gradle` publikovanú verziu `2.2.0`. Pred vydaním CMS pre zákaznícke projekty treba prejsť na publikovanú verziu SDK s podporou týchto volaní, aby závislosť z POM súboru CMS mohli načítať z Maven Central.
+Bez tejto voľby určuje verziu modulov `webjet-ai` a `webjet-ai-local` premenná `webjetAiVersion` v `build.gradle`.
 
 ## `AiAssistantsService`
 
