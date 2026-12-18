@@ -84,8 +84,9 @@ Ak potrebujete pracovať s HTML kódom je potrebné daný atribút anotovať:
 
 - ```@jakarta.persistence.Convert(converter = AllowHtmlAttributeConverter.class)``` - povolí všetok HTML kód, odporúčame používať v minimálnej miere, respektíve iba v prípade keď HTML kód skutočne má obsahovať aj napr. JavaScript alebo iný potencionálne nebezpečný kód.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - povolí len základné HTML formátovanie podľa odporúčaní [OWASP](https://owasp.org/www-project-java-html-sanitizer/). Čistí hodnotu **pri načítaní cez JPA**, zápis do databázy nemení. Používa sa napríklad pre jednoduchý WYSIWYG editor typu ```DataTableColumnType.QUILL```.
-- `@jakarta.persistence.Convert(converter = AllowSafeHtmlWithBlankTargetConverter.class)` - používa rovnaké pravidlá pri načítaní a na odkazoch povoľuje aj `target="_blank"`. K takýmto odkazom s povolenou adresou doplní `rel="noopener noreferrer"`. Používa sa pre názov poľa vo viackrokovom formulári (`FormItemEntity.label`).
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - používa rovnakú HTML politiku pri **ukladaní aj načítaní**. Zachováva `null` a ochranu nevypína ani hodnota `jpaentity` v konfigurácii `xssHtmlAllowedFields`. Čistenie pri čítaní chráni aj staršie záznamy a hodnoty zapísané mimo JPA.
+
+Oba konvertory bezpečného HTML zachovajú atribút `target` iba na odkazoch `<a>` a iba s hodnotou `_blank`. Ak má takýto odkaz povolenú adresu `href`, OWASP automaticky doplní `rel="noopener noreferrer"`. Odkazom bez atribútu `target` ho konvertory nepridávajú.
 
 Polia `title` a `navbar` v `DocBasic` používajú `PageTitleAttributeConverter`. Ten pred čistením dekóduje starší zápis WebJET HTML `*|...|*` cez `Tools.convertToHtmlTags`. Ochrana je aj v `setter` a v staršom JDBC ukladaní cez `EditorDB`. `DocDetails` a `DocHistory` dedia anotácie z `DocBasic`.
 

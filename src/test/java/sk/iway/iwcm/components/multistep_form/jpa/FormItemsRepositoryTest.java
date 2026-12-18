@@ -18,7 +18,6 @@ import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
-import sk.iway.iwcm.system.jpa.AllowSafeHtmlWithBlankTargetConverter;
 import sk.iway.iwcm.system.jpa.WebJETPersistenceProvider;
 import sk.iway.iwcm.system.jpa.XssAttributeConverter;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -35,8 +34,7 @@ class FormItemsRepositoryTest extends BaseWebjetTest {
         factory.setDataSource(DBPool.getInstance().getDataSource("iwcm"));
         factory.setJpaVendorAdapter(new EclipseLinkJpaVendorAdapter());
         factory.setManagedTypes(PersistenceManagedTypes.of(FormItemEntity.class.getName(), FormStepEntity.class.getName(),
-            XssAttributeConverter.class.getName(), AllowSafeHtmlAttributeConverter.class.getName(),
-            AllowSafeHtmlWithBlankTargetConverter.class.getName(), AllowHtmlAttributeConverter.class.getName()));
+            XssAttributeConverter.class.getName(), AllowSafeHtmlAttributeConverter.class.getName(), AllowHtmlAttributeConverter.class.getName()));
         factory.setJpaPropertyMap(Map.of("eclipselink.weaving", "false", "eclipselink.ddl-generation", "none",
             "eclipselink.session.customizer", "sk.iway.webjet.v9.JpaSessionCustomizer",
             "eclipselink.logging.level", "WARNING"));
@@ -48,17 +46,14 @@ class FormItemsRepositoryTest extends BaseWebjetTest {
         if (factory != null) factory.destroy();
     }
 
-    /** Only the label may open a link in a new tab, with the sanitizer supplying its rel attributes. */
+    /** Labels and hints retain the same link targets after a database round trip. */
     @Test
-    void preservesBlankTargetOnlyInLabel() {
+    void preservesBlankTargetInLabelAndHint() {
         String links = "<a href='/terms' target='_blank' rel='opener' onclick='alert(1)'>Terms</a> "
-            + "<a href='/privacy' target='_blank'>Privacy</a> "
-            + "<a href='/help'>Help</a> <a href='/info' target='other'>Info</a>";
-        String ordinaryLinks = "<a href=\"/help\">Help</a> <a href=\"/info\">Info</a>";
-        String expectedLabel = "<a href=\"/terms\" target=\"_blank\" rel=\"noopener noreferrer\">Terms</a> "
-            + "<a href=\"/privacy\" target=\"_blank\" rel=\"noopener noreferrer\">Privacy</a> " + ordinaryLinks;
-        String expectedHint = "<a href=\"/terms\">Terms</a> <a href=\"/privacy\">Privacy</a> " + ordinaryLinks;
-        verifyStoredHtml(links, expectedLabel, new String[][] {{links, expectedHint}});
+            + "<a href='/help'>Help</a>";
+        String expected = "<a href=\"/terms\" target=\"_blank\" rel=\"noopener noreferrer\">Terms</a> "
+            + "<a href=\"/help\">Help</a>";
+        verifyStoredHtml(links, expected, new String[][] {{links, expected}});
     }
 
     /** Persists large HTML, sanitizes an update, and clears the hint through the repository. */

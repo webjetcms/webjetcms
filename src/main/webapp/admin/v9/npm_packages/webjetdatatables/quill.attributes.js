@@ -25,12 +25,8 @@ function getHtmlAttributes(node) {
     return attributes;
 }
 
-/** Restores HTML metadata and same-tab behavior on imported links. */
+/** Applies HTML metadata without changing native link or text-formatting attributes. */
 function setHtmlAttributes(node, value, className) {
-    if (value?.sameTab) {
-        node.removeAttribute('target');
-        node.removeAttribute('rel');
-    }
     if (hasHtmlAttributes(value)) {
         Object.keys(getHtmlAttributes(node)).forEach(name => node.removeAttribute(name));
         Object.entries(value.htmlAttributes).forEach(([name, content]) => {
@@ -192,8 +188,16 @@ export function registerHtmlAttributeFormats() {
             static preservesHtmlAttributes = true;
 
             static create(value) {
-                const node = super.create(getNativeFormat(value));
-                if (name === 'link' && getNativeFormat(value) === true) node.removeAttribute('href');
+                const nativeValue = getNativeFormat(value);
+                const node = super.create(nativeValue);
+                if (name === 'link') {
+                    if (nativeValue === true) node.removeAttribute('href');
+                    // Quill adds target and rel to every link it creates, including imported HTML.
+                    if (nativeValue === true || value?.sameTab) {
+                        node.removeAttribute('target');
+                        node.removeAttribute('rel');
+                    }
+                }
                 setHtmlAttributes(node, value, this.className);
                 return node;
             }
@@ -201,8 +205,7 @@ export function registerHtmlAttributeFormats() {
             static formats(node, scroll) {
                 const value = super.formats(node, scroll);
                 const htmlAttributes = getHtmlAttributes(node);
-                // Quill adds target="_blank" to every link it rebuilds from HTML.
-                if (name === 'link' && scroll?.preserveLinkTarget && value && node.target.toLowerCase() !== '_blank') {
+                if (name === 'link' && value && node.target.toLowerCase() !== '_blank') {
                     return { value, htmlAttributes, sameTab: true };
                 }
                 if (Object.keys(htmlAttributes).length > 0) {

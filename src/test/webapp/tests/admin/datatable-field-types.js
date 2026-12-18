@@ -109,7 +109,7 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
         I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-hide=""]', { 'aria-label': 'Close' });
         I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-hide] em', { 'data-custom': 'nested' });
         I.seeAttributesOnElements(selector + ' strong[data-a11y-dialog-show="styled"]', { 'data-a11y-dialog-show': 'styled' });
-        I.seeElement(selector + ' a[data-a11y-dialog-show="nohref"]:not([href])');
+        I.seeElement(selector + ' a[data-a11y-dialog-show="nohref"]:not([href]):not([target])');
         I.seeElement(selector + ' a[href="#terms"]:not([target])');
         I.seeElement(selector + ' #autotest-quill-anchor[href="/terms"]:not([target])');
         I.seeNumberOfElements(selector + ' [data-a11y-dialog-show="terms"]', 1);
@@ -194,11 +194,13 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
     }, hint);
     I.see('Visible terms', hint + ' .ql-editor');
     I.seeNumberOfElements(hint + ' .ql-editor .d-none', 0);
-    I.seeTextEquals('terms', hint + ' a[href="/terms"] strong');
+    I.seeTextEquals('terms', hint + ' a[href="/terms"]:not([target]) strong');
 
     I.clickCss(hint + ' button:has(.ti-code)');
     I.waitForVisible('.ql-html-textArea', 5);
-    I.fillField('.ql-html-textArea', '<div data-a11y-dialog="hint"><p data-custom="paragraph"><span data-a11y-dialog-hide="">Hint autotest</span></p><p><a href="https://example.com/old" class="autotest-styled-link" target="_self" rel="nofollow">Edit link</a></p></div>');
+    I.fillField('.ql-html-textArea', '<div data-a11y-dialog="hint"><p data-custom="paragraph"><span data-a11y-dialog-hide="">Hint autotest</span></p>' +
+        '<p><a href="https://example.com/old" class="autotest-styled-link" target="_self" rel="nofollow">Edit link</a> ' +
+        '<a href="/privacy" target="_blank">Privacy</a></p></div>');
     I.clickCss('button.ql-html-buttonOk');
     I.seeElement(hint + ' .ql-editor div[data-a11y-dialog="hint"] p[data-custom="paragraph"] span[data-a11y-dialog-hide=""]');
 
@@ -223,8 +225,10 @@ Scenario('type-quill-oneline-modal-link', async ({ I, DT, DTE }) => {
     DT.waitForLoader('formStepsDataTable');
     I.waitForElement('#formStepsDataTable tbody tr.selected', 10);
     DT.waitForLoader('formItemsDataTable');
-    // Check the server-rendered label before Quill recreates target and rel on reopen.
+    // Check the server-rendered links before reopening the editor.
     I.waitForElement('.stepPreview a.autotest-modal-link[target="_blank"][rel~="noopener"][rel~="noreferrer"]', 10);
+    I.seeElement('.stepPreview .form-hint a[href="/privacy"][target="_blank"][rel~="noopener"][rel~="noreferrer"]');
+    I.seeElement('.stepPreview .form-hint a.autotest-styled-link:not([target])');
     I.seeAttributesOnElements('.stepPreview a.autotest-modal-link', attributes);
     checkAttributes('.stepPreview');
     I.seeTextEquals('Open new modal', '.stepPreview #autotest-quill-paste');

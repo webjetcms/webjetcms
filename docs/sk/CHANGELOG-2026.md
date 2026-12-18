@@ -22,7 +22,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
-- [Viackrokové formuláre](redactor/apps/multistep-form/README.md#pridávanie-a-úprava-položiek) - odkazy s atribútom `target="_blank"` v názve poľa sa aj na verejnej stránke otvárajú v novej karte (#58926).
+- [Editor Quill](developer/datatables-editor/standard-fields.md#quill) - odkazy s atribútom `target="_blank"` sa po uložení otvárajú v novej karte aj na verejnej stránke, napríklad v názve a popise poľa [viackrokového formulára](redactor/apps/multistep-form/README.md#pridávanie-a-úprava-položiek). Odkazy bez tohto atribútu sa otvárajú v tej istej karte (#462).
 - Po prihlásení do inštalátora sa otvorí formulár aj pri vstupe cez `/admin/`. Ak prvé pripojenie k databáze zlyhá, môžete opraviť údaje a skúsiť to znova bez úpravy súboru `poolman.xml` (#459).
 - Proxy pri ukladaní skontroluje formát lokálnych pravidiel aj názov servera pre `ProxyBySocket` (#459).
 - FFmpeg spracuje aj videá a zvukové súbory s typografickou pomlčkou alebo stredovou bodkou v názve súboru či priečinka. Pri videu kratšom ako tri sekundy vytvorí náhľad z prvej snímky (#459).
