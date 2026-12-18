@@ -258,17 +258,20 @@ class EditorSavePermissionsTest {
         }
     }
 
-    /** Without history only immediate updates can be saved, never drafts, pending approvals or future changes. */
+    /** A new unpublished page can be stored without history, but a pending approval always needs a revision. */
     @ParameterizedTest
-    @ValueSource(strings = {"publish", "draft", "approval", "scheduled"})
-    void savesOnlyImmediateUpdatesWithoutHistory(String mode) {
+    @CsvSource({"42, publish, true", "42, draft, false", "42, approval, false", "42, scheduled, false",
+                "-1, publish, true", "-1, draft, true", "-1, approval, false"})
+    void savesPagesWithoutHistory(int docId, String mode, boolean shouldSave) {
         constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
         var pages = mock(DocDetailsRepository.class);
         var history = mock(DocHistoryRepository.class);
         var approval = mock(ApproveService.class);
         var service = editorForUpdate(pages, history, approval);
         when(approval.needApprove()).thenReturn(mode.equals("approval"));
-        DocDetails submitted = page(42, 10);
+        if (docId < 1) when(pages.save(any(DocDetails.class))).thenReturn(original);
+        DocDetails submitted = page(docId, 10);
+        submitted.setAvailable(true);
         submitted.setDocLink("/sample.html");
         submitted.setEditorFields(new DocEditorFields());
         submitted.getEditorFields().setRequestPublish(!mode.equals("draft"));
@@ -279,17 +282,19 @@ class EditorSavePermissionsTest {
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
              var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
             utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
-            if (!mode.equals("publish")) {
+            if (!shouldSave) {
                 var error = assertThrows(ResponseStatusException.class, () -> service.saveEditedDoc(submitted));
                 assertEquals(400, error.getStatusCode().value());
                 assertEquals("editor.historyRequired", error.getReason());
                 verify(pages, never()).save(any());
+                verify(approval, never()).sendEmails(any(), anyInt(), any());
             } else {
                 service.saveEditedDoc(submitted);
                 verify(pages).save(submitted);
+                assertEquals(mode.equals("publish"), submitted.isAvailable());
             }
             verifyNoInteractions(history, definitions);
-            assertFalse(service.isPageSavedAsWorkVersion());
+            assertEquals(shouldSave && mode.equals("draft"), service.isPageSavedAsWorkVersion());
         }
     }
 

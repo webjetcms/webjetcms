@@ -286,6 +286,7 @@ public class EditorService {
 
 		// when creating new folder which is approving, skip redundand approve of the page
 		boolean skipApproving = EditorFacade.isSkipApproving(editedDoc.getGroupId());
+		boolean requiresApproval = false;
 
 		// Load approve hash table data
 		// If current user is approver, set selfApprover = true
@@ -294,7 +295,8 @@ public class EditorService {
 
 			//If approver is needed BUT it's not selfApprove (currentUser isn't approver),
 			//publish is NOT allowed (set publish as false) -> because it's gonna waiting for approve
-			if(approveService.needApprove() && !approveService.isSelfApproved())
+			requiresApproval = approveService.needApprove() && !approveService.isSelfApproved();
+			if (requiresApproval)
 				editedDoc.getEditorFields().setRequestPublish(false);
 		}
 		dt.diff("after requestPublish");
@@ -308,8 +310,10 @@ public class EditorService {
         }
 
 		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
-		if (!isNewPage && disableHistory && (!editedDoc.getEditorFields().isRequestPublish() ||
-				(editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now))) {
+		// Without history, reject approval requests for any page and draft or scheduled changes to existing pages.
+		// A new unpublished page needs no separate revision because it can be saved in documents with available=false.
+		if (disableHistory && (requiresApproval || (!isNewPage && (!editedDoc.getEditorFields().isRequestPublish() ||
+				(editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now))))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, prop.getText("editor.historyRequired"));
 		}
 
