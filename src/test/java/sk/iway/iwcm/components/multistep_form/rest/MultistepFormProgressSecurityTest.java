@@ -15,6 +15,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpSession;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -218,6 +219,7 @@ class MultistepFormProgressSecurityTest {
         spamProtection.when(() -> SpamProtection.canPost(Mockito.eq("form"), Mockito.any(), Mockito.eq(true))).thenReturn(true);
         keep(Mockito.mockStatic(DocTools.class, call -> {
             if (call.getMethod().getName().equals("testXss")) return false; // All payloads below are inert dummy strings.
+            if (Set.of("removeChars", "removeCharsDir", "removeCharsDirImpl", "updateUserCodes").contains(call.getMethod().getName())) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
 
@@ -246,6 +248,8 @@ class MultistepFormProgressSecurityTest {
         });
         steps = Mockito.mock(FormStepsRepository.class, call -> switch (call.getMethod().getName()) {
             case "getValidStep" -> Optional.ofNullable(sequence.get((Long) call.getArgument(1)));
+            case "getReferenceById" -> sequence.get((Long) call.getArgument(0));
+            case "findById" -> Optional.ofNullable(sequence.get((Long) call.getArgument(0)));
             case "getStepByPosition" -> sequence.values().stream().filter(s -> s.getCurrentPosition().equals(call.getArgument(1))).findFirst();
             case "getFirstStepId" -> Optional.of(1L);
             default -> throw forbidden(call.getMethod());
@@ -255,9 +259,11 @@ class MultistepFormProgressSecurityTest {
             if (method.equals("getSpringBean")) return switch ((String) call.getArgument(0)) {
                 case "formItemsRepository" -> items;
                 case "formItemsConditionsRepository" -> conditionRepository;
+                case "formStepsRepository" -> steps;
+                case "formSettingsRepository" -> settingsRepository;
                 default -> throw forbidden(call.getArgument(0));
             };
-            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getStringValue", "getNow", "replace").contains(method)) return call.callRealMethod();
+            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getStringValue", "getNow", "replace", "removeNbsp").contains(method)) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
         SaveFormService save = Mockito.mock(SaveFormService.class, call -> {
@@ -569,6 +575,55 @@ class MultistepFormProgressSecurityTest {
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         assertEquals("updated", saved.get(0).get("consent"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void checkboxValuesMatchTheRenderedFormInstance(int counter) throws Exception {
+        request.getSession().setAttribute(key(FORM, request) + MultistepFormApp.COUNTER, counter);
+        countryCheckboxTemplate = """
+            <input type="checkbox" name="${id}" value="${itemId}">
+            <input type="checkbox" name="${id}" value="${id}-${stepId}-${valueSanitized}-${settings.fieldA}">
+            <input type="checkbox" name="other" value="foreign">
+            """;
+        FormItemEntity field = field(2, "code", "countryCheckboxes", true);
+        field.setValue("Some value");
+        settings.setFieldA("A&amp;B-${itemId}");
+        JSONObject firstStep = new JSONObject().put("name", "Visitor").put("wjcaptcha", token(1));
+        assertEquals(2, submit(1, firstStep).getLong("step-id"));
+
+        String html = new FormHtmlHandler(FORM, counter, request).getFormStepHtml(2L, request);
+        String domId = "f" + counter + "-code";
+        List<String> rendered = Jsoup.parseBodyFragment(html).select("input[name=" + domId + "]").eachAttr("value");
+        assertEquals(List.of(field.getId().toString(), domId + "-2-some-value-A&B-${itemId}"), rendered);
+        for (String invalid : List.of("${itemId}", "foreign", "f9-code-2-some-value-A&B-${itemId}")) {
+            JSONObject errors = submit(2, new JSONObject().put("code", invalid)).getJSONObject("fieldErrors");
+            assertEquals("components.multistep_form.invalid_option", errors.getString("code"));
+        }
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject().put("code", new JSONArray(rendered))).getLong("step-id"));
+        assertEquals(String.join(",", rendered), saved.get(0).get("code"));
+    }
+
+    @Test
+    void staticSelectUsesFieldPlaceholdersOnBlurAndAtFinalSave() throws Exception {
+        countrySelectTemplate = "<select name='${id}'><option value='${stepId}-${labelSanitized}-${placeholder}'>Choice</option></select>";
+        FormItemEntity country = field(1, "country", "countrySelect", true);
+        country.setLabel("<b>Region</b>");
+        country.setPlaceholder("North");
+        String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+        String rendered = Jsoup.parseBodyFragment(html).selectFirst("select option").val();
+        assertEquals("1-Region-North", rendered);
+        setBody(request, new JSONObject().put("country", rendered));
+        assertTrue(service.validateField(FORM, 1L, "country", request).isEmpty());
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("country", rendered)).getLong("step-id"));
+
+        country.setPlaceholder("South");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
     }
 
     @Test

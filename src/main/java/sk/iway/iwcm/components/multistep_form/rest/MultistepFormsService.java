@@ -114,7 +114,6 @@ public class MultistepFormsService {
     private static final String ITEM_KEY_LABEL_PREFIX = "components.formsimple.label.";
     private static final String ITEM_KEY_HIDE_FIELDS_PREFIX = "components.formsimple.hide.";
     private static final String ITEM_KEY_INPUT_PREFIX = "components.formsimple.input.";
-    private static final String SETTINGS_PLACEHOLDER_PREFIX = "${settings.";
     private static final String MULTIPLE_CHOICE_SELECTOR = "input[type=checkbox], select[multiple]:not([disabled]):has(option)";
     private static final String AUTOCOMPLETE_FIELD_TYPE = "autocomplete";
     private static final String INVALID_OPTION_KEY = "components.multistep_form.invalid_option";
@@ -1153,9 +1152,9 @@ public class MultistepFormsService {
 
         Map<String, String> errors = new HashMap<>();
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
-        FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).contains(SETTINGS_PLACEHOLDER_PREFIX)
-            ? formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId()) : null;
-        validateFields(fields, received, false, null, request, errors, getRadioOptions(fields, Set.of(), request), formSettings);
+        FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).isEmpty()
+            ? null : formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId());
+        validateFields(formName, fields, received, false, null, request, errors, getRadioOptions(fields, Set.of(), request), formSettings);
         if (errors.containsKey(fieldId) && Tools.isNotEmpty(field.getCustomError())) {
             errors.put(fieldId, prop.getText(field.getCustomError()));
         }
@@ -1296,7 +1295,7 @@ public class MultistepFormsService {
         String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
         StepVisibility visibility = clearHiddenAnswers(stepItems, received, formConditions);
         Map<String, Set<String>> radioOptions = getRadioOptions(stepItems, visibility.hiddenRadioIds(), request);
-        validateFields(stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions, formSettings);
+        validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions, formSettings);
 
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
@@ -1326,7 +1325,7 @@ public class MultistepFormsService {
             Prop prop = Prop.getInstance(PageLng.getUserLng(request));
             for (FormItemEntity field : stepItems) {
                 String id = field.getItemFormId();
-                if (!visibility.hiddenFields().contains(id) && hasInvalidOption(field, received.opt(id), prop, request, radioOptions, formSettings)) {
+                if (!visibility.hiddenFields().contains(id) && hasInvalidOption(formName, field, received.opt(id), prop, request, radioOptions, formSettings)) {
                     errors.put(id, prop.getText(INVALID_OPTION_KEY));
                 }
             }
@@ -1442,7 +1441,7 @@ public class MultistepFormsService {
             Map<String, String> errors = new LinkedHashMap<>();
             for (FormItemEntity field : step.getValue()) {
                 String id = field.getItemFormId();
-                if (hasInvalidOption(field, answers.opt(id), prop, request, radioOptions, formSettings)) {
+                if (hasInvalidOption(formName, field, answers.opt(id), prop, request, radioOptions, formSettings)) {
                     errors.put(id, prop.getText(Tools.isEmpty(field.getCustomError()) ? INVALID_OPTION_KEY : field.getCustomError()));
                 }
             }
@@ -1793,6 +1792,7 @@ public class MultistepFormsService {
      * When condition evaluation is disabled, only the static required flag is used and visibility rules are ignored.
      * Regular-expression rules also check empty required fields, but skip empty optional fields.
      *
+     * @param formName              name used to resolve the current form instance
      * @param stepItems             field definitions belonging to the current step
      * @param received              prepared submitted field values
      * @param spamProtectionEnabled whether CAPTCHA validation is active
@@ -1803,7 +1803,7 @@ public class MultistepFormsService {
      * @param formSettings          settings used to render options in custom field templates
      * @throws SaveFormException when anti-spam XSS checks fail
      */
-    private void validateFields(List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
+    private void validateFields(String formName, List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
             FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors,
             Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) throws SaveFormException {
         Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
@@ -1851,7 +1851,7 @@ public class MultistepFormsService {
                 }
             }
 
-            if (hasInvalidOption(stepItem, answer, prop, request, radioOptions, formSettings)) {
+            if (hasInvalidOption(formName, stepItem, answer, prop, request, radioOptions, formSettings)) {
                 errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
                 continue;
             }
@@ -1973,14 +1973,15 @@ public class MultistepFormsService {
     }
 
     /** Each enabled checkbox can contribute its value at most once, even when several share a value. */
-    private static boolean hasInvalidCheckboxSelection(Elements checkboxes, String fieldId, JSONArray selected) {
+    private static boolean hasInvalidCheckboxSelection(Elements checkboxes, String fieldId, String domIdPrefix, JSONArray selected) {
         List<String> allowed = new ArrayList<>();
         for (Element checkbox : checkboxes) {
             if (checkbox.hasAttr("disabled")) continue;
-            // Match the browser's name/id lookup. The template still contains the unresolved ${id}.
+            // Match the browser's name/id lookup and strip only this form instance's prefix.
             String name = checkbox.attr("name");
             if (name.isEmpty()) name = checkbox.id();
-            if (checkboxes.size() > 1 && !"${id}".equals(name) && !name.equals(fieldId)) continue;
+            if (name.startsWith(domIdPrefix)) name = name.substring(domIdPrefix.length());
+            if (checkboxes.size() > 1 && !name.equals(fieldId)) continue;
             allowed.add(checkbox.hasAttr("value") ? checkbox.attr("value") : "on");
         }
         for (Object value : selected) {
@@ -1990,26 +1991,27 @@ public class MultistepFormsService {
     }
 
     /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
-    private boolean hasInvalidOption(FormItemEntity field, Object answer, Prop prop, HttpServletRequest request,
+    private boolean hasInvalidOption(String formName, FormItemEntity field, Object answer, Prop prop, HttpServletRequest request,
             Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) {
         String type = field.getFieldType();
         if (answer == null || "".equals(answer)) return false;
         boolean radio = "radio".equals(type);
         String html = getChoiceTemplate(type, prop);
-        boolean usesSettings = html.contains(SETTINGS_PLACEHOLDER_PREFIX);
-        if (usesSettings || html.contains("${value}")) {
-            // Expand both in one pass so literal placeholders in setting values stay intact.
-            Map<String, String> replacements = usesSettings ? FormsService.getSettingsReplacementMap(formSettings) : new HashMap<>();
-            replacements.put("value", Tools.getStringValue(field.getValue(), ""));
-            html = FormsService.replaceFields(html, replacements);
+        String domIdPrefix = "";
+        if (!html.isEmpty()) {
+            domIdPrefix = FormHtmlHandler.getDomIdPrefix(getFormCounter(formName, request));
+            JSONObject item = FormHtmlHandler.getTemplateItem(field, domIdPrefix, prop);
+            String recipients = formSettings == null ? "" : formSettings.getRecipients();
+            html = FormsService.replaceFields(html, formName, formSettings, recipients, item,
+                prop.getText("components.formsimple.requiredLabelAdd"), false, false, null, prop, request);
         }
-        Elements controls = getTemplateChoiceControls(replaceUserCodes(html, request));
+        Elements controls = getTemplateChoiceControls(html);
         Element control = controls.first();
         if (!radio && control == null && !isFieldtypeIterable(type, prop)) return false;
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
         if (control != null && control.nameIs("input")) {
-            return hasInvalidCheckboxSelection(controls, field.getItemFormId(), selected);
+            return hasInvalidCheckboxSelection(controls, field.getItemFormId(), domIdPrefix, selected);
         }
         if (radio) {
             return selected.length() != 1 || !(selected.get(0) instanceof String value)
@@ -2399,6 +2401,9 @@ public class MultistepFormsService {
         copy.setStepId(source.getStepId());
         copy.setItemFormId(source.getItemFormId());
         copy.setLabel(source.getLabel());
+        copy.setPlaceholder(source.getPlaceholder());
+        copy.setHint(source.getHint());
+        copy.setTooltip(source.getTooltip());
         copy.setFieldType(source.getFieldType());
         copy.setValue(source.getValue());
         copy.setRegexValidation(source.getRegexValidation());
@@ -2547,7 +2552,7 @@ public class MultistepFormsService {
      */
     private JSONObject removeFormCounter(JSONObject received, int formCounter) {
         // loop received and remove form counter + "-" as prefix from keys
-        String prefix = "f" + formCounter + "-";
+        String prefix = FormHtmlHandler.getDomIdPrefix(formCounter);
         JSONObject cleaned = new JSONObject();
         for (String key : received.keySet()) {
             Object value = received.get(key);

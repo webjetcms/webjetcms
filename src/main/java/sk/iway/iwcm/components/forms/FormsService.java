@@ -1067,6 +1067,8 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
           html = "<div class=\"col\">" + html + "</div>";
        }
 
+       // Static choice templates are also rendered during validation. Resolve the user only for user codes.
+       if (!html.contains("!")) return html;
        return DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(html)).toString();
     }
 
