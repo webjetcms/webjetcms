@@ -283,11 +283,13 @@ export function typeQuill() {
             Quill.register(SoftLineBreakBlot);
             registerHtmlAttributeFormats();
 
-            // Multiline HTML pasted from other applications keeps only the native formats.
+            // Strip external HTML metadata without changing how pasted links open.
             function removeStylesAndClasses(node, delta) {
                 for (const op of delta.ops) {
                     for (const name of Object.keys(op.attributes || {})) {
-                        if (['bold', 'italic', 'list', 'link', 'header', 'div'].includes(name)) {
+                        if (name === 'link' && op.attributes.link.sameTab != null) {
+                            op.attributes.link.htmlAttributes = {};
+                        } else if (['bold', 'italic', 'list', 'link', 'header', 'div'].includes(name)) {
                             op.attributes[name] = getNativeFormat(op.attributes[name]);
                         } else {
                             delete op.attributes[name];

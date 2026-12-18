@@ -38,6 +38,13 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 ## Bug fixes
 
 - When [moving a folder](redactor/webpages/group.md), WebJET checks the entire path to its new parent. It rejects the move if an ancestor is missing or the move would create a cycle (#401).
+- In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
+- After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
+- The proxy checks the format of local rules and the server name for `ProxyBySocket` (#459) when saving.
+- FFmpeg will also process videos and audio files with an en dash or a middle dot in the filename or folder name. For videos shorter than three seconds, it will create a preview from the first frame (#459).
+- File Explorer and bulk upload will report an error if the repository does not write the file (#459).
+- When partially importing proxy rules, the saved port and omitted switches are preserved. The proxy distinguishes neighboring paths as `/shop` and `/shop-help` and preserves the remote application cookie when redirecting within the mapping (#459).
+- File Explorer now checks both the original and target file extensions when replacing a photo for metadata sanitization. ImageMagick now also handles allowed image and folder names with an en dash or a middle dot (#459).
 - Web pages - automatic mirroring of pages and folders requires the available **Mirror** module even with the `structureMirroringConfig` variable filled in. Without the module, the **Show Mirror** option will not appear in the tree settings. To keep mirroring after cloning, the user also needs mirroring rights. [One-time cloning](redactor/apps/clone-structure/README.md) will not run if it would break existing links (#454).
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
 - Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
@@ -56,6 +63,8 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Safety
 
+- When [activating the installer](install/setup/README.md#activating-setup-mode) WebJET checks the length of the token `WEBJET_SETUP_TOKEN`. If the token exceeds 72 bytes in UTF-8 encoding, an error message will indicate the name of the setting and the allowed limit (#459).
+- **Proxy** – check [directory mappings](redactor/apps/proxy/README.md#check-mappings-before-updating) of type `ProxyByHttpClient4` and `ProxyByHttpClient` before updating. Include the trailing slash in both paths or omit it in both. WebJET will not automatically modify existing entries. When mapping `/local/` → `/remote`, the request to `/local/item` will end with an HTTP 400 (#459).
 - You can manually check the WebJET CMS core with the CodeQL action on GitHub or with the `./ant/codeql.sh` script on macOS. The script saves the results to `build/codeql/` and opens a local HTML report in the browser. [Running the analysis and accessing the results](developer/backend/security.md#static-security-analysis-source-code-sast)
 - When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
 - Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)

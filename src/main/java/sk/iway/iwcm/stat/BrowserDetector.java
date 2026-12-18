@@ -108,6 +108,16 @@ public class BrowserDetector implements Serializable {
 	 * @return
 	 */
 	public static BrowserDetector getInstance(HttpServletRequest request) {
+		// PDF rendering shares the visitor's session, including with other open tabs.
+		if (isPdfPrint(request)) {
+			if (request.getAttribute(StatDB.BROWSER_DETECTOR) instanceof BrowserDetector pdfBrowser) {
+				return pdfBrowser;
+			}
+			BrowserDetector pdfBrowser = new BrowserDetector(request);
+			request.setAttribute(StatDB.BROWSER_DETECTOR, pdfBrowser);
+			return pdfBrowser;
+		}
+
 		if (request.getParameter("forceBrowserDetector") != null)
 			request.getSession().removeAttribute(StatDB.BROWSER_DETECTOR);
 
@@ -308,8 +318,15 @@ public class BrowserDetector implements Serializable {
 		return null;
 	}
 
+	private static boolean isPdfPrint(HttpServletRequest request) {
+		return "pdfprint".equals(request.getParameter("forceBrowserDetector")) && "true".equals(request.getParameter("isPdfVersion"));
+	}
+
 	private String forceBrowserTypeIfRequested(HttpServletRequest request) {
 		if (request == null) return null;
+		if (isPdfPrint(request)) {
+			return "pdfprint";
+		}
 
 		String forceBrowserDetector = null;
 

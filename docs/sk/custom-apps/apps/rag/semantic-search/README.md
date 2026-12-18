@@ -20,7 +20,7 @@ Keď je webová stránka uložená, obnovená z koša alebo zmazaná, listener [
 
 Proces indexovania:
 
-1. **Extrakcia obsahu** - z `DocDetails` sa získa čistý text bez HTML značiek cez [DocDetailsContentExtractor](../../../../../../src/main/java/sk/iway/iwcm/rag/indexing/DocDetailsContentExtractor.java).
+1. **Extrakcia obsahu** - z `DocDetails` sa získa čistý text bez HTML značiek cez [DocDetailsContentExtractor](../../../../../../src/main/java/sk/iway/iwcm/rag/indexing/DocDetailsContentExtractor.java). Ak je nastavené `fulltextExecuteApps=true` a stránka nemá externý odkaz, WebJET pred extrakciou vykreslí aj vložené aplikácie. Rovnako ako pri indexovaní cez Lucene použije samostatnú anonymnú reláciu a doménu stránky. Šablónu `fulltext_preview.jsp` vykoná interne cez `RequestDispatcher.include()` bez HTTP spojenia cez `baseHrefLoopback`.
 2. **Rozdelenie na časti** - text sa rozdelí pomocou [SlidingWindowChunker](../../../../../../src/main/java/sk/iway/iwcm/rag/indexing/SlidingWindowChunker.java). Používajú sa konfiguračné premenné `ragEmbeddingChunkSize` a `ragEmbeddingChunkOverlap`.
 3. **Opätovné použitie embeddingov** - pre každý chunk sa vypočíta hash. Ak sa text chunku nezmenil a existuje embedding s rovnakým poskytovateľom, modelom a správnou dimenziou, použije sa existujúci vektor.
 4. **Generovanie embeddingov** - nové alebo zmenené chunky spracuje [EmbeddingService](../../../../../../src/main/java/sk/iway/iwcm/rag/embedding/EmbeddingService.java) podľa poskytovateľa a modelu nastaveného v indexovacom asistentovi `RAG-EMB-INDEX`.

@@ -16,6 +16,11 @@ Scenario('zakladne testy @baseTest', async ({I, DataTables}) => {
         dataTable: 'proxyDataTable',
         perms: 'cmp_proxy',
         requiredFields: ['name', 'localUrl', 'remoteServer', 'remoteUrl'],
+        testingData: {
+            localUrl: '/autotest-proxy-' + randomNumber + '/',
+            remoteServer: 'autotest-' + randomNumber + '.example.test',
+            remoteUrl: '/autotest/'
+        },
         createSteps: function(I, options) {
         },
         editSteps: function(I, options) {

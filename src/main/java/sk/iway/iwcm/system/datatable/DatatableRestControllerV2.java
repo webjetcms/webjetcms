@@ -186,7 +186,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		//musime z editoFields najskor prepisat hodnoty do entity
 		T processed = processToEntity(entity, ProcessItemAction.CREATE);
 		//ulozime
-		T saved = repo.save(processed);
+		T saved = saveEntity(processed);
 		//nastavime editorFields atributy
 		return processFromEntity(saved, ProcessItemAction.CREATE, 1);
 	}
@@ -218,9 +218,14 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		//musime z editoFields najskor prepisat hodnoty do entity
 		T processed = processToEntity(one, ProcessItemAction.EDIT);
 		//ulozime
-		T saved = repo.save(processed);
+		T saved = saveEntity(processed);
 		//nastavime editorFields atributy
 		return processFromEntity(saved, ProcessItemAction.EDIT, 1);
+	}
+
+	/** Persists the complete entity after editor fields and imported columns have been applied. */
+	protected T saveEntity(T entity) {
+		return repo.save(entity);
 	}
 
 	/**
@@ -2507,15 +2512,18 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			if (field.isAnnotationPresent(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class)) {
 				sk.iway.iwcm.system.datatable.annotations.DataTableColumn annotation = field.getAnnotation(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class);
 
-				boolean alwaysCopy = false;
-				if (annotation.alwaysCopyProperties().length>0) {
-					alwaysCopy = annotation.alwaysCopyProperties()[0];
-					//implicit false value
-					if (alwaysCopy==false) continue;
+				String columnName = Tools.isNotEmpty(annotation.data()) ? annotation.data() : field.getName();
+				boolean alwaysCopy = annotation.alwaysCopyProperties().length > 0 && annotation.alwaysCopyProperties()[0];
+				if (!alwaysCopy && importing && importedColumns != null && !importedColumns.contains(columnName) && field.getType().isPrimitive()) {
+					// Omitted primitive fields deserialize to zero or false and cannot be identified by a null check.
+					ignoreProperties.add(field.getName());
+					continue;
+				}
+				if (annotation.alwaysCopyProperties().length > 0 && !alwaysCopy) {
+					continue;
 				}
 				boolean isNumber = Arrays.asList(annotation.inputType()).contains(DataTableColumnType.NUMBER);
 				boolean isDate = field.getType().isAssignableFrom(Date.class) || field.getType().isAssignableFrom(java.sql.Date.class) || field.getType().isAssignableFrom(LocalDate.class) || field.getType().isAssignableFrom(LocalDateTime.class);
-				String columnName = Tools.isNotEmpty(annotation.data()) ? annotation.data() : field.getName();
 				boolean copyNull = (isNumber || isDate) && (importing==false || (importedColumns!=null && importedColumns.contains(columnName)));
 				if (alwaysCopy || copyNull) {
 					//Allow clearing dates and NUMBER fields, but preserve omitted import columns unless explicitly overridden.

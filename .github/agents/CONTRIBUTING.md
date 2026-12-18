@@ -26,6 +26,7 @@ Run from the core repository root unless a directory is specified:
 | Purpose | Command |
 | --- | --- |
 | Compile Java | `./gradlew compileJava` |
+| Generate `build/codeql/report.html` without opening a browser | `./ant/codeql.sh --agent` (always use `--agent` for agent runs) |
 | Install admin dependencies | `npm --prefix src/main/webapp/admin/v9 install` |
 | Build admin production assets | `./gradlew npmbuild` or `npm --prefix src/main/webapp/admin/v9 run prod` |
 | Watch frontend sources | `./gradlew npmwatch` or `npm --prefix src/main/webapp/admin/v9 run watch` |

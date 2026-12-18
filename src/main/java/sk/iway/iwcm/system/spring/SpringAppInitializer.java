@@ -12,6 +12,10 @@ import org.springframework.web.servlet.DispatcherServlet;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.doc.DebugTimer;
 import sk.iway.iwcm.rest.PublicRestErrorFilter;
+import sk.iway.iwcm.setup.LicenseController;
+import sk.iway.iwcm.setup.SetupController;
+import sk.iway.iwcm.setup.SetupSecurityConfiguration;
+import sk.iway.iwcm.setup.SetupSpringConfig;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterRegistration;
@@ -106,30 +110,41 @@ public class SpringAppInitializer implements WebApplicationInitializer
 		filter.setEncoding(Constants.getString("defaultEncoding"));
 		servletContext.addFilter("SpringEncodingFilter", filter).addMappingForUrlPatterns(null, false, "/*");
 
-		if (initialized == false) {
-			//WebJET is not initialized - there is no DB connection, allow only setup
-			springConfigClasses.clear();
-			//we need this to handle localeResolver correctly during setup
-			springConfigClasses.add("sk.iway.iwcm.setup.SetupSpringConfig");
-			addScanPackagesInit(ctx);
+		boolean setupEnabled = !initialized && WebjetSetupProperties.isEnabled(ctx.getEnvironment());
+		if (!initialized) {
+			// Register only the selected recovery controller. A failed startup must not expose setup.
+			ctx.register(SetupSpringConfig.class);
+			if (setupEnabled) {
+				WebjetSetupProperties.requireToken(ctx.getEnvironment());
+				ctx.register(SetupSecurityConfiguration.class, SetupController.class);
+			} else {
+				ctx.register(LicenseController.class);
+			}
 		} else {
 			loadSpringConfigs(springConfigClasses, ctx);
 			servletContext.addListener(RequestContextListener.class);
 			addScanPackages(ctx);
-			servletContext.addListener(new ContextLoaderListener(ctx));
 		}
 
 		servletContext.setAttribute("springContext", ctx);
 
-		if (initialized) {
-			// Translate only the named-call entrypoint before Spring selects the security chain for the target URI.
-			servletContext.addFilter("aiToolCallFilter", new DelegatingFilterProxy("aiToolCallFilter")).addMappingForUrlPatterns(null, false, "/admin/rest/ai/tools/*");
+		if (initialized || setupEnabled) {
+			servletContext.addListener(new ContextLoaderListener(ctx));
+			if (initialized) {
+				// Translate only the named-call entrypoint before Spring selects the security chain for the target URI.
+				servletContext.addFilter("aiToolCallFilter", new DelegatingFilterProxy("aiToolCallFilter")).addMappingForUrlPatterns(null, false, "/admin/rest/ai/tools/*");
+			}
 
-			// spring security filter
 			final DelegatingFilterProxy springSecurityFilterChain = new DelegatingFilterProxy("springSecurityFilterChain");
 			final FilterRegistration.Dynamic addedFilter = servletContext.addFilter("springSecurityFilterChain", springSecurityFilterChain);
-			addedFilter.addMappingForUrlPatterns(null, false, "/*");
-		} else {
+			if (setupEnabled) {
+				// The encoding filter forwards setup requests to the dispatcher servlet.
+				addedFilter.addMappingForUrlPatterns(EnumSet.allOf(DispatcherType.class), false, "/*");
+			} else {
+				addedFilter.addMappingForUrlPatterns(null, false, "/*");
+			}
+		}
+		if (!initialized) {
 			//it is normally initialized in V9SpringConfig, but we need to add it here for setup/bad db connection
 			servletContext.addFilter("failedSetCharacterEncodingFilter", new SetCharacterEncodingFilter()).addMappingForUrlPatterns(null, false, "/*");
 		}
@@ -177,17 +192,6 @@ public class SpringAppInitializer implements WebApplicationInitializer
 			Logger.println(getClass(), String.format("Spring scan packages: %s", Tools.join(packages, ", ")));
 			ctx.scan(packages.toArray(new String[packages.size()]));
 		}
-	}
-
-	/**
-	 * Packages for setup
-	 * @param ctx
-	 */
-	private void addScanPackagesInit(AnnotationConfigWebApplicationContext ctx) {
-		List<String> packages = new ArrayList<>();
-		packages.add("sk.iway.iwcm.setup");
-		Logger.println(getClass(), String.format("Spring scan packages: %s", Tools.join(packages, ", ")));
-		ctx.scan(packages.toArray(new String[packages.size()]));
 	}
 
 	public static void dtDiff(String message) {

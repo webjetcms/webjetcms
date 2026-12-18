@@ -1214,8 +1214,8 @@ private static String combineCss(String cssStyle)
         }
         else
         {
-            //popup okno si nepamatame...
-            if (!temp.getTempName().startsWith("popup"))
+            // Popups and PDF exports must not change the template for subsequent pages.
+            if (!temp.getTempName().startsWith("popup") && !"true".equals(request.getParameter("isPdfVersion")))
             {
                 Tools.sessionSetAttribute(session, "last_temp_id", temp.getTempId());
             }

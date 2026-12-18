@@ -1,6 +1,7 @@
 Feature('webpages.media');
 
-var editorContainer = "#datatableFieldDTE_Field_editorFields-media_modal";
+const nestedMediaTable = "datatableFieldDTE_Field_editorFields-media";
+const editorContainer = `#${nestedMediaTable}_modal`;
 var randomText;
 
 Before(({ I, login, DT }) => {
@@ -258,49 +259,39 @@ Scenario('Delete media files', ({ I, DT, DTE }) => {
     I.waitForText("Nenašli sa žiadne vyhovujúce záznamy", 10);
 });
 
-function testMediaGroups(I, DTE, editorContainer, shouldSee=true) {
+function testMediaGroups(I, DT, DTE, expectedGroup) {
     DTE.waitForEditor();
     I.clickCss("#pills-dt-datatableInit-media-tab");
-    I.wait(1);
-    I.clickCss("button.buttons-create", "div.datatableFieldType");
-    I.waitForElement(editorContainer);
+    I.click(DT.btn.media_add_button);
+    DTE.waitForEditor(nestedMediaTable);
     I.see("Media Skupina 1", editorContainer);
-    I.dontSee("Iba JetPortal4", editorContainer);
-    if (shouldSee) I.see("English a Newsletter skupina", editorContainer);
-    else I.dontSee("English a Newsletter skupina", editorContainer);
-    I.clickCss("button.btn-close-editor", editorContainer);
-    I.clickCss("div.DTE_Footer button.btn-close-editor", "#datatableInit_modal");
+    for (const group of ["Iba JetPortal4", "English a Newsletter skupina"]) {
+        if (group === expectedGroup) I.see(group, editorContainer);
+        else I.dontSee(group, editorContainer);
+    }
+
+    DTE.cancel(nestedMediaTable, true);
+    DTE.cancel("datatableInit");
+    I.waitForDetached(".modal-backdrop", 10);
 }
 
-//SIVAN - jstreeNavigate nefunguje lebo zamknute priecinky obsahuje pred nazvom medzeru
-Scenario('overenie filtrovania media skupin podla adresara', ({I, DTE}) => {
+Scenario('overenie filtrovania media skupin podla adresara', ({I, DT, DTE}) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?groupid=0");
-    I.say("Before navigate");
     I.jstreeNavigate(["Jet portal 4", "Kontakt"]);
-    I.say("After navigate");
     I.click("Kontakt", "#datatableInit_wrapper");
-    DTE.waitForEditor();
-    I.clickCss("#pills-dt-datatableInit-media-tab");
-    I.wait(1);
-    I.clickCss("button.buttons-create", "div.datatableFieldType");
-    I.waitForElement(editorContainer);
-    I.see("Media Skupina 1", editorContainer);
-    I.see("Iba JetPortal4", editorContainer); //this is important, should be only on this page
-    I.dontSee("English a Newsletter skupina", editorContainer);
-    I.clickCss("button.btn-close-editor", editorContainer);
-    I.clickCss("div.DTE_Footer button.btn-close-editor", "#datatableInit_modal");
+    testMediaGroups(I, DT, DTE, "Iba JetPortal4");
 
     I.jstreeNavigate(["English", "Contact"]);
     I.click("Contact", "#datatableInit_wrapper");
-    testMediaGroups(I, DTE, editorContainer);
+    testMediaGroups(I, DT, DTE, "English a Newsletter skupina");
 
     I.jstreeNavigate(["test", "Podadresar 1", "test_url_inherit"]);
     I.click("test_url_inherit", "#datatableInit_wrapper");
-    testMediaGroups(I, DTE, editorContainer);
+    testMediaGroups(I, DT, DTE, "English a Newsletter skupina");
 
     I.jstreeNavigate(["test", "Podadresar 1"]);
     I.click("Podadresar 1", "#datatableInit_wrapper");
-    testMediaGroups(I, DTE, editorContainer, false);
+    testMediaGroups(I, DT, DTE);
 });
 
 Scenario('XSS zranitelnost', ({I, DT, DTE}) => {
