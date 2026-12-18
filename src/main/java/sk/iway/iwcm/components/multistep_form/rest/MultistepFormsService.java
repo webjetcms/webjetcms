@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.text.StringEscapeUtils;
 import org.json.JSONArray;
@@ -1752,7 +1753,7 @@ public class MultistepFormsService {
                 if(inputHtml != null && inputHtml.contains("${iterable}")) {
                     inputHtml += prop.getText("components.formsimple.iterable." + stepItem.getFieldType());
                 }
-                if(inputHtml != null && Jsoup.parseBodyFragment(inputHtml).selectFirst("input[type=checkbox], input[type=radio]") != null) {
+                if(inputHtml != null && Jsoup.parseBodyFragment(inputHtml).selectFirst("input[type=checkbox], input[type=radio], select[multiple]:has(option)") != null) {
                     // Keep exact choices for restoration without changing the legacy string session value.
                     request.getSession().setAttribute(selectedValuesKey, values);
                 } else {
@@ -1910,16 +1911,20 @@ public class MultistepFormsService {
     }
 
     private static boolean isChoiceField(String type, Prop prop) {
-        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getSingleCheckbox(type, prop) != null;
+        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getTemplateChoiceControl(type, prop) != null;
     }
 
-    /** Detect a standalone checkbox in the server template, including custom field types. */
-    private static Element getSingleCheckbox(String type, Prop prop) {
+    /** Finds the standalone checkbox or select with predefined options in a custom field template. */
+    private static Element getTemplateChoiceControl(String type, Prop prop) {
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
-        if (!Strings.CI.contains(html, "checkbox") || html.contains("${iterable}")) return null;
+        if (!Strings.CI.contains(html, "checkbox") && !Strings.CI.contains(html, "<select")) return null;
+        if (html.contains("${iterable}")) return null;
 
-        var inputs = Jsoup.parseBodyFragment(html).select("input[type=checkbox]");
-        return inputs.size() == 1 ? inputs.first() : null;
+        var template = Jsoup.parseBodyFragment(html);
+        var checkboxes = template.select("input[type=checkbox]");
+        if (!checkboxes.isEmpty()) return checkboxes.size() == 1 ? checkboxes.first() : null;
+        var selects = template.select("select:has(option)");
+        return selects.size() == 1 ? selects.first() : null;
     }
 
     /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
@@ -1927,12 +1932,12 @@ public class MultistepFormsService {
         String type = field.getFieldType();
         if (answer == null || "".equals(answer)) return false;
         boolean radio = "radio".equals(type);
-        Element checkbox = getSingleCheckbox(type, prop);
-        if (!radio && checkbox == null && !isFieldtypeIterable(type, prop)) return false;
+        Element control = getTemplateChoiceControl(type, prop);
+        if (!radio && control == null && !isFieldtypeIterable(type, prop)) return false;
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
-        if (checkbox != null) {
-            String expected = checkbox.hasAttr("value") ? checkbox.attr("value") : "on";
+        if (control != null && control.nameIs("input")) {
+            String expected = control.hasAttr("value") ? control.attr("value") : "on";
             if (expected.contains("${value}")) {
                 expected = expected.replace("${value}", renderedOptionValue(Tools.getStringValue(field.getValue(), ""), request));
             }
@@ -1943,15 +1948,24 @@ public class MultistepFormsService {
                 || !radioOptions.getOrDefault(field.getItemFormId(), Set.of()).contains(value);
         }
 
-        if (selected.length() > 1) {
-            String template = prop.getText(ITEM_KEY_INPUT_PREFIX + type) + prop.getText("components.formsimple.iterable." + type);
-            if (Jsoup.parseBodyFragment(template).selectFirst("input[type=checkbox]") == null) return true;
-        }
-
         Set<String> allowed = new HashSet<>();
-        for (LabelValue option : FormsService.getIterableOptions(field.getValue(), type, prop)) {
-            String value = option.getValue();
-            allowed.add(AUTOCOMPLETE_FIELD_TYPE.equals(type) ? value : renderedOptionValue(value, request));
+        if (control != null) {
+            if (control.hasAttr("disabled") || (selected.length() > 1 && !control.hasAttr("multiple"))) return true;
+            for (Element option : control.select("option:not([disabled])")) {
+                if (option.closest("optgroup[disabled]") != null) continue;
+                // Without a value attribute, browsers collapse ASCII whitespace in the option text.
+                String value = option.hasAttr("value") ? option.val() : StringUtils.strip(option.wholeText().replaceAll("[\\t\\n\\f\\r ]+", " "), " ");
+                allowed.add(value);
+            }
+        } else {
+            if (selected.length() > 1) {
+                String template = prop.getText(ITEM_KEY_INPUT_PREFIX + type) + prop.getText("components.formsimple.iterable." + type);
+                if (Jsoup.parseBodyFragment(template).selectFirst("input[type=checkbox]") == null) return true;
+            }
+            for (LabelValue option : FormsService.getIterableOptions(field.getValue(), type, prop)) {
+                String value = option.getValue();
+                allowed.add(AUTOCOMPLETE_FIELD_TYPE.equals(type) ? value : renderedOptionValue(value, request));
+            }
         }
         for (Object value : selected) {
             if (!(value instanceof String) || !allowed.contains(value)) return true;

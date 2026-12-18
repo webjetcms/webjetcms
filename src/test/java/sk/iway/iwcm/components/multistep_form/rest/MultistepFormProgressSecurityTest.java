@@ -85,6 +85,14 @@ class MultistepFormProgressSecurityTest {
     private boolean interceptorError;
     private boolean validationError;
     private String processedCountry;
+    private String countrySelectTemplate = """
+        <select name="${id}">
+            <option value=" SK~A&amp;B|C ">Slovensko</option>
+            <option> Česká   republika </option>
+            <option disabled value="AT">Austria</option>
+            <optgroup disabled><option value="DE">Germany</option></optgroup>
+        </select>
+        """;
     private boolean customOnly;
     private boolean failFinal;
     private String captchaType = "internal";
@@ -156,6 +164,7 @@ class MultistepFormProgressSecurityTest {
                 if (key.equals("components.formsimple.input.suhlasPodmienky")) return "<input type='checkbox' value='true'>";
                 if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
                 if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
+                if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
                 if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
                 if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' value='${value}'>${value-label}";
                 if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' value='${value}'>${value-label}";
@@ -587,6 +596,41 @@ class MultistepFormProgressSecurityTest {
         }
         allowFinal = true;
         assertEquals(-1, submit(2, answers.put("country", "SK")).getLong("step-id"));
+    }
+
+    @Test
+    void staticSelectUsesEnabledTemplateOptionsAndRechecksThemOnFinalSave() throws Exception {
+        field(1, "country", "countrySelect", true).setTrimValue(true);
+        assertTrue(submit(1, first("Visitor", token(1))).getJSONObject("fieldErrors").has("country"));
+        for (Object invalid : List.of("unknown", "Slovensko", "AT", "DE", new JSONArray(List.of("Česká republika", " SK~A&B|C ")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+
+        String value = " SK~A&B|C ";
+        assertEquals(2, submit(1, first("Visitor", token(captchaCalls.size() + 1)).put("country", value)).getLong("step-id"));
+        assertEquals(value, request.getSession().getAttribute(key(FORM, request) + "_country"));
+        countrySelectTemplate = "<select name='${id}'><option> Česká   republika </option></select>";
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(captchaCalls.size() + 1)).put("country", "Česká republika")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("Česká republika", saved.get(0).get("country"));
+    }
+
+    @Test
+    void staticMultipleSelectKeepsIndividualValuesForFinalValidation() throws Exception {
+        countrySelectTemplate = "<select multiple name='${id}'><option value='a,b'>First</option><option>Second</option></select>";
+        field(1, "choices", "countrySelect", true);
+        JSONArray selected = new JSONArray(List.of("a,b", "Second"));
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("choices", selected)).getLong("step-id"));
+        assertArrayEquals(new String[] { "a,b", "Second" }, MultistepFormsService.getSavedSelectedValues(FORM, "choices", request));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
     }
 
     @Test

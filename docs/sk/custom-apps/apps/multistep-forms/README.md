@@ -10,6 +10,8 @@ Chyba sa zobrazí pri poli. Kontrola neukladá údaje ani nevolá spracovateľa.
 
 Pre polia s nastavením **Povolené možnosti** odosielajte hodnotu možnosti. Viac zaškrtnutých možností odošlite ako pole reťazcov. Ak hodnota nepatrí medzi možnosti, služba `save-form` vráti HTTP 200 s kódom `VALIDATION_FAILED` a správou v `fieldErrors` pod identifikátorom poľa. Ak možnosť zanikla v už potvrdenom kroku, odpoveď obsahuje aj `errorStepId`. Klient môže načítať príslušný krok a zobraziť pri poli vrátenú správu.
 
+Ak má vlastné pole `<select>` možnosti `<option>` zapísané priamo v šablóne, server overí výber podľa nich. Pre `<option value="SK">Slovensko</option>` odošlite `SK`. Ak atribút `value` chýba, odošlite text možnosti. Možnosť označená ako `disabled` alebo možnosť v zakázanej skupine `<optgroup disabled>` je neplatná.
+
 Pri samostatnom zaškrtávacom poli odošlite presnú hodnotu atribútu `value` ako reťazec. Štandardný typ `suhlasPodmienky` očakáva `"true"`, typ `checkbox` používa hodnotu nastavenú redaktorom cez `${value}`. Ak v šablóne atribút `value` chýba, odošlite `"on"`. Nezaškrtnuté pole vynechajte. Pri povinnom poli takáto odpoveď neprejde validáciou.
 
 Ak sa zmenila definícia potvrdeného kroku, napríklad redaktor zmazal samostatné rádiové tlačidlo, služba vráti HTTP 400 s kódom `FORM_STEP_UNCONFIRMED` a identifikátorom `errorStepId`. Klient uloží rozpracovaný krok a vráti návštevníka na krok, ktorý musí znova potvrdiť.
