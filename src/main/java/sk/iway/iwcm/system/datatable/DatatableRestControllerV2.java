@@ -1800,6 +1800,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			if (entity != null) new DatatableEvent<>(entity, DatatableEventType.AFTER_DELETE, Long.valueOf(id)).publishEvent();
 		}
 
+		// A successful request may have submitted a deletion for approval.
+		if (hasNotify()) result.put("notify", getThreadData().getNotify());
 		return new ResponseEntity<>(result, HttpStatus.OK);
 	}
 

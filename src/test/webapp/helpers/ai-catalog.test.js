@@ -115,8 +115,20 @@ test('Website Builder and the webpage skill require a preview and separate confi
     }
 });
 
-test('localized deletion tools warn about disabled history in the short preview', () => {
-    for (const [locale, confirmation] of [['', /výslovné potvrdenie/], ['_cz', /výslovné potvrzení/], ['_en', /explicit confirmation/]]) {
+test('Website Builder and the webpage skill check deletion notices before reporting completion', () => {
+    for (const instructions of webpagePolicies()) {
+        assert.match(instructions, /webpages_delete.*groups_delete.*notify.*result=true/);
+        assert.match(instructions, /awaiting approval.*remain visible/i);
+        assert.match(instructions, /groups_handle_editor.*notify.*each ID/);
+    }
+});
+
+test('localized deletion tools warn about disabled history and describe approval notices', () => {
+    for (const [locale, confirmation, approval] of [
+        ['', /výslovné potvrdenie/, /notify.*čaká na schválenie/],
+        ['_cz', /výslovné potvrzení/, /notify.*čeká na schválení/],
+        ['_en', /explicit confirmation/, /notify.*awaiting approval/]
+    ]) {
         const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
         const lines = fs.readFileSync(file, 'utf8').split('\n');
         for (const name of ['webpages_get_deletion_preview', 'groups_get_deletion_preview', 'webpages_delete', 'groups_delete', 'groups_handle_editor']) {
@@ -125,6 +137,8 @@ test('localized deletion tools warn about disabled history in the short preview'
             assert.ok(description, file + ' ' + name);
             assert.match(description.slice(0, 160), /historyDisabled=true/, file + ' ' + name);
             assert.match(description, confirmation, file + ' ' + name);
+            if (!name.endsWith('_preview')) assert.match(description, approval, file + ' ' + name);
+            if (name.endsWith('_delete')) assert.match(description, /result=true/, file + ' ' + name);
         }
     }
 });

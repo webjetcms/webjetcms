@@ -285,6 +285,8 @@ Povinnosť polí sa odvodzuje z anotácií `@NotBlank`, `@NotEmpty` a `@NotNull`
 
 Ďalšie pravidlá overuje existujúca backendová validácia. Asistent dostane odpoveď vrátane `fieldErrors`, `error` a notifikácií, aj keď má HTTP stav 200. Pri odmietnutom uložení má podľa chyby opraviť argumenty a zopakovať volanie s opravenými údajmi. Nezmenený zápis sa neopakuje; pri neistom výsledku alebo možnom čiastočnom uložení dávky sa najprv overí stav cieleným čítaním.
 
+Pri priamom volaní `DELETE /{id}` vracia `DatatableRestControllerV2` pole `result`. Ak kontrolér pridal notifikácie cez `addNotify()`, odpoveď obsahuje aj zoznam `notify`. Pri nástrojoch `webpages_delete` a `groups_delete` môže `result=true` znamenať aj prijatie žiadosti o zmazanie na schválenie. Pred oznámením výsledku preto skontrolujte text notifikácií.
+
 Prehliadač vykoná volanie nástroja a odošle WebJETu jeho názov, argumenty, HTTP stav a odpoveď backendu. WebJET určí výsledok `success`, `validation_error`, `rejected`, `unknown` alebo `partial`. Argumenty overuje pred každým novým volaním. Asistent tak dostane aj chybu už vykonaného pokusu.
 
 Pri natívnom volaní v trvalom čete WebJET uloží identifikátor odpovede a identifikátor volania poskytovateľa. Výsledok priradí k volaniu podľa identifikátora. Poskytovateľ už má pôvodné argumenty v histórii, takže ich WebJET pri odoslaní výsledku vynechá. Pri chybe validácie odošle dôvod odmietnutia a `executed=false`. Záverečná textová odpoveď môže obsahovať JSON.

@@ -68,8 +68,7 @@ record AiToolOutput(String responseType, Map<String, Object> schema) {
                 // getAll always wraps the page with options, notifications, summary and redirect.
                 type = Json.mapper().getTypeFactory().constructSpecializedType(type, DatatablePageImpl.class);
             } else if (handler.getMethod().getName().equals("delete")) {
-                return new AiToolOutput("json", Map.of("type", "object", "properties", Map.of("result", Map.of("type", "boolean")),
-                        "required", List.of("result")));
+                return new AiToolOutput("json", AiToolSchema.deleteOutput(handler.getBeanType()));
             }
         }
         return new AiToolOutput("json", AiToolSchema.output(type, handler.getBeanType()));

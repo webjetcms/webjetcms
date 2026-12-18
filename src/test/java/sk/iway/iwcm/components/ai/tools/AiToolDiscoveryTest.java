@@ -123,6 +123,8 @@ import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
+import sk.iway.iwcm.editor.rest.GroupSchedulerDto;
+import sk.iway.iwcm.editor.rest.GroupSchedulerDtoRepository;
 import sk.iway.iwcm.editor.rest.GroupsRestController;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.EditorService;
@@ -130,6 +132,7 @@ import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
 import sk.iway.iwcm.system.datatable.DatatableExceptionHandler;
+import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.datatable.events.DatatableEvent;
 import sk.iway.iwcm.system.datatable.events.DatatableEventType;
@@ -206,7 +209,11 @@ class AiToolDiscoveryTest {
         @Bean ConfigurationService configurationService() { return mock(ConfigurationService.class); }
         @Bean EditorFacade editor() { return mock(EditorFacade.class); }
         @Bean WebpagesRestController webpages(EditorFacade editor) { return spy(new WebpagesRestController(null, editor, null, null, null)); }
-        @Bean GroupsRestController groups() { return new GroupsRestController(null, null, null, mock(ApproveService.class), null); }
+        @Bean ApproveService approval() { return mock(ApproveService.class); }
+        @Bean GroupSchedulerDtoRepository schedules() { return mock(GroupSchedulerDtoRepository.class); }
+        @Bean GroupsRestController groups(GroupSchedulerDtoRepository schedules, ApproveService approval) {
+            return new GroupsRestController(schedules, null, null, approval, null);
+        }
         @Bean MappedInterceptor guard(AiToolAuthorization authorization) {
             return new MappedInterceptor(null, new AiToolInterceptor(authorization));
         }
@@ -1184,6 +1191,75 @@ class AiToolDiscoveryTest {
         var request = new MockHttpServletRequest(context.getServletContext());
         request.setSession(session);
         return request;
+    }
+
+    /** A successful page request can still be waiting for approval. A later delete must not inherit that notice. */
+    @Test
+    void webpageDeleteReturnsApprovalNoticeOnlyWhenPresent() throws Exception {
+        useWebsiteBuilder();
+        var editor = context.getBean(EditorFacade.class);
+        var notice = new NotifyBean("Approval", "Page deletion requested", NotifyBean.NotifyType.INFO);
+        when(editor.delete(any())).thenReturn(true);
+        when(editor.getNotify()).thenReturn(List.of(notice)).thenReturn(List.of());
+        var page = new DocDetails();
+        page.setDocId(42);
+        try (var documents = mockStatic(DocDB.class); var service = mockStatic(EditorService.class);
+                var pages = mockStatic(WebpagesService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var docs = mock(DocDB.class);
+            DocDBForTest.stubInstances(documents, docs);
+            when(docs.getDoc(42, -1, false)).thenReturn(page);
+            service.when(() -> EditorService.hasPagePermission(any(), eq(page))).thenReturn(true);
+            var args = Map.of("id", 42, "body", Map.of("title", "News", "navbar", "News"));
+            var pending = perform(toolRequest("webpages_delete", args), 200);
+            assertDeleteNotice(pending, notice.getText());
+            var completed = perform(toolRequest("webpages_delete", args), 200);
+            assertEquals(json.valueToTree(Map.of("result", true)), json.readTree(completed.getContentAsByteArray()));
+        }
+    }
+
+    /** The folder tool must return the pending approval notice without deleting the folder. */
+    @Test
+    void folderDeleteReturnsApprovalNotice() throws Exception {
+        useWebsiteBuilder();
+        var approval = context.getBean(ApproveService.class);
+        when(approval.needApprove()).thenReturn(true);
+        when(approval.getApproverNotifBody("approve.group.delete.notification.text")).thenReturn("Folder deletion requested");
+        var pending = new GroupSchedulerDto();
+        pending.setId(17L);
+        when(context.getBean(GroupSchedulerDtoRepository.class).save(any(GroupSchedulerDto.class))).thenReturn(pending);
+        var folder = new GroupDetails();
+        folder.setGroupId(10);
+        folder.setGroupName("News");
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var events = mockStatic(WebjetEventPublisher.class)) {
+            stubFolderSave(access, documents, folder);
+            var args = Map.of("id", 10, "body", Map.of("groupName", "News", "navbarName", "News"));
+            var response = perform(toolRequest("groups_delete", args), 200);
+            assertDeleteNotice(response, "Folder deletion requested");
+            verify(approval).sendGroupApproveDelRequestEmail(pending, 17L);
+            access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+        }
+    }
+
+    private void assertDeleteNotice(MockHttpServletResponse response, String text) {
+        var body = json.readTree(response.getContentAsByteArray());
+        assertTrue(body.required("result").booleanValue(), body::toString);
+        assertEquals(1, body.required("notify").size());
+        assertEquals("info", body.at("/notify/0/type").asText());
+        assertEquals(text, body.at("/notify/0/text").asText());
+    }
+
+    /** Only result is mandatory. The optional notification list uses the DataTable notice schema. */
+    @ParameterizedTest
+    @ValueSource(strings = {"webpages_delete", "groups_delete"})
+    void deleteToolDescribesOptionalNotifications(String tool) {
+        var schema = json.valueToTree(registry.lookup(tool).definition().outputSchema());
+        assertEquals(json.valueToTree(List.of("result")), schema.required("required"));
+        assertEquals("boolean", schema.at("/properties/result/type").asText());
+        assertEquals("array", schema.at("/properties/notify/type").asText());
+        var ref = schema.at("/properties/notify/items/$ref").asString();
+        var fields = schema.at(ref.substring(1)).required("properties");
+        assertTrue(fields.has("type") && fields.has("title") && fields.has("text"));
     }
 
     /** The assistant needs the history flag in both deletion preview response schemas. */

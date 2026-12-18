@@ -22,6 +22,8 @@ Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky pr
 
 Pred zmazaním stránky alebo priečinka má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Ak je história vypnutá (`historyDisabled=true`), WebJET zmaže položky natrvalo bez presunu do koša. Aj pri prázdnom zozname zrkadlených položiek má asistent vtedy vysvetliť rozsah zmazania a počkať na vaše výslovné potvrdenie. Rovnaké pravidlo platí pre položky, ktoré už sú v koši.
 
+Ak zmazanie vyžaduje schválenie, nástroje `webpages_delete` a `groups_delete` vrátia v poli `notify` oznam o žiadosti. Website Builder má vtedy uviesť, že zmazanie čaká na schválenie. Dovtedy môže stránka zostať verejne dostupná.
+
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)

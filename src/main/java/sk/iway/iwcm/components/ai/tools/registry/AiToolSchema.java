@@ -36,6 +36,7 @@ import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
 import sk.iway.iwcm.components.configuration.model.ConfPreparedEntity;
 import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 
 /** Describes concrete JSON types in the direction in which MVC uses them. */
@@ -86,6 +87,14 @@ final class AiToolSchema {
         Map<String, Object> schema = new LinkedHashMap<>(builder.describe(type, true));
         if (!builder.definitions.isEmpty()) schema.put("$defs", builder.definitions);
         return schema;
+    }
+
+    /** DataTable DELETE returns a map with a mandatory result and optional notifications. */
+    static Map<String, Object> deleteOutput(Class<?> controller) {
+        AiToolSchema builder = new AiToolSchema(controller);
+        var notices = Map.of("type", "array", "items", builder.describe(NotifyBean.class));
+        return Map.of("type", "object", "properties", Map.of("result", Map.of("type", "boolean"), "notify", notices),
+                "required", List.of("result"), "$defs", builder.definitions());
     }
 
     private Map<String, Object> describe(JavaType type, boolean root) {

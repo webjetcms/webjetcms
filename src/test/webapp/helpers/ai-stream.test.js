@@ -227,6 +227,23 @@ test('a corrected folder batch can run only after a confirmed rejection before s
     }
 });
 
+test('a successful deletion request passes approval notices to the next model step', async () => {
+    for (const name of ['webpages_delete', 'groups_delete']) {
+        const notice = { type: 'info', title: 'Approval', text: 'Deletion request sent for approval' };
+        const { runToolSteps } = loadTransport(() => Response.json({ result: true, notify: [notice] }));
+        const answer = await runToolSteps(7, observations => {
+            if (!observations.length) return { toolCall: { name, write: true, arguments: { id: 42, body: {} } } };
+            const body = observations[0].result;
+            assert.equal(body.result, true);
+            assert.equal(body.notify[0].type, 'info');
+            assert.equal(body.notify[0].text, notice.text);
+            return { ...done };
+        });
+        assert.equal(answer.toolProblem, false);
+        assert.equal(answer.toolUncertain, false);
+    }
+});
+
 test('direct folder writes report groupId while page writes report their own ID', async () => {
     for (const [name, status, body] of [
         ['groups_add', 201, { groupId: 42 }],
