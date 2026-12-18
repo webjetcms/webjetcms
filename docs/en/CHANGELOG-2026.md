@@ -22,6 +22,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#unsafe-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
 - The proxy checks the format of local rules and the server name for `ProxyBySocket` (#459) when saving.
 - FFmpeg will also process videos and audio files with an en dash or a middle dot in the filename or folder name. For videos shorter than three seconds, it will create a preview from the first frame (#459).

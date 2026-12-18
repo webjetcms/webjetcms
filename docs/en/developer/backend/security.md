@@ -86,6 +86,8 @@ If you need to work with HTML code, you need to annotate the attribute:
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - ​​allows only basic HTML formatting according to [OWASP](https://owasp.org/www-project-java-html-sanitizer/) recommendations. It sanitizes the value **when loading via JPA**, does not change the database write. It is used, for example, for a simple WYSIWYG editor of the ```DataTableColumnType.QUILL``` type.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - ​​uses the same HTML policy on **save and load**. It preserves `null` and the protection is not disabled by the value `jpaentity` in the `xssHtmlAllowedFields` configuration. Read-only sanitization also protects older records and values ​​written outside of JPA.
 
+Both safe HTML converters will preserve the `target` attribute only on links with `<a>` and only with the value `_blank`. If such a link has an allowed address with `href`, OWASP will automatically add `rel="noopener noreferrer"`. The converters will not add it to links without the `target` attribute.
+
 The fields `title` and `navbar` in `DocBasic` use `PageTitleAttributeConverter`. This decodes the older WebJET HTML notation `*|...|*` via `Tools.convertToHtmlTags` before cleaning. The protection is also in `setter` and in the older JDBC storage via `EditorDB`. `DocDetails` and `DocHistory` inherit annotations from `DocBasic`.
 
 ## Properties in XML backups
