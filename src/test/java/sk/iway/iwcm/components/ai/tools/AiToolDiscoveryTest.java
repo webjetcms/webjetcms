@@ -512,8 +512,11 @@ class AiToolDiscoveryTest {
         stored.setLoggedShowInSitemap(0);
         stored.setLinkGroupId(27);
         stored.setHiddenInAdmin(true);
-        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class); var users = mockStatic(UserGroupsDB.class);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+                var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class); var users = mockStatic(UserGroupsDB.class);
                 var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            // This MockMvc setup has no WebJET request context for domain switching.
+            constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(false);
             var userGroups = mock(UserGroupsDB.class);
             users.when(UserGroupsDB::getInstance).thenReturn(userGroups);
             when(userGroups.getUserGroup(11)).thenReturn(new UserGroupDetails());
@@ -1406,6 +1409,7 @@ class AiToolDiscoveryTest {
         when(skills.findLinkedNamesIgnoreCase(domain, Set.of("quiz")))
                 .thenReturn(List.of("Quiz"), List.of("Quiz", "QUIZ"), List.of());
         var controller = context.getBean(AssistantDefinitionRestController.class);
+        controller.setRequest(adminRequest());
 
         assertEquals(assistant, controller.processToEntity(assistant, ProcessItemAction.EDIT));
         for (int attempt = 0; attempt < 2; attempt++) {
