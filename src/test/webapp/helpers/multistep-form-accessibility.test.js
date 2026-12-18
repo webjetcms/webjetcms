@@ -13,7 +13,7 @@ before(async () => { browser = await chromium.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
 
 /** Creates real form controllers with isolated HTTP fixtures and no jQuery dependency. */
-async function createPage(t, additionalFields = () => "", visibilityConditions = {}, trimFieldIds = []) {
+async function createPage(t, additionalFields = () => "", visibilityConditions = {}, trimFieldIds = [], requirementConditions = {}) {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.route("**/*", async route => {
@@ -29,6 +29,7 @@ async function createPage(t, additionalFields = () => "", visibilityConditions =
                 validateOnBlur: true,
                 trimFieldIds,
                 visibilityConditions,
+                requirementConditions,
                 html: `<form action="/rest/v1/multistep-form/save-form">
                     <div class="form-group">
                         <label for="${prefix}email">Email</label>
@@ -299,10 +300,15 @@ test("multiple selects preserve exact choices across submission, drafts and cond
 });
 
 test("visibility follows the individual radio while submission uses the group name", async t => {
+    const whenEmpty = { conditions: [{ fieldId: "delivery", operator: "empty" }] };
     const page = await createPage(t, prefix => `<div class="form-group">
         <div class="form-check"><input type="radio" name="${prefix}delivery" value="home"></div>
         <div class="form-check"><input type="radio" name="${prefix}delivery" value="office"></div>
-    </div>`, { "delivery:1": { conditions: [{ fieldId: "message", value: "staff" }] } });
+    </div>`, {
+        "delivery:1": { conditions: [{ fieldId: "message", value: "staff" }] },
+        email: whenEmpty
+    }, [], { email: whenEmpty });
+    const email = page.locator("#f1-email");
     const home = page.locator('[name="f1-delivery"][value="home"]');
     const office = page.locator('[name="f1-delivery"][value="office"]');
     const answers = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
@@ -313,10 +319,19 @@ test("visibility follows the individual radio while submission uses the group na
     await page.locator("#f1-message").fill("staff");
     await office.check();
     assert.equal((await answers()).delivery, "office");
+    await email.waitFor({ state: "hidden" });
     await page.locator("#f1-message").fill("visitor");
     await office.waitFor({ state: "hidden" });
     assert.equal((await answers()).delivery, undefined);
     assert.equal(await home.isVisible(), true);
+    assert.equal(await email.isVisible(), true);
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+
+    await page.locator("#f1-message").fill("staff");
+    await email.waitFor({ state: "hidden" });
+    assert.equal(await office.isChecked(), true);
+    assert.equal((await answers()).delivery, "office");
+    assert.equal(await email.getAttribute("data-requirement-required"), null);
 });
 
 for (const [status, response, errorSelector] of [

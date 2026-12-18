@@ -617,7 +617,7 @@ export class MultistepForm {
             const key = this._toLogicalFieldId(domKey);
             stepFieldIds.add(key);
             // Skip fields hidden by visibility conditions
-            if (!includeHidden && this._isFieldHidden(el.closest('.mf-visibility-animated, .form-group') || el.parentElement)) return;
+            if (!includeHidden && this._isControlHidden(el)) return;
             if (el.type === 'select-multiple') {
                 result[key] = Array.from(el.selectedOptions, option => option.value);
                 return;
@@ -904,8 +904,9 @@ export class MultistepForm {
      * Evaluate all conditions for a conditional field and show/hide it.
      * @param {HTMLElement} field - The field wrapper element controlled by the conditions.
      * @param {MultistepFormCondition[]} conditions - Ordered comparisons joined by the preceding condition's AND/OR operator.
+     * @param {Set<HTMLElement>} [active] - Radio wrappers already being evaluated in this dependency chain.
      */
-    _evaluateConditions(field, conditions) {
+    _evaluateConditions(field, conditions, active = new Set()) {
         let combinedResult = null;
         let prevJoinOperator = 'AND';
 
@@ -933,7 +934,22 @@ export class MultistepForm {
 
         const allMet = combinedResult == null ? true : combinedResult;
 
+        const wasVisible = !this._isFieldHidden(field);
         this._setFieldVisibility(field, allMet, true);
+
+        // Hiding or showing a checked radio changes the group's answer without a change event.
+        const radio = wasVisible !== allMet && field.querySelector('input[type="radio"]:checked');
+        if (radio) {
+            const groupId = this._toLogicalFieldId(radio.name);
+            active.add(field);
+            this.visibilityConditions.forEach((rules, target) => {
+                if (!active.has(target) && rules.some(rule => rule.fieldId === groupId)) {
+                    this._evaluateConditions(target, rules, active);
+                }
+            });
+            active.delete(field);
+        }
+        if (active.size) return;
 
         // Re-evaluate requirement conditions since visibility may affect them
         this.requirementConditions.forEach((reqConds, reqField) => {
@@ -1126,6 +1142,11 @@ export class MultistepForm {
         field._visibilityTimeoutId = window.setTimeout(finishHide, transitionDurationMs);
     }
 
+    /** A radio option can have its own visibility wrapper inside the group. */
+    _isControlHidden(control) {
+        return this._isFieldHidden(control.closest('.mf-visibility-animated, .form-group') || control.parentElement);
+    }
+
     /**
      * Determine whether a field should be treated as hidden.
      * @param {HTMLElement|null} field - The field wrapper element, if present.
@@ -1133,7 +1154,8 @@ export class MultistepForm {
      */
     _isFieldHidden(field) {
         if (!field) return true;
-        return field.style.display === 'none' || field.classList.contains('mf-hide') || field.classList.contains('mf-collapsed');
+        return field.style.display === 'none' || field.classList.contains('mf-hide')
+            || (field.classList.contains('mf-collapsed') && !field.classList.contains('mf-enter'));
     }
 
     /**
@@ -1233,7 +1255,7 @@ export class MultistepForm {
         const radios = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`);
         if (radios.length > 0) {
             for (const radio of radios) {
-                if (radio.checked) return radio.value;
+                if (radio.checked && !this._isControlHidden(radio)) return radio.value;
             }
             return '';
         }
