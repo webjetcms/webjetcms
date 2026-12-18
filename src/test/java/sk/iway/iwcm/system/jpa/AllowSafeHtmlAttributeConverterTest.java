@@ -29,6 +29,10 @@ class AllowSafeHtmlAttributeConverterTest {
                 "<a href='https://example.com' target='_blank'>Link</a>",
                 "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">Link</a>"
             ),
+            Arguments.of(
+                "<a href='/folder' target='_BLANK' rel='opener'>Folder</a>",
+                "<a href=\"/folder\" target=\"_blank\" rel=\"noopener noreferrer\">Folder</a>"
+            ),
             Arguments.of("<a href='/info' target='other'>Info</a>", "<a href=\"/info\">Info</a>"),
             Arguments.of("<p target='_blank'>Text</p>", "<p>Text</p>"),
             Arguments.of("<p>A + B</p>", "<p>A + B</p>"),
