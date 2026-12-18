@@ -165,10 +165,11 @@ class MultistepFormProgressSecurityTest {
                 if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
                 if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
                 if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
+                if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
                 if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
                 if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' value='${value}'>${value-label}";
                 if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' value='${value}'>${value-label}";
-                if (key.equals("components.formsimple.iterable.select")) return "<option value='${value}'>${value-label}</option>";
+                if (key.equals("components.formsimple.iterable.select") || key.equals("components.formsimple.iterable.multiSelect")) return "<option value='${value}'>${value-label}</option>";
                 return key;
             }
             throw forbidden(call.getMethod());
@@ -622,12 +623,16 @@ class MultistepFormProgressSecurityTest {
         assertEquals("Česká republika", saved.get(0).get("country"));
     }
 
-    @Test
-    void staticMultipleSelectKeepsIndividualValuesForFinalValidation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"countrySelect", "multiSelect"})
+    void multipleSelectKeepsIndividualValuesForFinalValidation(String type) throws Exception {
         countrySelectTemplate = "<select multiple name='${id}'><option value='a,b'>First</option><option>Second</option></select>";
-        field(1, "choices", "countrySelect", true);
+        FormItemEntity choices = field(1, "choices", type, true);
+        if ("multiSelect".equals(type)) choices.setValue("First:a,b|Second:Second");
+        JSONObject invalid = first("Visitor", token(1)).put("choices", new JSONArray(List.of("a,b", "unknown")));
+        assertEquals("components.multistep_form.invalid_option", submit(1, invalid).getJSONObject("fieldErrors").getString("choices"));
         JSONArray selected = new JSONArray(List.of("a,b", "Second"));
-        assertEquals(2, submit(1, first("Visitor", token(1)).put("choices", selected)).getLong("step-id"));
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("choices", selected)).getLong("step-id"));
         assertArrayEquals(new String[] { "a,b", "Second" }, MultistepFormsService.getSavedSelectedValues(FORM, "choices", request));
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));

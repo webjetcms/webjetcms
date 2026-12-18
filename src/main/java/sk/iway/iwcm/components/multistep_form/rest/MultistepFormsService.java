@@ -113,6 +113,7 @@ public class MultistepFormsService {
     private static final String ITEM_KEY_LABEL_PREFIX = "components.formsimple.label.";
     private static final String ITEM_KEY_HIDE_FIELDS_PREFIX = "components.formsimple.hide.";
     private static final String ITEM_KEY_INPUT_PREFIX = "components.formsimple.input.";
+    private static final String MULTIPLE_CHOICE_SELECTOR = "input[type=checkbox], select[multiple]:not([disabled]):has(option)";
     private static final String AUTOCOMPLETE_FIELD_TYPE = "autocomplete";
     private static final String INVALID_OPTION_KEY = "components.multistep_form.invalid_option";
     private static final int AUTOCOMPLETE_MIN_TERM_LENGTH = 2;
@@ -1728,7 +1729,7 @@ public class MultistepFormsService {
 
     /**
      * Store validated step values into HTTP session using stable field keys.
-     * Checkbox and radio choices also retain their exact values in a separate array
+     * Checkboxes, radios and multiple selects also retain their exact values in a separate array
      * so values containing commas can be restored alongside the legacy joined string.
      *
      * @param formName logical form name
@@ -1749,11 +1750,7 @@ public class MultistepFormsService {
             } else {
                 request.getSession().setAttribute(prefix + stepItem.getItemFormId(), stringValue);
                 String selectedValuesKey = sessionKey + SELECTED_VALUES_SESSION_KEY_SUFFIX + stepItem.getItemFormId();
-                String inputHtml = prop.getText(ITEM_KEY_INPUT_PREFIX + stepItem.getFieldType());
-                if(inputHtml != null && inputHtml.contains("${iterable}")) {
-                    inputHtml += prop.getText("components.formsimple.iterable." + stepItem.getFieldType());
-                }
-                if(inputHtml != null && Jsoup.parseBodyFragment(inputHtml).selectFirst("input[type=checkbox], input[type=radio], select[multiple]:has(option)") != null) {
+                if (hasChoiceControl(stepItem.getFieldType(), prop, MULTIPLE_CHOICE_SELECTOR + ", input[type=radio]")) {
                     // Keep exact choices for restoration without changing the legacy string session value.
                     request.getSession().setAttribute(selectedValuesKey, values);
                 } else {
@@ -1914,6 +1911,16 @@ public class MultistepFormsService {
         return "radio".equals(type) || isFieldtypeIterable(type, prop) || getTemplateChoiceControl(type, prop) != null;
     }
 
+    /** Insert one sample item where it is rendered so option elements belong to their select. */
+    private static boolean hasChoiceControl(String type, Prop prop, String selector) {
+        String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
+        if (Tools.isEmpty(html)) return false;
+        if (html.contains("${iterable}")) {
+            html = html.replace("${iterable}", prop.getText("components.formsimple.iterable." + type));
+        }
+        return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
+    }
+
     /** Finds the standalone checkbox or select with predefined options in a custom field template. */
     private static Element getTemplateChoiceControl(String type, Prop prop) {
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
@@ -1958,10 +1965,7 @@ public class MultistepFormsService {
                 allowed.add(value);
             }
         } else {
-            if (selected.length() > 1) {
-                String template = prop.getText(ITEM_KEY_INPUT_PREFIX + type) + prop.getText("components.formsimple.iterable." + type);
-                if (Jsoup.parseBodyFragment(template).selectFirst("input[type=checkbox]") == null) return true;
-            }
+            if (selected.length() > 1 && !hasChoiceControl(type, prop, MULTIPLE_CHOICE_SELECTOR)) return true;
             for (LabelValue option : FormsService.getIterableOptions(field.getValue(), type, prop)) {
                 String value = option.getValue();
                 allowed.add(AUTOCOMPLETE_FIELD_TYPE.equals(type) ? value : renderedOptionValue(value, request));

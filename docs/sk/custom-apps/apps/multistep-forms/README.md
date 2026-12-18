@@ -14,6 +14,8 @@ Podmienky zobrazenia a povinnosti vyhodnotia odpovede `"SK"` a `["SK"]` rovnako.
 
 Ak má vlastné pole `<select>` možnosti `<option>` zapísané priamo v šablóne, server overí výber podľa nich. Pre `<option value="SK">Slovensko</option>` odošlite `SK`. Ak atribút `value` chýba, odošlite text možnosti. Možnosť označená ako `disabled` alebo možnosť v zakázanej skupine `<optgroup disabled>` je neplatná.
 
+Pri poli `<select multiple>` odošlite vybrané hodnoty ako pole reťazcov, napríklad `["SK", "CZ"]`. Po zrušení celého výberu odošlite `[]`. Formulár pri návrate na krok obnoví všetky vybrané možnosti vrátane hodnôt s čiarkou. Platí to pre možnosti zapísané priamo v HTML aj pre možnosti generované cez `${iterable}`.
+
 Pri samostatnom zaškrtávacom poli odošlite presnú hodnotu atribútu `value` ako reťazec. Štandardný typ `suhlasPodmienky` očakáva `"true"`, typ `checkbox` používa hodnotu nastavenú redaktorom cez `${value}`. Ak v šablóne atribút `value` chýba, odošlite `"on"`. Nezaškrtnuté pole vynechajte. Pri povinnom poli takáto odpoveď neprejde validáciou.
 
 Ak sa zmenila definícia potvrdeného kroku, napríklad redaktor zmazal samostatné rádiové tlačidlo, služba vráti HTTP 400 s kódom `FORM_STEP_UNCONFIRMED` a identifikátorom `errorStepId`. Klient uloží rozpracovaný krok a vráti návštevníka na krok, ktorý musí znova potvrdiť.

@@ -242,6 +242,62 @@ test("visibility and submitted values use the configured trimming while drafts k
     await region.waitFor({ state: "hidden" });
 });
 
+test("multiple selects preserve exact choices across submission, drafts and conditional visibility", async t => {
+    const page = await createPage(t);
+    let savedValues = { choices: "a,b" };
+    let draftValues = {};
+    await page.route("**/get-step?*", route => {
+        if (new URL(route.request().url()).searchParams.get("step-id") !== "2") return route.fallback();
+        return route.fulfill({ json: {
+            domIdPrefix: "f1-", savedValues, draftValues,
+            visibilityConditions: { details: { conditions: [{ fieldId: "choices", value: "a,b,Second" }] } },
+            html: `<form action="/rest/v1/multistep-form/save-form">
+                <select multiple name="f1-choices"><option value="a,b">First</option><option selected>Second</option></select>
+                <select id="f1-country"><option>SK</option></select>
+                <div class="form-group"><input id="f1-details"></div>
+                <button type="button" data-multistep-back-step="1">Back</button>
+                <button type="submit">Next</button>
+            </form>`
+        } });
+    });
+    await page.route("**/save-form?*", route => {
+        savedValues = route.request().postDataJSON();
+        return route.fulfill({ json: { "form-name": "contact", "step-id": 3 } });
+    });
+    await page.route("**/save-draft?*", route => {
+        draftValues = route.request().postDataJSON();
+        return route.fulfill({ json: { success: true } });
+    });
+    const openStep = () => page.evaluate(() => firstForm.loadStep("contact", 2));
+    const choices = page.locator('[name="f1-choices"]');
+    const selected = () => choices.evaluate(el => Array.from(el.selectedOptions, option => option.value));
+    const back = async () => {
+        await page.getByText("Back", { exact: true }).click();
+        await page.locator("#f1-email").waitFor();
+    };
+
+    await openStep();
+    assert.deepEqual(await selected(), ["a,b"]);
+    await choices.selectOption(["a,b", "Second"]);
+    await page.getByText("Next", { exact: true }).click();
+    await page.locator("#f1-email").waitFor();
+    assert.deepEqual(savedValues.choices, ["a,b", "Second"]);
+    assert.equal(savedValues.country, "SK");
+
+    await openStep();
+    assert.deepEqual(await selected(), ["a,b", "Second"]);
+    await page.locator("#f1-details").waitFor({ state: "visible" });
+    await back();
+    assert.deepEqual(draftValues.choices, ["a,b", "Second"]);
+    await openStep();
+    await choices.selectOption([]);
+    await page.locator("#f1-details").waitFor({ state: "hidden" });
+    await back();
+    assert.deepEqual(draftValues.choices, []);
+    await openStep();
+    assert.deepEqual(await selected(), []);
+});
+
 test("visibility follows the individual radio while submission uses the group name", async t => {
     const page = await createPage(t, prefix => `<div class="form-group">
         <div class="form-check"><input type="radio" name="${prefix}delivery" value="home"></div>

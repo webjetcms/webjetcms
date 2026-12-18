@@ -323,9 +323,13 @@ export class MultistepForm {
                 return;
             }
 
-            const value = rawValue == null ? '' : String(rawValue);
             matchingControls.forEach(control => {
-                if (control.type !== 'file') control.value = value;
+                if (control.type === 'select-multiple' && Array.isArray(rawValue)) {
+                    const selectedValues = new Set(rawValue);
+                    for (const option of control.options) option.selected = selectedValues.has(option.value);
+                } else if (control.type !== 'file') {
+                    control.value = rawValue == null ? '' : String(rawValue);
+                }
             });
         });
 
@@ -614,6 +618,10 @@ export class MultistepForm {
             stepFieldIds.add(key);
             // Skip fields hidden by visibility conditions
             if (!includeHidden && this._isFieldHidden(el.closest('.mf-visibility-animated, .form-group') || el.parentElement)) return;
+            if (el.type === 'select-multiple') {
+                result[key] = Array.from(el.selectedOptions, option => option.value);
+                return;
+            }
             if (el.type === 'checkbox' || el.type === 'radio') {
                 if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
                 if (!el.checked) return;
@@ -1240,6 +1248,7 @@ export class MultistepForm {
 
         // Standard input/select/textarea
         const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
+        if (el?.type === 'select-multiple') return Array.from(el.selectedOptions, option => option.value).join(',');
         if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps
