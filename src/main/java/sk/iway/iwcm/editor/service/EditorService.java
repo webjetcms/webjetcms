@@ -1578,6 +1578,7 @@ public class EditorService {
 
 			renameVirtualPath(editedDoc, dt);
 			refreshCacheObjects(editedDoc, dt);
+			EditorDB.setDefaultDocId(editedDoc.getGroupId(), editedDoc.getDocId());
 			refreshTemplates(editedDoc, dt);
 		}
 

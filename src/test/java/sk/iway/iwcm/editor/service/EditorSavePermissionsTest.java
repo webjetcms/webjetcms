@@ -258,6 +258,54 @@ class EditorSavePermissionsTest {
         }
     }
 
+    /** A proposed move must not make an existing page the destination's landing page before publication. */
+    @ParameterizedTest
+    @CsvSource({"42, draft, -1, -1", "42, approval, -1, -1", "42, scheduled, -1, -1",
+                "42, publish, -1, 42", "42, publish, 60, 60", "-1, draft, -1, 43", "-1, publish, -1, 43"})
+    void assignsDefaultPageOnlyOnInsertOrPublication(int docId, String mode, int initialDefault, int expectedDefault) {
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        when(user.getEditableGroups(true)).thenReturn("10,25");
+        when(approval.needApprove()).thenReturn(mode.equals("approval"));
+        when(approval.getApproveUserIds()).thenReturn("9");
+        var folder = groups.getGroup(25);
+        folder.setFullPath("/Target");
+        folder.setDefaultDocId(initialDefault);
+        when(documents.getBasicDocDetails(60, false)).thenReturn(page(60, 25));
+        var saved = page(docId < 1 ? 43 : docId, 25);
+        when(pages.save(any())).thenReturn(saved);
+        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
+            DocHistory revision = call.getArgument(0);
+            assertEquals(25, revision.getGroupId());
+            revision.setId(123L);
+            return revision;
+        });
+        doReturn(saved).when(service).getDoc(saved.getDocId(), 123);
+        var request = new MockHttpServletRequest();
+        var facade = new EditorFacade(service, new MultigroupService(request, service), mock(MediaService.class), null, request);
+        var submitted = page(docId, 10);
+        submitted.setDocLink("/sample.html");
+        var fields = new DocEditorFields();
+        fields.setGroupDetails(folder);
+        fields.setRequestPublish(!mode.equals("draft"));
+        fields.setPublishAfterStart(mode.equals("scheduled"));
+        if (fields.isPublishAfterStart()) submitted.setPublishStart(System.currentTimeMillis() + 60000);
+        submitted.setEditorFields(fields);
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var flags = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
+             var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class);
+             var responseFields = mockConstruction(DocEditorFields.class)) {
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            facade.save(submitted);
+            verify(pages, times(docId < 1 || mode.equals("publish") ? 1 : 0)).save(submitted);
+            assertEquals(expectedDefault, folder.getDefaultDocId());
+            verify(groups, times(initialDefault == expectedDefault ? 0 : 1)).setGroup(folder, true, true);
+        }
+    }
+
     /** A new draft can be stored without history. Approval and scheduled publication always need a revision. */
     @ParameterizedTest
     @CsvSource({"42, publish, true", "42, draft, false", "42, approval, false", "42, scheduled, false",

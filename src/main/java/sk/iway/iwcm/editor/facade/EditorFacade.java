@@ -140,8 +140,11 @@ public class EditorFacade {
 		if (Constants.getBoolean("editorDisableHistory")) historyId = -1;
 		Logger.debug(EditorFacade.class, "Page saved, historyId=" + historyId);
 
-		// skipApproving is set for newly created default pages for group, we dont want to create duplicate approve request for such pages (approved will be by group itself)
-        multigroupService.setDefaultDocId(entity.getGroupId(), entity.getDocId(), !EditorFacade.isSkipApproving(entity.getGroupId()));
+		// A new page already exists in documents. For an edit, wait until the destination is live.
+		if (docIdOriginal < 1 || entity.getEditorFields().isRequestPublish()) {
+			// A newly created folder already covers approval of its default page.
+			multigroupService.setDefaultDocId(entity.getGroupId(), entity.getDocId(), !EditorFacade.isSkipApproving(entity.getGroupId()));
+		}
 
 		//ak je to stranka zo /System adresara tak refreshni TemplatesDB, v novom totiz mame lokalne System adresare
 		GroupDetails group = entity.getGroup();

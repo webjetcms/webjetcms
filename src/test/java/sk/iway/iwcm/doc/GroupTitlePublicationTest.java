@@ -7,6 +7,7 @@ import java.util.Date;
 import java.util.Optional;
 
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -29,8 +30,8 @@ class GroupTitlePublicationTest extends BaseWebjetTest {
 
     /** The scheduler must wait for a successful publication and use the published folder. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void syncsScheduledTitleAfterPublication(boolean planned) {
+    @CsvSource({"false, 42", "true, 42", "false, -1", "true, -1", "false, 60", "true, 60"})
+    void updatesFolderAfterPublication(boolean planned, int initialDefault) {
         var publisher = new DocPublishService();
         var pages = mock(DocDetailsRepository.class);
         var history = mock(DocHistoryRepository.class);
@@ -54,8 +55,13 @@ class GroupTitlePublicationTest extends BaseWebjetTest {
         int groupId = planned ? 10 : 20;
         var folder = new GroupDetails();
         folder.setGroupId(groupId);
-        folder.setDefaultDocId(42);
+        folder.setDefaultDocId(initialDefault);
         when(groups.getGroup(groupId)).thenReturn(folder);
+        when(groups.setGroup(folder)).thenAnswer(call -> {
+            verify(cache).updateInternalCaches(42);
+            return true;
+        });
+        if (initialDefault > 0) when(cache.getBasicDocDetails(initialDefault, false)).thenReturn(new DocDetails());
 
         try (var access = mockStatic(PlannedAccess.class); var plans = mockStatic(PlannedChangesService.class);
              var folders = mockStatic(GroupsDB.class); var docs = mockStatic(DocDB.class);
@@ -67,6 +73,7 @@ class GroupTitlePublicationTest extends BaseWebjetTest {
             plans.when(PlannedChangesService::getInstance).thenReturn(service);
             when(service.activeHistory(42)).thenReturn(123L);
             folders.when(GroupsDB::getInstance).thenReturn(groups);
+            DocDBForTest.stubInstances(docs, cache);
             docs.when(() -> DocDB.getRootGroupL(anyInt(), any(), anyInt())).thenReturn(new int[3]);
             notes.when(DocNoteDB::getInstance).thenReturn(mock(DocNoteDB.class));
             config.when(() -> Constants.getBoolean("webpagesNotifyAutorOnPublish")).thenReturn(false);
@@ -82,8 +89,12 @@ class GroupTitlePublicationTest extends BaseWebjetTest {
                 .thenAnswer(call -> call.getArgument(0));
             assertThrows(IllegalStateException.class, () -> publisher.copyDHistory(revision, cache));
             docs.verify(() -> DocDB.changeGroupTitle(anyInt(), anyInt(), anyString()), never());
+            assertEquals(initialDefault, folder.getDefaultDocId());
+            verify(groups, never()).setGroup(any());
             assertNotNull(publisher.copyDHistory(revision, cache));
-            docs.verify(() -> DocDB.changeGroupTitle(groupId, 42, "Scheduled title"));
+            docs.verify(() -> DocDB.changeGroupTitle(groupId, 42, "Scheduled title"), times(initialDefault == 42 ? 1 : 0));
+            assertEquals(initialDefault < 1 ? 42 : initialDefault, folder.getDefaultDocId());
+            verify(groups, times(initialDefault < 1 ? 1 : 0)).setGroup(folder);
         }
     }
 

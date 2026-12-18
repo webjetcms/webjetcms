@@ -17,6 +17,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.editor.DocNoteBean;
 import sk.iway.iwcm.editor.DocNoteDB;
+import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
 import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.i18n.Prop;
@@ -220,6 +221,7 @@ public class DocPublishService {
             if (group != null && group.getDefaultDocId() == docId && GroupsService.canSyncTitle(docId, docDetails.getGroupId())) {
                 DocDB.changeGroupTitle(docDetails.getGroupId(), docId, docDetails.getTitle());
             }
+            EditorDB.setDefaultDocId(docDetails.getGroupId(), docId);
 
             // Refresh templates only for pages in System or the configured template-content folders.
             if(docDetails.getFullPath().startsWith("/System") || docDetails.getGroupId() == Constants.getInt("tempGroupId") || docDetails.getGroupId() == Constants.getInt("menuGroupId") || docDetails.getGroupId() == Constants.getInt("headerFooterGroupId"))

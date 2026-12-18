@@ -336,6 +336,30 @@ abstract class EditorImmediateApprovalContract {
         } else mail.verifyNoInteractions();
     }
 
+    /** Approving a scheduled move must leave the destination unchanged until the publication date. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void assignsDefaultPageOnlyWhenApprovalPublishes(boolean future) {
+        when(actor.getEditableGroups(true)).thenReturn("11,22");
+        var folder = groups.getGroup(11);
+        folder.setDefaultDocId(-1);
+        when(groups.setGroup(folder)).thenAnswer(call -> {
+            verify(cache).updateInternalCaches(101);
+            return true;
+        });
+        var history = target();
+        if (future) {
+            history.setPublishAfterStart(true);
+            history.setPublishStartDate(new Date(NOW + 60000));
+        }
+        try (var fields = mockConstruction(DocEditorFields.class, withSettings().defaultAnswer(CALLS_REAL_METHODS),
+                (mock, context) -> doNothing().when(mock).fromDocDetails(any(), anyBoolean(), anyBoolean()))) {
+            editor.approveDocHistory(history);
+        }
+        assertEquals(future ? -1 : 101, folder.getDefaultDocId());
+        verify(groups, times(future ? 0 : 1)).setGroup(folder);
+    }
+
     /** Publish approved content and access rules to existing copies before completing approval. */
     @ParameterizedTest
     @ValueSource(strings = {"immediate", "shared-order", "future", "copy-failure"})
