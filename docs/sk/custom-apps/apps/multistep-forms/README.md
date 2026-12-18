@@ -12,7 +12,9 @@ Pre polia s nastavením **Povolené možnosti** odosielajte hodnotu možnosti. V
 
 Podmienky zobrazenia a povinnosti vyhodnotia odpovede `"SK"` a `["SK"]` rovnako. Pri viacerých vybraných možnostiach porovnávajú ich hodnoty spojené čiarkou v poradí odoslania. Napríklad pri `["SK", "CZ"]` porovnávajú text `SK,CZ`. Prázdny výber `[]` spĺňa podmienku **je prázdne**.
 
-Pri zaškrtávacích poliach a možnostiach `<option>` zapísaných priamo v šablóne server overuje hodnoty po nahradení [značiek šablóny](../../../redactor/apps/formsimple/README.md). Ak má napríklad položka s ID `103` v šablóne `value="${itemId}"`, odošlite reťazec `"103"`.
+Pri zaškrtávacích poliach, rádiových tlačidlách a možnostiach `<option>` zapísaných priamo v šablóne server overuje hodnoty po nahradení [značiek šablóny](../../../redactor/apps/formsimple/README.md). Ak má napríklad položka s ID `103` v šablóne `value="${itemId}"`, odošlite reťazec `"103"`.
+
+Pre skupinu rádiových tlačidiel s rovnakým `name="${id}"` odošlite iba jednu hodnotu. Ak sú povolené možnosti `SK` a `CZ`, server prijme `"SK"` alebo `"CZ"`. Odmietne výber oboch možností naraz aj hodnotu tlačidla s atribútom `disabled`.
 
 Pre `<option value="SK">Slovensko</option>` odošlite `SK`. Ak atribút `value` chýba, odošlite text možnosti. Možnosť označená ako `disabled` alebo možnosť v zakázanej skupine `<optgroup disabled>` je neplatná.
 

@@ -90,6 +90,12 @@ class MultistepFormProgressSecurityTest {
         <label><input type="checkbox" name="${id}" value="SK">Slovensko</label>
         <label><input type="checkbox" name="${id}" value="CZ">Česko</label>
         """;
+    private String countryRadioTemplate = """
+        <label><input type="radio" name="${id}" value="SK">Slovensko</label>
+        <label><input type="radio" name="${id}" value="CZ">Česko</label>
+        <label><input type="radio" name="${id}" value="AT" disabled>Austria</label>
+        <input type="radio" name="other" value="DE">
+        """;
     private String countrySelectTemplate = """
         <select name="${id}">
             <option value=" SK~A&amp;B|C ">Slovensko</option>
@@ -166,11 +172,13 @@ class MultistepFormProgressSecurityTest {
                 String key = call.getArgument(0);
                 if (key.equals("components.formsimple.input.verify_code")) return "<input class='verify-code-single'>";
                 if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox' value='${value}'>";
+                if (key.equals("components.formsimple.input.radio")) return "<input type='radio' name='${id}' value='${value}'>";
                 if (key.equals("components.formsimple.input.suhlasPodmienky")) return "<input type='checkbox' value='true'>";
                 if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
                 if (key.equals("components.formsimple.input.settingsConsent")) return "<input type='checkbox' value='${settings.fieldA}-${value}'>";
                 if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
                 if (key.equals("components.formsimple.input.countryCheckboxes")) return countryCheckboxTemplate;
+                if (key.equals("components.formsimple.input.countryRadios")) return countryRadioTemplate;
                 if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
                 if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
                 if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
@@ -652,8 +660,34 @@ class MultistepFormProgressSecurityTest {
     }
 
     @Test
+    void staticRadiosAcceptOneEnabledChoiceAndRecheckItBeforeSave() throws Exception {
+        field(1, "country", "countryRadios", true);
+        for (Object invalid : List.of("unknown", "AT", "DE", new JSONArray(List.of("SK", "CZ")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+
+        JSONObject valid = first("Visitor", token(captchaCalls.size() + 1)).put("country", new JSONArray(List.of("CZ")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "CZ" }, MultistepFormsService.getSavedSelectedValues(FORM, "country", request));
+        countryRadioTemplate = countryRadioTemplate.replace("CZ", "PL");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        JSONObject corrected = first("Visitor", token(captchaCalls.size() + 1)).put("country", "SK");
+        assertEquals(2, submit(1, corrected).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+    }
+
+    @Test
     void staticCheckboxesUseOnlyEnabledControlsOfThisFieldAndPreserveExactValues() throws Exception {
         countryCheckboxTemplate = """
+            <input type="radio" name="other" value="foreignRadio">
             <input type="checkbox" name="other" value="foreign">
             <input type="checkbox" name="${id}" disabled value="disabled">
             <input type="checkbox" name="${id}" value=" A&amp;B~C|D ">
@@ -663,7 +697,7 @@ class MultistepFormProgressSecurityTest {
         field(2, "country", "countryCheckboxes", true).setTrimValue(true);
         submit(1, first("Visitor", token(1)));
         assertFalse(service.getTrimFieldIds(FORM, 2L, request).contains("country"));
-        for (Object invalid : List.of("foreign", "disabled", " A&B~C|D", new JSONArray(List.of("on", "on", "on")))) {
+        for (Object invalid : List.of("foreignRadio", "foreign", "disabled", " A&B~C|D", new JSONArray(List.of("on", "on", "on")))) {
             JSONObject response = submit(2, new JSONObject().put("country", invalid));
             assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("country"));
         }

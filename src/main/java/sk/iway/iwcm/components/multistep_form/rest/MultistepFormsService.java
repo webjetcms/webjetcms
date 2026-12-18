@@ -1955,35 +1955,41 @@ public class MultistepFormsService {
         return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
     }
 
-    /** Iterable fields get their choices from the configured list or enumeration. */
+    /** Individual radio rows and iterable fields get their choices from the form configuration. */
     private static String getChoiceTemplate(String type, Prop prop) {
+        if ("radio".equals(type)) return "";
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
-        if (!Strings.CI.contains(html, "checkbox") && !Strings.CI.contains(html, "<select")) return "";
+        if (!Strings.CI.containsAny(html, "checkbox", "radio", "<select")) return "";
         return html.contains("${iterable}") ? "" : html;
     }
 
-    /** Finds checkboxes or a single select with predefined options in a custom field template. */
+    /** Finds checkboxes, radio buttons or a single select with predefined options in a custom field template. */
     private static Elements getTemplateChoiceControls(String html) {
         if (html.isEmpty()) return new Elements();
         var template = Jsoup.parseBodyFragment(html);
-        var checkboxes = template.select("input[type=checkbox]");
-        if (!checkboxes.isEmpty()) return checkboxes;
+        var inputs = template.select("input[type=checkbox], input[type=radio]");
+        if (!inputs.isEmpty()) return inputs;
         var selects = template.select("select:has(option)");
         return selects.size() == 1 ? selects : new Elements();
     }
 
-    /** Each enabled checkbox can contribute its value at most once, even when several share a value. */
-    private static boolean hasInvalidCheckboxSelection(Elements checkboxes, String fieldId, String domIdPrefix, JSONArray selected) {
+    /** Allow one radio choice or one value per enabled checkbox, even when several share a value. */
+    private static boolean hasInvalidInputSelection(Elements inputs, String fieldId, String domIdPrefix, JSONArray selected) {
         List<String> allowed = new ArrayList<>();
-        for (Element checkbox : checkboxes) {
-            if (checkbox.hasAttr("disabled")) continue;
+        String groupType = null;
+        for (Element input : inputs) {
+            if (input.hasAttr("disabled")) continue;
             // Match the browser's name/id lookup and strip only this form instance's prefix.
-            String name = checkbox.attr("name");
-            if (name.isEmpty()) name = checkbox.id();
+            String name = input.attr("name");
+            if (name.isEmpty()) name = input.id();
             if (name.startsWith(domIdPrefix)) name = name.substring(domIdPrefix.length());
-            if (checkboxes.size() > 1 && !name.equals(fieldId)) continue;
-            allowed.add(checkbox.hasAttr("value") ? checkbox.attr("value") : "on");
+            String type = input.attr("type");
+            if (!name.equals(fieldId) && (inputs.size() > 1 || "radio".equalsIgnoreCase(type))) continue;
+            if (groupType == null) groupType = type;
+            if (!groupType.equalsIgnoreCase(type)) continue;
+            allowed.add(input.hasAttr("value") ? input.attr("value") : "on");
         }
+        if ("radio".equalsIgnoreCase(groupType) && selected.length() != 1) return true;
         for (Object value : selected) {
             if (!(value instanceof String text) || !allowed.remove(text)) return true;
         }
@@ -2011,7 +2017,7 @@ public class MultistepFormsService {
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
         if (control != null && control.nameIs("input")) {
-            return hasInvalidCheckboxSelection(controls, field.getItemFormId(), domIdPrefix, selected);
+            return hasInvalidInputSelection(controls, field.getItemFormId(), domIdPrefix, selected);
         }
         if (radio) {
             return selected.length() != 1 || !(selected.get(0) instanceof String value)
