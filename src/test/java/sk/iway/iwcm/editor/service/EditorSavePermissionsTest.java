@@ -258,10 +258,10 @@ class EditorSavePermissionsTest {
         }
     }
 
-    /** A new unpublished page can be stored without history, but a pending approval always needs a revision. */
+    /** A new draft can be stored without history. Approval and scheduled publication always need a revision. */
     @ParameterizedTest
     @CsvSource({"42, publish, true", "42, draft, false", "42, approval, false", "42, scheduled, false",
-                "-1, publish, true", "-1, draft, true", "-1, approval, false"})
+                "-1, publish, true", "-1, draft, true", "-1, approval, false", "-1, scheduled, false"})
     void savesPagesWithoutHistory(int docId, String mode, boolean shouldSave) {
         constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
         var pages = mock(DocDetailsRepository.class);

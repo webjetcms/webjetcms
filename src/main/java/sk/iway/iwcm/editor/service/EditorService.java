@@ -310,10 +310,10 @@ public class EditorService {
         }
 
 		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
-		// Without history, reject approval requests for any page and draft or scheduled changes to existing pages.
-		// A new unpublished page needs no separate revision because it can be saved in documents with available=false.
-		if (disableHistory && (requiresApproval || (!isNewPage && (!editedDoc.getEditorFields().isRequestPublish() ||
-				(editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now))))) {
+		boolean requestPublish = editedDoc.getEditorFields().isRequestPublish();
+		boolean scheduledPublish = requestPublish && editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now;
+		// A new draft keeps its content in documents. A scheduled insert stores only a notice there.
+		if (disableHistory && (requiresApproval || scheduledPublish || (!isNewPage && !requestPublish))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, prop.getText("editor.historyRequired"));
 		}
 
