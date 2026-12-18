@@ -68,6 +68,8 @@ Rozhranie [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/c
 - V `runStepInterceptor` vykonajte operácie potrebné na pokračovanie vo formulári. WebJET volá túto metódu po úspešnej validácii aktuálneho kroku, ešte pred jeho potvrdením.
 - V `handleFormSave` vykonajte operácie, ktoré majú prebehnúť až po potvrdení všetkých krokov, vrátane zápisu výsledku do externého systému. Návratovou hodnotou `true` povolíte následné štandardné uloženie vo WebJET CMS, hodnotou `false` ho vynecháte.
 
+Po úspešnom vykonaní `validateStep` a `runStepInterceptor` WebJET podľa aktuálnych hodnôt v `stepData` znova vyhodnotí viditeľnosť polí, vymaže skryté odpovede a overí povinné polia, povolené možnosti aj formát hodnôt. Ak napríklad spracovateľ zmení krajinu na `SK` a pre Slovensko je okres povinný, bez vyplneného okresu WebJET krok nepotvrdí. Kontrolu CAPTCHA ani volania spracovateľa pritom neopakuje.
+
 Pri spracovaní ďalšieho kroku zachovajte potvrdené odpovede v HTTP session. Pred finálnym uložením ich WebJET znova porovná s hodnotami potvrdenými v jednotlivých krokoch. Aj zmena formátu skoršej odpovede môže spôsobiť, že WebJET odmietne odoslanie s HTTP 400. Ak už spracovateľ počas validácie zapísal výsledok do externého systému, tento zápis tam zostane aj po odmietnutí formulára.
 
 Pomocné údaje spracovateľa ukladajte pod vlastnými kľúčmi. Ak ich potrebujete iba medzi validáciou posledného kroku a `handleFormSave`, stačia atribúty aktuálnej HTTP požiadavky. Hodnoty určené pre výstup môžete naformátovať v `handleFormSave`.

@@ -996,6 +996,56 @@ class MultistepFormProgressSecurityTest {
     }
 
     @Test
+    void processorChangeCanMakeAnotherFieldRequired() throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        condition(field(2, "district", "text", false), ConditionType.REQUIREMENT, "country", "SK");
+        submit(1, first("Dummy", token(1)));
+        processedCountry = "SK";
+
+        JSONObject answers = new JSONObject().put("country", "CZ");
+        JSONObject errors = submit(2, answers).getJSONObject("fieldErrors");
+        assertTrue(errors.getString("district").contains("checkform.title.required"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("district", "Trnava")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("Trnava", saved.get(0).get("district"));
+    }
+
+    @Test
+    void processorChangeCanHideTheSelectedRadioOption() throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        field(2, "delivery", "radio", true).setValue("home");
+        FormItemEntity pickup = field(2, "delivery", "radio", true);
+        pickup.setValue("prague");
+        condition(pickup, ConditionType.VISIBILITY, "country", "CZ");
+        submit(1, first("Dummy", token(1)));
+        processedCountry = "SK";
+
+        JSONObject answers = new JSONObject().put("country", "CZ").put("delivery", "prague");
+        JSONObject errors = submit(2, answers).getJSONObject("fieldErrors");
+        assertEquals("components.multistep_form.invalid_option", errors.getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("delivery", "home")).getLong("step-id"));
+        assertEquals("home", saved.get(0).get("delivery"));
+    }
+
+    @Test
+    void processorCannotClearRequiredSelection() throws Exception {
+        field(1, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        processedCountry = "";
+
+        JSONObject errors = submit(1, first("Dummy", token(1)).put("country", "CZ")).getJSONObject("fieldErrors");
+        assertTrue(errors.getString("country").contains("checkform.title.required"));
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+        assertEquals(List.of(token(1)), captchaCalls);
+        assertEquals(List.of("validate:1", "interceptor:1"), stepHooks);
+    }
+
+    @Test
     void individualRadiosAcceptOnlyOneVisibleValueFromTheSameGroup() throws Exception {
         field(1, "delivery", "radio", true).setValue("office");
         field(1, "other", "radio", false).setValue("elsewhere");

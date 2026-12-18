@@ -1320,15 +1320,11 @@ public class MultistepFormsService {
             customStepInterceptor(formProcessor, formName, formSettings, validStepEntity, received, request, errors);
         }
 
-        // Processors may normalize submitted values before they are stored.
+        // Processor changes can affect other fields. Recheck the step without consuming CAPTCHA again.
         if (formProcessor != null && errors.isEmpty()) {
-            Prop prop = Prop.getInstance(PageLng.getUserLng(request));
-            for (FormItemEntity field : stepItems) {
-                String id = field.getItemFormId();
-                if (!visibility.hiddenFields().contains(id) && hasInvalidOption(formName, field, received.opt(id), prop, request, radioOptions, formSettings)) {
-                    errors.put(id, prop.getText(INVALID_OPTION_KEY));
-                }
-            }
+            visibility = clearHiddenAnswers(stepItems, received, formConditions);
+            radioOptions = getRadioOptions(stepItems, visibility.hiddenRadioIds(), request);
+            validateFields(formName, stepItems, received, false, formConditions, request, errors, radioOptions, formSettings);
         }
 
         if(errors.isEmpty()) {
