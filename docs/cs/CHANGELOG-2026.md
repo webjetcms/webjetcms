@@ -22,6 +22,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
 - Proxy při ukládání zkontroluje formát lokálních pravidel i název serveru pro `ProxyBySocket` (#459).
 - FFmpeg zpracuje také videa a zvukové soubory s typografickou pomlčkou nebo středovou tečkou v názvu souboru či složky. U videa kratšího než tři sekundy vytvoří náhled z prvního snímku (#459).

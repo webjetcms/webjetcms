@@ -86,6 +86,8 @@ Pokud potřebujete pracovat s HTML kódem je třeba daný atribut anotovat:
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - ​​povolí pouze základní HTML formátování podle doporučení [OWASP](https://owasp.org/www-project-java-html-sanitizer/). Čistí hodnotu **při načtení přes JPA**, zápis do databáze nemění. Používá se například pro jednoduchý WYSIWYG editor typu ```DataTableColumnType.QUILL```.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - ​​používá stejnou HTML politiku při **ukládání i načítání**. Zachovává `null` a ochranu nevypíná ani hodnota `jpaentity` v konfiguraci `xssHtmlAllowedFields`. Čištění při čtení chrání i starší záznamy a hodnoty zapsané mimo JPA.
 
+Oba konvertory bezpečného HTML zachovají atribut `target` pouze na odkazech `<a>` a pouze s hodnotou `_blank`. Pokud má takový odkaz povolenou adresu `href`, OWASP automaticky doplní `rel="noopener noreferrer"`. Odkazem bez atributu `target` jej konvertory nepřidávají.
+
 Pole `title` a `navbar` v `DocBasic` používají `PageTitleAttributeConverter`. Ten před čištěním dekóduje starší zápis WebJET HTML `*|...|*` přes `Tools.convertToHtmlTags`. Ochrana je iv `setter` a ve starším JDBC ukládání přes `EditorDB`. `DocDetails` a `DocHistory` dědí anotace z `DocBasic`.
 
 ## Vlastnosti v XML zálohách

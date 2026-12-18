@@ -8,6 +8,10 @@ function isSpanClass(name) {
     return /^ql-wj-html-span-(?:in-link-)?\d+$/.test(name);
 }
 
+function opensInSameTab(node) {
+    return node.target.toLowerCase() !== '_blank';
+}
+
 /** Identifies HTML metadata supported by the server's safe HTML converter. */
 function isHtmlAttribute(name) {
     return ['class', 'id', 'title', 'role', 'lang', 'dir', 'tabindex'].includes(name) ||
@@ -188,8 +192,16 @@ export function registerHtmlAttributeFormats() {
             static preservesHtmlAttributes = true;
 
             static create(value) {
-                const node = super.create(getNativeFormat(value));
-                if (name === 'link' && getNativeFormat(value) === true) node.removeAttribute('href');
+                const nativeValue = getNativeFormat(value);
+                const node = super.create(nativeValue);
+                if (name === 'link') {
+                    if (nativeValue === true) node.removeAttribute('href');
+                    // Quill adds target and rel to every link it creates, including imported HTML.
+                    if (nativeValue === true || value?.sameTab) {
+                        node.removeAttribute('target');
+                        node.removeAttribute('rel');
+                    }
+                }
                 setHtmlAttributes(node, value, this.className);
                 return node;
             }
@@ -197,7 +209,11 @@ export function registerHtmlAttributeFormats() {
             static formats(node, scroll) {
                 const value = super.formats(node, scroll);
                 const htmlAttributes = getHtmlAttributes(node);
-                if (Object.keys(htmlAttributes).length > 0) {
+                const hasAttributes = Object.keys(htmlAttributes).length > 0;
+                if (name === 'link' && (value || hasAttributes)) {
+                    return { value: value ?? true, htmlAttributes, sameTab: !value || opensInSameTab(node) };
+                }
+                if (hasAttributes) {
                     return { value: value ?? true, htmlAttributes };
                 }
                 return value;
@@ -205,6 +221,11 @@ export function registerHtmlAttributeFormats() {
 
             format(format, value) {
                 if (format === this.statics.blotName && value) {
+                    // Quill can reuse the previous anchor for adjacent or pasted links.
+                    // Recreate it only when the imported target changes. URL edits pass a string.
+                    if (name === 'link' && value.sameTab != null && value.sameTab !== opensInSameTab(this.domNode)) {
+                        return this.replaceWith(format, value);
+                    }
                     setHtmlAttributes(this.domNode, value, this.statics.className);
                     value = getNativeFormat(value);
                     if (name === 'link' && value === true) return this.domNode.removeAttribute('href');
