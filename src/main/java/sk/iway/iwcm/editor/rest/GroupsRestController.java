@@ -240,7 +240,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             // Get groupID from new group is made (it's parentGroupId)
             int parentGroupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
 
-            if (GroupsDB.isGroupEditable(user, parentGroupId)==false) return null;
+            if (GroupsDB.isGroupEditable(user, parentGroupId)==false)
+                throwError("admin.editor_dir.dontHavePermsForThisDir");
             if (parentGroupId > 0 && groupsDB.getGroup(parentGroupId) == null)
                 throwError("java.GroupsTreeRestController.move.group_not_found", String.valueOf(parentGroupId));
 

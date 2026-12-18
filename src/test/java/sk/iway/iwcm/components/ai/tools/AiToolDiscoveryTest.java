@@ -359,6 +359,35 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** Folder defaults must not reveal whether a parent outside the user's editable tree exists. */
+    @ParameterizedTest
+    @CsvSource({"false, 30", "false, 999", "true, 30", "true, 999"})
+    void folderDefaultsRejectInaccessibleParents(boolean multiWeb, int parentId) throws Exception {
+        useWebsiteBuilder();
+        assertNotNull(registry.lookup("groups_get_one"));
+        ((Identity) session.getAttribute(Constants.USER_KEY)).setEditableGroups("25");
+        try (var init = mockStatic(InitServlet.class); var access = mockStatic(GroupsDB.class); var translations = mockStatic(Prop.class)) {
+            init.when(InitServlet::isTypeCloud).thenReturn(multiWeb);
+            var groups = mock(GroupsDB.class, CALLS_REAL_METHODS);
+            var outside = new GroupDetails();
+            outside.setGroupId(30);
+            doReturn(outside).when(groups).getGroup(30);
+            doReturn(null).when(groups).getGroup(999);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), eq(parentId))).thenCallRealMethod();
+            var prop = mock(Prop.class);
+            translations.when(() -> Prop.getInstance(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(prop);
+            when(prop.getText("admin.editor_dir.dontHavePermsForThisDir")).thenReturn("Folder access denied");
+
+            for (var request : List.of(toolRequest("groups_get_one", Map.of("id", -1, "groupId", parentId)),
+                    get("/admin/rest/groups/-1").param("groupId", String.valueOf(parentId)))) {
+                var response = perform(request, 200);
+                assertEquals("exception: Folder access denied", json.readTree(response.getContentAsByteArray()).required("error").asString());
+            }
+            verify(groups, never()).getNewGroupDetails("", parentId);
+        }
+    }
+
     @Test
     void inheritedEndpointsForwardDeclaredQueriesAndValidateNestedFields() {
         var get = registry.lookup("webpages_get_one").inputs();
