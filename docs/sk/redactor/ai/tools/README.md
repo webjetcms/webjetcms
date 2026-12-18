@@ -18,6 +18,8 @@ Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinn�
 
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
+Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky priamo (`requestPublish=true`) bez ďalšieho potvrdenia a zachová jej dostupnosť. Ak výslovne žiadate pracovnú verziu alebo si neželáte zmenu publikovať, asistent vám vysvetlí obmedzenie a počká na váš súhlas s priamym uložením. WebJET v tomto režime odmietne uloženie pracovnej verzie (`requestPublish=false`) s chybou HTTP 400.
+
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)

@@ -121,7 +121,26 @@ class WebpagesDatatableTest {
         verify(facade, never()).save(any());
     }
 
-    /** Without history, a draft edit must update the page and its copies with the submitted visibility. */
+    /** Both REST and tool edits must pass the draft request to the editor's history check unchanged. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesDraftRequestWithoutHistory(boolean tool) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        doReturn(tool).when(controller).isWebpageToolRequest();
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails submitted = page("");
+        submitted.setData("<p>Draft</p>");
+        submitted.setAvailable(true);
+        submitted.getEditorFields().setRequestPublish(false);
+
+        controller.editItem(submitted, 123);
+
+        verify(facade).save(submitted);
+        assertFalse(submitted.getEditorFields().isRequestPublish());
+        assertTrue(submitted.isAvailable());
+    }
+
+    /** Explicit direct saves keep the submitted visibility and omitted copy destinations. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void savesDirectlyWithoutHistory(boolean available) {
@@ -133,10 +152,10 @@ class WebpagesDatatableTest {
         DocDetails submitted = page("");
         submitted.setData("<p>Updated</p>");
         submitted.setAvailable(available);
-        submitted.getEditorFields().setRequestPublish(false);
+        submitted.getEditorFields().setRequestPublish(true);
         try (var tools = mockStatic(AiToolService.class)) {
             tools.when(() -> AiToolService.submittedRow(request, 123)).thenReturn(Map.of(
-                    "data", submitted.getData(), "available", available, "editorFields", Map.of("requestPublish", false)));
+                    "data", submitted.getData(), "available", available, "editorFields", Map.of("requestPublish", true)));
 
             DocDetails saved = controller.editItem(submitted, 123);
 

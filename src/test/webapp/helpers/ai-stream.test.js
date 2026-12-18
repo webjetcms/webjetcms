@@ -167,6 +167,27 @@ test('a failed Editor batch blocks a corrected retry unless rejected before writ
     assert.equal(responses.length, 0);
 });
 
+test('a failed multi-page action blocks further writes unless rejected before processing any ID', async t => {
+    const action = ids => ({ toolCall: { name: 'webpages_action', write: true,
+        arguments: { action: 'addPerexGroup', 'ids[]': ids, customData: 30 } } });
+    for (const response of [Response.json({ error: 'Second page unavailable' }, { status: 404 }),
+        Response.json({ error: 'Invalid group' }, { status: 400 }), Response.json({ fieldErrors: [{ name: 'title' }] })]) {
+        const fetch = t.mock.fn(() => response);
+        const steps = [action([101, 102]), action([101]), { ...done }];
+        await assert.rejects(loadTransport(fetch).runToolSteps(7, () => steps.shift()), { message: /uncertain/, retryable: false });
+        assert.equal(fetch.mock.callCount(), 1);
+    }
+
+    for (const ids of [[101], [101, 102]]) {
+        const headers = ids.length > 1 ? { 'X-WebJET-AI-Tool-Response': 'invalid-arguments' } : {};
+        const responses = [Response.json({ error: 'Invalid input' }, { status: 400, headers }), Response.json({ result: true })];
+        const steps = [action(ids), action([103, 104]), { ...done }];
+        const result = await loadTransport(() => responses.shift()).runToolSteps(7, () => steps.shift());
+        assert.equal(result.toolUncertain, false);
+        assert.equal(responses.length, 0);
+    }
+});
+
 function folderBatch(secondDocId) {
     const folder = (name, docId) => ({
         groupName: name, navbarName: name, editorFields: {

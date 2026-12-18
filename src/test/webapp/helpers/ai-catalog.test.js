@@ -79,18 +79,28 @@ test('the shipped Website Builder imports with the skills and tools for the temp
     assert.doesNotMatch(row.instructions, /section_blueprints_optional|<section\b/i);
 });
 
-test('the webpage skill and edit tool warn about direct saves when history is disabled', () => {
+test('the webpage skill distinguishes routine edits from draft requests when history is disabled', () => {
     const { instructions } = readEntry('skills', 'Webpages_Management_1.0.md');
     assert.match(instructions, /editorFields\.historyDisabled=false.*editorFields\.requestPublish=false.*working version/);
-    assert.match(instructions, /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*directly.*draft.*explicit confirmation/);
+    const disabled = instructions.split('\n').find(line => line.includes('editorFields.historyDisabled=true'));
+    assert.match(disabled, /editorFields\.requestPublish=false.*HTTP 400/);
+    assert.match(disabled, /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/);
+    assert.match(disabled, /requests a draft or asks not to publish.*explicit confirmation before saving directly/);
+});
 
+test('localized webpage edit tools preserve visibility and ask for confirmation only for draft or no-publish requests', () => {
     const key = 'components.ai.tools.webpages_edit.description=';
-    for (const [locale, confirmation] of [['', /výslovný súhlas/], ['_cz', /výslovný souhlas/], ['_en', /explicit confirmation/]]) {
+    for (const [locale, routine, confirmation] of [
+        ['', /bežnej úprave.*editorFields\.requestPublish=true.*bez ďalšieho potvrdenia.*zachovajte.*available/, /pracovnú verziu alebo zakazuje publikovanie.*výslovný súhlas/],
+        ['_cz', /běžné úpravě.*editorFields\.requestPublish=true.*bez dalšího potvrzení.*zachovejte.*available/, /pracovní verzi nebo zakazuje publikování.*výslovný souhlas/],
+        ['_en', /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/, /requests a draft or asks not to publish.*explicit confirmation/]
+    ]) {
         const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
         const description = fs.readFileSync(file, 'utf8').split('\n').find(line => line.startsWith(key))?.slice(key.length);
         assert.ok(description, file);
         // The tool preview only includes the first 160 characters.
-        assert.match(description.slice(0, 160), /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*(priamo|přímo|directly)/, file);
+        assert.match(description.slice(0, 160), /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*HTTP 400/, file);
+        assert.match(description, routine, file);
         assert.match(description, confirmation, file);
     }
 });

@@ -123,9 +123,6 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
         List<String> fieldsToRestore = getNonEditableProperties(entity);
-        // Select direct save before restoring omitted copy destinations for tool edits.
-        DocEditorFields fields = entity.getEditorFields();
-        if (fields != null && fields.isHistoryDisabled()) fields.setRequestPublish(true);
         if (toolRequest) restoreOmittedToolFields(entity, one, AiToolService.submittedRow(getRequest(), id), fieldsToRestore);
         restoreNonEditableFields(entity, one, fieldsToRestore);
         DocDetails saved = editorFacade.save(entity);

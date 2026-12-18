@@ -103,8 +103,10 @@ async function callEndpoint(assistantId, call, signal) {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
     }
-    // Editor saves rows individually. A later failure can omit IDs already committed, even on HTTP 4xx.
-    if (call.write !== false && !invalidArguments && isEditorBatch(call.arguments.body) && rejected(observation, call)) {
+    // Editor batches and actions process rows individually. Even a 4xx can omit IDs already saved.
+    const ids = call.arguments['ids[]'];
+    const isBatch = isEditorBatch(call.arguments.body) || (Array.isArray(ids) && ids.length > 1);
+    if (call.write !== false && !invalidArguments && isBatch && rejected(observation, call)) {
         observation.uncertain = true;
     }
     return { observation, outcome: call.write !== false ? writeOutcome(observation, call, entitiesHeader) : null };

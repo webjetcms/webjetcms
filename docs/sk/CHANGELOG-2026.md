@@ -38,6 +38,8 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Pri vypnutej histórii stránok WebJET odmietne požiadavku na uloženie pracovnej verzie existujúcej stránky cez [AI nástroje](redactor/ai/tools/README.md) alebo REST API. Zverejnená stránka zostane nezmenená (#401).
+- Ak hromadná akcia v [AI Čete](redactor/ai/chat/README.md#volania-nástrojov) zlyhá a časť zmien sa už mohla uložiť, čet zastaví ďalšie zápisy v rámci tej istej požiadavky (#401).
 - Pri zmene titulku hlavnej stránky sa [názov priečinka](redactor/webpages/group.md#synchronizácia-názvu-priečinka-a-web-stránky) zosúladí až pri publikovaní. Uloženie pracovnej verzie, odoslanie na schválenie aj naplánovanie publikovania ponechajú pôvodný názov a URL priečinka (#401).
 - Pri publikovaní schválenej webovej stránky WebJET aktualizuje obsah aj prístupové práva vo všetkých jej [prepojených kópiách](redactor/webpages/editor/README.md#zaradenie-v-stromovej-štruktúre) (#401).
 - Pri [presune priečinka](redactor/webpages/group.md) WebJET overí celú cestu k nadradenému priečinku. Presun odmietne aj vtedy, keď niektorý priečinok v ceste chýba alebo by presun vytvoril cyklus (#401).

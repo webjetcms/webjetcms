@@ -258,29 +258,31 @@ class EditorSavePermissionsTest {
         }
     }
 
-    /** Without history only immediate updates can be saved, never pending approvals or future changes. */
+    /** Without history only immediate updates can be saved, never drafts, pending approvals or future changes. */
     @ParameterizedTest
-    @CsvSource({"false, false", "true, false", "false, true"})
-    void savesOnlyImmediateUpdatesWithoutHistory(boolean needsApproval, boolean scheduled) {
+    @ValueSource(strings = {"publish", "draft", "approval", "scheduled"})
+    void savesOnlyImmediateUpdatesWithoutHistory(String mode) {
         constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
         var pages = mock(DocDetailsRepository.class);
         var history = mock(DocHistoryRepository.class);
         var approval = mock(ApproveService.class);
         var service = editorForUpdate(pages, history, approval);
-        when(approval.needApprove()).thenReturn(needsApproval);
+        when(approval.needApprove()).thenReturn(mode.equals("approval"));
         DocDetails submitted = page(42, 10);
         submitted.setDocLink("/sample.html");
         submitted.setEditorFields(new DocEditorFields());
-        submitted.setPublishAfterStart(scheduled);
-        if (scheduled) submitted.setPublishStart(System.currentTimeMillis() + 60000);
+        submitted.getEditorFields().setRequestPublish(!mode.equals("draft"));
+        submitted.setPublishAfterStart(mode.equals("scheduled"));
+        if (submitted.isPublishAfterStart()) submitted.setPublishStart(System.currentTimeMillis() + 60000);
 
         try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
              var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
             utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
-            if (needsApproval || scheduled) {
+            if (!mode.equals("publish")) {
                 var error = assertThrows(ResponseStatusException.class, () -> service.saveEditedDoc(submitted));
                 assertEquals(400, error.getStatusCode().value());
+                assertEquals("editor.historyRequired", error.getReason());
                 verify(pages, never()).save(any());
             } else {
                 service.saveEditedDoc(submitted);
