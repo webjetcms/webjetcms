@@ -25,6 +25,7 @@ import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
+import org.jsoup.select.Elements;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
@@ -1920,7 +1921,7 @@ public class MultistepFormsService {
     }
 
     private static boolean isChoiceField(String type, Prop prop) {
-        return "radio".equals(type) || isFieldtypeIterable(type, prop) || getTemplateChoiceControl(getChoiceTemplate(type, prop)) != null;
+        return "radio".equals(type) || isFieldtypeIterable(type, prop) || !getTemplateChoiceControls(getChoiceTemplate(type, prop)).isEmpty();
     }
 
     /** Insert one sample item where it is rendered so option elements belong to their select. */
@@ -1940,14 +1941,31 @@ public class MultistepFormsService {
         return html.contains("${iterable}") ? "" : html;
     }
 
-    /** Finds the standalone checkbox or select with predefined options in a custom field template. */
-    private static Element getTemplateChoiceControl(String html) {
-        if (html.isEmpty()) return null;
+    /** Finds checkboxes or a single select with predefined options in a custom field template. */
+    private static Elements getTemplateChoiceControls(String html) {
+        if (html.isEmpty()) return new Elements();
         var template = Jsoup.parseBodyFragment(html);
         var checkboxes = template.select("input[type=checkbox]");
-        if (!checkboxes.isEmpty()) return checkboxes.size() == 1 ? checkboxes.first() : null;
+        if (!checkboxes.isEmpty()) return checkboxes;
         var selects = template.select("select:has(option)");
-        return selects.size() == 1 ? selects.first() : null;
+        return selects.size() == 1 ? selects : new Elements();
+    }
+
+    /** Each enabled checkbox can contribute its value at most once, even when several share a value. */
+    private static boolean hasInvalidCheckboxSelection(Elements checkboxes, String fieldId, JSONArray selected) {
+        List<String> allowed = new ArrayList<>();
+        for (Element checkbox : checkboxes) {
+            if (checkbox.hasAttr("disabled")) continue;
+            // Match the browser's name/id lookup. The template still contains the unresolved ${id}.
+            String name = checkbox.attr("name");
+            if (name.isEmpty()) name = checkbox.id();
+            if (checkboxes.size() > 1 && !"${id}".equals(name) && !name.equals(fieldId)) continue;
+            allowed.add(checkbox.hasAttr("value") ? checkbox.attr("value") : "on");
+        }
+        for (Object value : selected) {
+            if (!(value instanceof String text) || !allowed.remove(text)) return true;
+        }
+        return false;
     }
 
     /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
@@ -1964,13 +1982,13 @@ public class MultistepFormsService {
             replacements.put("value", Tools.getStringValue(field.getValue(), ""));
             html = FormsService.replaceFields(html, replacements);
         }
-        Element control = getTemplateChoiceControl(replaceUserCodes(html, request));
+        Elements controls = getTemplateChoiceControls(replaceUserCodes(html, request));
+        Element control = controls.first();
         if (!radio && control == null && !isFieldtypeIterable(type, prop)) return false;
         JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
         if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
         if (control != null && control.nameIs("input")) {
-            String expected = control.hasAttr("value") ? control.attr("value") : "on";
-            return selected.length() != 1 || !expected.equals(selected.get(0));
+            return hasInvalidCheckboxSelection(controls, field.getItemFormId(), selected);
         }
         if (radio) {
             return selected.length() != 1 || !(selected.get(0) instanceof String value)

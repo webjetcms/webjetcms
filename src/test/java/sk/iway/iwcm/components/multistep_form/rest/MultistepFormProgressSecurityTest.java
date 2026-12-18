@@ -85,6 +85,10 @@ class MultistepFormProgressSecurityTest {
     private boolean interceptorError;
     private boolean validationError;
     private String processedCountry;
+    private String countryCheckboxTemplate = """
+        <label><input type="checkbox" name="${id}" value="SK">Slovensko</label>
+        <label><input type="checkbox" name="${id}" value="CZ">Česko</label>
+        """;
     private String countrySelectTemplate = """
         <select name="${id}">
             <option value=" SK~A&amp;B|C ">Slovensko</option>
@@ -165,6 +169,7 @@ class MultistepFormProgressSecurityTest {
                 if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
                 if (key.equals("components.formsimple.input.settingsConsent")) return "<input type='checkbox' value='${settings.fieldA}-${value}'>";
                 if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
+                if (key.equals("components.formsimple.input.countryCheckboxes")) return countryCheckboxTemplate;
                 if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
                 if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
                 if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup", "components.formsimple.input.select").contains(key)) return "${iterable}";
@@ -564,6 +569,54 @@ class MultistepFormProgressSecurityTest {
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         assertEquals("updated", saved.get(0).get("consent"));
+    }
+
+    @Test
+    void staticCheckboxesValidateEachChoiceAndRecheckConfirmedSelections() throws Exception {
+        field(1, "country", "countryCheckboxes", true);
+        for (Object invalid : List.of("unknown", new JSONArray(List.of("SK", "unknown")),
+                new JSONArray(List.of("SK", "SK")), new JSONArray(List.of("CZ", true)))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+
+        JSONObject valid = first("Visitor", token(5)).put("country", new JSONArray(List.of("SK", "CZ")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "SK", "CZ" }, MultistepFormsService.getSavedSelectedValues(FORM, "country", request));
+        countryCheckboxTemplate = countryCheckboxTemplate.replace("CZ", "AT");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(6)).put("country", "SK")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+    }
+
+    @Test
+    void staticCheckboxesUseOnlyEnabledControlsOfThisFieldAndPreserveExactValues() throws Exception {
+        countryCheckboxTemplate = """
+            <input type="checkbox" name="other" value="foreign">
+            <input type="checkbox" name="${id}" disabled value="disabled">
+            <input type="checkbox" name="${id}" value=" A&amp;B~C|D ">
+            <input type="checkbox" name="${id}">
+            <input type="checkbox" name="${id}">
+            """;
+        field(2, "country", "countryCheckboxes", true).setTrimValue(true);
+        submit(1, first("Visitor", token(1)));
+        assertFalse(service.getTrimFieldIds(FORM, 2L, request).contains("country"));
+        for (Object invalid : List.of("foreign", "disabled", " A&B~C|D", new JSONArray(List.of("on", "on", "on")))) {
+            JSONObject response = submit(2, new JSONObject().put("country", invalid));
+            assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("country"));
+        }
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        JSONArray selected = new JSONArray(List.of("on", " A&B~C|D ", "on"));
+        assertEquals(-1, submit(2, new JSONObject().put("country", selected)).getLong("step-id"));
+        assertEquals("on, A&B~C|D ,on", saved.get(0).get("country"));
     }
 
     @Test
