@@ -312,6 +312,7 @@ dependencies {
     implementation("com.github.usefulness:webp-imageio:0.11.0")
 
     testImplementation group: 'org.springframework', name: 'spring-test', version: "${springVersion}"
+    testImplementation "org.springframework.security:spring-security-test:${springSecurityVersion}"
     testImplementation group: 'org.springframework', name: 'spring-web', version: "${springVersion}"
     // Spring Framework 7.0 requires JUnit 6 baseline
     testImplementation platform('org.junit:junit-bom:6.0.0')

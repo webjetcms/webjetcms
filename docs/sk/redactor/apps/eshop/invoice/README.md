@@ -43,13 +43,15 @@ Poskytuje prehľad osobných údajov ako **kontakt**, **fakturačná adresa**, *
 
 ### Karta Notifikácia
 
-Poskytuje náhľad emailovej notifikácie na zákazníka, s možnosťou zmeny textu. Notifikácia sa odošle len v prípade zvolenia možnosti **Odoslať notifikáciu klientovi** v [Karta Základné](#karta-základné).
+Na tejto karte môžete upraviť predmet a text e-mailu pre zákazníka. Notifikácia sa odošle po uložení objednávky, ak ste na [karte Základné](#karta-základné) zvolili možnosť **Odoslať notifikáciu klientovi**.
+
+WebJET CMS predvyplní predmet a text v jazyku objednávky. V rovnakom jazyku doplní aj stav a prehľad objednávky. Ak pri staršej objednávke nie je jazyk uložený, použije predvolený jazyk webu.
 
 - **Odosielateľ** - automatický vyplnená hodnota s emailom aktuálne prihláseného používateľa. Slúži ako email odosielateľa notifikácie a je možné túto adresu zmeniť.
 - **Predmet** - automatický vyplnená hodnota s textom **Zmena stavu objednávky (id objednávky)**. Slúži ako predmet odoslaného emailu (notifikácie) a je možné ju zmeniť.
 - **Text notifikácie** - telo/text odoslaného emailu.
   - Hodnota `{STATUS}` bude pri odoslaní nahradená aktuálnym stavom objednávky.
-  - Hodnota `{ORDER_DETAILS}` na nahradí celkovým prehľadom objednávky, ktorý nájdete v časti [Karta Zobrazenie objednávky](#karta-zobrazenie-objednávky).
+  - Hodnota `{ORDER_DETAILS}` sa nahradí [prehľadom objednávky](#karta-zobrazenie-objednávky). Použije sa rovnaká šablóna ako pri potvrdení novej objednávky. Ak chcete odoslať iba správu o zmene stavu, odstráňte z textu `{ORDER_DETAILS}`.
 
 ![](editor_notify.png)
 
