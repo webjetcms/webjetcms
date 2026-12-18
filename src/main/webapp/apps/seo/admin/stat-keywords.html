@@ -24,10 +24,9 @@
     });
 
     window.getSearchEnginesDetails = function (order) {
-        let daydate = statKeywordsDataTable.DATA.columns[1].searchVal;
-        if(daydate == null && daydate == undefined) daydate = "";
-        let queryName = statKeywordsDataTable.DATA.json.data[order - 1]['queryName'];
-        window.location.href="/apps/seo/admin/stat-keywords-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (statKeywordsDataTable.DATA.columns[1].searchVal);
+        const queryName = statKeywordsDataTable.DATA.json.data[order - 1].queryName;
+        const dayDate = statKeywordsDataTable.DATA.columns.find(column => column.data === "dayDate")?.searchVal ?? "";
+        window.location.href="/apps/seo/admin/stat-keywords-details/?queryName=" + encodeURIComponent(queryName) + "&dayDate=" + dayDate;
     }
 
     window.domReady.add(async function () {

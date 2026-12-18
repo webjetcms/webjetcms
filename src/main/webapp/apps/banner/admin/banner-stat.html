@@ -93,7 +93,7 @@
             }});
 
             await $.ajax({url: getGraphUrl("clicks"), success: function(result) {
-                lineChartClicks = ChartTools.convertDataForLineChart(result);
+                lineChartClicks.chartData = ChartTools.convertDataForLineChart(result);
                 ChartTools.updateChart(lineChartClicks);
             }});
 

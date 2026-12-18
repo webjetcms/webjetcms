@@ -461,7 +461,12 @@ public class StatTableDB {
 		return getErrorPages(max_size, from, to, url, null, null, withoutBots);
 	}
 
-	public static List<Column> getErrorPages(int max_size, java.util.Date from, java.util.Date to, String url, String errorText, String countRange, boolean withoutBots)
+	public static List<Column> getErrorPages(int max_size, java.util.Date from, java.util.Date to, String url, String errorText, String countRange, boolean withoutBots) {
+		return getErrorPages(max_size, from, to, url, errorText, countRange, null, null, withoutBots);
+	}
+
+	public static List<Column> getErrorPages(int max_size, java.util.Date from, java.util.Date to, String url, String errorText,
+			String countRange, String yearRange, String weekRange, boolean withoutBots)
 	{
 		List<Column> ret = new ArrayList<>();
 
@@ -484,6 +489,8 @@ public class StatTableDB {
 			sql += DB.getSqlQueryDatatable("url", url, true, params);
 			sql += DB.getSqlQueryDatatable("query_string", errorText, true, params);
 			sql += DB.getSqlQueryDatatable("count", countRange, true, params);
+			sql += DB.getSqlQueryDatatable("year", yearRange, true, params);
+			sql += DB.getSqlQueryDatatable("week", weekRange, true, params);
 
 			if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true)
 			{

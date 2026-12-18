@@ -6,6 +6,7 @@
 
 <script>
     var botsDataTable;
+    let appliedDayDate = "";
     let pieChartVisits;
     let lineChartVisits;
 
@@ -21,7 +22,7 @@
     });
 
     window.getBotDetials = function (botId) {
-        window.location.href="/apps/seo/admin/bots-details/?botId=" + botId + "&rootDir=" + $('#rootDir').val() + "&dayDate=" + ChartTools.getDateRange(null);
+        window.location.href="/apps/seo/admin/bots-details/?botId=" + botId + "&rootDir=" + $('#rootDir').val() + "&dayDate=" + appliedDayDate;
     }
 
     var order = [];
@@ -46,6 +47,9 @@
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
+            },
+            onXhr: function(TABLE) {
+                appliedDayDate = TABLE.DATA.urlLatestParams.find(param => param.name === "searchDayDate")?.value ?? "";
             }
         });
         botsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);

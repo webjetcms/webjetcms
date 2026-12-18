@@ -144,6 +144,64 @@ Scenario("error", ({ I, DT }) => {
     DT.checkTableRow("errorDataTable", 4, ["13", "2 023", "44", "/css/page.css", "referer: http://"+I.getDefaultDomainName()+"/ntlm/logon.do", "2"]);
 });
 
+Data([{ dateTo: "" }, { dateTo: "31.05.2022" }]).Scenario("Clear the date filter on error pages", async ({ I, DT, current }) => {
+    const filter = "#errorDataTable_extfilter";
+    I.amOnPage("/apps/stat/admin/error/");
+    DT.waitForLoader();
+    DT.setDates("01.05.2022", current.dateTo, filter);
+    DT.waitForLoader();
+    DT.filterContains("url", "/wp-login.php");
+
+    I.startRecordingTraffic();
+    DT.clearFilter("dayDate");
+    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-from-dayDate"), "");
+    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-to-dayDate"), "");
+    I.dontSeeElement("#dt-filter-labels-link-dayDate");
+    const request = new URL(await I.grabTrafficUrl("/admin/rest/stat/error/search/findByColumns"));
+    I.assertFalse(request.searchParams.has("searchDayDate"));
+    I.assertEqual(request.searchParams.get("searchUrl"), "/wp-login.php");
+    I.stopRecordingTraffic();
+
+    I.refreshPage();
+    DT.waitForLoader();
+    I.dontSeeElement("#dt-filter-labels-link-dayDate");
+    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-from-dayDate"), "");
+    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-to-dayDate"), "");
+});
+
+Scenario("Filter error pages by year and week", async ({ I, DT }) => {
+    I.amOnPage("/apps/stat/admin/error/");
+    DT.waitForLoader();
+    DT.setDates("01.05.2022", "31.05.2022", "#errorDataTable_extfilter");
+    DT.waitForLoader();
+    DT.checkTableCell("errorDataTable", 1, 3, "22");
+
+    // Compare totals across all pages because earlier weeks may be off the first page.
+    DT.filterContains("to-week", "20");
+    const earlierWeeks = await I.getTotalRows();
+    I.assertAbove(earlierWeeks, 0);
+    DT.filterContains("to-week", "21");
+    DT.checkTableCell("errorDataTable", 1, 3, "21");
+    const throughWeek21 = await I.getTotalRows();
+    DT.filterContains("from-week", "21");
+    I.assertEqual(await I.getTotalRows(), throughWeek21 - earlierWeeks);
+
+    DT.filterContains("to-year", "2021");
+    I.waitForVisible("#errorDataTable tbody td.dt-empty", 10);
+    DT.filterContains("to-year", "2022");
+    DT.filterContains("from-year", "2022");
+    DT.checkTableCell("errorDataTable", 1, 2, "2 022");
+    DT.clearFilter("year");
+    DT.filterContains("from-year", "2023");
+    I.waitForVisible("#errorDataTable tbody td.dt-empty", 10);
+
+    DT.clearFilter("year");
+    DT.checkTableCell("errorDataTable", 1, 2, "2 022");
+    DT.checkTableCell("errorDataTable", 1, 3, "21");
+    DT.clearFilter("week");
+    DT.checkTableCell("errorDataTable", 1, 3, "22");
+});
+
 Scenario("error-filter-bots", ({ I, DT }) => {
     I.amOnPage("/apps/stat/admin/error/");
 
@@ -195,7 +253,7 @@ Scenario("logon-current", ({ I, DT }) => {
     DT.checkTableRow("logonUserDetailsDataTable", 2, ["2", "26.05.2022 10:32:40", "0", "localhost"]);
 });
 
-Scenario("ext-filter behavior", ({ I, DT }) => {
+Scenario("ext-filter behavior", async ({ I, DT }) => {
     navigateAndSetDates(I, DT, "01.05.2022", "31.05.2022");
 
     I.checkOption("#botFilterOut");
@@ -216,6 +274,10 @@ Scenario("ext-filter behavior", ({ I, DT }) => {
     DT.checkTableRow("statsDataTable", 1, ["31", "18.05.2022", "3", "2", "2"]);
     DT.checkTableRow("statsDataTable", 2, ["30", "17.05.2022", "4", "1", "1"]);
 
+    DT.clearFilter("dayDate");
+    I.amOnPage("/apps/stat/admin/search-engines/");
+    DT.waitForLoader();
+    I.assertEqual(await I.grabValueFrom(".dt-extfilter-dayDate .dt-filter-to-dayDate"), "");
 });
 
 Scenario("stat-groupTree-perms", async ({ I }) => {
