@@ -28,7 +28,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.jpa.domain.DeleteSpecification;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -403,8 +402,7 @@ class DeviceServiceIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** Uses the same provider and transaction manager wiring as production, without scanning other modules. */
-    @Configuration(proxyBeanMethods = false)
+    /** Registered explicitly by TestDatabase so the production component scan cannot pick up these test beans. */
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = DeviceRepository.class,
         entityManagerFactoryRef = "webjet2022EntityManager", transactionManagerRef = "webjet2022TransactionManager")

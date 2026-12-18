@@ -126,6 +126,23 @@ class SetupSecurityConfigurationTest {
     }
 
     @Test
+    void setupLoginDoesNotSurviveApplicationRestart() throws Exception {
+        MockHttpSession session;
+        try (var context = createContext(SETUP_TOKEN)) {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+            MvcResult login = mvc.perform(formLogin().user("setup").password(SETUP_TOKEN))
+                .andExpect(redirectedUrl("/wjerrorpages/setup/setup"))
+                .andReturn();
+            session = (MockHttpSession) login.getRequest().getSession(false);
+            mvc.perform(get(SETUP_URL).session(session)).andExpect(status().isOk());
+        }
+        try (var restarted = createContext(SETUP_TOKEN)) {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(restarted).apply(springSecurity()).build();
+            mvc.perform(get(SETUP_URL).session(session)).andExpect(redirectedUrl("/login"));
+        }
+    }
+
+    @Test
     void setupPostRequiresCsrf() throws Exception {
         try (AnnotationConfigWebApplicationContext applicationContext = createContext(SETUP_TOKEN)) {
             MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(applicationContext)

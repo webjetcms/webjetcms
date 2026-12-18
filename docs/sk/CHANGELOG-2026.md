@@ -47,6 +47,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Bezpečnosť
 
+- [Režim setup](install/setup/README.md#aktivácia-režimu-setup) musíte pred štartom výslovne povoliť a nastaviť prihlasovací token. Výpadok databázy inštalátor nesprístupní. Po dokončení inštalácie vypnite setup, odstráňte token a reštartujte aplikačný server (#58569).
 - Pri [aktivácii inštalátora](install/setup/README.md#aktivácia-režimu-setup) WebJET skontroluje dĺžku tokenu `WEBJET_SETUP_TOKEN`. Ak token presiahne 72 bajtov v kódovaní UTF-8, chybové hlásenie uvedie názov nastavenia aj povolený limit (#459).
 - **Proxy** – pred aktualizáciou skontrolujte [mapovania adresárov](redactor/apps/proxy/README.md#kontrola-mapovaní-pred-aktualizáciou) typu `ProxyByHttpClient4` aj `ProxyByHttpClient`. Koncovú lomku uveďte na oboch cestách alebo ju na oboch vynechajte. WebJET existujúce záznamy automaticky neupraví. Pri mapovaní `/local/` → `/remote` skončí požiadavka na `/local/item` chybou HTTP 400 (#459).
 - Jadro WebJET CMS môžete ručne skontrolovať akciou CodeQL na GitHube alebo na macOS skriptom `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otvorí lokálny HTML report v prehliadači. [Spustenie analýzy a prístup k výsledkom](developer/backend/security.md#statická-bezpečnostná-analýza-zdrojového-kódu-sast)
@@ -589,6 +590,8 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 #### Ďalšie zmeny
 
+- Logovanie - pri prechode na Spring Boot 4 bol súbor `src/main/resources/logback.xml` premenovaný na `src/main/resources/logback-spring.xml` bez zmeny jeho obsahu. Načítanie konfigurácie tak riadi Spring Boot; súbor s pôvodným názvom si Logback môže načítať samostatne už pri prvom použití loggera, ešte pred prípravou Spring prostredia. Spring Boot naďalej podporuje aj názov `logback.xml`, ale odporúča variant `logback-spring.xml`, aby mal inicializáciu logovania pod kontrolou. V zákazníckych projektoch premenujte aj vlastný konfiguračný súbor a zachovajte jeho nastavenia (#58569).
+- Maven artefakt WebJET CMS je určený pre zákaznícky WAR nasadený do externého Tomcatu 11. Embedded Tomcat sa už neprenáša ako runtime/compile závislosť: kontajnerové balíky a Jakarta serverové API sú publikované so scope `provided` a tranzitívne Tomcat vetvy sú vylúčené. Embedded runtime zostáva dostupný iba pre lokálny vývoj a executable WAR v `WEB-INF/lib-provided` (#58569).
 - Font Awesome - spoločné CSS aktualizované z verzie 4.2.0 na 4.7.0, GridEditor používa rovnaké CSS a WOFF2 font z `/admin/skins/webjet8/assets/global/plugins/font-awesome/css/font-awesome.min.css`. Staré odkazy na CSS GridEditora sa pre prihlásených administrátorov presmerujú na spoločné CSS (#405).
 - Zmazané staršie nepoužívané súbory/obrázky, skontrolujte si volania stránky 404 a v prípade potreby si potrebné súbory nahrajte zo staršej verzie do vášho projektu (#405)..
 - Datatabuľky - tabuľky nastavení majú spoločný prefix `dt_`: `dt_customfields`, `dt_fields` a `dt_tabs`. Existujúca tabuľka `custom_fields` sa pri aktualizácii automaticky premenuje so zachovaním údajov; vlastné SQL dotazy treba upraviť na `dt_customfields` (#58830).

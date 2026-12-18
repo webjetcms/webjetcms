@@ -9,7 +9,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.StandardOpenOption;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -23,16 +22,13 @@ import sk.iway.iwcm.users.UsersDB;
  * <p>Copyright Interway s.r.o. (c) 2001-2013.</p>
  * @author jeeff, mhalas
  */
-public class ExportSync extends HttpServlet
+public class ExportSync
 {
+	private ExportSync()
+	{
+		//no instance
+	}
 
-	/**
-	 * Comment for <code>serialVersionUID</code>
-	 */
-	private static final long serialVersionUID = -5912813630916961279L;
-	
-	
-	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
 	{
 		String path = Tools.URLDecode(request.getPathInfo());
