@@ -2,19 +2,19 @@
 
 Externí filtr je speciální druh filtru, který využívají sekce **Statistika** a **SEO**. Údaje lze v horní části pod nadpisem stránky filtrovat dle níže uvedených možností. Tento filtr pracuje jinak, než v ostatních datatabulkách. V horní části u nadpisu je hlavní filtr, který filtruje načtení dat ze serveru. Následně v datatabulkách lze filtrovat v zobrazených datech podle dalších sloupců, filtrování se ale už děje jen nad daty načtenými podle hlavního filtru.
 
-![](ext-filtr-1.png)
+![](ext-filter-1.png)
 
 V případě, že externí filtr obsahuje filtrování podle sloupce, který je iv datatabulce, filtrování nad tímto sloupcem je automaticky znemožněno. Důvod je, aby se zabránilo vícenásobnému filtrování pro tentýž parametr.
 
 Takový případ můžete vidět na následujícím obrázku, kde externí filtr obsahuje filtrování podle data a totéž filtrování v datatabulce je znemožněno.
 
-![](ext-filtr-2.png)
+![](ext-filter-2.png)
 
-> Nastavená data si hlavní filtr v horní části **pamatuje v prohlížeči dokud jej nezavřete**. Pokud tedy nastavíte období od-do můžete procházet přes jednotlivé části sekcí **Statistika** a **SEO**, přičemž všechny externí filtry obsahující filtrování podle období se automaticky nastaví podle Vámi zadané hodnoty. Data jsou v takovém případě automaticky filtrována při načítání ze serveru. Totéž platí i pro filtrování pomocí složky atp.
+> Prohlížeč si zvolené období pamatuje i po zavření. Když přejdete na jinou kartu v sekci **Statistika** nebo **SEO**, použije se tam stejné období. Ostatní nastavení hlavního filtru, například vybraná složka, se přenášejí v rámci aktuální relace.
 
 ## Filtr data
 
-Filtr data umožňuje nastavit rozsah dat pro zobrazení dat (např. návštěvnosti u Statistiky).
+Ve filtru můžete zvolit období, za které chcete zobrazit například návštěvnost webu. Kliknutím na křížek u štítku **Datum** nad tabulkou vymažete počáteční i koncové datum. Tabulka poté znovu načte údaje za výchozí období.
 
 Pokud filtr není zadán, načtou se údaje za:
 

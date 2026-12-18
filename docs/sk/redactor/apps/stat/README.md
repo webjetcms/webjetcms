@@ -86,7 +86,7 @@ Zoznam domén web stránok z ktorých prišli návštevníci na vašu web strán
 
 > Na aké URL adresy/stránky vedie "niekde" odkaz, ale stránka/URL už neexistuje?
 
-Zoznam URL adries, pre ktoré je zobrazená chybová stránka (HTTP kód 404). Každá chybná URL adresa je zoskupené podľa týždňa, v tabuľke tak vidíte počty volaní chybnej URL adresy za týždeň.
+Zoznam URL adries, pre ktoré je zobrazená chybová stránka (HTTP kód 404). Tabuľka zobrazuje počet volaní každej chybnej URL adresy za týždeň. V rámci zvoleného obdobia môžete výsledky zúžiť filtrami **Rok** a **Týždeň** v hlavičke tabuľky. Ak hľadáte jeden konkrétny týždeň, zadajte jeho číslo do oboch polí **Od** aj **Do**. Ak obdobie zahŕňa viac rokov, zadajte aj požadovaný rok do oboch polí filtra **Rok**.
 
 Graf a tabuľku môžete ďalej v hlavnom hornom filtri filtrovať podľa URL výrazu (vyhľadáva sa v režime obsahuje). Môžete tak zúžiť zobrazenie len pre zadaný výraz (napr. ```/files/``` alebo ```.pdf``` zobrazí odkazy na chýbajúce súbory).
 

@@ -440,6 +440,33 @@ const STAT_FILTER_STORAGE_KEY = "webjet.apps.stat.filter";
 const STAT_DATE_RANGE_STORAGE_KEY = "webjet.apps.stat.filter.dateRange";
 const STAT_DATE_RANGE_INPUTS = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];
 
+/** A detail link overrides both saved bounds, including an explicitly cleared range. */
+export function getDetailSearchCriteria(criteria, dayDate, format = "L") {
+    const [, from, to] = /^daterange:(\d{1,13})?(?:-(\d{1,13}))?$/.exec(dayDate) || [];
+    const useSaved = (dayDate !== "" && !from && !to) || (from && to && Number(from) > Number(to));
+    if (useSaved && (!criteria || format === "L")) return criteria;
+
+    const result = { ...criteria };
+    const bounds = [from, to];
+    STAT_DATE_RANGE_INPUTS.forEach((name, index) => {
+        if (useSaved) {
+            if (result[name]) result[name] = moment(result[name], "L").format(format);
+        } else {
+            result[name] = bounds[index] ? moment(Number(bounds[index])).format(format) : "";
+        }
+    });
+    return result;
+}
+
+/** Keep the detail link in sync with the filters applied on the page. */
+export function saveDetailSearchCriteria(DATA, params) {
+    saveSearchCriteria(DATA);
+    const url = new URL(window.location.href);
+    url.searchParams.set("dayDate", getDateRange(null));
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    window.history.replaceState(window.history.state, "", url);
+}
+
 /**
  * Save the last search criteria so all statistics pages can reuse them.
  * Date range values are persisted in local storage, while other filters remain in session storage.

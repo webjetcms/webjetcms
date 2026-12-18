@@ -10,11 +10,11 @@ Takýto prípad môžete vidieť na nasledujúcom obrázku, kde externý filter 
 
 ![](ext-filter-2.png)
 
-> Nastavené údaje si hlavný filter v hornej časti **pamätá v prehliadači pokiaľ ho nezatvoríte**. Ak teda nastavíte obdobie od-do môžete prechádzať cez jednotlivé časti sekcií **Štatistika** a **SEO**, pričom všetky externé filtre obsahujúce filtrovanie podľa obdobia sa automaticky nastavia podľa Vami zadanej hodnoty. Dáta sú v takomto prípade automaticky filtrované pri načítaní zo servera. To isté platí aj pre filtrovanie pomocou priečinka atď.
+> Zvolené obdobie si prehliadač pamätá aj po zatvorení. Keď prejdete na inú kartu v sekcii **Štatistika** alebo **SEO**, použije sa tam rovnaký rozsah dátumov. Ostatné nastavenia hlavného filtra, napríklad vybraný priečinok, sa prenášajú v rámci relácie.
 
 ## Filter dátumu
 
-Filter dátumu umožňuje nastaviť rozsah dátumov pre zobrazenie dát (napr. návštevnosti u Štatistiky).
+Filter dátumu umožňuje nastaviť rozsah dátumov pre zobrazenie dát (napr. návštevnosti u Štatistiky). Kliknutím na krížik pri štítku **Dátum** nad tabuľkou vymažete obe hranice rozsahu. Údaje sa znova načítajú za predvolené obdobie.
 
 Ak filter nie je zadaný, načítajú sa údaje za:
 

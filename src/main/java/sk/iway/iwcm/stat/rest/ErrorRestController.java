@@ -44,7 +44,11 @@ public class ErrorRestController extends DatatableRestControllerV2<ErrorDTO, Lon
         //Process params from request into FilterHeaderDto
         FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
 
-        List<ErrorDTO> items = columnsToItems(StatTableDB.getErrorPages(Constants.getInt("datatablesExportMaxRows", 1000), filter.getDateFrom(), filter.getDateTo(), filter.getUrl(), getRequest().getParameter("searchErrorMessage"), getRequest().getParameter("searchCount"), filter.getFilterBotsOut()));
+        List<Column> columns = StatTableDB.getErrorPages(
+            Constants.getInt("datatablesExportMaxRows", 1000), filter.getDateFrom(), filter.getDateTo(), filter.getUrl(),
+            getRequest().getParameter("searchErrorMessage"), getRequest().getParameter("searchCount"),
+            getRequest().getParameter("searchYear"), getRequest().getParameter("searchWeek"), filter.getFilterBotsOut());
+        List<ErrorDTO> items = columnsToItems(columns);
 
         PagedListHolder<ErrorDTO> holder = new PagedListHolder<>(items, pageable);
 

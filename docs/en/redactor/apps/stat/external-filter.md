@@ -10,11 +10,11 @@ You can see such a case in the following image, where the external filter contai
 
 ![](ext-filter-2.png)
 
-> The main filter at the top **remembers the data you set in the browser until you close it**. So if you set a period from-to, you can navigate through the individual parts of the **Statistics** and **SEO** sections, while all external filters containing filtering by period will automatically be set according to the value you entered. In this case, the data is automatically filtered when loaded from the server. The same applies to filtering by folder, etc.
+> Your browser remembers the selected date range even after you close it. The same range applies when you switch to another tab in **Statistics** or **SEO**. Other filter settings, such as the selected folder, carry over for the current session.
 
 ## Date filter
 
-The date filter allows you to set a date range for displaying data (e.g. traffic in Statistics).
+Use the date filter to choose the period to display, for example when viewing traffic statistics. Click the × next to **Date** above the table to clear both dates. The table then reloads data for the default period.
 
 If no filter is specified, data for:
 

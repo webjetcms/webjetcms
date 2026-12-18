@@ -86,7 +86,7 @@ List of website domains from which visitors came to your website (clicked on a l
 
 > What URLs/pages does a link "somewhere" lead to, but the page/URL no longer exists?
 
-List of URLs for which an error page (HTTP code 404) is displayed. Each error URL is grouped by week, so the table shows the number of calls to the error URL per week.
+For each URL, the table shows the weekly number of requests that returned HTTP 404. Use the **Year** and **Week** filters in the table header to narrow the results within the selected date range. To show a single week, enter its number in both the **From** and **To** fields. If the date range spans more than one year, enter the year you want in both fields of the **Year** filter as well.
 
 You can further filter the graph and table by URL term in the main upper filter (searched in contains mode). This allows you to narrow the display to only the specified term (e.g. ```/files/``` or ```.pdf``` will display links to missing files).
 
