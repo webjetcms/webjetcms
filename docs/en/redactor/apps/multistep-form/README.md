@@ -263,7 +263,7 @@ Each condition contains the following parameters:
 - Conditions are evaluated continuously while completing a step.
 - If **Display conditions** are met, the field will be displayed, otherwise it will be hidden.
 - If **Requirement conditions** are met, the field is required, otherwise it is optional.
-- A hidden field is not submitted and not validated.
+- A hidden field is not submitted or validated. The display conditions and obligations of other fields treat it as empty. If the field is displayed again in the same step, the form will use its original value again.
 - If a field is hidden, it can never be required at the same time.
 
 #### Important limitations

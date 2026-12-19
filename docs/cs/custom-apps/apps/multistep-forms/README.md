@@ -10,6 +10,20 @@ Chyba se zobrazí u pole. Kontrola neukládá údaje ani nevolá zpracovatele. �
 
 Pro pole s nastavením **Povolené možnosti** odesílejte hodnotu možnosti. Více zaškrtnutých možností odešlete jako pole řetězců. Pokud hodnota nepatří mezi možnosti, služba `save-form` vrátí HTTP 200 s kódem `VALIDATION_FAILED` a zprávou v `fieldErrors` pod identifikátorem pole. Pokud možnost zanikla v již potvrzeném kroku, odpověď obsahuje také `errorStepId`. Klient může načíst příslušný krok a zobrazit u pole vrácenou zprávu.
 
+Podmínky zobrazení a povinnosti vyhodnotí odpovědi `"SK"` a `["SK"]` stejně. Při více vybraných možnostech vynechají prázdné hodnoty i hodnoty tvořené pouze mezerami. Ostatní spojí čárkou v pořadí odeslání. Například při `["", "SK", "CZ"]` porovnávají text `SK,CZ`. Prázdný výběr `[]` splňuje podmínku **je prázdné**.
+
+U zaškrtávacích polí, rádiových tlačítek a výběrových seznamů server ověřuje hodnoty po nahrazení [značek šablony](../../../redactor/apps/formsimple/README.md). Platí to pro samostatná pole, skupiny i možnosti generované přes `${iterable}`. Pokud má položka s ID `103` v šabloně `value="${itemId}"`, odešlete řetězec `"103"`. Při automatickém doplňování použijte hodnotu z odpovědi služby `autocomplete`.
+
+Pro skupinu rádiových tlačítek se stejným `name="${id}"` odešlete pouze jednu hodnotu z viditelných a povolených možností. Pokud má například samostatné rádiové tlačítko hodnotu `home` a v šabloně `value="r-${value}"`, odešlete `"r-home"`. Pokud atribut `value` chybí, prohlížeč odešle `"on"`.
+
+!> Pokud výběr ovlivňuje zobrazení nebo povinnost jiného pole, **v šabloně ponechte `value="${value}"`**. Při výběru možnosti *Slovensko* uloží [editor podmínek](../../../redactor/apps/multistep-form/README.md#jako-vytvořit-podmínku) její nastavenou hodnotu `SK`. Se šablonou `value="r-${value}"` však prohlížeč odešle `r-SK` a podmínka **rovná se** nebude splněna. Pokud potřebujete odesílat `r-SK`, zadejte tuto hodnotu přímo v části **Povolené možnosti**. Ve stávajících podmínkách pak znovu vyberte možnost *Slovensko* a změny uložte.
+
+Server odmítne hodnoty zakázaných výběrových polí. Atribut `disabled` na `<fieldset>` platí i pro pole v jeho nitru s výjimkou polí v prvním prvku `<legend>`.
+
+Pro `<option value="SK">Slovensko</option>` odešlete `SK`. Pokud atribut `value` chybí, odešlete text možnosti. Možnost označená jako `disabled` nebo možnost v zakázané skupině `<optgroup disabled>` je neplatná.
+
+V poli `<select multiple>` odešlete vybrané hodnoty jako pole řetězců, například `["SK", "CZ"]`. Po zrušení celého výběru odešlete `[]`. Formulář při návratu na krok obnoví všechny vybrané možnosti včetně hodnot s čárkou. Platí to pro možnosti zapsané přímo v HTML i pro možnosti generované přes `${iterable}`.
+
 U samostatného zaškrtávacího pole odešlete přesnou hodnotu atributu `value` jako řetězec. Standardní typ `suhlasPodmienky` očekává `"true"`, typ `checkbox` používá hodnotu nastavenou redaktorem přes `${value}`. Pokud v šabloně atribut `value` chybí, odešlete `"on"`. Nezaškrtnuté pole vynechejte. U povinného pole taková odpověď neprojde validací.
 
 Pokud se změnila definice potvrzeného kroku, například redaktor smazal samostatné rádiové tlačítko, služba vrátí HTTP 400 s kódem `FORM_STEP_UNCONFIRMED` a identifikátorem `errorStepId`. Klient uloží rozpracovaný krok a vrátí návštěvníka na krok, který musí znovu potvrdit.
@@ -54,9 +68,24 @@ Každý takto vytvořený zpracovatel formuláře je získán v [FormSettingsSer
 
 Rozhraní [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje tři metody.
 
-- V `validateStep` ověřte údaje aktuálního kroku. Pokud potřebujete sjednotit formát hodnoty, upravte ji v `stepData` v kroku, do kterého pole patří. WebJET při potvrzení kroku uloží upravenou hodnotu.
+- V `validateStep` ověřte údaje aktuálního kroku. Formát hodnoty můžete upravit v `stepData`, pokud tím nezměníte výsledek podmínek zobrazení nebo povinnosti polí. WebJET při potvrzení kroku uloží upravenou hodnotu.
 - V `runStepInterceptor` proveďte operace potřebné pro pokračování ve formuláři. WebJET volá tuto metodu po úspěšné validaci aktuálního kroku, ještě před jeho potvrzením.
 - V `handleFormSave` proveďte operace, které mají proběhnout až po potvrzení všech kroků, včetně zápisu výsledku do externího systému. Návratovou hodnotou `true` povolíte následné standardní uložení ve WebJET CMS, hodnotou `false` jej vynecháte.
+
+Po úspěšném provedení `validateStep` a `runStepInterceptor` WebJET podle aktuálních hodnot v `stepData` znovu vyhodnotí viditelnost polí, vymaže skryté odpovědi a ověří povinná pole, povolené možnosti i formát hodnot. Kontrolu CAPTCHA ani volání zpracovatele přitom neopakuje.
+
+**Pokud výběr ovlivňuje zobrazení nebo povinnost jiného pole, vyzvěte návštěvníka k opravě výběru.** Změny v `stepData` se při chybě nepřenesou do polí v prohlížeči. Pokud například zpracovatel přepíše zemi z `CZ` na `SK`, server může vyžadovat okres, který v prohlížeči zůstane skrytý is chybovým hlášením.
+
+V tomto příkladu pole **Země** nabízí Česko a Slovensko, ale daný typ žádosti vyžaduje Slovensko. V metodě `validateStep` přiřaďte chybu k viditelnému poli **Země**. Jako klíč v mapě `errors` použijte identifikátor položky z editoru formuláře (`krajina-1`).
+
+```java
+if ("CZ".equals(stepData.optString("krajina-1"))) {
+    errors.put("krajina-1", "Pre tento typ žiadosti vyberte Slovensko a vyplňte okres.");
+    return;
+}
+```
+
+WebJET zobrazí pokyn u země a `runStepInterceptor` se při tomto odeslání nespustí. Když návštěvník vybere Slovensko, prohlížeč vyhodnotí podmínku zobrazení a zpřístupní pole **Okres**.
 
 Při zpracování dalšího kroku zachovejte potvrzené odpovědi v HTTP session. Před finálním uložením je WebJET znovu porovná s hodnotami potvrzenými v jednotlivých krocích. I změna formátu dřívější odpovědi může způsobit, že WebJET odmítne odeslání s HTTP 400. Pokud již zpracovatel během validace zapsal výsledek do externího systému, tento zápis tam zůstane i po odmítnutí formuláře.
 

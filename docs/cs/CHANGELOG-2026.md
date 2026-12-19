@@ -88,6 +88,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Pro programátora
 
+- Vícekrokové formuláře – opravili jsme zpracování možností z číselníku, jejichž název obsahuje dvojtečku. Například při názvu `09:00` a hodnotě `AM` se odesílá `AM` místo `00:AM`. Oprava mění odesílanou hodnotu i ve vlastních šablonách možností, které používají `${value}` bez `${value-label}`. Na kartě [Vazby](redactor/apps/multistep-form/README.md#vazby) naleznete pole, jejichž zobrazení nebo povinnost závisí na tomto výběru. Pokud podmínka obsahuje původní hodnotu, v poli **Srovnávaná hodnota** znovu vyberte možnost nebo upravte text a změnu uložte (#460).
 - Veřejné REST služby při chybě vracejí JSON s poli `code`, `message` a `correlationId`. Podle identifikátoru naleznete podrobnosti chyby v aplikačním logu. Při aktualizaci upravte integrace, které při chybě očekávaly prázdné tělo, pole navigace nebo samotnou hodnotu `-1` při výpočtu ceny rezervace. Stavové kódy HTTP se zachovávají. [Chybové odpovědi veřejného REST API](custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
 - Veřejné REST služby jádra používají cestu `/rest/v1/`, headless služby používají `/rest/v1/headless/`. Při aktualizaci zkontrolujte pravidla reverzního proxy a CORS pro služby, které voláte. [Verzování veřejného REST API](custom-apps/spring/public-services.md#verzování-veřejného-rest-api)
 - V dokumentaci REST služeb přibyl [příklad čtení odeslaných formulářů přes API klíč](custom-apps/spring/api-auth.md#čtení-odeslaných-formulářů).

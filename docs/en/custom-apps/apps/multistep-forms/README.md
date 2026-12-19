@@ -10,6 +10,20 @@ An error is displayed next to the field. The check does not save data or call th
 
 For fields with the **Allowed options** setting, send the option value. Send multiple checked options as a string array. If the value is not an option, the `save-form` service returns an HTTP 200 with a code of `VALIDATION_FAILED` and a message in `fieldErrors` under the field identifier. If the option expired in an already confirmed step, the response also contains `errorStepId`. The client can load the corresponding step and display the returned message for the field.
 
+The display and obligation conditions evaluate the responses `"SK"` and `["SK"]` equally. For multiple selections, they omit empty values and values consisting only of spaces. The rest are joined by a comma in the order they are sent. For example, for `["", "SK", "CZ"]`, they match the text `SK,CZ`. The empty selection `[]` satisfies the condition **is empty**.
+
+For checkboxes, radio buttons, and picklists, the server validates values after replacing [template tags](../../../redactor/apps/formsimple/README.md). This applies to individual fields, groups, and options generated via `${iterable}`. If the item with ID `103` in the template has `value="${itemId}"`, send the string `"103"`. For autocomplete, use the value from the service response `autocomplete`.
+
+For a group of radio buttons with the same `name="${id}"`, send only one value from the visible and enabled options. For example, if a single radio button has the value `home` and in the template `value="r-${value}"`, send `"r-home"`. If the `value` attribute is missing, the browser sends `"on"`.
+
+!> If the selection affects the display or requirement of another field, **leave `value="${value}"`** in the template. When selecting the *Slovakia* option, the [condition editor](../../../redactor/apps/multistep-form/README.md#how-to-create-condition) saves its set value `SK`. However, with the `value="r-${value}"` template, the browser sends `r-SK` and the **equals** condition will not be met. If you need to send `r-SK`, enter this value directly in the **Allowed options** section. Then select the *Slovakia* option again in the existing conditions and save the changes.
+
+The server will reject values for disabled select fields. The `disabled` attribute on `<fieldset>` also applies to fields inside it, except for the fields in the first `<legend>` element.
+
+For `<option value="SK">Slovensko</option>`, send `SK`. If the `value` attribute is missing, send the option text. An option marked as `disabled` or an option in a disabled group `<optgroup disabled>` is invalid.
+
+For the `<select multiple>` field, send the selected values as a string array, for example `["SK", "CZ"]`. After canceling the entire selection, send `[]`. The form will restore all selected options, including comma-separated values, when returning to the step. This applies to options written directly in the HTML as well as options generated via `${iterable}`.
+
 For a single checkbox, send the exact value of the `value` attribute as a string. The standard type `suhlasPodmienky` expects `"true"`, the type `checkbox` uses the value set by the editor via `${value}`. If the `value` attribute is missing from the template, send `"on"`. Omit the unchecked field. For a required field, such a response will not pass validation.
 
 If the definition of a confirmed step has changed, for example, the editor deleted a separate radio button, the service returns an HTTP 400 with code `FORM_STEP_UNCONFIRMED` and identifier `errorStepId`. The client saves the in-progress step and returns the visitor to the step, which they must confirm again.
@@ -54,9 +68,24 @@ Each form handler created in this way is obtained in [FormSettingsService](../..
 
 The interface [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) defines three methods.
 
-- In `validateStep`, verify the data of the current step. If you need to unify the format of the value, edit it in `stepData` in the step to which the field belongs. WebJET saves the edited value when confirming the step.
+- In `validateStep`, verify the data of the current step. You can edit the value format in `stepData`, as long as it does not change the result of the display conditions or field requirements. WebJET saves the edited value when you confirm the step.
 - In `runStepInterceptor`, perform the operations necessary to continue with the form. WebJET calls this method after the current step has been successfully validated, before it is confirmed.
 - In `handleFormSave`, perform operations that should only take place after all steps have been confirmed, including writing the result to the external system. The return value `true` enables subsequent standard saving in WebJET CMS, the value `false` skips it.
+
+After successful execution of `validateStep` and `runStepInterceptor`, WebJET reevaluates field visibility, clears hidden responses, and verifies required fields, allowed options, and value format based on the current values in `stepData`. It does not repeat the CAPTCHA check or handler calls.
+
+**If the selection affects the display or requirement of another field, prompt the visitor to correct the selection.** Changes to `stepData` will not be propagated to the fields in the browser on error. For example, if the handler overrides the country from `CZ` to `SK`, the server may request a region that remains hidden in the browser even with an error message.
+
+In this example, the **Country** field offers Czech Republic and Slovakia, but the given request type requires Slovakia. In the `validateStep` method, assign an error to the visible **Country** field. Use the item identifier from the form editor (`krajina-1`) as the key in the `errors` map.
+
+```java
+if ("CZ".equals(stepData.optString("krajina-1"))) {
+    errors.put("krajina-1", "Pre tento typ žiadosti vyberte Slovensko a vyplňte okres.");
+    return;
+}
+```
+
+WebJET will display a prompt for the country and `runStepInterceptor` will not be triggered for this submission. When the visitor selects Slovakia, the browser evaluates the display condition and makes the **District** field available.
 
 When processing the next step, keep the confirmed responses in the HTTP session. Before finally saving them, WebJET will compare them again with the values ​​confirmed in each step. Also, changing the format of an earlier response can cause WebJET to reject the submission with HTTP 400. If the processor has already written the result to an external system during validation, this entry will remain there even after the form is rejected.
 

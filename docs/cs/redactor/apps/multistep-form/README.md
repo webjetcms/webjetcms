@@ -263,7 +263,7 @@ Každá podmínka obsahuje tyto parametry:
 - Podmínky se vyhodnocují průběžně během vyplňování kroku.
 - Jsou-li splněny **Podmínky zobrazení**, pole se zobrazí, jinak se skryje.
 - Jsou-li splněny **Podmínky povinnosti**, pole je povinné, jinak je nepovinné.
-- Skryté pole se neodesílá a nevaliduje.
+- Skryté pole se neodesílá a nevaliduje. Podmínky zobrazení a povinnosti ostatních polí jej považují za prázdné. Pokud se pole ve stejném kroku znovu zobrazí, formulář opět použije jeho původní hodnotu.
 - Pokud je pole skryto, nikdy nemůže být zároveň povinné.
 
 #### Důležitá omezení
