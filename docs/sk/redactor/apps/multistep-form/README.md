@@ -94,7 +94,7 @@ Editor pre pridávanie a úpravu položiek je špeciálny tým, že mení svoj o
 - **Typ poľa** - určuje aký druh vstupu bude položka predstavovať (napr. textové pole, výber z rozbaľovacieho zoznamu, zaškrtávacie políčko atď.). Jednotlivé polia [pripravuje dizajnér web sídla](../formsimple/README.md#informácia-pre-web-dizajnéra) a sú rovnaké ako pre aplikáciu formulár ľahko.
 - **Povinné pole** - či je položka povinná na vyplnenie.
 - **Povolená hodnota** - pre pokročilú validáciu vstupu používateľa viete zvoliť ľubovoľný počet regulárnych výrazov, ktoré musia byť splnené, aby bol vstup platný. Každá možnosť používa formát **kód - názov**, napríklad **alphabetLowercase - povolené len malé znaky**. Názov sa zobrazuje v jazyku administrácie. Podľa názvu aj kódu môžete vyhľadávať. Kód zodpovedá stĺpcu **Kód** v sekcii [Regulárne výrazy](../form/regexps.md).
-- **Orezať medzery** - ak je zvolené, úvodné a koncové medzery sa z hodnoty odstránia ešte pred validáciou a uložením. Nastavenie je dostupné pre podporované textové polia; nepoužíva sa pre výberové polia a formátované textové pole.
+- **Orezať medzery** - ak je zvolené, úvodné a koncové medzery sa z hodnoty odstránia ešte pred vyhodnotením podmienok zobrazenia a povinnosti polí, validáciou a uložením. Nastavenie je dostupné pre podporované textové polia. Nepoužíva sa pre výberové polia a formátované textové pole.
 - **Názov poľa** - názov, ktorý sa zobrazí používateľovi. Ak nie je zadaný použije sa názov zhodný s typom poľa.
 - **Podrobnejší popis** - voliteľná nápoveda, ktorá sa vo formulári zobrazuje za názvom poľa. Editor podporuje odseky, zoznamy, odkazy a rozsiahlejší HTML obsah. Pole je dostupné pre všetky typy položiek hneď za názvom poľa a prenáša sa aj pri kopírovaní položky. Vlastné HTML šablóny polí môžu nápovedu vložiť značkou `${hint}`.
 - **Identifikátor položky vo formulári** - technický identifikátor sa automaticky vytvorí z názvu položky bez HTML značiek a doplní sa rozlišujúcou príponou tak, aby bol vo formulári jedinečný. Zobrazuje sa až pri úprave uloženej položky a nie je možné ho meniť. Používa sa v podmienkach, uložených dátach a v [značkách hodnôt položiek](#značky-hodnôt-položiek).
@@ -118,6 +118,12 @@ V karte **Pokročilé** môžete nastaviť ďalšie voliteľné parametre ako:
 - **Zástupný text** - text, ktorý sa zobrazí v poli ako nápoveda pre používateľa ak nie je pole vyplnené (je prázdne).
 - **Tooltip** - ak zadáte hodnotu tooltipu, zobrazí sa pri názve poľa informačná bublina.
 - **Vlastná chybová správa** - text alebo prekladový kľúč, ktorý nahradí štandardnú správu pri chybe validácie danej položky.
+
+Pri odoslaní kroku WebJET CMS overí, či každá vybraná hodnota patrí medzi možnosti poľa. Platí to aj pre možnosti z číselníka a automatické dopĺňanie. Ak výber nie je platný, pri poli sa zobrazí správa **Zadaná hodnota v poli nie je platná.** Nahradiť ju môžete v nastavení **Vlastná chybová správa**.
+
+Ak počas vypĺňania odstránite už vybranú možnosť, pri odoslaní formulára sa návštevník vráti na príslušný krok a môže výber opraviť.
+
+Pri samostatnom zaškrtávacom poli WebJET CMS overí hodnotu zaškrtnutej možnosti automaticky. Ak chcete vyžadovať **Súhlas s podmienkami**, stačí zapnúť **Povinné pole**.
 
 Ak chcete definovať vlastné položky formulárov, alebo chcete zmeniť existujúce, či zmeniť aké nastavenia sú dostupné pre jednotlivé typy položiek, pozrite si dokumentáciu v sekcii [Položky formulárov](../formsimple/README.md#informácia-pre-web-dizajnéra).
 
@@ -257,7 +263,8 @@ Každá podmienka obsahuje tieto parametre:
 - Podmienky sa vyhodnocujú priebežne počas vypĺňania kroku.
 - Ak sú splnené **Podmienky zobrazenia**, pole sa zobrazí, inak sa skryje.
 - Ak sú splnené **Podmienky povinnosti**, pole je povinné, inak je nepovinné.
-- Skryté pole sa neodosiela a nevaliduje.
+- Pri výbere viacerých možností sa ich hodnoty porovnávajú ako jeden text v poradí odoslania, napríklad `SK,CZ`. Prázdne hodnoty a hodnoty obsahujúce iba medzery sa vynechajú. Ak návštevník nič nevyberie, platí podmienka **je prázdne**.
+- Skryté pole sa neodosiela a nevaliduje. Podmienky zobrazenia a povinnosti ostatných polí ho považujú za prázdne. Ak sa pole v tom istom kroku znova zobrazí, formulár opäť použije jeho pôvodnú hodnotu.
 - Ak je pole skryté, nikdy nemôže byť zároveň povinné.
 
 #### Dôležité obmedzenia

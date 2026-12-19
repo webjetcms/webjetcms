@@ -151,6 +151,8 @@ V kódu lze použít následující značky, které se při zobrazení formulá�
 - ```${value-label}``` - ​​textová hodnota (label) pro opakující záznam, pokud obsahuje jinou hodnotu pro ```value``` a pro ```label``` (např v ```option``` tagu). Uživatel zadává možné hodnoty jako ```label:value```, tedy jako např. ```Pomaranč:orange,Jablko:apple``` pro zobrazení uvedených možností.
 - ```{enumeration-options|ID_CISELNIKA|MENO_VALUE|MENO_LABEL}``` - ​​napojení získání seznamu ```option``` hodnot z aplikace číselník. Zadáno je ID číselníku, název sloupce pro hodnotu a název sloupce pro text.
 
+!> Pokud výběr ve vícekrokovém formuláři ovlivňuje zobrazení nebo povinnost jiného pole, v šabloně ponechte `value="${value}"`. Například při výběru možnosti *Slovensko* uloží [editor podmínek](../multistep-form/README.md#jako-vytvořit-podmínku) její hodnotu `SK`. Se šablonou `value="r-${value}"` však prohlížeč odešle `r-SK` a podmínka **rovná se** nebude splněna. Pokud potřebujete odesílat `r-SK`, nastavte tuto hodnotu přímo v části **Povolené možnosti**. Ve stávajících podmínkách znovu vyberte možnost *Slovensko* a změny uložte.
+
 ### Pole z nastavení formuláře
 
 V HTML překladových klíčích můžete použít i uložená nastavení formuláře přes značky `${settings.NAZOV_POLA}`. Jsou dostupné ve Formuláři snadno i ve vícekrokových formulářích, v náhledu položek v administraci a v emailové podobě formuláře.

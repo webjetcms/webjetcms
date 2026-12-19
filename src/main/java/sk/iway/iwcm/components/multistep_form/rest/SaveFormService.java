@@ -380,8 +380,8 @@ public class SaveFormService {
                 continue;
             }
 
-            // Other fields
-            String value = Tools.isNotEmpty(sessionValue) && Tools.isNotEmpty(publicKey) ? cryptoFactory.encrypt(sessionValue, publicKey) : sessionValue;
+            // A configured choice may itself contain the name/value separator.
+            String value = Tools.isNotEmpty(sessionValue) && Tools.isNotEmpty(publicKey) ? cryptoFactory.encrypt(sessionValue, publicKey) : sessionValue.replace("~", "&#126;");
             data.append(stepItem.getItemFormId()).append("~");
             data.append(value).append("|");
 

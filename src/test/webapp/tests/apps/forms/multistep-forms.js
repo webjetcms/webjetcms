@@ -1,6 +1,7 @@
 Feature('apps.forms.multistep-forms');
 
 const WebjetDteJsTree = require("../../../pages/WebjetDteJsTree");
+const { submitAndCheckFieldErrors } = require("../../../helpers/multistep-form-options");
 
 var randomNumber;
 var newMultistepFormName;
@@ -1449,17 +1450,18 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     createAndFillFormItem(I, DT, DTE, 'Meno', true, "Vase meno", "!LOGGED_USER_FIRSTNAME!", "Vase prve meno", null, { trimValue: true, checkGeneratedId: true });
     createAndFillFormItem(I, DT, DTE, 'Skupina zaškrtávacích polí', false, null, "labelA:valueA|labelB:valueB,with-comma|labelC:valueC|labelD:valueD", null, null);
 
-    // Special enum must be add separate
     I.click(DT.btn.formItems_add_button);
     DTE.waitForEditor("formItemsDataTable");
     selectFieldType(I, 'Skupina výberových polí');
-    //DTE.fillQuill("label", 'Skupina výberových polí');
-    I.clickCss("#pills-dt-formItemsDataTable-advanced-tab");
-    I.checkOption("#DTE_Field_useValueAsEnumeration_0");
-    DTE.fillEnumerationField("valueAsEnumeration", 5010, "string1", "string2");
-
+    bindToTestEnumeration(I, DTE);
     Document.screenshot("/redactor/apps/multistep-form/form-item-editor-advanced-enum.png");
+    DTE.save();
 
+    I.click(DT.btn.formItems_add_button);
+    DTE.waitForEditor("formItemsDataTable");
+    selectFieldType(I, 'Výberový zoznam - select');
+    DTE.fillQuill("label", "Enumeration select autotest");
+    bindToTestEnumeration(I, DTE);
     DTE.save();
 
     createAndFillFormItem(I, DT, DTE, 'Výberový zoznam - select', false, "Empty option autotest", "labelA:valueA|labelB:valueB", null, null, { emptyOption: true });
@@ -1505,6 +1507,23 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     });
 
     testRadioCheckgroup(I, "f1-radiogroup-1", "valueEnum", "labelEnum");
+
+    I.say("Reject an unlisted value and a display label in the enumeration select");
+    const form = 'form[name="formMailForm-' + specialFormName + '"]';
+    const enumField = "enumeration-select-autotest-1";
+    const enumSelect = "#f1-" + enumField;
+    I.seeTextEquals("labelEnumB", enumSelect + " option[value='valueEnumB']");
+    I.startRecordingTraffic();
+    for (const invalidValue of ["unlisted-autotest", "labelEnumB"]) {
+        await I.executeScript(({ selector, value }) => {
+            document.querySelector(selector).add(new Option("Autotest", value, false, true));
+        }, { selector: enumSelect, value: invalidValue });
+        I.assertEqual(await I.grabValueFrom(enumSelect), invalidValue);
+        await submitAndCheckFieldErrors(I, form, [enumField]);
+    }
+    I.stopRecordingTraffic();
+    I.selectOption(enumSelect, "labelEnumB");
+    I.assertEqual(await I.grabValueFrom(enumSelect), "valueEnumB");
 
     I.say("Test select with an empty option");
     I.seeInField("#f1-empty-option-autotest-1", "");
@@ -1563,6 +1582,7 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     I.seeCheckboxIsChecked("#f1-checkboxgroup-1-1[value='valueB,with-comma']");
     I.seeCheckboxIsChecked("#f1-checkboxgroup-1-2");
     I.seeCheckboxIsChecked("#f1-radiogroup-1-0");
+    I.assertEqual(await I.grabValueFrom(enumSelect), "valueEnumB");
     I.waitForText(uploadedFileName, 10, fileDropzoneSelector + " [data-dz-name]");
     I.waitForElement(fileButtonSelector + "[disabled]", 5);
     I.seeInField(fileInputSelector, uploadedFileKey);
@@ -1611,6 +1631,8 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
         <span class="inputradio emailinput-radio input-unchecked">[&nbsp;]</span> <label for="radiogroup-1-3" class="form-check-label">labelEnumD</label>
         </div>
         </div><div class="form-group mb-3">
+        <label for="enumeration-select-autotest-1">Enumeration select autotest</label><div class="form-hint"></div><span class="form-control emailInput-select">labelEnumB</span>
+        </div><div class="form-group mb-3">
         <label for="empty-option-autotest-1">Empty option autotest</label><div class="form-hint"></div><span class="form-control emailInput-select">&nbsp;</span>
         </div><div class="form-group mb-3">
         <label for="country-autocomplete-autotest-1">Country autocomplete autotest</label><div class="form-hint"></div><span class="form-control emailInput-text">CZ</span>
@@ -1634,6 +1656,12 @@ Scenario('Remove form 2 and test it @screenshot', async ({ I, DT, DTE, Apps }) =
     removeFormDefinition(I, DT, specialFormName);
     I.assertEqual(await getFormSettingsCount(I, specialFormName), 0, "Deleting the unused form must remove its settings");
 });
+
+function bindToTestEnumeration(I, DTE) {
+    I.clickCss("#pills-dt-formItemsDataTable-advanced-tab");
+    I.checkOption("#DTE_Field_useValueAsEnumeration_0");
+    DTE.fillEnumerationField("valueAsEnumeration", 5010, "string1", "string2");
+}
 
 function testRadioCheckgroup(I, field, valuePrefix, labelPrefix) {
     let index = 0;

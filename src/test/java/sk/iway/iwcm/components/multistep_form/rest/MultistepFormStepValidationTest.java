@@ -159,7 +159,7 @@ class MultistepFormStepValidationTest {
             note.setTrimValue(true);
             fields.add(note);
             if (conditionType == ConditionType.VISIBILITY && shouldProceed) {
-                // Clearing company must not make its hidden dependent field required during validation.
+                // A hidden company counts as empty, so its dependent field is visible and required.
                 fields.add(field(13L, "companyReason", "text", true));
                 FormItemsConditionEntity dependent = new FormItemsConditionEntity();
                 dependent.setItemFormId("company");
@@ -175,7 +175,7 @@ class MultistepFormStepValidationTest {
             Prop prop = mock(Prop.class);
             when(prop.getText("checkform.title.required")).thenReturn("Required field");
             when(prop.getText("validation.expression.valueFailedExpression")).thenReturn("Invalid format");
-            when(prop.getText("components.formsimple.input.checkbox")).thenReturn("<input type=\"checkbox\">");
+            when(prop.getText("components.formsimple.input.checkbox")).thenReturn("<input type=\"checkbox\" value=\"yes\">");
             RegExpEntity regex = new RegExpEntity();
             regex.setId(1L);
             regex.setType("alphanumeric");
@@ -192,7 +192,10 @@ class MultistepFormStepValidationTest {
             request.setCookies(new Cookie("JSESSIONID", "test-session"));
             JSONObject payload = new JSONObject().put("f1-note", "  Updated note  ");
             if (checkboxSubmitted) payload.put("f1-invoice", "yes");
-            if (shouldProceed && conditionType == ConditionType.VISIBILITY) payload.put("f1-company", "Hidden answer");
+            if (shouldProceed && conditionType == ConditionType.VISIBILITY) {
+                payload.put("f1-company", "Hidden answer");
+                payload.put("f1-companyReason", "Private purchase");
+            }
 
             try (
                 MockedConstruction<FormEmailVerificationProcessor> processors = mockConstruction(FormEmailVerificationProcessor.class);
@@ -252,6 +255,9 @@ class MultistepFormStepValidationTest {
                     assertEquals(lastStep ? -1L : 3L, response.getLong("step-id"));
                     assertEquals("", request.getSession().getAttribute(sessionKey + "_invoice"));
                     assertEquals("", request.getSession().getAttribute(sessionKey + "_company"));
+                    if (conditionType == ConditionType.VISIBILITY) {
+                        assertEquals("Private purchase", request.getSession().getAttribute(sessionKey + "_companyReason"));
+                    }
                     assertEquals("Updated note", request.getSession().getAttribute(sessionKey + "_note"));
                     if (lastStep) {
                         assertTrue(draft.isEmpty());

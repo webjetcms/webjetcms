@@ -13,7 +13,7 @@ before(async () => { browser = await chromium.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
 
 /** Creates real form controllers with isolated HTTP fixtures and no jQuery dependency. */
-async function createPage(t, additionalFields = () => "") {
+async function createPage(t, additionalFields = () => "", visibilityConditions = {}, trimFieldIds = [], requirementConditions = {}) {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.route("**/*", async route => {
@@ -27,6 +27,9 @@ async function createPage(t, additionalFields = () => "") {
             return route.fulfill({ json: {
                 domIdPrefix: prefix,
                 validateOnBlur: true,
+                trimFieldIds,
+                visibilityConditions,
+                requirementConditions,
                 html: `<form action="/rest/v1/multistep-form/save-form">
                     <div class="form-group">
                         <label for="${prefix}email">Email</label>
@@ -217,6 +220,285 @@ test("submission errors reset independently across form instances and after a st
     assert.equal(await page.locator("#f1-email").getAttribute("aria-describedby"), `f1-help ${emailErrorId}`);
     assert.equal(await page.locator("#f1-email").getAttribute("aria-invalid"), "true");
 });
+
+test("visibility and submitted values use the configured trimming while drafts keep spaces", async t => {
+    const page = await createPage(t, prefix => `<div class="form-group">
+        <input id="${prefix}region">
+    </div>`, { region: { conditions: [{ fieldId: "message", value: "SK" }] } }, ["message"]);
+    const region = page.locator("#f1-region");
+    const message = page.locator("#f1-message");
+    await region.waitFor({ state: "hidden" });
+    await page.locator("#f1-email").fill(" user@example.com ");
+    await message.fill(" SK ");
+    await region.click();
+    await region.fill("BA");
+    assert.equal(await message.inputValue(), " SK ");
+    assert.deepEqual(await page.evaluate(() => {
+        const form = firstForm.wrapper.querySelector("form");
+        const { message, email, region } = firstForm._collectStepValues(form).result;
+        const draft = firstForm._collectStepValues(form, true).result.message;
+        return { message, email, region, draft };
+    }), { message: "SK", email: " user@example.com ", region: "BA", draft: " SK " });
+    await message.fill("SK\u00a0");
+    await region.waitFor({ state: "hidden" });
+});
+
+test("disabled choices are ignored on submit and in conditions but preserved in drafts", async t => {
+    const empty = ["country", "city", "consent", "delivery"].map(fieldId => ({ fieldId, operator: "empty" }));
+    const page = await createPage(t, prefix => `
+        <select name="${prefix}country" disabled><option selected>SK</option></select>
+        <select name="${prefix}city"><option disabled selected>BA</option><option>KE</option></select>
+        <select multiple name="${prefix}regions">
+            <option selected>SK</option><option disabled selected>CZ</option>
+            <optgroup disabled><option selected>DE</option></optgroup>
+        </select>
+        <input type="checkbox" name="${prefix}consent" checked disabled value="yes">
+        <fieldset disabled><input type="radio" name="${prefix}delivery" checked value="home"></fieldset>
+        <input name="${prefix}reference" readonly value="123">
+        <button type="submit">Next</button>
+        <button type="button" data-multistep-back-step="1">Back</button>`,
+        { email: { conditions: empty } }, [], { email: { conditions: [{ fieldId: "regions", value: "SK" }] } });
+    await page.route("**/save-form?*", route => route.fulfill({ json: { "form-name": "contact", "step-id": 2 } }));
+    await page.route("**/save-draft?*", route => route.fulfill({ json: { success: true } }));
+
+    const wrapper = page.locator("#multistep-form-wrapper-first");
+    const submit = page.waitForRequest("**/save-form?*");
+    await wrapper.getByText("Next").click();
+    assert.deepEqual((await submit).postDataJSON(), { email: "", message: "", regions: ["SK"], reference: "123", external: "" });
+    await page.waitForFunction(() => firstForm.stepId === 2);
+    assert.equal(await page.locator("#f1-email").isVisible(), true);
+    assert.equal(await page.locator("#f1-email").getAttribute("data-requirement-required"), "true");
+
+    const back = page.waitForRequest("**/save-draft?*");
+    await wrapper.getByText("Back").click();
+    const draft = (await back).postDataJSON();
+    assert.equal(draft.country, "SK");
+    assert.equal(draft.city, "BA");
+    assert.deepEqual(draft.regions, ["SK", "CZ", "DE"]);
+    assert.deepEqual(draft.consent, ["yes"]);
+    assert.deepEqual(draft.delivery, ["home"]);
+});
+
+test("empty choices are ignored in conditions across steps and preserved in submissions and drafts", async t => {
+    const inSlovakia = { conditions: [{ fieldId: "country", value: "SK" }] };
+    const page = await createPage(t, prefix => `
+        <select multiple name="${prefix}country">
+            <option value=""></option><option value="&nbsp;"></option><option>SK</option>
+        </select>
+        <input type="checkbox" name="${prefix}channels" checked value="">
+        <input type="checkbox" name="${prefix}channels" checked value=" ">
+        <input type="checkbox" name="${prefix}channels" checked value=" email ">
+        <button type="submit">Next</button>`,
+        { email: inSlovakia }, [], { message: { conditions: [{ fieldId: "channels", value: " email " }] } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const country = page.locator('[name="f1-country"]');
+    const email = page.locator("#f1-email");
+    await email.waitFor({ state: "hidden" });
+    await country.selectOption(["\u00a0", "SK"]);
+    assert.equal(await email.isVisible(), false, "Java treats a non-breaking space as a value");
+    await country.selectOption(["", "SK"]);
+    assert.equal(await email.isVisible(), true);
+    assert.equal(await page.locator("#f1-message").getAttribute("data-requirement-required"), "true");
+
+    const draft = await page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form"), true).result);
+    assert.deepEqual(draft.country, ["", "SK"]);
+    assert.deepEqual(draft.channels, ["", " ", " email "]);
+
+    await page.route("**/save-form?*", route => route.fulfill({ json: { "form-name": "contact", "step-id": 2 } }));
+    await page.route("**/get-step?*", route => route.fulfill({ json: {
+        domIdPrefix: "f1-", visibilityConditions: { district: inSlovakia },
+        html: '<form><div class="form-group"><input id="f1-district"></div></form>'
+    } }));
+    await page.locator("#f1-message").fill("Hello");
+    const submit = page.waitForRequest("**/save-form?*");
+    await page.locator("#multistep-form-wrapper-first").getByText("Next").click();
+    const submitted = (await submit).postDataJSON();
+    assert.deepEqual(submitted.country, draft.country);
+    assert.deepEqual(submitted.channels, draft.channels);
+    await page.locator("#f1-district").waitFor({ state: "attached" });
+    assert.equal(await page.locator("#f1-district").isVisible(), true);
+});
+
+test("multiple selects preserve exact choices across submission, drafts and conditional visibility", async t => {
+    const page = await createPage(t);
+    let savedValues = { choices: "a,b" };
+    let draftValues = {};
+    await page.route("**/get-step?*", route => {
+        if (new URL(route.request().url()).searchParams.get("step-id") !== "2") return route.fallback();
+        return route.fulfill({ json: {
+            domIdPrefix: "f1-", savedValues, draftValues,
+            visibilityConditions: { details: { conditions: [{ fieldId: "choices", value: "a,b,Second" }] } },
+            html: `<form action="/rest/v1/multistep-form/save-form">
+                <select multiple name="f1-choices"><option value="a,b">First</option><option selected>Second</option></select>
+                <select id="f1-country"><option>SK</option></select>
+                <div class="form-group"><input id="f1-details"></div>
+                <button type="button" data-multistep-back-step="1">Back</button>
+                <button type="submit">Next</button>
+            </form>`
+        } });
+    });
+    await page.route("**/save-form?*", route => {
+        savedValues = route.request().postDataJSON();
+        return route.fulfill({ json: { "form-name": "contact", "step-id": 3 } });
+    });
+    await page.route("**/save-draft?*", route => {
+        draftValues = route.request().postDataJSON();
+        return route.fulfill({ json: { success: true } });
+    });
+    const openStep = () => page.evaluate(() => firstForm.loadStep("contact", 2));
+    const choices = page.locator('[name="f1-choices"]');
+    const selected = () => choices.evaluate(el => Array.from(el.selectedOptions, option => option.value));
+    const back = async () => {
+        await page.getByText("Back", { exact: true }).click();
+        await page.locator("#f1-email").waitFor();
+    };
+
+    await openStep();
+    assert.deepEqual(await selected(), ["a,b"]);
+    await choices.selectOption(["a,b", "Second"]);
+    await page.getByText("Next", { exact: true }).click();
+    await page.locator("#f1-email").waitFor();
+    assert.deepEqual(savedValues.choices, ["a,b", "Second"]);
+    assert.equal(savedValues.country, "SK");
+
+    await openStep();
+    assert.deepEqual(await selected(), ["a,b", "Second"]);
+    await page.locator("#f1-details").waitFor({ state: "visible" });
+    await back();
+    assert.deepEqual(draftValues.choices, ["a,b", "Second"]);
+    await openStep();
+    await choices.selectOption([]);
+    await page.locator("#f1-details").waitFor({ state: "hidden" });
+    await back();
+    assert.deepEqual(draftValues.choices, []);
+    await openStep();
+    assert.deepEqual(await selected(), []);
+});
+
+test("hiding a checked contract removes the invoice option until the customer switches back", async t => {
+    const hasContract = { conditions: [{ fieldId: "contract", value: "yes" }] };
+    const page = await createPage(t, prefix => `
+        <div class="form-group"><select id="${prefix}customer">
+            <option value="person">Person</option><option value="company">Company</option>
+        </select></div>
+        <div class="form-group"><input type="checkbox" name="${prefix}contract" value="yes"></div>
+        <div class="form-group">
+            <div class="form-check"><input type="radio" name="${prefix}payment" value="card"></div>
+            <div class="form-check"><input type="radio" name="${prefix}payment" value="invoice"></div>
+        </div>`, {
+        "payment:1": hasContract,
+        contract: { conditions: [{ fieldId: "customer", value: "company" }] }
+    }, [], { email: hasContract });
+    const customer = page.locator("#f1-customer");
+    const contract = page.locator('[name="f1-contract"]');
+    const invoice = page.locator('[name="f1-payment"][value="invoice"]');
+    const email = page.locator("#f1-email");
+    const answers = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+
+    await customer.selectOption("company");
+    await contract.check();
+    await invoice.check();
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+
+    await customer.selectOption("person");
+    await contract.waitFor({ state: "hidden" });
+    await invoice.waitFor({ state: "hidden" });
+    assert.equal(await page.locator('[name="f1-payment"][value="card"]').isVisible(), true);
+    assert.equal(await email.getAttribute("data-requirement-required"), null);
+    const person = await answers();
+    assert.equal(person.contract, undefined);
+    assert.equal(person.payment, undefined);
+
+    await customer.selectOption("company");
+    await invoice.waitFor({ state: "visible" });
+    assert.equal(await contract.isChecked(), true);
+    assert.equal(await invoice.isChecked(), true);
+    assert.equal((await answers()).payment, "invoice");
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+});
+
+test("an empty condition ignores a hidden company name and reacts when it returns", async t => {
+    const page = await createPage(t, prefix => `
+        <div class="form-group"><input type="checkbox" name="${prefix}invoice" value="yes"></div>
+        <div class="form-group"><input id="${prefix}company"></div>
+        <div class="form-group"><input id="${prefix}companyReason"></div>`, {
+        company: { conditions: [{ fieldId: "invoice", value: "yes" }] },
+        companyReason: { conditions: [{ fieldId: "company", operator: "empty" }] }
+    });
+    const invoice = page.locator('[name="f1-invoice"]');
+    const company = page.locator("#f1-company");
+    const reason = page.locator("#f1-companyReason");
+    await invoice.check();
+    await company.fill("Example");
+    await reason.waitFor({ state: "hidden" });
+    await invoice.uncheck();
+    await company.waitFor({ state: "hidden" });
+    await reason.fill("Private purchase");
+    const answers = await page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+    assert.equal(answers.company, undefined);
+    assert.equal(answers.companyReason, "Private purchase");
+    await invoice.check();
+    await reason.waitFor({ state: "hidden" });
+    assert.equal(await company.inputValue(), "Example");
+});
+
+test("visibility follows the individual radio while submission uses the group name", async t => {
+    const whenEmpty = { conditions: [{ fieldId: "delivery", operator: "empty" }] };
+    const page = await createPage(t, prefix => `<div class="form-group">
+        <div class="form-check"><input type="radio" name="${prefix}delivery" value="home"></div>
+        <div class="form-check"><input type="radio" name="${prefix}delivery" value="office"></div>
+    </div>`, {
+        "delivery:1": { conditions: [{ fieldId: "message", value: "staff" }] },
+        email: whenEmpty
+    }, [], { email: whenEmpty });
+    const email = page.locator("#f1-email");
+    const home = page.locator('[name="f1-delivery"][value="home"]');
+    const office = page.locator('[name="f1-delivery"][value="office"]');
+    const answers = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result);
+
+    await office.waitFor({ state: "hidden" });
+    await home.check();
+    assert.equal((await answers()).delivery, "home");
+    await page.locator("#f1-message").fill("staff");
+    await office.check();
+    assert.equal((await answers()).delivery, "office");
+    await email.waitFor({ state: "hidden" });
+    await page.locator("#f1-message").fill("visitor");
+    await office.waitFor({ state: "hidden" });
+    assert.equal((await answers()).delivery, undefined);
+    assert.equal(await home.isVisible(), true);
+    assert.equal(await email.isVisible(), true);
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+
+    await page.locator("#f1-message").fill("staff");
+    await email.waitFor({ state: "hidden" });
+    assert.equal(await office.isChecked(), true);
+    assert.equal((await answers()).delivery, "office");
+    assert.equal(await email.getAttribute("data-requirement-required"), null);
+});
+
+for (const [status, response, errorSelector] of [
+    [200, { code: "VALIDATION_FAILED", fieldErrors: { email: "Choose an available address." } }, ".cs-error-f1-email"],
+    [400, { code: "FORM_STEP_UNCONFIRMED", err_msg: "Check this step again." }, ".alert-danger"]
+]) {
+    test(`${response.code} with errorStepId opens the original step and preserves the current draft`, async t => {
+        const page = await createPage(t);
+        await page.evaluate(() => firstForm.loadStep("contact", 2));
+        await page.locator("#f1-message").fill("My final answer");
+        let draft;
+        await page.route("**/save-draft?*", route => {
+            draft = route.request().postDataJSON();
+            return route.fulfill({ json: { success: true } });
+        });
+        await page.route("**/save-form?*", route => route.fulfill({ status, json: { ...response, errorStepId: 1 } }));
+        await page.locator("#f1-message").evaluate(element => element.form.requestSubmit());
+        const error = page.locator("#multistep-form-wrapper-first " + errorSelector);
+        await error.getByText(response.err_msg || response.fieldErrors.email).waitFor();
+        assert.equal(draft.message, "My final answer");
+        assert.equal(await page.evaluate(() => firstForm.stepId), 1);
+        assert.equal(await error.evaluate(element => element === document.activeElement), true);
+    });
+}
 
 test("file errors display escaped filenames as text without creating HTML or running event handlers", async t => {
     const page = await createPage(t, prefix => `

@@ -17,10 +17,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.text.StringEscapeUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
@@ -109,7 +113,9 @@ public class MultistepFormsService {
     private static final String ITEM_KEY_LABEL_PREFIX = "components.formsimple.label.";
     private static final String ITEM_KEY_HIDE_FIELDS_PREFIX = "components.formsimple.hide.";
     private static final String ITEM_KEY_INPUT_PREFIX = "components.formsimple.input.";
+    private static final String MULTIPLE_CHOICE_SELECTOR = "input[type=checkbox], select[multiple]:not([disabled]):has(option)";
     private static final String AUTOCOMPLETE_FIELD_TYPE = "autocomplete";
+    private static final String INVALID_OPTION_KEY = "components.multistep_form.invalid_option";
     private static final int AUTOCOMPLETE_MIN_TERM_LENGTH = 2;
     private static final int AUTOCOMPLETE_MAX_OPTIONS = 30;
 
@@ -600,7 +606,7 @@ public class MultistepFormsService {
         FormStepEntity step = getValidStepEntity(formName, stepId, request);
         if(step == null) throw new IllegalStateException("Invalid form or step for draft saving.");
         beforeStepSaveCheck(false, request);
-        JSONObject received = readLogicalFormValues(formName, request, false);
+        JSONObject received = readLogicalFormValues(formName, request);
         JSONObject draft = new JSONObject();
         for(FormItemEntity item : getStepItemsForValidation(formName, stepId)) {
             if("captcha".equals(item.getFieldType())) continue;
@@ -780,17 +786,9 @@ public class MultistepFormsService {
         String normalizedTerm = normalizeAutocompleteValue(term);
         if(normalizedTerm.length() < AUTOCOMPLETE_MIN_TERM_LENGTH) return options;
 
-        for(String configuredOption : FormsService.parseIterableValues(item.getValue())) {
-            String label = configuredOption;
-            String value = configuredOption;
-            int separator = configuredOption.indexOf(":");
-            if(separator >= 0) {
-                label = configuredOption.substring(0, separator);
-                value = configuredOption.substring(separator + 1);
-            }
-
-            if(normalizeAutocompleteValue(label).contains(normalizedTerm) || normalizeAutocompleteValue(value).contains(normalizedTerm)) {
-                options.add(new LabelValue(label, value));
+        for(LabelValue option : FormsService.getIterableOptions(item.getValue(), item.getFieldType(), Prop.getInstance(request))) {
+            if(normalizeAutocompleteValue(option.getLabel()).contains(normalizedTerm) || normalizeAutocompleteValue(option.getValue()).contains(normalizedTerm)) {
+                options.add(option);
                 if(options.size() >= AUTOCOMPLETE_MAX_OPTIONS) break;
             }
         }
@@ -910,28 +908,13 @@ public class MultistepFormsService {
             boolean singleChoice = "radio".equals(field.getFieldType()) || "checkbox".equals(field.getFieldType());
             if (iterable == false && singleChoice == false) continue;
 
-            String iterableCode = iterable ? prop.getText("components.formsimple.iterable." + field.getFieldType()) : null;
-            boolean separateLabels = iterable && (AUTOCOMPLETE_FIELD_TYPE.equals(field.getFieldType()) ||
-                (iterableCode != null && iterableCode.contains("${value-label}")));
             List<LabelValue> options = result.computeIfAbsent(field.getItemFormId(), key -> new ArrayList<>());
-            String[] tokens = iterable
-                ? FormsService.parseIterableValues(FormsService.removeUnsupportedEmptyOption(field.getValue(), field.getFieldType(), prop))
-                : new String[] { Tools.getStringValue(field.getValue(), "") };
-            for (String token : tokens) {
-                // The empty-option sentinel is not a comparison value, even without a label placeholder.
-                if (iterable && ":".equals(token)) continue;
-                String label = token;
-                String value = token;
-                int separator = separateLabels ? token.indexOf(':') : -1;
-                if (separator >= 0) {
-                    label = token.substring(0, separator);
-                    value = token.substring(separator + 1);
-                }
+            List<LabelValue> choices = iterable ? FormsService.getIterableOptions(field.getValue(), field.getFieldType(), prop)
+                : List.of(new LabelValue(field.getValue(), field.getValue()));
+            for (LabelValue choice : choices) {
                 // Empty answers use the is_empty / is_not_empty operators.
-                if (Tools.isEmpty(value)) continue;
-                String optionValue = value;
-                if (options.stream().noneMatch(option -> optionValue.equals(option.getValue()))) {
-                    options.add(new LabelValue(label, value));
+                if (Tools.isNotEmpty(choice.getValue()) && options.stream().noneMatch(option -> choice.getValue().equals(option.getValue()))) {
+                    options.add(choice);
                 }
             }
         }
@@ -1153,39 +1136,72 @@ public class MultistepFormsService {
         if (getValidStepEntity(formName, stepId, request) == null) throw new IllegalStateException("Invalid form or step for field validation.");
         beforeStepSaveCheck(false, request);
 
-        FormItemEntity field = getStepItemsForValidation(formName, stepId).stream()
+        List<FormItemEntity> fields = getStepItemsForValidation(formName, stepId).stream()
             .filter(item -> fieldId.equals(item.getItemFormId()))
-            .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Field does not belong to the requested step."));
+            .toList();
+        if (fields.isEmpty()) throw new IllegalArgumentException("Field does not belong to the requested step.");
+        FormItemEntity field = fields.get(0);
 
         if (isFileUploadField(field.getFieldType()) || "captcha".equalsIgnoreCase(field.getFieldType()) || "wysiwyg".equalsIgnoreCase(field.getFieldType())) {
             throw new IllegalArgumentException("Field type does not support blur validation.");
         }
 
-        String value = readLogicalFormValues(formName, request, true).getString(fieldId);
-        JSONObject received = new JSONObject().put(fieldId, value);
+        String value = readLogicalFormValues(formName, request).getString(fieldId);
+        JSONObject received = prepareSubmittedValues(new JSONObject().put(fieldId, value), List.of(field), request);
 
         Map<String, String> errors = new HashMap<>();
-        validateFields(List.of(field), received, false, null, request, errors);
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).isEmpty()
+            ? null : formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId());
+        validateFields(formName, fields, received, false, null, request, errors, Set.of(), formSettings);
         if (errors.containsKey(fieldId) && Tools.isNotEmpty(field.getCustomError())) {
-            errors.put(fieldId, Prop.getInstance(PageLng.getUserLng(request)).getText(field.getCustomError()));
+            errors.put(fieldId, prop.getText(field.getCustomError()));
         }
         return errors;
     }
 
-    /**
-     * Reads submitted JSON, removes reserved {@code |} and {@code ~} separators,
-     * and normalizes form-instance prefixes for validation and saving.
-     *
-     * @param formName logical form name
-     * @param request request containing the JSON body and form-instance counter
-     * @return submitted values keyed by logical field identifier
-     * @throws IOException when reading the request body fails
-     * @throws IllegalStateException when the form counter is invalid or the request body is empty
-     */
-    private JSONObject readFormValues(String formName, HttpServletRequest request) throws IOException {
-        JSONObject received = readLogicalFormValues(formName, request, true);
-        return removeFormCounter(received, getFormCounter(formName, request));
+    /** Trim all eligible values before any visibility or requirement condition is evaluated. */
+    private JSONObject prepareSubmittedValues(JSONObject received, List<FormItemEntity> fields, HttpServletRequest request) {
+        received = removeStorageSeparators(received, fields, request);
+        for (String itemFormId : getTrimFieldIds(fields, request)) {
+            String value = received.optString(itemFormId, "");
+            received.put(itemFormId, value.trim());
+        }
+        return received;
+    }
+
+    /** Use the same fields for condition evaluation in the browser and on the server. */
+    List<String> getTrimFieldIds(String formName, Long stepId, HttpServletRequest request) {
+        return getTrimFieldIds(getStepItemsForValidation(formName, stepId), request);
+    }
+
+    private List<String> getTrimFieldIds(List<FormItemEntity> stepItems, HttpServletRequest request) {
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        List<String> trimFieldIds = new ArrayList<>();
+        for (FormItemEntity stepItem : stepItems) {
+            if (stepItem.getFieldType().startsWith(MULTIUPLOAD_PREFIX) || "captcha".equals(stepItem.getFieldType())) continue;
+
+            // Preserve exact choice values even if a previous field type had trimming enabled.
+            if (Tools.isTrue(stepItem.getTrimValue()) && !isChoiceField(stepItem.getFieldType(), prop) && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
+                trimFieldIds.add(stepItem.getItemFormId());
+            }
+        }
+        return trimFieldIds;
+    }
+
+    /** Keep exact choice values for membership checks while removing legacy storage separators from free input. */
+    private JSONObject removeStorageSeparators(JSONObject received, List<FormItemEntity> fields, HttpServletRequest request) {
+        String json = received.toString();
+        if (!json.contains("|") && !json.contains("~")) return received;
+
+        JSONObject cleaned = new JSONObject(json.replace("|", "").replace("~", ""));
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        for (FormItemEntity field : fields) {
+            if (isChoiceField(field.getFieldType(), prop)) {
+                cleaned.put(field.getItemFormId(), received.opt(field.getItemFormId()));
+            }
+        }
+        return cleaned;
     }
 
     /**
@@ -1194,19 +1210,16 @@ public class MultistepFormsService {
      *
      * @param formName logical form name
      * @param request request containing the JSON body and form-instance counter
-     * @param stripSeparators whether to remove reserved characters used by saved form data
      * @return submitted values with their logical field identifiers unchanged
      * @throws IOException when reading the request body fails
      * @throws IllegalStateException when the form counter is invalid or the request body is empty
      */
-    private JSONObject readLogicalFormValues(String formName, HttpServletRequest request, boolean stripSeparators) throws IOException {
+    private JSONObject readLogicalFormValues(String formName, HttpServletRequest request) throws IOException {
         int formCounter = getFormCounter(formName, request);
         if (formCounter < 1) throw new IllegalStateException("Invalid formCounter for form processing");
 
         String body = request.getReader().lines().collect(Collectors.joining());
         if (Tools.isEmpty(body)) throw new IllegalStateException("Empty request body.");
-        // These characters are reserved as separators in saved form data.
-        if(stripSeparators) body = body.replace("|", "").replace("~", "");
         return new JSONObject(body);
     }
 
@@ -1238,7 +1251,7 @@ public class MultistepFormsService {
         FormStepEntity validStepEntity = getValidStepEntity(formName, stepId, request);
         if(validStepEntity == null) throw new UnconfirmedStepException(request);
 
-        JSONObject received = readFormValues(formName, request);
+        JSONObject received = removeFormCounter(readLogicalFormValues(formName, request), getFormCounter(formName, request));
 
         Map<String, String> errors = new HashMap<>();
 
@@ -1254,7 +1267,13 @@ public class MultistepFormsService {
         requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, null, request);
         FormStepEntity nextStep = getNextStep(formName, validStepEntity, formStepsRepository);
         // A rate-limited retry must retain its CAPTCHA token and must not run processor hooks.
-        if (nextStep == null) SaveFormService.checkSubmissionRate(formSettings, request, true);
+        if (nextStep == null) {
+            SaveFormService.checkSubmissionRate(formSettings, request, true);
+            if (reportInvalidConfirmedOptions(formName, stepId, request, response, formSettings)) {
+                SpamProtection.cancelPost("form", request);
+                return;
+            }
+        }
 
         String attemptKey = getSessionKey(formName, request) + ATTEMPT_SUFFIX;
         if (request.getSession().getAttribute(attemptKey) == null) request.getSession().setAttribute(attemptKey, java.util.UUID.randomUUID().toString());
@@ -1262,6 +1281,7 @@ public class MultistepFormsService {
 
         /* validate required / captcha / XSS (for names and values) */
         List<FormItemEntity> stepItems = getStepItemsForValidation(formName, stepId);
+        received = prepareSubmittedValues(received, stepItems, request);
         // Omitted current-step fields are empty, clear values from a previous submission.
         for (FormItemEntity stepItem : stepItems) {
             String fieldId = stepItem.getItemFormId();
@@ -1272,26 +1292,17 @@ public class MultistepFormsService {
         FormConditionsHandler formConditions = new FormConditionsHandler(formName, request,
             stepItems.stream().map(FormItemEntity::getItemFormId).collect(Collectors.toSet()));
         String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
-        Map<String, Boolean> hiddenByField = new HashMap<>();
-        for (FormItemEntity item : stepItems) {
-            boolean hidden = Tools.isTrue(formConditions.isFieldHiddenByCondition(item, received));
-            // Radio options share an answer; clear it only when every option is hidden.
-            hiddenByField.merge(item.getItemFormId(), hidden, Boolean::logicalAnd);
-        }
-        Set<String> hiddenFields = hiddenByField.entrySet().stream()
-            .filter(Entry::getValue)
-            .map(Entry::getKey)
-            .collect(Collectors.toSet());
-        validateFields(stepItems, received, spamProtectionEnabled, formConditions, request, errors);
-        // Clear hidden answers after validation so cleanup cannot change dependent field conditions.
-        hiddenFields.forEach(fieldId -> received.put(fieldId, ""));
+        StepVisibility visibility = clearHiddenAnswers(stepItems, received, formConditions);
+        validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
 
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
 
         JSONObject pendingAnswers = new JSONObject();
         for (FormItemEntity item : stepItems) {
-            if (!"captcha".equals(item.getFieldType())) pendingAnswers.put(item.getItemFormId(), Tools.join(asArray(item.getItemFormId(), received), ","));
+            if (!"captcha".equals(item.getFieldType()) && !errors.containsKey(item.getItemFormId())) {
+                pendingAnswers.put(item.getItemFormId(), Tools.join(asArray(item.getItemFormId(), received), ","));
+            }
         }
         // Later-step answers may control earlier requirements. Reject changed dependencies before hooks.
         requireStepConfirmations(formName, validStepEntity, false, spamProtectionEnabled, formSettings, pendingAnswers, request);
@@ -1307,13 +1318,19 @@ public class MultistepFormsService {
             customStepInterceptor(formProcessor, formName, formSettings, validStepEntity, received, request, errors);
         }
 
+        // Processor changes can affect other fields. Recheck the step without consuming CAPTCHA again.
+        if (formProcessor != null && errors.isEmpty()) {
+            visibility = clearHiddenAnswers(stepItems, received, formConditions);
+            validateFields(formName, stepItems, received, false, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
+        }
+
         if(errors.isEmpty()) {
             //Save step of form - its LOCAL save into session, NOT db save
             saveStepData(formName, stepId, received, request);
-            updateDraftAfterSave(formName, stepId, hiddenFields, request);
+            updateDraftAfterSave(formName, stepId, visibility.hiddenFields(), request);
             StepConfirmation confirmation = new StepConfirmation(request.getSession().getId(), getSessionKey(formName, request),
                 (String) request.getSession().getAttribute(attemptKey), validStepEntity.getCurrentPosition(), getConfirmedValues(formName, stepId, request).toString(),
-                formConditions.getSessionDependencies(), validationRules);
+                formConditions.getSessionDependencies(), validationRules, visibility.hiddenRadioIds());
             request.getSession().setAttribute(getSessionKey(formName, request) + CONFIRMED_STEP_SUFFIX + stepId, confirmation);
 
             // Validation success
@@ -1361,13 +1378,89 @@ public class MultistepFormsService {
         }
     }
 
+    private record StepVisibility(Set<String> hiddenFields, Set<Long> hiddenRadioIds) { }
+
+    /** Clear hidden answers in batches so dependent conditions see the same values regardless of field order. */
+    private StepVisibility clearHiddenAnswers(List<FormItemEntity> items, JSONObject received, FormConditionsHandler conditions) {
+        Map<String, Object> cleared = new HashMap<>();
+        for (int pass = 0; ; pass++) {
+            Set<Long> hiddenRadioIds = new HashSet<>();
+            Map<String, Boolean> hiddenByField = new HashMap<>();
+            for (FormItemEntity item : items) {
+                boolean hidden = Tools.isTrue(conditions.isFieldHiddenByCondition(item, received));
+                if (hidden && "radio".equals(item.getFieldType())) hiddenRadioIds.add(item.getId());
+                // Radio options share an answer. Clear it only when every option is hidden.
+                hiddenByField.merge(item.getItemFormId(), hidden, Boolean::logicalAnd);
+            }
+            boolean changed = false;
+            for (Entry<String, Boolean> field : hiddenByField.entrySet()) {
+                String id = field.getKey();
+                if (field.getValue() && !"".equals(received.opt(id))) {
+                    cleared.put(id, received.opt(id));
+                    received.put(id, "");
+                    changed = true;
+                } else if (!field.getValue() && cleared.containsKey(id) && pass < hiddenByField.size()) {
+                    // EMPTY can reveal a submitted answer. Stop restoring after the longest possible acyclic chain.
+                    received.put(id, cleared.remove(id));
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                hiddenByField.values().removeIf(Boolean.FALSE::equals);
+                return new StepVisibility(hiddenByField.keySet(), hiddenRadioIds);
+            }
+        }
+    }
+
     private record StepConfirmation(String sessionId, String sessionKey, String attemptId, int position, String answers,
-            Map<String, String> dependencies, String rules) implements Serializable { }
+            Map<String, String> dependencies, String rules, Set<Long> hiddenRadioIds) implements Serializable { }
+
+    /** Recheck earlier selections against the current options and form settings before the final save. */
+    private boolean reportInvalidConfirmedOptions(String formName, Long finalStepId, HttpServletRequest request, JSONObject response,
+            FormSettingsEntity formSettings) throws UnconfirmedStepException {
+        String key = getSessionKey(formName, request);
+        HttpSession session = request.getSession();
+        Prop prop = Prop.getInstance(PageLng.getUserLng(request));
+        Map<Long, List<FormItemEntity>> earlierSteps = getValidationFields(formName).stream()
+            .filter(field -> !finalStepId.equals(field.getStepId()))
+            .collect(Collectors.groupingBy(FormItemEntity::getStepId, LinkedHashMap::new, Collectors.toList()));
+        for (var step : earlierSteps.entrySet()) {
+            if (!(session.getAttribute(key + CONFIRMED_STEP_SUFFIX + step.getKey()) instanceof StepConfirmation proof)) {
+                throw new UnconfirmedStepException(request);
+            }
+            JSONObject answers = new JSONObject(proof.answers());
+            Set<String> invalidChoices = getInvalidChoices(formName, step.getValue(), answers, proof.hiddenRadioIds(), prop, request, formSettings);
+            Map<String, String> errors = new LinkedHashMap<>();
+            for (FormItemEntity field : step.getValue()) {
+                String id = field.getItemFormId();
+                if (invalidChoices.contains(id)) {
+                    errors.put(id, prop.getText(Tools.isEmpty(field.getCustomError()) ? INVALID_OPTION_KEY : field.getCustomError()));
+                }
+            }
+            if (errors.isEmpty()) continue;
+            response.put("fieldErrors", errors);
+            response.put("errorStepId", step.getKey());
+            tryIncrementFieldErrorCount(formName, CloudToolsForCore.getDomainId(), new ArrayList<>(errors.keySet()));
+            return true;
+        }
+        return false;
+    }
 
     /** A recoverable flow rejection that must not enter the controller's persistent error audit. */
     public static class UnconfirmedStepException extends SaveFormException {
+        private final Long errorStepId;
+
         private UnconfirmedStepException(HttpServletRequest request) {
+            this(request, null);
+        }
+
+        private UnconfirmedStepException(HttpServletRequest request, Long errorStepId) {
             super(Prop.getInstance(PageLng.getUserLng(request)).getText("checkform.fail_requiredFields"), false, null);
+            this.errorStepId = errorStepId;
+        }
+
+        Long getErrorStepId() {
+            return errorStepId;
         }
     }
 
@@ -1384,8 +1477,13 @@ public class MultistepFormsService {
             Object stored = session.getAttribute(key + CONFIRMED_STEP_SUFFIX + step.getId());
             if (!(stored instanceof StepConfirmation proof) || !session.getId().equals(proof.sessionId()) || !key.equals(proof.sessionKey())
                     || !proof.attemptId().equals(session.getAttribute(key + ATTEMPT_SUFFIX))
-                    || position != proof.position() || !new JSONObject(proof.answers()).similar(getConfirmedValues(formName, step.getId(), request))
-                    || !proof.rules().equals(getConfirmationRules(getStepItemsForValidation(formName, step.getId()), conditions, spamProtectionEnabled, settings, request))) {
+                    || position != proof.position()) {
+                throw new UnconfirmedStepException(request);
+            }
+            if (!proof.rules().equals(getConfirmationRules(getStepItemsForValidation(formName, step.getId()), conditions, spamProtectionEnabled, settings, request))) {
+                throw new UnconfirmedStepException(request, step.getId());
+            }
+            if (!new JSONObject(proof.answers()).similar(getConfirmedValues(formName, step.getId(), request))) {
                 throw new UnconfirmedStepException(request);
             }
             for (Entry<String, String> dependency : proof.dependencies().entrySet()) {
@@ -1649,7 +1747,7 @@ public class MultistepFormsService {
 
     /**
      * Store validated step values into HTTP session using stable field keys.
-     * Checkbox and radio choices also retain their exact values in a separate array
+     * Checkboxes, radios and multiple selects also retain their exact values in a separate array
      * so values containing commas can be restored alongside the legacy joined string.
      *
      * @param formName logical form name
@@ -1670,11 +1768,7 @@ public class MultistepFormsService {
             } else {
                 request.getSession().setAttribute(prefix + stepItem.getItemFormId(), stringValue);
                 String selectedValuesKey = sessionKey + SELECTED_VALUES_SESSION_KEY_SUFFIX + stepItem.getItemFormId();
-                String inputHtml = prop.getText(ITEM_KEY_INPUT_PREFIX + stepItem.getFieldType());
-                if(inputHtml != null && inputHtml.contains("${iterable}")) {
-                    inputHtml += prop.getText("components.formsimple.iterable." + stepItem.getFieldType());
-                }
-                if(inputHtml != null && Jsoup.parseBodyFragment(inputHtml).selectFirst("input[type=checkbox], input[type=radio]") != null) {
+                if (hasChoiceControl(stepItem.getFieldType(), prop, MULTIPLE_CHOICE_SELECTOR + ", input[type=radio]")) {
                     // Keep exact choices for restoration without changing the legacy string session value.
                     request.getSession().setAttribute(selectedValuesKey, values);
                 } else {
@@ -1685,22 +1779,27 @@ public class MultistepFormsService {
     }
 
     /**
-     * Validates step fields against required, CAPTCHA, XSS, and regular-expression rules.
+     * Validates step fields against allowed choices, required, CAPTCHA, XSS, and regular-expression rules.
      * Multi-upload fields are handled separately by {@link #validateFileFields}.
-     * Eligible text values are trimmed in the submitted payload. When condition evaluation
-     * is disabled, only the static required flag is used and visibility rules are ignored.
+     * When condition evaluation is disabled, only the static required flag is used and visibility rules are ignored.
      * Regular-expression rules also check empty required fields, but skip empty optional fields.
      *
+     * @param formName              name used to resolve the current form instance
      * @param stepItems             field definitions belonging to the current step
-     * @param received              mutable submitted field values, updated when trimming is enabled
+     * @param received              prepared submitted field values
      * @param spamProtectionEnabled whether CAPTCHA validation is active
      * @param formConditionsHandler shared evaluator for this validation, or {@code null} to skip conditions
      * @param request               HTTP request with localization/session context
      * @param errors                mutable map collecting field validation errors
+     * @param hiddenRadioIds        individual radio rows excluded by visibility conditions
+     * @param formSettings          settings used to render options in custom field templates
      * @throws SaveFormException when anti-spam XSS checks fail
      */
-    private void validateFields(List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled, FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors) throws SaveFormException {
+    private void validateFields(String formName, List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
+            FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors,
+            Set<Long> hiddenRadioIds, FormSettingsEntity formSettings) throws SaveFormException {
         Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
+        Set<String> invalidChoices = getInvalidChoices(formName, stepItems, received, hiddenRadioIds, prop, request, formSettings);
         List<RegExpEntity> allRegExps = FormDB.getInstance().getAllRegularExpressionAsEntity();
 
         for(FormItemEntity stepItem : stepItems) {
@@ -1737,16 +1836,17 @@ public class MultistepFormsService {
             }
 
             // XSS check of values
-            for(String value : asArray(stepItem.getItemFormId(), received)) {
-                if(DocTools.testXss(value)) {
+            Object answer = received.opt(itemFormId);
+            Iterable<?> submittedValues = answer instanceof JSONArray array ? array : List.of(received.optString(itemFormId, ""));
+            for (Object value : submittedValues) {
+                if(DocTools.testXss(value.toString())) {
                     throw new SaveFormException(prop.getText("checkform.fail_probablySpamBot"), "probablySpamBot", false, null);
                 }
             }
 
-            // Trim text field values when trimValue is enabled (iterable/wysiwyg fields are excluded)
-            if (Tools.isTrue(stepItem.getTrimValue()) && isFieldtypeIterable(stepItem.getFieldType(), prop) == false && !"wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
-                String value = received.optString(itemFormId, "");
-                received.put(itemFormId, value.trim());
+            if (invalidChoices.contains(itemFormId)) {
+                errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
+                continue;
             }
 
             // Check if field is required (static flag or dynamic requirement conditions) - IF requiredByFields is set (is not null) use it as higher priority indicator
@@ -1811,6 +1911,145 @@ public class MultistepFormsService {
                 }
             }
         }
+    }
+
+    private static boolean isChoiceField(String type, Prop prop) {
+        return "radio".equals(type) || isFieldtypeIterable(type, prop) || !getTemplateChoiceControls(getChoiceTemplate(type, prop)).isEmpty();
+    }
+
+    /** Insert one sample item where it is rendered so option elements belong to their select. */
+    private static boolean hasChoiceControl(String type, Prop prop, String selector) {
+        String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
+        if (Tools.isEmpty(html)) return false;
+        if (html.contains("${iterable}")) {
+            html = html.replace("${iterable}", prop.getText("components.formsimple.iterable." + type));
+        }
+        return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
+    }
+
+    /** Autocomplete loads its options from a separate endpoint. */
+    private static String getChoiceTemplate(String type, Prop prop) {
+        if (AUTOCOMPLETE_FIELD_TYPE.equals(type)) return "";
+        String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
+        return Strings.CI.containsAny(html, "checkbox", "radio", "<select", "${iterable}") ? html : "";
+    }
+
+    /** Apply the same field and form placeholders as the HTML sent to the browser. */
+    private static Elements renderChoiceControls(String formName, FormItemEntity field, String domIdPrefix,
+            Prop prop, HttpServletRequest request, FormSettingsEntity formSettings) {
+        String html = getChoiceTemplate(field.getFieldType(), prop);
+        if (html.isEmpty()) return new Elements();
+        JSONObject item = FormHtmlHandler.getTemplateItem(field, domIdPrefix, prop);
+        String recipients = formSettings == null ? "" : formSettings.getRecipients();
+        html = FormsService.replaceFields(html, formName, formSettings, recipients, item,
+            prop.getText("components.formsimple.requiredLabelAdd"), false, false, null, prop, request);
+        return getTemplateChoiceControls(html);
+    }
+
+    /** Finds checkboxes, radio buttons or a single select even when its last option has been removed. */
+    private static Elements getTemplateChoiceControls(String html) {
+        if (html.isEmpty()) return new Elements();
+        var template = Jsoup.parseBodyFragment(html);
+        var inputs = template.select("input[type=checkbox], input[type=radio]");
+        if (!inputs.isEmpty()) return inputs;
+        var selects = template.select("select");
+        return selects.size() == 1 ? selects : new Elements();
+    }
+
+    /** A disabled fieldset exempts controls inside its first direct legend. */
+    private static boolean isDisabledControl(Element control) {
+        if (control.hasAttr("disabled")) return true;
+        for (Element child = control; child.parent() != null; child = child.parent()) {
+            Element parent = child.parent();
+            if (parent.nameIs("fieldset") && parent.hasAttr("disabled") && child != parent.selectFirst("> legend")) return true;
+        }
+        return false;
+    }
+
+    /** Allow one radio choice or one value per enabled checkbox, even when several share a value. */
+    private static boolean hasInvalidInputSelection(Elements inputs, String fieldId, String domIdPrefix, JSONArray selected) {
+        List<String> allowed = new ArrayList<>();
+        String groupType = null;
+        for (Element input : inputs) {
+            if (isDisabledControl(input)) continue;
+            // Match the browser's name/id lookup and strip only this form instance's prefix.
+            String name = input.attr("name");
+            if (name.isEmpty()) name = input.id();
+            if (name.startsWith(domIdPrefix)) name = name.substring(domIdPrefix.length());
+            String type = input.attr("type");
+            if (!name.equals(fieldId) && (inputs.size() > 1 || "radio".equalsIgnoreCase(type))) continue;
+            if (groupType == null) groupType = type;
+            if (!groupType.equalsIgnoreCase(type)) continue;
+            allowed.add(input.hasAttr("value") ? input.attr("value") : "on");
+        }
+        if ("radio".equalsIgnoreCase(groupType) && selected.length() != 1) return true;
+        return hasInvalidSelection(allowed, selected);
+    }
+
+    /** Validate each logical choice once, combining visible radio rows before checking their shared answer. */
+    private Set<String> getInvalidChoices(String formName, List<FormItemEntity> fields, JSONObject answers, Set<Long> hiddenRadioIds,
+            Prop prop, HttpServletRequest request, FormSettingsEntity formSettings) {
+        String domIdPrefix = FormHtmlHandler.getDomIdPrefix(getFormCounter(formName, request));
+        Set<String> invalid = new HashSet<>();
+        Map<String, Elements> inputGroups = new HashMap<>();
+        for (FormItemEntity field : fields) {
+            String id = field.getItemFormId();
+            Object answer = answers.opt(id);
+            if (answer == null || "".equals(answer)) continue;
+            if (answer instanceof JSONArray array && (array.isEmpty() || (array.length() == 1 && "".equals(array.get(0))))) continue;
+
+            if ("radio".equals(field.getFieldType())) {
+                Elements group = inputGroups.computeIfAbsent(id, key -> new Elements());
+                // Older confirmations without visibility data cannot establish an allowed radio choice.
+                if (hiddenRadioIds == null || hiddenRadioIds.contains(field.getId())) continue;
+                Elements controls = renderChoiceControls(formName, field, domIdPrefix, prop, request, formSettings);
+                group.addAll(controls.select("input[type=radio]"));
+                continue;
+            }
+
+            Elements controls = renderChoiceControls(formName, field, domIdPrefix, prop, request, formSettings);
+            if (!controls.isEmpty() && controls.first().nameIs("input")) {
+                inputGroups.put(id, controls);
+            } else if (!controls.isEmpty() || isFieldtypeIterable(field.getFieldType(), prop)) {
+                if (hasInvalidSelectOption(field, controls.first(), selectedValues(answer), prop)) invalid.add(id);
+            }
+        }
+        for (Entry<String, Elements> group : inputGroups.entrySet()) {
+            String id = group.getKey();
+            if (hasInvalidInputSelection(group.getValue(), id, domIdPrefix, selectedValues(answers.opt(id)))) invalid.add(id);
+        }
+        return invalid;
+    }
+
+    private static JSONArray selectedValues(Object answer) {
+        return answer instanceof JSONArray array ? array : new JSONArray().put(answer);
+    }
+
+    private static boolean hasInvalidSelectOption(FormItemEntity field, Element control, JSONArray selected, Prop prop) {
+        List<String> allowed = new ArrayList<>();
+        if (control != null) {
+            if (isDisabledControl(control) || (selected.length() > 1 && !control.hasAttr("multiple"))) return true;
+            for (Element option : control.select("option:not([disabled])")) {
+                if (option.closest("optgroup[disabled]") != null) continue;
+                // Without a value attribute, browsers collapse ASCII whitespace in the option text.
+                String value = option.hasAttr("value") ? option.val() : StringUtils.strip(option.wholeText().replaceAll("[\\t\\n\\f\\r ]+", " "), " ");
+                allowed.add(value);
+            }
+        } else {
+            if (!AUTOCOMPLETE_FIELD_TYPE.equals(field.getFieldType()) || selected.length() != 1) return true;
+            for (LabelValue option : FormsService.getIterableOptions(field.getValue(), field.getFieldType(), prop)) {
+                allowed.add(option.getValue());
+            }
+        }
+        return hasInvalidSelection(allowed, selected);
+    }
+
+    /** Each rendered option can be selected once, even when several options share a value. */
+    private static boolean hasInvalidSelection(List<String> allowed, JSONArray selected) {
+        for (Object value : selected) {
+            if (!(value instanceof String text) || !allowed.remove(text)) return true;
+        }
+        return false;
     }
 
     /**
@@ -2054,7 +2293,7 @@ public class MultistepFormsService {
      * @param received JSON payload
      * @return normalized array of submitted values, never {@code null}
      */
-    private String[] asArray(String name, JSONObject received) {
+    static String[] asArray(String name, JSONObject received) {
         if(received.has(name) == false) return new String[0];
 
         Object raw = received.opt(name);
@@ -2173,7 +2412,11 @@ public class MultistepFormsService {
         copy.setStepId(source.getStepId());
         copy.setItemFormId(source.getItemFormId());
         copy.setLabel(source.getLabel());
+        copy.setPlaceholder(source.getPlaceholder());
+        copy.setHint(source.getHint());
+        copy.setTooltip(source.getTooltip());
         copy.setFieldType(source.getFieldType());
+        copy.setValue(source.getValue());
         copy.setRegexValidation(source.getRegexValidation());
         copy.setRequired(source.getRequired());
         copy.setCustomError(source.getCustomError());
@@ -2320,7 +2563,7 @@ public class MultistepFormsService {
      */
     private JSONObject removeFormCounter(JSONObject received, int formCounter) {
         // loop received and remove form counter + "-" as prefix from keys
-        String prefix = "f" + formCounter + "-";
+        String prefix = FormHtmlHandler.getDomIdPrefix(formCounter);
         JSONObject cleaned = new JSONObject();
         for (String key : received.keySet()) {
             Object value = received.get(key);
