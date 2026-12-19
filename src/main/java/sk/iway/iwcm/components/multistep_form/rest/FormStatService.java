@@ -29,6 +29,7 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
 import sk.iway.iwcm.components.forms.FormsEntity;
 import sk.iway.iwcm.components.forms.FormsRepository;
+import sk.iway.iwcm.components.forms.FormsService;
 import sk.iway.iwcm.components.forms.FormsServiceImpl;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity;
 import sk.iway.iwcm.database.ComplexQuery;
@@ -424,9 +425,10 @@ public class FormStatService {
                 String fieldType = allowedItem.getFieldType().toLowerCase();
 
                 if(fieldType.contains("checkboxgroup")) {
+                    // Only raw commas separate choices. Decode each token once, after splitting.
                     for(String v : splitMultiValueTokens(value)) {
                         if(Tools.isEmpty(v)) continue;
-                        addMapValue(allData, key, v);
+                        addMapValue(allData, key, v.replace(FormsService.ESCAPED_CHOICE_COMMA, ",").replace("&#124;", "|"));
                     }
                 } else if(fieldType.contains("select")) {
                     String[] options = splitMultiValueTokens(allowedItem.getValue());

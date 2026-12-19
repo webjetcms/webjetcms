@@ -6,8 +6,11 @@ const form = 'form[name="formMailForm-Multistepform_screens"]';
 Scenario('Reject HTML-inserted options and accept either individual radio in the Pohlavie group @current', async ({ I }) => {
     I.amOnPage('/apps/multistep-formular/for-screenshots.html');
     I.waitForVisible(form + ' #f1-meno-1');
-    I.fillField('#f1-meno-1', 'Autotest');
-    I.fillField('#f1-priezvisko-1', 'Options');
+    I.fillField('#f1-meno-1', 'AutotestForOptions');
+    I.fillField('#f1-priezvisko-1', 'OptionsTest');
+    // Selecting Hyundai reveals the conditional email field.
+    I.checkOption('#f1-checkboxgroup-1-1');
+    I.waitForVisible('#f1-email-1');
     I.fillField('#f1-email-1', 'options-autotest@example.com');
     I.checkOption('#f1-checkboxgroup-1-0');
     const fields = ['checkboxgroup-1', 'radiogroup-1', 'pohlavie-false'];

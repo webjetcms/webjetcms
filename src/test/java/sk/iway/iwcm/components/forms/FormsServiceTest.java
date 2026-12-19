@@ -16,11 +16,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -30,6 +33,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
@@ -49,12 +54,37 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
+import sk.iway.iwcm.form.FormDetails;
+import sk.iway.iwcm.form.XLSServlet;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.PermissionGroupBean;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
 class FormsServiceTest {
+
+    @Test
+    void exportsCheckboxCommasAsTextWithoutDecodingLiteralEntitiesTwice() throws IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Identity admin = new Identity();
+        admin.setAdmin(true);
+        request.getSession().setAttribute(Constants.USER_KEY, admin);
+        request.setParameter("formname", "autotest");
+        FormDetails row = new FormDetails();
+        row.setColNames(Map.of("combined", 0, "separate", 1, "literal", 2));
+        row.setData("combined~A&#44;B|separate~A,B|literal~&amp;#44;");
+        request.setAttribute("data", List.of(row));
+
+        XLSServlet.doExport(request, response);
+        try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            var cells = workbook.getSheetAt(0).getRow(0);
+            assertEquals("A,B", cells.getCell(2).getStringCellValue());
+            assertEquals("A,B", cells.getCell(3).getStringCellValue());
+            assertEquals("&#44;", cells.getCell(4).getStringCellValue());
+        }
+        assertEquals("A,B", row.getNameValueTable().get("combined"));
+    }
 
     /** Removing a hidden empty option preserves the remaining label and submitted value before and after saving. */
     @ParameterizedTest

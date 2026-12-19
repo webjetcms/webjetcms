@@ -128,6 +128,8 @@ components.formsimple.input.wysiwyg=<div class="form-group"><label for="${id}">$
 components.formsimple.hide.wysiwyg=placeholder
 ```
 
+Ak šablóna samostatného checkboxu alebo rádia používa `value="${value}"` alebo `value="${valueSanitized}"`, editor [viackrokového formulára](../multistep-form/README.md) vyžaduje **Predvyplnenú hodnotu**. V kľúči `components.formsimple.hide.NAZOV` preto ponechajte pole `value` dostupné. Ak má byť hodnota skrytá pred redaktorom, nastavte ju priamo v šablóne, napríklad `value="true"` ako pri súhlase s podmienkami.
+
 !>**Upozornenie pre viackrokové formuláre:** vlastná definícia `components.formsimple.input.NAZOV`, ktorá obsahuje natívny element `<input type="file">`, nebude fungovať. Nahrávanie súborov je podporované iba pomocou komponentu `Dropzone`.
 V kóde je možné použiť nasledovné značky, ktoré sa pri zobrazení formuláru nahradia:
 

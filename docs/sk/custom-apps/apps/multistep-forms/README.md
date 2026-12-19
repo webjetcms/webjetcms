@@ -6,6 +6,27 @@ Vlastný spracovateľ vám umožní overiť údaje v jednotlivých krokoch, odos
 
 WebJET CMS volá spracovateľa pri odoslaní kroku. Pri [validácii po opustení poľa](../../../redactor/apps/multistep-form/README.md#validácia-pri-opustení-poľa) ani pri [návrate na predchádzajúci krok](../../../redactor/apps/multistep-form/README.md#návrat-na-predchádzajúci-krok) ho nevolá. Rozpracované údaje ukladá v HTTP session oddelene od potvrdených odpovedí.
 
+## Obnovenie rozpracovaných údajov
+
+Pri návrate tlačidlom **Späť** alebo pri automatickom návrate na opravu skoršieho kroku uloží `save-draft` celý rozpracovaný krok bez validácie. Uloženie konceptu krok nepotvrdí.
+
+Odpoveď `get-step` obsahuje príznak `lastStep`. Iba ak má hodnotu `false`, prehliadač pri prechode dopredu pripojí k odpovediam v `POST /rest/v1/multistep-form/save-form` aj rozpracované hodnoty podmienečne skrytých polí. Pri finálnom odoslaní formulára alebo pri komunikácii so starším serverom objekt `draftValues` vynechá.
+
+Kľúče v `draftValues` sú identifikátory položiek bez prefixu inštancie. Hodnotou je reťazec alebo pole reťazcov. Napríklad po vymazaní kontaktu, zrušení výberu služieb a zmene dopravy môže mať požiadavka nasledujúce telo.
+
+```json
+{
+  "doprava-true": "Osobný odber",
+  "draftValues": { "kontakt-1": "", "sluzby-1": [] }
+}
+```
+
+Server oddelí `draftValues` pred vyhodnotením podmienok, validáciou a volaním spracovateľa. Po úspešnom potvrdení kroku uchová v koncepte len tie z priložených hodnôt, ktoré podľa pravidiel formulára patria skrytým poliam. Rovnako ako pri návrate späť vynechá CAPTCHA a z formátovaného textu odstráni nepovolené HTML.
+
+Pri samostatných rádiách so spoločným názvom má prednosť potvrdená viditeľná voľba. Prázdny reťazec aj prázdne pole možností prepíšu starý údaj. Ak klient hodnotu skrytého poľa vynechá, pôvodný koncept zostane zachovaný.
+
+Pri načítaní kroku cez `get-step` má hodnota z `draftValues` prednosť pred `savedValues` a pred hodnotou v HTML. Pri potvrdení viditeľného poľa sa aj jeho prípadný koncept aktualizuje podľa výsledku spracovania vrátane orezania medzier. Značky položiek a podmienky v ďalších krokoch používajú iba potvrdené odpovede. Po dokončení alebo definitívnom ukončení pokusu server koncepty odstráni.
+
 ## Pridanie nového spracovateľa
 
 1. Vytvorte verejnú triedu, ktorá implementuje [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) a má verejný bezparametrický konštruktor.
@@ -35,6 +56,21 @@ Ak obe metódy skončia bez chýb, WebJET CMS znova vyhodnotí podmienky podľa 
 Potvrdené odpovede v HTTP session nemeňte. Pred dokončením formulára ich WebJET CMS znova skontroluje a pri zmene môže odoslanie odmietnuť. Hodnotu poľa môžete prečítať cez `request.getSession().getAttribute(MultistepFormsService.getSessionKey(formName, request) + "_" + itemFormId)`.
 
 Údaje pre externý systém naformátujte a odošlite až v `handleFormSave`. WebJET CMS túto metódu zavolá po potvrdení všetkých krokov. Vráťte `true`, ak má údaje následne uložiť aj WebJET CMS, alebo `false`, ak stačí vlastné uloženie.
+
+## Uložené hodnoty skupiny zaškrtávacích polí
+
+Pri priamom čítaní `forms.data` oddeľte položky podľa `|` a identifikátor od hodnoty podľa prvej `~`. Pre `checkboxgroup` rozdeľte hodnotu podľa čiarok ešte pred dekódovaním entít. Ak je hodnota šifrovaná, najprv dešifrujte celý obsah poľa.
+
+| Výber | Zápis v `forms.data` bez šifrovania |
+| --- | --- |
+| Jedna možnosť `A,B` | `baliky~A&#44;B` |
+| Dve možnosti `A` a `B` | `baliky~A,B` |
+| Dve možnosti `A,B` a `C` | `baliky~A&#44;B,C` |
+| Doslovný text `&#44;` | `baliky~&amp;#44;` |
+
+`SaveFormService` používa presné hodnoty potvrdené v session. Po filtrovaní HTML zapíše čiarku v možnosti ako `&#44;`. Znak `|` sa ukladá ako `&#124;` a v nešifrovanej hodnote sa `~` ukladá ako `&#126;`. Oddeľovače v každej možnosti dekódujte iba raz, pred spracovaním `&amp;`. Pre [podmienky](../../../redactor/apps/multistep-form/README.md#vyhodnocovanie-pravidiel), spracovateľa a textové výstupy zostáva zachovaný spojený text.
+
+Ak presné hodnoty v session chýbajú alebo ich spojením nevznikne aktuálna odpoveď, uloží sa pôvodný text. Staršie záznamy sa neprepisujú. Z pôvodného zápisu `baliky~A,B` sa nedá určiť, či návštevník vybral jednu alebo dve možnosti. Štatistika ho spracuje ako dve možnosti aj v období, ktoré obsahuje odpovede z oboch verzií. Uložené HTML môže obsahovať označené políčka, ale nemusí obsahovať ich odoslané hodnoty.
 
 ## Príklad implementácie
 

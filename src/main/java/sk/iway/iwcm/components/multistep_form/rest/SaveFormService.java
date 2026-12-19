@@ -3,11 +3,13 @@ package sk.iway.iwcm.components.multistep_form.rest;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ import sk.iway.iwcm.common.SearchTools;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsEntity;
 import sk.iway.iwcm.components.forms.FormsEntity;
 import sk.iway.iwcm.components.forms.FormsRepository;
+import sk.iway.iwcm.components.forms.FormsService;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity;
 import sk.iway.iwcm.components.multistep_form.mvc.MultistepFormApp;
 import sk.iway.iwcm.components.multistep_form.support.SaveFormException;
@@ -363,7 +366,18 @@ public class SaveFormService {
 
             //escape HTML code if needed
             String code = prop.getText("components.formsimple.input." + stepItem.getFieldType());
-            sessionValue = filterHtml(code, sessionValue);
+            String[] choices = null;
+            if (sessionValue.contains(",") && stepItem.getFieldType().toLowerCase().contains("checkboxgroup")) {
+                choices = MultistepFormsService.getSavedSelectedValues(formName, stepItem.getItemFormId(), request);
+            }
+            if (choices != null) {
+                // Escape literal commas after HTML filtering so a submitted "&#44;" remains distinct.
+                sessionValue = Arrays.stream(choices)
+                    .map(choice -> filterHtml(code, choice).replace(",", FormsService.ESCAPED_CHOICE_COMMA))
+                    .collect(Collectors.joining(","));
+            } else {
+                sessionValue = filterHtml(code, sessionValue);
+            }
             //disable pipe as it is used as separator
             sessionValue = Tools.replace(sessionValue, "|", "&#124;");
 
@@ -386,6 +400,7 @@ public class SaveFormService {
             data.append(value).append("|");
 
             // Keep filtered values available for email and PDF rendering before encryption.
+            if (choices != null) sessionValue = sessionValue.replace(FormsService.ESCAPED_CHOICE_COMMA, ",");
             formData.put(stepItem.getItemFormId(), sessionValue.trim());
         }
 
