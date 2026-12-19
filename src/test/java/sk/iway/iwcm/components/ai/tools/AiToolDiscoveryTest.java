@@ -52,6 +52,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import org.mockito.listeners.MockCreationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
@@ -152,6 +154,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Exercises both discovery steps through the same named-call filter and MVC handlers used by assistants. */
 class AiToolDiscoveryTest {
     private static final String BASE = "/admin/rest/ai/tools";
+    private final List<Object> mocks = new ArrayList<>();
+    private final MockCreationListener trackMocks = (mock, settings) -> mocks.add(mock);
     private final AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
     private final MockHttpSession session = new MockHttpSession();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -227,6 +231,7 @@ class AiToolDiscoveryTest {
 
     @BeforeEach
     void setUp() {
+        Mockito.framework().addListener(trackMocks);
         var dispatcher = mock(ServletRegistration.class);
         when(dispatcher.getMappings()).thenReturn(List.of("/"));
         context.setServletContext(new MockServletContext() {
@@ -261,8 +266,14 @@ class AiToolDiscoveryTest {
 
     @AfterEach
     void tearDown() {
-        SecurityContextHolder.clearContext();
-        context.close();
+        try {
+            SecurityContextHolder.clearContext();
+            context.close();
+        } finally {
+            // Recorded MVC requests and stubbed answers can keep the closed context and its tool schemas alive.
+            Mockito.framework().removeListener(trackMocks);
+            mocks.forEach(Mockito.framework()::clearInlineMock);
+        }
     }
 
     @Test
