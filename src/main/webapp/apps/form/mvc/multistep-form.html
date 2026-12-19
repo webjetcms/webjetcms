@@ -24,7 +24,7 @@
 </script>
 
 <script type="module" th:inline="javascript">
-    import { MultistepForm } from '/apps/form/mvc/multistep-form.js';
+    import { MultistepForm } from '/apps/form/mvc/multistep-form.js?v=[(${assetVersion})]';
 
     new MultistepForm(
         {

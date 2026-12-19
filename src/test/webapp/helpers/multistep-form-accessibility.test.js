@@ -26,6 +26,7 @@ async function createPage(t, additionalFields = () => "", visibilityConditions =
             const prefix = request.headers()["x-csrf-token"] === "first" ? "f1-" : "f2-";
             return route.fulfill({ json: {
                 domIdPrefix: prefix,
+                lastStep: false,
                 validateOnBlur: true,
                 trimFieldIds,
                 visibilityConditions,
@@ -318,6 +319,49 @@ test("empty choices are ignored in conditions across steps and preserved in subm
     await page.locator("#f1-district").waitFor({ state: "attached" });
     assert.equal(await page.locator("#f1-district").isVisible(), true);
 });
+
+for (const clear of [false, true]) {
+    test(`hidden drafts preserve ${clear ? "cleared defaults" : "raw text and exact choices"} per form instance`, async t => {
+        const show = { conditions: [{ fieldId: "mode", value: "show" }] };
+        const fields = ["message", "team", "consent", "packages", "regions", "city", "delivery:1", "captcha"];
+        const page = await createPage(t, prefix => `
+            <input id="${prefix}mode" value="show">
+            <div class="form-group"><select id="${prefix}team"><option></option><option selected>N</option></select></div>
+            <div class="form-group"><input type="checkbox" name="${prefix}consent" value="yes" checked></div>
+            <div class="form-group"><input type="checkbox" name="${prefix}packages" value="A,B" checked>
+                <input type="checkbox" name="${prefix}packages" value="0" checked></div>
+            <div class="form-group"><select multiple id="${prefix}regions">
+                <option selected>A,B</option><option selected>Žilina</option></select></div>
+            <div class="form-group"><input id="${prefix}city" class="autocomplete" value="ZA"></div>
+            <div class="form-check"><input type="radio" name="${prefix}delivery" value="pickup"></div>
+            <div class="form-check"><input type="radio" name="${prefix}delivery" value="courier" checked></div>
+            <div class="form-group"><input id="${prefix}captcha" name="wjcaptcha" value="token"></div>
+            <button type="submit">Next</button>`,
+            Object.fromEntries(fields.map(id => [id, show])), ["message"]);
+        await page.locator("#f1-message").fill("  Žilina, 0\n  ");
+        if (clear) {
+            await page.locator("#f1-message").fill("");
+            await page.locator("#f1-team").selectOption("");
+            await page.locator("#f1-regions").selectOption([]);
+            for (const box of await page.locator('#multistep-form-wrapper-first input[type="checkbox"]').all()) await box.uncheck();
+            await page.locator("#f1-city").fill("");
+            await page.locator('[name="f1-delivery"][value="pickup"]').check();
+        }
+        await page.locator("#f1-mode").fill("hide");
+        await page.route("**/save-form?*", route => route.fulfill({ json: { "form-name": "contact", "step-id": 2 } }));
+        const request = page.waitForRequest("**/save-form?*");
+        await page.locator("#multistep-form-wrapper-first button").click();
+        const { draftValues, ...answers } = (await request).postDataJSON();
+        assert.deepEqual(draftValues, clear
+            ? { message: "", team: "", consent: [], packages: [], regions: [], city: "" }
+            : { message: "  Žilina, 0\n  ", team: "N", consent: ["yes"], packages: ["A,B", "0"], regions: ["A,B", "Žilina"], city: "ZA", delivery: ["courier"] });
+        assert.deepEqual(answers, { email: "", external: "", mode: "hide", ...(clear ? { delivery: "pickup" } : {}) });
+        await page.waitForFunction(() => firstForm.stepId === 2);
+        assert.deepEqual(await page.evaluate(() => firstForm.submittedValues), answers);
+        assert.deepEqual(await page.evaluate(() => secondForm.submittedValues), {});
+        assert.equal(await page.locator("#f2-team").inputValue(), "N");
+    });
+}
 
 test("multiple selects preserve exact choices across submission, drafts and conditional visibility", async t => {
     const page = await createPage(t);

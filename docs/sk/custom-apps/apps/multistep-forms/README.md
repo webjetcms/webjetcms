@@ -6,6 +6,27 @@ Vlastný spracovateľ vám umožní overiť údaje v jednotlivých krokoch, odos
 
 WebJET CMS volá spracovateľa pri odoslaní kroku. Pri [validácii po opustení poľa](../../../redactor/apps/multistep-form/README.md#validácia-pri-opustení-poľa) ani pri [návrate na predchádzajúci krok](../../../redactor/apps/multistep-form/README.md#návrat-na-predchádzajúci-krok) ho nevolá. Rozpracované údaje ukladá v HTTP session oddelene od potvrdených odpovedí.
 
+## Obnovenie rozpracovaných údajov
+
+Pri návrate tlačidlom **Späť** alebo pri automatickom návrate na opravu skoršieho kroku uloží `save-draft` celý rozpracovaný krok bez validácie. Uloženie konceptu krok nepotvrdí.
+
+Odpoveď `get-step` obsahuje príznak `lastStep`. Iba ak má hodnotu `false`, prehliadač pri prechode dopredu pripojí k odpovediam v `POST /rest/v1/multistep-form/save-form` aj rozpracované hodnoty podmienečne skrytých polí. Pri finálnom odoslaní formulára alebo pri komunikácii so starším serverom objekt `draftValues` vynechá.
+
+Kľúče v `draftValues` sú identifikátory položiek bez prefixu inštancie. Hodnotou je reťazec alebo pole reťazcov. Napríklad po vymazaní kontaktu, zrušení výberu služieb a zmene dopravy môže mať požiadavka nasledujúce telo.
+
+```json
+{
+  "doprava-true": "Osobný odber",
+  "draftValues": { "kontakt-1": "", "sluzby-1": [] }
+}
+```
+
+Server oddelí `draftValues` pred vyhodnotením podmienok, validáciou a volaním spracovateľa. Po úspešnom potvrdení kroku uchová v koncepte len tie z priložených hodnôt, ktoré podľa pravidiel formulára patria skrytým poliam. Rovnako ako pri návrate späť vynechá CAPTCHA a z formátovaného textu odstráni nepovolené HTML.
+
+Pri samostatných rádiách so spoločným názvom má prednosť potvrdená viditeľná voľba. Prázdny reťazec aj prázdne pole možností prepíšu starý údaj. Ak klient hodnotu skrytého poľa vynechá, pôvodný koncept zostane zachovaný.
+
+Pri načítaní kroku cez `get-step` má hodnota z `draftValues` prednosť pred `savedValues` a pred hodnotou v HTML. Pri potvrdení viditeľného poľa sa aj jeho prípadný koncept aktualizuje podľa výsledku spracovania vrátane orezania medzier. Značky položiek a podmienky v ďalších krokoch používajú iba potvrdené odpovede. Po dokončení alebo definitívnom ukončení pokusu server koncepty odstráni.
+
 ## Pridanie nového spracovateľa
 
 1. Vytvorte verejnú triedu, ktorá implementuje [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) a má verejný bezparametrický konštruktor.

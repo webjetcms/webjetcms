@@ -83,15 +83,19 @@ async function openForm(I, terminalError = false, threeSteps = false) {
             return route.fulfill({ json: {
                 html: isFirstStep ? firstStep : (stepId === '3' ? thirdStep : secondStep),
                 domIdPrefix: 'f1-',
+                lastStep: stepId === (threeSteps ? '3' : '2'),
                 savedValues: saved[stepId] || {},
                 draftValues: drafts[stepId] || {},
-                visibilityConditions: stepId !== '2' ? {} : { details: { conditions, hidden: subscribed } },
+                visibilityConditions: stepId !== '2' ? {} : {
+                    details: { conditions, hidden: subscribed },
+                    clear: { conditions: [{ fieldId: 'radio', operator: 'not_equals', value: 'one' }] }
+                },
                 requirementConditions: stepId !== '2' ? {} : { details: { conditions, required: !subscribed } }
             } });
         }
         if (url.pathname === '/rest/v1/multistep-form/save-form') {
-            const values = route.request().postDataJSON();
-            submissions.push({ stepId, values });
+            const { draftValues, ...values } = route.request().postDataJSON();
+            submissions.push({ stepId, values, draftValues });
             if (stepId === '1') {
                 saved[1] = { subscribe: asArray(values.subscribe), departments: asArray(values.departments) };
                 return route.fulfill({ json: { 'form-name': formName, 'step-id': 2 } });
@@ -111,6 +115,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
                 if (stepId === '2' && (saved[1]?.subscribe || []).length > 0) delete confirmed.details;
                 Object.assign(drafts[stepId], confirmed);
             }
+            if (draftValues) drafts[stepId] = { ...drafts[stepId], ...draftValues };
             return route.fulfill({ json: { 'form-name': formName, 'step-id': threeSteps && stepId === '2' ? 3 : -1 } });
         }
         return route.abort();
@@ -150,6 +155,36 @@ Scenario('Restore multiple selections containing commas', async ({ I }) => {
     I.seeCheckboxIsChecked('#f1-departments-1');
 });
 
+for (const [withDraft, edit] of [[false, 'autotest first'], [true, 'autotest edited'], [true, '']]) {
+    Scenario(`Restore a hidden edit on return: "${edit}" (previous draft: ${withDraft})`, async ({ I }) => {
+        const submissions = await openForm(I, false, true);
+        I.click('Next');
+        I.waitForVisible('#f1-clear');
+        I.fillField('#f1-details', 'autotest visible');
+        if (withDraft) {
+            I.fillField('#f1-clear', 'autotest original');
+            I.click('Back');
+            I.waitForVisible('#f1-subscribe');
+            I.click('Next');
+            I.waitForVisible('#f1-clear');
+            I.seeInField('#f1-clear', 'autotest original');
+        }
+        I.fillField('#f1-clear', edit);
+        I.checkOption('#f1-radio-0');
+        I.waitForInvisible('#f1-clear');
+        I.click('Next');
+        await I.waitForVisible('#f1-email');
+        const submission = submissions.at(-1);
+        I.assertFalse(Object.hasOwn(submission.values, 'clear'));
+        I.assertDeepEqual(submission.draftValues, { clear: edit });
+        I.click('Back');
+        I.waitForVisible('#f1-radio-1');
+        I.checkOption('#f1-radio-1');
+        I.waitForVisible('#f1-clear');
+        I.assertEqual(await I.grabValueFrom('#f1-clear'), edit);
+    });
+}
+
 Scenario('Skip draft saving for Next and final Submit', async ({ I }) => {
     await openForm(I);
     let draftRequests = 0;
@@ -163,6 +198,24 @@ Scenario('Skip draft saving for Next and final Submit', async ({ I }) => {
     await I.click('Submit');
     await I.waitForText('Saved autotest form');
     await I.assertEqual(draftRequests, 0);
+});
+
+Scenario('Exclude hidden drafts from the final request', async ({ I }) => {
+    const submissions = await openForm(I);
+    I.click('Next');
+    I.waitForVisible('#f1-details');
+    I.fillField('#f1-details', 'autotest private');
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.checkOption('#f1-subscribe');
+    I.click('Next');
+    I.waitForVisible('[data-multistep-back-step]');
+    I.waitForInvisible('#f1-details');
+    I.click('Submit');
+    await I.waitForText('Saved autotest form');
+    const submission = submissions.at(-1);
+    I.assertFalse(Object.hasOwn(submission.values, 'details'));
+    I.assertEqual(submission.draftValues, undefined);
 });
 
 Scenario('Remove step submission after a terminal verification error', async ({ I }) => {

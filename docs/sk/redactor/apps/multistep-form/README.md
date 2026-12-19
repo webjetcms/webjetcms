@@ -52,7 +52,9 @@ Web dizajnér môže upraviť aj [HTML kód tlačidla](../formsimple/README.md#h
 
 Tlačidlo **Späť** zachová rozpracované údaje aj bez vyplnenia všetkých povinných polí. Keď sa do kroku vrátite, obnovia sa texty, výbery aj dokončené nahrávania. Zachová sa tiež vymazanie hodnoty alebo zrušenie výberu. Overenie CAPTCHA je potrebné zopakovať. Ak sa údaje nepodarí uchovať, zostanete v aktuálnom kroku a môžete návrat skúsiť znova.
 
-Pri pokračovaní dopredu sa údaje skontrolujú. Hodnoty skrytých polí sa uchovajú pre prípad ich opätovného zobrazenia, ale pri odoslaní daného kroku sa nepoužijú.
+Pri prechode na ďalší krok formulár skontroluje viditeľné polia. Ak návštevník niektoré pole skryje zmenou výberu, jeho posledná hodnota zostane rozpracovaná aj po prechode na iný krok a návrate. Platí to už v prvom kroku. Ak návštevník pred skrytím text vymazal alebo zrušil výber, pole zostane prázdne.
+
+Napríklad pri doprave **Kuriér** návštevník opraví telefónne číslo a potom zvolí **Osobný odber**. Číslo sa skryje. Ak sa z nasledujúceho kroku vráti a vyberie **Kuriér**, uvidí opravené číslo. Ak dokončí formulár s osobným odberom, číslo sa do odpovede neuloží a nezobrazí sa ani v e-maile či PDF.
 
 !>**Upozornenie:** Používajte tlačidlo **Späť** vo formulári. Zachovanie údajov je dočasné a neslúži na pokračovanie po obnovení alebo zatvorení stránky.
 
@@ -200,7 +202,7 @@ Dostupné značky sú:
 
 Hodnotu už vyplnenej položky môžete vložiť do **Úvodného textu** nasledujúceho kroku alebo do [stránky s verziou pre email](../form/README.md#karta---nastavenia) značkou `!identifikator-polozky!`. Identifikátor sa zobrazuje pri úprave uloženej položky.
 
-Ak má napríklad položka identifikátor `emailova-adresa-1`, použite značku `!emailova-adresa-1!`. Pri zobrazení ďalšieho kroku alebo pri vytvorení emailu sa značka nahradí odoslanou hodnotou. Ak položka ešte nebola vyplnená, nahradí sa prázdnou hodnotou.
+Ak má napríklad položka identifikátor `emailova-adresa-1`, použite značku `!emailova-adresa-1!`. Pri zobrazení ďalšieho kroku alebo pri vytvorení e-mailu sa značka nahradí potvrdenou hodnotou. Ak položka zostala prázdna alebo bola pri potvrdení kroku skrytá, namiesto značky sa nevypíše nič.
 
 ### Podmienené zobrazenie/validovanie položky
 
@@ -266,8 +268,8 @@ Každá podmienka obsahuje tieto parametre:
 - Ak sú splnené **Podmienky zobrazenia**, pole sa zobrazí, inak sa skryje.
 - Ak sú splnené **Podmienky povinnosti**, pole je povinné, inak je nepovinné.
 - Pri výbere viacerých možností sa ich hodnoty porovnávajú ako jeden text v poradí odoslania, napríklad `SK,CZ`. Prázdne hodnoty a hodnoty obsahujúce iba medzery sa vynechajú. Ak návštevník nič nevyberie, platí podmienka **je prázdne**.
-- Skryté pole sa neodosiela a nevaliduje. Podmienky zobrazenia a povinnosti ostatných polí ho považujú za prázdne. Ak sa pole v tom istom kroku znova zobrazí, formulár opäť použije jeho pôvodnú hodnotu.
-- Ak je pole skryté, nikdy nemôže byť zároveň povinné.
+- Skryté pole nie je povinné a formulár ho nevaliduje. Podmienky zobrazenia a povinnosti v tomto aj v ďalších krokoch ho považujú za prázdne.
+- Keď sa pole znova zobrazí v tom istom kroku alebo po [návrate na krok](#návrat-na-predchádzajúci-krok), obnoví sa posledná rozpracovaná hodnota. Pri ďalšom potvrdení kroku ju formulár skontroluje podľa aktuálnych pravidiel a povolených možností.
 
 #### Dôležité obmedzenia
 

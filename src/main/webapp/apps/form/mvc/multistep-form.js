@@ -178,6 +178,7 @@ export class MultistepForm {
             const json = await r.json();
             const html = json.html || '';
             this.domIdPrefix = typeof json.domIdPrefix === 'string' ? json.domIdPrefix : '';
+            this.lastStep = json.lastStep;
             this.trimFieldIds = new Set(json.trimFieldIds || []);
             const visibilityConditions = json.visibilityConditions || {};
             const requirementConditions = json.requirementConditions || {};
@@ -593,7 +594,7 @@ export class MultistepForm {
      * Collect step values, synchronizing rich text and retaining empty draft selections.
      * @param {HTMLFormElement} form - Current step form.
      * @param {boolean} [includeHidden=false] - Preserve hidden fields and disabled choices in drafts.
-     * @returns {{result: Object<string, string|string[]>, stepFieldIds: Set<string>}} Values and all current-step identifiers.
+     * @returns {{result: Object<string, string|string[]>, draftValues: Object<string, string|string[]>, stepFieldIds: Set<string>}} Answers (or a full Back draft), hidden edits and all current-step identifiers.
      */
     _collectStepValues(form, includeHidden = false) {
         form.querySelectorAll('textarea.formsimple-wysiwyg').forEach(area => {
@@ -601,10 +602,13 @@ export class MultistepForm {
             if (editor && !editor.sourceMode()) editor.updateTextArea();
         });
         const result = {};
+        const draftValues = {};
         const stepFieldIds = new Set();
         form.querySelectorAll('input, textarea, select').forEach(el => {
             if (el.type === 'file' || el.classList.contains('uploadedObjectsInfo')) return;
-            if (includeHidden && (el.matches('.captcha, [name="wjcaptcha"], [name="wjcaptcha1"], [name="g-recaptcha-response"]') || el.closest('.form-group-captcha, .g-recaptcha'))) return;
+            const conditional = el.closest('.mf-visibility-animated');
+            const draft = includeHidden || (conditional !== null && this._isFieldHidden(conditional));
+            if (draft && (el.matches('.captcha, [name="wjcaptcha"], [name="wjcaptcha1"], [name="g-recaptcha-response"]') || el.closest('.form-group-captcha, .g-recaptcha'))) return;
 
             // Checkbox/radio options of a group share one name but have unique ids
             // (id="${id}-${value}"), so collect them by name to keep grouped values
@@ -616,27 +620,32 @@ export class MultistepForm {
             if (!domKey) return;
             const key = this._toLogicalFieldId(domKey);
             stepFieldIds.add(key);
-            if (!includeHidden && this._isControlUnavailable(el)) return;
+            if (!draft && this._isControlUnavailable(el)) return;
+            const values = draft && !includeHidden ? draftValues : result;
             if (el.type === 'select-multiple') {
-                result[key] = this._getMultiSelectValues(el, includeHidden);
+                values[key] = this._getMultiSelectValues(el, draft);
                 return;
             }
-            if (el.type === 'checkbox' || el.type === 'radio') {
-                if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
+            if (isGrouped) {
+                if (draft && !Object.hasOwn(values, key)) values[key] = [];
                 if (!el.checked) return;
             }
-            const value = includeHidden ? el.value : this._trimFieldValue(key, el.value);
-            if (Object.hasOwn(result, key)) {
-                if (Array.isArray(result[key])) {
-                    result[key].push(value);
+            const value = draft ? el.value : this._trimFieldValue(key, el.value);
+            if (Object.hasOwn(values, key)) {
+                if (Array.isArray(values[key])) {
+                    values[key].push(value);
                 } else {
-                    result[key] = [result[key], value];
+                    values[key] = [values[key], value];
                 }
             } else {
-                result[key] = value;
+                values[key] = value;
             }
         });
-        return { result, stepFieldIds };
+        // A visible radio selection takes precedence over hidden siblings with the same name.
+        for (const key of Object.keys(draftValues)) {
+            if (Object.hasOwn(result, key)) delete draftValues[key];
+        }
+        return { result, draftValues, stepFieldIds };
     }
 
     /**
@@ -690,7 +699,9 @@ export class MultistepForm {
 
         const url = new URL(form.getAttribute('action'), window.location.origin);
         url.searchParams.set('language', this.language || '');
-        const { result, stepFieldIds } = this._collectStepValues(form);
+        const { result, draftValues, stepFieldIds } = this._collectStepValues(form);
+        // Only a server that identifies a non-final step needs the hidden edits for a later return.
+        const sendDraft = this.lastStep === false && Object.keys(draftValues).length > 0;
 
         try {
             const resp = await fetch(url.toString(), {
@@ -701,7 +712,7 @@ export class MultistepForm {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-Token': this.csrf
                 },
-                body: JSON.stringify(result)
+                body: JSON.stringify(sendDraft ? { ...result, draftValues } : result)
             });
 
             const text = await resp.text();

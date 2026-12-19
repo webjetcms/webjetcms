@@ -491,7 +491,10 @@ public class MultistepFormsService {
      * @return draft values and upload metadata, without changing confirmed answers
      */
     public final Pair<JSONObject, JSONObject> getDraftStepData(String formName, Long stepId, HttpServletRequest request) {
-        return getStepData(formName, stepId, request, true);
+        // Upload cleanup can write the draft back. Do not overwrite a newer save or a completed attempt.
+        synchronized (request.getSession()) {
+            return getStepData(formName, stepId, request, true);
+        }
     }
 
     private JSONObject getStepDraft(String formName, Long stepId, HttpServletRequest request) {
@@ -576,7 +579,7 @@ public class MultistepFormsService {
             }
         }
 
-        if(draft && !draftValues.isEmpty()) {
+        if(draft && !savedFiles.isEmpty()) {
             session.setAttribute(sessionKey + DRAFT_SESSION_KEY_SUFFIX + stepId, draftValues.toString());
         }
         return new Pair<>(savedValues, savedFiles);
@@ -607,10 +610,20 @@ public class MultistepFormsService {
         if(step == null) throw new IllegalStateException("Invalid form or step for draft saving.");
         beforeStepSaveCheck(false, request);
         JSONObject received = readLogicalFormValues(formName, request);
+        JSONObject draft = filterDraftValues(getStepItemsForValidation(formName, stepId), received, true);
+        // A changed draft is still unconfirmed. It cannot leave a previously confirmed route usable.
+        JSONObject confirmed = getConfirmedValues(formName, stepId, request);
+        if (!draft.similar(confirmed)) invalidateStepConfirmations(getSessionKey(formName, request), step.getCurrentPosition(), request.getSession());
+        request.getSession().setAttribute(getSessionKey(formName, request) + DRAFT_SESSION_KEY_SUFFIX + stepId, draft.toString());
+    }
+
+    /** Back replaces the whole draft. Next only supplies edits to conditionally hidden fields. */
+    private static JSONObject filterDraftValues(List<FormItemEntity> items, JSONObject received, boolean complete) {
         JSONObject draft = new JSONObject();
-        for(FormItemEntity item : getStepItemsForValidation(formName, stepId)) {
+        for(FormItemEntity item : items) {
             if("captcha".equals(item.getFieldType())) continue;
             Object value = received.opt(item.getItemFormId());
+            if(value == null && !complete) continue;
             if(value == null) value = "";
             if(value instanceof JSONArray values) {
                 for(Object selected : values) {
@@ -625,10 +638,7 @@ public class MultistepFormsService {
             }
             draft.put(item.getItemFormId(), value);
         }
-        // A changed draft is still unconfirmed. It cannot leave a previously confirmed route usable.
-        JSONObject confirmed = getConfirmedValues(formName, stepId, request);
-        if (!draft.similar(confirmed)) invalidateStepConfirmations(getSessionKey(formName, request), step.getCurrentPosition(), request.getSession());
-        request.getSession().setAttribute(getSessionKey(formName, request) + DRAFT_SESSION_KEY_SUFFIX + stepId, draft.toString());
+        return draft;
     }
 
     /**
@@ -643,28 +653,25 @@ public class MultistepFormsService {
         keys.stream().filter(key -> key.startsWith(prefix)).forEach(request.getSession()::removeAttribute);
     }
 
-    /**
-     * Replaces visible draft answers with their normalized, processor-adjusted confirmed values.
-     * Retains drafts for hidden fields and does nothing when no draft exists.
-     *
-     * @param formName logical form name
-     * @param stepId step whose confirmed values should update the draft
-     * @param hiddenFields logical identifiers of fields whose draft values must be retained
-     * @param request request containing confirmed answers and drafts for the form instance
-     */
-    private void updateDraftAfterSave(String formName, Long stepId, Set<String> hiddenFields, HttpServletRequest request) {
+    /** Keep hidden edits separate from confirmed answers. Older clients omit edits and retain their previous draft. */
+    private void updateDraftAfterSave(String formName, Long stepId, List<FormItemEntity> items, StepVisibility visibility,
+            JSONObject edits, JSONObject confirmed, HttpServletRequest request) {
         JSONObject draft = getStepDraft(formName, stepId, request);
-        if(draft.isEmpty()) return;
-        String sessionKey = getSessionKey(formName, request);
-        HttpSession session = request.getSession();
-        for(FormItemEntity item : getStepItemsForValidation(formName, stepId)) {
-            String fieldId = item.getItemFormId();
-            if("captcha".equals(item.getFieldType()) || hiddenFields.contains(fieldId)) continue;
-            Object value = session.getAttribute(sessionKey + "_" + fieldId);
-            String[] selections = getSavedSelectedValues(sessionKey, fieldId, value, session);
-            draft.put(fieldId, selections == null ? value : new JSONArray(selections));
+        if (draft.isEmpty() && edits.isEmpty()) return;
+        // Refresh existing visible entries after normalization and processor changes.
+        for (String id : confirmed.keySet()) {
+            if (draft.has(id) && !visibility.hiddenFields().contains(id)) draft.put(id, confirmed.get(id));
         }
-        session.setAttribute(sessionKey + DRAFT_SESSION_KEY_SUFFIX + stepId, draft.toString());
+        for (FormItemEntity item : items) {
+            String id = item.getItemFormId();
+            if (!edits.has(id)) continue;
+            // Individual radios share one answer. A selected visible option always wins.
+            boolean hiddenRadio = visibility.hiddenRadioIds().contains(item.getId()) && asArray(id, confirmed).length == 0;
+            if (visibility.hiddenFields().contains(id) || hiddenRadio) draft.put(id, edits.get(id));
+        }
+        if (!draft.isEmpty()) {
+            request.getSession().setAttribute(getSessionKey(formName, request) + DRAFT_SESSION_KEY_SUFFIX + stepId, draft.toString());
+        }
     }
 
     /**
@@ -1252,6 +1259,9 @@ public class MultistepFormsService {
         if(validStepEntity == null) throw new UnconfirmedStepException(request);
 
         JSONObject received = removeFormCounter(readLogicalFormValues(formName, request), getFormCounter(formName, request));
+        // Only top-level keys carry the legacy prefix. Keep draft values out of conditions and processor hooks.
+        JSONObject draftValues = received.has("draftValues") ? received.getJSONObject("draftValues") : null;
+        received.remove("draftValues");
 
         Map<String, String> errors = new HashMap<>();
 
@@ -1281,6 +1291,7 @@ public class MultistepFormsService {
 
         /* validate required / captcha / XSS (for names and values) */
         List<FormItemEntity> stepItems = getStepItemsForValidation(formName, stepId);
+        JSONObject edits = nextStep != null && draftValues != null ? filterDraftValues(stepItems, draftValues, false) : new JSONObject();
         received = prepareSubmittedValues(received, stepItems, request);
         // Omitted current-step fields are empty, clear values from a previous submission.
         for (FormItemEntity stepItem : stepItems) {
@@ -1327,9 +1338,10 @@ public class MultistepFormsService {
         if(errors.isEmpty()) {
             //Save step of form - its LOCAL save into session, NOT db save
             saveStepData(formName, stepId, received, request);
-            updateDraftAfterSave(formName, stepId, visibility.hiddenFields(), request);
+            JSONObject confirmed = getConfirmedValues(formName, stepId, request);
+            if (nextStep != null) updateDraftAfterSave(formName, stepId, stepItems, visibility, edits, confirmed, request);
             StepConfirmation confirmation = new StepConfirmation(request.getSession().getId(), getSessionKey(formName, request),
-                (String) request.getSession().getAttribute(attemptKey), validStepEntity.getCurrentPosition(), getConfirmedValues(formName, stepId, request).toString(),
+                (String) request.getSession().getAttribute(attemptKey), validStepEntity.getCurrentPosition(), confirmed.toString(),
                 formConditions.getSessionDependencies(), validationRules, visibility.hiddenRadioIds());
             request.getSession().setAttribute(getSessionKey(formName, request) + CONFIRMED_STEP_SUFFIX + stepId, confirmation);
 
@@ -2286,7 +2298,7 @@ public class MultistepFormsService {
      * @param request       current HTTP request
      * @return valid step entity or {@code null} when validation fails
      */
-    private final FormStepEntity getValidStepEntity(String formName, Long currentStepId, HttpServletRequest request) {
+    final FormStepEntity getValidStepEntity(String formName, Long currentStepId, HttpServletRequest request) {
         if(Tools.isEmpty(formName)) return null;
         if(currentStepId < 1L) return null;
         FormStepEntity validStep = formStepsRepository.getValidStep(formName, currentStepId, CloudToolsForCore.getDomainId()).orElse(null);

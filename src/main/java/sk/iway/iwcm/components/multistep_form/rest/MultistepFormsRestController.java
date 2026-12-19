@@ -167,7 +167,8 @@ public class MultistepFormsRestController {
 
         try {
             // This is call from outside (no admin section) - check that csrf is valid for this form
-            if(multistepFormsService.validateFormInfo(formName, stepId, request) == false)
+            var step = multistepFormsService.getValidStepEntity(formName, stepId, request);
+            if(step == null)
                 throw new IllegalStateException("Provided params to get stepHtml are invalid.");
 
             FormHtmlHandler formHtmlHandler = new FormHtmlHandler(formName, request);
@@ -179,6 +180,7 @@ public class MultistepFormsRestController {
             JSONObject result = new JSONObject();
             result.put("html", formHtmlHandler.getFormStepHtml(stepId, request));
             result.put("domIdPrefix", formHtmlHandler.getDomIdPrefix());
+            result.put("lastStep", step.isLastStep());
             result.put("validateOnBlur", Constants.getBoolean("multistepform_validateOnBlur"));
             result.put("trimFieldIds", multistepFormsService.getTrimFieldIds(formName, stepId, request));
             result.put("visibilityConditions", formConditionsHandler.getVisibilityConditions(stepId));
