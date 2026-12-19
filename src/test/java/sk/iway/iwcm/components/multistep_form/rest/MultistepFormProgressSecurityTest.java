@@ -57,6 +57,7 @@ import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.stripes.CSRF;
+import sk.iway.iwcm.test.SerializingMockHttpSession;
 import sk.iway.iwcm.users.UsersDB;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -903,8 +904,9 @@ class MultistepFormProgressSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"countrySelect", "multiSelect"})
-    void multipleSelectKeepsIndividualValuesForFinalValidation(String type) throws Exception {
+    @CsvSource({"countrySelect, false", "countrySelect, true", "multiSelect, false", "multiSelect, true"})
+    void multipleSelectKeepsIndividualValuesForFinalValidation(String type, boolean serialized) throws Exception {
+        if (serialized) request = newRequest(new SerializingMockHttpSession(), FORM);
         countrySelectTemplate = "<select multiple name='${id}'><option value='a,b'>First</option><option>Second</option></select>";
         FormItemEntity choices = field(1, "choices", type, true);
         if ("multiSelect".equals(type)) choices.setValue("First:a,b|Second:Second");
@@ -912,9 +914,12 @@ class MultistepFormProgressSecurityTest {
         assertEquals("components.multistep_form.invalid_option", submit(1, invalid).getJSONObject("fieldErrors").getString("choices"));
         JSONArray selected = new JSONArray(List.of("a,b", "Second"));
         assertEquals(2, submit(1, first("Visitor", token(2)).put("choices", selected)).getLong("step-id"));
+
+        continueWithNewRequest();
         assertArrayEquals(new String[] { "a,b", "Second" }, MultistepFormsService.getSavedSelectedValues(FORM, "choices", request));
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("a,b,Second", saved.get(0).get("choices"));
     }
 
     @Test
@@ -1125,8 +1130,10 @@ class MultistepFormProgressSecurityTest {
         assertEquals("on", saved.get(0).get("delivery"));
     }
 
-    @Test
-    void individualRadiosAcceptOnlyOneVisibleValueFromTheSameGroup() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void individualRadiosAcceptOnlyOneVisibleValueFromTheSameGroup(boolean serialized) throws Exception {
+        if (serialized) request = newRequest(new SerializingMockHttpSession(), FORM);
         field(1, "delivery", "radio", true).setValue("office");
         field(1, "other", "radio", false).setValue("elsewhere");
         FormItemEntity hidden = field(1, "delivery", "radio", true);
@@ -1143,12 +1150,17 @@ class MultistepFormProgressSecurityTest {
             assertEquals("components.multistep_form.invalid_option", errors.getString("delivery"));
         }
         assertEquals(2, submit(1, first("Visitor", token(5)).put("delivery", "home")).getLong("step-id"));
+
+        continueWithNewRequest();
         home.setValue("pickup");
         hidden.setValue("home");
         JSONObject stale = submit(2, new JSONObject());
         assertEquals(1, stale.getLong("errorStepId"));
         assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+
+        continueWithNewRequest();
         assertEquals(2, submit(1, first("Visitor", token(6)).put("delivery", "office")).getLong("step-id"));
+        continueWithNewRequest();
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         assertEquals("office", saved.get(0).get("delivery"));
@@ -1493,12 +1505,21 @@ class MultistepFormProgressSecurityTest {
     }
     private String token(int number) { return "ok-" + request.getSession().getId() + "-" + number; }
     private String key(String form, MockHttpServletRequest current) { return MultistepFormsService.getSessionKey(form, current); }
-    private MockHttpServletRequest newRequest(MockHttpSession session, String form) {
+    private void continueWithNewRequest() {
+        HttpSession session = request.getSession();
+        if (session instanceof SerializingMockHttpSession serialized) session = serialized.transferToAnotherNode();
+        request = requestForSession(session);
+    }
+    private MockHttpServletRequest requestForSession(HttpSession session) {
         MockHttpServletRequest current = new MockHttpServletRequest();
         current.setSession(session);
         current.addHeader("X-CSRF-Token", "f046-token");
         current.setParameter("language", "en");
         current.setCookies(new Cookie("JSESSIONID", "f046-dummy"));
+        return current;
+    }
+    private MockHttpServletRequest newRequest(MockHttpSession session, String form) {
+        MockHttpServletRequest current = requestForSession(session);
         session.setAttribute(key(form, current) + MultistepFormApp.PERMITTED, true);
         session.setAttribute(key(form, current) + MultistepFormApp.COUNTER, 1);
         session.setAttribute("unrelated", List.of("sentinel", "bytes"));
