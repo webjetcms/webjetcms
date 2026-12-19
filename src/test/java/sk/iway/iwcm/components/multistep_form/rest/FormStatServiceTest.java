@@ -6,22 +6,55 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.audit.jpa.AuditLogEntity;
 
 /**
- * Verifies that statistics timelines preserve events across daylight-saving changes.
+ * Verifies answer aggregation and date handling in form statistics.
  */
 @ResourceLock(Resources.TIME_ZONE)
 class FormStatServiceTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void countsLegacyAndEscapedCheckboxAnswersTogether(boolean lax) {
+        FormItemEntity field = new FormItemEntity();
+        field.setFieldType("checkboxgroup");
+        field.setShowUnanswered(true);
+        field.setTopCount(10);
+        field.setShowOtherCount(false);
+        field.setCompareInsensitive(lax);
+        var fields = Map.of("choices", field);
+        List<String> rows = List.of("choices~A,B", "choices~A&#44;B", "choices~A&#44;B,C", "choices~á&#44;b", "choices~");
+        var service = new FormStatService(null, null, null, null, null);
+        Map<String, List<String>> answers = ReflectionTestUtils.invokeMethod(service, "convertFromListToMap", rows, fields, "Unanswered");
+        JSONArray charts = ReflectionTestUtils.invokeMethod(service, "mapDataToJsonArray", answers, Map.of(), fields, mock(Prop.class));
+        JSONArray values = charts.getJSONObject(0).getJSONArray("values");
+        Map<String, Integer> counts = new HashMap<>();
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject item = values.getJSONObject(i);
+            counts.put(item.getString("name"), item.getInt("count"));
+        }
+        Map<String, Integer> expected = new HashMap<>(Map.of("A", 1, "B", 1, "C", 1, "Unanswered", 1));
+        expected.put("A,B", lax ? 3 : 2);
+        if (!lax) expected.put("á,b", 1);
+        assertEquals(expected, counts);
+    }
 
     /**
      * Verifies that the spring transition does not hide events later on the transition day.

@@ -36,6 +36,21 @@ Potvrdené odpovede v HTTP session nemeňte. Pred dokončením formulára ich We
 
 Údaje pre externý systém naformátujte a odošlite až v `handleFormSave`. WebJET CMS túto metódu zavolá po potvrdení všetkých krokov. Vráťte `true`, ak má údaje následne uložiť aj WebJET CMS, alebo `false`, ak stačí vlastné uloženie.
 
+## Uložené hodnoty skupiny zaškrtávacích polí
+
+Pri priamom čítaní `forms.data` oddeľte položky podľa `|` a identifikátor od hodnoty podľa prvej `~`. Pre `checkboxgroup` rozdeľte hodnotu podľa čiarok ešte pred dekódovaním entít. Ak je hodnota šifrovaná, najprv dešifrujte celý obsah poľa.
+
+| Výber | Zápis v `forms.data` bez šifrovania |
+| --- | --- |
+| Jedna možnosť `A,B` | `baliky~A&#44;B` |
+| Dve možnosti `A` a `B` | `baliky~A,B` |
+| Dve možnosti `A,B` a `C` | `baliky~A&#44;B,C` |
+| Doslovný text `&#44;` | `baliky~&amp;#44;` |
+
+`SaveFormService` používa presné hodnoty potvrdené v session. Po filtrovaní HTML zapíše čiarku v možnosti ako `&#44;`. Znak `|` sa ukladá ako `&#124;` a v nešifrovanej hodnote sa `~` ukladá ako `&#126;`. Oddeľovače v každej možnosti dekódujte iba raz, pred spracovaním `&amp;`. Pre [podmienky](../../../redactor/apps/multistep-form/README.md#vyhodnocovanie-pravidiel), spracovateľa a textové výstupy zostáva zachovaný spojený text.
+
+Ak presné hodnoty v session chýbajú alebo ich spojením nevznikne aktuálna odpoveď, uloží sa pôvodný text. Staršie záznamy sa neprepisujú. Z pôvodného zápisu `baliky~A,B` sa nedá určiť, či návštevník vybral jednu alebo dve možnosti. Štatistika ho spracuje ako dve možnosti aj v období, ktoré obsahuje odpovede z oboch verzií. Uložené HTML môže obsahovať označené políčka, ale nemusí obsahovať ich odoslané hodnoty.
+
 ## Príklad implementácie
 
 Ak by zmena hodnoty v `stepData` ovplyvnila zobrazenie alebo povinnosť iného poľa, požiadajte návštevníka o opravu cez `errors`.

@@ -22,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +76,8 @@ import sk.iway.iwcm.utils.Pair;
  * @param <E> form entity type handled by the repository
  */
 public class FormsService<R extends FormsRepositoryInterface<E>, E extends FormsEntityBasic> {
+
+    public static final String ESCAPED_CHOICE_COMMA = "&#44;";
 
     /**
      * Identifies the supported form layouts and their persisted values.
@@ -546,12 +549,16 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                         String value = DatatableRestControllerV2.getCleanValue(paramsEntry.getValue());
                         if (key.startsWith("col_")) key = key.substring(4);
                         String searchParam = "%" + key + "~" + value + "%";
+                        Expression<String> data = root.get("data");
+                        if (value.contains(",")) {
+                            data = builder.function("replace", String.class, data, builder.literal(ESCAPED_CHOICE_COMMA), builder.literal(","));
+                        }
                         if (Constants.DB_TYPE==Constants.DB_ORACLE) {
-                            predicates.add(builder.like(builder.lower(root.get("data")), searchParam.toLowerCase()));
+                            predicates.add(builder.like(builder.lower(data), searchParam.toLowerCase()));
                         } else if (Constants.DB_TYPE==Constants.DB_PGSQL) {
-                            predicates.add(builder.like(builder.lower(builder.function("unaccent", String.class, root.get("data"))), DB.internationalToEnglish(searchParam).toLowerCase()));
+                            predicates.add(builder.like(builder.lower(builder.function("unaccent", String.class, data)), DB.internationalToEnglish(searchParam).toLowerCase()));
                         } else {
-                            predicates.add(builder.like(root.get("data"), searchParam));
+                            predicates.add(builder.like(data, searchParam));
                         }
                     }
                 }
@@ -587,6 +594,11 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         return dateRangePair;
     }
 
+    /** Returns the joined text for lists and exports, before HTML entities are unescaped. */
+    public static String decryptFormValue(String storedValue) {
+        return CryptoFactory.decrypt(storedValue).replace(ESCAPED_CHOICE_COMMA, ",");
+    }
+
     /**
      * Parses serialized submission data into named, decrypted values for DataTable rendering.
      *
@@ -612,7 +624,7 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 if (nameAndValueArray.length == 1) {
                     columnNamesAndValues.put(nameAndValueArray[0], "");
                 } else {
-                    columnNamesAndValues.put(nameAndValueArray[0], CryptoFactory.decrypt(nameAndValueArray[1]));
+                    columnNamesAndValues.put(nameAndValueArray[0], decryptFormValue(nameAndValueArray[1]));
                 }
 
                 //allow HTML for cleditor - unescape entities

@@ -1180,6 +1180,82 @@ class MultistepFormProgressSecurityTest {
     }
 
     @Test
+    void countsOneCommaContainingChoiceAndTwoSeparateChoicesIndependently() throws Exception {
+        FormItemEntity packages = field(1, "packages", "checkboxgroup", false);
+        packages.setValue("Combined:A,B|First:A|Second:B");
+        String combined = savePackages(List.of("A,B"));
+        String separate = savePackages(List.of("A", "B"));
+
+        var stats = new FormStatService(null, null, null, null, service);
+        Map<String, List<String>> answers = ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
+            List.of(combined, separate), Map.of("packages", packages), "");
+        JSONArray chart = ReflectionTestUtils.invokeMethod(stats, "prepareDataForChart",
+            answers.get("packages"), 10, false, false, Prop.getInstance(request));
+        assertEquals(Set.of(Map.of("name", "A,B", "count", 1), Map.of("name", "A", "count", 1), Map.of("name", "B", "count", 1)),
+            Set.copyOf(chart.toList()));
+        assertTrue(combined.contains("packages~A&#44;B"));
+        assertTrue(separate.contains("packages~A,B"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "B", "A|B", "A,B", "A,B|C", "A|B|A,B", "", "A,B,C", "Bratislava, Slovensko",
+        "09:30", "R&D", "A~B", "\"Áno\" a 'nie'", "Žilina", "0", "&#44;", "Č, R&D:~&#44;|0", ",", "A,,B|C"})
+    void preservesCheckboxChoicesThroughStorage(String selection) throws Exception {
+        List<String> choices = selection.isEmpty() ? List.of() : List.of(selection.split("\\|"));
+        FormItemEntity packages = field(1, "packages", "checkboxgroup", false);
+        packages.setValue("Other:other|" + String.join("|", choices.stream()
+            .map(value -> "Choice:" + SaveFormService.filterHtml("", value)).toList()));
+
+        String data = savePackages(choices);
+        var stats = new FormStatService(null, null, null, null, service);
+        List<String> expected = choices.stream().map(value -> SaveFormService.filterHtml("", value)).toList();
+        assertEquals(Map.of("packages", expected), ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
+            List.of(data), Map.of("packages", packages), ""));
+    }
+
+    @Test
+    void encryptsTheEncodedCheckboxGroupWithoutExposingTheSelections() throws Exception {
+        field(1, "packages", "checkboxgroup", true).setValue("Combined:A,B|Third:C");
+        settings.setEncryptKey("test-key");
+        try (var encryption = Mockito.mockConstruction(CryptoFactory.class, (crypto, context) ->
+            Mockito.when(crypto.encrypt(Mockito.anyString(), Mockito.eq("test-key"))).thenReturn("encrypted-test"))) {
+            String data = savePackages(List.of("A,B", "C"));
+            assertTrue(data.contains("packages~encrypted-test"));
+            assertFalse(data.contains("A&#44;B"));
+            Mockito.verify(encryption.constructed().get(0)).encrypt("A&#44;B,C", "test-key");
+        }
+    }
+
+    @Test
+    void readsEnumerationChoicesWithoutLookingThemUpAgain() throws Exception {
+        FormItemEntity packages = field(1, "packages", "checkboxgroup", true);
+        packages.setValue("enumeration-options|7|string1|string2");
+        EnumerationDataBean row = new EnumerationDataBean();
+        row.setString1("Package");
+        row.setString2("A,B|C~D");
+        String data;
+        try (var enumerations = Mockito.mockStatic(EnumerationDataDB.class)) {
+            enumerations.when(() -> EnumerationDataDB.getEnumerationDataByType(7)).thenReturn(List.of(row));
+            data = savePackages(List.of("A,B|C~D"));
+        }
+        assertTrue(data.contains("packages~A&#44;B&#124;C&#126;D"));
+        var stats = new FormStatService(null, null, null, null, service);
+        assertEquals(Map.of("packages", List.of("A,B|C~D")), ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
+            List.of(data), Map.of("packages", packages), ""));
+    }
+
+    private String savePackages(List<String> selected) throws Exception {
+        request = newRequest(new MockHttpSession(), FORM);
+        JSONObject answers = first("Dummy", token(1)).put("packages", new JSONArray(selected));
+        assertEquals(2, submit(1, answers).getLong("step-id"));
+        FormsEntity form = new FormsEntity();
+        Map<String, String> notification = ReflectionTestUtils.invokeMethod(new SaveFormService(null, null),
+            "setFormDataBeforeSave", form, FORM, request, new SaveFormService.FormFiles(), settings);
+        assertEquals(SaveFormService.filterHtml("", String.join(",", selected)).replace("|", "&#124;"), notification.get("packages"));
+        return form.getData();
+    }
+
+    @Test
     void configuredTildeRoundTripsWithoutSplittingStoredAnswer() throws Exception {
         FormItemEntity region = field(1, "region", "select", true);
         region.setValue("West:EU~West|East:EU~East");
