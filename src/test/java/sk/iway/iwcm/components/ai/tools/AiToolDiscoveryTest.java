@@ -1090,7 +1090,8 @@ class AiToolDiscoveryTest {
         revision.setDataAsc("Old search text");
         revision.setPerexGroups(new Integer[] {42});
         revision.setEventDate(1700000000000L);
-        revision.setPublishStartDate(new java.util.Date(1900000000000L));
+        long start = System.currentTimeMillis() + 86_400_000L;
+        revision.setPublishStartDate(new java.util.Date(start));
         revision.setEditorFields(new DocEditorFields());
         revision.getEditorFields().setPublishAfterStart(true);
         revision.getEditorFields().setDisableAfterEnd(true);
@@ -1144,7 +1145,7 @@ class AiToolDiscoveryTest {
             assertEquals("Summary", page.getHtmlData());
             assertArrayEquals(clear ? new Integer[0] : new Integer[] {42}, page.getPerexGroups());
             assertEquals(clear ? 1800000000000L : 1700000000000L, page.getEventDate());
-            assertEquals(1900000000000L, page.getPublishStart());
+            assertEquals(start, page.getPublishStart());
             assertEquals(!clear, page.isPublishAfterStart());
             assertEquals(!clear, page.isDisableAfterEnd());
             assertEquals(clear ? "" : "Review", page.getEditorFields().getRedactorNote());
@@ -1153,6 +1154,44 @@ class AiToolDiscoveryTest {
             else if (publish) assertEquals(List.of(copyFolder), copies);
             else assertNull(copies);
             assertEquals("Keep", revision.getFieldA());
+        }
+    }
+
+    /** A missing or elapsed start, including a future Unix timestamp in seconds, must never publish a scheduled edit. */
+    @ParameterizedTest
+    @CsvSource({
+        "true, true, , , 400",
+        "true, true, publishStart, 0, 400",
+        "true, true, publishStart, 1700000000000, 400",
+        "true, true, publishStart, 4102444800, 400",
+        "true, true, publishStartDate, 4102444800, 400",
+        "true, , publishStart, 1700000000000, 400",
+        "true, true, publishStartDate, 4102444800000, 200",
+        "true, false, publishStart, 1700000000000, 200",
+        "false, true, , , 200"
+    })
+    void webpageEditValidatesScheduledPublication(boolean publish, Boolean scheduled, String field, Long start, int status) throws Exception {
+        useWebsiteBuilder();
+        var editor = context.getBean(EditorFacade.class);
+        var fields = new HashMap<String, Object>(Map.of("requestPublish", publish,
+                "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
+        if (scheduled != null) fields.put("publishAfterStart", scheduled);
+        var body = new HashMap<String, Object>(Map.of("title", "News", "navbar", "News", "data", "<p>Change</p>",
+                "available", true, "editorFields", fields));
+        if (field != null) body.put(field, start);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
+                var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var stored = stubPageEdit(constants, service, access, documents, editor);
+            if (scheduled == null) stored.getEditorFields().setPublishAfterStart(true);
+            var response = perform(toolRequest("webpages_edit", Map.of("id", 123, "body", body)), status);
+            if (status == 400) {
+                var error = json.readTree(response.getContentAsByteArray()).path("error").asText();
+                assertTrue(error.contains("publishStart") && error.contains("milliseconds"), error);
+                verify(editor, never()).save(any());
+            } else {
+                verify(editor).save(any());
+            }
         }
     }
 
@@ -1165,12 +1204,13 @@ class AiToolDiscoveryTest {
         var approver = mock(Identity.class);
         when(approver.getFullName()).thenReturn("Alex");
         when(editor.getApprovers()).thenReturn(List.of(approver));
-        when(editor.getPublihStart()).thenReturn(scheduled ? 1900000000000L : null);
+        long start = System.currentTimeMillis() + 86_400_000L;
+        when(editor.getPublihStart()).thenReturn(scheduled ? start : null);
         var fields = new HashMap<String, Object>(Map.of("requestPublish", true, "publishAfterStart", scheduled,
                 "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
         var body = new HashMap<String, Object>(Map.of("title", "News", "navbar", "News", "data", "<p>Change</p>",
                 "available", true, "editorFields", fields));
-        if (scheduled) body.put("publishStart", 1900000000000L);
+        if (scheduled) body.put("publishStart", start);
         var args = Map.of("id", 123, "body", body);
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
                 var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
@@ -1225,7 +1265,7 @@ class AiToolDiscoveryTest {
         }
     }
 
-    private void stubPageEdit(MockedStatic<Constants> constants, MockedStatic<EditorService> service,
+    private DocDetails stubPageEdit(MockedStatic<Constants> constants, MockedStatic<EditorService> service,
             MockedStatic<GroupsDB> access, MockedStatic<DocDB> documents, EditorFacade editor) {
         constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
         constants.when(() -> Constants.getString("webpagesTreeDefaultSettings")).thenReturn("{}");
@@ -1244,6 +1284,7 @@ class AiToolDiscoveryTest {
             saved.setHistoryId(457);
             return saved;
         });
+        return page;
     }
 
     @Test

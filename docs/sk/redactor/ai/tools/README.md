@@ -22,6 +22,8 @@ Pri výpise priečinkov cez `groups_get_all` dostane asistent názov a celú ces
 
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
+Pri plánovaní publikovania asistent nastaví `body.editorFields.requestPublish=true` a `body.editorFields.publishAfterStart=true`. Nový termín zadá do `body.publishStart` v milisekundách od začiatku unixovej epochy. Ak termín vynechá, WebJET použije termín z upravovanej verzie. Ak termín chýba alebo nie je v budúcnosti, WebJET úpravu odmietne (HTTP 400) a stránku nezmení.
+
 Po uložení asistent dostane stav upravenej verzie. Ak stránka čaká na schválenie, dostane aj oznam s menami schvaľovateľov. Aj pri nastavenom dátume publikovania sa táto verzia môže zverejniť až po schválení.
 
 Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky priamo (`requestPublish=true`) bez ďalšieho potvrdenia a zachová jej dostupnosť. Ak výslovne žiadate pracovnú verziu alebo si neželáte zmenu publikovať, asistent vám vysvetlí obmedzenie a počká na váš súhlas s priamym uložením. WebJET v tomto režime odmietne uloženie pracovnej verzie (`requestPublish=false`) s chybou HTTP 400.

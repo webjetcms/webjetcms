@@ -164,6 +164,7 @@ test('localized webpage edit tools preserve visibility and distinguish immediate
     const key = 'components.ai.tools.webpages_edit.description=';
     for (const [locale, ...rules] of [
         ['',
+            /budúcnosti.*publishStart .*milisekundách/,
             /bežnej úprave.*editorFields\.requestPublish=true.*bez ďalšieho potvrdenia.*zachovajte.*available/,
             /pracovnú verziu alebo zakazuje publikovanie.*výslovný súhlas/,
             /okamžite.*pracovnej verzii.*schvaľovaní.*plánovan/,
@@ -171,6 +172,7 @@ test('localized webpage edit tools preserve visibility and distinguish immediate
             /zachovajte v editorFields\.groupCopyDetails všetky existujúce priečinky.*odstrániť iba používateľ/,
             /verejný web.*bez zmeny.*výslovný súhlas/],
         ['_cz',
+            /budoucnosti.*publishStart .*milisekundách/,
             /běžné úpravě.*editorFields\.requestPublish=true.*bez dalšího potvrzení.*zachovejte.*available/,
             /pracovní verzi nebo zakazuje publikování.*výslovný souhlas/,
             /okamžitě.*pracovní verzi.*schvalování.*plánovan/,
@@ -178,6 +180,7 @@ test('localized webpage edit tools preserve visibility and distinguish immediate
             /zachovejte v editorFields\.groupCopyDetails všechny stávající složky.*odstranit pouze uživatel/,
             /veřejný web.*beze změny.*výslovný souhlas/],
         ['_en',
+            /publishStart .*future.*milliseconds/,
             /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/,
             /requests a draft or asks not to publish.*explicit confirmation/,
             /immediately.*draft.*approval.*scheduled/,
@@ -190,6 +193,7 @@ test('localized webpage edit tools preserve visibility and distinguish immediate
         const description = lines.find(line => line.startsWith(key))?.slice(key.length);
         assert.ok(description, file);
         assert.ok(lines.some(line => /^planned\.workCopyConflict=\S/.test(line)), file);
+        assert.match(description, /editorFields\.requestPublish=true.*editorFields\.publishAfterStart=true.*publishStartDate.*editorFields\.publishAfterStart=false/, file);
         assert.match(description, /plannedPublishingEnabled=true.*publishAfterStart=true.*requestPublish=false.*HTTP 409/, file);
         // The tool preview only includes the first 160 characters.
         assert.match(description.slice(0, 160), /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*HTTP 400/, file);

@@ -126,6 +126,15 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         Map<?, ?> toolRow = toolRequest ? AiToolService.submittedRow(getRequest(), id) : Map.of();
         if (toolRequest) restoreOmittedToolFields(entity, one, toolRow, fieldsToRestore);
         restoreNonEditableFields(entity, one, fieldsToRestore);
+
+        // A missing or elapsed start would let the editor publish a scheduled tool edit immediately.
+        if (!toolRow.isEmpty()) {
+            DocEditorFields fields = entity.getEditorFields();
+            if (fields.isRequestPublish() && fields.isPublishAfterStart() && entity.getPublishStart() <= Tools.getNow()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Scheduled publication requires a future publishStart in milliseconds since the Unix epoch.");
+            }
+        }
         DocDetails saved = editorFacade.save(entity);
 
         // Bulk actions have no submitted row and collect notifications in the DataTable response.
