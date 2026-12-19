@@ -531,6 +531,19 @@ class MultistepFormProgressSecurityTest {
         assertEquals(List.of("counter", "custom", "save"), finalEffects);
     }
 
+    /** An old blank option cannot satisfy a requirement or authorize an arbitrary replacement. */
+    @ParameterizedTest
+    @ValueSource(strings = {"checkbox", "radio"})
+    void legacyBlankChoiceStillRequiresAConfiguredValue(String type) throws Exception {
+        field(2, "choice", type, true).setValue("");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject().put("choice", "");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").getString("choice").contains("checkform.title.required"));
+        assertEquals("components.multistep_form.invalid_option",
+            submit(2, answers.put("choice", "other")).getJSONObject("fieldErrors").getString("choice"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
     @ParameterizedTest
     @CsvSource({"suhlasPodmienky, true", "checkbox, yes", "customConsent, A&B", "defaultConsent, on", "settingsConsent, A&B-${value}-yes"})
     void singleCheckboxRequiresItsExactRenderedValue(String type, String expected) throws Exception {

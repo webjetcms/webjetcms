@@ -1913,6 +1913,22 @@ public class MultistepFormsService {
         }
     }
 
+    /** A standalone choice needs a submitted value even when selecting it is optional. */
+    static boolean isMissingChoiceValue(FormItemEntity field, Prop prop) {
+        if (Tools.isNotEmpty(field.getValue())) return false;
+
+        String type = field.getFieldType();
+        String html = getChoiceTemplate(type, prop);
+        if (html.contains("${iterable}")) return false;
+
+        Elements controls = getTemplateChoiceControls(html);
+        if (controls.size() != 1 || !controls.first().nameIs("input")) return false;
+
+        String value = controls.first().attr("value").strip();
+        if (!"${value}".equals(value) && !"${valueSanitized}".equals(value)) return false;
+        return !List.of(Tools.getTokens(prop.getText(ITEM_KEY_HIDE_FIELDS_PREFIX + type), ",")).contains("value");
+    }
+
     private static boolean isChoiceField(String type, Prop prop) {
         return "radio".equals(type) || isFieldtypeIterable(type, prop) || !getTemplateChoiceControls(getChoiceTemplate(type, prop)).isEmpty();
     }

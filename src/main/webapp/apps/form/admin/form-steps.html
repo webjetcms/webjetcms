@@ -523,6 +523,13 @@
             openingRelatedField = false;
         });
 
+        formItemsDataTable.EDITOR.on('postSubmit', function(e, json) {
+            // Reveal the field before Editor tries to focus the first invalid input.
+            if (json?.fieldErrors?.[0]?.name === "value") {
+                $("#pills-dt-formItemsDataTable-advanced-tab").trigger("click");
+            }
+        });
+
         formItemsDataTable.EDITOR.on( 'open', function( e, mode, action ) {
             formItemRelationsSnapshot = JSON.stringify(this.get());
             openingRelatedField = false;

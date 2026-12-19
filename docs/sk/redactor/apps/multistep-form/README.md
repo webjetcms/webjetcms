@@ -101,11 +101,11 @@ Editor pre pridávanie a úpravu položiek je špeciálny tým, že mení svoj o
 
 Pravidlá **Povolená hodnota** sa pri povinnom poli kontrolujú aj pre prázdnu hodnotu. Pri nepovinnom poli sa kontrolujú iba vtedy, keď je pole vyplnené. Pri odoslaní kroku sa povinnosť určí podľa karty **Povinnosť**, ak obsahuje podmienky, inak podľa prepínača **Povinné pole**.
 
-V karte **Pokročilé** môžete nastaviť ďalšie voliteľné parametre ako:
+Na karte **Pokročilé** môžete nastaviť aj tieto parametre:
 
 - **Krok formuláru** - krok, ku ktorému položka patrí, môžete tak ľahko položku presunúť do iného kroku.
 - **Poradie** - určuje poradie položky v rámci kroku.
-- **Predvyplnená hodnota** - hodnota, ktorá sa zobrazí vyplnená v poli, používateľ tak nemusí nastaviť hodnotu, ak je všeobecne známa. Toto pole sa zobrazuje iba ak nejde o položku typu výberové pole.
+- **Predvyplnená hodnota** - v textovom poli sa zobrazí ako počiatočný text. Pri samostatnom poli typu **Zaškrtávacie pole** alebo **Výberové pole (radio)** zadajte text možnosti, napríklad *Áno* alebo *Kuriér*. Návštevník ho uvidí vedľa políčka a po označení sa tento text odošle. Pri rádiách s rovnakým názvom zadajte každej možnosti inú hodnotu.
 - **Povolené možnosti** - pri položke typu výberové pole (select, checkbox skupina, radio skupina, automatické dopĺňanie a pod.) môžete manuálne definovať zoznam možností. Každá možnosť sa skladá z textu zobrazeného používateľovi a hodnoty odoslanej pri odoslaní formulára. Možnosti je možné pridávať, odoberať a meniť ich poradie pomocou `drag & drop`. Prepínačom **Pridať prázdnu možnosť** - môžete do výberového zoznamu alebo skupiny výberových polí vložiť na začiatok aj voľbu bez hodnoty. Pri novom poli je prepínač vypnutý. Pole sa zobrazuje iba ak nie je povolená možnosť **Použiť prepojenie na číselník**.
 
 ![](form-item-editor-advanced.png)
@@ -123,7 +123,9 @@ Pri odoslaní kroku WebJET CMS overí, či každá vybraná hodnota patrí medzi
 
 Ak počas vypĺňania odstránite už vybranú možnosť, pri odoslaní formulára sa návštevník vráti na príslušný krok a môže výber opraviť.
 
-Pri samostatnom zaškrtávacom poli WebJET CMS overí hodnotu zaškrtnutej možnosti automaticky. Ak chcete vyžadovať **Súhlas s podmienkami**, stačí zapnúť **Povinné pole**.
+Pri samostatnom zaškrtávacom poli a rádiu vyplňte **Predvyplnenú hodnotu** aj vtedy, keď je výber nepovinný alebo jeho povinnosť závisí od podmienky na karte **Povinnosť**. Samotné medzery nestačia. Ak má staršia položka prázdnu hodnotu, otvorte ju a doplňte hodnotu na karte **Pokročilé**. Kým ju nedoplníte, návštevník nedokáže splniť povinný výber.
+
+Pri type **Súhlas s podmienkami** sa po zaškrtnutí automaticky odošle `true`. Ak chcete súhlas vyžadovať, stačí zapnúť **Povinné pole**.
 
 Ak chcete definovať vlastné položky formulárov, alebo chcete zmeniť existujúce, či zmeniť aké nastavenia sú dostupné pre jednotlivé typy položiek, pozrite si dokumentáciu v sekcii [Položky formulárov](../formsimple/README.md#informácia-pre-web-dizajnéra).
 
