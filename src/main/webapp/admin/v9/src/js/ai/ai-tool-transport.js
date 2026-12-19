@@ -12,7 +12,9 @@ const toolResultLimits = new Map([
     ['page_builder_library_describe', maxEditorBytes],
     ['ai_tools_preview', maxCatalogBytes],
     ['ai_tools_details', maxCatalogBytes],
-    ['ai_tools_load_skill', maxCatalogBytes]
+    ['ai_tools_load_skill', maxCatalogBytes],
+    ['ai_skill_preview', maxCatalogBytes],
+    ['ai_skill_get_by_name', maxCatalogBytes]
 ]);
 const toolName = /^[A-Za-z0-9_-]{1,64}$/;
 

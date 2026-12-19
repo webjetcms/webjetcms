@@ -255,6 +255,7 @@ class AiToolProtocolTest {
             "webpages_get_one,json,512,true", "webpages_get_one,json,512,false", "groups_get_all,json,512,false",
             "page_builder_library_prepare,json,512,true", "page_builder_library_describe,json,512,false",
             "ai_tools_preview,json,1024,true", "ai_tools_details,json,1024,false", "ai_tools_load_skill,json,1024,true",
+            "ai_skill_preview,json,1024,true", "ai_skill_get_by_name,json,1024,false",
             "lookup,json,32,false", "lookup,text,192,true", "lookup,dynamic,192,false"
     })
     void reservesHistorySpaceBeforeDispatchingReads(String name, String responseType, int reservedKiB, boolean nativeCall) {

@@ -167,7 +167,8 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         history.add(new Result(tool.name(), args, 200, null, false, progress));
         // Keep the JSON limits in sync with toolResultLimits in ai-tool-transport.js.
         int reservedBytes = switch (tool.name()) {
-            case "ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL -> 1024 * 1024;
+            case "ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL,
+                    "ai_skill_preview", "ai_skill_get_by_name" -> 1024 * 1024;
             case "webpages_get_one", "webpages_edit", "groups_get_all", "groups_handle_editor",
                     "page_builder_library_prepare", "page_builder_library_describe" -> 512 * 1024;
             default -> {
