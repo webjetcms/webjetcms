@@ -95,23 +95,34 @@ function webpagePolicies() {
     return [skill.instructions, policy];
 }
 
+test('Website Builder and the webpage skill keep a draft request separate from a scheduled revision', () => {
+    for (const instructions of webpagePolicies()) {
+        assert.match(instructions, /plannedPublishingEnabled=true.*publishAfterStart=true.*requestPublish=false.*HTTP 409/);
+        assert.match(instructions, /never retry.*requestPublish=true/i);
+        assert.match(instructions, /ask.*separate draft.*live page/i);
+    }
+});
+
 test('Website Builder and the webpage skill distinguish immediate attribute and copy changes from draft content', () => {
     for (const instructions of webpagePolicies()) {
         assert.match(instructions, /editorFields\.attrs.*editorFields\.groupCopyDetails.*immediately.*draft.*approval.*scheduled/i);
         assert.match(instructions, /preserve.*attributes.*linked copies.*unless/i);
         assert.match(instructions, /content-only edits, omit|omit both optional fields for content-only edits/i);
-        assert.match(instructions, /groupCopyDetails=\[\] only.*explicitly.*remove all linked copies/i);
+        assert.match(instructions, /keep every existing folder in editorFields\.groupCopyDetails.*Removing linked copies.*blocked for AI tools/);
         assert.match(instructions, /live site.*unchanged.*explain.*wait for explicit confirmation before saving/i);
     }
 });
 
-test('Website Builder and the webpage skill require a preview and separate confirmation for permanent deletion', () => {
+test('Website Builder and the webpage skill allow only moves to Trash and skip previously deleted mirrors', () => {
     for (const instructions of webpagePolicies()) {
         assert.match(instructions, /webpages_get_deletion_preview.*groups_get_deletion_preview/);
         assert.match(instructions, /groups_handle_editor.*action=remove/);
         assert.match(instructions, /preview fails.*flag is missing.*stop/);
-        assert.match(instructions, /historyDisabled=true.*already in Trash.*permanent.*separate explicit confirmation/);
+        assert.match(instructions, /AI tools cannot permanently delete pages or folders, even with confirmation/);
+        assert.match(instructions, /historyDisabled=true.*already in Trash.*Trash is unavailable.*stop/);
         assert.match(instructions, /historyDisabled=false.*active items.*Trash/);
+        assert.match(instructions, /skip items already moved to Trash by a mirror or parent.*HTTP 409.*do not retry/);
+        assert.doesNotMatch(instructions, /separate explicit confirmation.*delet|confirmation of permanent deletion/i);
     }
 });
 
@@ -123,21 +134,27 @@ test('Website Builder and the webpage skill check deletion notices before report
     }
 });
 
-test('localized deletion tools warn about disabled history and describe approval notices', () => {
-    for (const [locale, confirmation, approval] of [
-        ['', /výslovné potvrdenie/, /notify.*čaká na schválenie/],
-        ['_cz', /výslovné potvrzení/, /notify.*čeká na schválení/],
-        ['_en', /explicit confirmation/, /notify.*awaiting approval/]
+test('localized deletion tools limit deletion to Trash and describe approval notices', () => {
+    for (const [locale, trashOnly, stop, approval] of [
+        ['', /iba presun(?:úť)? do koša/, /historyDisabled=true.*v koši.*nepokračujte/, /notify.*čaká na schválenie/],
+        ['_cz', /pouze přesun(?:out)? do koše/, /historyDisabled=true.*v koši.*nepokračujte/, /notify.*čeká na schválení/],
+        ['_en', /only move .* to Trash/i, /Stop if historyDisabled=true.*already in Trash/, /notify.*awaiting approval/]
     ]) {
         const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
         const lines = fs.readFileSync(file, 'utf8').split('\n');
+        assert.match(lines.find(line => line.startsWith('editor.aiTrashOnly=')), trashOnly, file);
         for (const name of ['webpages_get_deletion_preview', 'groups_get_deletion_preview', 'webpages_delete', 'groups_delete', 'groups_handle_editor']) {
             const key = 'components.ai.tools.' + name + '.description=';
             const description = lines.find(line => line.startsWith(key))?.slice(key.length);
             assert.ok(description, file + ' ' + name);
             assert.match(description.slice(0, 160), /historyDisabled=true/, file + ' ' + name);
-            assert.match(description, confirmation, file + ' ' + name);
-            if (!name.endsWith('_preview')) assert.match(description, approval, file + ' ' + name);
+            assert.match(description, trashOnly, file + ' ' + name);
+            assert.match(description, stop, file + ' ' + name);
+            assert.doesNotMatch(description, /výslovné potvrdenie|výslovné potvrzení|explicit confirmation/i);
+            if (!name.endsWith('_preview')) {
+                assert.match(description, /HTTP 409.*(?:neopakujte|do not retry)/, file + ' ' + name);
+                assert.match(description, approval, file + ' ' + name);
+            }
             if (name.endsWith('_delete')) assert.match(description, /result=true/, file + ' ' + name);
         }
     }
@@ -151,26 +168,29 @@ test('localized webpage edit tools preserve visibility and distinguish immediate
             /pracovnú verziu alebo zakazuje publikovanie.*výslovný súhlas/,
             /okamžite.*pracovnej verzii.*schvaľovaní.*plánovan/,
             /samotného obsahu obe polia vynechajte/,
-            /editorFields\.groupCopyDetails=\[\] iba na výslovnú žiadosť.*všetkých prepojených kópií/,
+            /zachovajte v editorFields\.groupCopyDetails všetky existujúce priečinky.*odstrániť iba používateľ/,
             /verejný web.*bez zmeny.*výslovný súhlas/],
         ['_cz',
             /běžné úpravě.*editorFields\.requestPublish=true.*bez dalšího potvrzení.*zachovejte.*available/,
             /pracovní verzi nebo zakazuje publikování.*výslovný souhlas/,
             /okamžitě.*pracovní verzi.*schvalování.*plánovan/,
             /samotného obsahu obě pole vynechte/,
-            /editorFields\.groupCopyDetails=\[\] pouze na výslovnou žádost.*všech propojených kopií/,
+            /zachovejte v editorFields\.groupCopyDetails všechny stávající složky.*odstranit pouze uživatel/,
             /veřejný web.*beze změny.*výslovný souhlas/],
         ['_en',
             /routine edits.*editorFields\.requestPublish=true.*without asking for confirmation.*preserve available/,
             /requests a draft or asks not to publish.*explicit confirmation/,
             /immediately.*draft.*approval.*scheduled/,
             /Omit both fields for content-only edits/,
-            /editorFields\.groupCopyDetails=\[\] only.*explicitly.*remove all linked copies/,
+            /keep all existing folders in editorFields\.groupCopyDetails.*Only the user can remove linked copies/,
             /live site.*unchanged.*explicit confirmation/]
     ]) {
         const file = path.resolve(__dirname, '../../../main/webapp/WEB-INF/classes/text' + locale + '-webjet9.properties');
-        const description = fs.readFileSync(file, 'utf8').split('\n').find(line => line.startsWith(key))?.slice(key.length);
+        const lines = fs.readFileSync(file, 'utf8').split('\n');
+        const description = lines.find(line => line.startsWith(key))?.slice(key.length);
         assert.ok(description, file);
+        assert.ok(lines.some(line => /^planned\.workCopyConflict=\S/.test(line)), file);
+        assert.match(description, /plannedPublishingEnabled=true.*publishAfterStart=true.*requestPublish=false.*HTTP 409/, file);
         // The tool preview only includes the first 160 characters.
         assert.match(description.slice(0, 160), /editorFields\.historyDisabled=true.*editorFields\.requestPublish=false.*HTTP 400/, file);
         assert.match(description, /editorFields\.attrs.*editorFields\.groupCopyDetails/, file);

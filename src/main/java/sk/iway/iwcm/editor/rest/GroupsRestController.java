@@ -14,6 +14,7 @@ import java.util.function.Function;
 import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
@@ -48,6 +49,8 @@ import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
 import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
+import sk.iway.iwcm.components.structuremirroring.GroupMirroringServiceV9;
+import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyRepository;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -62,6 +65,7 @@ import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteMirrorsService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
+import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -945,7 +949,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
 		}
 
-        if ("remove".equals(target.getAction())) return;
+        if ("remove".equals(target.getAction())) {
+            // Validate every selected folder before the editor starts processing the batch.
+            checkToolDeletion(request, entity.getGroupId());
+            return;
+        }
 
         validateToolEditorFields(request, entity, id);
         int parentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
@@ -1058,6 +1066,37 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 
+    private static class PermanentFolderDeletion extends RuntimeException {}
+
+    /** Keep this conflict separate from correctable argument errors and ordinary DataTable responses. */
+    @ExceptionHandler(PermanentFolderDeletion.class)
+    public ResponseEntity<Map<String, String>> permanentFolderDeletion() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", getProp().getText("editor.aiTrashOnly")));
+    }
+
+    private static void checkToolDeletion(HttpServletRequest request, int groupId) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        GroupsDB groups = GroupsDB.getInstance();
+        requireTrashDestination(groups, groupId);
+        if (!MirroringService.isEnabled(groupId)) return;
+        GroupDetails stored = groups.getGroup(groupId);
+        if (stored == null || "Nový podadresár".equals(stored.getGroupName())
+                || Prop.getInstance(request).getText("editor.dir.new_dir").equals(stored.getGroupName())) return;
+        int syncId = stored.getSyncId() > 0 ? stored.getSyncId() : GroupMirroringServiceV9.getSyncId(groupId);
+        if (syncId > 1) {
+            for (GroupDetails mirror : GroupMirroringServiceV9.getGroupsBySyncId(syncId, groupId)) {
+                if (!DeleteRequestContext.isDeleted(GroupDetails.class, mirror.getGroupId())) {
+                    requireTrashDestination(groups, mirror.getGroupId());
+                }
+            }
+        }
+    }
+
+    private static void requireTrashDestination(GroupsDB groups, int groupId) {
+        GroupDetails trash = GroupsService.groupTrashDestination(groups, groupId);
+        if (trash == null || trash.getGroupId() < 1) throw new PermanentFolderDeletion();
+    }
+
     private static String getParentHierarchyError(GroupsDB groupsDB, int groupId, int parentGroupId) {
         if (parentGroupId == 0) return null;
         if (parentGroupId < 0) return "editor.parent_group_error_missing";
@@ -1092,6 +1131,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             return false;
         }
         if (entity==null) return false;
+
+        checkToolDeletion(getRequest(), entity.getGroupId());
 
         // Check if folder delete needs approval (approvers configured on the parent group)
         GroupDetails currentGroup = GroupsDB.getInstance().getGroup(entity.getGroupId());

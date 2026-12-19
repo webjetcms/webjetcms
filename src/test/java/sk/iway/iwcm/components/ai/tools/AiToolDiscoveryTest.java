@@ -118,6 +118,8 @@ import sk.iway.iwcm.components.configuration.ConfigurationController;
 import sk.iway.iwcm.components.configuration.ConfigurationService;
 import sk.iway.iwcm.components.configuration.ServerMaintenanceRestController;
 import sk.iway.iwcm.components.configuration.model.ConfDetailsDto;
+import sk.iway.iwcm.components.structuremirroring.GroupMirroringServiceV9;
+import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDBForTest;
 import sk.iway.iwcm.doc.DocDetails;
@@ -810,6 +812,9 @@ class AiToolDiscoveryTest {
             access.when(GroupsDB::getInstance).thenReturn(groups);
             access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
             access.when(() -> GroupsDB.sanitizeGroupName(anyString(), anyBoolean())).thenCallRealMethod();
+            var trash = new GroupDetails();
+            trash.setGroupId(99);
+            when(groups.getTrashGroup()).thenReturn(trash);
             for (int id : List.of(2, 10, 20)) {
                 var folder = new GroupDetails();
                 folder.setGroupId(id);
@@ -1541,6 +1546,47 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** A permanent target or mirror must stop the whole selection before any folder or approval is written. */
+    @ParameterizedTest
+    @CsvSource({"groups_delete,history", "groups_delete,missing", "groups_delete,trash",
+            "groups_delete,mirror", "groups_handle_editor,subfolder", "groups_handle_editor,history"})
+    void folderToolsRefusePermanentDeletion(String tool, String reason) throws Exception {
+        useWebsiteBuilder();
+        assertNotNull(registry.lookup(tool));
+        var folder = new GroupDetails();
+        folder.setGroupId(10);
+        folder.setSyncId(500);
+        var second = new GroupDetails();
+        second.setGroupId(20);
+        var trash = new GroupDetails();
+        trash.setGroupId("trash".equals(reason) ? 10 : 99);
+        var row = Map.of("groupName", "News", "navbarName", "News");
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("10", row);
+        rows.put("20", row);
+        var args = "groups_delete".equals(tool) ? Map.of("id", 10, "body", row)
+                : Map.of("body", Map.of("action", "remove", "data", rows));
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var translations = mockStatic(Prop.class);
+                var events = mockStatic(WebjetEventPublisher.class); var fields = mockStatic(CustomFieldsService.class);
+                var mirroring = mockStatic(MirroringService.class); var mirrors = mockStatic(GroupMirroringServiceV9.class)) {
+            constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn("history".equals(reason));
+            var prop = mock(Prop.class);
+            translations.when(() -> Prop.getInstance(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(prop);
+            when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
+            var groups = stubFolderSave(access, documents, folder);
+            when(groups.getGroup(20)).thenReturn(second);
+            if (!"missing".equals(reason)) when(groups.getTrashGroup()).thenReturn(trash);
+            when(groups.isInTrash(20)).thenReturn(true);
+            mirroring.when(() -> MirroringService.isEnabled(10)).thenReturn("mirror".equals(reason));
+            mirrors.when(() -> GroupMirroringServiceV9.getGroupsBySyncId(500, 10)).thenReturn(List.of(second));
+            var response = perform(toolRequest(tool, args), 409);
+            assertTrue(response.getContentAsString().contains("editor.aiTrashOnly"), response.getContentAsString());
+            access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+            verify(context.getBean(GroupSchedulerDtoRepository.class), never()).save(any());
+        }
+    }
+
     /** The folder tool must return the pending approval notice without deleting the folder. */
     @Test
     void folderDeleteReturnsApprovalNotice() throws Exception {
@@ -1556,7 +1602,10 @@ class AiToolDiscoveryTest {
         folder.setGroupName("News");
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
                 var events = mockStatic(WebjetEventPublisher.class)) {
-            stubFolderSave(access, documents, folder);
+            var groups = stubFolderSave(access, documents, folder);
+            var trash = new GroupDetails();
+            trash.setGroupId(99);
+            when(groups.getTrashGroup()).thenReturn(trash);
             var args = Map.of("id", 10, "body", Map.of("groupName", "News", "navbarName", "News"));
             var response = perform(toolRequest("groups_delete", args), 200);
             assertDeleteNotice(response, "Folder deletion requested");

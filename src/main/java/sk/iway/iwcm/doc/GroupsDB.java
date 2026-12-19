@@ -1,11 +1,14 @@
 package sk.iway.iwcm.doc;
 
 import org.apache.commons.beanutils.BeanUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.common.UserTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -2825,6 +2828,12 @@ public class GroupsDB extends DB
 
 		try
 		{
+			// Mirror listeners call this method without passing the original servlet request.
+			GroupDetails trashGroupDetails = permanentlyDelete ? null : GroupsService.groupTrashDestination(groupsDB, groupId);
+			if ((trashGroupDetails == null || trashGroupDetails.getGroupId() < 1)
+					&& RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+					&& AiToolService.isToolRequest(attributes.getRequest())) return false;
+
 			if (group!=null && publishEvents) {
 				(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_DELETE)).publishEvent();
 			}
@@ -2836,13 +2845,7 @@ public class GroupsDB extends DB
 			Logger.debug(GroupsDB.class, "MAZEM: " + group);
 
 			boolean foundSystemDir = false;
-			GroupDetails trashGroupDetails = null;
-			boolean disableHistory = Constants.getBoolean("editorDisableHistory");
-			if (disableHistory == false)  {
-				trashGroupDetails = groupsDB.getTrashGroup();
-			}
-
-			if (permanentlyDelete || trashGroupDetails == null || trashGroupDetails.getGroupId()==groupId || groupsDB.isInTrash(groupId))
+			if (trashGroupDetails == null)
 			{
       			// ziskaj zoznam groups (tejto a podskupin)
 				StringBuilder groups = new StringBuilder();

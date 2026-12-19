@@ -238,6 +238,10 @@ public class EditorService {
         }
 
         boolean plannedChange = plannedPublishingEnabled && editedDoc.isPublishAfterStart();
+        if (workCopy && plannedChange) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, prop.getText("planned.workCopyConflict"));
+        }
+
         // Prevent saving the active planned revision with scheduling disabled; cancellation must be explicit.
         if (plannedPublishingEnabled && editedDoc.getDocId() > 0) {
             Long active = sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(editedDoc.getDocId());
@@ -1643,6 +1647,18 @@ public class EditorService {
 		return approveService.approveDocDelAction(historyRepo, docRepo, this);
 	}
 
+	/** A null destination means permanent deletion. Tool calls must stop before approval or mirror events. */
+	private GroupDetails pageTrashDestination(int groupId, boolean toolRequest) {
+		GroupDetails trash = Constants.getBoolean("editorDisableHistory") ? null : groupsDB.getTrashGroup();
+		if (trash != null && (!toolRequest || trash.getGroupId() > 0 && !groupsDB.isInTrash(groupId))) {
+			String path = DB.internationalToEnglish(groupsDB.getURLPath(groupId)).toLowerCase();
+			String trashPath = DB.internationalToEnglish(groupsDB.getURLPath(trash.getGroupId())).toLowerCase();
+			if (!path.startsWith(trashPath)) return trash;
+		}
+		if (toolRequest) throw new ResponseStatusException(HttpStatus.CONFLICT, prop.getText("editor.aiTrashOnly"));
+		return null;
+	}
+
 	/**
 	 * Delete webpage logic + checkPermissions and check approve posibility.
 	 *
@@ -1669,6 +1685,8 @@ public class EditorService {
 
 		//To check perms and approve for this action
 		checkPermissions(currentUser, docDetails, true);
+		boolean toolRequest = AiToolService.isToolRequest(request);
+		GroupDetails trashGroupDetails = toolRequest ? pageTrashDestination(docDetails.getGroupId(), true) : null;
 		approveService.loadApproveTables(docDetails.getGroupId());
 
 		//Check if user can approve this action
@@ -1684,27 +1702,19 @@ public class EditorService {
 					if (syncId > 1) {
 						for (DocDetails mirror : DocMirroringServiceV9.getDocBySyncId(syncId, delDocId)) {
 							// Completed deletions are no-ops in this request; do not recheck permissions against their Trash location.
-							if (!DeleteRequestContext.isDeleted(DocDetails.class, mirror.getDocId())) checkPermissions(currentUser, mirror, true);
+							if (DeleteRequestContext.isDeleted(DocDetails.class, mirror.getDocId())) continue;
+							checkPermissions(currentUser, mirror, true);
+							if (toolRequest) pageTrashDestination(mirror.getGroupId(), true);
 						}
 					}
 				}
 				(new WebjetEvent<DocDetails>(docDetails, WebjetEventType.ON_DELETE)).publishEvent();
 			}
 
-			// zisti ci sme v adresari /System/Trash (kos), ak nie presun, inak vymaz
-			String navbarNoHref = DB.internationalToEnglish(groupsDB.getURLPath(docDetails.getGroupId())).toLowerCase();
-			Logger.println(EditorService.class,"MAZEM: " + navbarNoHref);
-
-			//tu sa vytvara adresar podla default jazyka, nie podla prihlaseneho pouzivatela!
-			Prop propSystem = Prop.getInstance(Constants.getString("defaultLanguage"));
-			String trashDirName = propSystem.getText("config.trash_dir");
+			if (!toolRequest) trashGroupDetails = pageTrashDestination(docDetails.getGroupId(), false);
 			GroupDetails group = groupsDB.getGroup(docDetails.getGroupId());
 
-			//vypne zapisovanie zaznamov do documents_history tabulky. true - nezapise zaznam do documents_history
-			boolean disableHistory = Constants.getBoolean("editorDisableHistory");
-			GroupDetails trashGroupDetails = disableHistory == false ? groupsDB.getCreateGroup(trashDirName) : null;
-
-			if (trashGroupDetails==null || navbarNoHref.startsWith(DB.internationalToEnglish(groupsDB.getURLPath(trashGroupDetails.getGroupId())).toLowerCase()))  {
+			if (trashGroupDetails == null) {
 				//Permanent DOC delete
 				docRepo.deleteById(Long.valueOf(delDocId));
 

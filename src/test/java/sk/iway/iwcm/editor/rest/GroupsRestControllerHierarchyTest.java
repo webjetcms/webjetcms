@@ -180,6 +180,8 @@ class GroupsRestControllerHierarchyTest {
     @ValueSource(booleans = {false, true})
     void folderToolRemovalDoesNotRequireEditorFields(boolean removedByParent) {
         try (var tools = mockStatic(AiToolService.class); var deletions = mockStatic(DeleteRequestContext.class)) {
+            GroupDetails trash = folder(99, 0);
+            when(groups.getTrashGroup()).thenReturn(trash);
             tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
             var row = new GroupDetails();
             assertFalse(validateInEditor(row, "remove").hasErrors());

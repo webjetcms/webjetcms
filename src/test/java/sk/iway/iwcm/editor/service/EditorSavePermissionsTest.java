@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -39,6 +40,7 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.PlannedAccess;
+import sk.iway.iwcm.doc.PlannedChangesService;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrEntity;
@@ -222,10 +224,79 @@ class EditorSavePermissionsTest {
         return service;
     }
 
-    /** A draft can inherit the scheduled date and checkbox. Only a publication request may replace the plan. */
+    private static DocHistory scheduledRevision(DocHistoryRepository history) {
+        var scheduled = new DocHistory();
+        scheduled.setId(456L);
+        scheduled.setDocId(42);
+        scheduled.setGroupId(10);
+        scheduled.setDocLink("/sample.html");
+        scheduled.setPublishStart(System.currentTimeMillis() + 3_600_000L);
+        scheduled.setPublicable(true);
+        when(history.findById(456L)).thenReturn(Optional.of(scheduled));
+        when(history.findByDocIdAndPublishStartDateBetween(eq(42), any(), any())).thenReturn(List.of(scheduled));
+        when(history.findByDocIdAndPublicableTrueOrderByIdDesc(42)).thenReturn(List.of(scheduled));
+        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
+            DocHistory revision = call.getArgument(0);
+            revision.setId(457L);
+            return revision;
+        });
+        return scheduled;
+    }
+
+    /** A draft with an inherited scheduling flag must leave the active plan and its media untouched. */
+    @Test
+    void rejectsWorkCopyOfPlannedRevision() {
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        var scheduled = scheduledRevision(history);
+        var plans = mock(PlannedChangesService.class);
+        when(plans.activeHistory(42)).thenReturn(scheduled.getId());
+        var submitted = service.getDoc(42, 456);
+        submitted.setHistoryId(456);
+        submitted.setData("<p>Unfinished</p>");
+        var fields = submitted.getEditorFields();
+        fields.setGroupDetails(groups.getGroup(10));
+        fields.setRequestPublish(false);
+        fields.toDocDetails(submitted);
+        assertTrue(submitted.isPublishAfterStart());
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var planning = mockStatic(PlannedChangesService.class); var facade = mockStatic(EditorFacade.class);
+             var utils = mockStatic(EditorUtils.class); var cloud = mockStatic(CloudToolsForCore.class)) {
+            access.when(PlannedAccess::enabled).thenReturn(true);
+            planning.when(PlannedChangesService::getInstance).thenReturn(plans);
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            var error = assertThrows(ResponseStatusException.class, () -> service.saveEditedDoc(submitted));
+            assertEquals(409, error.getStatusCode().value());
+            assertEquals("planned.workCopyConflict", error.getReason());
+        }
+        assertTrue(scheduled.getPublicable());
+        verifyNoInteractions(approval);
+        verify(history, never()).saveAndFlush(any());
+        verify(history, never()).save(any());
+        verify(plans, never()).prepareSave(any(), any());
+        verify(plans, never()).completeSave(any());
+        verify(pages, never()).save(any());
+        verify(documents, never()).readPagesToPublic();
+    }
+
+    /** An ordinary draft preserves the plan. Explicit scheduling may replace it, subject to approval. */
     @ParameterizedTest
-    @CsvSource({"false, true, true", "false, true, false", "false, false, false", "true, true, true", "true, true, false"})
-    void preservesScheduleWhenSavingWorkCopy(boolean requestPublish, boolean publishAfterStart, boolean requiresApproval) {
+    @CsvSource(useHeadersInDisplayName = true, textBlock = """
+        requestPublish, publishAfterStart, requiresApproval, plannedPublishing
+        false,          true,              true,             false
+        false,          true,              false,            false
+        false,          false,             false,            false
+        true,           true,              true,             false
+        true,           true,              false,            false
+        false,          false,             false,            true
+        true,           true,              true,             true
+        true,           true,              false,            true
+        """)
+    void preservesScheduleWhenSavingWorkCopy(boolean requestPublish, boolean publishAfterStart, boolean requiresApproval,
+                                            boolean plannedPublishing) {
         var pages = mock(DocDetailsRepository.class);
         var history = mock(DocHistoryRepository.class);
         var approval = mock(ApproveService.class);
@@ -236,23 +307,18 @@ class EditorSavePermissionsTest {
         }).when(approval).loadApproveTables(10);
         when(approval.getApproveUserIds()).thenReturn("9");
 
-        var scheduled = new DocHistory();
-        scheduled.setId(456L);
-        scheduled.setDocId(42);
-        scheduled.setPublishStart(System.currentTimeMillis() + 3_600_000L);
-        scheduled.setPublicable(true);
+        var scheduled = scheduledRevision(history);
         if (requiresApproval) scheduled.setAwaitingApprove(",9,");
-        when(history.findByDocIdAndPublishStartDateBetween(eq(42), any(), any())).thenReturn(List.of(scheduled));
-        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
-            DocHistory revision = call.getArgument(0);
-            revision.setId(457L);
-            return revision;
-        });
+        var plans = spy(new PlannedChangesService(pages, history, null));
+        doNothing().when(plans).prepareSave(any(), any());
 
         var submitted = page(42, 10);
-        submitted.setHistoryId(scheduled.getHistoryId());
+        // With protected assets, a separate draft starts from the live page.
+        submitted.setHistoryId(plannedPublishing && !requestPublish ? -1 : scheduled.getHistoryId());
         submitted.setDocLink("/sample.html");
-        submitted.setPublishStartDate(scheduled.getPublishStartDate());
+        long start = scheduled.getPublishStart();
+        if (plannedPublishing && requestPublish) start += 3_600_000L;
+        submitted.setPublishStart(start);
         var fields = new DocEditorFields();
         fields.setGroupDetails(groups.getGroup(10));
         fields.setRequestPublish(requestPublish);
@@ -261,8 +327,11 @@ class EditorSavePermissionsTest {
         fields.toDocDetails(submitted);
 
         try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var planning = mockStatic(PlannedChangesService.class);
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
              var cloud = mockStatic(CloudToolsForCore.class)) {
+            access.when(PlannedAccess::enabled).thenReturn(plannedPublishing);
+            planning.when(PlannedChangesService::getInstance).thenReturn(plans);
             utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
             assertEquals(457, service.saveEditedDoc(submitted));
         }
@@ -270,7 +339,7 @@ class EditorSavePermissionsTest {
         var saved = ArgumentCaptor.forClass(DocHistory.class);
         verify(history).saveAndFlush(saved.capture());
         var revision = saved.getValue();
-        assertEquals(scheduled.getPublishStartDate(), revision.getPublishStartDate());
+        assertEquals(start, revision.getPublishStart());
         assertFalse(revision.getActual());
         assertEquals(requestPublish, revision.getPublicable());
         assertEquals(requestPublish, revision.isPublishAfterStart());

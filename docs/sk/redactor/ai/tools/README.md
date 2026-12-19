@@ -26,7 +26,11 @@ Po uložení asistent dostane stav upravenej verzie. Ak stránka čaká na schv�
 
 Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky priamo (`requestPublish=true`) bez ďalšieho potvrdenia a zachová jej dostupnosť. Ak výslovne žiadate pracovnú verziu alebo si neželáte zmenu publikovať, asistent vám vysvetlí obmedzenie a počká na váš súhlas s priamym uložením. WebJET v tomto režime odmietne uloženie pracovnej verzie (`requestPublish=false`) s chybou HTTP 400.
 
-Pred zmazaním stránky alebo priečinka má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Ak je história vypnutá (`historyDisabled=true`), WebJET zmaže položky natrvalo bez presunu do koša. Aj pri prázdnom zozname zrkadlených položiek má asistent vtedy vysvetliť rozsah zmazania a počkať na vaše výslovné potvrdenie. Rovnaké pravidlo platí pre položky, ktoré už sú v koši.
+Pri [plánovanom publikovaní s chránenými súbormi](../../webpages/planned-publishing.md) WebJET odmietne uložiť naplánovanú zmenu ako pracovnú verziu (HTTP 409). Pôvodný plán zostane v platnosti. Website Builder sa vás opýta, či má pripraviť samostatnú pracovnú verziu z aktuálnej stránky.
+
+**AI môže stránky a priečinky iba presunúť do koša.** Ak je história vypnutá (`historyDisabled=true`), kôš je nedostupný alebo už v ňom položka je, WebJET zmazanie cez AI odmietne (HTTP 409). Trvalé zmazanie aj odstránenie prepojenej kópie zo zoznamu priečinkov vykonajte v administrácii.
+
+Pred zmazaním má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Náhľad uvádza iba zrkadlené položky mimo výberu. Ak vyberiete slovenskú aj anglickú verziu zrkadlenej stránky, už prvé zmazanie môže presunúť obe verzie do koša. Asistent má pred ďalším volaním overiť aktuálny stav a presunuté položky preskočiť.
 
 Ak zmazanie vyžaduje schválenie, nástroje `webpages_delete` a `groups_delete` vrátia v poli `notify` oznam o žiadosti. Website Builder má vtedy uviesť, že zmazanie čaká na schválenie. Dovtedy môže stránka zostať verejne dostupná.
 
