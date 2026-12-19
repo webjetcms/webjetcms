@@ -12,6 +12,7 @@ import java.util.concurrent.CompletionStage;
 
 import org.springframework.core.GenericTypeResolver;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -29,6 +30,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import com.fasterxml.jackson.databind.JavaType;
 import io.swagger.v3.core.util.Json;
 import jakarta.servlet.ServletResponse;
+import sk.iway.iwcm.components.ai.tools.advice.WebpageListToolResponseAdvice;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 
@@ -63,7 +65,9 @@ record AiToolOutput(String responseType, Map<String, Object> schema) {
         if (type.hasRawClass(Object.class)) return declaresJson ? new AiToolOutput("json", Map.of()) : new AiToolOutput("dynamic", null);
         if (type.isTypeOrSubTypeOf(com.fasterxml.jackson.databind.JsonNode.class)) return new AiToolOutput("dynamic", null);
 
-        if (handler.getMethod().getDeclaringClass() == DatatableRestControllerV2.class) {
+        if (WebpageListToolResponseAdvice.isWebpageList(handler.getReturnType())) {
+            type = Json.mapper().getTypeFactory().constructParametricType(Page.class, WebpageListToolResponseAdvice.PageSummary.class);
+        } else if (handler.getMethod().getDeclaringClass() == DatatableRestControllerV2.class) {
             if (handler.getMethod().getName().equals("getAll")) {
                 // getAll always wraps the page with options, notifications, summary and redirect.
                 type = Json.mapper().getTypeFactory().constructSpecializedType(type, DatatablePageImpl.class);

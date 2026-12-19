@@ -171,7 +171,9 @@ Pri úprave stránky nástroj `webpages_edit` vracia úplný záznam editora. V�
 
 Pri vyhľadávaní podľa šablóny (`tempId`) alebo skupiny používateľov (`userGroupId`) vráti `groups_get_all` iba priečinky, ktoré môže používateľ upravovať v aktuálnej doméne. Ak zadáte aj `groupId`, zoznam obsahuje len priame podpriečinky vybraného priečinka.
 
-Pred úpravou existujúceho záznamu načítajte úplný záznam pomocou `webpages_get_one` alebo `groups_get_one` a zachovajte jeho `editorFields`. Zoznam stránok nemusí obsahovať HTML. Pri `webpages_get_one`, `webpages_edit` a `groups_handle_editor` má celá JSON odpoveď vrátane HTML a polí editora limit 512 KiB. Pri hromadnej úprave priečinkov platí limit pre celú dávku. Katalóg vynecháva súčty a presúvanie riadkov, pri priečinkoch aj generické vyhľadávanie podľa stĺpcov, ktoré vyžaduje JPA repozitár.
+Nástroje `webpages_get_all` a `webpages_find_by_columns` zachovávajú stránkovanie a v poli `content` vracajú pre každú stránku iba `id`, `groupId`, `title`, `virtualPath` a `available`. Pri prekročení limitu odpovede 32 KiB znížte `size` a ďalšie výsledky načítajte pomocou `page` (číslované od nuly). Priame REST volania administrácie naďalej vracajú úplné riadky tabuľky.
+
+Pred úpravou existujúceho záznamu načítajte úplný záznam pomocou `webpages_get_one` alebo `groups_get_one` a zachovajte jeho `editorFields`. Pri `webpages_get_one`, `webpages_edit` a `groups_handle_editor` má celá JSON odpoveď vrátane HTML a polí editora limit 512 KiB. Pri hromadnej úprave priečinkov platí limit pre celú dávku. Katalóg vynecháva súčty a presúvanie riadkov, pri priečinkoch aj generické vyhľadávanie podľa stĺpcov, ktoré vyžaduje JPA repozitár.
 
 ```java
 import sk.iway.iwcm.components.ai.tools.AiTool;

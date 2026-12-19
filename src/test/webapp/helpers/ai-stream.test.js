@@ -343,7 +343,7 @@ for (const [name, limitKiB] of [
     ['webpages_get_one', 512], ['webpages_edit', 512], ['groups_handle_editor', 512],
     ['groups_get_all', 512],
     ['page_builder_library_prepare', 512], ['page_builder_library_describe', 512],
-    ['webpages_get_all', 32], ['groups_get_one', 32], ['ai_tools_details', 1024]
+    ['webpages_get_all', 32], ['webpages_find_by_columns', 32], ['groups_get_one', 32], ['ai_tools_details', 1024]
 ]) {
     test(name + ' accepts responses up to ' + limitKiB + ' KiB in UTF-8', async () => {
         const limit = limitKiB * 1024;

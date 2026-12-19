@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -102,6 +103,7 @@ import sk.iway.iwcm.components.ai.skills.AiSkillRepository;
 import sk.iway.iwcm.components.ai.skills.AiSkillRestController;
 import sk.iway.iwcm.components.ai.tools.advice.ConfigurationToolResponseAdvice;
 import sk.iway.iwcm.components.ai.tools.advice.WebpageCreateToolResponseAdvice;
+import sk.iway.iwcm.components.ai.tools.advice.WebpageListToolResponseAdvice;
 import sk.iway.iwcm.components.ai.tools.catalog.AiToolEntity;
 import sk.iway.iwcm.components.ai.tools.catalog.AiToolsController;
 import sk.iway.iwcm.components.ai.tools.registry.AiToolInputs;
@@ -132,6 +134,7 @@ import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
 import sk.iway.iwcm.system.datatable.DatatableExceptionHandler;
+import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.system.datatable.events.DatatableEvent;
@@ -190,7 +193,10 @@ class AiToolDiscoveryTest {
     @EnableWebMvc
     @EnableSpringDataWebSupport
     @EnableMethodSecurity(proxyTargetClass = true, securedEnabled = true)
-    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class, AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class, WebpageCreateToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class, ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
+    @Import({AiToolsController.class, AiToolRegistry.class, AiToolService.class, AiToolAuthorization.class,
+            AiToolCallFilter.class, AiToolAudit.class, AiChatStore.class, ConfigurationToolResponseAdvice.class,
+            WebpageCreateToolResponseAdvice.class, WebpageListToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class,
+            ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
     static class Config {
         @ControllerAdvice(assignableTypes = GroupsRestController.class)
         static class FolderErrors extends DatatableExceptionHandler {}
@@ -833,6 +839,73 @@ class AiToolDiscoveryTest {
             incomplete.put("editorFields", fields);
         }
         assertFolderBatchRejected(action, "2", incomplete, missing);
+    }
+
+    /** A default page of results must fit the browser limit even with large annotations and editor options. */
+    @ParameterizedTest
+    @CsvSource({"webpages_get_all, /all", "webpages_find_by_columns, /search/findByColumns"})
+    void webpageToolsReturnCompactListsOnlyForAssistantCalls(String tool, String path) throws Exception {
+        useWebsiteBuilder();
+        WebpagesRestController controller = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        var pageable = PageRequest.of(1, 20);
+        var pages = new ArrayList<DocDetails>();
+        String annotation = "ž".repeat(1024);
+        for (int id = 21; id <= 40; id++) {
+            var page = new DocDetails();
+            page.setDocId(id);
+            page.setGroupId(25);
+            page.setTitle("News " + id);
+            page.setVirtualPath("/news/" + id + ".html");
+            page.setDocLink(page.getVirtualPath());
+            page.setFullPath("/News/" + page.getTitle());
+            page.setAvailable(id % 2 == 0);
+            page.setHtmlData(annotation);
+            page.setEditorFields(new DocEditorFields());
+            pages.add(page);
+        }
+        var result = new DatatablePageImpl<>(pages, pageable, 47);
+        for (int id = 1; id <= 60; id++) {
+            result.addDefaultOption("tempId", "Template " + id, String.valueOf(id));
+        }
+        doReturn(result).when(controller).getAllItems(pageable);
+        doReturn(result).when(controller).findByColumns(any(), eq(pageable), any(DocDetails.class));
+
+        var response = perform(toolRequest(tool, Map.of("groupId", 25, "page", 1)), 200);
+        byte[] bytes = response.getContentAsByteArray();
+        assertTrue(bytes.length <= 32 * 1024, () -> tool + " returned " + bytes.length + " bytes");
+        var list = json.readTree(bytes);
+        assertFalse(list.has("options"));
+        assertEquals(1, list.required("number").asInt());
+        assertEquals(20, list.required("size").asInt());
+        assertEquals(47, list.required("totalElements").asInt());
+        assertEquals(3, list.required("totalPages").asInt());
+        assertEquals(20, list.required("content").size());
+        for (int i = 0; i < pages.size(); i++) {
+            var page = pages.get(i);
+            assertEquals(json.valueToTree(Map.of("id", page.getDocId(), "groupId", 25, "title", page.getTitle(),
+                    "virtualPath", page.getVirtualPath(), "available", page.isAvailable())), list.get("content").get(i));
+        }
+
+        var admin = perform(get("/admin/rest/web-pages" + path).param("groupId", "25").param("page", "1").param("size", "20"), 200);
+        var full = json.readTree(admin.getContentAsByteArray());
+        assertEquals(60, full.at("/options/tempId").size());
+        assertEquals(annotation, full.at("/content/0/htmlData").asString());
+        assertTrue(full.at("/content/0/editorFields").isObject());
+    }
+
+    /** The tool catalog must describe the same rows the assistant receives. */
+    @ParameterizedTest
+    @ValueSource(strings = {"webpages_get_all", "webpages_find_by_columns"})
+    void webpageListSchemasDescribeOnlySummaryFields(String tool) {
+        var schema = json.valueToTree(registry.lookup(tool).definition().outputSchema());
+        var fields = schema.required("properties");
+        assertFalse(fields.has("options"));
+        for (String field : List.of("number", "size", "totalElements", "totalPages")) {
+            assertEquals("integer", fields.required(field).required("type").asString());
+        }
+        var ref = fields.requiredAt("/content/items/anyOf/0/$ref").asString();
+        var row = schema.at(ref.substring(1)).required("properties");
+        assertEquals(Set.of("id", "groupId", "title", "virtualPath", "available"), row.propertyNames());
     }
 
     @Test

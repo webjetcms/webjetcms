@@ -16,6 +16,8 @@ Na stránke **AI nástroje → Nástroje** vidíte REST operácie, ku ktorým m�
 
 Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinné vnorené polia. Pri nástroji `webpages_edit` medzi nimi nájdete aj `body.editorFields.groupDetails.groupId`.
 
+Pri výpise stránok cez `webpages_get_all` a vyhľadávaní cez `webpages_find_by_columns` dostane asistent pre každú stránku jej ID, ID priečinka, titulok, virtuálnu cestu a informáciu o dostupnosti. Ak potrebuje perex, HTML obsah alebo nastavenia editora, načíta detail stránky cez `webpages_get_one`.
+
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
 Po uložení asistent dostane stav upravenej verzie. Ak stránka čaká na schválenie, dostane aj oznam s menami schvaľovateľov. Aj pri nastavenom dátume publikovania sa táto verzia môže zverejniť až po schválení.
