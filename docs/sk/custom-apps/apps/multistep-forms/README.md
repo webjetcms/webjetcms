@@ -66,11 +66,24 @@ Každý takto vytvorený spracovateľ formuláru je získaný v [FormSettingsSer
 
 Rozhranie [`FormProcessorInterface`](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormProcessorInterface.java) definuje tri metódy.
 
-- V `validateStep` overte údaje aktuálneho kroku. Ak potrebujete zjednotiť formát hodnoty, upravte ju v `stepData` v kroku, do ktorého pole patrí. WebJET pri potvrdení kroku uloží upravenú hodnotu.
+- V `validateStep` overte údaje aktuálneho kroku. Formát hodnoty môžete upraviť v `stepData`, ak tým nezmeníte výsledok podmienok zobrazenia alebo povinnosti polí. WebJET pri potvrdení kroku uloží upravenú hodnotu.
 - V `runStepInterceptor` vykonajte operácie potrebné na pokračovanie vo formulári. WebJET volá túto metódu po úspešnej validácii aktuálneho kroku, ešte pred jeho potvrdením.
 - V `handleFormSave` vykonajte operácie, ktoré majú prebehnúť až po potvrdení všetkých krokov, vrátane zápisu výsledku do externého systému. Návratovou hodnotou `true` povolíte následné štandardné uloženie vo WebJET CMS, hodnotou `false` ho vynecháte.
 
-Po úspešnom vykonaní `validateStep` a `runStepInterceptor` WebJET podľa aktuálnych hodnôt v `stepData` znova vyhodnotí viditeľnosť polí, vymaže skryté odpovede a overí povinné polia, povolené možnosti aj formát hodnôt. Ak napríklad spracovateľ zmení krajinu na `SK` a pre Slovensko je okres povinný, bez vyplneného okresu WebJET krok nepotvrdí. Kontrolu CAPTCHA ani volania spracovateľa pritom neopakuje.
+Po úspešnom vykonaní `validateStep` a `runStepInterceptor` WebJET podľa aktuálnych hodnôt v `stepData` znova vyhodnotí viditeľnosť polí, vymaže skryté odpovede a overí povinné polia, povolené možnosti aj formát hodnôt. Kontrolu CAPTCHA ani volania spracovateľa pritom neopakuje.
+
+**Ak výber ovplyvňuje zobrazenie alebo povinnosť iného poľa, vyzvite návštevníka na opravu výberu.** Zmeny v `stepData` sa pri chybe neprenesú do polí v prehliadači. Ak napríklad spracovateľ prepíše krajinu z `CZ` na `SK`, server môže vyžadovať okres, ktorý v prehliadači zostane skrytý aj s chybovým hlásením.
+
+V tomto príklade pole **Krajina** ponúka Česko a Slovensko, ale daný typ žiadosti vyžaduje Slovensko. V metóde `validateStep` priraďte chybu k viditeľnému poľu **Krajina**. Ako kľúč v mape `errors` použite identifikátor položky z editora formulára (`krajina-1`).
+
+```java
+if ("CZ".equals(stepData.optString("krajina-1"))) {
+    errors.put("krajina-1", "Pre tento typ žiadosti vyberte Slovensko a vyplňte okres.");
+    return;
+}
+```
+
+WebJET zobrazí pokyn pri krajine a `runStepInterceptor` sa pri tomto odoslaní nespustí. Keď návštevník vyberie Slovensko, prehliadač vyhodnotí podmienku zobrazenia a sprístupní pole **Okres**.
 
 Pri spracovaní ďalšieho kroku zachovajte potvrdené odpovede v HTTP session. Pred finálnym uložením ich WebJET znova porovná s hodnotami potvrdenými v jednotlivých krokoch. Aj zmena formátu skoršej odpovede môže spôsobiť, že WebJET odmietne odoslanie s HTTP 400. Ak už spracovateľ počas validácie zapísal výsledok do externého systému, tento zápis tam zostane aj po odmietnutí formulára.
 
