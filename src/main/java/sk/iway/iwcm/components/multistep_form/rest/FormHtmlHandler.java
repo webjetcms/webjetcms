@@ -193,7 +193,11 @@ public class FormHtmlHandler {
      * @return form-instance-specific DOM ID prefix
      */
     public final String getDomIdPrefix() {
-        return "f" + this.formCounter + "-";
+        return getDomIdPrefix(formCounter);
+    }
+
+    static String getDomIdPrefix(int formCounter) {
+        return "f" + formCounter + "-";
     }
 
     /**
@@ -289,6 +293,17 @@ public class FormHtmlHandler {
         return formStepHtml;
     }
 
+    /** Use the same DOM identifier and localized label for rendering and choice validation. */
+    static JSONObject getTemplateItem(FormItemEntity field, String domIdPrefix, Prop prop) {
+        JSONObject item = new JSONObject(field);
+        if (!domIdPrefix.isEmpty()) item.put("itemFormId", domIdPrefix + field.getItemFormId());
+        item.put("labelOriginal", field.getLabel());
+        if (Tools.isEmpty(field.getLabel())) {
+            item.put("label", prop.getText("components.formsimple.label." + field.getFieldType()));
+        }
+        return item;
+    }
+
     /**
      * Renders all items belonging to a step. For email context, inputs are converted
      * to read‑only text equivalents.
@@ -309,17 +324,8 @@ public class FormHtmlHandler {
             // DO NOT ADD item from form step if its hidden by condition - for email render
             if(isEmailRender == true && Tools.isTrue(formConditionsHandler.isFieldHiddenByCondition(stepItem, jsonObject))) continue;
 
-            JSONObject item = new JSONObject(stepItem);
-            // Keep the entity's logical ID unchanged and map only the rendered DOM ID.
-            if(isEmailRender == false) item.put("itemFormId", getDomIdPrefix() + stepItem.getItemFormId());
-
-            String fieldType = item.getString("fieldType");
-
-            item.put("labelOriginal", stepItem.getLabel());
-            if (Tools.isEmpty(stepItem.getLabel())) {
-                item.put("label", prop.getText("components.formsimple.label." + fieldType));
-            }
-
+            JSONObject item = getTemplateItem(stepItem, isEmailRender ? "" : getDomIdPrefix(), prop);
+            String fieldType = stepItem.getFieldType();
             String itemHtml = FormsService.replaceFields(prop.getText("components.formsimple.input." + fieldType), this.formName, formSettings, recipients, item, requiredLabelAdd, isEmailRender, rowView, firstTimeHeadingSet, prop, request);
 
             if (isEmailRender == false) {

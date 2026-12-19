@@ -22,6 +22,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
 - In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
 - The proxy checks the format of local rules and the server name for `ProxyBySocket` (#459) when saving.
@@ -87,6 +88,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## For the programmer
 
+- Multistep forms – we have fixed the processing of options from the code list whose name contains a colon. For example, with the name `09:00` and the value `AM`, `AM` is sent instead of `00:AM`. The fix also changes the value sent in custom option templates that use `${value}` without `${value-label}`. On the [Bindings](redactor/apps/multistep-form/README.md#binds) tab, you can find the fields whose display or obligation depends on this selection. If the condition contains the original value, select the option again in the **Compared value** field or edit the text and save the change (#460).
 - Public REST services return JSON with the fields `code`, `message` and `correlationId` upon error. You can find the error details in the application log by using the identifier. When updating, modify integrations that expected an empty body, navigation field, or the value `-1` when calculating the booking price. HTTP status codes are preserved. [Public REST API Error Responses](custom-apps/spring/public-services.md#public-rest-api-error-responses)
 - Public core REST services use the `/rest/v1/` path, headless services use `/rest/v1/headless/`. When upgrading, check the reverse proxy and CORS rules for the services you are calling. [Public REST API Versioning](custom-apps/spring/public-services.md#public-rest-api-versioning)
 - [An example of reading submitted forms via API key] has been added to the REST services documentation (custom-apps/spring/api-auth.md#reading-submitted-forms).

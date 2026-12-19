@@ -94,7 +94,7 @@ The editor for adding and editing items is special in that it changes its conten
 - **Field type** - determines what kind of input the item will represent (e.g. text field, drop-down list selection, checkbox, etc.). Individual fields [are prepared by the website designer](../formsimple/README.md#information-for-web-designer) and are the same as for the Easy Form application.
 - **Required field** - whether the item is required to be filled out.
 - **Allowed value** - for advanced user input validation, you can select any number of regular expressions that must be met for the input to be valid. Each option uses the format **code - name**, for example **alphabetLowercase - only lowercase characters allowed**. The name is displayed in the administration language. You can search by both name and code. The code corresponds to the **Code** column in the [Regular expressions] section (../form/regexps.md).
-- **Trim spaces** - if selected, leading and trailing spaces will be removed from the value before validation and saving. The setting is available for supported text fields; it is not used for select fields and formatted text fields.
+- **Trim spaces** - if selected, leading and trailing spaces are removed from the value before evaluating display conditions and field requirements, validating, and saving. The setting is available for supported text fields. It is not used for select fields and formatted text fields.
 - **Field name** - the name that will be displayed to the user. If not specified, the name matching the field type will be used.
 - **Detailed description** - optional help that appears after the field name in the form. The editor supports paragraphs, lists, links, and more extensive HTML content. The field is available for all item types immediately after the field name and is also carried over when copying the item. Custom HTML field templates can insert the help with the `${hint}` tag.
 - **Item identifier in the form** - the technical identifier is automatically created from the item name without HTML tags and is supplemented with a distinctive suffix so that it is unique in the form. It is only displayed when editing a saved item and cannot be changed. It is used in conditions, saved data and [item value tags](#item-value-tags).
@@ -118,6 +118,12 @@ In the **Advanced** tab, you can set additional optional parameters such as:
 - **Placeholder text** - text that will be displayed in the field as a hint for the user if the field is not filled in (empty).
 - **Tooltip** - if you enter a tooltip value, an information bubble will appear next to the field name.
 - **Custom error message** - text or translation key that will replace the standard message when a validation error occurs for a given item.
+
+When submitting a step, WebJET CMS verifies that each selected value is among the field options. This also applies to options from the code list and autocomplete. If the selection is not valid, the message **The value entered in the field is not valid** is displayed next to the field. You can override it in the **Custom error message** setting.
+
+If you remove an already selected option while filling out the form, when the visitor submits the form, they will be returned to the appropriate step and can correct their selection.
+
+With a separate checkbox, WebJET CMS will automatically validate the value of the checked option. If you want to require **Agreement with terms**, just enable **Required field**.
 
 If you want to define your own form items, or want to change existing ones, or change what settings are available for individual item types, see the documentation in the [Form Items] section(../formsimple/README.md#information-for-web-designers).
 
@@ -257,7 +263,8 @@ Each condition contains the following parameters:
 - Conditions are evaluated continuously while completing a step.
 - If **Display conditions** are met, the field will be displayed, otherwise it will be hidden.
 - If **Requirement conditions** are met, the field is required, otherwise it is optional.
-- A hidden field is not submitted and not validated.
+- When selecting multiple options, their values are compared as one text in the order they are submitted, for example `SK,CZ`. Empty values and values containing only spaces are skipped. If the visitor does not select anything, the condition **is empty** is valid.
+- A hidden field is not submitted or validated. The display conditions and obligations of other fields treat it as empty. If the field is displayed again in the same step, the form will use its original value again.
 - If a field is hidden, it can never be required at the same time.
 
 #### Important limitations

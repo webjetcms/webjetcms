@@ -63,6 +63,7 @@ export class MultistepForm {
 
         // Store submitted field values from previous steps for cross-step visibility conditions
         this.submittedValues = {};
+        this.trimFieldIds = new Set();
 
         // Maps logical form item IDs used by metadata/data to instance-specific DOM IDs.
         this.domIdPrefix = '';
@@ -72,7 +73,7 @@ export class MultistepForm {
         this._fieldValidationRequests = new Map();
         this._invalidFields = new Set();
 
-        // Centralized map: element -> array of conditions (parsed once from data-visibility-condition attributes)
+        // Map each wrapper to its logical field ID and visibility conditions.
         this.visibilityConditions = new Map();
 
         // Centralized map: element -> array of conditions for conditional requirement
@@ -177,6 +178,7 @@ export class MultistepForm {
             const json = await r.json();
             const html = json.html || '';
             this.domIdPrefix = typeof json.domIdPrefix === 'string' ? json.domIdPrefix : '';
+            this.trimFieldIds = new Set(json.trimFieldIds || []);
             const visibilityConditions = json.visibilityConditions || {};
             const requirementConditions = json.requirementConditions || {};
             const savedValues = json.savedValues || {};
@@ -321,9 +323,13 @@ export class MultistepForm {
                 return;
             }
 
-            const value = rawValue == null ? '' : String(rawValue);
             matchingControls.forEach(control => {
-                if (control.type !== 'file') control.value = value;
+                if (control.type === 'select-multiple' && Array.isArray(rawValue)) {
+                    const selectedValues = new Set(rawValue);
+                    for (const option of control.options) option.selected = selectedValues.has(option.value);
+                } else if (control.type !== 'file') {
+                    control.value = rawValue == null ? '' : String(rawValue);
+                }
             });
         });
 
@@ -586,7 +592,7 @@ export class MultistepForm {
     /**
      * Collect step values, synchronizing rich text and retaining empty draft selections.
      * @param {HTMLFormElement} form - Current step form.
-     * @param {boolean} [includeHidden=false] - Include hidden fields for draft preservation.
+     * @param {boolean} [includeHidden=false] - Preserve hidden fields and disabled choices in drafts.
      * @returns {{result: Object<string, string|string[]>, stepFieldIds: Set<string>}} Values and all current-step identifiers.
      */
     _collectStepValues(form, includeHidden = false) {
@@ -610,13 +616,16 @@ export class MultistepForm {
             if (!domKey) return;
             const key = this._toLogicalFieldId(domKey);
             stepFieldIds.add(key);
-            // Skip fields hidden by visibility conditions
-            if (!includeHidden && this._isFieldHidden(el.closest('.form-group') || el.parentElement)) return;
+            if (!includeHidden && this._isControlUnavailable(el)) return;
+            if (el.type === 'select-multiple') {
+                result[key] = this._getMultiSelectValues(el, includeHidden);
+                return;
+            }
             if (el.type === 'checkbox' || el.type === 'radio') {
                 if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
                 if (!el.checked) return;
             }
-            const value = el.value;
+            const value = includeHidden ? el.value : this._trimFieldValue(key, el.value);
             if (Object.hasOwn(result, key)) {
                 if (Array.isArray(result[key])) {
                     result[key].push(value);
@@ -699,6 +708,11 @@ export class MultistepForm {
             let parsed;
             try { parsed = JSON.parse(text); } catch (_) { parsed = { raw: text }; }
 
+            if (parsed.errorStepId && String(parsed.errorStepId) !== String(this.stepId)) {
+                if (!await this._saveStepDraft(form)) return;
+                await this.loadStep(this.formName, parsed.errorStepId);
+                if (String(this.stepId) !== String(parsed.errorStepId)) return;
+            }
             if (resp.ok === true) {
                 if (!parsed.fieldErrors || Object.keys(parsed.fieldErrors).length === 0) {
                     // Replace this step's cache, including fields cleared or hidden after going back.
@@ -808,13 +822,18 @@ export class MultistepForm {
     /**
      * Resolve a field wrapper (.form-group) by itemFormId.
      * Supports standard inputs as well as label-only rows rendered without inputs.
-     * @param {string} itemFormId - Form item identifier.
+     * @param {string} target - Form item identifier, optionally followed by the individual radio's :index.
      * @returns {HTMLElement|null} Matched field wrapper or null.
      */
-    _resolveFieldWrapper(itemFormId) {
-        if (!itemFormId) return null;
+    _resolveFieldWrapper(target) {
+        if (!target) return null;
 
+        const [itemFormId, radioIndex] = target.split(':');
         const domId = this._toDomFieldId(itemFormId);
+        if (radioIndex !== undefined) {
+            const radio = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`)[radioIndex];
+            return radio ? radio.closest('.form-check, .form-group') || radio.parentElement : null;
+        }
         const input = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
         if (input) return input.closest('.form-group') || input.parentElement;
 
@@ -826,11 +845,10 @@ export class MultistepForm {
 
     /**
      * Initialize conditional visibility for fields in the current step.
-     * Uses the server-provided visibilityConditions map (itemFormId -> {conditions, hidden})
-     * instead of parsing from DOM attributes.
+     * Individual radio targets include the option index within their shared field name.
      * Attaches change listeners to referenced fields on the same step.
      * Conditions are evaluated in order using the preceding condition's AND/OR join operator.
-     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by logical field ID.
+     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by target.
      */
     _initConditionalVisibility(visibilityConditionsMap) {
         // Clear conditions from any previous step
@@ -854,11 +872,11 @@ export class MultistepForm {
                 this._setFieldVisibility(field, false, false);
             }
 
-            this.visibilityConditions.set(field, conditions);
+            this.visibilityConditions.set(field, { fieldId: itemFormId.split(':')[0], conditions });
         }
 
         // Attach listeners and evaluate initial state from the centralized map
-        this.visibilityConditions.forEach((conditions, field) => {
+        this.visibilityConditions.forEach(({ conditions }, field) => {
             conditions.forEach(cond => {
                 const fieldId = cond.fieldId;
                 if (!fieldId) return;
@@ -868,25 +886,26 @@ export class MultistepForm {
 
                 referencedElements.forEach(el => {
                     const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
-                    el.addEventListener(eventType, () => this._evaluateConditions(field, conditions));
+                    el.addEventListener(eventType, () => this._evaluateConditions(field));
                     // Also listen to 'change' for select elements
                     if (el.tagName === 'SELECT') {
-                        el.addEventListener('change', () => this._evaluateConditions(field, conditions));
+                        el.addEventListener('change', () => this._evaluateConditions(field));
                     }
                 });
             });
 
             // Evaluate conditions initially
-            this._evaluateConditions(field, conditions);
+            this._evaluateConditions(field);
         });
     }
 
     /**
      * Evaluate all conditions for a conditional field and show/hide it.
      * @param {HTMLElement} field - The field wrapper element controlled by the conditions.
-     * @param {MultistepFormCondition[]} conditions - Ordered comparisons joined by the preceding condition's AND/OR operator.
+     * @param {Set<HTMLElement>} [active] - Wrappers already being evaluated in this dependency chain.
      */
-    _evaluateConditions(field, conditions) {
+    _evaluateConditions(field, active = new Set()) {
+        const { fieldId: targetId, conditions } = this.visibilityConditions.get(field);
         let combinedResult = null;
         let prevJoinOperator = 'AND';
 
@@ -914,7 +933,20 @@ export class MultistepForm {
 
         const allMet = combinedResult == null ? true : combinedResult;
 
+        const wasVisible = !this._isFieldHidden(field);
         this._setFieldVisibility(field, allMet, true);
+
+        // Visibility can change the effective answer without firing an input or change event.
+        if (wasVisible !== allMet) {
+            active.add(field);
+            this.visibilityConditions.forEach(({ conditions: rules }, target) => {
+                if (!active.has(target) && rules.some(rule => rule.fieldId === targetId)) {
+                    this._evaluateConditions(target, active);
+                }
+            });
+            active.delete(field);
+        }
+        if (active.size) return;
 
         // Re-evaluate requirement conditions since visibility may affect them
         this.requirementConditions.forEach((reqConds, reqField) => {
@@ -1107,6 +1139,21 @@ export class MultistepForm {
         field._visibilityTimeoutId = window.setTimeout(finishHide, transitionDurationMs);
     }
 
+    /** Submission and conditions ignore hidden controls and disabled selections. */
+    _isControlUnavailable(control) {
+        if (control.matches(':disabled')) return true;
+        if (control.type === 'select-one' && control.selectedOptions[0]?.matches(':disabled')) return true;
+        // A radio option can have its own visibility wrapper inside the group.
+        return this._isFieldHidden(control.closest('.mf-visibility-animated, .form-group') || control.parentElement);
+    }
+
+    /** Drafts retain selected options even when the option or its optgroup is disabled. */
+    _getMultiSelectValues(select, includeDisabled = false) {
+        return Array.from(select.selectedOptions)
+            .filter(option => includeDisabled || !option.matches(':disabled'))
+            .map(option => option.value);
+    }
+
     /**
      * Determine whether a field should be treated as hidden.
      * @param {HTMLElement|null} field - The field wrapper element, if present.
@@ -1114,7 +1161,8 @@ export class MultistepForm {
      */
     _isFieldHidden(field) {
         if (!field) return true;
-        return field.style.display === 'none' || field.classList.contains('mf-hide') || field.classList.contains('mf-collapsed');
+        return field.style.display === 'none' || field.classList.contains('mf-hide')
+            || (field.classList.contains('mf-collapsed') && !field.classList.contains('mf-enter'));
     }
 
     /**
@@ -1191,6 +1239,23 @@ export class MultistepForm {
         }
     }
 
+    /** Match Java String.trim(), which removes only characters up to U+0020. */
+    _trimFieldValue(fieldId, value) {
+        if (!this.trimFieldIds.has(fieldId)) return value;
+        let start = 0;
+        let end = value.length;
+        while (start < end && value.charCodeAt(start) <= 32) start++;
+        while (end > start && value.charCodeAt(end - 1) <= 32) end--;
+        return value.slice(start, end);
+    }
+
+    /** Skip blank choices just as MultistepFormsService.asArray does for conditions. */
+    _joinConditionValues(values) {
+        // Java Character.isWhitespace includes control separators and excludes non-breaking spaces.
+        const nonWhitespace = /[^\p{Separator}\t-\r\u001C-\u001F]|[\u00A0\u2007\u202F]/u;
+        return values.filter(value => nonWhitespace.test(value)).join(',');
+    }
+
     /**
      * Get the current value of a form field by its name/id.
      * Handles radio buttons, checkboxes, and standard inputs.
@@ -1204,7 +1269,7 @@ export class MultistepForm {
         const radios = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`);
         if (radios.length > 0) {
             for (const radio of radios) {
-                if (radio.checked) return radio.value;
+                if (radio.checked && !this._isControlUnavailable(radio)) return radio.value;
             }
             return '';
         }
@@ -1213,18 +1278,20 @@ export class MultistepForm {
         const checkboxes = this.wrapper.querySelectorAll(`input[type="checkbox"][name="${domId}"]`);
         if (checkboxes.length > 0) {
             const checked = [];
-            checkboxes.forEach(cb => { if (cb.checked) checked.push(cb.value); });
-            return checked.join(',');
+            checkboxes.forEach(cb => { if (cb.checked && !this._isControlUnavailable(cb)) checked.push(cb.value); });
+            return this._joinConditionValues(checked);
         }
 
         // Standard input/select/textarea
         const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (el) return el.value || '';
+        if (el && this._isControlUnavailable(el)) return '';
+        if (el?.type === 'select-multiple') return this._joinConditionValues(this._getMultiSelectValues(el));
+        if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps
         if (Object.hasOwn(this.submittedValues, fieldId)) {
             const val = this.submittedValues[fieldId];
-            return Array.isArray(val) ? val.join(',') : (val || '');
+            return Array.isArray(val) ? this._joinConditionValues(val) : (val || '');
         }
         return '';
     }

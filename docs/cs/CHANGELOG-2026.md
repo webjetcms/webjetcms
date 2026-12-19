@@ -22,6 +22,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
 - V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
 - Proxy při ukládání zkontroluje formát lokálních pravidel i název serveru pro `ProxyBySocket` (#459).
@@ -87,6 +88,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Pro programátora
 
+- Vícekrokové formuláře – opravili jsme zpracování možností z číselníku, jejichž název obsahuje dvojtečku. Například při názvu `09:00` a hodnotě `AM` se odesílá `AM` místo `00:AM`. Oprava mění odesílanou hodnotu i ve vlastních šablonách možností, které používají `${value}` bez `${value-label}`. Na kartě [Vazby](redactor/apps/multistep-form/README.md#vazby) naleznete pole, jejichž zobrazení nebo povinnost závisí na tomto výběru. Pokud podmínka obsahuje původní hodnotu, v poli **Srovnávaná hodnota** znovu vyberte možnost nebo upravte text a změnu uložte (#460).
 - Veřejné REST služby při chybě vracejí JSON s poli `code`, `message` a `correlationId`. Podle identifikátoru naleznete podrobnosti chyby v aplikačním logu. Při aktualizaci upravte integrace, které při chybě očekávaly prázdné tělo, pole navigace nebo samotnou hodnotu `-1` při výpočtu ceny rezervace. Stavové kódy HTTP se zachovávají. [Chybové odpovědi veřejného REST API](custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
 - Veřejné REST služby jádra používají cestu `/rest/v1/`, headless služby používají `/rest/v1/headless/`. Při aktualizaci zkontrolujte pravidla reverzního proxy a CORS pro služby, které voláte. [Verzování veřejného REST API](custom-apps/spring/public-services.md#verzování-veřejného-rest-api)
 - V dokumentaci REST služeb přibyl [příklad čtení odeslaných formulářů přes API klíč](custom-apps/spring/api-auth.md#čtení-odeslaných-formulářů).

@@ -15,23 +15,29 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpSession;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ExtendedModelMap;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileIndexerTools;
+import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
+import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsEntity;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
+import sk.iway.iwcm.components.forms.FormsEntity;
 import sk.iway.iwcm.components.forms.FormsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.*;
 import sk.iway.iwcm.components.multistep_form.mvc.MultistepFormApp;
@@ -51,6 +57,7 @@ import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.stripes.CSRF;
+import sk.iway.iwcm.test.SerializingMockHttpSession;
 import sk.iway.iwcm.users.UsersDB;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,6 +86,25 @@ class MultistepFormProgressSecurityTest {
     private boolean csrfValid = true;
     private boolean interceptorError;
     private boolean validationError;
+    private String processedCountry;
+    private String countryCheckboxTemplate = """
+        <label><input type="checkbox" name="${id}" value="SK">Slovensko</label>
+        <label><input type="checkbox" name="${id}" value="CZ">Česko</label>
+        """;
+    private String countryRadioTemplate = """
+        <label><input type="radio" name="${id}" value="SK">Slovensko</label>
+        <label><input type="radio" name="${id}" value="CZ">Česko</label>
+        <label><input type="radio" name="${id}" value="AT" disabled>Austria</label>
+        <input type="radio" name="other" value="DE">
+        """;
+    private String countrySelectTemplate = """
+        <select name="${id}">
+            <option value=" SK~A&amp;B|C ">Slovensko</option>
+            <option> Česká   republika </option>
+            <option disabled value="AT">Austria</option>
+            <optgroup disabled><option value="DE">Germany</option></optgroup>
+        </select>
+        """;
     private boolean customOnly;
     private boolean failFinal;
     private String captchaType = "internal";
@@ -146,7 +172,21 @@ class MultistepFormProgressSecurityTest {
             if (call.getMethod().getName().equals("getText")) {
                 String key = call.getArgument(0);
                 if (key.equals("components.formsimple.input.verify_code")) return "<input class='verify-code-single'>";
-                if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox'>";
+                if (key.equals("components.formsimple.input.checkbox")) return "<input type='checkbox' value='${value}'>";
+                if (key.equals("components.formsimple.input.radio")) return "<input type='radio' name='${id}' value='${value}'>";
+                if (key.equals("components.formsimple.input.suhlasPodmienky")) return "<input type='checkbox' value='true'>";
+                if (key.equals("components.formsimple.input.customConsent")) return "<input type='checkbox' value='A&amp;B'>";
+                if (key.equals("components.formsimple.input.settingsConsent")) return "<input type='checkbox' value='${settings.fieldA}-${value}'>";
+                if (key.equals("components.formsimple.input.defaultConsent")) return "<input type='checkbox'>";
+                if (key.equals("components.formsimple.input.countryCheckboxes")) return countryCheckboxTemplate;
+                if (key.equals("components.formsimple.input.countryRadios")) return countryRadioTemplate;
+                if (key.equals("components.formsimple.input.countrySelect")) return countrySelectTemplate;
+                if (key.equals("components.formsimple.input.multiSelect")) return "<select multiple name='${id}'>${iterable}</select>";
+                if (key.equals("components.formsimple.input.select")) return "<select name='${id}'>${iterable}</select>";
+                if (Set.of("components.formsimple.input.checkboxgroup", "components.formsimple.input.radiogroup").contains(key)) return "${iterable}";
+                if (key.equals("components.formsimple.iterable.checkboxgroup")) return "<input type='checkbox' name='${id}' value='${value}'>${value-label}";
+                if (key.equals("components.formsimple.iterable.radiogroup")) return "<input type='radio' name='${id}' value='${value}'>${value-label}";
+                if (key.equals("components.formsimple.iterable.select") || key.equals("components.formsimple.iterable.multiSelect")) return "<option value='${value}'>${value-label}</option>";
                 return key;
             }
             throw forbidden(call.getMethod());
@@ -189,6 +229,7 @@ class MultistepFormProgressSecurityTest {
         spamProtection.when(() -> SpamProtection.canPost(Mockito.eq("form"), Mockito.any(), Mockito.eq(true))).thenReturn(true);
         keep(Mockito.mockStatic(DocTools.class, call -> {
             if (call.getMethod().getName().equals("testXss")) return false; // All payloads below are inert dummy strings.
+            if (Set.of("removeChars", "removeCharsDir", "removeCharsDirImpl", "updateUserCodes").contains(call.getMethod().getName())) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
 
@@ -203,16 +244,22 @@ class MultistepFormProgressSecurityTest {
         });
         FormItemsRepository items = Mockito.mock(FormItemsRepository.class, call -> switch (call.getMethod().getName()) {
             case "findAllForValidation" -> new ArrayList<>(fields);
+            case "getAllStepItems" -> fields.stream().filter(field -> field.getStepId().equals(call.getArgument(0))).toList();
             case "incrementErrorCountByItemFormIds" -> 1;
             default -> throw forbidden(call.getMethod());
         });
         FormItemsConditionsRepository conditionRepository = Mockito.mock(FormItemsConditionsRepository.class, call -> {
+            if (call.getMethod().getName().equals("findAllByFormItemIdInAndDomainIdOrderByFormItemIdAscSortPriorityAsc"))
+                return conditions.values().stream().flatMap(List::stream)
+                    .filter(condition -> call.<List<Long>>getArgument(0).contains(condition.getFormItemId())).toList();
             if (call.getMethod().getName().equals("findAllByFormItemIdAndConditionTypeAndDomainIdOrderBySortPriorityAsc"))
                 return conditions.getOrDefault(call.getArgument(0) + ":" + call.getArgument(1), List.of());
             throw forbidden(call.getMethod());
         });
         steps = Mockito.mock(FormStepsRepository.class, call -> switch (call.getMethod().getName()) {
             case "getValidStep" -> Optional.ofNullable(sequence.get((Long) call.getArgument(1)));
+            case "getReferenceById" -> sequence.get((Long) call.getArgument(0));
+            case "findById" -> Optional.ofNullable(sequence.get((Long) call.getArgument(0)));
             case "getStepByPosition" -> sequence.values().stream().filter(s -> s.getCurrentPosition().equals(call.getArgument(1))).findFirst();
             case "getFirstStepId" -> Optional.of(1L);
             default -> throw forbidden(call.getMethod());
@@ -222,9 +269,11 @@ class MultistepFormProgressSecurityTest {
             if (method.equals("getSpringBean")) return switch ((String) call.getArgument(0)) {
                 case "formItemsRepository" -> items;
                 case "formItemsConditionsRepository" -> conditionRepository;
+                case "formStepsRepository" -> steps;
+                case "formSettingsRepository" -> settingsRepository;
                 default -> throw forbidden(call.getArgument(0));
             };
-            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getNow").contains(method)) return call.callRealMethod();
+            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getStringValue", "getNow", "replace", "removeNbsp").contains(method)) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
         SaveFormService save = Mockito.mock(SaveFormService.class, call -> {
@@ -272,6 +321,7 @@ class MultistepFormProgressSecurityTest {
                 jakarta.servlet.http.HttpServletRequest request, Map<String, String> errors) {
             active.stepHooks.add("interceptor:" + step.getId());
             if (active.interceptorError) errors.put("name", "dummy interceptor rejection");
+            if (active.processedCountry != null) values.put("country", active.processedCountry);
         }
         public boolean handleFormSave(String form, FormSettingsEntity settings, Integer docId, jakarta.servlet.http.HttpServletRequest request) {
             active.effect("custom");
@@ -311,7 +361,7 @@ class MultistepFormProgressSecurityTest {
     @Test
     void conditionallyHiddenCaptchaDoesNotConsumeAToken() throws Exception {
         condition(fields.get(1), ConditionType.VISIBILITY, "invoice", "yes");
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         submit(1, first("Dummy", "bad"));
         assertTrue(captchaCalls.isEmpty());
         allowFinal = true;
@@ -384,9 +434,9 @@ class MultistepFormProgressSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {"draft", "failed-resubmit", "session-answer", "choices"})
     void changedEarlierValuesCannotReuseOldConfirmation(String change) throws Exception {
-        if (change.equals("choices")) field(1, "options", "checkbox", false);
+        if (change.equals("choices")) field(1, "options", "checkboxgroup", false).setValue("a,b|c");
         JSONObject valid = first("Dummy", token(1)).put("options", new JSONArray().put("a,b").put("c"));
-        submit(1, valid);
+        assertEquals(2, submit(1, valid).getLong("step-id"));
         switch (change) {
             case "draft" -> draft(1, new JSONObject().put("name", "Changed"));
             case "failed-resubmit" -> assertTrue(submit(1, first("", token(2))).has("fieldErrors"));
@@ -437,7 +487,7 @@ class MultistepFormProgressSecurityTest {
     @Test
     void returningPreservesHiddenDraftButClearsConfirmedAnswer() throws Exception {
         defineSteps(3);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         FormItemEntity company = field(2, "company", "text", true);
         condition(company, ConditionType.VISIBILITY, "invoice", "yes");
         field(3, "last", "text", false);
@@ -482,10 +532,777 @@ class MultistepFormProgressSecurityTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"suhlasPodmienky, true", "checkbox, yes", "customConsent, A&B", "defaultConsent, on", "settingsConsent, A&B-${value}-yes"})
+    void singleCheckboxRequiresItsExactRenderedValue(String type, String expected) throws Exception {
+        settings.setFieldA("A&amp;B-${value}");
+        field(2, "consent", type, true).setValue("yes");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject();
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").getString("consent").contains("checkform.title.required"));
+        assertTrue(submit(2, answers.put("consent", "")).getJSONObject("fieldErrors").getString("consent").contains("checkform.title.required"));
+        for (Object invalid : List.of("false", "unknown", expected + "~", "|" + expected, true, JSONObject.NULL,
+                new JSONArray(List.of(expected, expected)))) {
+            assertEquals("components.multistep_form.invalid_option",
+                submit(2, answers.put("consent", invalid)).getJSONObject("fieldErrors").getString("consent"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_consent"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("consent", expected)).getLong("step-id"));
+        assertEquals(expected, saved.get(0).get("consent"));
+    }
+
+    @Test
+    void optionalConsentRejectsUnknownValuesButAllowsNoSelection() throws Exception {
+        field(2, "consent", "suhlasPodmienky", false);
+        submit(1, first("Dummy", token(1)));
+        setBody(request, new JSONObject().put("consent", "false"));
+        var result = controller.saveForm(FORM, 2L, "en", request);
+        JSONObject response = new JSONObject(result.getBody());
+        assertEquals("VALIDATION_FAILED", response.getString("code"));
+        assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("consent"));
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("", saved.get(0).get("consent"));
+    }
+
+    @Test
+    void confirmedCheckboxPreservesItsExactValueAndIsRecheckedBeforeSave() throws Exception {
+        FormItemEntity consent = field(1, "consent", "checkbox", true);
+        consent.setTrimValue(true);
+        consent.setValue(" A&amp;B~C|D ");
+        String value = " A&B~C|D ";
+        assertEquals(2, submit(1, first("Dummy", token(1)).put("consent", value)).getLong("step-id"));
+        assertArrayEquals(new String[] {value}, MultistepFormsService.getSavedSelectedValues(FORM, "consent", request));
+        consent.setValue("updated");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("consent"));
+        assertTrue(finalEffects.isEmpty());
+        assertEquals(2, submit(1, first("Dummy", token(2)).put("consent", "updated")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("updated", saved.get(0).get("consent"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void checkboxValuesMatchTheRenderedFormInstance(int counter) throws Exception {
+        request.getSession().setAttribute(key(FORM, request) + MultistepFormApp.COUNTER, counter);
+        countryCheckboxTemplate = """
+            <input type="checkbox" name="${id}" value="${itemId}">
+            <input type="checkbox" name="${id}" value="${id}-${stepId}-${valueSanitized}-${settings.fieldA}">
+            <input type="checkbox" name="other" value="foreign">
+            """;
+        FormItemEntity field = field(2, "code", "countryCheckboxes", true);
+        field.setValue("Some value");
+        settings.setFieldA("A&amp;B-${itemId}");
+        JSONObject firstStep = new JSONObject().put("name", "Visitor").put("wjcaptcha", token(1));
+        assertEquals(2, submit(1, firstStep).getLong("step-id"));
+
+        String html = new FormHtmlHandler(FORM, counter, request).getFormStepHtml(2L, request);
+        String domId = "f" + counter + "-code";
+        List<String> rendered = Jsoup.parseBodyFragment(html).select("input[name=" + domId + "]").eachAttr("value");
+        assertEquals(List.of(field.getId().toString(), domId + "-2-some-value-A&B-${itemId}"), rendered);
+        for (String invalid : List.of("${itemId}", "foreign", "f9-code-2-some-value-A&B-${itemId}")) {
+            JSONObject errors = submit(2, new JSONObject().put("code", invalid)).getJSONObject("fieldErrors");
+            assertEquals("components.multistep_form.invalid_option", errors.getString("code"));
+        }
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject().put("code", new JSONArray(rendered))).getLong("step-id"));
+        assertEquals(String.join(",", rendered), saved.get(0).get("code"));
+    }
+
+    @Test
+    void staticSelectUsesFieldPlaceholdersOnBlurAndAtFinalSave() throws Exception {
+        countrySelectTemplate = "<select name='${id}'><option value='${stepId}-${labelSanitized}-${placeholder}'>Choice</option></select>";
+        FormItemEntity country = field(1, "country", "countrySelect", true);
+        country.setLabel("<b>Region</b>");
+        country.setPlaceholder("North");
+        String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+        String rendered = Jsoup.parseBodyFragment(html).selectFirst("select option").val();
+        assertEquals("1-Region-North", rendered);
+        setBody(request, new JSONObject().put("country", rendered));
+        assertTrue(service.validateField(FORM, 1L, "country", request).isEmpty());
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("country", rendered)).getLong("step-id"));
+
+        country.setPlaceholder("South");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @Test
+    void staticCheckboxesValidateEachChoiceAndRecheckConfirmedSelections() throws Exception {
+        field(1, "country", "countryCheckboxes", true);
+        for (Object invalid : List.of("unknown", new JSONArray(List.of("SK", "unknown")),
+                new JSONArray(List.of("SK", "SK")), new JSONArray(List.of("CZ", true)))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+
+        JSONObject valid = first("Visitor", token(5)).put("country", new JSONArray(List.of("SK", "CZ")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "SK", "CZ" }, MultistepFormsService.getSavedSelectedValues(FORM, "country", request));
+        countryCheckboxTemplate = countryCheckboxTemplate.replace("CZ", "AT");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(6)).put("country", "SK")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+    }
+
+    @Test
+    void staticRadiosAcceptOneEnabledChoiceAndRecheckItBeforeSave() throws Exception {
+        field(1, "country", "countryRadios", true);
+        for (Object invalid : List.of("unknown", "AT", "DE", new JSONArray(List.of("SK", "CZ")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+
+        JSONObject valid = first("Visitor", token(captchaCalls.size() + 1)).put("country", new JSONArray(List.of("CZ")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "CZ" }, MultistepFormsService.getSavedSelectedValues(FORM, "country", request));
+        countryRadioTemplate = countryRadioTemplate.replace("CZ", "PL");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        JSONObject corrected = first("Visitor", token(captchaCalls.size() + 1)).put("country", "SK");
+        assertEquals(2, submit(1, corrected).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+    }
+
+    @Test
+    void staticCheckboxesUseOnlyEnabledControlsOfThisFieldAndPreserveExactValues() throws Exception {
+        countryCheckboxTemplate = """
+            <input type="radio" name="other" value="foreignRadio">
+            <input type="checkbox" name="other" value="foreign">
+            <input type="checkbox" name="${id}" disabled value="disabled">
+            <input type="checkbox" name="${id}" value=" A&amp;B~C|D ">
+            <input type="checkbox" name="${id}">
+            <input type="checkbox" name="${id}">
+            """;
+        field(2, "country", "countryCheckboxes", true).setTrimValue(true);
+        submit(1, first("Visitor", token(1)));
+        assertFalse(service.getTrimFieldIds(FORM, 2L, request).contains("country"));
+        for (Object invalid : List.of("foreignRadio", "foreign", "disabled", " A&B~C|D", new JSONArray(List.of("on", "on", "on")))) {
+            JSONObject response = submit(2, new JSONObject().put("country", invalid));
+            assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("country"));
+        }
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        JSONArray selected = new JSONArray(List.of("on", " A&B~C|D ", "on"));
+        assertEquals(-1, submit(2, new JSONObject().put("country", selected)).getLong("step-id"));
+        assertEquals("on, A&B~C|D ,on", saved.get(0).get("country"));
+    }
+
+    @Test
+    void checkboxGroupRejectsTheWholeSelectionAndAllowsCorrection() throws Exception {
+        field(2, "regions", "checkboxgroup", false).setValue("West:EU, West|East:EU, East");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject().put("regions", new JSONArray(List.of("EU, West", "unknown")));
+        setBody(request, answers);
+        var result = controller.saveForm(FORM, 2L, "en", request);
+        JSONObject response = new JSONObject(result.getBody());
+        assertEquals(200, result.getStatusCode().value());
+        assertEquals("VALIDATION_FAILED", response.getString("code"));
+        assertEquals("components.multistep_form.invalid_option", response.getJSONObject("fieldErrors").getString("regions"));
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_regions"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        answers.put("regions", new JSONArray(List.of("EU, West", "EU, East")));
+        assertEquals(-1, submit(2, answers).getLong("step-id"));
+        assertEquals("EU, West,EU, East", saved.get(0).get("regions"));
+    }
+
+    @Test
+    void repeatedCheckboxCannotBypassTheRequiredPhoneNumber() throws Exception {
+        field(2, "channels", "checkboxgroup", true).setValue("Telefón:tel|E-mail:email");
+        condition(field(2, "phone", "text", false), ConditionType.REQUIREMENT, "channels", "tel");
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("channels", new JSONArray(List.of("tel", "tel")));
+        assertEquals("components.multistep_form.invalid_option", submit(2, answers).getJSONObject("fieldErrors").getString("channels"));
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_channels"));
+        answers.put("channels", "tel");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("phone"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("phone", "123456789")).getLong("step-id"));
+        assertEquals("tel", saved.get(0).get("channels"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"checkboxgroup", "multiSelect", "countrySelect"})
+    void repeatedValuesAreLimitedToTheNumberOfMatchingOptions(String type) throws Exception {
+        countrySelectTemplate = """
+            <select multiple name="${id}">
+                <option value="tel">Kontaktovať ráno</option>
+                <option value="tel">Kontaktovať večer</option>
+                <option value="email">E-mail</option>
+            </select>
+            """;
+        FormItemEntity channels = field(1, "channels", type, true);
+        if (!"countrySelect".equals(type)) channels.setValue("Kontaktovať ráno:tel|Kontaktovať večer:tel|E-mail:email");
+        JSONObject invalid = first("Visitor", token(1)).put("channels", new JSONArray(List.of("tel", "tel", "tel")));
+        assertEquals("components.multistep_form.invalid_option", submit(1, invalid).getJSONObject("fieldErrors").getString("channels"));
+
+        JSONObject valid = first("Visitor", token(2)).put("channels", new JSONArray(List.of("tel", "tel")));
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        assertArrayEquals(new String[] { "tel", "tel" }, MultistepFormsService.getSavedSelectedValues(FORM, "channels", request));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("tel,tel", saved.get(0).get("channels"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"radiogroup", "select", "autocomplete"})
+    void singleChoiceRequiresOneExactConfiguredValue(String type) throws Exception {
+        field(2, "country", type, true).setValue("Slovensko:SK|Česko:CZ");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject();
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").getString("country").contains("checkform.title.required"));
+        for (Object invalid : List.of("Slovensko", "sk", "S~K", new JSONArray(List.of("SK", "CZ")), new JSONArray(List.of(1)))) {
+            assertEquals("components.multistep_form.invalid_option",
+                submit(2, answers.put("country", invalid)).getJSONObject("fieldErrors").getString("country"));
+        }
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("country", "SK")).getLong("step-id"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "multiSelect", "checkboxgroup", "radiogroup", "checkbox", "radio"})
+    void choiceFieldsRequireTheRenderedValue(String type) throws Exception {
+        Prop prop = Prop.getInstance(request);
+        boolean single = "checkbox".equals(type) || "radio".equals(type);
+        String key = (single ? "components.formsimple.input." : "components.formsimple.iterable.") + type;
+        String template = prop.getText(key).replace("${value}", "r-${value}");
+        Mockito.when(prop.getText(key)).thenReturn(template);
+        field(1, "country", type, true).setValue(single ? "SK" : "Slovensko:SK|Česko:CZ");
+        String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+        String rendered = Jsoup.parseBodyFragment(html).selectFirst("input[type=checkbox], input[type=radio], option").val();
+        assertEquals("r-SK", rendered);
+
+        JSONObject invalid = submit(1, first("Visitor", token(1)).put("country", "SK"));
+        assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("country"));
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", rendered)).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals(rendered, saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"checkbox", "radio", "select", "multiSelect", "checkboxgroup", "radiogroup"})
+    void disabledFieldsetAllowsOnlyControlsInItsFirstLegend(String type) throws Exception {
+        Prop prop = Prop.getInstance(request);
+        String key = "components.formsimple.input." + type;
+        String template = prop.getText(key);
+        field(1, "country", type, true).setValue("SK");
+        Mockito.when(prop.getText(key)).thenReturn("<fieldset disabled><legend>First</legend><legend>" + template + "</legend></fieldset>");
+        JSONObject invalid = submit(1, first("Visitor", token(1)).put("country", "SK"));
+        assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("country"));
+
+        Mockito.when(prop.getText(key)).thenReturn("<fieldset disabled><legend>" + template + "</legend></fieldset>");
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "SK")).getLong("step-id"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SK, false", "Other, true"})
+    void iterableSelectRespectsDisabledGroupsAndStaticOptions(String value, boolean valid) throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.select")).thenReturn(
+            "<select name='${id}'><optgroup disabled>${iterable}</optgroup><option value='Other'>Other</option></select>");
+        field(1, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+
+        JSONObject result = submit(1, first("Visitor", token(1)).put("country", value));
+        if (valid) assertEquals(2, result.getLong("step-id"));
+        else assertEquals("components.multistep_form.invalid_option", result.getJSONObject("fieldErrors").getString("country"));
+    }
+
+    @Test
+    void staticSelectUsesEnabledTemplateOptionsAndRechecksThemOnFinalSave() throws Exception {
+        field(1, "country", "countrySelect", true).setTrimValue(true);
+        assertTrue(submit(1, first("Visitor", token(1))).getJSONObject("fieldErrors").has("country"));
+        for (Object invalid : List.of("unknown", "Slovensko", "AT", "DE", new JSONArray(List.of("Česká republika", " SK~A&B|C ")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+
+        String value = " SK~A&B|C ";
+        assertEquals(2, submit(1, first("Visitor", token(captchaCalls.size() + 1)).put("country", value)).getLong("step-id"));
+        assertEquals(value, request.getSession().getAttribute(key(FORM, request) + "_country"));
+        countrySelectTemplate = "<select name='${id}'><option> Česká   republika </option></select>";
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(captchaCalls.size() + 1)).put("country", "Česká republika")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("Česká republika", saved.get(0).get("country"));
+    }
+
+    @Test
+    void removingTheLastStaticOptionRequiresClearingTheEarlierSelection() throws Exception {
+        countrySelectTemplate = "<select name='${id}'><option value='SK'>Slovensko</option></select>";
+        field(1, "country", "countrySelect", false);
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("country", "SK")).getLong("step-id"));
+
+        countrySelectTemplate = "<select name='${id}'></select>";
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("", saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<option value='${settings.fieldA}'>Default region</option>", "<option>${settings.fieldA}</option>"})
+    void customSelectValidatesRenderedSettingsOnBlurAndAtEachSave(String option) throws Exception {
+        countrySelectTemplate = "<select name='${id}'>" + option + "</select>";
+        field(1, "country", "countrySelect", true);
+        settings.setFieldA("SK");
+
+        setBody(request, new JSONObject().put("country", "SK"));
+        assertTrue(service.validateField(FORM, 1L, "country", request).isEmpty());
+        for (String invalid : List.of("CZ", "${settings.fieldA}")) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("country", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("country"));
+        }
+
+        assertEquals(2, submit(1, first("Visitor", token(3)).put("country", "SK")).getLong("step-id"));
+        settings.setFieldA("CZ");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("country"));
+        assertTrue(finalEffects.isEmpty());
+
+        assertEquals(2, submit(1, first("Visitor", token(4)).put("country", "CZ")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("CZ", saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"countrySelect, false", "countrySelect, true", "multiSelect, false", "multiSelect, true"})
+    void multipleSelectKeepsIndividualValuesForFinalValidation(String type, boolean serialized) throws Exception {
+        if (serialized) request = newRequest(new SerializingMockHttpSession(), FORM);
+        countrySelectTemplate = "<select multiple name='${id}'><option value='a,b'>First</option><option>Second</option></select>";
+        FormItemEntity choices = field(1, "choices", type, true);
+        if ("multiSelect".equals(type)) choices.setValue("First:a,b|Second:Second");
+        JSONObject invalid = first("Visitor", token(1)).put("choices", new JSONArray(List.of("a,b", "unknown")));
+        assertEquals("components.multistep_form.invalid_option", submit(1, invalid).getJSONObject("fieldErrors").getString("choices"));
+        JSONArray selected = new JSONArray(List.of("a,b", "Second"));
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("choices", selected)).getLong("step-id"));
+
+        continueWithNewRequest();
+        assertArrayEquals(new String[] { "a,b", "Second" }, MultistepFormsService.getSavedSelectedValues(FORM, "choices", request));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("a,b,Second", saved.get(0).get("choices"));
+    }
+
+    @Test
+    void autocompleteUsesItsCustomErrorOnBlurAndAcceptsAnEmptyOptionalAnswer() throws Exception {
+        FormItemEntity field = field(2, "country", "autocomplete", false);
+        field.setValue("Slovensko:SK|Česko:CZ");
+        field.setCustomError("Choose a country.");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject().put("country", "Slovensko");
+        setBody(request, answers);
+        assertEquals(Map.of("country", "Choose a country."), service.validateField(FORM, 2L, "country", request));
+        assertEquals("Choose a country.", submit(2, answers).getJSONObject("fieldErrors").getString("country"));
+        setBody(request, answers.put("country", "CZ"));
+        assertTrue(service.validateField(FORM, 2L, "country", request).isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("country", "")).getLong("step-id"));
+    }
+
+    @Test
+    void hiddenChoiceIsClearedWithoutRejectingTheStep() throws Exception {
+        FormItemEntity field = field(2, "country", "select", true);
+        field.setValue("Slovensko:SK|Česko:CZ");
+        condition(field, ConditionType.VISIBILITY, "name", "Other");
+        submit(1, first("Dummy", token(1)));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject().put("country", "unknown")).getLong("step-id"));
+        assertEquals("", saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void hiddenCheckboxCannotEnableAnIndividualRadio(boolean checkboxFirst) throws Exception {
+        field(2, "customer", "select", true).setValue("Firma:company|Osoba:person");
+        FormItemEntity contract = field(2, "contract", "checkbox", false);
+        contract.setValue("yes");
+        condition(contract, ConditionType.VISIBILITY, "customer", "company");
+        field(2, "payment", "radio", true).setValue("card");
+        FormItemEntity invoice = field(2, "payment", "radio", true);
+        invoice.setValue("invoice");
+        condition(invoice, ConditionType.VISIBILITY, "contract", "yes");
+        if (!checkboxFirst) Collections.swap(fields, fields.indexOf(contract), fields.indexOf(invoice));
+
+        submit(1, first("Visitor", token(1)));
+        JSONObject answers = new JSONObject().put("customer", "person").put("contract", "yes").put("payment", "invoice");
+        assertEquals("components.multistep_form.invalid_option", submit(2, answers).getJSONObject("fieldErrors").getString("payment"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("customer", "company")).getLong("step-id"));
+        assertEquals("yes", saved.get(0).get("contract"));
+        assertEquals("invoice", saved.get(0).get("payment"));
+    }
+
+    @Test
+    void chainedHiddenAnswersAreEmptyForVisibilityAndRequirements() throws Exception {
+        FormItemEntity contract = field(2, "contract", "checkbox", false);
+        contract.setValue("yes");
+        condition(contract, ConditionType.VISIBILITY, "name", "Company");
+        condition(field(2, "reference", "text", false), ConditionType.VISIBILITY, "contract", "yes");
+        condition(field(2, "address", "text", false), ConditionType.REQUIREMENT, "reference", "").setOperator(OperatorType.EMPTY);
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("contract", "yes").put("reference", "123");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("address"));
+        assertTrue(finalEffects.isEmpty());
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("address", "Bratislava")).getLong("step-id"));
+        assertEquals("", saved.get(0).get("contract"));
+        assertEquals("", saved.get(0).get("reference"));
+        assertEquals("Bratislava", saved.get(0).get("address"));
+    }
+
+    @Test
+    void mutuallyExclusiveFieldsCannotKeepRestoringEachOther() throws Exception {
+        condition(field(2, "phone", "text", true), ConditionType.VISIBILITY, "email", "").setOperator(OperatorType.EMPTY);
+        condition(field(2, "email", "text", true), ConditionType.VISIBILITY, "phone", "").setOperator(OperatorType.EMPTY);
+        submit(1, first("Visitor", token(1)));
+
+        JSONObject answers = new JSONObject().put("phone", "123456789").put("email", "visitor@example.com");
+        assertEquals(Set.of("phone", "email"), submit(2, answers).getJSONObject("fieldErrors").keySet());
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("email", "")).getLong("step-id"));
+        assertEquals("123456789", saved.get(0).get("phone"));
+        assertEquals("", saved.get(0).get("email"));
+    }
+
+    @Test
+    void processorAdjustedSelectionMustStillBeAllowed() throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        submit(1, first("Dummy", token(1)));
+        JSONObject answers = new JSONObject().put("country", "SK");
+        processedCountry = "Slovensko";
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("country"));
+        assertTrue(finalEffects.isEmpty());
+        processedCountry = "CZ";
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers).getLong("step-id"));
+        assertEquals("CZ", saved.get(0).get("country"));
+    }
+
+    @Test
+    void processorChangeCanMakeAnotherFieldRequired() throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        condition(field(2, "district", "text", false), ConditionType.REQUIREMENT, "country", "SK");
+        submit(1, first("Dummy", token(1)));
+        processedCountry = "SK";
+
+        JSONObject answers = new JSONObject().put("country", "CZ");
+        JSONObject errors = submit(2, answers).getJSONObject("fieldErrors");
+        assertTrue(errors.getString("district").contains("checkform.title.required"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("district", "Trnava")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("Trnava", saved.get(0).get("district"));
+    }
+
+    @Test
+    void processorChangeCanHideTheSelectedRadioOption() throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        field(2, "delivery", "radio", true).setValue("home");
+        FormItemEntity pickup = field(2, "delivery", "radio", true);
+        pickup.setValue("prague");
+        condition(pickup, ConditionType.VISIBILITY, "country", "CZ");
+        submit(1, first("Dummy", token(1)));
+        processedCountry = "SK";
+
+        JSONObject answers = new JSONObject().put("country", "CZ").put("delivery", "prague");
+        JSONObject errors = submit(2, answers).getJSONObject("fieldErrors");
+        assertEquals("components.multistep_form.invalid_option", errors.getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("delivery", "home")).getLong("step-id"));
+        assertEquals("home", saved.get(0).get("delivery"));
+    }
+
+    @Test
+    void processorCannotClearRequiredSelection() throws Exception {
+        field(1, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        processedCountry = "";
+
+        JSONObject errors = submit(1, first("Dummy", token(1)).put("country", "CZ")).getJSONObject("fieldErrors");
+        assertTrue(errors.getString("country").contains("checkform.title.required"));
+        assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
+        assertEquals(List.of(token(1)), captchaCalls);
+        assertEquals(List.of("validate:1", "interceptor:1"), stepHooks);
+    }
+
+    @Test
+    void individualRadiosUseTheVisibleGroupAndCurrentTemplateSettings() throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio")).thenReturn("""
+            <input type="radio" name="other" value="foreign">
+            <input type="radio" name="${id}" value="${settings.fieldA}-${value}">
+            <input type="radio" name="${id}" value="disabled" disabled>
+            """);
+        settings.setFieldA("r");
+        field(1, "delivery", "radio", true).setValue("office");
+        FormItemEntity hidden = field(1, "delivery", "radio", true);
+        hidden.setValue("warehouse");
+        condition(hidden, ConditionType.VISIBILITY, "name", "Staff");
+        field(1, "delivery", "radio", true).setValue("home");
+
+        setBody(request, new JSONObject().put("delivery", "r-home"));
+        assertTrue(service.validateField(FORM, 1L, "delivery", request).isEmpty());
+        for (Object invalid : List.of("home", "foreign", "disabled", "r-warehouse", new JSONArray(List.of("r-office", "r-home")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("delivery", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("delivery"));
+        }
+        JSONObject valid = first("Visitor", token(captchaCalls.size() + 1)).put("delivery", "r-home");
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        settings.setFieldA("new");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<input type='radio' name='${id}' value='r-${value}'>",
+        "<input type='radio' name='${id}' value='${value}' disabled>",
+        "<input type='radio' name='other' value='${value}'>",
+        "<input type='radio' name='${id}'>"
+    })
+    void changedRadioTemplateInvalidatesAnEarlierSelection(String template) throws Exception {
+        field(1, "delivery", "radio", true).setValue("home");
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("delivery", "home")).getLong("step-id"));
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio")).thenReturn(template);
+
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @Test
+    void individualRadioWithoutValueUsesTheBrowserDefault() throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio"))
+            .thenReturn("<input type='radio' name='${id}'>");
+        field(1, "delivery", "radio", true).setValue("home");
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("delivery", "on")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("on", saved.get(0).get("delivery"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void individualRadiosAcceptOnlyOneVisibleValueFromTheSameGroup(boolean serialized) throws Exception {
+        if (serialized) request = newRequest(new SerializingMockHttpSession(), FORM);
+        field(1, "delivery", "radio", true).setValue("office");
+        field(1, "other", "radio", false).setValue("elsewhere");
+        FormItemEntity hidden = field(1, "delivery", "radio", true);
+        hidden.setValue("warehouse");
+        condition(hidden, ConditionType.VISIBILITY, "name", "Staff");
+        FormItemEntity home = field(1, "delivery", "radio", true);
+        home.setValue("home");
+        condition(home, ConditionType.VISIBILITY, "name", "Visitor");
+        JSONObject visibility = new FormConditionsHandler(FORM, request).getVisibilityConditions(1L);
+        assertEquals(Set.of("delivery:1", "delivery:2"), visibility.keySet());
+        assertEquals("Staff", visibility.getJSONObject("delivery:1").getJSONArray("conditions").getJSONObject(0).getString("value"));
+        for (Object invalid : List.of("warehouse", "elsewhere", "h~ome", new JSONArray(List.of("office", "home")))) {
+            JSONObject errors = submit(1, first("Visitor", token(captchaCalls.size() + 1)).put("delivery", invalid)).getJSONObject("fieldErrors");
+            assertEquals("components.multistep_form.invalid_option", errors.getString("delivery"));
+        }
+        assertEquals(2, submit(1, first("Visitor", token(5)).put("delivery", "home")).getLong("step-id"));
+
+        continueWithNewRequest();
+        home.setValue("pickup");
+        hidden.setValue("home");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+
+        continueWithNewRequest();
+        assertEquals(2, submit(1, first("Visitor", token(6)).put("delivery", "office")).getLong("step-id"));
+        continueWithNewRequest();
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("office", saved.get(0).get("delivery"));
+    }
+
+    @Test
+    void configuredTildeRoundTripsWithoutSplittingStoredAnswer() throws Exception {
+        FormItemEntity region = field(1, "region", "select", true);
+        region.setValue("West:EU~West|East:EU~East");
+        assertEquals(2, submit(1, first("Dummy", token(1)).put("region", "EU~West")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        FormsEntity form = new FormsEntity();
+        ReflectionTestUtils.invokeMethod(new SaveFormService(null, null), "setFormDataBeforeSave",
+            form, FORM, request, new SaveFormService.FormFiles(), settings);
+        assertTrue(form.getData().contains("region~EU&#126;West"));
+        var stats = new FormStatService(null, null, null, null, service);
+        assertEquals(Map.of("region", List.of("West")), ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
+            List.of(form.getData()), Map.of("region", region), ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "multiSelect", "checkboxgroup", "radiogroup", "autocomplete"})
+    void colonInEnumerationLabelDoesNotChangeTheSavedValue(String type) throws Exception {
+        FormItemEntity slot = field(1, "slot", type, true);
+        slot.setValue("enumeration-options|7|string1|string2");
+        EnumerationDataBean row = new EnumerationDataBean();
+        row.setString1("09:00");
+        row.setString2("AM");
+        try (var enumerations = Mockito.mockStatic(EnumerationDataDB.class)) {
+            enumerations.when(() -> EnumerationDataDB.getEnumerationDataByType(7)).thenReturn(List.of(row));
+            var choice = MultistepFormsService.prepareConditionValueOptions(List.of(slot), Prop.getInstance(request)).get("slot").get(0);
+            assertEquals("09:00", choice.getLabel());
+            assertEquals("AM", choice.getValue());
+            if ("select".equals(type)) {
+                String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+                var option = Jsoup.parseBodyFragment(html).selectFirst("option");
+                assertEquals("09:00", option.text());
+                assertEquals("AM", option.val());
+            }
+
+            JSONObject invalid = submit(1, first("Visitor", token(1)).put("slot", "00:AM"));
+            assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("slot"));
+            assertEquals(2, submit(1, first("Visitor", token(2)).put("slot", "AM")).getLong("step-id"));
+            allowFinal = true;
+            assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+            assertEquals("AM", saved.get(0).get("slot"));
+        }
+    }
+
+    @Test
+    void removedEnumerationChoiceCanBeCorrectedInItsOriginalStep() throws Exception {
+        field(1, "country", "select", true).setValue("enumeration-options|7|string1|string2");
+        EnumerationDataBean country = new EnumerationDataBean();
+        country.setString1("Slovensko");
+        country.setString2("SK");
+        try (var enumerations = Mockito.mockStatic(EnumerationDataDB.class)) {
+            enumerations.when(() -> EnumerationDataDB.getEnumerationDataByType(7)).thenReturn(List.of(country));
+            assertEquals(2, submit(1, first("Dummy", token(1)).put("country", "SK")).getLong("step-id"));
+            country.setString1("Česko");
+            country.setString2("CZ");
+            JSONObject rejected = submit(2, new JSONObject());
+            assertEquals(1, rejected.getLong("errorStepId"));
+            assertEquals("components.multistep_form.invalid_option", rejected.getJSONObject("fieldErrors").getString("country"));
+            assertTrue(finalEffects.isEmpty());
+            assertEquals(2, submit(1, first("Dummy", token(2)).put("country", "CZ")).getLong("step-id"));
+            allowFinal = true;
+            assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+            assertEquals("CZ", saved.get(0).get("country"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VISIBILITY, true", "VISIBILITY, false", "REQUIREMENT, true", "REQUIREMENT, false"})
+    void conditionsUseTheSameCountryForScalarAndArrayAnswers(ConditionType type, boolean arrayAnswer) throws Exception {
+        field(2, "country", "select", true).setValue("Slovensko:SK|Česko:CZ");
+        condition(field(2, "district", "text", type == ConditionType.VISIBILITY), type, "country", "SK");
+        submit(1, first("Visitor", token(1)));
+        JSONObject answers = new JSONObject().put("country", arrayAnswer ? new JSONArray(List.of("SK")) : "SK");
+        allowFinal = true;
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("district"));
+        assertTrue(saved.isEmpty());
+
+        assertEquals(-1, submit(2, answers.put("district", "Bratislava")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("Bratislava", saved.get(0).get("district"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checkboxConditionsUseTheStoredTextForEmptyAndMultipleSelections(boolean empty) throws Exception {
+        field(2, "regions", "checkboxgroup", false).setValue("West:EU, West|East:EU, East");
+        String expected = empty ? "" : "EU, West,EU, East";
+        FormItemEntity details = field(2, "details", "text", false);
+        FormItemsConditionEntity rule = condition(details, ConditionType.REQUIREMENT, "regions", empty ? "" : "EU, West,EU");
+        rule.setOperator(empty ? OperatorType.EMPTY : OperatorType.STARTS_WITH);
+        List<String> choices = empty ? List.of() : List.of("EU, West", "EU, East");
+        JSONObject answers = new JSONObject().put("regions", new JSONArray(choices));
+        submit(1, first("Visitor", token(1)));
+        allowFinal = true;
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("details"));
+
+        assertEquals(-1, submit(2, answers.put("details", "Confirmed")).getLong("step-id"));
+        assertEquals(expected, saved.get(0).get("regions"));
+        assertArrayEquals(choices.toArray(String[]::new), MultistepFormsService.getSavedSelectedValues(FORM, "regions", request));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VISIBILITY, true", "VISIBILITY, false", "REQUIREMENT, true", "REQUIREMENT, false"})
+    void conditionsUseTrimmedValuesRegardlessOfFieldOrder(ConditionType type, boolean countryFirst) throws Exception {
+        FormItemEntity country = field(2, "country", "text", true);
+        country.setTrimValue(true);
+        FormItemEntity region = field(2, "region", "select", true);
+        region.setValue("Bratislava:BA|Trnava:TT");
+        region.setTrimValue(true);
+        condition(region, type, "country", "SK");
+        if (!countryFirst) Collections.swap(fields, fields.indexOf(country), fields.indexOf(region));
+
+        submit(1, first("Dummy", token(1)));
+        assertEquals(List.of("country"), service.getTrimFieldIds(FORM, 2L, request));
+        JSONObject answers = new JSONObject().put("country", "SK ");
+        assertTrue(submit(2, answers).getJSONObject("fieldErrors").has("region"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("region", "BA")).getLong("step-id"));
+        assertEquals("SK", saved.get(0).get("country"));
+        assertEquals("BA", saved.get(0).get("region"));
+    }
+
+    @Test
+    void conditionsPreserveSpacesWhenTrimmingIsDisabled() throws Exception {
+        condition(field(2, "region", "text", true), ConditionType.VISIBILITY, "note", "SK");
+        submit(1, first("Dummy", token(1)));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject().put("note", "SK ")).getLong("step-id"));
+        assertEquals("SK ", saved.get(0).get("note"));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"visibility", "requirement"})
     void hiddenAndOptionalConditionalFieldsRemainPermitted(String kind) throws Exception {
         FormItemEntity dependent = field(1, "company", "text", true);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
         submit(1, first("Dummy", token(1)));
         allowFinal = true;
@@ -497,7 +1314,7 @@ class MultistepFormProgressSecurityTest {
     @ValueSource(strings = {"visibility", "requirement"})
     void activeConditionalRequiredFieldMustPass(String kind) throws Exception {
         FormItemEntity dependent = field(2, "company", "text", true);
-        field(1, "invoice", "checkbox", false);
+        field(1, "invoice", "checkbox", false).setValue("yes");
         condition(dependent, kind.equals("visibility") ? ConditionType.VISIBILITY : ConditionType.REQUIREMENT, "invoice", "yes");
         submit(1, first("Dummy", token(1)).put("invoice", "yes"));
         // A client cannot hide a second-step required field by spoofing a first-step condition value.
@@ -688,12 +1505,21 @@ class MultistepFormProgressSecurityTest {
     }
     private String token(int number) { return "ok-" + request.getSession().getId() + "-" + number; }
     private String key(String form, MockHttpServletRequest current) { return MultistepFormsService.getSessionKey(form, current); }
-    private MockHttpServletRequest newRequest(MockHttpSession session, String form) {
+    private void continueWithNewRequest() {
+        HttpSession session = request.getSession();
+        if (session instanceof SerializingMockHttpSession serialized) session = serialized.transferToAnotherNode();
+        request = requestForSession(session);
+    }
+    private MockHttpServletRequest requestForSession(HttpSession session) {
         MockHttpServletRequest current = new MockHttpServletRequest();
         current.setSession(session);
         current.addHeader("X-CSRF-Token", "f046-token");
         current.setParameter("language", "en");
         current.setCookies(new Cookie("JSESSIONID", "f046-dummy"));
+        return current;
+    }
+    private MockHttpServletRequest newRequest(MockHttpSession session, String form) {
+        MockHttpServletRequest current = requestForSession(session);
         session.setAttribute(key(form, current) + MultistepFormApp.PERMITTED, true);
         session.setAttribute(key(form, current) + MultistepFormApp.COUNTER, 1);
         session.setAttribute("unrelated", List.of("sentinel", "bytes"));
@@ -724,6 +1550,8 @@ class MultistepFormProgressSecurityTest {
     }
     private FormItemsConditionEntity condition(FormItemEntity field, ConditionType type, String source, String expected) {
         FormItemsConditionEntity condition = new FormItemsConditionEntity();
+        condition.setFormItemId(field.getId());
+        condition.setConditionType(type);
         condition.setItemFormId(source); condition.setOperator(OperatorType.EQUALS); condition.setValue(expected);
         conditions.put(field.getId() + ":" + type, List.of(condition));
         return condition;

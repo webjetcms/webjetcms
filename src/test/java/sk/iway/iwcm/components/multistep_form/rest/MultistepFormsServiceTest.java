@@ -20,6 +20,7 @@ import java.lang.reflect.UndeclaredThrowableException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.json.JSONArray;
@@ -129,7 +130,8 @@ class MultistepFormsServiceTest {
             props.when(() -> Prop.getInstance("en")).thenReturn(prop);
             databases.when(FormDB::getInstance).thenReturn(database);
 
-            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors);
+            received = ReflectionTestUtils.invokeMethod(service, "prepareSubmittedValues", received, List.of(field), request);
+            ReflectionTestUtils.invokeMethod(service, "validateFields", "contact-form", List.of(field), received, false, conditions, request, errors, Set.of(), null);
 
             assertEquals(requiredError || regexError, errors.containsKey("name"));
             assertEquals(requiredError, errors.getOrDefault("name", "").contains("Required field"));
