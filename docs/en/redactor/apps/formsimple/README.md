@@ -151,6 +151,8 @@ The following tags can be used in the code, which will be replaced when the form
 - ```${value-label}``` - ​​text value (label) for a repeating record, if it contains a different value for ```value``` and for ```label``` (e.g. in the ```option``` tag). The user enters possible values ​​as ```label:value```, i.e. as ```Pomaranč:orange,Jablko:apple``` to display the listed options.
 - ```{enumeration-options|ID_CISELNIKA|MENO_VALUE|MENO_LABEL}``` - ​​connection to get a list of ```option``` values ​​from the codebook application. The codebook ID, column name for the value, and column name for the text are specified.
 
+!> If a selection in a multistep form affects the display or requirement of another field, leave `value="${value}"` in the template. For example, when selecting *Slovakia*, the [condition editor](../multistep-form/README.md#how-to-create-condition) stores its value as `SK`. However, with the `value="r-${value}"` template, the browser sends `r-SK` and the **equals** condition will not be met. If you need to send `r-SK`, set this value directly in the **Allowed options** section. In existing conditions, reselect *Slovakia* and save the changes.
+
 ### Fields from form settings
 
 You can also use saved form settings in the HTML translation keys via `${settings.NAZOV_POLA}` tags. They are easily accessible in the Form, including multi-step forms, in the item preview in the administration, and in the form's email form.

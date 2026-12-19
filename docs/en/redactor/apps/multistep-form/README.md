@@ -110,12 +110,6 @@ In the **Advanced** tab, you can set additional optional parameters such as:
 
 ![](form-item-editor-advanced.png)
 
-When submitting a step, each selected value must be among **Allowed options**. For example, if the option has the text *Slovakia* and the value `SK`, the form will accept the value `SK`. If the visitor enters a different value, the message **The value entered in the field is not valid.** will be displayed next to the field and the selection can be corrected. This also applies to autocomplete. If an already selected option disappears during filling, the form will return to the step with this selection upon final submission.
-
-For a separate checkbox, WebJET automatically validates the value of the checked option. You do not need to set an allowed value for **Agree to Terms**. To require consent when submitting the form, enable **Required Field**.
-
-If you group multiple **Radio** items with the same name and obligation setting in one step, the visitor can submit the value of any displayed item from that group.
-
 - **Use Enumeration Link** - a toggle that determines whether the selection field options are entered manually via **Enabled Options**, or loaded dynamically from the [Enumerations] application (../../apps/enumeration/README.md).
 - **Link to codebook** - appears for a selection field type item if the **Use link to codebook** option is enabled. You set the codebook number (ID), the codebook column for the text displayed to the user, and the column for the value sent. The options are then dynamically generated from the codebook data and automatically updated in the form when the data in the codebook changes.
 
@@ -124,6 +118,12 @@ If you group multiple **Radio** items with the same name and obligation setting 
 - **Placeholder text** - text that will be displayed in the field as a hint for the user if the field is not filled in (empty).
 - **Tooltip** - if you enter a tooltip value, an information bubble will appear next to the field name.
 - **Custom error message** - text or translation key that will replace the standard message when a validation error occurs for a given item.
+
+When submitting a step, WebJET CMS verifies that each selected value is among the field options. This also applies to options from the code list and autocomplete. If the selection is not valid, the message **The value entered in the field is not valid** is displayed next to the field. You can override it in the **Custom error message** setting.
+
+If you remove an already selected option while filling out the form, when the visitor submits the form, they will be returned to the appropriate step and can correct their selection.
+
+With a separate checkbox, WebJET CMS will automatically validate the value of the checked option. If you want to require **Agreement with terms**, just enable **Required field**.
 
 If you want to define your own form items, or want to change existing ones, or change what settings are available for individual item types, see the documentation in the [Form Items] section(../formsimple/README.md#information-for-web-designers).
 
@@ -263,6 +263,7 @@ Each condition contains the following parameters:
 - Conditions are evaluated continuously while completing a step.
 - If **Display conditions** are met, the field will be displayed, otherwise it will be hidden.
 - If **Requirement conditions** are met, the field is required, otherwise it is optional.
+- When selecting multiple options, their values are compared as one text in the order they are submitted, for example `SK,CZ`. Empty values and values containing only spaces are skipped. If the visitor does not select anything, the condition **is empty** is valid.
 - A hidden field is not submitted or validated. The display conditions and obligations of other fields treat it as empty. If the field is displayed again in the same step, the form will use its original value again.
 - If a field is hidden, it can never be required at the same time.
 

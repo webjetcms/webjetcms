@@ -110,12 +110,6 @@ V karte **Pokročilé** môžete nastaviť ďalšie voliteľné parametre ako:
 
 ![](form-item-editor-advanced.png)
 
-Pri odoslaní kroku musí každá vybraná hodnota patriť medzi **Povolené možnosti**. Ak má napríklad možnosť text *Slovensko* a hodnotu `SK`, formulár prijme hodnotu `SK`. Ak návštevník zadá inú hodnotu, pri poli sa zobrazí správa **Zadaná hodnota v poli nie je platná.** a výber môže opraviť. Platí to aj pre automatické dopĺňanie. Ak počas vypĺňania zanikne už vybraná možnosť, pri konečnom odoslaní sa formulár vráti na krok s týmto výberom.
-
-Pri samostatnom zaškrtávacom poli WebJET automaticky overí hodnotu zaškrtnutej možnosti. Pre **Súhlas s podmienkami** nemusíte nastavovať povolenú hodnotu. Ak chcete vyžadovať súhlas pri odoslaní formulára, zapnite **Povinné pole**.
-
-Ak v jednom kroku zoskupíte viac položiek **Výberové pole (radio)** rovnakým názvom a nastavením povinnosti, návštevník môže odoslať hodnotu ktorejkoľvek zobrazenej položky z tejto skupiny.
-
 - **Použiť prepojenie na číselník** - prepínač, ktorý určuje, či sa možnosti výberového poľa zadávajú manuálne cez **Povolené možnosti**, alebo sa načítajú dynamicky z aplikácie [Číselníky](../../apps/enumeration/README.md).
 - **Prepojenie na číselník** - zobrazí sa pri položke typu výberové pole, ak je povolená možnosť **Použiť prepojenie na číselník**. Nastavíte číslo (ID) číselníka, stĺpec číselníka pre text zobrazený používateľovi a stĺpec pre odosielanú hodnotu. Možnosti sa tak generujú dynamicky z dát číselníka a pri zmene údajov v číselníku sa automaticky aktualizujú aj vo formulári.
 
@@ -124,6 +118,12 @@ Ak v jednom kroku zoskupíte viac položiek **Výberové pole (radio)** rovnaký
 - **Zástupný text** - text, ktorý sa zobrazí v poli ako nápoveda pre používateľa ak nie je pole vyplnené (je prázdne).
 - **Tooltip** - ak zadáte hodnotu tooltipu, zobrazí sa pri názve poľa informačná bublina.
 - **Vlastná chybová správa** - text alebo prekladový kľúč, ktorý nahradí štandardnú správu pri chybe validácie danej položky.
+
+Pri odoslaní kroku WebJET CMS overí, či každá vybraná hodnota patrí medzi možnosti poľa. Platí to aj pre možnosti z číselníka a automatické dopĺňanie. Ak výber nie je platný, pri poli sa zobrazí správa **Zadaná hodnota v poli nie je platná.** Nahradiť ju môžete v nastavení **Vlastná chybová správa**.
+
+Ak počas vypĺňania odstránite už vybranú možnosť, pri odoslaní formulára sa návštevník vráti na príslušný krok a môže výber opraviť.
+
+Pri samostatnom zaškrtávacom poli WebJET CMS overí hodnotu zaškrtnutej možnosti automaticky. Ak chcete vyžadovať **Súhlas s podmienkami**, stačí zapnúť **Povinné pole**.
 
 Ak chcete definovať vlastné položky formulárov, alebo chcete zmeniť existujúce, či zmeniť aké nastavenia sú dostupné pre jednotlivé typy položiek, pozrite si dokumentáciu v sekcii [Položky formulárov](../formsimple/README.md#informácia-pre-web-dizajnéra).
 
@@ -263,6 +263,7 @@ Každá podmienka obsahuje tieto parametre:
 - Podmienky sa vyhodnocujú priebežne počas vypĺňania kroku.
 - Ak sú splnené **Podmienky zobrazenia**, pole sa zobrazí, inak sa skryje.
 - Ak sú splnené **Podmienky povinnosti**, pole je povinné, inak je nepovinné.
+- Pri výbere viacerých možností sa ich hodnoty porovnávajú ako jeden text v poradí odoslania, napríklad `SK,CZ`. Prázdne hodnoty a hodnoty obsahujúce iba medzery sa vynechajú. Ak návštevník nič nevyberie, platí podmienka **je prázdne**.
 - Skryté pole sa neodosiela a nevaliduje. Podmienky zobrazenia a povinnosti ostatných polí ho považujú za prázdne. Ak sa pole v tom istom kroku znova zobrazí, formulár opäť použije jeho pôvodnú hodnotu.
 - Ak je pole skryté, nikdy nemôže byť zároveň povinné.
 
