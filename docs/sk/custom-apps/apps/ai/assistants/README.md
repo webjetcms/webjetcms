@@ -390,6 +390,8 @@ Pre ponuku po napísaní znaku `$` použite `GET /admin/rest/ai/assistant/refere
 
 Pri zapnutých nástrojoch dostáva `requestAiText` odpoveď každého kroku ako JSON aj pri zapnutom streamovaní. Ak odpoveď obsahuje `toolCall`, klient odošle jeho argumenty na `POST /admin/rest/ai/tools/{name}/call`. Pridá CSRF token, ID asistenta v hlavičke `X-WebJET-AI-Assistant` a v `X-WebJET-AI-Chat` hodnotu `threadId/messageId` alebo `unsaved`. Výsledok pridá do zoznamu `toolResults` a odošle ďalší krok. Pri ukladanom čete zachová pôvodné `requestId` a použije vrátené `threadId` a `revision`. Prílohy odošle iba v prvom kroku. Na jednu požiadavku používateľa môže vykonať spolu 12 volaní vrátane načítania zručností a schém. Serializované `toolResults` majú spoločný limit 2 MiB.
 
+Pred každým čítaním aj zápisom `AiToolProtocol.fitsCall()` započíta argumenty ďalšieho volania a rezervuje miesto pre jeho odpoveď podľa limitov v `ai-tool-transport.js`. Pri textových odpovediach zohľadní aj prípadné zväčšenie pri zápise do JSON. Ak priestor nestačí, server vráti `TOOL_LIMIT_REACHED` bez `toolCall` a uvoľní uložený rozhovor pre ďalšiu otázku.
+
 V čete s kontextom u poskytovateľa používa CMS pre OpenAI a Gemini natívne volania nástrojov, ak ich zvolený model podporuje. Pri odoslaní výsledku nástroja do Gemini sa použije identifikátor volania aj pôvodný názov funkcie. Rozpracovaná otázka zo staršej verzie dokončí volania v pôvodnom textovom protokole.
 
 Pri natívnom volaní vráti `executeToolStep` objekt `AiToolStep`. Pri textovom protokole WebJET pred overením argumentov obnoví chránené príkazy `!INCLUDE(...)!` aj vo vnorených poliach a zoznamoch.

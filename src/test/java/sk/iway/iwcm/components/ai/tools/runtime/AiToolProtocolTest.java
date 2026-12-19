@@ -218,6 +218,12 @@ class AiToolProtocolTest {
         assertNotEquals(first.version(), second.version());
     }
 
+    private static AssistantResponseDTO decideCall(AiToolProtocol protocol, boolean nativeCall, String name, String args, Prop prop) {
+        String text = nativeCall ? null : "{\"type\":\"call\",\"name\":\"" + name + "\",\"arguments\":" + args + "}";
+        var call = nativeCall ? new AiToolCall("call", name, args) : null;
+        return decide(input(protocol, nativeCall), text, call, prop);
+    }
+
     /** A valid history must still have room for the write arguments and the endpoint response. */
     @ParameterizedTest
     @CsvSource({"webpages_edit,json,360,true", "webpages_edit,json,360,false",
@@ -234,15 +240,47 @@ class AiToolProtocolTest {
         var prop = mock(Prop.class);
         org.mockito.Mockito.when(prop.getText(AiToolProtocol.TOOL_LIMIT_MESSAGE)).thenReturn("Limit reached");
         String args = "{\"body\":{\"title\":\"" + "x".repeat(128 * 1024) + "\"}}";
-        String text = nativeCall ? null : "{\"type\":\"call\",\"name\":\"" + name + "\",\"arguments\":" + args + "}";
-        var call = nativeCall ? new AiToolCall("call", name, args) : null;
 
         var smaller = new AiToolProtocol(tools, history.subList(0, 3));
-        assertEquals(name, decide(input(smaller, nativeCall), text, call, prop).getToolCall().name());
-        var result = decide(input(new AiToolProtocol(tools, history), nativeCall), text, call, prop);
+        assertEquals(name, decideCall(smaller, nativeCall, name, args, prop).getToolCall().name());
+        var result = decideCall(new AiToolProtocol(tools, history), nativeCall, name, args, prop);
         assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, result.getErrorCategory());
         assertNull(result.getToolCall());
         assertNull(result.getToolCorrection());
+    }
+
+    /** The browser's response cap must fit alongside the existing results and the next call's metadata. */
+    @ParameterizedTest
+    @CsvSource({
+            "webpages_get_one,json,512,true", "webpages_get_one,json,512,false", "groups_get_all,json,512,false",
+            "page_builder_library_prepare,json,512,true", "page_builder_library_describe,json,512,false",
+            "ai_tools_preview,json,1024,true", "ai_tools_details,json,1024,false", "ai_tools_load_skill,json,1024,true",
+            "lookup,json,32,false", "lookup,text,192,true", "lookup,dynamic,192,false"
+    })
+    void reservesHistorySpaceBeforeDispatchingReads(String name, String responseType, int reservedKiB, boolean nativeCall) {
+        boolean readOnlyPost = "page_builder_library_prepare".equals(name);
+        var tool = new AiToolDefinition(name, "Read", Map.of(), "/lookup", readOnlyPost ? "POST" : "GET",
+                Map.of(), responseType, null, readOnlyPost);
+        var prop = mock(Prop.class);
+        org.mockito.Mockito.when(prop.getText(AiToolProtocol.TOOL_LIMIT_MESSAGE)).thenReturn("Limit reached");
+
+        // Four UTF-8 page bodies leave the response budget plus 1 KiB for the JSON envelopes.
+        int pageBytes = (2048 - reservedKiB - 1) * 1024 / 4;
+        String data = "ž".repeat(pageBytes / 2);
+        var history = new ArrayList<AiToolProtocol.Result>();
+        for (int id = 1; id <= 4; id++) {
+            history.add(new AiToolProtocol.Result("webpages_get_one", Map.of("id", id), 200, Map.of("data", data), false));
+        }
+        AiToolProtocol.validateResults(history);
+        var protocol = new AiToolProtocol(List.of(tool), history);
+        var allowed = decideCall(protocol, nativeCall, name, "{}", prop);
+        assertEquals(new AiToolProtocol.Call(name, Map.of(), false), allowed.getToolCall());
+
+        String args = "{\"query\":\"" + "x".repeat(1024) + "\"}";
+        var blocked = decideCall(protocol, nativeCall, name, args, prop);
+        assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, blocked.getErrorCategory());
+        assertNull(blocked.getToolCall());
+        assertNull(blocked.getToolCorrection());
     }
 
     /** A later operation permits a fresh read but cannot make a repeated write safe. */

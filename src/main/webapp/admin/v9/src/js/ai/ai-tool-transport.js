@@ -1,6 +1,6 @@
 const maxCalls = 12;
 const maxResultBytes = 32 * 1024;
-// AiToolProtocol.fitsWrite reserves this space for full page edits and folder batches.
+// Keep response limits in sync with AiToolProtocol.fitsCall on the server.
 const maxEditorBytes = 512 * 1024;
 const maxCatalogBytes = 1024 * 1024;
 const toolResultLimits = new Map([

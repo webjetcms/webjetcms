@@ -65,6 +65,8 @@ Kliknutím na nadpis plán zbalíte alebo rozbalíte. Po úspešnej odpovedi sa 
 
 Pri spracovaní vidíte názov práve volaného nástroja. Rozbalením **Volania nástrojov** zobrazíte jednotlivé volania v poradí. Pri zápise nájdete pod odpoveďou aj výsledok operácie a ID záznamov, ak ich nástroj vrátil. Pri hromadnom zápise sa môžu niektoré riadky uložiť, aj keď nástroj ohlási chybu. Pri čiastočnom alebo neistom výsledku čet vynechá odkazy na otvorenie záznamov. Pred opakovaním požiadavky skontrolujte v cieľovej tabuľke vrátené ID aj ostatné riadky dávky.
 
+Ak sa zobrazí hlásenie **Asistent dosiahol limit volaní nástrojov**, v rovnakom rozhovore môžete hneď zadať menšiu úlohu. Limit sa vzťahuje na počet volaní aj na celkovú veľkosť ich výsledkov v rámci jednej otázky. Pri porovnávaní veľkých stránok ich skúste rozdeliť do menších skupín. Pred opakovaním zápisu skontrolujte už vykonané zmeny.
+
 Ak nástroj potvrdí vytvorenie záznamu a poskytne jeho adresu, kliknite na **Otvoriť výsledok**. V novej karte sa napríklad otvorí uložená verzia stránky alebo sa v strome označí vytvorený priečinok. Odkaz nájdete aj pri odpovedi v histórii četu.
 
 Ak v uloženom čete nástroj čaká na zápis, tlačidlo **Zastaviť** ho zruší aj z inej karty prehliadača. Už spustený zápis sa môže dokončiť.

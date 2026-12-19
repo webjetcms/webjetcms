@@ -161,14 +161,22 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         }
     }
 
-    /** Reserve the write response limit from ai-tool-transport.js before the endpoint can save anything. */
-    private boolean fitsWrite(AiToolDefinition tool, Map<String, Object> args, String progress) {
+    /** Reserve the browser's response limit before a saved chat starts waiting for this call. */
+    private boolean fitsCall(AiToolDefinition tool, Map<String, Object> args, String progress) {
         var history = new ArrayList<>(results);
         history.add(new Result(tool.name(), args, 200, null, false, progress));
-        if ("webpages_edit".equals(tool.name()) || "groups_handle_editor".equals(tool.name())) return fitsHistory(history, 512 * 1024);
-        // A raw text response may need six bytes per control character when encoded as JSON.
-        boolean mayReturnText = "text".equals(tool.responseType()) || "dynamic".equals(tool.responseType());
-        return fitsHistory(history, 32 * 1024 * (mayReturnText ? 6 : 1));
+        // Keep the JSON limits in sync with toolResultLimits in ai-tool-transport.js.
+        int reservedBytes = switch (tool.name()) {
+            case "ai_tools_preview", AiAssistantRuntime.LOAD_TOOLS, AiAssistantRuntime.LOAD_SKILL -> 1024 * 1024;
+            case "webpages_get_one", "webpages_edit", "groups_get_all", "groups_handle_editor",
+                    "page_builder_library_prepare", "page_builder_library_describe" -> 512 * 1024;
+            default -> {
+                // A raw text response may need six bytes per control character when encoded as JSON.
+                boolean mayReturnText = "text".equals(tool.responseType()) || "dynamic".equals(tool.responseType());
+                yield 32 * 1024 * (mayReturnText ? 6 : 1);
+            }
+        };
+        return fitsHistory(history, reservedBytes);
     }
 
     private static final String FOLDER_REQUEST = "[[WEBJET_SELECT_PAGE_FOLDER]]";
@@ -367,7 +375,7 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
         if (!includes.isEmpty()) args.replaceAll((key, value) -> restoreArgument(value, includes));
         if (editor != null) editor.bindLibraryTarget(name, args);
         checkArgumentSize(json(args));
-        if (results.size() >= MAX_CALLS || (tool.writes() && !fitsWrite(tool, args, progress))) {
+        if (results.size() >= MAX_CALLS || !fitsCall(tool, args, progress)) {
             target.setErrorCategory(TOOL_LIMIT_REACHED);
             target.setError(prop.getText(TOOL_LIMIT_MESSAGE));
             return;

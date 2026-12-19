@@ -324,6 +324,42 @@ class AiChatServiceTest {
         assertEquals(last.getPlan(), AiTaskPlan.replay(inputs.get(2).getExecution().getToolProtocol(), null));
     }
 
+    /** A fifth large page read must end the current answer without leaving the saved thread busy. */
+    @Test
+    void releasesSavedChatBeforeAnotherReadCanOverflowTheToolHistory() throws Exception {
+        var read = new AiToolDefinition("webpages_get_one", "Read page", Map.of(), "/pages", "GET", Map.of(), "json", null);
+        when(toolService.resolve(assistant, scope.domainId(), request)).thenReturn(new AiAssistantRuntime(assistant, "", List.of(read), false));
+        String[] decisions = new String[6];
+        for (int id = 1; id <= 5; id++) {
+            decisions[id - 1] = "{\"type\":\"call\",\"name\":\"webpages_get_one\",\"arguments\":{\"id\":" + id + "}}";
+        }
+        decisions[5] = "Next answer";
+        stubProviderDecisions(decisions);
+
+        var input = question(null, null);
+        var step = execute(service.prepare(input, scope));
+        var results = new ArrayList<Result>();
+        var page = Map.of("data", "x".repeat(420 * 1024));
+        for (int id = 1; id <= 4; id++) {
+            var call = step.getToolCall();
+            assertNotNull(call);
+            assertEquals(Map.of("id", id), call.arguments());
+            results.add(new Result(call.name(), call.arguments(), 200, page, false));
+            step = continueTools(step, input.requestId(), results);
+        }
+
+        assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, step.getErrorCategory());
+        assertNull(step.getToolCall());
+        var saved = store.get(step.getThreadId(), scope);
+        var answer = saved.messages().get(1);
+        assertEquals("error", answer.getStatus());
+        assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, answer.getErrorCategory());
+        assertNull(answer.getPendingToolCall());
+        assertNull(saved.thread().getActiveMessageId());
+        assertNull(saved.thread().getLeaseUntil());
+        assertEquals("Next answer", execute(prepare(step.getThreadId(), step.getRevision())).getResponse());
+    }
+
     /** Stopping while a marked tool is pending retains the last visible snapshot. */
     @Test
     void preservesPendingPlanOnStop() throws Exception {
@@ -362,6 +398,10 @@ class AiChatServiceTest {
         var write = new AiToolDefinition("add_record", "Add record", Map.of("required", List.of("title")), "/records", "POST", Map.of());
         var loader = new AiToolDefinition(AiAssistantRuntime.LOAD_TOOLS, "Load definitions", Map.of(), "/details", "GET", Map.of());
         when(toolService.resolve(assistant, scope.domainId(), request)).thenReturn(new AiAssistantRuntime(assistant, "", List.of(write, loader), true));
+        return stubProviderDecisions(decisions);
+    }
+
+    private List<InputDataDTO> stubProviderDecisions(String... decisions) throws Exception {
         var inputs = new ArrayList<InputDataDTO>();
         doAnswer(call -> {
             String decision = decisions[inputs.size()];
