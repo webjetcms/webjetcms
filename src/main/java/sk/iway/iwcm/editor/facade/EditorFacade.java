@@ -12,15 +12,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.annotation.RequestScope;
 import org.springframework.web.server.ResponseStatusException;
 
-import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
-import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
@@ -44,6 +41,8 @@ import sk.iway.spirit.model.Media;
 @Service
 @RequestScope
 public class EditorFacade {
+
+    private static final String SKIP_APPROVING_GROUP_ID = "editor.skipApprovingGroupId";
 
     private EditorService editorService;
     private MultigroupService multigroupService;
@@ -334,22 +333,25 @@ public class EditorFacade {
 	 * @return
 	 */
 	public DocDetails createEmptyWebPage(GroupDetails group, String title) {
-        int docId = group.getDefaultDocId() > 0 && title == null ? group.getDefaultDocId() : -1;
-        // Temporary media belong to the page open in the editor.
-        DocDetails doc = getDocForEditor(docId, -1, group.getGroupId(), false);
+		int groupId = group.getGroupId();
+		try {
+			int docId = group.getDefaultDocId() > 0 && title == null ? group.getDefaultDocId() : -1;
+			// Temporary media belong to the page open in the editor.
+			DocDetails doc = getDocForEditor(docId, -1, groupId, false);
 
-        if (Tools.isEmpty(title)) title = group.getGroupName();
+			if (Tools.isEmpty(title)) title = group.getGroupName();
 
-		//replace &#47; back to / - this is special char because in folders we use / to split levels
-		//but in title we want to have normal /
-		title = Tools.replace(title, "&#47;", "/");
+			// Folder paths escape slashes in names, page titles use the original character.
+			title = Tools.replace(title, "&#47;", "/");
+			doc.setTitle(title);
+			doc.setNavbar(title);
 
-        doc.setTitle(title);
-        doc.setNavbar(title);
-
-		save(doc, false);
-
-        return doc;
+			save(doc, false);
+			return doc;
+		} finally {
+			// A batch may save more pages in the same request.
+			if (isSkipApproving(groupId)) RequestBean.setAttribute(SKIP_APPROVING_GROUP_ID, null);
+		}
 	}
 
 	public boolean delete(DocDetails doc) {
@@ -479,40 +481,13 @@ public class EditorFacade {
 		return groupsService.recoverGroupFromTrash(entity, currentUser);
 	}
 
-	/**
-	 * For new group which will be approved skip default webpage approving check
-	 * @param groupId
-	 */
+	/** The new folder's approval also covers its automatically created default page. */
 	public static final void setSkipApproving(int groupId) {
-		Cache cache = Cache.getInstance();
-
-		String key = getSkipApprovingCacheKey(groupId);
-		cache.removeObject(key);
-		cache.setObject(key, true, 2);
+		RequestBean.setAttribute(SKIP_APPROVING_GROUP_ID, groupId);
 	}
 
-	/**
-	 * Check if group is being approved and skip approvement check for default webpage
-	 * @param groupId
-	 * @return
-	 */
+	/** Checks whether this request is creating the default page for the specified folder. */
 	public static final boolean isSkipApproving(int groupId) {
-		Cache cache = Cache.getInstance();
-		String key = getSkipApprovingCacheKey(groupId);
-		Object o = cache.getObject(key);
-		if (o instanceof Boolean b) {
-			return b;
-		}
-		return false;
-	}
-
-	private static String getSkipApprovingCacheKey(int groupId) {
-		int currentUserId = -1;
-		RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-		if (rb != null) {
-			currentUserId = rb.getUserId();
-		}
-		String key = "skipApproving_" + groupId + "_" + CloudToolsForCore.getDomainId() + "_" + currentUserId;
-		return key;
+		return Integer.valueOf(groupId).equals(RequestBean.getAttribute(SKIP_APPROVING_GROUP_ID));
 	}
 }

@@ -24,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.basket.rest.ProductListRestController;
@@ -526,6 +528,84 @@ class EditorSavePermissionsTest {
         facade.getDocForEditor(-1, -1, 25);
         verify(media).deleteTempMedia();
         assertEquals("folder.example", request.getSession().getAttribute("preview.editorDomainName"));
+    }
+
+    /** A second request by the same editor must submit a new page in the same folder for approval. */
+    @Test
+    void folderApprovalDoesNotCarryOverToTheNextRequest() {
+        var pages = mock(DocDetailsRepository.class);
+        var history = mock(DocHistoryRepository.class);
+        var approval = mock(ApproveService.class);
+        var service = editorForUpdate(pages, history, approval);
+        when(approval.needApprove()).thenReturn(true);
+        when(approval.getApproveUserIds()).thenReturn("9");
+        when(pages.save(any())).thenReturn(page(43, 10));
+        when(history.saveAndFlush(any(DocHistory.class))).thenAnswer(call -> {
+            DocHistory revision = call.getArgument(0);
+            revision.setId(123L);
+            return revision;
+        });
+        var submitted = page(-1, 10);
+        submitted.setDocLink("/sample.html");
+        submitted.setAvailable(true);
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.getEditorFields().setRequestPublish(true);
+
+        var previous = SetCharacterEncodingFilter.getCurrentRequestBean();
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var utils = mockStatic(EditorUtils.class); var cloud = mockStatic(CloudToolsForCore.class)) {
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            startEditorRequest();
+            EditorFacade.setSkipApproving(10);
+            assertTrue(EditorFacade.isSkipApproving(10));
+            assertFalse(EditorFacade.isSkipApproving(25));
+
+            startEditorRequest();
+            service.saveEditedDoc(submitted);
+
+            var revision = ArgumentCaptor.forClass(DocHistory.class);
+            verify(history).saveAndFlush(revision.capture());
+            assertEquals(",9,", revision.getValue().getAwaitingApprove());
+            assertFalse(submitted.isAvailable());
+            assertFalse(service.isPageSavedToPublic());
+        } finally {
+            SetCharacterEncodingFilter.setCurrentRequestBean(previous);
+        }
+    }
+
+    /** A later save in the same request needs its own approval, even when default page creation failed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void defaultPageApprovalEndsWithCreation(boolean saveFails) {
+        var folder = groups.getGroup(10);
+        folder.setGroupName("News");
+        folder.setFullPath("/News");
+        var saves = mock(EditorService.class);
+        var multigroup = mock(MultigroupService.class);
+        var facade = new EditorFacade(saves, multigroup, null, null, new MockHttpServletRequest());
+        var defaultPage = stubNewPageSave(saves, folder, 82);
+        when(saves.prepareNewDocForEditor(-1, folder)).thenReturn(defaultPage);
+        var previous = SetCharacterEncodingFilter.getCurrentRequestBean();
+        try (var responseFields = mockConstruction(DocEditorFields.class)) {
+            startEditorRequest();
+            EditorFacade.setSkipApproving(10);
+            if (saveFails) {
+                doThrow(new IllegalStateException()).when(saves).saveEditedDoc(defaultPage);
+                assertThrows(IllegalStateException.class, () -> facade.createEmptyWebPage(folder, null));
+            } else {
+                assertEquals(82, facade.createEmptyWebPage(folder, null).getDocId());
+                verify(multigroup).setDefaultDocId(10, 82, false);
+            }
+            assertFalse(EditorFacade.isSkipApproving(10));
+        } finally {
+            SetCharacterEncodingFilter.setCurrentRequestBean(previous);
+        }
+    }
+
+    private void startEditorRequest() {
+        var request = new RequestBean();
+        request.setUserId(user.getUserId());
+        SetCharacterEncodingFilter.setCurrentRequestBean(request);
     }
 
     /** A folder's default page leaves temporary attachments for the editor who added them to a new page. */
