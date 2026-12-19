@@ -571,6 +571,15 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (isEdit) return oldGroupDetails;
         }
 
+        if (createdEmptyWebPageDocId > 0) {
+            // The folder cache can share the submitted editor fields. Replace the page selector only on the returned row.
+            entity.setDefaultDocIdNoNavbar(createdEmptyWebPageDocId);
+            var fields = new GroupEditorField();
+            NullAwareBeanUtils.copyProperties(entity.getEditorFields(), fields);
+            fields.setDefaultDocDetails(WebpagesService.getBasicDoc(createdEmptyWebPageDocId));
+            entity.setEditorFields(fields);
+        }
+
         boolean docsRefresh = false;
         boolean refreshGroupsDB = false;
         int groupId = entity.getGroupId();

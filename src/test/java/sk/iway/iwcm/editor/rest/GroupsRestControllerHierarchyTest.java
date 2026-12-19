@@ -224,7 +224,9 @@ class GroupsRestControllerHierarchyTest {
             folder.setGroupId(0);
             folder.getEditorFields().getDefaultDocDetails().setDocId(docId);
 
-            assertEquals(docId, controller.add(folder).getBody().getDefaultDocId());
+            var result = controller.add(folder).getBody();
+            assertEquals(docId, result.getDefaultDocId());
+            assertEquals(docId, result.getEditorFields().getDefaultDocDetails().getDocId());
             verify(editor, expectPage ? times(1) : never()).createEmptyWebPage(any(), isNull());
         }
     }

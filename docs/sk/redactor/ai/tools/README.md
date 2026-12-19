@@ -20,6 +20,8 @@ Pri výpise stránok cez `webpages_get_all` a vyhľadávaní cez `webpages_find_
 
 Pri výpise priečinkov cez `groups_get_all` dostane asistent názov a celú cestu priečinka spolu s ID priečinka, nadradeného priečinka, hlavnej stránky a šablóny. Pred úpravou načíta úplné nastavenia priečinka cez `groups_get_one`.
 
+Ak WebJET pri vytvorení priečinka automaticky vytvorí aj hlavnú stránku, nástroj `groups_add` vráti jej ID v poliach `defaultDocId` aj `editorFields.defaultDocDetails.docId`. Asistent tak môže upraviť vytvorenú stránku bez pridávania ďalšej. ID stránky dostane aj vtedy, keď priečinok čaká na schválenie.
+
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
 Pri plánovaní publikovania asistent nastaví `body.editorFields.requestPublish=true` a `body.editorFields.publishAfterStart=true`. Nový termín zadá do `body.publishStart` v milisekundách od začiatku unixovej epochy. Ak termín vynechá, WebJET použije termín z upravovanej verzie. Ak termín chýba alebo nie je v budúcnosti, WebJET úpravu odmietne (HTTP 400) a stránku nezmení.

@@ -1519,6 +1519,70 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** A new folder or duplicate returns its own landing page without changing cached editor fields. */
+    @ParameterizedTest
+    @CsvSource({
+        "groups_add, , false", "groups_add, , true",
+        "groups_handle_editor, -1, false", "groups_handle_editor, 10, true",
+        "/admin/rest/groups/add, , false", "/admin/rest/groups/add, , true",
+        "/admin/rest/groups/editor, -1, true", "/admin/rest/groups/editor, 10, false"
+    })
+    void folderCreationReturnsAutomaticDefaultPage(String endpoint, String rowKey, boolean approval) throws Exception {
+        useWebsiteBuilder();
+        boolean tool = !endpoint.startsWith("/");
+        boolean batch = rowKey != null;
+        var source = new GroupDetails();
+        source.setGroupId(10);
+        source.setDefaultDocIdNoNavbar(433);
+        var fields = folderEditorFields();
+        if ("10".equals(rowKey)) fields.put("defaultDocDetails", Map.of("docId", 433, "title", "Original", "navbar", "Original"));
+        var row = Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", fields);
+        var body = batch ? Map.of("action", "create", "data", Map.of(rowKey, row)) : row;
+        var request = tool ? toolRequest(endpoint, Map.of("body", body))
+                : post(endpoint).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));
+        var schedules = context.getBean(GroupSchedulerDtoRepository.class);
+        when(schedules.save(any(GroupSchedulerDto.class))).thenAnswer(call -> call.getArgument(0));
+        when(context.getBean(ApproveService.class).needApprove()).thenReturn(approval);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var access = mockStatic(GroupsDB.class);
+                var documents = mockStatic(DocDB.class); var events = mockStatic(WebjetEventPublisher.class);
+                var customFields = mockStatic(CustomFieldsService.class); var facade = mockStatic(EditorFacade.class)) {
+            constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            constants.when(() -> Constants.getString("webpagesTreeDefaultSettings")).thenReturn("{}");
+            var groups = stubFolderSave(access, documents, source);
+            when(groups.setGroup(any(GroupDetails.class), eq(true), eq(false))).thenAnswer(call -> {
+                call.<GroupDetails>getArgument(0).setGroupId(12);
+                return true;
+            });
+            var page = new DocDetails();
+            page.setDocId(789);
+            page.setData("<p>Page HTML</p>");
+            var basic = new DocDetails();
+            basic.setDocId(789);
+            basic.setTitle("Sports");
+            when(DocDB.getInstance().getBasicDocDetails(789, true)).thenReturn(basic);
+            when(context.getBean(EditorFacade.class).createEmptyWebPage(any(), Mockito.isNull())).thenReturn(page);
+
+            var response = perform(request, batch ? 200 : 201);
+            var result = json.readTree(response.getContentAsByteArray());
+            var folder = batch ? result.at("/data/0") : result;
+            assertEquals(789, folder.required("defaultDocId").asInt());
+            assertEquals(789, folder.at("/editorFields/defaultDocDetails/docId").asInt());
+            assertEquals("Sports", folder.at("/editorFields/defaultDocDetails/title").asText());
+            assertFalse(response.getContentAsString().contains("Page HTML"));
+            assertEquals(433, source.getDefaultDocId());
+            var saved = ArgumentCaptor.forClass(GroupDetails.class);
+            verify(groups).setGroup(saved.capture(), eq(true), eq(false));
+            assertEquals(0, saved.getValue().getEditorFields().getDefaultDocDetails().getDocId());
+            if (approval) {
+                var pending = ArgumentCaptor.forClass(GroupSchedulerDto.class);
+                verify(schedules).save(pending.capture());
+                assertEquals(789, pending.getValue().getDefaultDocId());
+                if (tool || batch) assertEquals(1, result.at(batch ? "/notify" : "/editorFields/notify").size());
+            }
+        }
+    }
+
     /** Direct folder writes return the current approval notice on the row. The editor reports it once per batch. */
     @ParameterizedTest
     @CsvSource({"groups_add, false", "groups_edit, false", "groups_edit, true", "groups_handle_editor, false"})
