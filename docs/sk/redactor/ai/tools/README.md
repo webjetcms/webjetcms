@@ -18,6 +18,8 @@ Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinn�
 
 Pri výpise stránok cez `webpages_get_all` a vyhľadávaní cez `webpages_find_by_columns` dostane asistent pre každú stránku jej ID, ID priečinka, titulok, virtuálnu cestu a informáciu o dostupnosti. Ak potrebuje perex, HTML obsah alebo nastavenia editora, načíta detail stránky cez `webpages_get_one`.
 
+Ak môžete upravovať stránky v priečinku `/Web/Novinky`, ale priečinok `/Web` v strome iba vidíte, asistent ich nájde aj pri výpise z `/Web`. Nástroj `webpages_get_all` s parametrom `recursive=true` zahrnie z podpriečinkov iba stránky, ku ktorým máte prístup.
+
 Pri výpise priečinkov cez `groups_get_all` dostane asistent názov a celú cestu priečinka spolu s ID priečinka, nadradeného priečinka, hlavnej stránky a šablóny. Pred úpravou načíta úplné nastavenia priečinka cez `groups_get_one`.
 
 Ak WebJET pri vytvorení priečinka automaticky vytvorí aj hlavnú stránku, nástroj `groups_add` vráti jej ID v poliach `defaultDocId` aj `editorFields.defaultDocDetails.docId`. Asistent tak môže upraviť vytvorenú stránku bez pridávania ďalšej. ID stránky dostane aj vtedy, keď priečinok čaká na schválenie.

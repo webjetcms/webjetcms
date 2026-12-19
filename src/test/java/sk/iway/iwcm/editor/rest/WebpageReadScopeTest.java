@@ -222,7 +222,8 @@ class WebpageReadScopeTest extends BaseWebjetTest {
 
     private void configureStorageDoubles() {
         GroupsDB groups = mock(GroupsDB.class, call -> switch (call.getMethod().getName()) {
-            case "getGroup" -> folders.get(call.<Integer>getArgument(0));
+            case "getGroup", "findGroup" -> folders.get(call.<Integer>getArgument(0));
+            case "getParentGroups", "getNavbarNoHref" -> call.callRealMethod();
             case "getParents" -> parents(call.getArgument(0));
             case "getGroupsAll" -> List.copyOf(folders.values());
             case "getGroupsTree" -> subtree(call.getArgument(0));
@@ -230,8 +231,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         });
         keep(mockStatic(GroupsDB.class, call -> switch (call.getMethod().getName()) {
             case "getInstance" -> groups;
-            case "isGroupEditable" -> call.callRealMethod();
-            case "isGroupViewable" -> user != null && "101".equals(user.getEditablePages()) && Objects.equals(11, call.getArgument(1));
+            case "isGroupEditable", "isGroupViewable", "getGroupsList" -> call.callRealMethod();
             default -> throw unexpected(call.getMethod());
         }));
         DocDB docs = mock(DocDB.class, call -> switch (call.getMethod().getName()) {
@@ -316,6 +316,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         GroupDetails folder = new GroupDetails();
         folder.setGroupId(id);
         folder.setParentGroupId(parent);
+        folder.setNavbar("Folder " + id);
         folder.setFullPath("/dummy/" + id);
         folders.put(id, folder);
     }
@@ -536,6 +537,31 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             RuntimeException denied = assertThrows(RuntimeException.class,
                 () -> pageRequest(false, Map.of("groupId", "20", "export", "true"), 0));
             assertEquals("components.jstree.access_denied__group", denied.getMessage());
+        }
+
+        /** Folder 5 is visible through editable branch 10. Only an explicit grant can include page B from sibling 20. */
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void recursiveListFromVisibleParentRespectsPageScope(boolean tool) {
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(tool);
+                var recursive = Map.of("groupId", "5", "recursive", "true");
+                var direct = Map.of("groupId", "5", "recursive", "false");
+                assertPage(pageRequest(false, direct, 0), 0, null, false);
+                assertPage(pageRequest(false, recursive, 0), 1, A, false);
+                assertPage(pageRequest(false, recursive, 1), 1, null, false);
+
+                user.setEditablePages(Integer.toString(B));
+                assertPage(pageRequest(false, direct, 0), 0, null, false);
+                assertPage(pageRequest(false, recursive, 0), 2, A, false);
+                assertPage(pageRequest(false, recursive, 1), 2, B, false);
+                assertPage(pageRequest(false, recursive, 2), 2, null, false);
+
+                // Only B keeps the parent visible. Editable folder 30 is outside the selected tree.
+                user.setEditableGroups("30");
+                assertPage(pageRequest(false, recursive, 0), 1, B, false);
+                assertPage(pageRequest(false, Map.of("groupId", "20"), 0), 1, B, false);
+            }
         }
 
         @ParameterizedTest

@@ -975,7 +975,8 @@ public class WebpagesService {
 			pageable = pageable.isPaged() ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort) : Pageable.unpaged(sort);
 			selection = Specification.unrestricted();
 
-		} else if (GroupsDB.isGroupEditable(user, options.getGroupId())) {
+		} else if (GroupsDB.isGroupEditable(user, options.getGroupId()) || options.isRecursiveSubfolders()) {
+			// A visible parent can contain editable subfolders. The read scope below filters the selected tree.
 			Map<String, String> params = DatatableRestControllerV2.getParamsMap(options.getRequest());
 			params.put(GROUP_ID, Integer.toString(options.getGroupId()));
 			selection = (root, query, builder) -> {
