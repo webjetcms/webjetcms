@@ -17,6 +17,8 @@ Po kliknutí na priečinok v stromovej štruktúre sa zobrazia web stránky vo v
   - Zmeniť doménu vo všetkých priečinkoch pôvodnej domény - pri premenovaní domény koreňového priečinka zahrnie aj ostatné jazykové vetvy a systémový priečinok. Stránky získajú novú doménu podľa svojho priečinka.
 - Nadradený priečinok určuje umiestnenie v stromovej štruktúre. Pri presune vyberte existujúci priečinok, ktorý máte právo upravovať. Ak vyberiete presúvaný priečinok alebo niektorý z jeho podpriečinkov, WebJET presun odmietne.
 - Hlavná stránka priečinka - web stránka, ktorá bude použitá ako hlavná web stránka priečinka po kliknutí na názov priečinka v menu.
+  - Pri vytváraní priečinka môžete vybrať existujúcu stránku. Ak žiadnu nevyberiete, WebJET vytvorí prázdnu hlavnú stránku len s právom **Pridať stránku** a pri zapnutom nastavení `groupCreateBlankWebpageAfterCreate`.
+  - S právom **Pridať podadresár** môžete vytvoriť priečinok aj bez práva **Pridať stránku**. Vtedy WebJET automatické vytvorenie stránky preskočí.
 - Dostupnosť priečinku pre verejnosť - určuje či sa jedná o verejný, alebo neverejný (interný) priečinok. Neverejný priečinok sa bežným návštevníkom nezobrazuje v stromovej štruktúre navigácie (zobrazuje sa iba v admin časti). Stránky v neverejnom priečinku sa nedajú vyhľadať a nezobrazujú sa v menu.
 
 ## Karta Šablóna

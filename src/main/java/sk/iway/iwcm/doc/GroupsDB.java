@@ -938,14 +938,16 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Ulozenie adresara
-	 * @param group
-	 * @param publishEvents - ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @return
+	 * Saves a folder assuming that automatic page creation, when enabled, will record
+	 * the first history entry. Callers that can skip page creation or request approval
+	 * should use {@link #setGroup(GroupDetails, boolean, boolean)} to control history explicitly.
+	 *
+	 * @param group folder to save
+	 * @param publishEvents whether to publish folder save events
+	 * @return true on success
 	 */
 	public boolean setGroup(GroupDetails group, boolean publishEvents) {
 		if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate") && group.getGroupId() < 1) {
-			// Do not add scheduler, it will be created later when adding blank webpage (it will set defaultDocId for group), otherwise there will be duplicate scheduler records for new group
 			return setGroup(group, publishEvents, false);
 		} else {
 			return setGroup(group, publishEvents, true);
@@ -953,11 +955,12 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Ulozenie adresara
-	 * @param group
-	 * @param publishEvents  ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @param addGroupSchedulerRecord - ak true, tak sa pri editacii existujuceho adresara vytvori zaznam v GroupSchedulerDetails pre moznost zobrazenia zmeny v GroupScheduleri
-	 * @return
+	 * Saves a new or existing folder with explicit control over its history entry.
+	 *
+	 * @param group folder to save
+	 * @param publishEvents whether to publish folder save events
+	 * @param addGroupSchedulerRecord whether to write the history entry to {@code groups_scheduler} now
+	 * @return true on success
 	 */
 	public boolean setGroup(GroupDetails group, boolean publishEvents, boolean addGroupSchedulerRecord)
 	{

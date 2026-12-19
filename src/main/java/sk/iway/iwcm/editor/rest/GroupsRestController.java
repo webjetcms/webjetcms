@@ -503,27 +503,18 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             return entity;
         }
 
+        boolean autoCreatePages = Constants.getBoolean("groupCreateBlankWebpageAfterCreate") && !user.isDisabledItem("addPage");
+        boolean createBlankPage = !isEdit && groupDetails.getDefaultDocId() < 1 && autoCreatePages;
         boolean deferAfterSave = isEdit && !needApproval && entity.getEditorFields().appliesToSubgroups();
-        if (needApproval) {
-
-            if(isEdit == false) {
-                // CREATE
-
-                // Save as hidden until approval
-                groupDetails.setInternal(true);
-                boolean saved = groupsDB.save(groupDetails);
-                if (!saved) {
-                    throwError("datatables.error.system.js");
-                    return entity;
-                }
-
-                // If we gonna add createEmptyWebPage, we DONT WANT to ask for doc permission - only group permission
-                EditorFacade.setSkipApproving(groupDetails.getGroupId());
-            } else {
-                // NEED approve BUT its edit so do not save entity
+        if (!isEdit) {
+            if (needApproval) groupDetails.setInternal(true);
+            // The pending approval or the assignment of the new default page writes the first history entry.
+            boolean saveHistoryNow = !needApproval && !createBlankPage;
+            if (!groupsDB.setGroup(groupDetails, true, saveHistoryNow)) {
+                throwError("datatables.error.system.js");
+                return entity;
             }
-        } else {
-            // NORMAL SAVE
+        } else if (!needApproval) {
             if (deferAfterSave) new WebjetEvent<>(groupDetails, WebjetEventType.ON_START).publishEvent();
             boolean saved;
             if (deferAfterSave && entity.getEditorFields().isForceInternalToSubgroups()) {
@@ -540,16 +531,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
         entity.setGroupId(groupDetails.getGroupId());
 
-        boolean docsRefresh = false;
-        boolean refreshGroupsDB = false;
-        // ak editujem musim checknut subpriecinky
-
         int createdEmptyWebPageDocId = -1;
-        if (!isEdit && groupDetails.getDefaultDocId() < 1) {
-            if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate")) {
-                DocDetails docDetails = editorFacade.createEmptyWebPage(groupDetails, null);
-                if(docDetails != null) createdEmptyWebPageDocId = docDetails.getDocId();
-            }
+        if (createBlankPage) {
+            if (needApproval) EditorFacade.setSkipApproving(groupDetails.getGroupId());
+            DocDetails docDetails = editorFacade.createEmptyWebPage(groupDetails, null);
+            if (docDetails != null) createdEmptyWebPageDocId = docDetails.getDocId();
         }
 
         if (needApproval) {
@@ -581,6 +567,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (isEdit) return oldGroupDetails;
         }
 
+        boolean docsRefresh = false;
+        boolean refreshGroupsDB = false;
         int groupId = entity.getGroupId();
         try {
             if (entity.getEditorFields().isForceLngToSubFolders()) {
@@ -762,12 +750,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 localSystem.setSortPriority(1000);
                 localSystem.setMenuType(GroupDetails.MENU_TYPE_HIDDEN);
                 localSystem.setLoggedMenuType(-1);
-                groupsDB.save(localSystem);
+                groupsDB.setGroup(localSystem, true, !autoCreatePages);
                 groupsDB = GroupsDB.getInstance(true);
 
                 DocDetails localSystemDoc = null;
-                if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate"))
-                {
+                if (autoCreatePages) {
                     localSystemDoc = editorFacade.createEmptyWebPage(localSystem, null);
                 }
 
@@ -793,9 +780,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                     subgroup.setSortPriority(sortPriority);
                     subgroup.setMenuType(GroupDetails.MENU_TYPE_HIDDEN);
                     subgroup.setLoggedMenuType(-1);
-                    //ako hlavnu nastav System priecinok, pretoze hlavicky/paticky stranky maju zvycajne ine meno
+                    // The shared System page stays the default when the header, footer or menu page is added.
                     if (localSystemDoc != null) subgroup.setDefaultDocId(localSystemDoc.getDocId());
-                    groupsDB.save(subgroup);
+                    groupsDB.setGroup(subgroup, true, true);
 
                     if (localSystemDoc != null) {
                         DocDetails webpage = editorFacade.createEmptyWebPage(subgroup, prop.getText(key+".pagetitle"));

@@ -41,7 +41,7 @@ import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Verifies that direct folder edits and the DataTable Editor apply the same parent validation. */
+/** Verifies folder permissions, hierarchy checks and default pages for direct and DataTable Editor saves. */
 class GroupsRestControllerHierarchyTest {
     private static final int FOLDER_ID = 10;
     private static final int ORIGINAL_PARENT = 1;
@@ -80,6 +80,7 @@ class GroupsRestControllerHierarchyTest {
 
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
+        translations.when(Prop::getInstance).thenReturn(prop);
         translations.when(() -> Prop.getInstance(request)).thenReturn(prop);
         request.getSession().setAttribute(Constants.USER_KEY, user);
         controller.setRequest(request);
@@ -197,16 +198,23 @@ class GroupsRestControllerHierarchyTest {
         }
     }
 
-    /** A selected default page must never be opened for renaming when creating a folder. */
+    /** Only an automatic page defers history until the new default page ID is assigned. */
     @ParameterizedTest
-    @ValueSource(ints = {0, 123})
-    void createsBlankPageOnlyWithoutDefault(int docId) {
+    @CsvSource({
+        "0,   true,  true,  true",
+        "0,   true,  false, false",
+        "0,   false, true,  false",
+        "123, true,  true,  false",
+        "123, true,  false, false"
+    })
+    void createsBlankPageOnlyWhenAllowed(int docId, boolean automatic, boolean canAddPage, boolean expectPage) {
         try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class, RETURNS_MOCKS);
              var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
             stubFolderToolWithSelectors(tools);
-            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(automatic);
             when(user.getUserId()).thenReturn(1);
-            when(groups.setGroup(any(), eq(true))).thenAnswer(call -> {
+            when(user.isDisabledItem("addPage")).thenReturn(!canAddPage);
+            when(groups.setGroup(any(), eq(true), eq(!expectPage))).thenAnswer(call -> {
                 GroupDetails saved = call.getArgument(0);
                 assertEquals(docId, saved.getDefaultDocId());
                 saved.setGroupId(100);
@@ -217,13 +225,85 @@ class GroupsRestControllerHierarchyTest {
             folder.getEditorFields().getDefaultDocDetails().setDocId(docId);
 
             assertEquals(docId, controller.add(folder).getBody().getDefaultDocId());
-            verify(editor, docId > 0 ? never() : times(1)).createEmptyWebPage(any(), isNull());
+            verify(editor, expectPage ? times(1) : never()).createEmptyWebPage(any(), isNull());
         }
     }
 
-    /** Approving a new folder may publish its own page, but must leave a shared page hidden. */
+    /** A permitted blank page shares the folder approval and its single history record. */
+    @Test
+    void includesNewDefaultPageInFolderApproval() {
+        try (var documents = mockStatic(DocDB.class, RETURNS_MOCKS); var facade = mockStatic(EditorFacade.class);
+             var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            when(user.getUserId()).thenReturn(1);
+            var approval = mock(ApproveService.class);
+            when(approval.needApprove()).thenReturn(true);
+            var repository = mock(GroupSchedulerDtoRepository.class);
+            when(repository.save(any(GroupSchedulerDto.class))).thenAnswer(call -> call.getArgument(0));
+            var pendingController = new GroupsRestController(repository, null, editor, approval, null);
+            pendingController.setRequest(request);
+            when(groups.setGroup(any(), eq(true), eq(false))).thenAnswer(call -> {
+                GroupDetails saved = call.getArgument(0);
+                assertTrue(saved.isInternal());
+                saved.setGroupId(100);
+                return true;
+            });
+            var page = new DocDetails();
+            page.setDocId(123);
+            when(editor.createEmptyWebPage(any(), isNull())).thenReturn(page);
+            var folder = submittedMove(ORIGINAL_PARENT);
+            folder.setGroupId(0);
+
+            pendingController.insertItem(folder);
+            facade.verify(() -> EditorFacade.setSkipApproving(100));
+            verify(repository).save(argThat(row -> row.getGroupId() == 100 && row.getDefaultDocId() == 123));
+        }
+    }
+
+    /** A new domain can initialize its System folders without creating any pages. */
+    @Test
+    void createsSystemFoldersWithoutAddPage() {
+        try (var documents = mockStatic(DocDB.class, RETURNS_MOCKS);
+             var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            constants.when(() -> Constants.getBoolean("templatesUseDomainLocalSystemFolder")).thenReturn(true);
+            constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(false);
+            when(user.getUserId()).thenReturn(1);
+            when(user.isDisabledItem("addPage")).thenReturn(true);
+            groupAccess.when(() -> GroupsDB.getInstance(true)).thenReturn(groups);
+            when(groups.setGroup(any(), eq(true), eq(true))).thenAnswer(call -> {
+                GroupDetails saved = call.getArgument(0);
+                saved.setGroupId(100 + tree.size());
+                tree.put(saved.getGroupId(), saved);
+                return true;
+            });
+            var root = submittedMove(0);
+            root.setGroupId(0);
+            root.setDomainName("new-domain.invalid");
+
+            controller.insertItem(root);
+            // Root, System, headers, footers and menu each need their own history entry.
+            verify(groups, times(5)).setGroup(any(), eq(true), eq(true));
+            verifyNoInteractions(editor);
+        }
+    }
+
+    /** Page creation permission never grants permission to create the folder itself. */
+    @Test
+    void rejectsCreationWithoutAddSubdir() {
+        when(user.isDisabledItem("addSubdir")).thenReturn(true);
+        var folder = submittedMove(ORIGINAL_PARENT);
+        folder.setGroupId(0);
+
+        var failure = assertThrows(RuntimeException.class, () -> controller.insertItem(folder));
+        assertEquals("admin.editor_dir.dontHavePermsForThisDir", failure.getMessage());
+        verify(groups, never()).setGroup(any(), anyBoolean(), anyBoolean());
+        verifyNoInteractions(editor);
+    }
+
+    /** Approval works without a page and only publishes a default page owned by the new folder. */
     @ParameterizedTest
-    @ValueSource(ints = {FOLDER_ID, ORIGINAL_PARENT})
+    @ValueSource(ints = {FOLDER_ID, ORIGINAL_PARENT, 0})
     void approvesOnlyDefaultPageInNewFolder(int pageGroupId) {
         try (var documents = mockStatic(DocDB.class, RETURNS_MOCKS); var mail = mockStatic(SendMail.class);
              var users = mockStatic(UsersDB.class)) {
@@ -235,7 +315,7 @@ class GroupsRestControllerHierarchyTest {
             documents.when(DocDB::getInstance).thenReturn(docDB);
             when(docDB.getDoc(123)).thenReturn(page);
             var folder = tree.get(FOLDER_ID);
-            folder.setDefaultDocId(123);
+            folder.setDefaultDocId(pageGroupId == 0 ? 0 : 123);
             var pending = GroupSchedulerDtoMapper.INSTANCE.groupToGroupSchedulerDto(folder);
             pending.setUserId(1);
             var repository = mock(GroupSchedulerDtoRepository.class);
@@ -246,7 +326,7 @@ class GroupsRestControllerHierarchyTest {
 
             assertTrue(service.approveGroupAction(pending, repository, groups).getFirst());
             assertEquals(pageGroupId == FOLDER_ID, page.isAvailable());
-            documents.verify(() -> DocDB.saveDoc(page), pageGroupId == FOLDER_ID ? times(1) : never());
+            documents.verify(() -> DocDB.saveDoc(any(DocDetails.class)), pageGroupId == FOLDER_ID ? times(1) : never());
         }
     }
 
@@ -263,7 +343,7 @@ class GroupsRestControllerHierarchyTest {
             var batch = new DatatableRequest<Long, GroupDetails>();
             batch.setAction("create");
             batch.setData(Map.of((long) FOLDER_ID, source));
-            when(groups.setGroup(any(GroupDetails.class), eq(true))).thenAnswer(call -> {
+            when(groups.setGroup(any(GroupDetails.class), eq(true), anyBoolean())).thenAnswer(call -> {
                 GroupDetails saved = call.getArgument(0);
                 assertTrue(saved.getGroupId() <= 0);
                 saved.setGroupId(123);

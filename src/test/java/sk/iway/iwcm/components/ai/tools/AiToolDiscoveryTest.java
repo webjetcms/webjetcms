@@ -223,8 +223,8 @@ class AiToolDiscoveryTest {
         @Bean WebpagesRestController webpages(EditorFacade editor) { return spy(new WebpagesRestController(null, editor, null, null, null)); }
         @Bean ApproveService approval() { return mock(ApproveService.class); }
         @Bean GroupSchedulerDtoRepository schedules() { return mock(GroupSchedulerDtoRepository.class); }
-        @Bean GroupsRestController groups(GroupSchedulerDtoRepository schedules, ApproveService approval) {
-            return spy(new GroupsRestController(schedules, null, null, approval, null));
+        @Bean GroupsRestController groups(GroupSchedulerDtoRepository schedules, ApproveService approval, EditorFacade editor) {
+            return spy(new GroupsRestController(schedules, null, editor, approval, null));
         }
         @Bean MappedInterceptor guard(AiToolAuthorization authorization) {
             return new MappedInterceptor(null, new AiToolInterceptor(authorization));
@@ -495,7 +495,7 @@ class AiToolDiscoveryTest {
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
                 var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
             var groups = stubFolderSave(access, documents, source);
-            when(groups.setGroup(any(GroupDetails.class), eq(true))).thenAnswer(call -> {
+            when(groups.setGroup(any(GroupDetails.class), eq(true), anyBoolean())).thenAnswer(call -> {
                 GroupDetails saved = call.getArgument(0);
                 assertTrue(saved.getGroupId() <= 0);
                 assertEquals(docId, saved.getLogonPageDocId());
@@ -504,7 +504,7 @@ class AiToolDiscoveryTest {
             });
 
             perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 200);
-            verify(groups).setGroup(any(GroupDetails.class), eq(true));
+            verify(groups).setGroup(any(GroupDetails.class), eq(true), anyBoolean());
         }
     }
 
@@ -1507,9 +1507,12 @@ class AiToolDiscoveryTest {
                 var customFields = mockStatic(CustomFieldsService.class); var facade = mockStatic(EditorFacade.class)) {
             constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
             constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(false);
-            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(false);
+            constants.when(() -> Constants.getBoolean("groupCreateBlankWebpageAfterCreate")).thenReturn(true);
+            constants.when(() -> Constants.getString("webpagesTreeDefaultSettings")).thenReturn("{}");
             var groups = stubFolderSave(access, documents, stored);
-            when(groups.save(any(GroupDetails.class))).thenAnswer(call -> {
+            var admin = (Identity) session.getAttribute(Constants.USER_KEY);
+            when(admin.isDisabledItem("addPage")).thenReturn(true);
+            when(groups.setGroup(any(GroupDetails.class), eq(true), eq(false))).thenAnswer(call -> {
                 GroupDetails hidden = call.getArgument(0);
                 assertTrue(hidden.isInternal());
                 hidden.setGroupId(12);
@@ -1524,6 +1527,12 @@ class AiToolDiscoveryTest {
             var pending = ArgumentCaptor.forClass(GroupSchedulerDto.class);
             verify(schedules).save(pending.capture());
             assertFalse(pending.getValue().getInternal());
+            if (create) {
+                assertEquals(12, pending.getValue().getGroupId());
+                assertEquals(0, pending.getValue().getDefaultDocId());
+                verify(approval).sendGroupApproveRequestEmail(pending.getValue(), null, null);
+                facade.verifyNoInteractions();
+            }
             if (batch) {
                 assertFalse(body.at("/data/0/editorFields").hasNonNull("notify"));
                 return;
@@ -1538,11 +1547,13 @@ class AiToolDiscoveryTest {
             when(approval.needApprove()).thenReturn(!create);
             when(approval.isSelfApproved()).thenReturn(!create);
             when(groups.setGroup(any(GroupDetails.class), eq(true))).thenReturn(true);
+            when(groups.setGroup(any(GroupDetails.class), eq(true), eq(true))).thenReturn(true);
             var completed = perform(toolRequest(tool, args), create ? 201 : 200);
             var saved = json.readTree(completed.getContentAsByteArray());
             assertEquals("Sports", saved.required("groupName").asText());
             assertFalse(saved.required("editorFields").hasNonNull("notify"));
             verify(schedules).save(any(GroupSchedulerDto.class));
+            verify(context.getBean(EditorFacade.class), never()).createEmptyWebPage(any(), any());
         }
     }
 
