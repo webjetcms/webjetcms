@@ -65,8 +65,9 @@ record AiToolOutput(String responseType, Map<String, Object> schema) {
         if (type.hasRawClass(Object.class)) return declaresJson ? new AiToolOutput("json", Map.of()) : new AiToolOutput("dynamic", null);
         if (type.isTypeOrSubTypeOf(com.fasterxml.jackson.databind.JsonNode.class)) return new AiToolOutput("dynamic", null);
 
-        if (WebpageListToolResponseAdvice.isWebpageList(handler.getReturnType())) {
-            type = Json.mapper().getTypeFactory().constructParametricType(Page.class, WebpageListToolResponseAdvice.PageSummary.class);
+        var summaryType = WebpageListToolResponseAdvice.summaryType(handler.getReturnType());
+        if (summaryType != null) {
+            type = Json.mapper().getTypeFactory().constructParametricType(Page.class, summaryType);
         } else if (handler.getMethod().getDeclaringClass() == DatatableRestControllerV2.class) {
             if (handler.getMethod().getName().equals("getAll")) {
                 // getAll always wraps the page with options, notifications, summary and redirect.

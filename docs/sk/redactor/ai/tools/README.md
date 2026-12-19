@@ -18,6 +18,8 @@ Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinn�
 
 Pri výpise stránok cez `webpages_get_all` a vyhľadávaní cez `webpages_find_by_columns` dostane asistent pre každú stránku jej ID, ID priečinka, titulok, virtuálnu cestu a informáciu o dostupnosti. Ak potrebuje perex, HTML obsah alebo nastavenia editora, načíta detail stránky cez `webpages_get_one`.
 
+Pri výpise priečinkov cez `groups_get_all` dostane asistent názov a celú cestu priečinka spolu s ID priečinka, nadradeného priečinka, hlavnej stránky a šablóny. Pred úpravou načíta úplné nastavenia priečinka cez `groups_get_one`.
+
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
 Po uložení asistent dostane stav upravenej verzie. Ak stránka čaká na schválenie, dostane aj oznam s menami schvaľovateľov. Aj pri nastavenom dátume publikovania sa táto verzia môže zverejniť až po schválení.

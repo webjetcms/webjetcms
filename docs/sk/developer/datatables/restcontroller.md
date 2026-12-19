@@ -169,6 +169,8 @@ Pri vytváraní stránky nástroj `webpages_add` vyžaduje iba cieľový `groupI
 
 Pri úprave stránky nástroj `webpages_edit` vracia úplný záznam editora. Výstupné pole `publicationStatus` má rovnaké hodnoty ako pri vytvorení stránky. Ak verzia čaká na schválenie, stav je `AWAITING_APPROVAL` aj pri nastavenom termíne publikovania a `editorFields.notify` obsahuje oznam o tejto žiadosti. Pri ďalšej úprave neposielajte `publicationStatus` vo vstupnom objekte `body`.
 
+Nástroj `groups_get_all` vracia v poli `content` pre každý priečinok iba `groupId`, `parentGroupId`, `groupName`, `fullPath`, `defaultDocId` a `tempId`. Pri výpise podľa `groupId` môže zoznam obsahovať aj samotný vybraný priečinok spolu s jeho priamymi podpriečinkami. Limit 512 KiB platí pre celú odpoveď. Nástroj nepodporuje parametre `page` ani `size`.
+
 Pri vyhľadávaní podľa šablóny (`tempId`) alebo skupiny používateľov (`userGroupId`) vráti `groups_get_all` iba priečinky, ktoré môže používateľ upravovať v aktuálnej doméne. Ak zadáte aj `groupId`, zoznam obsahuje len priame podpriečinky vybraného priečinka.
 
 Nástroje `webpages_get_all` a `webpages_find_by_columns` zachovávajú stránkovanie a v poli `content` vracajú pre každú stránku iba `id`, `groupId`, `title`, `virtualPath` a `available`. Pri prekročení limitu odpovede 32 KiB znížte `size` a ďalšie výsledky načítajte pomocou `page` (číslované od nuly). Priame REST volania administrácie naďalej vracajú úplné riadky tabuľky.

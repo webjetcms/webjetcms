@@ -218,7 +218,7 @@ class AiToolDiscoveryTest {
         @Bean ApproveService approval() { return mock(ApproveService.class); }
         @Bean GroupSchedulerDtoRepository schedules() { return mock(GroupSchedulerDtoRepository.class); }
         @Bean GroupsRestController groups(GroupSchedulerDtoRepository schedules, ApproveService approval) {
-            return new GroupsRestController(schedules, null, null, approval, null);
+            return spy(new GroupsRestController(schedules, null, null, approval, null));
         }
         @Bean MappedInterceptor guard(AiToolAuthorization authorization) {
             return new MappedInterceptor(null, new AiToolInterceptor(authorization));
@@ -893,10 +893,86 @@ class AiToolDiscoveryTest {
         assertTrue(full.at("/content/0/editorFields").isObject());
     }
 
+    /** Folder lists have no paging fallback. Keep the parent and all children within the browser limit. */
+    @Test
+    void folderToolReturnsCompactListAndPreservesAdminAndDetailResponses() throws Exception {
+        useWebsiteBuilder();
+        GroupsRestController controller = AopTestUtils.getUltimateTargetObject(context.getBean(GroupsRestController.class));
+        var parent = listedFolder(25, 0);
+        parent.setEditorFields(new GroupEditorField());
+        var folders = new ArrayList<GroupDetails>();
+        folders.add(parent);
+        for (int id = 26; id <= 1024; id++) folders.add(listedFolder(id, 25));
+        var result = new DatatablePageImpl<>(folders);
+        result.addDefaultOption("tempId", "News", "7");
+        doReturn(result).when(controller).getAllItems(any());
+        doReturn(parent).when(controller).getOneItem(25L);
+
+        byte[] bytes;
+        try (var documents = mockStatic(DocDB.class)) {
+            DocDBForTest.stubInstances(documents, mock(DocDB.class));
+            bytes = perform(toolRequest("groups_get_all", Map.of("groupId", 25)), 200).getContentAsByteArray();
+            var direct = perform(get("/admin/rest/groups/all").param("groupId", "25"), 200);
+            var full = json.readTree(direct.getContentAsByteArray());
+            assertEquals(1, full.at("/options/tempId").size());
+            assertTrue(full.at("/content/0/editorFields").isObject());
+            var detail = perform(toolRequest("groups_get_one", Map.of("id", 25)), 200);
+            assertTrue(json.readTree(detail.getContentAsByteArray()).required("editorFields").isObject());
+        }
+        assertTrue(bytes.length <= 512 * 1024, () -> "groups_get_all returned " + bytes.length + " bytes");
+        var list = json.readTree(bytes);
+        assertFalse(list.has("options"));
+        assertEquals(1000, list.required("totalElements").asInt());
+        assertEquals(1, list.required("totalPages").asInt());
+        var rows = list.required("content");
+        assertEquals(1000, rows.size());
+        assertEquals(25, rows.get(0).required("groupId").asInt());
+        assertEquals(0, rows.get(0).required("parentGroupId").asInt());
+        assertFalse(rows.get(0).has("editorFields"));
+        assertEquals(json.valueToTree(Map.of("groupId", 26, "parentGroupId", 25, "groupName", "Folder 26",
+                "fullPath", "/Folder 25/Folder 26", "defaultDocId", 726, "tempId", 7)), rows.get(1));
+        assertEquals(1024, rows.get(999).required("groupId").asInt());
+    }
+
+    /** The projection must reflect the controller's permission, parent and template filters. */
+    @Test
+    void folderToolSummarizesOnlyMatchingEditableChildren() throws Exception {
+        useWebsiteBuilder();
+        var otherTemplate = listedFolder(29, 25);
+        otherTemplate.setTempId(8);
+        var candidates = new DatatablePageImpl<>(List.of(listedFolder(26, 25), listedFolder(27, 25),
+                listedFolder(28, 26), otherTemplate));
+        try (var source = mockStatic(GroupsRestController.class); var access = mockStatic(GroupsDB.class);
+                var documents = mockStatic(DocDB.class)) {
+            DocDBForTest.stubInstances(documents, mock(DocDB.class));
+            source.when(() -> GroupsRestController.getAllItemsByUserGroupId(eq(25), any(), eq(9))).thenReturn(candidates);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), anyInt())).thenReturn(true);
+            access.when(() -> GroupsDB.isGroupEditable(any(Identity.class), eq(27))).thenReturn(false);
+            var response = perform(toolRequest("groups_get_all", Map.of("groupId", 25, "userGroupId", 9, "tempId", 7)), 200);
+            var list = json.readTree(response.getContentAsByteArray());
+            assertEquals(1, list.required("totalElements").asInt());
+            assertEquals(1, list.required("content").size());
+            assertEquals(26, list.at("/content/0/groupId").asInt());
+            assertFalse(list.at("/content/0").has("editorFields"));
+        }
+    }
+
+    private static GroupDetails listedFolder(int id, int parentId) {
+        var folder = new GroupDetails();
+        folder.setGroupId(id);
+        folder.setParentGroupId(parentId);
+        folder.setGroupName("Folder " + id);
+        folder.setFullPath((parentId == 0 ? "" : "/Folder " + parentId) + "/" + folder.getGroupName());
+        folder.setUrlDirName("folder-" + id);
+        folder.setDefaultDocIdNoNavbar(700 + id);
+        folder.setTempId(7);
+        return folder;
+    }
+
     /** The tool catalog must describe the same rows the assistant receives. */
     @ParameterizedTest
-    @ValueSource(strings = {"webpages_get_all", "webpages_find_by_columns"})
-    void webpageListSchemasDescribeOnlySummaryFields(String tool) {
+    @ValueSource(strings = {"webpages_get_all", "webpages_find_by_columns", "groups_get_all"})
+    void pageAndFolderListSchemasDescribeOnlySummaryFields(String tool) {
         var schema = json.valueToTree(registry.lookup(tool).definition().outputSchema());
         var fields = schema.required("properties");
         assertFalse(fields.has("options"));
@@ -905,7 +981,10 @@ class AiToolDiscoveryTest {
         }
         var ref = fields.requiredAt("/content/items/anyOf/0/$ref").asString();
         var row = schema.at(ref.substring(1)).required("properties");
-        assertEquals(Set.of("id", "groupId", "title", "virtualPath", "available"), row.propertyNames());
+        var expected = "groups_get_all".equals(tool)
+                ? Set.of("groupId", "parentGroupId", "groupName", "fullPath", "defaultDocId", "tempId")
+                : Set.of("id", "groupId", "title", "virtualPath", "available");
+        assertEquals(expected, row.propertyNames());
     }
 
     @Test
