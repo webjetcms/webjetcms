@@ -123,11 +123,14 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
         List<String> fieldsToRestore = getNonEditableProperties(entity);
-        if (toolRequest) restoreOmittedToolFields(entity, one, AiToolService.submittedRow(getRequest(), id), fieldsToRestore);
+        Map<?, ?> toolRow = toolRequest ? AiToolService.submittedRow(getRequest(), id) : Map.of();
+        if (toolRequest) restoreOmittedToolFields(entity, one, toolRow, fieldsToRestore);
         restoreNonEditableFields(entity, one, fieldsToRestore);
         DocDetails saved = editorFacade.save(entity);
 
-        addInsertEditNotify(false, editorFacade.getApprovers());
+        // Bulk actions have no submitted row and collect notifications in the DataTable response.
+        if (toolRow.isEmpty()) addInsertEditNotify(false, editorFacade.getApprovers());
+        else setToolEditResult(saved);
 
         if (editorFacade.isForceReload()) setForceReload(true);
 
@@ -138,6 +141,19 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (RequestBean.getAttribute("forceReloadTree")!=null) setForceReload(true);
 
         return saved;
+    }
+
+    /** Return only this save's approval notice, never a previous request's thread or submitted notifications. */
+    private void setToolEditResult(DocDetails saved) {
+        var status = WebpagesRestController.CreatedPage.from(saved, editorFacade).publicationStatus();
+        saved.setPublicationStatus(status.name());
+        saved.getEditorFields().setNotify(null);
+        if (status == WebpagesRestController.PublicationStatus.AWAITING_APPROVAL) {
+            NotifyBean notice = approvalNotice(false, editorFacade.getApprovers());
+            // The input schema expects an array when the editor fields are resubmitted.
+            notice.setButtons(List.of());
+            saved.getEditorFields().setNotify(List.of(notice));
+        }
     }
 
     /** Keep omitted page settings from the selected revision. Tool actions already operate on a loaded page. */
@@ -470,23 +486,21 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (originalId!=null && entity.getDocId()>0) editorFacade.duplicateMedia(originalId.intValue(), entity.getDocId());
     }
 
+    private NotifyBean approvalNotice(boolean isInsert, List<UserDetails> approveByUsers) {
+        String key = isInsert ? "editor.approveRequestInsert" : "editor.approveRequestGet";
+        String names = String.join(", ", approveByUsers.stream().map(UserDetails::getFullName).toList());
+        return new NotifyBean(getProp().getText("editor.approve.notifyTitle"), getProp().getText(key) + ": " + names,
+                NotifyBean.NotifyType.INFO, 60000);
+    }
+
     /**
      * Show notification to user if action need to be appoved by approver by sending email ( + approver full name).
      * @param isInsert - true if its insert, false if its edit (change notify text)
      * @param approveByUsers - list of users that one of them need approve this action
      */
     protected void addInsertEditNotify(boolean isInsert, List<UserDetails> approveByUsers) {
-        String needApproveText = isInsert ? "editor.approveRequestInsert" : "editor.approveRequestGet";
-
         if(approveByUsers != null && approveByUsers.isEmpty()==false) {
-            StringBuilder userNames = new StringBuilder();
-            for (UserDetails approveUser : approveByUsers) {
-                if (userNames.length()>0) userNames.append(", ");
-                userNames.append(approveUser.getFullName());
-            }
-
-            NotifyBean notify = new NotifyBean(getProp().getText("editor.approve.notifyTitle"), getProp().getText(needApproveText)+": "+userNames.toString(), NotifyBean.NotifyType.INFO, 60000);
-            addNotify(notify);
+            addNotify(approvalNotice(isInsert, approveByUsers));
         } else {
             if (editorFacade.isPageSavedAsWorkVersion()) {
                 NotifyBean notify = new NotifyBean(getProp().getText("text.info"), getProp().getText("editor.pageSaved"), NotifyBean.NotifyType.INFO, 15000);

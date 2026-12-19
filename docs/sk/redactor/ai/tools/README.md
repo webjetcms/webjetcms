@@ -18,6 +18,8 @@ Na karte **Vstupné argumenty** zoznam **Povinné argumenty** uvádza aj povinn�
 
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
 
+Po uložení asistent dostane stav upravenej verzie. Ak stránka čaká na schválenie, dostane aj oznam s menami schvaľovateľov. Aj pri nastavenom dátume publikovania sa táto verzia môže zverejniť až po schválení.
+
 Pri vypnutej histórii asistent uloží bežnú úpravu existujúcej stránky priamo (`requestPublish=true`) bez ďalšieho potvrdenia a zachová jej dostupnosť. Ak výslovne žiadate pracovnú verziu alebo si neželáte zmenu publikovať, asistent vám vysvetlí obmedzenie a počká na váš súhlas s priamym uložením. WebJET v tomto režime odmietne uloženie pracovnej verzie (`requestPublish=false`) s chybou HTTP 400.
 
 Pred zmazaním stránky alebo priečinka má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Ak je história vypnutá (`historyDisabled=true`), WebJET zmaže položky natrvalo bez presunu do koša. Aj pri prázdnom zozname zrkadlených položiek má asistent vtedy vysvetliť rozsah zmazania a počkať na vaše výslovné potvrdenie. Rovnaké pravidlo platí pre položky, ktoré už sú v koši.

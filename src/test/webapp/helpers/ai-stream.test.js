@@ -312,14 +312,16 @@ test('tool calls distinguish declared empty results from unreadable JSON', async
     }
 });
 
-test('a title edit preserves large HTML in both webpage tool responses', async () => {
+test('a title edit passes large HTML and the approval outcome to the next model step', async () => {
     const page = { id: 42, title: 'Old', data: '<p>' + 'ž'.repeat(200_000) + '</p>', editorFields: { groupDetails: { groupId: 7 } } };
+    const notice = { type: 'info', text: 'Sent to Alex for approval', buttons: [] };
     const { runToolSteps } = loadTransport((url, options) => {
         if (url.endsWith('/webpages_get_one/call')) return Response.json(page);
         assert.ok(url.endsWith('/webpages_edit/call'));
         const { body } = JSON.parse(options.body);
         assert.deepEqual(body, { ...page, title: 'New' });
-        return Response.json(body);
+        return Response.json({ ...body, publicationStatus: 'AWAITING_APPROVAL', historyAwaitingApprove: true,
+            editorFields: { ...body.editorFields, notify: [notice] } });
     });
     const answer = await runToolSteps(7, observations => {
         if (observations.length === 0) return toolCall('webpages_get_one', { id: page.id });
@@ -329,6 +331,9 @@ test('a title edit preserves large HTML in both webpage tool responses', async (
             return { toolCall: { name: 'webpages_edit', arguments: { id: page.id, body: { ...result, title: 'New' } }, write: true } };
         }
         assert.equal(result.title, 'New');
+        assert.equal(result.publicationStatus, 'AWAITING_APPROVAL');
+        assert.equal(result.historyAwaitingApprove, true);
+        assert.equal(result.editorFields.notify[0].text, notice.text);
         return { ...done };
     });
     assert.equal(answer.toolProblem, false);

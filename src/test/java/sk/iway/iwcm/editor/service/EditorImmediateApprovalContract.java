@@ -15,6 +15,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -163,6 +164,25 @@ abstract class EditorImmediateApprovalContract {
 
     @AfterEach
     void tearDown() { closeStore(); }
+
+    /** A scheduled revision may still need approval. Only the stored approval list distinguishes these cases. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void reloadsApprovalStateForScheduledRevision(String clearedApprovers) {
+        DocHistory history = target();
+        history.setPublicable(true);
+        histories.saveAndFlush(history);
+
+        DocDetails pending = editor.getDoc(101, 7);
+        assertTrue(pending.isPublicable());
+        assertTrue(pending.isHistoryAwaitingApprove());
+
+        history.setAwaitingApprove(clearedApprovers);
+        histories.saveAndFlush(history);
+        DocDetails scheduled = editor.getDoc(101, 7);
+        assertTrue(scheduled.isPublicable());
+        assertFalse(scheduled.isHistoryAwaitingApprove());
+    }
 
     static Stream<Arguments> deniedCases() {
         return cases("current-folder", "missing-page", "snapshot", "destination", "missing-destination",

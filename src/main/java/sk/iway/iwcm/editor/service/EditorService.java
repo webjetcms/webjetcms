@@ -176,6 +176,7 @@ public class EditorService {
             if (history.getApprovedBy()!=null) doc.setHistoryApprovedBy(history.getApprovedBy());
             if (history.getDisapprovedBy()!=null) doc.setHistoryDisapprovedBy(history.getDisapprovedBy());
             if (history.getActual()!=null) doc.setHistoryActual(history.getActual());
+            doc.setHistoryAwaitingApprove(Tools.isNotEmpty(history.getAwaitingApprove()));
         }
 
         if (historyId > -1 && history != null && doc != null) {

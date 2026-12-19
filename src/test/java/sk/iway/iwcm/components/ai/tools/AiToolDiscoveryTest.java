@@ -407,7 +407,10 @@ class AiToolDiscoveryTest {
         var action = registry.lookup("webpages_action").inputs();
         assertEquals(List.of("30"), action.bind(Map.of("action", "addPerexGroup", "ids[]", List.of(1), "customData", 30)).query().get("customData"));
         assertFalse(action.bind(Map.of("action", "recoverDoc", "ids[]", List.of(1))).query().containsKey("customData"));
-        var edit = registry.lookup("webpages_edit").definition().inputSchema();
+        var editTool = registry.lookup("webpages_edit").definition();
+        var edit = editTool.inputSchema();
+        assertTrue(json.valueToTree(editTool.outputSchema()).path("properties").has("publicationStatus"));
+        assertFalse(json.valueToTree(edit).at("/properties/body/properties").has("publicationStatus"));
         assertFeedback(edit, Map.of("id", 1, "body", Map.of("title", "A", "navbar", "A", "data", "<p>A</p>", "available", true,
                 "editorFields", Map.of("requestPublish", false, "groupDetails", Map.of("groupName", "Test", "navbarName", "Test")))),
                 "arguments.body.editorFields.groupDetails.groupId is required.");
@@ -983,6 +986,96 @@ class AiToolDiscoveryTest {
             else assertNull(copies);
             assertEquals("Keep", revision.getFieldA());
         }
+    }
+
+    /** An approval request takes precedence over a future date. A later edit must not repeat its notice. */
+    @ParameterizedTest
+    @CsvSource({"true, true, SCHEDULED", "false, true, PUBLISHED", "false, false, DRAFT"})
+    void webpageEditReportsCurrentPublicationStatus(boolean scheduled, boolean publishNext, String nextStatus) throws Exception {
+        useWebsiteBuilder();
+        var editor = context.getBean(EditorFacade.class);
+        var approver = mock(Identity.class);
+        when(approver.getFullName()).thenReturn("Alex");
+        when(editor.getApprovers()).thenReturn(List.of(approver));
+        when(editor.getPublihStart()).thenReturn(scheduled ? 1900000000000L : null);
+        var fields = new HashMap<String, Object>(Map.of("requestPublish", true, "publishAfterStart", scheduled,
+                "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
+        var body = new HashMap<String, Object>(Map.of("title", "News", "navbar", "News", "data", "<p>Change</p>",
+                "available", true, "editorFields", fields));
+        if (scheduled) body.put("publishStart", 1900000000000L);
+        var args = Map.of("id", 123, "body", body);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
+                var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            stubPageEdit(constants, service, access, documents, editor);
+            var pending = json.readTree(perform(toolRequest("webpages_edit", args), 200).getContentAsByteArray());
+            assertEquals("AWAITING_APPROVAL", pending.path("publicationStatus").asText());
+            assertEquals(457, pending.path("historyId").asInt());
+            assertEquals("<p>Change</p>", pending.path("data").asText());
+            var notices = pending.at("/editorFields/notify");
+            assertEquals(1, notices.size());
+            assertEquals("info", notices.at("/0/type").asText());
+            assertTrue(notices.at("/0/text").asText().contains("Alex"));
+
+            fields.put("notify", notices);
+            fields.put("requestPublish", publishNext);
+            when(editor.getApprovers()).thenReturn(List.of());
+            when(editor.isPageSavedToPublic()).thenReturn(publishNext && !scheduled);
+            var next = json.readTree(perform(toolRequest("webpages_edit", args), 200).getContentAsByteArray());
+            assertEquals(nextStatus, next.path("publicationStatus").asText());
+            assertFalse(next.path("editorFields").hasNonNull("notify"));
+        }
+    }
+
+    /** Ordinary REST edits return the row and the DataTable editor keeps its batch notification. */
+    @Test
+    void ordinaryPageEditsKeepTheirResponseFormat() throws Exception {
+        permissions.add("menuWebpages");
+        var editor = context.getBean(EditorFacade.class);
+        when(editor.getApprovers()).thenReturn(List.of(new Identity()));
+        var body = Map.of("title", "News", "navbar", "News", "data", "<p>Change</p>", "available", true,
+                "publicationStatus", "PUBLISHED", "editorFields", Map.of("requestPublish", true,
+                        "groupDetails", Map.of("groupId", 25, "groupName", "Site", "navbarName", "Site")));
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS); var service = mockStatic(EditorService.class);
+                var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            stubPageEdit(constants, service, access, documents, editor);
+            var direct = post("/admin/rest/web-pages/edit/123").contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsBytes(body));
+            var row = json.readTree(perform(direct, 200).getContentAsByteArray());
+            assertEquals("<p>Change</p>", row.path("data").asText());
+            assertFalse(row.has("publicationStatus"));
+            assertFalse(row.path("editorFields").hasNonNull("notify"));
+
+            var batch = post("/admin/rest/web-pages/editor").contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsBytes(Map.of("action", "edit", "data", Map.of("123", body))));
+            var response = json.readTree(perform(batch, 200).getContentAsByteArray());
+            assertEquals(1, response.path("notify").size(), response::toString);
+            assertEquals("<p>Change</p>", response.at("/data/0/data").asText());
+            assertFalse(response.at("/data/0").has("publicationStatus"));
+            assertFalse(response.at("/data/0/editorFields").hasNonNull("notify"));
+        }
+    }
+
+    private void stubPageEdit(MockedStatic<Constants> constants, MockedStatic<EditorService> service,
+            MockedStatic<GroupsDB> access, MockedStatic<DocDB> documents, EditorFacade editor) {
+        constants.when(Constants::getServletContext).thenReturn(context.getServletContext());
+        constants.when(() -> Constants.getString("webpagesTreeDefaultSettings")).thenReturn("{}");
+        var folder = new GroupDetails();
+        folder.setGroupId(25);
+        stubFolderSave(access, documents, folder);
+        var page = new DocDetails();
+        page.setDocId(123);
+        page.setGroupId(25);
+        page.setEditorFields(new DocEditorFields());
+        when(DocDB.getInstance().getDoc(123, -1, false)).thenReturn(page);
+        service.when(() -> EditorService.hasPagePermission(any(), eq(page))).thenReturn(true);
+        when(editor.getExistingDocForEditor(123, 0)).thenReturn(page);
+        when(editor.save(any())).thenAnswer(call -> {
+            DocDetails saved = call.getArgument(0);
+            saved.setHistoryId(457);
+            return saved;
+        });
     }
 
     @Test
