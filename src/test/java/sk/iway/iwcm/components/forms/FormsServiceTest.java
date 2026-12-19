@@ -36,6 +36,8 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
+import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.form_settings.rest.FormSettingsService;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsEntity;
@@ -110,6 +112,35 @@ class FormsServiceTest {
         Prop prop = mock(Prop.class);
         assertEquals(value, FormsService.removeUnsupportedEmptyOption(value, "checkboxgroup", prop));
         verifyNoInteractions(prop);
+    }
+
+    /** Enumeration columns stay separate even when the template only displays the submitted value. */
+    @ParameterizedTest
+    @CsvSource({"09:00,AM", "Morning,09:00", "Start: 09:00,slot:AM"})
+    void preservesColonsInEnumerationLabelsAndValues(String label, String value) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option>${value}</option>");
+        String config = "{enumeration-options|slots|string1|string2}";
+        EnumerationDataBean row = new EnumerationDataBean();
+        row.setString1(label);
+        row.setString2(value);
+        try (var enumerations = mockStatic(EnumerationDataDB.class)) {
+            enumerations.when(() -> EnumerationDataDB.getEnumerationDataByType("slots")).thenReturn(List.of(row));
+            var option = FormsService.getIterableOptions(config, "select", prop).get(0);
+            assertEquals(label, option.getLabel());
+            assertEquals(value, option.getValue());
+            assertArrayEquals(new String[] {label + ":" + value}, FormsService.parseIterableValues(config));
+        }
+    }
+
+    @Test
+    void manualOptionsStillSplitAtTheFirstColon() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
+        when(prop.getText("components.formsimple.hide.select")).thenReturn("");
+        var option = FormsService.getIterableOptions("Morning:09:00", "select", prop).get(0);
+        assertEquals("Morning", option.getLabel());
+        assertEquals("09:00", option.getValue());
     }
 
     @Test

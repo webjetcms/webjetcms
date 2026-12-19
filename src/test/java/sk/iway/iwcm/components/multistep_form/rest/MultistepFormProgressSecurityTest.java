@@ -1170,6 +1170,35 @@ class MultistepFormProgressSecurityTest {
             List.of(form.getData()), Map.of("region", region), ""));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "multiSelect", "checkboxgroup", "radiogroup", "autocomplete"})
+    void colonInEnumerationLabelDoesNotChangeTheSavedValue(String type) throws Exception {
+        FormItemEntity slot = field(1, "slot", type, true);
+        slot.setValue("enumeration-options|7|string1|string2");
+        EnumerationDataBean row = new EnumerationDataBean();
+        row.setString1("09:00");
+        row.setString2("AM");
+        try (var enumerations = Mockito.mockStatic(EnumerationDataDB.class)) {
+            enumerations.when(() -> EnumerationDataDB.getEnumerationDataByType(7)).thenReturn(List.of(row));
+            var choice = MultistepFormsService.prepareConditionValueOptions(List.of(slot), Prop.getInstance(request)).get("slot").get(0);
+            assertEquals("09:00", choice.getLabel());
+            assertEquals("AM", choice.getValue());
+            if ("select".equals(type)) {
+                String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+                var option = Jsoup.parseBodyFragment(html).selectFirst("option");
+                assertEquals("09:00", option.text());
+                assertEquals("AM", option.val());
+            }
+
+            JSONObject invalid = submit(1, first("Visitor", token(1)).put("slot", "00:AM"));
+            assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("slot"));
+            assertEquals(2, submit(1, first("Visitor", token(2)).put("slot", "AM")).getLong("step-id"));
+            allowFinal = true;
+            assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+            assertEquals("AM", saved.get(0).get("slot"));
+        }
+    }
+
     @Test
     void removedEnumerationChoiceCanBeCorrectedInItsOriginalStep() throws Exception {
         field(1, "country", "select", true).setValue("enumeration-options|7|string1|string2");
