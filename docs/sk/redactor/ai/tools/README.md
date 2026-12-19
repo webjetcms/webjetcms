@@ -36,6 +36,8 @@ Pri [plánovanom publikovaní s chránenými súbormi](../../webpages/planned-pu
 
 Pred zmazaním má Website Builder skontrolovať náhľad cez `webpages_get_deletion_preview` alebo `groups_get_deletion_preview`. Náhľad uvádza iba zrkadlené položky mimo výberu. Ak vyberiete slovenskú aj anglickú verziu zrkadlenej stránky, už prvé zmazanie môže presunúť obe verzie do koša. Asistent má pred ďalším volaním overiť aktuálny stav a presunuté položky preskočiť.
 
+Pri mazaní priečinka cez `groups_delete` alebo `groups_handle_editor` s akciou `remove` WebJET overí oprávnenia podľa aktuálneho umiestnenia priečinka. Asistent nemusí uvádzať ID nadradeného priečinka (`parentGroupId`).
+
 Ak zmazanie vyžaduje schválenie, nástroje `webpages_delete` a `groups_delete` vrátia v poli `notify` oznam o žiadosti. Website Builder má vtedy uviesť, že zmazanie čaká na schválenie. Dovtedy môže stránka zostať verejne dostupná.
 
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.

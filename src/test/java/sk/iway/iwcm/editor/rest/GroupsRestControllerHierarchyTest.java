@@ -181,6 +181,7 @@ class GroupsRestControllerHierarchyTest {
     @ValueSource(booleans = {false, true})
     void folderToolRemovalDoesNotRequireEditorFields(boolean removedByParent) {
         try (var tools = mockStatic(AiToolService.class); var deletions = mockStatic(DeleteRequestContext.class)) {
+            when(user.getEditableGroups()).thenReturn("1");
             GroupDetails trash = folder(99, 0);
             when(groups.getTrashGroup()).thenReturn(trash);
             tools.when(() -> AiToolService.isToolRequest(request, GroupsRestController.class)).thenReturn(true);
@@ -196,6 +197,52 @@ class GroupsRestControllerHierarchyTest {
             assertEquals(true, controller.delete(FOLDER_ID, new GroupDetails()).getBody().get("result"));
             groupAccess.verify(() -> GroupsDB.deleteGroup(FOLDER_ID, request), removedByParent ? never() : times(1));
         }
+    }
+
+    /** A permitted parent in the request cannot grant access to the folder being deleted. */
+    @Test
+    void deletionRequiresAccessToStoredFolder() {
+        groupAccess.when(() -> GroupsDB.isGroupEditable(user, FOLDER_ID)).thenReturn(false);
+        var submitted = folder(FOLDER_ID, ORIGINAL_PARENT);
+
+        var failure = assertThrows(RuntimeException.class, () -> controller.delete(FOLDER_ID, submitted));
+        assertEquals("admin.editor_dir.dontHavePermsForThisDir", failure.getMessage());
+        groupAccess.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+    }
+
+    /** Folder access alone does not grant the edit and delete permissions. */
+    @ParameterizedTest
+    @CsvSource({"deleteDir, admin.delete.deleteDirDisabled.error", "editDir, admin.editor_dir.dontHavePermsForThisDir"})
+    void deletionRequiresBothPermissions(String disabled, String message) {
+        when(user.isDisabledItem(disabled)).thenReturn(true);
+        var submitted = folder(FOLDER_ID, 0);
+
+        var failure = assertThrows(RuntimeException.class, () -> controller.delete(FOLDER_ID, submitted));
+        assertEquals(message, failure.getMessage());
+        groupAccess.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+    }
+
+    /** The checked folder and the deletion target must be the same existing record. */
+    @ParameterizedTest
+    @CsvSource({"10, 90", "999, 999"})
+    void deletionRejectsMismatchedOrMissingFolder(int pathId, int bodyId) {
+        when(user.getUserId()).thenReturn(1);
+        var submitted = folder(bodyId, ORIGINAL_PARENT);
+
+        assertEquals(false, controller.delete(pathId, submitted).getBody().get("result"));
+        groupAccess.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
+    }
+
+    /** Only deletion ignores the submitted parent. An actual move still requires access to the root. */
+    @Test
+    void restrictedEditorCannotMoveFolderToRoot() {
+        when(user.getEditableGroups()).thenReturn("1");
+        var move = submittedMove(0);
+
+        var failure = assertThrows(RuntimeException.class, () -> controller.edit(FOLDER_ID, move));
+        assertEquals("admin.editor_dir.dontHavePermsForThisDir", failure.getMessage());
+        assertEquals(ORIGINAL_PARENT, tree.get(FOLDER_ID).getParentGroupId());
+        verify(groups, never()).setGroup(any(), anyBoolean());
     }
 
     /** Only an automatic page defers history until the new default page ID is assigned. */

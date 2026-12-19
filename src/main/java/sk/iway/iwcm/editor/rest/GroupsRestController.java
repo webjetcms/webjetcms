@@ -1117,40 +1117,41 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public boolean deleteItem(GroupDetails entity, long id) {
-        if (getUser().isDisabledItem("deleteDir")) {
+        Identity user = getUser();
+        if (user.isDisabledItem("deleteDir")) {
             throwError("admin.delete.deleteDirDisabled.error");
             return false;
         }
+        if (entity == null || id < 1 || entity.getGroupId() != id) return false;
+        int groupId = entity.getGroupId();
+
         // A previous selected folder may already have deleted this folder through mirroring or as a descendant.
         // Treat this row as completed instead of validating its new Trash location or deleting it again.
-        if (DeleteRequestContext.isDeleted(GroupDetails.class, (int) id)) return true;
+        if (DeleteRequestContext.isDeleted(GroupDetails.class, groupId)) return true;
+
+        // A delete row may omit the parent or contain a stale one. Only an edit can request a move.
+        GroupDetails currentGroup = GroupsDB.getInstance().getGroup(groupId);
+        if (currentGroup == null) return false;
 
         List<String> errors = new ArrayList<>();
-        if (!this.canModifyThisGroup(entity, getUser(), "editDir", errors)) {
+        if (!canModifyThisGroup(currentGroup, user, "editDir", errors)) {
             throwError(errors);
             return false;
         }
-        if (entity==null) return false;
 
-        checkToolDeletion(getRequest(), entity.getGroupId());
+        checkToolDeletion(getRequest(), groupId);
+        approveService.loadApproveTables(groupId);
+        if (approveService.needApprove() && !approveService.isSelfApproved()) {
+            GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(currentGroup, true, user);
+            pendingDto = groupSchedulerDtoRepository.save(pendingDto);
 
-        // Check if folder delete needs approval (approvers configured on the parent group)
-        GroupDetails currentGroup = GroupsDB.getInstance().getGroup(entity.getGroupId());
-        if (currentGroup != null) {
-            approveService.loadApproveTables(currentGroup.getGroupId());
-            if (approveService.needApprove() && approveService.isSelfApproved() == false) {
-                // Create a pending approval record for delete
-                GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(currentGroup, true, getUser());
-                pendingDto = groupSchedulerDtoRepository.save(pendingDto);
+            approveService.sendGroupApproveDelRequestEmail(pendingDto, pendingDto.getId());
 
-                approveService.sendGroupApproveDelRequestEmail(pendingDto, pendingDto.getId());
-
-                addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody("approve.group.delete.notification.text"), NotifyBean.NotifyType.INFO, 5000));
-                return true;
-            }
+            addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody("approve.group.delete.notification.text"), NotifyBean.NotifyType.INFO, 5000));
+            return true;
         }
 
-        return GroupsDB.deleteGroup(entity.getGroupId(), getRequest());
+        return GroupsDB.deleteGroup(groupId, getRequest());
     }
 
     private boolean canModifyThisGroup(GroupDetails groupDetails, Identity user, String editPermName, List<String> errors) {

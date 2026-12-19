@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -1703,6 +1704,39 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** A delete must not interpret a missing or stale parent as a request to move the folder. */
+    @ParameterizedTest
+    @CsvSource({
+        "groups_delete, ", "groups_delete, 23",
+        "groups_handle_editor, ", "groups_handle_editor, 23",
+        "/admin/rest/groups/10, ", "/admin/rest/groups/10, 23",
+        "/admin/rest/groups/editor, ", "/admin/rest/groups/editor, 23"
+    })
+    void folderDeletionUsesStoredParent(String endpoint, Integer submittedParent) throws Exception {
+        useWebsiteBuilder();
+        var row = new HashMap<String, Object>(Map.of("groupName", "News", "navbarName", "News"));
+        if (endpoint.startsWith("/")) row.put("groupId", 10);
+        if (submittedParent != null) row.put("parentGroupId", submittedParent);
+        var batch = Map.of("action", "remove", "data", Map.of("10", row));
+        var request = switch (endpoint) {
+            case "groups_delete" -> toolRequest(endpoint, Map.of("id", 10, "body", row));
+            case "groups_handle_editor" -> toolRequest(endpoint, Map.of("body", batch));
+            case "/admin/rest/groups/editor" -> post(endpoint).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsBytes(batch));
+            default -> delete(endpoint).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(row));
+        };
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var events = mockStatic(WebjetEventPublisher.class)) {
+            stubBranchFolderDeletion(access, documents);
+            access.when(() -> GroupsDB.deleteGroup(eq(10), any())).thenReturn(true);
+
+            var result = json.readTree(perform(request, 200).getContentAsByteArray());
+            assertFalse(result.hasNonNull("error"), result::toString);
+            if (!endpoint.endsWith("editor")) assertTrue(result.required("result").booleanValue());
+            access.verify(() -> GroupsDB.deleteGroup(eq(10), any()));
+        }
+    }
+
     /** The folder tool must return the pending approval notice without deleting the folder. */
     @Test
     void folderDeleteReturnsApprovalNotice() throws Exception {
@@ -1712,22 +1746,39 @@ class AiToolDiscoveryTest {
         when(approval.getApproverNotifBody("approve.group.delete.notification.text")).thenReturn("Folder deletion requested");
         var pending = new GroupSchedulerDto();
         pending.setId(17L);
-        when(context.getBean(GroupSchedulerDtoRepository.class).save(any(GroupSchedulerDto.class))).thenReturn(pending);
-        var folder = new GroupDetails();
-        folder.setGroupId(10);
-        folder.setGroupName("News");
+        var schedules = context.getBean(GroupSchedulerDtoRepository.class);
+        when(schedules.save(any(GroupSchedulerDto.class))).thenReturn(pending);
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
                 var events = mockStatic(WebjetEventPublisher.class)) {
-            var groups = stubFolderSave(access, documents, folder);
-            var trash = new GroupDetails();
-            trash.setGroupId(99);
-            when(groups.getTrashGroup()).thenReturn(trash);
+            stubBranchFolderDeletion(access, documents);
             var args = Map.of("id", 10, "body", Map.of("groupName", "News", "navbarName", "News"));
             var response = perform(toolRequest("groups_delete", args), 200);
             assertDeleteNotice(response, "Folder deletion requested");
+            var submitted = ArgumentCaptor.forClass(GroupSchedulerDto.class);
+            verify(schedules).save(submitted.capture());
+            assertEquals(10, submitted.getValue().getGroupId());
+            assertEquals(5, submitted.getValue().getParentGroupId());
             verify(approval).sendGroupApproveDelRequestEmail(pending, 17L);
             access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }
+    }
+
+    private void stubBranchFolderDeletion(MockedStatic<GroupsDB> access, MockedStatic<DocDB> documents) {
+        var folder = new GroupDetails();
+        folder.setGroupId(10);
+        folder.setParentGroupId(5);
+        folder.setGroupName("News");
+        var groups = stubFolderSave(access, documents, folder);
+        var user = (Identity) session.getAttribute(Constants.USER_KEY);
+        when(user.getUserId()).thenReturn(27);
+        when(user.getEditableGroups()).thenReturn("5");
+        when(user.getEditableGroups(true)).thenReturn("5");
+        when(groups.getParents(10)).thenReturn("5");
+        when(groups.getGroupNamePath(10)).thenReturn("/Site/News");
+        access.when(() -> GroupsDB.isGroupEditable(eq(user), anyInt())).thenCallRealMethod();
+        var trash = new GroupDetails();
+        trash.setGroupId(99);
+        when(groups.getTrashGroup()).thenReturn(trash);
     }
 
     private void assertDeleteNotice(MockHttpServletResponse response, String text) {
