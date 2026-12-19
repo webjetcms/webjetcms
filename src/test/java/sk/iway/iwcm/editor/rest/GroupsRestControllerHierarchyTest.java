@@ -330,30 +330,70 @@ class GroupsRestControllerHierarchyTest {
         }
     }
 
-    /** A positive create row key selects a source for duplication. Only a new folder may be saved. */
+    /** A tool cannot attach a new folder to an existing set of mirrors. */
     @Test
-    void folderToolDuplicationClearsTheSourceIdBeforeSaving() {
-        try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class)) {
+    void folderToolCreateIgnoresSubmittedSyncId() {
+        try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class, RETURNS_MOCKS)) {
             stubFolderToolWithSelectors(tools);
+            when(user.getUserId()).thenReturn(1);
+            var folder = submittedMove(ORIGINAL_PARENT);
+            folder.setGroupId(0);
+            folder.setSyncId(42);
+            expectIndependentFolderInsert();
+
+            assertEquals(123, controller.add(folder).getBody().getGroupId());
+        }
+    }
+
+    /** Even a full editor record with a stale syncId must keep the stored mapping. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 97})
+    void folderToolEditPreservesStoredSyncId(int submittedSyncId) {
+        try (var tools = mockStatic(AiToolService.class)) {
+            stubFolderToolWithSelectors(tools);
+            tree.get(FOLDER_ID).setSyncId(42);
+            var submitted = submittedMove(ORIGINAL_PARENT);
+            submitted.setSyncId(submittedSyncId);
+            tools.when(() -> AiToolService.submittedRow(request, FOLDER_ID)).thenReturn(Map.of("syncId", submittedSyncId));
+
+            assertSavedMove(submitted, ORIGINAL_PARENT);
+            assertEquals(42, tree.get(FOLDER_ID).getSyncId());
+        }
+    }
+
+    /** A duplicate needs its own folder ID and mirroring group, regardless of who submitted the Editor row. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void duplicationClearsSourceAndMirroringIdsBeforeSaving(boolean toolRequest) {
+        try (var tools = mockStatic(AiToolService.class); var documents = mockStatic(DocDB.class)) {
+            if (toolRequest) stubFolderToolWithSelectors(tools);
             documents.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
             when(user.getUserId()).thenReturn(1);
+            tree.get(FOLDER_ID).setSyncId(42);
             var source = submittedMove(ORIGINAL_PARENT);
             source.setGroupName("Copy");
+            source.setSyncId(42);
             assertFalse(validateInEditor(source, "create").hasErrors());
             var batch = new DatatableRequest<Long, GroupDetails>();
             batch.setAction("create");
             batch.setData(Map.of((long) FOLDER_ID, source));
-            when(groups.setGroup(any(GroupDetails.class), eq(true), anyBoolean())).thenAnswer(call -> {
-                GroupDetails saved = call.getArgument(0);
-                assertTrue(saved.getGroupId() <= 0);
-                saved.setGroupId(123);
-                return true;
-            });
+            expectIndependentFolderInsert();
 
             var result = controller.handleEditor(request, batch).getBody();
             assertEquals(123, result.getData().get(0).getGroupId());
             assertEquals("Folder " + FOLDER_ID, tree.get(FOLDER_ID).getGroupName());
+            assertEquals(42, tree.get(FOLDER_ID).getSyncId());
         }
+    }
+
+    private void expectIndependentFolderInsert() {
+        when(groups.setGroup(any(GroupDetails.class), eq(true), anyBoolean())).thenAnswer(call -> {
+            GroupDetails saved = call.getArgument(0);
+            assertTrue(saved.getGroupId() <= 0);
+            assertEquals(0, saved.getSyncId());
+            saved.setGroupId(123);
+            return true;
+        });
     }
 
     private void stubFolderToolWithSelectors(MockedStatic<AiToolService> tools) {

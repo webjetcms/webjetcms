@@ -321,6 +321,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public void beforeDuplicate(GroupDetails entity) {
+        entity.setSyncId(0);
         entity.setDefaultDocId(-1);
         entity.getEditorFields().getDefaultDocDetails().setDocId(0);
     }
@@ -437,6 +438,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         boolean isEdit = entity.getGroupId() > 0;
+        // Only mirroring assigns sync IDs. A tool may send a copied or stale editor record.
+        if (toolRequest) entity.setSyncId(isEdit ? groupDetails.getSyncId() : 0);
+
         boolean needApproval = false;
 
         // If its create, we need use parent group id
