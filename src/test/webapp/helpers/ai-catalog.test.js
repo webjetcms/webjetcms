@@ -223,8 +223,58 @@ test('new assistants submit unchecked booleans while retaining server defaults a
 });
 
 for (const kind of ['skills', 'assistants']) {
+    const isAssistant = kind === 'assistants';
+    const local = { name: metadata.name, id: 42, instructions: 'Local instructions' };
+    if (isAssistant) local.provider = metadata.provider;
+    for (const [change, before, after] of [
+        ['created', null, local],
+        ['deleted', local, null],
+        ['replaced', local, { ...local, id: 73 }],
+        ['edited', local, { ...local, instructions: 'Revised local instructions' }]
+    ]) {
+        test(`${kind} import requires a reload if the local record was ${change} after preview`, async () => {
+            let stored = before;
+            const writes = [];
+            const { AiCatalog } = load(async (url, options) => {
+                if (url.startsWith('https:')) {
+                    if (options.headers.Accept.includes('raw')) return response(isAssistant ? markdown() : 'Instructions');
+                    return response([{ type: 'file', name: metadata.name + '.md' }]);
+                }
+                if (url.includes('/catalog-match?')) return response(stored ? [stored] : []);
+                if (!options.method) return response(stored ?? {});
+                const { action, data } = JSON.parse(options.body);
+                writes.push(action);
+                return response({ data: [{ ...data[stored?.id ?? -1], id: stored?.id ?? 99 }] });
+            });
+            const catalog = new AiCatalog(kind);
+            const [entry] = await catalog.load();
+            stored = after;
+            await assert.rejects(() => catalog.save(entry), /recordChanged/);
+            assert.deepEqual(writes, []);
+            assert.match(entry.error, /recordChanged/);
+
+            const [refreshed] = await catalog.load();
+            const { saved } = await catalog.save(refreshed);
+            assert.deepEqual(writes, [after ? 'edit' : 'create']);
+            assert.equal(saved.id, after?.id ?? 99);
+            assert.equal(saved.instructions, 'Instructions');
+        });
+    }
+
+    test(`${kind} import detects instructions changed between the lookup and the final read`, async () => {
+        let writes = 0;
+        const { AiCatalog } = load(async (url, options) => {
+            if (url.includes('/catalog-match?')) return response([local]);
+            if (options.method === 'POST') writes++;
+            return response({ ...local, instructions: 'Last-minute edit' });
+        });
+        const catalog = new AiCatalog(kind);
+        const entry = { current: local, record: { ...metadata, instructions: 'From GitHub' } };
+        await assert.rejects(() => catalog.save(entry), /recordChanged/);
+        assert.equal(writes, 0);
+    });
+
     test(`repeated ${kind} imports reload the current record and preserve its identity`, async () => {
-        const isAssistant = kind === 'assistants';
         const record = isAssistant ? { ...metadata, model: 'new', instructions: '@skill(pagebuilder_1.0)' }
             : { name: 'Skill', instructions: 'body' };
         let stored = isAssistant ? { ...metadata, id: 9, name: 'Catalog AUTOTEST', tokenLimit: 123, model: 'old' } : null;
@@ -233,7 +283,7 @@ for (const kind of ['skills', 'assistants']) {
             requests.push(url.split('?')[0].split('/').at(-1));
             assert.equal(options.headers['X-CSRF-Token'], 'local-csrf');
             if (isAssistant && url.includes('/ai-skills/catalog-match?')) return response([{ name: 'PageBuilder_1.0' }]);
-            if (url.includes('catalog-match?')) return response(stored ? [{ name: stored.name, provider: stored.provider, id: stored.id }] : []);
+            if (url.includes('catalog-match?')) return response(stored ? [stored] : []);
             if (!options.method) {
                 assert.ok(url.endsWith('/' + (stored?.id ?? -1)));
                 return response(stored ?? { description: 'Server default' });
@@ -249,7 +299,7 @@ for (const kind of ['skills', 'assistants']) {
         for (const action of [isAssistant ? 'edit' : 'create', 'edit']) {
             requests.length = 0;
             const reads = isAssistant ? ['catalog-match', 'catalog-match'] : ['catalog-match'];
-            assert.equal((await catalog.save({ record })).action, action);
+            assert.equal((await catalog.save({ record, current: stored })).action, action);
             assert.deepEqual(requests, [...reads, action === 'create' ? '-1' : '9', 'editor']);
             assert.equal(stored.id, 9);
             assert.equal(stored.name, isAssistant ? 'Catalog AUTOTEST' : 'Skill');

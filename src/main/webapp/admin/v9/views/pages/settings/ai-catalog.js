@@ -145,10 +145,18 @@ class AiCatalog {
         return this.find(this.kind, record, signal);
     }
 
-    /** Rechecks identity immediately before saving; uncertain writes are never retried automatically. */
+    /** Reject a stale preview before writing, including changes between the lookup and the detail request. */
     async save(entry) {
+        const checkPreview = row => {
+            if (entry.current?.id !== row?.id || entry.current?.instructions !== row?.instructions) {
+                entry.error = catalogText('recordChanged');
+                throw new Error(entry.error);
+            }
+        };
         const match = await this.prepare(entry.record);
+        checkPreview(match);
         const current = await cmsRequest(this.endpoint + '/' + (match?.id || -1));
+        if (match) checkPreview(current);
         if (!current || (match && identity(this.kind, current) !== identity(this.kind, entry.record))) {
             throw new Error(catalogText('invalidResponse'));
         }

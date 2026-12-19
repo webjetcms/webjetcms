@@ -51,6 +51,7 @@ Ak asistent odkazuje na neexistujúcu zručnosť, import najprv vypíše jej ná
 | --- | --- |
 | Neplatný súbor alebo hlavička asistenta | Opravte súbor podľa [príkladu definície asistenta](#pridanie-a-úprava-súborov-v-githube) a po sprístupnení na GitHube katalóg znova načítajte. |
 | Viac záznamov s rovnakou identitou | Skontrolujte duplicity v aktuálnej doméne a upravte ich názvy alebo odstráňte nepotrebné záznamy. |
+| Záznam sa od načítania katalógu zmenil | Ak medzitým niekto záznam vytvoril, zmazal, nahradil alebo upravil jeho inštrukcie, WebJET túto položku preskočí. Ostatné vybrané položky spracuje. Kliknite na **Znova načítať**, skontrolujte typ importu aj miestne inštrukcie a položku znova označte. |
 | Priečinok alebo súbor nie je na GitHube dostupný | Overte, či bol katalóg publikovaný na nastavenej vetve a či je dostupné spojenie s GitHubom. |
 | Chyba uloženia alebo neistý výsledok | Skontrolujte príslušný záznam v tabuľke. Neúspešné uloženia sa automaticky neopakujú; pred ďalším pokusom použite **Znova načítať**. |
 
