@@ -1,6 +1,6 @@
 # API autorizácia
 
-Externý systém môže cez API kľúč volať rovnaké REST služby pod `/admin/rest/`, aké používa administrácia WebJET CMS. Môže napríklad pracovať s webovými stránkami a priečinkami alebo čítať odoslané formuláre bez úprav zdrojového kódu CMS. Každé volanie sa vykoná s oprávneniami účtu, ktorému patrí kľúč. Pri prihlásení API kľúčom sa CSRF token nevyžaduje.
+Externý systém môže cez API kľúč volať rovnaké REST služby pod `/admin/rest/`, aké používa administrácia WebJET CMS. Môže napríklad pracovať s webovými stránkami a priečinkami, [skladať stránky z blokov Page Buildera](../../frontend/page-builder/blocks.md#tvorba-stránky-z-blokov-cez-rest-api) alebo čítať odoslané formuláre bez úprav zdrojového kódu CMS. Každé volanie sa vykoná s oprávneniami účtu, ktorému patrí kľúč. Pri prihlásení API kľúčom sa CSRF token nevyžaduje.
 
 Prihlásenie API kľúčom je predvolene povolené. Riadi ho hodnota `api-token` v [konfiguračnej premennej `springSecurityAllowedAuths`](../../sysadmin/pentests/README.md#konfigurácia).
 

@@ -4,44 +4,61 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import org.junit.jupiter.api.AfterEach;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
+import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.settings.fields.jpa.FieldsSettingsEntity;
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
+import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
+import sk.iway.iwcm.editor.service.WebpagesService;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies preparation of submitted page edits before the editor save workflow. */
 class WebpagesDatatableTest {
-    private WebpagesDatatable controller;
+    @AutoClose private static final ValidatorFactory validators = Validation.buildDefaultValidatorFactory();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private WebpagesRestController controller;
     private EditorFacade facade;
     private DocDetailsRepository repository;
     private FieldsSettingsService settings;
     private DocDetails published;
-    private MockedStatic<Constants> constants;
-    private MockedStatic<InitServlet> initServlet;
-    private MockedStatic<DocDB> documents;
-    private MockedStatic<Tools> tools;
-    private MockedStatic<CloudToolsForCore> cloud;
+    @AutoClose private MockedStatic<Constants> constants;
+    @AutoClose private MockedStatic<InitServlet> initServlet;
+    @AutoClose private MockedStatic<DocDB> documents;
+    @AutoClose private MockedStatic<Tools> tools;
+    @AutoClose private MockedStatic<CloudToolsForCore> cloud;
 
     @BeforeEach
     void setUp() {
@@ -63,30 +80,19 @@ class WebpagesDatatableTest {
         when(database.getDoc(123, -1, false)).thenReturn(published);
         facade = mock(EditorFacade.class);
         repository = mock(DocDetailsRepository.class);
-        controller = spy(new WebpagesDatatable(repository, facade, mock(DocAtrDefRepository.class)));
-        controller.setRequest(new MockHttpServletRequest());
+        controller = spy(new WebpagesRestController(repository, facade, mock(DocAtrDefRepository.class), null, null));
+        controller.setRequest(request);
+        controller.setValidator(validators.getValidator());
         doNothing().when(controller).addInsertEditNotify(anyBoolean(), anyList());
         doReturn(false).when(controller).isRefreshMenuRequired(any(), any());
         when(facade.save(any())).thenAnswer(call -> call.getArgument(0));
-    }
-
-    @AfterEach
-    void tearDown() {
-        cloud.close();
-        tools.close();
-        documents.close();
-        initServlet.close();
-        constants.close();
     }
 
     /** Omitted optional values come from the selected version, for work saves and publication alike. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void preservesHiddenFieldFromSelectedHistory(boolean publish) {
-        FieldsSettingsEntity hidden = new FieldsSettingsEntity();
-        hidden.setFieldName("fieldA");
-        hidden.setHiddenEditor(true);
-        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {hidden});
+        fieldSetting("fieldA").setHiddenEditor(true);
         DocDetails history = page("Work version value");
         when(facade.getExistingDocForEditor(123, 456)).thenReturn(history);
         DocDetails submitted = JsonMapper.builder().build().readValue(
@@ -106,20 +112,248 @@ class WebpagesDatatableTest {
         verifyNoInteractions(repository);
     }
 
+    @Test
+    void rejectsToolEditWithoutPageContent() {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        DocDetails submitted = page("");
+        submitted.setTitle("Changed title");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.editItem(submitted, 123)).getStatusCode().value());
+        verify(facade, never()).save(any());
+    }
+
+    /** Both REST and tool edits must pass the draft request to the editor's history check unchanged. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesDraftRequestWithoutHistory(boolean tool) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        doReturn(tool).when(controller).isWebpageToolRequest();
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails submitted = page("");
+        submitted.setData("<p>Draft</p>");
+        submitted.setAvailable(true);
+        submitted.getEditorFields().setRequestPublish(false);
+
+        controller.editItem(submitted, 123);
+
+        verify(facade).save(submitted);
+        assertFalse(submitted.getEditorFields().isRequestPublish());
+        assertTrue(submitted.isAvailable());
+    }
+
+    /** Explicit direct saves keep the submitted visibility and omitted copy destinations. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void savesDirectlyWithoutHistory(boolean available) {
+        constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
+        doReturn(true).when(controller).isWebpageToolRequest();
+        var copies = List.of(new GroupDetails());
+        published.getEditorFields().setGroupCopyDetails(copies);
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails submitted = page("");
+        submitted.setData("<p>Updated</p>");
+        submitted.setAvailable(available);
+        submitted.getEditorFields().setRequestPublish(true);
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.submittedRow(request, 123)).thenReturn(Map.of(
+                    "data", submitted.getData(), "available", available, "editorFields", Map.of("requestPublish", true)));
+
+            DocDetails saved = controller.editItem(submitted, 123);
+
+            assertTrue(saved.getEditorFields().isRequestPublish());
+            assertEquals(available, saved.isAvailable());
+            assertEquals(copies, saved.getEditorFields().getGroupCopyDetails());
+        }
+    }
+
+    /** A tool can clear either access list explicitly and inherits omitted lists from the selected revision. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        11,22    | {}                            | 11,22
+        11,22    | {"permisions":[]}             | 22
+        11,22    | {"emails":[33]}               | 11,33
+        11,22    | {"permisions":[],"emails":[]} | ''
+        11,22,99 | {}                            | 11,99,22
+        11,22,99 | {"permisions":[]}             | 22,99
+        11,22,99 | {"emails":[]}                 | 11,99
+        11,22,99 | {"emails":[99]}               | 11,99
+        11,22,99 | {"permisions":[99]}           | 99,22
+        11,22,99 | {"permisions":[],"emails":[]} | ''
+        """)
+    void toolEditPreservesOmittedAccessGroups(String originalGroups, String accessFields, String expectedGroups) {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        DocDetails revision = page("Draft");
+        // The editor only resolves 11 and 22. An unknown ID must survive in an omitted list.
+        revision.setPasswordProtected(originalGroups);
+        revision.getEditorFields().setPermisions(new Integer[] {11});
+        revision.getEditorFields().setEmails(new Integer[] {22});
+        when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
+        DocDetails submitted = page("");
+        submitted.setHistoryId(456);
+        submitted.setData("<p>New text</p>");
+        submitted.setAvailable(true);
+        DocEditorFields fields = JsonMapper.builder().build().readValue(accessFields, DocEditorFields.class);
+        fields.setGroupDetails(new GroupDetails());
+        fields.getGroupDetails().setGroupId(25);
+        fields.setRequestPublish(true);
+        submitted.setEditorFields(fields);
+        when(facade.save(submitted)).thenAnswer(call -> {
+            submitted.getEditorFields().toDocDetails(submitted);
+            return submitted;
+        });
+
+        DocDetails saved = controller.editItem(submitted, 123);
+
+        assertEquals(expectedGroups, saved.getPasswordProtected());
+    }
+
+    /** webpages_action changes the loaded page directly and submits no editor body. */
+    @Test
+    void toolActionKeepsTheUpdatedTags() {
+        doReturn(true).when(controller).isWebpageToolRequest();
+        published.setPerexGroups(new Integer[] {11});
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        DocDetails updated = page("Original");
+        updated.setData("<p>Text</p>");
+        updated.setPerexGroups(new Integer[] {11, 12});
+
+        assertArrayEquals(new Integer[] {11, 12}, controller.editItem(updated, 123).getPerexGroups());
+    }
+
     /** Disabled values are retained even if a client explicitly submits a replacement. */
     @ParameterizedTest
     @ValueSource(strings = {"Stored value", ""})
     void preservesDisabledField(String storedValue) {
-        FieldsSettingsEntity disabled = new FieldsSettingsEntity();
-        disabled.setFieldName("fieldA");
-        disabled.setDisabled(true);
-        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {disabled});
+        fieldSetting("fieldA").setDisabled(true);
         DocDetails stored = page(storedValue);
         when(facade.getExistingDocForEditor(123, 0)).thenReturn(stored);
 
         DocDetails saved = controller.editItem(page("Submitted replacement"), 123);
 
         assertEquals(storedValue, saved.getFieldA());
+    }
+
+    @Nested
+    class ToolPageCreation {
+        @AutoClose final MockedStatic<AiToolService> dispatch = mockStatic(AiToolService.class);
+        @AutoClose final MockedStatic<WebpagesService> pages = mockStatic(WebpagesService.class);
+        final GroupDetails folder = new GroupDetails();
+        final DocDetails draft = page("Inherited value");
+
+        @BeforeEach
+        void selectFolder() {
+            var user = new Identity();
+            request.getSession().setAttribute(Constants.USER_KEY, user);
+            request.getSession().setAttribute(Constants.SESSION_GROUP_ID, "10");
+            request.setParameter("groupId", "25");
+            folder.setGroupId(25);
+            draft.setDocId(-1);
+            draft.setGroupId(25);
+            draft.getEditorFields().setGroupDetails(folder);
+            draft.getEditorFields().setRequestPublish(false);
+            dispatch.when(() -> AiToolService.isToolRequest(request, WebpagesRestController.class)).thenReturn(true);
+            pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenReturn(folder);
+            pages.when(() -> WebpagesService.getOneItem(eq(-1L), eq(25), eq(-1), eq(facade), any(), anyList(), eq(request)))
+                    .thenReturn(draft);
+            when(settings.getFieldsSettings(DocEditorFields.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[0]);
+            doReturn(page("Folder default")).when(facade).getDocForEditor(-1, -1, 25);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void fullBodyKeepsProtectedFolderDefaultAndCurrentEditorFolder(boolean disableHistory) {
+            constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(disableHistory);
+            fieldSetting("fieldA").setHiddenEditor(true);
+            assertEquals(25, controller.getDefaultOptions(Pageable.unpaged(), false).getGroupId());
+            assertEquals("10", request.getSession().getAttribute(Constants.SESSION_GROUP_ID));
+            assertSame(draft, controller.insertItem(draft));
+            assertEquals("Folder default", draft.getFieldA());
+            assertFalse(draft.getEditorFields().isRequestPublish());
+            verify(facade).save(draft);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            ", , , <p>Folder template</p>, About",
+            "'', Menu label, false, <p>&nbsp;</p>, Menu label",
+            "<p>New content</p>, Menu label, true, <p>New content</p>, Menu label"
+        })
+        void compactBodyOverridesOnlyRequestedDefaults(String html, String navbar, Boolean publish, String expectedHtml, String expectedNavbar) {
+            draft.setTempId(17);
+            draft.setSortPriority(80);
+            draft.setData("<p>Folder template</p>");
+            DatatableRestControllerV2.addNotify(new NotifyBean("Previous request", "Old message", NotifyBean.NotifyType.WARNING));
+            when(facade.save(draft)).thenReturn(published);
+            var response = controller.createFromFolder(new WebpagesRestController.NewPage("About", html, navbar, publish));
+            assertEquals(201, response.getStatusCode().value());
+            assertEquals(published.getDocId(), response.getBody().id());
+            assertFalse(controller.hasNotify());
+            assertEquals("About", draft.getTitle());
+            assertEquals(expectedNavbar, draft.getNavbar());
+            assertEquals(expectedHtml, draft.getData());
+            assertEquals(Boolean.TRUE.equals(publish), draft.isAvailable());
+            assertEquals(Boolean.TRUE.equals(publish), draft.getEditorFields().isRequestPublish());
+            assertEquals(25, draft.getGroupId());
+            assertSame(folder, draft.getEditorFields().getGroupDetails());
+            assertEquals(17, draft.getTempId());
+            assertEquals(80, draft.getSortPriority());
+            assertEquals("Inherited value", draft.getFieldA());
+            verify(facade).save(draft);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void compactCreateSavesTheEffectiveTemplateWithTheDefaultPublicationState(boolean forceFolderTemplate) {
+            folder.setTempId(8);
+            folder.setForceTheUseOfGroupTemplate(forceFolderTemplate);
+            draft.setTempId(8);
+            pages.when(() -> WebpagesService.requirePageTemplate(folder, 8, 15)).thenCallRealMethod();
+            var folderTemplate = new TemplateDetails();
+            folderTemplate.setTempId(8);
+            var selected = new TemplateDetails();
+            selected.setTempName("Landing page");
+            selected.setTempId(15);
+            var templates = mock(TemplatesDB.class);
+            when(templates.getTemplate(8)).thenReturn(folderTemplate);
+            when(templates.getTemplates(25)).thenReturn(List.of(selected));
+            when(facade.save(draft)).thenReturn(published);
+            try (var db = mockStatic(TemplatesDB.class)) {
+                db.when(TemplatesDB::getInstance).thenReturn(templates);
+                db.when(() -> TemplatesDB.filterDeviceTemplates(anyList())).thenCallRealMethod();
+                var response = controller.createFromFolder(new WebpagesRestController.NewPage("About", "<p>Library</p>", null, null, 15));
+                assertEquals(201, response.getStatusCode().value());
+                assertEquals(forceFolderTemplate ? 8 : 15, draft.getTempId());
+                assertFalse(draft.getEditorFields().isRequestPublish());
+                verify(facade).save(draft);
+            }
+        }
+
+        @Test
+        void rejectsAnExplicitChangeToAProtectedTemplateBeforeSaving() {
+            draft.setTempId(8);
+            var selected = new TemplateDetails();
+            selected.setTempId(15);
+            pages.when(() -> WebpagesService.requirePageTemplate(folder, 8, 15)).thenReturn(selected);
+            fieldSetting("tempId").setDisabled(true);
+            var change = new WebpagesRestController.NewPage("About", null, null, null, 15);
+            assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.createFromFolder(change)).getStatusCode().value());
+            verify(facade, never()).save(any());
+        }
+
+        @Test
+        void invalidFolderCannotFallBackToCurrentEditorFolder() {
+            request.setParameter("groupId", "0");
+            assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.createFromFolder(
+                    new WebpagesRestController.NewPage("About", null, null, null))).getStatusCode().value());
+            pages.verifyNoInteractions();
+            verifyNoInteractions(facade);
+        }
+    }
+
+    private FieldsSettingsEntity fieldSetting(String name) {
+        var field = new FieldsSettingsEntity();
+        field.setFieldName(name);
+        when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {field});
+        return field;
     }
 
     /** Empty strings still clear editable optional fields. */
@@ -163,10 +397,7 @@ class WebpagesDatatableTest {
     void rejectsMissingRequiredTitleBeforeMerge() {
         DocDetails submitted = JsonMapper.builder().build().readValue(
             "{\"docId\":123,\"navbar\":\"Menu\"}", DocDetails.class);
-        try (var factory = Validation.buildDefaultValidatorFactory()) {
-            controller.setValidator(factory.getValidator());
-            assertThrows(ConstraintViolationException.class, () -> controller.edit(123, submitted));
-        }
+        assertThrows(ConstraintViolationException.class, () -> controller.edit(123, submitted));
         verifyNoInteractions(facade, repository);
     }
 

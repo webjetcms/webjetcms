@@ -1,8 +1,23 @@
 # Seznam změn verze 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Vývojová verze aktualizovaná z main repozitáře.
+
+### Nástroje AI asistentů
+
+- **Pro správce** – Po aktualizaci mohou i stávající chatoví asistenti bez přiřazených nástrojů, skupin či dovedností používat všechny nástroje dostupné přihlášenému uživateli včetně nástrojů pro zápis. Výběr omezíte přiřazením konkrétních nástrojů v [instrukcích asistenta](redactor/ai/settings/README.md#karta-instrukce) (#401).
+- U složitějších zadání může [AI chat](redactor/ai/chat/README.md#volání-nástrojů) zobrazit plán úlohy a průběh jednotlivých kroků. V uloženém rozhovoru můžete plán znovu rozbalit (#401).
+- [AI chat](redactor/ai/chat/README.md#volání-nástrojů) umožňuje vyhledávat a měnit záznamy s vašimi oprávněními. Zobrazuje volané nástroje a výsledky zápisu. Odkazem **Otevřít výsledek** přejdete na vytvořený záznam, například na verzi stránky nebo složku (#401).
+- V [AI chatu](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) zadejte `$` a vyberte dovednost, skupinu nástrojů nebo konkrétní nástroj. Na kartách uvidíte počet výsledků. Barevný štítek u nástroje označuje jeho HTTP metodu (#401).
+- [Asistentům](redactor/ai/settings/README.md#karta-instrukce) můžete přiřadit nástroje, skupiny a sdílené [dovednosti](redactor/ai/skills/README.md). V části [Nástroje](redactor/ai/tools/README.md) najdete operace, vstupy a odpovědi (#401).
+- [Audit](sysadmin/audit/README.md) zaznamenává volání nástrojů, asistenta, REST operaci, HTTP stav a související změny záznamů (#401).
+- Asistenty a dovednosti můžete [importovat a aktualizovat z GitHubu](redactor/ai/github/README.md). Před importem vyberte soubory a zkontrolujte jejich náhled (#401).
+- V [chatu u pole](redactor/ai/chat/README.md#chat-u-pole-a-v-editoru-stránky) můžete před odesláním rozbalit **Zdroj** a zkontrolovat označený text nebo obsah pole. Když nástroj uloží stránku, náhled a dočasná média rozpracované stránky zůstanou v editoru k dispozici (#401).
+- Při [ukládání obrázku od asistenta](redactor/ai/datatables/README.md#obrázková-pole) WebJET ověří zadaný i navržený název ve vybrané složce. Po návratu z dialogu použije aktuální obrázek, název a umístění (#401).
+- Ve [statistice AI](redactor/ai/stat/README.md) platí filtry poskytovatele, typu požadavku a skupiny také pro koláčové a denní grafy. Žebříček TOP 10 a tabulka uživatelů používají stejné součty za vybrané období (#401).
+- Odkazy v ukázkách a odpovědích [rychlého vyhledávání v dokumentaci](redactor/admin/search/README.md#rychlé-vyhledávání-v-hlavičce) otevřou příslušnou stránku příručky a přejdou přímo na odkazovaný nadpis (#401).
+- Anotace [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) zpřístupňuje asistentům vlastní REST operace. Tabulku stránkovanou v prohlížeči označte `@Datatable(clientSidePaging = true)`, aby nástroj nabízel podporované parametry. Integrace používá `webjet-ai` ve verzi `2.2.0` (#401).
 
 ### Objektové úložiště S3
 
@@ -22,6 +37,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Při [přesunu složky](redactor/webpages/group.md) WebJET ověří celou cestu k nadřazené složce. Přesun odmítne, pokud některý předek chybí nebo by vznikl cyklus (#401).
 - Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
 - V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).

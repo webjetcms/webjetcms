@@ -4,24 +4,39 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
+import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
+import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -34,8 +49,10 @@ import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteMirrorsService;
 import sk.iway.iwcm.editor.service.EditorService;
+import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.OptionDto;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -44,6 +61,34 @@ import sk.iway.iwcm.users.UserGroupsDB;
 @RestController
 @RequestMapping(value = "/admin/rest/web-pages")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
+// The batch editor defaults missing publication flags. AI edits must use the explicit webpages_edit schema.
+@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview", "handleEditor"})
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?docid={id}", optionalQueryId = "historyid=historyId",
+    permission = "menuWebpages", labelKey = "components.ai_assistants.chat.createdPage.{status}.js", statusField = "publicationStatus")
+@AiToolEndpoint(method = "getOne", query = {
+    @Query(name = "groupId", description = "Folder ID. Required with id=-1 to inspect new-page defaults."),
+    @Query(name = "historyId", description = "Revision of an existing page."),
+    @Query(name = "newPageTitleKey", type = String.class, description = "Optional translation key for the initial title of a new page.")
+})
+@AiToolEndpoint(method = "getAll", query = {
+    @Query(name = "groupId", description = "Folder to list. Defaults to the selected domain root."),
+    @Query(name = "recursive", type = boolean.class, description = "Include pages in subfolders."),
+    @Query(name = "userGroupId", description = "List pages restricted to this user group."),
+    @Query(name = "tempId", description = "List pages using this template."),
+    @Query(name = "auditVersion", type = boolean.class, description = "List recently changed pages in audit order. Requires audit access.")
+})
+@AiToolEndpoint(method = "findByColumns", query = {
+    @Query(name = "groupId", description = "Folder or special recent-pages group to search."),
+    @Query(name = "groupIdList", type = String.class, description = "Comma-separated folder IDs. Append * to an ID to include its subfolders."),
+    @Query(name = "recursive", type = boolean.class, description = "Include subfolders of the selected folder."),
+    @Query(name = "userGroupId", description = "Find pages restricted to this user group.")
+})
+@AiToolEndpoint(method = "add", requiredBody = "editorFields.groupDetails.groupId")
+@AiToolEndpoint(method = "createFromFolder", requiredBody = "title", query =
+    @Query(name = "groupId", required = true, description = "Positive ID of the destination webpage folder."))
+@AiToolEndpoint(method = "edit", requiredBody = {"editorFields.groupDetails.groupId", "data", "available", "editorFields.requestPublish"})
+@AiToolEndpoint(method = "action", query = @Query(name = "customData",
+    description = "Required tag ID for addPerexGroup/removePerexGroup or user group ID for addUserGroup/removeUserGroup."))
 public class WebpagesRestController extends WebpagesDatatable {
 
     private final DeleteMirrorsService deleteMirrorsService;
@@ -56,6 +101,73 @@ public class WebpagesRestController extends WebpagesDatatable {
         this.editorService = editorService;
     }
 
+    public record NewPage(@NotBlank String title, String data, String navbar, Boolean publish, Integer tempId) {
+        public NewPage(String title, String data, String navbar, Boolean publish) {
+            this(title, data, navbar, publish, null);
+        }
+    }
+
+    public enum PublicationStatus { DRAFT, AWAITING_APPROVAL, SCHEDULED, PUBLISHED }
+
+    /** Identifies the saved page and revision without echoing the editor record to the assistant. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CreatedPage(int id, Integer historyId, PublicationStatus publicationStatus) {
+        public static CreatedPage from(DocDetails saved, EditorFacade editor) {
+            Integer revision = saved.getHistoryId() > 0 ? saved.getHistoryId() : null;
+            PublicationStatus status = PublicationStatus.DRAFT;
+            if (editor.isPageSavedToPublic()) status = PublicationStatus.PUBLISHED;
+            else if (revision != null && !editor.getApprovers().isEmpty()) status = PublicationStatus.AWAITING_APPROVAL;
+            else if (revision != null && editor.getPublihStart() != null) status = PublicationStatus.SCHEDULED;
+            return new CreatedPage(saved.getDocId(), revision, status);
+        }
+    }
+
+    /** Creates a page from the destination's editor defaults using the regular insert and approval workflow. */
+    @AiToolDescription(value = "components.ai.tools.webpages_add.description", replaces = "add")
+    @PreAuthorize("@WebjetSecurityService.checkAccessAllowedOnController(this)")
+    @PostMapping("/add-from-folder")
+    public ResponseEntity<CreatedPage> createFromFolder(@Valid @RequestBody NewPage changes) {
+        if (!isWebpageToolRequest()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        startCreateRequest();
+        DocDetails page = getOneItem(-1);
+        if (changes.tempId() != null) {
+            GroupDetails folder = page.getEditorFields().getGroupDetails();
+            int templateId = WebpagesService.requirePageTemplate(folder, page.getTempId(), changes.tempId()).getTempId();
+            if (templateId != page.getTempId() && getNonEditableProperties(page).contains("tempId"))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The page template is read-only.");
+            page.setTempId(templateId);
+        }
+        page.setTitle(changes.title());
+        page.setNavbar(Tools.isEmpty(changes.navbar()) ? changes.title() : changes.navbar());
+        if (changes.data() != null) page.setData(changes.data().isBlank() ? "<p>&nbsp;</p>" : changes.data());
+        if (changes.publish() != null) {
+            page.setAvailable(changes.publish());
+            page.getEditorFields().setRequestPublish(changes.publish());
+        }
+        var saved = add(page);
+        return ResponseEntity.status(saved.getStatusCode()).body(CreatedPage.from(saved.getBody(), editorFacade));
+    }
+
+    /** Checks a page ID using cached permission metadata without loading HTML or editor fields. */
+    @GetMapping("/exists/{id}")
+    public boolean exists(@PathVariable("id") int id) {
+        if (id < 1) return false;
+        return canAccessPage(DocDB.getInstance().getBasicDocDetails(id, false));
+    }
+
+    private boolean canAccessPage(DocDetails doc) {
+        if (doc == null) return false;
+        Identity user = getUser();
+        if (InitServlet.isTypeCloud() && !WebpagesService.isExistingGroupEditable(user, doc.getGroupId())) return false;
+        return EditorService.hasPagePermission(user, doc);
+    }
+
+    /** Preserve pre-save rejections for named tool calls and direct REST clients. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> rejected(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("error", ex.getMessage()));
+    }
+
     /**
      * Previews additional mirrored pages affected by deleting the selected pages, without deleting data.
      * Called by {@code bindDeleteMirrors} when the page delete confirmation opens, before submission is enabled.
@@ -63,12 +175,14 @@ public class WebpagesRestController extends WebpagesDatatable {
      * @param ids IDs of the pages selected for deletion
      * @return unique additional mirrors with accessible paths and a flag indicating any inaccessible mirrors
      */
+    @AiToolDescription(readOnly = true)
     @PostMapping("/deletion-preview")
     public DeleteMirrorsResult getDeletionPreview(@RequestParam("ids") List<Integer> ids) {
         return deleteMirrorsService.getPageMirrors(ids, getUser());
     }
 
     /** Returns groups available on every selected page, or assigned to at least one page for removal. */
+    @AiToolDescription(readOnly = true)
     @PostMapping(value = "/perex-groups", consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<OptionDto> perexGroupOptions(@RequestBody Long[] ids, @RequestParam boolean remove) {
         if (ids.length == 0) return List.of();
@@ -92,6 +206,7 @@ public class WebpagesRestController extends WebpagesDatatable {
     }
 
     /** Returns both user group types, limited to assigned groups when removing them. */
+    @AiToolDescription(readOnly = true)
     @PostMapping(value = "/user-groups", consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<OptionDto> userGroupOptions(@RequestBody Long[] ids, @RequestParam boolean remove) {
         if (ids.length == 0) return List.of();
@@ -107,6 +222,19 @@ public class WebpagesRestController extends WebpagesDatatable {
             .filter(group -> remove == false || assigned.contains(group.getUserGroupId()))
             .map(group -> new OptionDto(group.getUserGroupName(), String.valueOf(group.getUserGroupId()), null))
             .toList();
+    }
+
+    /** Check all tool targets before the DataTable starts applying the action one page at a time. */
+    @Override
+    @PreAuthorize("@WebjetSecurityService.checkAccessAllowedOnController(this)")
+    @PostMapping("/action/{action}")
+    public ResponseEntity<DatatableResponse<DocDetails>> action(@PathVariable String action, @RequestParam("ids[]") Long[] ids) {
+        if (isWebpageToolRequest()) {
+            for (Long id : ids) {
+                if (id == null || id < 1 || id > Integer.MAX_VALUE || !exists(id.intValue())) throw unavailablePage(id);
+            }
+        }
+        return super.action(action, ids);
     }
 
     /** Applies a group delta to freshly loaded editor data through the normal save workflow. */
@@ -171,7 +299,7 @@ public class WebpagesRestController extends WebpagesDatatable {
         ParentGroupsResult result = new ParentGroupsResult();
 
         DocDetails doc = DocDB.getInstance().getBasicDocDetails(docId, false);
-        if (doc != null) {
+        if (canAccessPage(doc)) {
             List<GroupDetails> parentGroups = GroupsDB.getInstance().getParentGroups(doc.getGroupId());
             result.setParentGroups(doc.getGroup(), parentGroups);
         }

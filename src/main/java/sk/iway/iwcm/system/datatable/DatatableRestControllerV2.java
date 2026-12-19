@@ -253,8 +253,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		Object value = bw.getPropertyValue(propertyName);
 		Expression exp = builder.get(propertyName).equal(value);
 
-		//pridaj domainId podmienku ak entita obsahuje domainId stlpec (aby sa neaktualizovali entity v inej domene)
-		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true) {
+		// Match imports within the current domain when the installation uses domain separation.
+		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")) {
 			if (bw.getPropertyType("domainId")!=null) {
 				exp = exp.and(builder.get("domainId").equal(getDomainId()));
 			}
@@ -1018,6 +1018,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	protected void initBinder(HttpServletRequest request, WebDataBinder binder)
 	{
 		String requestURI = request.getRequestURI();
+		// A direct create starts a request. Editor creates share the state of their batch.
+		if (requestURI.endsWith("/add")) startCreateRequest();
 		if (requestURI.endsWith("/editor")) {
 			@SuppressWarnings("unchecked")
 			DatatableRequest<Long, T> target = (DatatableRequest<Long, T>) binder.getTarget();
@@ -1798,6 +1800,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			if (entity != null) new DatatableEvent<>(entity, DatatableEventType.AFTER_DELETE, Long.valueOf(id)).publishEvent();
 		}
 
+		// A successful request may have submitted a deletion for approval.
+		if (hasNotify()) result.put("notify", getThreadData().getNotify());
 		return new ResponseEntity<>(result, HttpStatus.OK);
 	}
 
@@ -2107,6 +2111,11 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		getThreadData().clear();
 	}
 
+	/** Starts an independent create request before any defaults, validation or notifications are collected. */
+	protected static void startCreateRequest() {
+		threadData.remove();
+	}
+
 	/**
 	 * Indikuje, ze dane volanie je pre export dat
 	 * @return
@@ -2236,7 +2245,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	 * Toto je potrebne pri REST volaniach, kedy sa posiela nazad len zakladna entita
 	 * @param entity
 	 */
-	private void addNotifyToEditorFields(T entity) {
+	protected void addNotifyToEditorFields(T entity) {
 		try {
 			List<NotifyBean> notifyList = getThreadData().getNotify();
 			if (notifyList!=null && notifyList.isEmpty()==false) {
@@ -2416,6 +2425,10 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	 * @return property names whose stored values must be preserved
 	 */
 	protected List<String> getNonEditableProperties(T entity) {
+		return getNonEditableFields(ClassUtils.getUserClass(entity));
+	}
+
+	protected List<String> getNonEditableFields(Class<?> entityType) {
 		List<String> ignoreProperties = new ArrayList<>();
 
 		// Match DataTableColumnsFactory's current domain, even when the controller uses a shared repository domain.
@@ -2423,7 +2436,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		Map<String, Boolean> disabledOverrides = new HashMap<>();
 		FieldsSettingsService fieldsSettingsService = Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class);
 		if (fieldsSettingsService != null) {
-			for (FieldsSettingsEntity setting : fieldsSettingsService.getFieldsSettings(ClassUtils.getUserClass(entity).getName(), CloudToolsForCore.getDomainId())) {
+			for (FieldsSettingsEntity setting : fieldsSettingsService.getFieldsSettings(entityType.getName(), CloudToolsForCore.getDomainId())) {
 				if (setting.getHiddenEditor() != null) {
 					hiddenEditorOverrides.put(setting.getFieldName(), setting.getHiddenEditor());
 				}
@@ -2433,7 +2446,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			}
 		}
 
-		Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(entity.getClass());
+		Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(entityType);
 		for (Field field : declaredFields) {
 			if (field.isAnnotationPresent(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class)) {
 				sk.iway.iwcm.system.datatable.annotations.DataTableColumn annotation = field.getAnnotation(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class);
@@ -2533,7 +2546,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		return false;
 	}
 
-	private void prepareEntityForCreate(T entity) {
+	protected void prepareEntityForCreate(T entity) {
 		if (allowGeneratedIdOnCreate(entity)==false) clearGeneratedEntityId(entity);
 	}
 
@@ -2564,7 +2577,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	 * Missing IDs are filled for compatibility with older partial payloads; a different positive
 	 * ID is always rejected. Imports may intentionally use a non-positive ID to turn update into create.
 	 */
-	private void prepareEntityIdForUpdate(T entity, long pathId) {
+	protected void prepareEntityIdForUpdate(T entity, long pathId) {
 		if (entity == null) return;
 
 		List<Field> identifierFields = getIdentifierFields(entity.getClass());

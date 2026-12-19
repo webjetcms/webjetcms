@@ -190,6 +190,14 @@ public class GroupsService extends NotifyService {
         return true;
 	}
 
+    /** Returns the destination used by folder deletion, or null when it would permanently remove the subtree. */
+    public static GroupDetails groupTrashDestination(GroupsDB groups, int groupId) {
+        if (Constants.getBoolean("editorDisableHistory")) return null;
+        GroupDetails trash = groups.getTrashGroup();
+        if (trash == null || trash.getGroupId() == groupId || groups.isInTrash(groupId)) return null;
+        return trash;
+    }
+
 	/**
 	 * Check if group is in trash
 	 * @param group

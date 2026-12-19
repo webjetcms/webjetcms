@@ -15,11 +15,14 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.users.groups_approve.GroupsApproveEntity;
 import sk.iway.iwcm.components.users.groups_approve.GroupsApproveRepository;
 import sk.iway.iwcm.doc.*;
@@ -79,7 +82,9 @@ abstract class EditorImmediateApprovalContract {
         mail = mockStatic(SendMail.class); isolation.add(mail);
         props = mockStatic(Prop.class); isolation.add(props);
         planned = mockStatic(PlannedAccess.class); isolation.add(planned);
-        isolation.add(mockStatic(GroupsService.class));
+        var titleSync = mockStatic(GroupsService.class);
+        isolation.add(titleSync);
+        titleSync.when(() -> GroupsService.canSyncTitle(eq(101), anyInt())).thenReturn(true);
         isolation.add(mockStatic(TemplatesDB.class));
     }
 
@@ -160,6 +165,25 @@ abstract class EditorImmediateApprovalContract {
     @AfterEach
     void tearDown() { closeStore(); }
 
+    /** A scheduled revision may still need approval. Only the stored approval list distinguishes these cases. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void reloadsApprovalStateForScheduledRevision(String clearedApprovers) {
+        DocHistory history = target();
+        history.setPublicable(true);
+        histories.saveAndFlush(history);
+
+        DocDetails pending = editor.getDoc(101, 7);
+        assertTrue(pending.isPublicable());
+        assertTrue(pending.isHistoryAwaitingApprove());
+
+        history.setAwaitingApprove(clearedApprovers);
+        histories.saveAndFlush(history);
+        DocDetails scheduled = editor.getDoc(101, 7);
+        assertTrue(scheduled.isPublicable());
+        assertFalse(scheduled.isHistoryAwaitingApprove());
+    }
+
     static Stream<Arguments> deniedCases() {
         return cases("current-folder", "missing-page", "snapshot", "destination", "missing-destination",
             "page-save", "module", "current-access-group", "snapshot-access-group");
@@ -207,7 +231,7 @@ abstract class EditorImmediateApprovalContract {
         clearInvocations(documents, histories, cache);
         try (var fields = mockConstruction(DocEditorFields.class, withSettings().defaultAnswer(CALLS_REAL_METHODS),
                 (mock, context) -> doNothing().when(mock).fromDocDetails(any(), anyBoolean(), anyBoolean()))) {
-            if (mode.equals("missing-destination") && throughService) {
+            if (throughService && (mode.equals("missing-page") || mode.equals("missing-destination"))) {
                 assertFalse(approvals.approveDocAction(histories, documents, editor));
             } else {
                 RuntimeException denied = assertThrows(RuntimeException.class, () -> approve(history, throughService));
@@ -226,6 +250,7 @@ abstract class EditorImmediateApprovalContract {
         verify(cache, never()).publishDocHistory(any());
         verify(cache, never()).readPagesToPublic();
         verify(cache, never()).updateInternalCaches(anyInt());
+        docStatics.verify(() -> DocDB.saveDoc(any(DocDetails.class)), never());
         docStatics.verify(() -> DocDB.udpdatePerexGroupDoc(anyInt(), any()), never());
         docStatics.verify(() -> DocDB.changeGroupTitle(anyInt(), anyInt(), anyString()), never());
         assertNull(request.getAttribute("approved"));
@@ -321,6 +346,7 @@ abstract class EditorImmediateApprovalContract {
         assertEquals(new Date(NOW), approved.getApproveDate());
         verify(cache).getDoc(101, -1, false);
         verify(cache).updateInternalCaches(101);
+        docStatics.verify(() -> DocDB.changeGroupTitle(saved.getGroupId(), 101, "Dummy requested"));
         docStatics.verify(() -> DocDB.udpdatePerexGroupDoc(eq(101), any()));
         events.verify(() -> WebjetEventPublisher.publishEvent(any()), times(2));
         assertEquals(List.of(WebjetEventType.ON_START, WebjetEventType.AFTER_SAVE), published);
@@ -328,6 +354,84 @@ abstract class EditorImmediateApprovalContract {
             assertEquals("true", request.getAttribute("approved"));
             mail.verify(() -> SendMail.send(anyString(), anyString(), anyString(), anyString(), anyString(), eq(request)));
         } else mail.verifyNoInteractions();
+    }
+
+    /** Approving a scheduled move must leave the destination unchanged until the publication date. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void assignsDefaultPageOnlyWhenApprovalPublishes(boolean future) {
+        when(actor.getEditableGroups(true)).thenReturn("11,22");
+        var folder = groups.getGroup(11);
+        folder.setDefaultDocId(-1);
+        when(groups.setGroup(folder)).thenAnswer(call -> {
+            verify(cache).updateInternalCaches(101);
+            return true;
+        });
+        var history = target();
+        if (future) {
+            history.setPublishAfterStart(true);
+            history.setPublishStartDate(new Date(NOW + 60000));
+        }
+        try (var fields = mockConstruction(DocEditorFields.class, withSettings().defaultAnswer(CALLS_REAL_METHODS),
+                (mock, context) -> doNothing().when(mock).fromDocDetails(any(), anyBoolean(), anyBoolean()))) {
+            editor.approveDocHistory(history);
+        }
+        assertEquals(future ? -1 : 101, folder.getDefaultDocId());
+        verify(groups, times(future ? 0 : 1)).setGroup(folder);
+    }
+
+    /** Publish approved content and access rules to existing copies before completing approval. */
+    @ParameterizedTest
+    @ValueSource(strings = {"immediate", "shared-order", "future", "copy-failure"})
+    void synchronizesCopiesOnlyWhenPublished(String mode) {
+        when(actor.getEditableGroups(true)).thenReturn("11,22");
+        boolean keepOrder = !mode.equals("shared-order");
+        constants.when(() -> Constants.getBoolean("multiGroupKeepSortPriority")).thenReturn(keepOrder);
+        DocHistory history = target();
+        history.setPasswordProtected("8");
+        history.setSortPriority(10);
+        if (mode.equals("future")) {
+            history.setPublishAfterStart(true);
+            history.setPublishStartDate(new Date(NOW + 60000));
+        }
+
+        List<DocDetails> copies = List.of(page(303, 22), page(404, 33));
+        copies.get(0).setExternalLink("/master/");
+        for (DocDetails copy : copies) {
+            copy.setVirtualPath("/copy-" + copy.getDocId());
+            copy.setSortPriority(copy.getGroupId());
+            when(cache.getBasicDocDetails(copy.getDocId(), false)).thenReturn(copy);
+        }
+        mappings.when(() -> MultigroupMappingDB.getSlaveDocIds(101)).thenReturn(List.of(303, 404));
+        List<Integer> writes = new ArrayList<>();
+        docStatics.when(() -> DocDB.saveDoc(any(DocDetails.class))).thenAnswer(call -> {
+            DocDetails saved = call.getArgument(0);
+            DocDetails copy = copies.get(writes.size());
+            writes.add(saved.getDocId());
+            assertEquals("Requested", saved.getData());
+            assertEquals("8", saved.getPasswordProtected());
+            assertEquals(copy.getGroupId(), saved.getGroupId());
+            assertEquals(copy.getVirtualPath(), saved.getVirtualPath());
+            assertEquals(copy.getExternalLink(), saved.getExternalLink());
+            assertEquals(keepOrder ? copy.getSortPriority() : 10, saved.getSortPriority());
+            if (saved.getDocId() == 303) assertEquals(77, saved.getSyncId());
+            else assertTrue(saved.getSyncId() <= 0);
+            return !(mode.equals("copy-failure") && saved.getDocId() == 404);
+        });
+
+        try (var mirrors = mockStatic(DocMirroringServiceV9.class);
+             var fields = mockConstruction(DocEditorFields.class, withSettings().defaultAnswer(CALLS_REAL_METHODS),
+                 (mock, context) -> doNothing().when(mock).fromDocDetails(any(), anyBoolean(), anyBoolean()))) {
+            mirrors.when(() -> DocMirroringServiceV9.getSyncId(303)).thenReturn(77);
+            if (mode.equals("copy-failure")) {
+                assertThrows(IllegalStateException.class, () -> editor.approveDocHistory(history));
+                assertEquals(",42,", target().getAwaitingApprove());
+            } else {
+                editor.approveDocHistory(history);
+                assertEquals(42, target().getApprovedBy());
+            }
+        }
+        assertEquals(mode.equals("future") ? List.of() : List.of(303, 404), writes);
     }
 
     private void linkedGrant() {

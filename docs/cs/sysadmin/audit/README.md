@@ -26,7 +26,7 @@ WebJET CMS maskuje parametr `hash` v údajích požadavku přidávaných do data
 Každý auditní záznam automaticky zaznamená datum a čas, ID přihlášeného uživatele, IP adresu a pokud je povolen reverzní DNS server i jméno počítače. Do textu auditního záznamu se automaticky vkládá jméno uzlu clusteru, URI adresa, doména a hodnota http hlavičky User-Agent.
 
 - ```ADMINLOG_NOTIFY``` - ​​změna v seznamu notifikací v aplikaci Audit.
-- `AI` - ​​změny nastavení AI asistentů včetně instrukcí a záznamy o voláních asistentů. [Rozsah auditu instrukcí a odpovědí](../../redactor/ai/settings/README.md#audit-instrukcí-a-odpovědí)
+- `AI` zaznamenává změny nastavení AI asistentů včetně instrukcí a volání asistentů i nástrojů. Viz [rozsah auditu instrukcí a odpovědí](../../redactor/ai/settings/README.md#audit-instrukcí-a-odpovědí). V **Audit → Vyhledávání** zvolte typ `AI` a do filtru **Popis** zadejte například `AI tool: configuration_add`. Záznam obsahuje jméno a ID asistenta, HTTP metodu, cestu a stavový kód odpovědi. U ručního volání je vedle názvu nástroje uvedeno `(manual call)`. Zrušíte-li filtr typu, uvidíte i související záznamy z datových tabulek, například typ `CONF_UPDATE` při změně konfigurační proměnné. Sloupec **Uživatel** ukazuje, jménem koho nástroj jednal.
 - ```BANNER``` - ​​operace v aplikaci Bannerový systém
 - ```BASKET``` - ​​operace v aplikaci Elektronický obchod
 - ```CALENDAR``` - ​​operace v aplikaci Kalendář událostí

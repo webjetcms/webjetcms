@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -50,17 +51,8 @@ public class GridEditorController {
     @RequestMapping(path = "/templates/favorite", method = RequestMethod.GET, produces= MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CategoryDto>> getTempaltesFavoriteJSON(@RequestParam(required = false) Integer templateGroupId, HttpServletRequest request) {
 
-        if ( !isUserAllowed(request) ) return null;
-
-        List<CategoryDto> categoryList = new ArrayList<>();
-
-        String rootDirPath = getFavouritesDirPath(templateGroupId, request) + "data/";
-        IwcmFile dir = new IwcmFile(Tools.getRealPath(rootDirPath));
-
-        if (dir.exists() && dir.canRead()){
-            categoryList = getCategoryList(request, dir, rootDirPath, true );
-        }
-        return ResponseEntity.ok( categoryList );
+        if (!isUserAllowed(request)) return null;
+        return ResponseEntity.ok(getCategoryList(request, getFavouritesDirPath(templateGroupId, request) + "data/", true));
     }
 
     /**
@@ -71,52 +63,32 @@ public class GridEditorController {
     @RequestMapping(path = "/templates/library", method = RequestMethod.GET, produces= MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CategoryDto>> getTempaltesLibraryJSON(@RequestParam(required = false) Integer templateGroupId, HttpServletRequest request) {
 
-        if ( !isUserAllowed(request) ) return null;
+        if (!isUserAllowed(request)) return null;
+        return ResponseEntity.ok(getCategoryList(request, getDataDirPath(templateGroupId, request), true));
+    }
 
-        List<CategoryDto> categoryList = new ArrayList<>();
+    /** Reads section cards from the picker and includes HTML only for the selected block IDs. */
+    public List<GroupDto> getLibrarySections(Integer templateGroupId, HttpServletRequest request, Set<String> selected) {
+        String root = getDataDirPath(templateGroupId, request);
+        IwcmFile sections = new IwcmFile(Tools.getRealPath(root + "section"));
+        if (!sections.isDirectory() || !sections.canRead()) return List.of();
+        return getCategoryObjectForSelectGroup(request, sections, root, true, selected).getGroups();
+    }
 
-        String rootDirPath = getDataDirPath(templateGroupId, request);
+    private List<CategoryDto> getCategoryList(HttpServletRequest request, String rootDirPath, boolean includeBlocks) {
         IwcmFile dir = new IwcmFile(Tools.getRealPath(rootDirPath));
-
-        if (dir.exists() && dir.canRead()){
-            categoryList = getCategoryList(request, dir, rootDirPath, true );
+        if (!dir.exists() || !dir.canRead()) return List.of();
+        List<CategoryDto> categories = new ArrayList<>();
+        for (IwcmFile file : FileTools.sortFilesByName(dir.listFiles())) {
+            categories.add(getCategoryObjectForSelectGroup(request, file, rootDirPath, includeBlocks, null));
         }
-        return ResponseEntity.ok( categoryList );
+        return categories;
     }
-
-    private List<CategoryDto> getCategoryList(HttpServletRequest request, IwcmFile dir, String rootDirPath, boolean includeBlocks){
-        List<CategoryDto> categoryList = new ArrayList<>();
-
-        IwcmFile categories[] = FileTools.sortFilesByName(dir.listFiles());
-
-        for (int i=0; i<categories.length; i++)
-        {
-            CategoryDto cat = getCategoryObjectForSelectGroup(request, categories[i], rootDirPath, includeBlocks);
-            categoryList.add(cat);
-        }
-        return categoryList;
-    }
-
-
-
-
 
     @RequestMapping(path = "/categories", method = RequestMethod.GET, produces= MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CategoryDto>> getSelectGroupJSON(@RequestParam(required = false) Integer templateGroupId, HttpServletRequest request) {
-
-        List<CategoryDto> categoryList = new ArrayList<>();
-
-        if ( !isUserAllowed(request) ){
-            return null;
-        }
-
-        String rootDirPath = getDataDirPath(templateGroupId, request);
-        IwcmFile dir = new IwcmFile(Tools.getRealPath(rootDirPath));
-
-        if (dir.exists() && dir.canRead()){
-            categoryList = getCategoryList(request, dir, rootDirPath, false );
-        }
-        return ResponseEntity.ok( categoryList );
+        if (!isUserAllowed(request)) return null;
+        return ResponseEntity.ok(getCategoryList(request, getDataDirPath(templateGroupId, request), false));
     }
 
 
@@ -193,68 +165,45 @@ public class GridEditorController {
      * @param catId
      * @return - objekt GroupDto, ktory sa vklada do json pre selectGroup
      */
-    private GroupDto getGroupObjectForSelectGroup(HttpServletRequest request, IwcmFile file, String rootDirPath, String catId, boolean includeBlocks){
+    private GroupDto getGroupObjectForSelectGroup(HttpServletRequest request, IwcmFile file, String rootDirPath, String catId, boolean includeBlocks, Set<String> selected){
         GroupDto group = new GroupDto();
 
         String virtualPath = file.getVirtualPath();
         String filePathNoExtension = FileTools.getFilePathWithoutExtension(virtualPath);
         String groupId = filePathNoExtension.replace(rootDirPath,"");
-        String textKey = groupId.replace(catId+"/","");
-        String imagePath = getImagePath(filePathNoExtension, request);
-
-        textKey = getTextKey(request, textKey);
+        String groupDirName = groupId.replace(catId + "/", "");
 
         group.setId(encodeId(groupId));
         group.setFilePath(filePathNoExtension);
-        group.setTextKey(textKey);
-        group.setImagePath(imagePath);
+        group.setTextKey(getTextKey(request, groupDirName));
+        group.setImagePath(getImagePath(filePathNoExtension, request));
 
         if(file.isFile()){
 
             String fileType = FileTools.getFileExtension(virtualPath);
 
-            switch(fileType){
-                case "txt":
-                case "html":
-                    group.setAction("block");
-                    break;
-                case "js":
-                    group.setAction("script");
-                    break;
-                default:
-                    //group.setAction("unknown-action");
-                    // TODO: ostatne ignorujeme?
-                    // ake files este mozme zobrat?
-                    return null;
-            }
+            if (isBlockFile(fileType)) group.setAction("block");
+            else if ("js".equals(fileType)) group.setAction("script");
+            else return null;
 
-            String content = FileTools.readFileContent(virtualPath, "UTF-8");
-            String style = getBlockStyle(virtualPath);
-
-            group.setStyle(style);
-            group.setContent(content);
+            group.setContent(readBlockContent(virtualPath, group.getId(), selected));
+            group.setStyle(getBlockStyle(virtualPath));
             group.setPremium( isPremium(groupId) );
-        }else {
-            if(includeBlocks){
-                IwayProperties pageBuilderProp = null;
-                try {
-                    pageBuilderProp = new IwayProperties("utf-8");
-                    String lng = Prop.getLng(request, false);
-                    IwcmFile propFile = new IwcmFile(file, "pagebuilder_"+lng+".properties");
-                    if (propFile.exists()==false){
-                        propFile = new IwcmFile(file, "pagebuilder.properties");
-                    }
-                    if (propFile.exists()) {
-                        pageBuilderProp.load(propFile);
-                        group.setTextKey(pageBuilderProp.getProperty("title", group.getTextKey()));
-                    }
-                } catch (Exception e){
-                    Logger.error(GridEditorController.class, "Error loading pagebuilder properties from file: "+file.getVirtualPath(), e);
+        } else if (includeBlocks) {
+            IwayProperties pageBuilderProp = null;
+            try {
+                pageBuilderProp = new IwayProperties("utf-8");
+                String lng = Prop.getLng(request, false);
+                IwcmFile propFile = new IwcmFile(file, "pagebuilder_" + lng + ".properties");
+                if (!propFile.exists()) propFile = new IwcmFile(file, "pagebuilder.properties");
+                if (propFile.exists()) {
+                    pageBuilderProp.load(propFile);
+                    group.setTextKey(pageBuilderProp.getProperty("title", group.getTextKey()));
                 }
-
-                List<BlockDto> blockList = getBlockList(request, rootDirPath, groupId.replace(catId+"/",""), pageBuilderProp);
-                group.setBlocks(blockList);
+            } catch (Exception e) {
+                Logger.error(GridEditorController.class, "Error loading pagebuilder properties from file: " + virtualPath, e);
             }
+            group.setBlocks(getBlockList(request, rootDirPath, groupDirName, pageBuilderProp, selected));
         }
 
         return group;
@@ -266,34 +215,21 @@ public class GridEditorController {
      * @param rootDirPath
      * @return - objekt CategoryDto, ktory sa vklada do json pre selectGroup
      */
-    private CategoryDto getCategoryObjectForSelectGroup(HttpServletRequest request, IwcmFile f, String rootDirPath, boolean includeBlocks){
+    private CategoryDto getCategoryObjectForSelectGroup(HttpServletRequest request, IwcmFile f, String rootDirPath, boolean includeBlocks, Set<String> selected){
         CategoryDto cat = new CategoryDto();
 
-        if(f.isDirectory()){
-            String catId = FileTools.getFilePathWithoutExtension(f.getVirtualPath()).replace(rootDirPath,"");
-            catId = encodeId(catId);
-            List<GroupDto> groupList = new ArrayList<>();
-            IwcmFile dir = new IwcmFile(Tools.getRealPath(rootDirPath + f.getName()));
-
-            if (dir.exists() && dir.canRead()){
-                IwcmFile groups[] = FileTools.sortFilesByName(dir.listFiles());
-
-
-                for(int j = 0; j < groups.length; j++) {
-                    GroupDto group = getGroupObjectForSelectGroup(request,groups[j], rootDirPath, catId, includeBlocks);
-
-                    if( group != null) groupList.add(group);
-                }
+        if (!f.isDirectory()) return cat;
+        String catId = encodeId(FileTools.getFilePathWithoutExtension(f.getVirtualPath()).replace(rootDirPath, ""));
+        List<GroupDto> groups = new ArrayList<>();
+        if (f.exists() && f.canRead()) {
+            for (IwcmFile file : FileTools.sortFilesByName(f.listFiles())) {
+                GroupDto group = getGroupObjectForSelectGroup(request, file, rootDirPath, catId, includeBlocks, selected);
+                if (group != null) groups.add(group);
             }
-
-            String textKey = getTextKey( request, f.getName() );
-
-            cat.setId(catId);
-            cat.setTextKey(textKey);
-            cat.setGroups(groupList);
-        } else if (f.isFile())  {
-            // TODO: tuna ziaden file nema byt - nejak upozorni
         }
+        cat.setId(catId);
+        cat.setTextKey(getTextKey(request, f.getName()));
+        cat.setGroups(groups);
         return cat;
     }
 
@@ -343,10 +279,10 @@ public class GridEditorController {
      * @param groupDirName
      * @return - objekt BlockDto, ktory sa vklada do json pre SideBar
      */
-    private BlockDto getBlockObjectForSideBar(HttpServletRequest request, IwcmFile blockFile, String rootDirPath, String groupDirName, IwayProperties pageBuilderProp){
-        BlockDto block = new BlockDto();
-
+    private BlockDto getBlockObjectForSideBar(HttpServletRequest request, IwcmFile blockFile, String rootDirPath, String groupDirName, IwayProperties pageBuilderProp, Set<String> selected){
         String virtualPath = blockFile.getVirtualPath();
+        if (!isBlockFile(FileTools.getFileExtension(virtualPath))) return null;
+        BlockDto block = new BlockDto();
         String filePathNoExtension = FileTools.getFilePathWithoutExtension(virtualPath);
         String blockId = filePathNoExtension.replace(rootDirPath,"");
         String textKey = blockId.replace(groupDirName+"/","");
@@ -367,41 +303,34 @@ public class GridEditorController {
             imagePath = "/thumb"+imagePath+"?ip=1&w="+Constants.getInt("pagebuilderLibraryImageWidth");
         }
 
-        String html = "";
-        String action = "";
-
-        switch( FileTools.getFileExtension(virtualPath) ){
-            case "html":
-                // Fallthrough
-            case  "txt":
-                html = FileTools.readFileContent(virtualPath, "UTF-8");
-                action = "block";
-                break;
-            default:
-                // TODO: co s ostatnymi?
-                return null;
-        }
-
         block.setStyle(style);
-        block.setAction(action);
+        block.setAction("block");
         block.setFilePath(filePathNoExtension);
         block.setId(encodeId(blockId));
         block.setTextKey(textKey);
         block.setImagePath(imagePath);
-        block.setContent(html);
+        block.setContent(readBlockContent(virtualPath, block.getId(), selected));
         block.setPremium( isPremium(blockId) );
 
         return block;
     }
 
-    private List<BlockDto> getBlockList(HttpServletRequest request, String rootDirPath, String groupDirName, IwayProperties pageBuilderProp){
+    private static boolean isBlockFile(String extension) {
+        return "html".equals(extension) || "txt".equals(extension);
+    }
+
+    private static String readBlockContent(String path, String id, Set<String> selected) {
+        return selected == null || selected.contains(id) ? FileTools.readFileContent(path, "UTF-8") : null;
+    }
+
+    private List<BlockDto> getBlockList(HttpServletRequest request, String rootDirPath, String groupDirName, IwayProperties pageBuilderProp, Set<String> selected){
         List<BlockDto> blockList = new ArrayList<>();
         IwcmFile tempDir = new IwcmFile(Tools.getRealPath(rootDirPath+"/"+groupDirName));
 
         IwcmFile blocks[] = FileTools.sortFilesByName(tempDir.listFiles());
 
         for (int j = 0; j < blocks.length; j++) {
-            BlockDto block = getBlockObjectForSideBar(request, blocks[j], rootDirPath, groupDirName, pageBuilderProp);
+            BlockDto block = getBlockObjectForSideBar(request, blocks[j], rootDirPath, groupDirName, pageBuilderProp, selected);
             if(block != null) blockList.add(block);
         }
 
@@ -420,7 +349,7 @@ public class GridEditorController {
         String groupDirName = f.getName();
 
         if(f.isDirectory()){
-            List<BlockDto> blockList = getBlockList(request,rootDirPath,groupDirName, null);
+            List<BlockDto> blockList = getBlockList(request, rootDirPath, groupDirName, null, null);
 
             String textKey = categoryDirName+"/"+groupDirName;
 

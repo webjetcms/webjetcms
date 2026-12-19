@@ -214,6 +214,8 @@ Viac informácii je v sekcii [História](../history.md).
 
 ## Uložiť pracovnú verziu
 
+Ak je história stránok vypnutá (`editorDisableHistory=true`), pri úprave existujúcej stránky sa voľba **Uložiť pracovnú verziu** nezobrazí. Zmeny sa uložia priamo a pri dostupnej stránke ich návštevníci hneď uvidia. Zmeny vyžadujúce schválenie alebo odložené publikovanie potrebujú zapnutú históriu.
+
 Po zvolení možnosti Uložiť pracovnú verziu pred kliknutím na tlačidlo Uložiť sa upravená web stránka uloží ako pracovná verzia do histórie. Nebude dostupná pre návštevníkov web sídla.
 
 Umožní vám to aj niekoľko dní pripravovať novú verziu textu web stránky bez dopadu na aktuálne zverejnenú verziu pre návštevníkov. Po uložení pracovnej verzie a znova otvorení editora web stránok sa zobrazí hlásenie, že existuje rozpracovaná verzia stránky. Prejdite do karty História, označte riadok v tabuľke s verziou, ktorú chcete do editora otvoriť (typicky najnovšia verzia na vrchu) a kliknite na žltú ikonu Edituj stránku.

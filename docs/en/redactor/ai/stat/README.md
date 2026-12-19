@@ -8,7 +8,7 @@ The data is displayed for the period you choose (the default range is the last 3
 - **Provider** (e.g. Browser, OpenAI, Gemini)
 - **Group** (e.g. Generation, Analysis, Editing)
 
-You can combine filters as you like to focus on a specific part of your usage. All graphs and the table are updated immediately after changing the filters.
+You can combine request type, provider and group. Applying these filters updates the pie charts, daily charts and call table. The user ranking and user totals table use only the selected date range.
 
 You can find more about parameters in the [settings](../settings/README.md) section.
 
@@ -28,6 +28,8 @@ This graph shows the number of uses of individual AI assistants on specific days
 
 ## Number of tokens used by AI assistants per day
 
+Usage for a tool-assisted answer includes earlier model calls for the same question, such as describing an attached image or correcting invalid arguments. If a later step fails, usage from completed calls stays recorded. Continuing records only new usage.
+
 This chart shows how many tokens (resources) each AI assistant consumed on each day during the given period. Token consumption may not be directly related to the number of uses - but the chart can help you identify over-consumers and consider optimizing their instructions to reduce costs.
 
 ![](graph-3.png)
@@ -38,9 +40,9 @@ The statistics section also offers a table with an overview of all assistant cal
 
 ![](datatable.png)
 
-## TOP 10 users with the highest token consumption
+## Top 10 users by token usage
 
-This chart shows the top ten users with the highest token consumption over the selected period. It allows you to identify the users who contribute the most to the cost of using AI assistants and consider options for optimizing their usage.
+Both the chart and user table sum tokens across all assistants in the selected period. The chart shows the top ten users by that total. The user ID breaks ties in the chart.
 
 ![](graph-4.png)
 

@@ -1,8 +1,23 @@
 # List of changes version 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Development version updated from the main repository.
+
+### AI assistant tools
+
+- **For administrators** – After the upgrade, existing chat assistants with no assigned tools, groups or skills can use all tools available to the signed-in user, including tools that modify records. To limit access, assign specific tools in the [assistant’s instructions](redactor/ai/settings/README.md#card-instructions) (#401).
+- For multi-step requests, [AI Chat](redactor/ai/chat/README.md#tool-calls) can show a task plan and progress for each step. You can reopen the plan in a saved conversation (#401).
+- [AI Chat](redactor/ai/chat/README.md#tool-calls) can find and change records using your permissions. It shows tool calls and write results. Choose **Open result** to open the created record, such as a page version or folder (#401).
+- In [AI Chat](redactor/ai/chat/README.md#selecting-a-skill-group-or-tool), type `$` to select a skill, a tool group or a tool. Each tab shows the number of matches. A colored badge identifies each tool’s HTTP method (#401).
+- You can assign tools, groups and shared [skills](redactor/ai/skills/README.md) to [assistants](redactor/ai/settings/README.md#card-instructions). [Tools](redactor/ai/tools/README.md) lists the available operations, inputs and responses (#401).
+- The [audit log](sysadmin/audit/README.md) records tool calls, the assistant, the REST operation, the HTTP status and related record changes (#401).
+- You can [import and update assistants and skills from GitHub](redactor/ai/github/README.md). Select and preview the files before importing (#401).
+- In [field chat](redactor/ai/chat/README.md#chat-in-the-field-and-in-the-page-editor), expand **Source** to check the selected text or field content before sending. When a tool saves a page, the editor retains the preview and temporary media for the page you are editing (#401).
+- When you [save an assistant-generated image](redactor/ai/datatables/README.md#image-fields), WebJET checks both the entered and suggested filenames in the selected folder. After you return from the dialog, it uses the current image, filename and location (#401).
+- In [AI statistics](redactor/ai/stat/README.md), the provider, request type and group filters also apply to the pie and daily charts. The top ten and the user table use the same totals for the selected period (#401).
+- Links in [documentation quick search](redactor/admin/search/README.md#quick-search-in-the-header) excerpts and answers open the manual in the selected language and go directly to the linked heading when specified (#401).
+- The [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) annotation exposes custom REST operations to assistants. Mark tables that use browser-side paging with `@Datatable(clientSidePaging = true)` so the tool offers the supported parameters. The integration uses `webjet-ai` version `2.2.0` (#401).
 
 ### S3 object storage
 
@@ -22,6 +37,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- When [moving a folder](redactor/webpages/group.md), WebJET checks the entire path to its new parent. It rejects the move if an ancestor is missing or the move would create a cycle (#401).
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
 - In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).

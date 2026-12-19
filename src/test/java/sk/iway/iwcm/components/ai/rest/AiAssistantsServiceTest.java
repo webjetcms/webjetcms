@@ -14,17 +14,33 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
 import sk.iway.iwcm.components.ai.providers.AiAssitantsInterface;
+import sk.iway.iwcm.components.multistep_form.mvc.MultistepFormApp;
+import sk.iway.iwcm.editor.appstore.AppManager;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.json.DataTableColumn;
 
 /** Verifies virtual global-chat bindings without registering a persistent entity. */
 class AiAssistantsServiceTest {
 
+    /** A cache miss discovers assistant targets in JPA entities and AppStore components. */
+    @Test
+    void discoversBothTypesOfAssistantTarget() {
+        Cache cache = mock(Cache.class);
+        try (var caches = mockStatic(Cache.class); var applications = mockStatic(AppManager.class)) {
+            caches.when(Cache::getInstance).thenReturn(cache);
+            applications.when(AppManager::getPackageNames).thenReturn(List.of(
+                AssistantDefinitionEntity.class.getPackageName(), MultistepFormApp.class.getPackageName()));
+            List<String> options = new AiAssistantsService(List.of()).getClassOptions("sk.iway");
+            assertTrue(options.contains(AssistantDefinitionEntity.class.getName()));
+            assertTrue(options.contains(MultistepFormApp.class.getName()));
+        }
+    }
+
     /** Offers global bindings in their respective inputs and preserves previously entered target fields. */
     @Test
     void autocompleteOffersVirtualChatTarget() {
         Cache cache = mock(Cache.class);
-        when(cache.getObject("AiAssistantsService_classFieldsMap"))
+        when(cache.getObject("AiAssistantsService_classFieldsMap", Map.class))
             .thenReturn(Map.of("sk.iway.iwcm.doc.DocDetails", List.of("data")));
         try (MockedStatic<Cache> caches = mockStatic(Cache.class)) {
             caches.when(Cache::getInstance).thenReturn(cache);
@@ -69,6 +85,16 @@ class AiAssistantsServiceTest {
             when(column.getClassName()).thenReturn("top-search-field");
             when(column.getRenderFormat()).thenReturn("dt-format-image");
             assertTrue(AiAssistantsService.getAssistantAndFieldFrom("image", column, entity).isEmpty());
+
+            chat.setClassName("%DocDetails!");
+            chat.setFieldTo("%highlight");
+            when(column.getClassName()).thenReturn("is-highlighted");
+            assertEquals(List.of(chat), AiAssistantsService.getAssistantAndFieldFrom("title", column, entity));
+            when(column.getClassName()).thenReturn("is-highlighted ai-off");
+            assertTrue(AiAssistantsService.getAssistantAndFieldFrom("title", column, entity).isEmpty());
+            chat.setClassName(entity);
+            chat.setFieldTo("title");
+            assertEquals(List.of(chat), AiAssistantsService.getAssistantAndFieldFrom("title", column, entity));
         }
     }
 

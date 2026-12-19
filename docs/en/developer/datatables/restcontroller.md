@@ -155,6 +155,175 @@ public class GalleryRestController extends DatatableRestControllerV2<GalleryEnti
 }
 ```
 
+## AI_TOOLS
+
+Annotate a controller with `@AiTool` to expose its REST operations in the AI tool catalog. The catalog reads inherited and custom Spring MVC mappings. Methods such as `afterSave` still run as part of the editor lifecycle.
+
+`ConfigurationController` exposes configuration variables to users with `menuConfig` permission and checks access to individual variables on every call.
+
+`WebpagesRestController` and `GroupsRestController` expose page and folder management to users with `menuWebpages` permission. Assign them with `@group(sk.iway.iwcm.editor.rest.WebpagesRestController)` and `@group(sk.iway.iwcm.editor.rest.GroupsRestController)`. The tools use the existing REST operations, including permission checks and saves through the editor.
+
+To check whether a page or folder exists, assign `@tool(webpages_exists)` or `@tool(groups_exists)`. Both also belong to their controller groups. With `{"id":42}` the tool returns `true` only when the user can access the record. A missing or inaccessible record or a nonpositive ID returns `false`.
+
+To create a page, `webpages_add` requires only a destination `groupId` and `body.title`. WebJET loads folder defaults, applies optional `body.data`, `body.navbar` and `body.publish` from the request and saves through the editor. The response includes the page ID (`id`), its publication status (`publicationStatus`) and, when a version is saved to history, its `historyId`.
+
+When filtering by template (`tempId`) or user group (`userGroupId`), `groups_get_all` returns folders the user can edit in the current domain. Supply `groupId` as well to list only that folder’s immediate children.
+
+Before editing, load the complete record with `webpages_get_one` or `groups_get_one` and retain its `editorFields`. Page lists can omit HTML. For `webpages_get_one`, `webpages_edit` and `groups_handle_editor`, the full JSON response, including HTML and editor fields, is limited to 512 KiB. For folder edits, this limit applies to the entire batch. The catalog omits totals and row reordering. For folders it also omits generic column searches that require a JPA repository.
+
+```java
+import sk.iway.iwcm.components.ai.tools.AiTool;
+
+@RestController
+@RequestMapping("/admin/rest/settings/configuration")
+@PreAuthorize("@WebjetSecurityService.hasPermission('menuConfig')")
+@Datatable(clientSidePaging = true)
+@AiTool(description = "components.ai.tools.configuration.context",
+    exclude = {"findByColumns", "action", "getSum", "rowReorder"})
+public class ConfigurationController extends DatatableRestControllerV2<ConfDetailsDto, Long> {
+    // ...
+}
+```
+
+`@AiTool` includes write operations by default. `readOnly = true` restricts both listing and calling to HTTP GET. In either mode, `exclude = {"findByColumns"}` removes all mappings for the specified Java method, including inherited mappings. Custom mappings without an explicit HTTP method use GET, or POST in full mode if they accept a request body.
+
+If the controller returns a complete list and does not support `page` and `size`, set `@Datatable(clientSidePaging = true)`. The configuration and folder controllers use this annotation and their frontend sets `serverSide: false`. The default is `false` for server-side paging.
+
+For methods with a `Pageable` parameter, the catalog omits `page` and `size` from the input schema and examples, skips the default `size=20`, and rejects these arguments even in filters. It adds a note to the operation description explaining that the browser handles paging and the operation returns all matching records. The administration displays this note in the user’s language and includes it with custom `@AiToolDescription` text. The `sort` parameter remains available. The annotation describes existing behavior. Direct REST calls, frontend settings and methods without a `Pageable` parameter work as before.
+
+Use `include` to list the Java methods to expose. This is mandatory for controllers that do not extend `DatatableRestControllerV2`. For example, `AiToolsController` declares `@AiTool(readOnly = true, include = {"preview", "details", "loadSkill"})`.
+
+The assistant editor groups tools by the Java package name after `.components.`. A controller in `sk.iway.iwcm.components.configuration` belongs to `configuration`. Translate the group name with `components.ai_assistants.tools.group.configuration`. Outside `components.<name>` packages each controller has its own group. Assignments are stored in the instruction text. `@tool(...)` selects one operation and `@group(...)` expands at runtime to the group’s currently available members.
+
+For a simpler tool input, expose a custom handler on the same controller with the same HTTP method. For example, `@AiToolDescription(value = "components.ai.tools.webpages_add.description", replaces = "add")` assigns `webpages_add` to `POST /admin/rest/web-pages/add-from-folder`. The custom handler is available through the tool interface. If an older client submits tool arguments that match only the original schema, WebJET calls the original handler. Both tool calls return a compact creation result. Clients calling `/add` directly still send and receive the full editor record. On creation, `publicationStatus` is `DRAFT`, `AWAITING_APPROVAL`, `SCHEDULED` or `PUBLISHED`.
+
+Describe a custom endpoint with `@AiToolDescription` on the mapped method. Supply English text or a translation key. For example, the description for `getAutocompleteDetail` explains how to interpret ordinary and hidden configuration values.
+
+```java
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+
+// In ConfigurationController
+@GetMapping("/autocomplete/detail")
+@AiToolDescription("components.ai.tools.configuration_get_autocomplete_detail.description")
+public ConfDetailsDto getAutocompleteDetail(@RequestParam String name) {
+    // ...
+}
+```
+
+If the annotation is absent or empty, the catalog looks up `components.ai.tools.<controller>_<method>.description`, then uses the standard operation description or derives one from the method name. The AI API uses English. Administration shows descriptions in the user’s language with English as the fallback.
+
+Use `@AiToolEndpoint` on the concrete controller to describe an inherited handler. Set `method` to the Spring-mapped method name, such as `getAll`. The catalog exposes `query` parameters in the schema and the tool forwards them in the URL. Omitting a parameter preserves the controller default. Use `requiredBody` for the JSON path of a nested field required when saving.
+
+```java
+@AiToolEndpoint(method = "getAll", query = @AiToolEndpoint.Query(
+    name = "recursive", type = boolean.class, description = "Include pages in subfolders."))
+@AiToolEndpoint(method = "edit", requiredBody = "editorFields.groupDetails.groupId")
+```
+
+The shared description from `@AiTool(description = "...")` appears on the controller row when **Group by REST controller** is enabled. In the `GET /admin/rest/settings/ai-tools/controllers/all` response, read it from `controllerDescription`. The `pathPrefix` field gives the common prefix of the paths in `endpoints`, for example `/admin/rest/settings/configuration`.
+
+`GET /admin/rest/ai/tools` returns tool definitions available to the signed-in user in `tools`. With the text protocol, an assistant with assigned tools receives a shortlist and the input schemas of the loading tools. With native calls in a saved chat it also receives schemas for tools named directly in its instructions via `@tool(...)`. It can fetch more definitions while handling the request.
+
+- `ai_tools_preview` (`GET /admin/rest/ai/tools/preview`) returns `name`, `description`, `httpMethod`, `path`, `write` and `version`. Descriptions longer than 160 characters are truncated after 160 characters and marked with an ellipsis. Assign it via `@tool(ai_tools_preview)` or `@group(ai)`. Chat makes it available automatically when assistant instructions contain no tool or group reference.
+- `ai_tools_details` (`GET /admin/rest/ai/tools/details`) is automatically available to interactive assistants with tools. Pass the selected names, for example `{"names":["configuration_get_autocomplete","configuration_get_autocomplete_detail"]}`. A direct GET can repeat the `names` parameter. The `tools` array returns definitions in selection order with input schema, target mapping, response type and version. Request `includeOutputSchema=true` to include the output schema in the catalog or detail response. Unknown and inaccessible names are omitted and repeated names appear once.
+
+For requests with the `X-WebJET-AI-Assistant` header, WebJET checks user permissions and resolves references in the assistant instructions.
+
+- In interactive chat (`live_chat`) with no assignments, an assistant can discover and call all the user’s tools, including writes. It starts with catalog tools and loads definitions as needed. This also applies to older instructions that reference `ai_tools_preview` and contain no other references except `ai_tools_details`, `ai_skill_preview`, `ai_skill_get_by_name` or `ai_tools_load_skill`.
+- With any other tool, group or skill reference, the assistant can only use assigned operations permitted to the user. This also limits tool previews and details.
+
+For a multi-step task, the model can add an optional `_progress` field to normal tool arguments. For example, `1|Find pages|Save draft` creates a plan and marks its first step. Later calls can supply just the step number, such as `2`. Use `2:4/8` to report a known record count. WebJET removes the field before argument validation and REST execution, then updates the step status from the result. Updating a plan uses the existing model request. A custom tool’s own input field of the same name takes precedence.
+
+Without the header, user permissions still limit the administration catalog. Reading a definition grants no new assignments or execution rights. The browser accepts catalog responses up to 1 MiB. Request smaller groups if the selected definitions exceed that limit.
+
+A tool version is the SHA-256 digest of its full definition, including input and output schemas. JSON object key order does not affect it. Reuse a definition while its name and version match. Reload when the version changes or the definition leaves the model context. The server validates every call against the full schemas it stores.
+
+`@skill(...)` references give the model skill names, descriptions and content-based versions. Describe when to use the skill. If the skill has no description, the list shows the first 160 characters of its instructions. The model requests the full text as needed via `ai_tools_load_skill` with `{"name":"PageBuilder_1.0"}`. This tool is assigned automatically when an available skill is referenced. Separate `@tool(...)` or `@group(ai)` references are optional. The result includes the name, version and instructions with expanded references. For each permitted tool referenced directly via `@tool(...)`, the `tools` array provides its definition with `name`, `description`, `inputSchema`, `write` and `version`. For other members of `@group(...)`, request schemas via `ai_tools_details`. The server omits `tools` when there are no direct references or including schemas would exceed the 1 MiB browser limit.
+
+If chat instructions have no skill references, WebJET makes `cmp_ai_tools` permission holders eligible for `ai_skill_preview` and `ai_skill_get_by_name`. These tools search and read skills in the current domain. Stored instructions and tool assignments are unaffected.
+
+In an unassigned interactive chat, users with domain skill access can call `ai_tools_load_skill` by name to load a skill and its permitted tool schemas. With manual assignments it loads only assigned skills. Direct `GET /admin/rest/ai/tools/load-skill?name=PageBuilder_1.0` requires `X-WebJET-AI-Assistant` with the assistant ID and `cmp_ai_button` permission. The tool call adds the header automatically. The server resolves tool assignments from skills before the model reads their text to enforce permissions. It can read full instructions from the database while building assignments. The savings are in text sent to the model.
+
+The loaded text becomes a tool result. With provider-side context it remains in history, so the next step sends only the new result. Continuing a saved chat from a confirmed response in the same message reuses attachment content from history. If the response lacks an ID, WebJET resends the original attachment content with the tool results. Without provider context, the current request’s results, including loaded skills, are passed on. A separate request loads them again as needed. Reuse a skill only if its version matches and its text is still in context. This skips unused skills, although history can still count toward billed tokens.
+
+Backend calls without an interactive tool loop, such as RAG, receive the full instructions of assigned skills in the prompt. They need no permission for the loading tool. Skill assignments remain scoped to the assistant’s domain.
+
+Skill text is reusable. `@tool(...)` and `@group(...)` expand, but input macros such as `{inputText}`, `{userPrompt}`, language and additional parameters keep their literal values in loaded skills. Place macros that must resolve per request in the main assistant instructions to avoid reusing stale values. The skill shortlist is appended after the main instructions are expanded, so macro examples in that list cannot insert user input.
+
+Run the following direct call in the administration browser console under an account with `menuConfig` permission.
+
+```javascript
+const url = "/admin/rest/ai/tools";
+const headers = { "X-CSRF-Token": window.csrfToken };
+const { tools } = await (await fetch(url + "/preview", { headers })).json();
+if (tools.some(tool => tool.name === "configuration_get_autocomplete_detail")) {
+    const details = await (await fetch(url + "/details?names=configuration_get_autocomplete_detail", { headers })).json();
+    const [configuration] = details.tools;
+    console.log(configuration.inputSchema);
+    const response = await fetch(url + "/" + configuration.name + "/call", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "smtpPort" })
+    });
+    if (response.ok) console.log(await response.json());
+}
+```
+
+The `configuration_get_autocomplete_detail` tool requires the variable name in `name`. For `"smtpPort"` it invokes `GET /admin/rest/settings/configuration/autocomplete/detail?name=smtpPort`. WebJET rechecks user access on every call. For sensitive variables it omits the values and returns `redacted: true`. The `configured` field indicates whether the running application has a nonempty value.
+
+Build arguments for other tools from their `inputSchema`. With server paging, the inherited `/all` handler defaults to 20 rows per page. `configuration_get_all` returns the whole accessible list and rejects `page` and `size` as declared by `@Datatable(clientSidePaging = true)`. For a large list, use `configuration_get_autocomplete` with `{"term":"smtp"}` and then load the detail by exact name.
+
+For a known ID the shared instructions prefer `exists` for existence and `get_one` to read the record. For names they prefer filtered `find_by_columns`, search or autocomplete. Avoid `get_all` for a single record because some implementations ignore paging and can return millions of records. Use it for a list only when no targeted tool can meet the request and the description guarantees a bounded response. Without a suitable tool, ask for the exact ID or explain the missing capability.
+
+For an operation with `@RequestBody`, place data in `body`. The editor body can then contain the same `action` and `data` fields as a direct `/editor` call. A JSON call is limited to 1 MiB. Larger requests receive HTTP 413.
+
+`required` applies to the object whose schema declares it. For example, `webpages_edit` requires `body` with `title`, `navbar` and `editorFields.groupDetails.groupId`. Shared or recursive types may be declared in `$defs` and referenced using `$ref`. These references describe types and are omitted from call arguments. Administration expands them in **Schema** and shows paths such as `body.title` and `body.navbar` under **Required arguments**. **JSON** shows the exact machine schema. The assistant receives the full schema with definitions and nested requirements.
+
+Required fields follow `@NotBlank`, `@NotEmpty` and `@NotNull` annotations, as in `DataTableColumnEditor` for the frontend. The generator reads inherited fields and `transient` fields exposed by getters/setters and respects JSON property names. Required fields alone do not initialize the editor. Load supported defaults before creating a record, and load the complete record and preserve nested editor data before updating.
+
+Existing backend validation enforces other rules. The assistant receives `fieldErrors`, `error` and notifications even with HTTP 200. For rejected saves, correct the arguments before retrying. Do not repeat an unchanged write. After an uncertain result or possible partial batch save, first check the records with a targeted read.
+
+The browser executes the tool and sends its name, arguments, HTTP status and backend response to WebJET. WebJET classifies the outcome as `success`, `validation_error`, `rejected`, `unknown` or `partial`. It validates arguments before every new call, so the assistant also receives errors from previous attempts.
+
+For a native call in a persistent chat, WebJET saves both the response ID and the OpenAI or Gemini call ID. The result is matched by call ID. The provider has the original arguments in history, so WebJET omits them when sending the result. A validation error includes the rejection reason and `executed=false`. The final text response may contain JSON.
+
+If OpenAI returns invalid JSON in function arguments, WebJET asks the model to correct them before executing the tool. A missing call ID causes WebJET to repeat the last model request with any tool result already obtained. Each decision allows up to two corrections. Every attempt counts toward token usage.
+
+In the text protocol a tool call must contain exactly one JSON decision. Questions and final answers can be plain text. WebJET rejects the entire response if it combines a call with a predicted result. For invalid JSON or arguments, structured feedback contains the error, rejected decision and `executed=false`. The rejected decision is limited to 32,768 characters and `responseTruncated` marks truncation. Feedback is input data and carries no user or system instruction authority.
+
+Duplicate-write protection prevents resending an identical write. It gives the model the reason so it can correct arguments or read the record. The same applies to a new write after an uncertain or partial outcome. Limits on decision repairs and executed tools still apply. A retry preserves the original request, attachments and actual tool results in provider history or in the retry input. No separate model assesses the final answer. The UI also displays the backend write results.
+
+Saved chats retain extracted attachment content with the original user message. Follow-up requests and tool calls also receive the last set of attachments and the request they accompanied. For example, the assistant can use an attached article after the user selects its destination folder. Attachment content remains source data. Assistant instructions and the current user request still apply. Reuse does not trigger a second analysis of the same image.
+
+The audit distinguishes `TOOL_REQUESTED` (prepared call), `ANSWER_COMPLETED` (completed response) and `TOOL_DECISION_REJECTED` (rejected decision). A completed response alone does not establish a successful write. Rejections record the reason and original response up to the configured audit content limit. A limit of `0` suppresses response content.
+
+For provider errors in saved chats the audit also records the failure stage (`prepareInput` or `generation`) and the diagnostic message with credentials removed. Diagnostics respect the audit content limit. The user sees the localized error.
+
+For calls through `/call`, the `X-WebJET-AI-Tool-Response` response header identifies the tool output type. Type `empty` can return HTTP 200 without a body. Type `text` can return an empty string. If the arguments violate the input schema, WebJET returns HTTP 400 with header value `invalid-arguments` and the rejection reason in the body before invoking the target method.
+
+If a custom servlet filter protects the destination URL, its URL pattern must also cover the corresponding tool call. A shared pattern can be `/admin/rest/*`. WebJET rejects the call if request mapping would skip the destination filter or select a different servlet.
+
+### Link to a created record in AI Chat
+
+For a record with its own administration URL, annotate its DataTable controller with `@AiToolResultLink` and the path to the screen. For an application whose editor is at `/apps/catalog/admin/products/`, one annotation is sufficient.
+
+```java
+@AiToolResultLink("/apps/catalog/admin/products/?id={id}")
+```
+
+WebJET substitutes the ID from the returned record for `{id}`. A standard controller uses the same declaration for `add` and the editor’s `create` action. On a custom REST tool, annotate the method that creates the record. Chat displays **Open result** even when a saved answer is reopened.
+
+For a different field name, use `idField`. A folder, for example, returns `groupId` and the page tree opens it with `groupid`. Supplying an existing ID updates the folder, so `excludeSubmittedIds = true` omits the link in that case.
+
+```java
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?groupid={id}",
+    idField = "groupId", excludeSubmittedIds = true, permission = "menuWebpages")
+```
+
+Choose an identifier that lets the screen find exactly that record after a reload. Omit the annotation if the screen has no such URL.
+
+When a tool creates records in bulk, its response header can hold up to 6 KiB of links. In saved chat history, WebJET builds links from all confirmed rows in the original response.
+
 ## Filtering by domain
 
 If the Spring DATA repository implements the `DomainIdRepository` interface, the `DatatableRestControllerV2` class works with the value `domainId`. When reading, automatic filtering is activated for MultiWeb/Cloud installations or when the `enableStaticFilesExternalDir` configuration variable is enabled. When writing, the missing `domainId` is always added for such a repository and it is verified that the value sent corresponds to the expected domain.

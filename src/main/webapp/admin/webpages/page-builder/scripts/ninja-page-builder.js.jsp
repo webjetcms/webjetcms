@@ -550,15 +550,17 @@
             WJ.notifySuccess(me.ui.labels.copied, '', 5000);
         },
 
-        /** Remaps colliding authored IDs and local references while keeping generated tabs stable. */
+        /** Remaps colliding IDs and local references in a detached copy, including generated tab anchors. */
         prepare_workbench_paste_ids: function(root) {
             var elements = root.find('*').addBack(), ids = new Map(), suffix = this.user_style.counter();
+            var selectorId = 'data-' + this.options.prefix + '-selector-id';
             elements.filter('[id], .tab-pane').each(function(index) {
                 var oldId = this.id;
                 var isTab = $(this).is('.tab-pane');
                 if (!oldId && !isTab) return;
                 if (!oldId || document.getElementById(oldId)) {
                     this.id = 'pb-paste-'+suffix+'-'+index;
+                    if (this.hasAttribute(selectorId)) this.setAttribute(selectorId, this.id);
                     if (oldId) ids.set(oldId, this.id);
                 }
                 // The tab generator derives IDs from data-title again on every grid change.
@@ -3027,7 +3029,9 @@
             cloned_editors.removeAttr("data-ckeditor-instance");
             cloned_editors.removeClass("editableElement cke_editable cke_editable_inline cke_contents_ltr cke_show_borders");
 
-            if(!this.duplicate) {
+            if (this.duplicate) {
+                this.prepare_workbench_paste_ids(clone);
+            } else {
                 this.focus_ckeditor_element(this.get_surviving_ckeditor_element(moving));
                 this.destroy_ckeditor_instances(moving);
                 $(moving).unbind().off().remove();

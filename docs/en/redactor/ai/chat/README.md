@@ -6,7 +6,7 @@ There are two ways to open a chat:
 
 | Location | What is it for? | Working with page content |
 | --- | --- | --- |
-| **AI Chat** tab in quick search | Individual conversations, work with attachments and saved history. | The content of the open page is not sent. You can copy the response. |
+| **AI Chat** tab in quick search | Standalone conversations, attachments and saved history. | **No editor content included** above the message field means the open page’s content is excluded. You can copy the answer. |
 | AI button next to a field or in the editor panel | Design and edit the content of a specific field, text, or PageBuilder page. | The assistant will receive the content according to the source field settings or the selected text. You will only enter the answer after your own confirmation. |
 
 ## Starting a conversation
@@ -16,9 +16,11 @@ There are two ways to open a chat:
 3. Type your request and send it using the up arrow key or the **Enter** key. **Shift+Enter** inserts a new line.
 4. Write another request in the same field. For example, after designing the training program, you can request to shorten it or add a break.
 
-If the assistant has progressive loading enabled, the answer will be added in parts. The **Stop** button with the square icon will interrupt the generation. The text already received will remain displayed. Closing the dialog or switching tabs will not stop the generation.
+If streaming is enabled, answers in chats without tools appear progressively. When tools are used, you see call progress followed by the completed answer. Choose **Stop** (the square icon) to interrupt generation. Text already received stays visible. Generation continues if you simply close the dialog or switch tabs.
 
-Replies display Markdown including headings, lists, highlighting, and tables. The sender's name displays the time of the message, and **Tokens Used** appears below the reply. The **Copy** button copies the original text, including Markdown tags. The names of the button icons appear in a bubble upon mouseover or keyboard focus.
+Replies display Markdown headings, lists, emphasis and tables. Each message shows the time beside the sender. The count next to **Copy** shows the tokens used for that answer. Hover over, focus or tap the gauge beside the message field to see input, output and total tokens for the conversation. If an older conversation has only a total, the input and output counts show a dash. **Copy** copies the original Markdown. Hover over or focus an icon button to see its label.
+
+If the assistant needs a destination for a web page, its reply opens a folder tree. Select a folder you can edit, check its path and choose **Use folder**. Chat sends the folder ID as the next message. This selection preserves the last folder you opened under **Web pages**.
 
 If the assistant returns HTML code, for example when creating a PageBuilder page, the **Content Draft** tab will appear. When the answer is complete, its **Preview** will automatically open and the older draft will be collapsed. Explanation outside the HTML block remains visible.
 
@@ -31,19 +33,75 @@ Previewing the design does not change the content of the field or page. You inse
 
 ![Chat with training program table and open chat history](chat-history.png)
 
+## Selecting a skill, group or tool
+
+Type `$` in the message. **All** shows the first two items in each category available to the assistant under your permissions. Open a category tab to see its full list.
+
+![Skill, group and tool suggestions after typing $](chat-references.png)
+
+1. After `$` type part of a name or description. You can also search tools by HTTP method, for example `$POST`. A colored badge identifies the method.
+2. Narrow the results with **Skills**, **Tool groups** or **Tools**. The tab count shows the number of matches. Each group shows how many of its tools the assistant can use.
+3. Click an item or select it with **↑** and **↓** and confirm with **Enter** or **Tab**. Press **Esc** to close the menu without selecting.
+
+Press **Shift+Tab** in the message field to reach the tabs. Select a tab with **←** and **→** and confirm with **Enter**.
+
+A highlighted reference replaces the search term in your draft.
+
+- **Skills** have a purple background. Use `@skill(Create a page draft)` to ask the assistant to follow that procedure.
+- **Tool groups** have a pale yellow background. With `@group(configuration)` the assistant selects a suitable tool from the Configuration group.
+- **Tools** use their HTTP method color. For example, `GET` is green, `POST` blue and `DELETE` red. Use `@tool(webpages_add)` to select a specific operation, in this case adding a page.
+
+When typing a reference by hand, enter the closing parenthesis to highlight it. Selecting a tool leaves it in the draft. Complete the request and send the message. Your permissions and any confirmations still apply.
+
+## Tool calls
+
+If the provider supports tools and no tools, groups or skills have been explicitly assigned, a chat assistant can find and use the signed-in user’s tools, including write operations. An administrator can narrow the selection in the [assistant instructions](../settings/README.md#card-instructions). For example, if you ask for a draft based on an attachment, the assistant can save it during the conversation.
+
+For a complex request the assistant can display a **Task plan** after loading the skills and tools it needs. WebJET highlights the current step and updates its status from the tool result. If the total is known, a step can show progress such as 24 of 56 pages checked. The assistant can revise the plan on later calls. Reporting progress uses the existing model request.
+
+Click the heading to expand or collapse the plan. A successful response automatically collapses a fully completed plan. Saved chats retain its latest state even if the task was interrupted.
+
+![Expanded task plan showing completed steps](chat-plan.png)
+
+While a tool is running, its name is visible. Expand **Tool calls** to see the calls in order. A write also shows its outcome and any returned record IDs below the reply. A batch can save some rows even if the tool reports an error. For partial or uncertain outcomes chat omits record links. Check the returned IDs and the other batch rows in the destination table before retrying.
+
+When a tool confirms creation and supplies a URL, choose **Open result**. A new tab opens the saved page version or selects the created folder in the tree. The link is also available on the answer in chat history.
+
+In a saved chat you can cancel a pending write with **Stop**, including from another browser tab. A write already in progress may finish.
+
+### Example of creating a page draft
+
+In this example the assistant has a page-management skill that includes `webpages_add`. You need permission to add pages and access to the destination folder in the current domain.
+
+1. Open **Search… → AI Chat**, start a new chat and select the assistant.
+2. Enter “Draft a page called WebJET CMS training inviting editors to a training session. Ask me for the destination folder before saving.”
+
+![Selected assistant and a request to create a draft page](chat-tools-start.png)
+
+3. When prompted, select a destination in the tree, check the path underneath and choose **Use folder**. Chat sends the selection to the same conversation.
+
+![Selecting the destination folder before saving](chat-folder.png)
+
+4. Wait for the reply, then expand **Tool calls**. Here `ai_tools_load_skill` loads the skill and `webpages_add` creates the page. The order and number of calls depend on the assistant, model and request.
+5. The reply shows **Draft created** and the page ID. Choose **Open result** to inspect the version in a new tab. Depending on the save result, chat can also report a page awaiting approval, scheduled for publication or published. You can request edits in another message. An assistant with an editing tool can save them.
+
+![Created draft with the page ID and Open result link](chat-tool-calls.png)
+
+The screenshots use sample data. Page IDs and token counts will vary. A tool can change a record during the conversation. **Append** and **Replace content** insert the text reply into an editor field. If you only want a suggestion without saving, say so in your request.
+
 ## New chat and return to conversation
 
 **New Chat** starts a separate conversation with the selected assistant. The last assistant selection on the **AI Chat** tab is saved in the user's administration settings and is restored even after refreshing the page or logging in again. If the assistant is no longer available, the first one from the current menu is selected. The chat next to the field uses the assistant selected in the editor.
 
 If a reply is still being generated, **New Chat** will stop it. This does not delete the saved conversation: it remains in the history.
 
-Switching an assistant restores their last opened conversation, including the drafted message and unsent attachments. The same data is preserved when switching tabs and closing and reopening the dialog until you leave the current administration page. Drafted messages and unsent attachments are not saved to the server.
+Sending the first message locks the assistant for the conversation. Choose **New chat** to select another. Unsent text and attachments survive tab changes and reopening the dialog until you leave the current administration page. The server does not store drafts or unsent attachments.
 
 ### Saved and temporary conversations
 
 For **OpenAI** and **Gemini** assistants with the **Enable temporary chat** option turned off and models that support chat, sent messages and replies are stored on the server. You can find them in the history even after refreshing the page or logging in again. Conversations and attachments are only accessible to their owner in the respective domain.
 
-With other settings, the interface will warn that the conversation is not being saved. Such a chat is not added to the history and you cannot upload attachments to it. After leaving or refreshing the page, its displayed content is lost. Preserving the previous context with the provider is controlled by the assistant settings; the message list in the window alone does not guarantee that the model is working with the entire conversation.
+For other settings, the interface indicates that the conversation will not be saved to history. Quick search supports uploads only in a saved chat. In [field chat](#chat-in-the-field-and-in-the-page-editor), OpenAI and Gemini also accept attachments in temporary conversations. Leaving or reloading the page clears the displayed conversation. The assistant settings govern how the provider retains context. The visible message list alone does not establish that the model sees the complete conversation.
 
 ### Platoon history
 
@@ -59,7 +117,7 @@ The continuation uses the context stored with the provider. If the provider is n
 
 In a conversation, click the **Delete** trash icon and confirm the deletion. WebJET will first ask the provider to delete the saved responses, and then delete the local history and attachments.
 
-If the provider does not confirm the deletion, the conversation will remain marked for deletion. You can repeat the action using the button in the conversation. In the case of an aborted request without a response ID returned, it may not be possible to confirm a complete deletion; the interface will display the appropriate status.
+If the provider fails to confirm deletion, retry or choose **Delete from WebJET**. If an interrupted request has no response ID, choose **Delete from WebJET**. Confirmation removes local history and attachments. Responses may remain at the provider and can no longer be deleted through WebJET.
 
 ## Attachments
 
@@ -101,6 +159,10 @@ In the video you will see how to prepare an invitation from the attached trainin
 
 In a text field or in the editor toolbar, click the AI ​​icon and select an assistant with a request type of **Chat**. Type your entry and submit it. Selected text in the supported editor takes precedence over the contents of the set **Source field**. If you do not select text, the source field is used. If this is not set either, the contents of the field or page are not submitted. The same rule applies to saved and new records and bulk editing.
 
+Before sending, expand **Source** to see what the assistant will receive from the editor. Returning to the editor closes the preview. Reopen it to see the current content. If editing has invalidated the selection, chat asks you to select the text again and reopen the assistant. Your draft message stays in chat. Assistants using the **Browser** provider receive only your message.
+
+![Preview of the source field in editor chat](chat-source.png)
+
 When selecting text in the editor, the assistant is also instructed to return only the modified HTML fragment, preserving its structure. For example, when requesting bold text, it should add `<strong>` tags directly to the text without adding a title or PageBuilder wrappers. This instruction takes precedence over the assistant's rules for creating the entire page when editing the selection and does not depend on the set CSS wrapper classes. It applies to both temporary and saved chats processed by the server provider.
 
 You can move the chat window by dragging the top bar so that it doesn't cover the text on the page. After focusing the bar with the **Tab** key, you can also move it with the arrows; with **Shift**, you move in larger steps. You can also edit the editor content when the chat is open.
@@ -138,6 +200,6 @@ Closing the AI ​​window will preserve the draft message and unsent attachmen
 - **No assistant available:** The administrator must enable the assistant with the request type **Chat**, configure its provider, and add `top-search-field` to the target fields or `CHAT_SEARCH` to the entities. The procedure is in [chat assistant settings](../settings/README.md#chat-assistant-settings).
 - **The button to add attachments is inactive:** the assistant does not support attachments, the chat is currently processing a request, or is read-only. Additionally, conversation saving must be enabled on the AI ​​Chat tab in Quick Search.
 - **The attachment cannot be processed:** check the format, size and readability of the text; for images, also check that the model supports image input.
-- **Response could not be completed:** The chat will display the reason and, depending on the type of error, offer to repeat the request or start a new chat. Requests are not automatically repeated.
+- **Invalid tool step** means WebJET could not process a step proposed by the model. The model receives the reason and can correct the step up to twice. If a tool already found or saved a record, the model uses that result during correction. Each provider correction consumes tokens. If the answer still fails, chat offers a retry or a new conversation depending on the error. A retry replaces the previous attempt beneath the original question.
 
 Details of storage and the REST interface are in the [programmer documentation](../../../custom-apps/apps/ai/assistants/README.md#saved-conversations).

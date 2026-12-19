@@ -10,12 +10,15 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -49,7 +52,7 @@ public class MultigroupService {
     }
 
     /**
-     * Checks folder permissions for destinations that would create new multigroup copies.
+     * Checks new copy destinations and prevents tools from permanently deleting omitted copies.
      * The master's stored mappings exclude existing shared-copy folders from this check.
      * Permissions for the master page itself are checked by {@link EditorService#checkSavePermissions}.
      *
@@ -57,7 +60,9 @@ public class MultigroupService {
      * @param otherGroups submitted copy folders; {@code null} leaves the caller's behavior unchanged
      */
     public void checkNewCopyGroupPermissions(int masterDocId, List<GroupDetails> otherGroups) {
-        if (otherGroups == null || otherGroups.isEmpty()) return;
+        if (otherGroups == null) return;
+        boolean toolRequest = AiToolService.isToolRequest(request);
+        if (otherGroups.isEmpty() && !toolRequest) return;
 
         Set<Integer> newGroupIds = new HashSet<>();
         for (GroupDetails group : otherGroups) {
@@ -69,7 +74,8 @@ public class MultigroupService {
         if (masterDocId > 0) {
             for (Integer docId : MultigroupMappingDB.getSlaveDocIds(masterDocId)) {
                 DocDetails slave = docDB.getBasicDocDetails(docId, true);
-                if (slave != null) newGroupIds.remove(slave.getGroupId());
+                boolean retained = slave != null && newGroupIds.remove(slave.getGroupId());
+                if (toolRequest && !retained) throw permanentCopyDeletion();
             }
         }
 
@@ -79,6 +85,10 @@ public class MultigroupService {
                 throw new RuntimeException(editorService.getProp().getText("admin.editPage.error"));
             }
         }
+    }
+
+    private ResponseStatusException permanentCopyDeletion() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, editorService.getProp().getText("editor.aiTrashOnly"));
     }
 
     /**
@@ -115,6 +125,9 @@ public class MultigroupService {
 				toDelete.add(docId);
 			}
 		}
+
+		// Recheck the actual removal list in case the mappings changed after validation.
+		if (!toDelete.isEmpty() && AiToolService.isToolRequest(request)) throw permanentCopyDeletion();
 
 		//multikategorie (praca so slave clankami)
 		DocDetails masterDoc = docDB.getDoc(editedDoc.getDocId(), -1, false);

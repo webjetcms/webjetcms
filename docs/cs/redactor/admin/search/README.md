@@ -10,13 +10,13 @@ Před zadáním výrazu uvidíte poslední hledání a odkazy na dostupné sekce
 
 Rozsah **Vše** zobrazuje nejvýše tři výsledky z každé oblasti. Klepnutím na rozsah nebo odkaz **Všechny** zobrazíte výsledky pouze z vybrané oblasti. Nabídka se řídí vašimi oprávněními:
 
-- **AI Čet** – rozhovor s AI asistentem bez vazby na obsah otevřené webové stránky. Karta je hned za rozsahem **Všechno** a je dostupná uživatelům s oprávněním k používání AI asistentů.
+- **AI Chat** – rozhovor s AI asistentem bez vazby na obsah otevřené webové stránky. Karta je hned za rozsahem **Všechno** a je dostupná uživatelům s oprávněním k používání AI asistentů.
 - **Web stránky** – návrhy podle názvu nebo URL stránky a hledání v obsahu. Návrh stránky otevře její editor.
 - **Soubory** – hledání v názvech a indexovaném obsahu souborů.
 - **Administrace** – odkazy na dostupné položky menu včetně jejich karet.
 - **Uživatelé** – hledání podle jména, příjmení, celého jména, emailu nebo přihlašovacího jména.
 - **Textové klíče** – hledání klíčů a jejich překladů.
-- **Dokumentace** – sémantické vyhledávání s ukázkami z dokumentace přímo v dialogu. Pokud služba vrátí i AI odpověď, zobrazí se nad výsledky a můžete ji rozbalit. Nadpisy, seznamy a další Markdown formátování zůstanou čitelné. Klepnutím na výsledek otevřete příslušnou stránku dokumentace v nové kartě.
+- **Dokumentace** vyhledává podle významu a zobrazí ukázky přímo v dialogu. Pokud služba vrátí také AI odpověď, můžete ji rozbalit nad výsledky. Ukázky i odpověď zachovávají nadpisy, seznamy, tabulky a bloky kódu. Odkaz na soubor `.md` otevře v nové kartě formátovanou stránku příručky v příslušném jazyce. Obsahuje-li odkaz nadpis, otevře přímo danou část.
 
 Na úvodní stránce se předvolí **Vše**. Při otevření z podporované sekce se předvolí její rozsah. Změna rozsahu platí do zavření dialogu. V poli jej přepnete také pomocí **Alt+šipka vlevo/vpravo**. **Tab** a **Shift+Tab** přesouvají fokus mezi ovládacími prvky, šipky nahoru/dolů vybírají výsledek a **Enter** jej otevře.
 
@@ -32,7 +32,7 @@ Po změně výrazu se výsledky dokumentace vymažou a karta znovu zobrazí poml
 
 ### AI Čet
 
-Karta **AI Čet** otevře samostatný rozhovor s AI asistentem. V poli zprávy vyberte asistenta, napište požadavek a odešlete jej klávesou **Enter** nebo tlačítkem se šipkou. Obsah otevřené webové stránky ani výraz z vyhledávání se do rozhovoru neposílá.
+Karta **AI Chat** otevře samostatný rozhovor s AI asistentem. V poli zprávy vyberte asistenta, napište požadavek a odešlete jej klávesou **Enter** nebo tlačítkem se šipkou. Obsah otevřené webové stránky ani výraz z vyhledávání se do rozhovoru neposílá.
 
 Nabídka obsahuje aktivní asistenty s typem požadavku **Čet**, kteří mají v **Cílovém poli** hodnotu `top-search-field` nebo v **Použít pro Entitu** hodnotu `CHAT_SEARCH`. Správce je nastaví v [AI asistentech](../../ai/settings/README.md#nastavení-četového-asistenta).
 

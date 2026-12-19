@@ -1,11 +1,14 @@
 package sk.iway.iwcm.doc;
 
 import org.apache.commons.beanutils.BeanUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.common.UserTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -935,14 +938,16 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Ulozenie adresara
-	 * @param group
-	 * @param publishEvents - ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @return
+	 * Saves a folder assuming that automatic page creation, when enabled, will record
+	 * the first history entry. Callers that can skip page creation or request approval
+	 * should use {@link #setGroup(GroupDetails, boolean, boolean)} to control history explicitly.
+	 *
+	 * @param group folder to save
+	 * @param publishEvents whether to publish folder save events
+	 * @return true on success
 	 */
 	public boolean setGroup(GroupDetails group, boolean publishEvents) {
 		if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate") && group.getGroupId() < 1) {
-			// Do not add scheduler, it will be created later when adding blank webpage (it will set defaultDocId for group), otherwise there will be duplicate scheduler records for new group
 			return setGroup(group, publishEvents, false);
 		} else {
 			return setGroup(group, publishEvents, true);
@@ -950,11 +955,12 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Ulozenie adresara
-	 * @param group
-	 * @param publishEvents  ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @param addGroupSchedulerRecord - ak true, tak sa pri editacii existujuceho adresara vytvori zaznam v GroupSchedulerDetails pre moznost zobrazenia zmeny v GroupScheduleri
-	 * @return
+	 * Saves a new or existing folder with explicit control over its history entry.
+	 *
+	 * @param group folder to save
+	 * @param publishEvents whether to publish folder save events
+	 * @param addGroupSchedulerRecord whether to write the history entry to {@code groups_scheduler} now
+	 * @return true on success
 	 */
 	public boolean setGroup(GroupDetails group, boolean publishEvents, boolean addGroupSchedulerRecord)
 	{
@@ -2825,6 +2831,12 @@ public class GroupsDB extends DB
 
 		try
 		{
+			// Mirror listeners call this method without passing the original servlet request.
+			GroupDetails trashGroupDetails = permanentlyDelete ? null : GroupsService.groupTrashDestination(groupsDB, groupId);
+			if ((trashGroupDetails == null || trashGroupDetails.getGroupId() < 1)
+					&& RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+					&& AiToolService.isToolRequest(attributes.getRequest())) return false;
+
 			if (group!=null && publishEvents) {
 				(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_DELETE)).publishEvent();
 			}
@@ -2836,13 +2848,7 @@ public class GroupsDB extends DB
 			Logger.debug(GroupsDB.class, "MAZEM: " + group);
 
 			boolean foundSystemDir = false;
-			GroupDetails trashGroupDetails = null;
-			boolean disableHistory = Constants.getBoolean("editorDisableHistory");
-			if (disableHistory == false)  {
-				trashGroupDetails = groupsDB.getTrashGroup();
-			}
-
-			if (permanentlyDelete || trashGroupDetails == null || trashGroupDetails.getGroupId()==groupId || groupsDB.isInTrash(groupId))
+			if (trashGroupDetails == null)
 			{
       			// ziskaj zoznam groups (tejto a podskupin)
 				StringBuilder groups = new StringBuilder();
@@ -4414,6 +4420,14 @@ public class GroupsDB extends DB
 
 		GroupDetails tempGroup = getGroup(Constants.getInt("tempGroupId"));
 		return tempGroup;
+	}
+
+	/** Only available pages from the domain's template picker may supply new-page content. */
+	public static boolean canUseNewPageTemplate(DocDetails page, Identity user) {
+		if (page == null || !page.isAvailable()) return false;
+		GroupDetails templates = getInstance().getTemplatesGroup();
+		return templates != null && page.getGroupId() == templates.getGroupId()
+				&& (!Constants.getBoolean("adminCheckUserGroups") || DocDB.canAccess(page, user, true));
 	}
 
 	/**

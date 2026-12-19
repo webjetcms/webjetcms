@@ -16,9 +16,13 @@ Klepnutím na asistenta se spustí jeho provedení. Má-li povoleno postupné na
 
 ![](textarea-waiting.png)
 
-Po úspěšném dokončení se výsledný text automaticky vloží do pole. V okně se zobrazí potvrzení a informace o spotřebě tokenů. Pokud výsledek nevyhovuje, pomocí tlačítka<button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i>Zrušit změnu</button> vrátíte původní hodnotu.
+Při běžném generování textu se výsledek po dokončení vloží do pole. V okně se zobrazí potvrzení a spotřeba tokenů. Tlačítkem <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušit změnu</button> obnovíte původní hodnotu.
 
 ![](textarea-done.png)
+
+### Asistent se zápisovým nástrojem
+
+Textový asistent s [nástrojem pro zápis](../settings/README.md#karta-instrukce) může například vytvořit stránku z označeného textu. Odpověď se zobrazí v okně asistenta a obsah pole zůstane zachován. U zápisu uvidíte název nástroje, výsledek a případné ID záznamu. Při nejistém výsledku zkontrolujte před dalším spuštěním záznam v příslušné tabulce. Hlášení **Nebyly provedeny žádné změny.** znamená, že asistent při zpracování požadavku nic nezapsal.
 
 ### Vstup od uživatele
 
@@ -60,19 +64,19 @@ Pokud pole obsahuje obrázek, spustí se zpracování a zobrazí se indikace pr�
 
 Po dokončení se zobrazí potvrzení, informace o spotřebě tokenů a náhled výsledku. Pomocí tlačítka<a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> si můžete obrázek otevřít v plné velikosti na nové kartě.
 
-Obrázek se neukládá automaticky. Nejprve vyplňte nebo upravte pole **Název obrázku** a **Umístění**. Hodnoty se vyplní podle původního obrázku, ale můžete je změnit. Pole **Umístění** umožňuje výběr složky přes stromovou strukturu.
+Po výběru obrázku zkontrolujte **Název obrázku** a **Umístění**. Při úpravě vlastního obrázku se pole předvyplní podle původního souboru. Ve stromu můžete vybrat jinou složku, do níž smíte zapisovat. Ukládat lze do `/images`, `/files`, `/shared` a jejich podsložek.
 
 Pro uložení stiskněte **Uložit obrázek**.
 
 ![](image-done.png)
 
-Pokud jste název ani umístění nezměnili nebo kombinace již existuje, zobrazí se dialog s možnostmi:
+WebJET v cílové složce zkontroluje zadaný i navržený název v podobě, v jaké by jej uložil. Při porovnání vynechá příponu a nerozlišuje velikost písmen. Pokud například existuje `Foto.jpg`, u názvu `foto.png` si vyžádá potvrzení. V dialogu máte následující možnosti.
 
-- **Přepsat soubor** – původní soubor se nahradí novým
-- **Přejmenovat soubor** – systém nabídne doporučený (AI generovaný) nový název
-- **Zrušit uložení** – návrat zpět bez uložení
+- **Přepsat soubor** uloží obrázek pod zadaným názvem.
+- **Přejmenovat soubor na** uloží obrázek pod navrženým názvem. Tato možnost se zobrazí, pokud je název volný.
+- **Zrušit** vás vrátí k výběru. Můžete změnit obrázek, název i složku a znovu kliknout na **Uložit obrázek**.
 
-Při volbě **Přepsat soubor** nebo **Přejmenovat soubor** se obrázek v poli okamžitě aktualizuje.
+Pokud kontrola názvu selže, zůstanete u výběru obrázku a zobrazí se chyba. Po úspěšném uložení se do pole vloží cesta k uloženému obrázku.
 
 ![](image-name-select.png)
 
@@ -139,7 +143,7 @@ Po kliknutí se otevře okno se všemi dostupnými asistenty pro dané pole. Jso
 
 ![](page_builder-assistants.png)
 
-Klepnutím na asistenta se spustí jeho provedení. Každý blok se považuje za samostatný text/obsah a zpracovává se samostatně. Okno bude postupně aktualizovat stav, kolik bloků z celkového počtu již bylo zpracováno.
+Kliknutím asistenta spustíte. Při běžné úpravě textu se zpracuje každý blok samostatně. Asistent se zápisovým nástrojem se spustí jednou pro celý výběr nebo obsah zdrojového pole. Okno průběžně ukazuje počet zpracovaných bloků z celkového počtu.
 
 ![](page_builder-loading.png)
 
@@ -181,7 +185,7 @@ Pod novou odpovědí klikněte na **Nahradit obsah** a zkontrolujte výsledek v 
 
 Při uložené stránce a asistentovi OpenAI nebo Gemini s vypnutým dočasným četem najdete zprávy i přílohy přes **Historie četů** u téhož pole stránky. Rozhovor můžete otevřít i po zavření a opětovném otevření editoru. Když ho už nepotřebujete, klikněte u jeho názvu na ikonu koše a potvrďte vymazání.
 
-Stejný režim podporují i ​​textová pole a editor stránky podle nastavení asistenta. Práci s výběrem textu, přílohami a historií popisuje kapitola [Čet u pole av editoru stránky](../chat/README.md#čet-pri-poli-av-editore-stránky).
+Stejný režim lze podle nastavení asistenta použít také v textových polích a v editoru stránky. Výběr textu, přílohy a historii popisuje kapitola [Chat u pole a v editoru stránky](../chat/README.md#chat-u-pole-a-v-editoru-stránky).
 
 ## Obrázky ve stránce
 
@@ -195,8 +199,10 @@ Po kliknutí se otevře okno se všemi dostupnými asistenty, se kterými se pra
 
 ## Prázdné pole
 
-Asistenti používají často jako vstupní hodnotu obsah daného pole, pokud je pole prázdné, nezobrazí se. Například Přeložit do angličtiny nemá smysl zobrazit, je-li pole prázdné. Může nastat situace, že pro prázdné pole není dostupný žádný asistent, tehdy se zobrazí chybová zpráva. Do pole je třeba nejprve zadat text, teprve potom zobrazit asistenty.
+U prázdného pole můžete otevřít **Chat** nebo spustit textového asistenta, který získá podklady ze zadání, přiřazené dovednosti či dostupného nástroje. Asistenti vyžadující existující obsah se zobrazí až po jeho doplnění. Překlad například potřebuje text a úprava obrázku potřebuje obrázek.
 
 Ne vždy se ale používá stejné pole pro vstupní hodnotu. Například v editaci webové stránky je asistent ke generování Názvu webové stránky z jejího textu. Pokud text web stránky je zatím prázdný nemusí se tato možnost zobrazit.
 
-![](no-assistants-available.png)
+![Upozornění u prázdného pole s názvem skupiny](no-assistants-available.png)
+
+*Pokud všichni asistenti pro toto pole potřebují vstupní text, WebJET zobrazí toto upozornění. Po zadání textu znovu otevřete nabídku asistentů.*

@@ -15,11 +15,14 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
@@ -275,6 +278,36 @@ abstract class MultigroupNewTargetContract {
             assertEquals(before.get("page:101"), snapshot().get("page:101"));
             assertEquals(101, masterId(201));
             assertEquals(101, masterId(202));
+        }
+    }
+
+    /** Removing one or all assignments would permanently delete copies, even on a draft save. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void toolCannotRemoveLinkedCopies(boolean removeAll) {
+        DocDetails submitted = submission(101, 11, 33);
+        if (removeAll) copies(submitted);
+        Map<String, String> before = snapshot();
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(true);
+            var rejected = assertThrows(ResponseStatusException.class, () -> run(submitted, true, false));
+            assertEquals(409, rejected.getStatusCode().value());
+            verify(editor, never()).saveEditedDoc(any());
+            assertEquals(before, snapshot());
+        }
+    }
+
+    /** Tools can still edit content and add an authorized destination while retaining both linked copies. */
+    @Test
+    void toolCanKeepAndAddLinkedCopies() {
+        when(actor.getEditableGroups(true)).thenReturn("11,33");
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(true);
+            var submitted = submission(101, 11, 33, 44, 23);
+            run(submitted, true, false);
+            assertEquals(101, masterId(201));
+            assertEquals(101, masterId(202));
+            assertEquals(3, slaveIds(101).size());
         }
     }
 

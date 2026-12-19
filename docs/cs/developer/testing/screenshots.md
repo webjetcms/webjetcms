@@ -8,9 +8,9 @@ Pro potřeby dokumentace existují speciální funkce:
 - ```Document.screenshotElement(selector, screenshotFilePath, width, height)``` - ​​pořídí snímek elementu podle zadaného ```selector``` parametru.
 - ```Document.screenshotAppEditor(docId, path, callback, width, height)``` - ​​pořídí snímek nastavení aplikace v editoru (např. galerie).
 
-!>**Upozornění:** snímky obrazovky jsou automaticky ukládány do ```/docs``` adresáře. Pro zadanou cestu ```/redactor/webpages/domain-select.png``` vznikne soubor ```/docs/redactor/webpages/domain-select.png```.
+Například při nastavení `CODECEPT_LNG=cs` se snímek s cestou `/redactor/webpages/domain-select.png` uloží do `docs/cs/redactor/webpages/domain-select.png`.
 
-[Příklad](../../../src/test/webapp/screenshots/generator/manual-redactor.js) scénáře pro pořízení snímků obrazovky:
+[Příklad](../../../../src/test/webapp/screenshots/generator/manual-redactor.js) scénáře pro pořízení snímků obrazovky:
 
 ```javascript
 Feature('manual-redactor');
@@ -22,19 +22,19 @@ Before(({ I, login }) => {
 Scenario('web-pages-list', ({ I, DT, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
 
-    //domenovy selektor
+    // Výběr domény
     I.click("div.js-domain-toggler div.bootstrap-select button");
     Document.screenshot("/redactor/webpages/domain-select.png", 1280, 220);
     I.click("div.js-domain-toggler div.bootstrap-select button");
 
-    //priecinky system/kod
+    // Systémová složka
     I.clickCss("#pills-system-tab");
     DT.waitForLoader();
     Document.screenshotElement("div.tree-col", "/redactor/webpages/system-folder.png", 1280, 300);
 
-    //screenshot nastavenia aplikacie galeria
+    // Nastavení aplikace Galerie
     Document.screenshotAppEditor(45926, "/redactor/apps/gallery/editor-dialog.png", function(Document, I, DT, DTE) {
-        //prepni sa na prvu kartu
+        // Otevřít první kartu
         I.clickCss("#tabLink1");
     }, 1280, 800);
 });
@@ -44,17 +44,39 @@ Snímky obrazovky vygenerujete následujícím příkazem:
 
 ```shell
 cd src/test/webapp
-#spustenie generovania vsetkych screenshotov
+# Vygenerovat všechny snímky
 npm run scr
-#spustenie generovania screenshotov z konkretneho suboru
+# Spustit jeden soubor
 npm run scr screenshots/generator/manual-sysadmin.js
-#spustenie generovania screenshotov konkrétneho scenára s hodnotou ```@current``` v názve
+# Spustit scénáře se značkou @current
 npm run scr:current
 ```
 
+## Snímky z existujících E2E testů
+
+Do existujícího E2E scénáře přidejte `Document.screenshot()` nebo `Document.screenshotElement()` a název označte `@screenshot`. Značka slouží k výběru scénářů. Snímky dokumentace se ukládají jen při `CODECEPT_SCREENSHOTS=true`.
+
+Následující příkazy vytvoří ve všech třech jazycích snímky AI nástrojů, dovedností, importu z GitHubu, chatu (včetně chatu v editoru), nastavení a statistik. Vyžadují spuštěnou místní instanci WebJETu.
+
+```shell
+cd src/test/webapp
+export CODECEPT_URL='http://iwcm.interway.sk' CODECEPT_SHOW=false CODECEPT_SCREENSHOTS=true
+for lang in sk cs en; do
+    export CODECEPT_LNG="$lang"
+    for test in ai-tools catalog-import chat-quick-search chat-window; do
+        npx codeceptjs run "tests/ai/$test.js" --grep '@screenshot' || exit 1
+    done
+    npx codeceptjs run --override '{"tests":"./screenshots/generator/ai/*.js"}' --grep 'AI Chat documentation screenshots|ai-stats screenshots|ai-assistants (table screenshots|token limits screenshot)' || exit 1
+done
+```
+
+Scénáře používají běžné testovací přihlášení. Každý běh nastaví jazyk administrace i ukázkových textů pomocí `CODECEPT_LNG` a uloží obrázky do `docs/<jazyk>/redactor/ai/`. Bez nastavené hodnoty se použije `sk`.
+
+Test katalogu nahrazuje odpovědi GitHubu ukázkovými soubory a vytváří záznamy s jedinečným prefixem `catalog-autotest-`. Závěrečný scénář je odstraní a je také označen `@screenshot`. Při filtrování jej zahrňte. Chat používá ukázkové odpovědi asistenta i nástrojů, takže snímkování nevolá poskytovatele AI ani nevytváří stránku. Katalog nástrojů se načítá ze spuštěné aplikace.
+
 ## Úprava CSS stylů
 
-V některých případech při pořízení snímku elementu je vhodné mít zobrazenou větší část (okraje), případně elementu nastavit vhodnou CSS třídu (např. pro orámování elementu). Z automatizovaného testu lze provést JavaScript kód v kontextu stránky. Příklad je v testu [manual-redactor.js](../../../src/test/webapp/screenshots/generator/manual-redactor.js):
+V některých případech při pořízení snímku elementu je vhodné mít zobrazenou větší část (okraje), případně elementu nastavit vhodnou CSS třídu (např. pro orámování elementu). Z automatizovaného testu lze provést JavaScript kód v kontextu stránky. Příklad je v testu [manual-redactor.js](../../../../src/test/webapp/screenshots/generator/manual-redactor.js):
 
 ```javascript
 Scenario('custom-fields', async({ I, Document }) => {
