@@ -16,6 +16,8 @@ Pri zaškrtávacích poliach, rádiových tlačidlách a výberových zoznamoch 
 
 Pre skupinu rádiových tlačidiel s rovnakým `name="${id}"` odošlite iba jednu hodnotu z viditeľných a povolených možností. Ak má napríklad samostatné rádiové tlačidlo hodnotu `home` a v šablóne `value="r-${value}"`, odošlite `"r-home"`. Ak atribút `value` chýba, prehliadač odošle `"on"`.
 
+!> Ak výber ovplyvňuje zobrazenie alebo povinnosť iného poľa, **v šablóne ponechajte `value="${value}"`**. Pri výbere možnosti *Slovensko* uloží [editor podmienok](../../../redactor/apps/multistep-form/README.md#ako-vytvoriť-podmienku) jej nastavenú hodnotu `SK`. So šablónou `value="r-${value}"` však prehliadač odošle `r-SK` a podmienka **rovná sa** nebude splnená. Ak potrebujete odosielať `r-SK`, zadajte túto hodnotu priamo v časti **Povolené možnosti**. V existujúcich podmienkach potom znova vyberte možnosť *Slovensko* a zmeny uložte.
+
 Server odmietne hodnoty zakázaných výberových polí. Atribút `disabled` na `<fieldset>` platí aj pre polia v jeho vnútri s výnimkou polí v prvom prvku `<legend>`.
 
 Pre `<option value="SK">Slovensko</option>` odošlite `SK`. Ak atribút `value` chýba, odošlite text možnosti. Možnosť označená ako `disabled` alebo možnosť v zakázanej skupine `<optgroup disabled>` je neplatná.
