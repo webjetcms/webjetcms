@@ -279,6 +279,46 @@ test("disabled choices are ignored on submit and in conditions but preserved in 
     assert.deepEqual(draft.delivery, ["home"]);
 });
 
+test("empty choices are ignored in conditions across steps and preserved in submissions and drafts", async t => {
+    const inSlovakia = { conditions: [{ fieldId: "country", value: "SK" }] };
+    const page = await createPage(t, prefix => `
+        <select multiple name="${prefix}country">
+            <option value=""></option><option value="&nbsp;"></option><option>SK</option>
+        </select>
+        <input type="checkbox" name="${prefix}channels" checked value="">
+        <input type="checkbox" name="${prefix}channels" checked value=" ">
+        <input type="checkbox" name="${prefix}channels" checked value=" email ">
+        <button type="submit">Next</button>`,
+        { email: inSlovakia }, [], { message: { conditions: [{ fieldId: "channels", value: " email " }] } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const country = page.locator('[name="f1-country"]');
+    const email = page.locator("#f1-email");
+    await email.waitFor({ state: "hidden" });
+    await country.selectOption(["\u00a0", "SK"]);
+    assert.equal(await email.isVisible(), false, "Java treats a non-breaking space as a value");
+    await country.selectOption(["", "SK"]);
+    assert.equal(await email.isVisible(), true);
+    assert.equal(await page.locator("#f1-message").getAttribute("data-requirement-required"), "true");
+
+    const draft = await page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form"), true).result);
+    assert.deepEqual(draft.country, ["", "SK"]);
+    assert.deepEqual(draft.channels, ["", " ", " email "]);
+
+    await page.route("**/save-form?*", route => route.fulfill({ json: { "form-name": "contact", "step-id": 2 } }));
+    await page.route("**/get-step?*", route => route.fulfill({ json: {
+        domIdPrefix: "f1-", visibilityConditions: { district: inSlovakia },
+        html: '<form><div class="form-group"><input id="f1-district"></div></form>'
+    } }));
+    await page.locator("#f1-message").fill("Hello");
+    const submit = page.waitForRequest("**/save-form?*");
+    await page.locator("#multistep-form-wrapper-first").getByText("Next").click();
+    const submitted = (await submit).postDataJSON();
+    assert.deepEqual(submitted.country, draft.country);
+    assert.deepEqual(submitted.channels, draft.channels);
+    await page.locator("#f1-district").waitFor({ state: "attached" });
+    assert.equal(await page.locator("#f1-district").isVisible(), true);
+});
+
 test("multiple selects preserve exact choices across submission, drafts and conditional visibility", async t => {
     const page = await createPage(t);
     let savedValues = { choices: "a,b" };

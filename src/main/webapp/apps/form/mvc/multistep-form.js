@@ -1249,6 +1249,13 @@ export class MultistepForm {
         return value.slice(start, end);
     }
 
+    /** Skip blank choices just as MultistepFormsService.asArray does for conditions. */
+    _joinConditionValues(values) {
+        // Java Character.isWhitespace includes control separators and excludes non-breaking spaces.
+        const nonWhitespace = /[^\p{Separator}\t-\r\u001C-\u001F]|[\u00A0\u2007\u202F]/u;
+        return values.filter(value => nonWhitespace.test(value)).join(',');
+    }
+
     /**
      * Get the current value of a form field by its name/id.
      * Handles radio buttons, checkboxes, and standard inputs.
@@ -1272,19 +1279,19 @@ export class MultistepForm {
         if (checkboxes.length > 0) {
             const checked = [];
             checkboxes.forEach(cb => { if (cb.checked && !this._isControlUnavailable(cb)) checked.push(cb.value); });
-            return checked.join(',');
+            return this._joinConditionValues(checked);
         }
 
         // Standard input/select/textarea
         const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
         if (el && this._isControlUnavailable(el)) return '';
-        if (el?.type === 'select-multiple') return this._getMultiSelectValues(el).join(',');
+        if (el?.type === 'select-multiple') return this._joinConditionValues(this._getMultiSelectValues(el));
         if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps
         if (Object.hasOwn(this.submittedValues, fieldId)) {
             const val = this.submittedValues[fieldId];
-            return Array.isArray(val) ? val.join(',') : (val || '');
+            return Array.isArray(val) ? this._joinConditionValues(val) : (val || '');
         }
         return '';
     }

@@ -10,7 +10,7 @@ Chyba sa zobrazí pri poli. Kontrola neukladá údaje ani nevolá spracovateľa.
 
 Pre polia s nastavením **Povolené možnosti** odosielajte hodnotu možnosti. Viac zaškrtnutých možností odošlite ako pole reťazcov. Ak hodnota nepatrí medzi možnosti, služba `save-form` vráti HTTP 200 s kódom `VALIDATION_FAILED` a správou v `fieldErrors` pod identifikátorom poľa. Ak možnosť zanikla v už potvrdenom kroku, odpoveď obsahuje aj `errorStepId`. Klient môže načítať príslušný krok a zobraziť pri poli vrátenú správu.
 
-Podmienky zobrazenia a povinnosti vyhodnotia odpovede `"SK"` a `["SK"]` rovnako. Pri viacerých vybraných možnostiach porovnávajú ich hodnoty spojené čiarkou v poradí odoslania. Napríklad pri `["SK", "CZ"]` porovnávajú text `SK,CZ`. Prázdny výber `[]` spĺňa podmienku **je prázdne**.
+Podmienky zobrazenia a povinnosti vyhodnotia odpovede `"SK"` a `["SK"]` rovnako. Pri viacerých vybraných možnostiach vynechajú prázdne hodnoty aj hodnoty tvorené iba medzerami. Ostatné spoja čiarkou v poradí odoslania. Napríklad pri `["", "SK", "CZ"]` porovnávajú text `SK,CZ`. Prázdny výber `[]` spĺňa podmienku **je prázdne**.
 
 Pri zaškrtávacích poliach, rádiových tlačidlách a výberových zoznamoch server overuje hodnoty po nahradení [značiek šablóny](../../../redactor/apps/formsimple/README.md). Platí to pre samostatné polia, skupiny aj možnosti generované cez `${iterable}`. Ak má položka s ID `103` v šablóne `value="${itemId}"`, odošlite reťazec `"103"`. Pri automatickom dopĺňaní použite hodnotu z odpovede služby `autocomplete`.
 
