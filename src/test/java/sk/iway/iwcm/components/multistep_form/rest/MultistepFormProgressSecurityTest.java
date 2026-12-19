@@ -786,17 +786,39 @@ class MultistepFormProgressSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"select", "checkboxgroup", "radiogroup"})
-    void iterableChoicesRequireTheRenderedValue(String type) throws Exception {
+    @ValueSource(strings = {"select", "multiSelect", "checkboxgroup", "radiogroup", "checkbox", "radio"})
+    void choiceFieldsRequireTheRenderedValue(String type) throws Exception {
         Prop prop = Prop.getInstance(request);
-        String key = "components.formsimple.iterable." + type;
+        boolean single = "checkbox".equals(type) || "radio".equals(type);
+        String key = (single ? "components.formsimple.input." : "components.formsimple.iterable.") + type;
         String template = prop.getText(key).replace("${value}", "r-${value}");
         Mockito.when(prop.getText(key)).thenReturn(template);
-        field(1, "country", type, true).setValue("Slovensko:SK|Česko:CZ");
+        field(1, "country", type, true).setValue(single ? "SK" : "Slovensko:SK|Česko:CZ");
+        String html = new FormHtmlHandler(FORM, 1, request).getFormStepHtml(1L, request);
+        String rendered = Jsoup.parseBodyFragment(html).selectFirst("input[type=checkbox], input[type=radio], option").val();
+        assertEquals("r-SK", rendered);
 
         JSONObject invalid = submit(1, first("Visitor", token(1)).put("country", "SK"));
         assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("country"));
-        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "r-SK")).getLong("step-id"));
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", rendered)).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals(rendered, saved.get(0).get("country"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"checkbox", "radio", "select", "multiSelect", "checkboxgroup", "radiogroup"})
+    void disabledFieldsetAllowsOnlyControlsInItsFirstLegend(String type) throws Exception {
+        Prop prop = Prop.getInstance(request);
+        String key = "components.formsimple.input." + type;
+        String template = prop.getText(key);
+        field(1, "country", type, true).setValue("SK");
+        Mockito.when(prop.getText(key)).thenReturn("<fieldset disabled><legend>First</legend><legend>" + template + "</legend></fieldset>");
+        JSONObject invalid = submit(1, first("Visitor", token(1)).put("country", "SK"));
+        assertEquals("components.multistep_form.invalid_option", invalid.getJSONObject("fieldErrors").getString("country"));
+
+        Mockito.when(prop.getText(key)).thenReturn("<fieldset disabled><legend>" + template + "</legend></fieldset>");
+        assertEquals(2, submit(1, first("Visitor", token(2)).put("country", "SK")).getLong("step-id"));
     }
 
     @ParameterizedTest
@@ -1043,6 +1065,64 @@ class MultistepFormProgressSecurityTest {
         assertNull(request.getSession().getAttribute(key(FORM, request) + "_country"));
         assertEquals(List.of(token(1)), captchaCalls);
         assertEquals(List.of("validate:1", "interceptor:1"), stepHooks);
+    }
+
+    @Test
+    void individualRadiosUseTheVisibleGroupAndCurrentTemplateSettings() throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio")).thenReturn("""
+            <input type="radio" name="other" value="foreign">
+            <input type="radio" name="${id}" value="${settings.fieldA}-${value}">
+            <input type="radio" name="${id}" value="disabled" disabled>
+            """);
+        settings.setFieldA("r");
+        field(1, "delivery", "radio", true).setValue("office");
+        FormItemEntity hidden = field(1, "delivery", "radio", true);
+        hidden.setValue("warehouse");
+        condition(hidden, ConditionType.VISIBILITY, "name", "Staff");
+        field(1, "delivery", "radio", true).setValue("home");
+
+        setBody(request, new JSONObject().put("delivery", "r-home"));
+        assertTrue(service.validateField(FORM, 1L, "delivery", request).isEmpty());
+        for (Object invalid : List.of("home", "foreign", "disabled", "r-warehouse", new JSONArray(List.of("r-office", "r-home")))) {
+            JSONObject answers = first("Visitor", token(captchaCalls.size() + 1)).put("delivery", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("delivery"));
+        }
+        JSONObject valid = first("Visitor", token(captchaCalls.size() + 1)).put("delivery", "r-home");
+        assertEquals(2, submit(1, valid).getLong("step-id"));
+        settings.setFieldA("new");
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<input type='radio' name='${id}' value='r-${value}'>",
+        "<input type='radio' name='${id}' value='${value}' disabled>",
+        "<input type='radio' name='other' value='${value}'>",
+        "<input type='radio' name='${id}'>"
+    })
+    void changedRadioTemplateInvalidatesAnEarlierSelection(String template) throws Exception {
+        field(1, "delivery", "radio", true).setValue("home");
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("delivery", "home")).getLong("step-id"));
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio")).thenReturn(template);
+
+        JSONObject stale = submit(2, new JSONObject());
+        assertEquals(1, stale.getLong("errorStepId"));
+        assertEquals("components.multistep_form.invalid_option", stale.getJSONObject("fieldErrors").getString("delivery"));
+        assertTrue(finalEffects.isEmpty());
+    }
+
+    @Test
+    void individualRadioWithoutValueUsesTheBrowserDefault() throws Exception {
+        Mockito.when(Prop.getInstance(request).getText("components.formsimple.input.radio"))
+            .thenReturn("<input type='radio' name='${id}'>");
+        field(1, "delivery", "radio", true).setValue("home");
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("delivery", "on")).getLong("step-id"));
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("on", saved.get(0).get("delivery"));
     }
 
     @Test

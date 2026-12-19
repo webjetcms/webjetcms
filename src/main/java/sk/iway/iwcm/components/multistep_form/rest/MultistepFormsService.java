@@ -24,7 +24,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
-import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1154,7 +1153,7 @@ public class MultistepFormsService {
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
         FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).isEmpty()
             ? null : formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId());
-        validateFields(formName, fields, received, false, null, request, errors, getRadioOptions(fields, Set.of(), request), formSettings);
+        validateFields(formName, fields, received, false, null, request, errors, Set.of(), formSettings);
         if (errors.containsKey(fieldId) && Tools.isNotEmpty(field.getCustomError())) {
             errors.put(fieldId, prop.getText(field.getCustomError()));
         }
@@ -1294,8 +1293,7 @@ public class MultistepFormsService {
             stepItems.stream().map(FormItemEntity::getItemFormId).collect(Collectors.toSet()));
         String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
         StepVisibility visibility = clearHiddenAnswers(stepItems, received, formConditions);
-        Map<String, Set<String>> radioOptions = getRadioOptions(stepItems, visibility.hiddenRadioIds(), request);
-        validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, radioOptions, formSettings);
+        validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
 
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
@@ -1323,8 +1321,7 @@ public class MultistepFormsService {
         // Processor changes can affect other fields. Recheck the step without consuming CAPTCHA again.
         if (formProcessor != null && errors.isEmpty()) {
             visibility = clearHiddenAnswers(stepItems, received, formConditions);
-            radioOptions = getRadioOptions(stepItems, visibility.hiddenRadioIds(), request);
-            validateFields(formName, stepItems, received, false, formConditions, request, errors, radioOptions, formSettings);
+            validateFields(formName, stepItems, received, false, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
         }
 
         if(errors.isEmpty()) {
@@ -1432,12 +1429,11 @@ public class MultistepFormsService {
                 throw new UnconfirmedStepException(request);
             }
             JSONObject answers = new JSONObject(proof.answers());
-            // Older confirmations did not record which individual radios were visible.
-            Map<String, Set<String>> radioOptions = proof.hiddenRadioIds() == null ? Map.of() : getRadioOptions(step.getValue(), proof.hiddenRadioIds(), request);
+            Set<String> invalidChoices = getInvalidChoices(formName, step.getValue(), answers, proof.hiddenRadioIds(), prop, request, formSettings);
             Map<String, String> errors = new LinkedHashMap<>();
             for (FormItemEntity field : step.getValue()) {
                 String id = field.getItemFormId();
-                if (hasInvalidOption(formName, field, answers.opt(id), prop, request, radioOptions, formSettings)) {
+                if (invalidChoices.contains(id)) {
                     errors.put(id, prop.getText(Tools.isEmpty(field.getCustomError()) ? INVALID_OPTION_KEY : field.getCustomError()));
                 }
             }
@@ -1783,7 +1779,7 @@ public class MultistepFormsService {
     }
 
     /**
-     * Validates step fields against required, CAPTCHA, XSS, and regular-expression rules.
+     * Validates step fields against allowed choices, required, CAPTCHA, XSS, and regular-expression rules.
      * Multi-upload fields are handled separately by {@link #validateFileFields}.
      * When condition evaluation is disabled, only the static required flag is used and visibility rules are ignored.
      * Regular-expression rules also check empty required fields, but skip empty optional fields.
@@ -1795,14 +1791,15 @@ public class MultistepFormsService {
      * @param formConditionsHandler shared evaluator for this validation, or {@code null} to skip conditions
      * @param request               HTTP request with localization/session context
      * @param errors                mutable map collecting field validation errors
-     * @param radioOptions          visible individual radio values grouped by logical field ID
+     * @param hiddenRadioIds        individual radio rows excluded by visibility conditions
      * @param formSettings          settings used to render options in custom field templates
      * @throws SaveFormException when anti-spam XSS checks fail
      */
     private void validateFields(String formName, List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
             FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors,
-            Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) throws SaveFormException {
+            Set<Long> hiddenRadioIds, FormSettingsEntity formSettings) throws SaveFormException {
         Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
+        Set<String> invalidChoices = getInvalidChoices(formName, stepItems, received, hiddenRadioIds, prop, request, formSettings);
         List<RegExpEntity> allRegExps = FormDB.getInstance().getAllRegularExpressionAsEntity();
 
         for(FormItemEntity stepItem : stepItems) {
@@ -1847,7 +1844,7 @@ public class MultistepFormsService {
                 }
             }
 
-            if (hasInvalidOption(formName, stepItem, answer, prop, request, radioOptions, formSettings)) {
+            if (invalidChoices.contains(itemFormId)) {
                 errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
                 continue;
             }
@@ -1916,27 +1913,6 @@ public class MultistepFormsService {
         }
     }
 
-    /** Individual radio rows with the same logical ID contribute choices to one step field. */
-    private Map<String, Set<String>> getRadioOptions(List<FormItemEntity> fields, Set<Long> hiddenIds, HttpServletRequest request) {
-        Map<String, Set<String>> options = new HashMap<>();
-        for (FormItemEntity field : fields) {
-            if ("radio".equals(field.getFieldType()) && !hiddenIds.contains(field.getId())) {
-                String value = Tools.getStringValue(field.getValue(), "");
-                options.computeIfAbsent(field.getItemFormId(), id -> new HashSet<>()).add(renderedOptionValue(value, request));
-            }
-        }
-        return options;
-    }
-
-    private String replaceUserCodes(String value, HttpServletRequest request) {
-        if (!value.contains("!")) return value;
-        return DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(value)).toString();
-    }
-
-    private String renderedOptionValue(String value, HttpServletRequest request) {
-        return Parser.unescapeEntities(replaceUserCodes(value, request), true);
-    }
-
     private static boolean isChoiceField(String type, Prop prop) {
         return "radio".equals(type) || isFieldtypeIterable(type, prop) || !getTemplateChoiceControls(getChoiceTemplate(type, prop)).isEmpty();
     }
@@ -1951,11 +1927,23 @@ public class MultistepFormsService {
         return Jsoup.parseBodyFragment(html).selectFirst(selector) != null;
     }
 
-    /** Individual radio rows and remote autocomplete have separate sources of allowed values. */
+    /** Autocomplete loads its options from a separate endpoint. */
     private static String getChoiceTemplate(String type, Prop prop) {
-        if ("radio".equals(type) || AUTOCOMPLETE_FIELD_TYPE.equals(type)) return "";
+        if (AUTOCOMPLETE_FIELD_TYPE.equals(type)) return "";
         String html = prop.getText(ITEM_KEY_INPUT_PREFIX + type);
         return Strings.CI.containsAny(html, "checkbox", "radio", "<select", "${iterable}") ? html : "";
+    }
+
+    /** Apply the same field and form placeholders as the HTML sent to the browser. */
+    private static Elements renderChoiceControls(String formName, FormItemEntity field, String domIdPrefix,
+            Prop prop, HttpServletRequest request, FormSettingsEntity formSettings) {
+        String html = getChoiceTemplate(field.getFieldType(), prop);
+        if (html.isEmpty()) return new Elements();
+        JSONObject item = FormHtmlHandler.getTemplateItem(field, domIdPrefix, prop);
+        String recipients = formSettings == null ? "" : formSettings.getRecipients();
+        html = FormsService.replaceFields(html, formName, formSettings, recipients, item,
+            prop.getText("components.formsimple.requiredLabelAdd"), false, false, null, prop, request);
+        return getTemplateChoiceControls(html);
     }
 
     /** Finds checkboxes, radio buttons or a single select even when its last option has been removed. */
@@ -1968,12 +1956,22 @@ public class MultistepFormsService {
         return selects.size() == 1 ? selects : new Elements();
     }
 
+    /** A disabled fieldset exempts controls inside its first direct legend. */
+    private static boolean isDisabledControl(Element control) {
+        if (control.hasAttr("disabled")) return true;
+        for (Element child = control; child.parent() != null; child = child.parent()) {
+            Element parent = child.parent();
+            if (parent.nameIs("fieldset") && parent.hasAttr("disabled") && child != parent.selectFirst("> legend")) return true;
+        }
+        return false;
+    }
+
     /** Allow one radio choice or one value per enabled checkbox, even when several share a value. */
     private static boolean hasInvalidInputSelection(Elements inputs, String fieldId, String domIdPrefix, JSONArray selected) {
         List<String> allowed = new ArrayList<>();
         String groupType = null;
         for (Element input : inputs) {
-            if (input.hasAttr("disabled")) continue;
+            if (isDisabledControl(input)) continue;
             // Match the browser's name/id lookup and strip only this form instance's prefix.
             String name = input.attr("name");
             if (name.isEmpty()) name = input.id();
@@ -1985,44 +1983,52 @@ public class MultistepFormsService {
             allowed.add(input.hasAttr("value") ? input.attr("value") : "on");
         }
         if ("radio".equalsIgnoreCase(groupType) && selected.length() != 1) return true;
-        for (Object value : selected) {
-            if (!(value instanceof String text) || !allowed.remove(text)) return true;
-        }
-        return false;
+        return hasInvalidSelection(allowed, selected);
     }
 
-    /** Checks exact submitted strings before multi-selection values are joined for legacy storage. */
-    private boolean hasInvalidOption(String formName, FormItemEntity field, Object answer, Prop prop, HttpServletRequest request,
-            Map<String, Set<String>> radioOptions, FormSettingsEntity formSettings) {
-        String type = field.getFieldType();
-        if (answer == null || "".equals(answer)) return false;
-        boolean radio = "radio".equals(type);
-        String html = getChoiceTemplate(type, prop);
-        String domIdPrefix = "";
-        if (!html.isEmpty()) {
-            domIdPrefix = FormHtmlHandler.getDomIdPrefix(getFormCounter(formName, request));
-            JSONObject item = FormHtmlHandler.getTemplateItem(field, domIdPrefix, prop);
-            String recipients = formSettings == null ? "" : formSettings.getRecipients();
-            html = FormsService.replaceFields(html, formName, formSettings, recipients, item,
-                prop.getText("components.formsimple.requiredLabelAdd"), false, false, null, prop, request);
-        }
-        Elements controls = getTemplateChoiceControls(html);
-        Element control = controls.first();
-        if (!radio && control == null && !isFieldtypeIterable(type, prop)) return false;
-        JSONArray selected = answer instanceof JSONArray array ? array : new JSONArray().put(answer);
-        if (selected.isEmpty() || (selected.length() == 1 && "".equals(selected.get(0)))) return false;
-        if (control != null && control.nameIs("input")) {
-            return hasInvalidInputSelection(controls, field.getItemFormId(), domIdPrefix, selected);
-        }
-        if (radio) {
-            return selected.length() != 1 || !(selected.get(0) instanceof String value)
-                || !radioOptions.getOrDefault(field.getItemFormId(), Set.of()).contains(value);
-        }
+    /** Validate each logical choice once, combining visible radio rows before checking their shared answer. */
+    private Set<String> getInvalidChoices(String formName, List<FormItemEntity> fields, JSONObject answers, Set<Long> hiddenRadioIds,
+            Prop prop, HttpServletRequest request, FormSettingsEntity formSettings) {
+        String domIdPrefix = FormHtmlHandler.getDomIdPrefix(getFormCounter(formName, request));
+        Set<String> invalid = new HashSet<>();
+        Map<String, Elements> inputGroups = new HashMap<>();
+        for (FormItemEntity field : fields) {
+            String id = field.getItemFormId();
+            Object answer = answers.opt(id);
+            if (answer == null || "".equals(answer)) continue;
+            if (answer instanceof JSONArray array && (array.isEmpty() || (array.length() == 1 && "".equals(array.get(0))))) continue;
 
-        // Each rendered option can be selected once, even when several options share a value.
+            if ("radio".equals(field.getFieldType())) {
+                Elements group = inputGroups.computeIfAbsent(id, key -> new Elements());
+                // Older confirmations without visibility data cannot establish an allowed radio choice.
+                if (hiddenRadioIds == null || hiddenRadioIds.contains(field.getId())) continue;
+                Elements controls = renderChoiceControls(formName, field, domIdPrefix, prop, request, formSettings);
+                group.addAll(controls.select("input[type=radio]"));
+                continue;
+            }
+
+            Elements controls = renderChoiceControls(formName, field, domIdPrefix, prop, request, formSettings);
+            if (!controls.isEmpty() && controls.first().nameIs("input")) {
+                inputGroups.put(id, controls);
+            } else if (!controls.isEmpty() || isFieldtypeIterable(field.getFieldType(), prop)) {
+                if (hasInvalidSelectOption(field, controls.first(), selectedValues(answer), prop)) invalid.add(id);
+            }
+        }
+        for (Entry<String, Elements> group : inputGroups.entrySet()) {
+            String id = group.getKey();
+            if (hasInvalidInputSelection(group.getValue(), id, domIdPrefix, selectedValues(answers.opt(id)))) invalid.add(id);
+        }
+        return invalid;
+    }
+
+    private static JSONArray selectedValues(Object answer) {
+        return answer instanceof JSONArray array ? array : new JSONArray().put(answer);
+    }
+
+    private static boolean hasInvalidSelectOption(FormItemEntity field, Element control, JSONArray selected, Prop prop) {
         List<String> allowed = new ArrayList<>();
         if (control != null) {
-            if (control.hasAttr("disabled") || (selected.length() > 1 && !control.hasAttr("multiple"))) return true;
+            if (isDisabledControl(control) || (selected.length() > 1 && !control.hasAttr("multiple"))) return true;
             for (Element option : control.select("option:not([disabled])")) {
                 if (option.closest("optgroup[disabled]") != null) continue;
                 // Without a value attribute, browsers collapse ASCII whitespace in the option text.
@@ -2030,11 +2036,16 @@ public class MultistepFormsService {
                 allowed.add(value);
             }
         } else {
-            if (!AUTOCOMPLETE_FIELD_TYPE.equals(type) || selected.length() != 1) return true;
-            for (LabelValue option : FormsService.getIterableOptions(field.getValue(), type, prop)) {
+            if (!AUTOCOMPLETE_FIELD_TYPE.equals(field.getFieldType()) || selected.length() != 1) return true;
+            for (LabelValue option : FormsService.getIterableOptions(field.getValue(), field.getFieldType(), prop)) {
                 allowed.add(option.getValue());
             }
         }
+        return hasInvalidSelection(allowed, selected);
+    }
+
+    /** Each rendered option can be selected once, even when several options share a value. */
+    private static boolean hasInvalidSelection(List<String> allowed, JSONArray selected) {
         for (Object value : selected) {
             if (!(value instanceof String text) || !allowed.remove(text)) return true;
         }

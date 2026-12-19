@@ -12,9 +12,11 @@ Pre polia s nastavením **Povolené možnosti** odosielajte hodnotu možnosti. V
 
 Podmienky zobrazenia a povinnosti vyhodnotia odpovede `"SK"` a `["SK"]` rovnako. Pri viacerých vybraných možnostiach porovnávajú ich hodnoty spojené čiarkou v poradí odoslania. Napríklad pri `["SK", "CZ"]` porovnávajú text `SK,CZ`. Prázdny výber `[]` spĺňa podmienku **je prázdne**.
 
-Pri zaškrtávacích poliach, rádiových tlačidlách a možnostiach `<option>` zapísaných priamo v šablóne server overuje hodnoty po nahradení [značiek šablóny](../../../redactor/apps/formsimple/README.md). Ak má napríklad položka s ID `103` v šablóne `value="${itemId}"`, odošlite reťazec `"103"`.
+Pri zaškrtávacích poliach, rádiových tlačidlách a výberových zoznamoch server overuje hodnoty po nahradení [značiek šablóny](../../../redactor/apps/formsimple/README.md). Platí to pre samostatné polia, skupiny aj možnosti generované cez `${iterable}`. Ak má položka s ID `103` v šablóne `value="${itemId}"`, odošlite reťazec `"103"`. Pri automatickom dopĺňaní použite hodnotu z odpovede služby `autocomplete`.
 
-Pre skupinu rádiových tlačidiel s rovnakým `name="${id}"` odošlite iba jednu hodnotu. Ak sú povolené možnosti `SK` a `CZ`, server prijme `"SK"` alebo `"CZ"`. Odmietne výber oboch možností naraz aj hodnotu tlačidla s atribútom `disabled`.
+Pre skupinu rádiových tlačidiel s rovnakým `name="${id}"` odošlite iba jednu hodnotu z viditeľných a povolených možností. Ak má napríklad samostatné rádiové tlačidlo hodnotu `home` a v šablóne `value="r-${value}"`, odošlite `"r-home"`. Ak atribút `value` chýba, prehliadač odošle `"on"`.
+
+Server odmietne hodnoty zakázaných výberových polí. Atribút `disabled` na `<fieldset>` platí aj pre polia v jeho vnútri s výnimkou polí v prvom prvku `<legend>`.
 
 Pre `<option value="SK">Slovensko</option>` odošlite `SK`. Ak atribút `value` chýba, odošlite text možnosti. Možnosť označená ako `disabled` alebo možnosť v zakázanej skupine `<optgroup disabled>` je neplatná.
 
