@@ -88,6 +88,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Pre programátora
 
+- Viackrokové formuláre – opravili sme spracovanie možností z číselníka, ktorých názov obsahuje dvojbodku. Napríklad pri názve `09:00` a hodnote `AM` sa odosiela `AM` namiesto `00:AM`. Oprava mení odosielanú hodnotu aj vo vlastných šablónach možností, ktoré používajú `${value}` bez `${value-label}`. Na karte [Väzby](redactor/apps/multistep-form/README.md#väzby) nájdete polia, ktorých zobrazenie alebo povinnosť závisí od tohto výberu. Ak podmienka obsahuje pôvodnú hodnotu, v poli **Porovnávaná hodnota** znova vyberte možnosť alebo upravte text a zmenu uložte (#460).
 - Verejné REST služby pri chybe vracajú JSON s poľami `code`, `message` a `correlationId`. Podľa identifikátora nájdete podrobnosti chyby v aplikačnom logu. Pri aktualizácii upravte integrácie, ktoré pri chybe očakávali prázdne telo, pole navigácie alebo samotnú hodnotu `-1` pri výpočte ceny rezervácie. Stavové kódy HTTP sa zachovávajú. [Chybové odpovede verejného REST API](custom-apps/spring/public-services.md#chybové-odpovede-verejného-rest-api)
 - Verejné REST služby jadra používajú cestu `/rest/v1/`, headless služby používajú `/rest/v1/headless/`. Pri aktualizácii skontrolujte pravidlá reverzného proxy a CORS pre služby, ktoré voláte. [Verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 - V dokumentácii REST služieb pribudol [príklad čítania odoslaných formulárov cez API kľúč](custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).
