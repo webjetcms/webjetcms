@@ -47,6 +47,11 @@ Scenario('Reject HTML-inserted options and accept either individual radio in the
     I.startRecordingTraffic();
     await submitAndCheckFieldErrors(I, form, fields);
     I.dontSeeElement('#f1-select-1');
+    const errorId = await I.grabAttributeFrom(form + ' .cs-error-f1-pohlavie-false:not(:empty)', 'id');
+    I.assertTrue(Boolean(errorId));
+    for (const id of ['muz', 'zena']) {
+        I.seeElement(form + ' #f1-pohlavie-false-' + id + '[aria-invalid="true"][aria-describedby~="' + errorId + '"]');
+    }
 
     await I.executeScript(form => document.querySelectorAll(form + ' input[id$="-autotest"]').forEach(input => input.remove()), form);
     I.checkOption('#f1-radiogroup-1-1');

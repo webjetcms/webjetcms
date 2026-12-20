@@ -14,7 +14,10 @@ async function submitAndCheckFieldErrors(I, form, fields) {
     I.assertFalse(Object.hasOwn(body, 'step-id'));
     for (const field of fields) {
         I.assertEqual(body.fieldErrors[field], invalidOption, field);
-        I.waitForText(invalidOption, 10, form + ' .cs-error-f1-' + field);
+        const error = form + ' .cs-error-f1-' + field + ':not(:empty)';
+        I.waitForText(invalidOption, 10, error);
+        I.seeNumberOfElements(error, 1);
+        I.seeNumberOfElements(error + ' li', 1);
     }
 }
 

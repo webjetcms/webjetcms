@@ -270,6 +270,7 @@ Každá podmienka obsahuje tieto parametre:
 - Ak sú splnené **Podmienky zobrazenia**, pole sa zobrazí, inak sa skryje.
 - Ak sú splnené **Podmienky povinnosti**, pole je povinné, inak je nepovinné.
 - Ak je výber povinný, pri nadpise samostatného zaškrtávacieho poľa alebo skupiny samostatných rádiových tlačidiel sa zobrazí jedna hviezdička. Ak šablóna nemá nadpis, hviezdička sa zobrazí pri prvej viditeľnej možnosti. Keď podmienky skryjú poslednú možnosť, skryje sa aj nadpis.
+- Ak návštevník nevyberie povinnú možnosť v skupine samostatných rádiových tlačidiel, chybové hlásenie sa zobrazí raz pod poslednou viditeľnou možnosťou. Ak ju podmienka skryje, hlásenie sa presunie pod poslednú zo zostávajúcich možností. Keď sa skryjú všetky možnosti, hlásenie zmizne.
 - Pri výbere viacerých možností sa ich hodnoty porovnávajú ako jeden text v poradí odoslania, napríklad `SK,CZ`. Prázdne hodnoty a hodnoty obsahujúce iba medzery sa vynechajú. Ak návštevník nič nevyberie, platí podmienka **je prázdne**.
 - Skryté pole nie je povinné a formulár ho nevaliduje. Podmienky zobrazenia a povinnosti v tomto aj v ďalších krokoch ho považujú za prázdne.
 - Keď sa pole znova zobrazí v tom istom kroku alebo po [návrate na krok](#návrat-na-predchádzajúci-krok), obnoví sa posledná rozpracovaná hodnota. Pri ďalšom potvrdení kroku ju formulár skontroluje podľa aktuálnych pravidiel a povolených možností.

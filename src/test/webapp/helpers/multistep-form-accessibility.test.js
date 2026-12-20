@@ -508,15 +508,28 @@ function requiredErrors(...ids) {
     };
 }
 
-async function assertFieldError(page, name, message) {
+async function assertFieldError(page, name, message, index = -1) {
     const errors = page.locator(".cs-error-" + name);
     const texts = await errors.allTextContents();
     assert.ok(texts.length > 0);
-    assert.deepEqual(texts, texts.map(() => message));
+    const activeIndex = index === -1 ? texts.length - 1 : index;
+    assert.deepEqual(texts, texts.map((_, i) => i === activeIndex ? message : ""), name);
     const controls = page.locator(`[name="${name}"], [id="${name}"]`);
     const invalid = await controls.evaluateAll(inputs => inputs.map(input => input.getAttribute("aria-invalid")));
     assert.ok(invalid.length > 0);
     assert.deepEqual(invalid, invalid.map(() => String(Boolean(message))), name);
+    if (message || texts.length > 1) {
+        const ids = await errors.evaluateAll(nodes => nodes.map(node => node.id));
+        if (message) {
+            assert.ok(ids[activeIndex]);
+            assert.equal(await errors.nth(index).isVisible(), true);
+        }
+        const descriptions = await controls.evaluateAll(inputs => inputs.map(input => input.getAttribute("aria-describedby") || ""));
+        for (const description of descriptions) {
+            const references = description.split(/\s+/).filter(id => ids.includes(id));
+            assert.deepEqual(references, message ? [ids[activeIndex]] : [], name);
+        }
+    }
 }
 
 test("only a change from required to optional releases missing values and their empty format errors", async t => {
@@ -599,7 +612,11 @@ test("correcting choices with blur disabled preserves unrelated errors, help, fo
         await firstForm.showGlobalErr({ err_msg: "Keep this warning." });
     }, result);
     const home = page.locator("#f1-delivery-Home");
-    const errorId = await page.locator(".cs-error-f1-delivery").first().getAttribute("id");
+    const active = page.locator(".cs-error-f1-delivery:not(:empty)");
+    const errorId = await active.getAttribute("id");
+    assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint " + errorId);
+    assert.equal(await active.getAttribute("aria-live"), "polite");
+    assert.equal(await active.getAttribute("aria-atomic"), "true");
     await page.locator('[name="f1-client"][value=""]').check();
     await assertFieldError(page, "f1-client", "Bitte auswählen.");
     for (const [id, selector] of [["services", '[name="f1-services"][value="A,B"]'], ["delivery", "#f1-delivery-Office"],
@@ -611,9 +628,7 @@ test("correcting choices with blur disabled preserves unrelated errors, help, fo
         await assertFieldError(page, "f1-" + id, "");
         assert.equal(await control.evaluate(el => document.activeElement === el), true);
     }
-    assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint " + errorId);
-    assert.equal(await page.locator(".cs-error-f1-delivery").first().getAttribute("aria-live"), "polite");
-    assert.equal(await page.locator(".cs-error-f1-delivery").first().getAttribute("aria-atomic"), "true");
+    assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint");
     assert.equal(await page.evaluate(() => firstForm._invalidFields.size), 0);
     assert.equal(await page.locator("#multistep-form-wrapper-first .alert-danger li").textContent(), "Keep this warning.");
     await assertFieldError(page, "f2-delivery", "Bitte auswählen.");
@@ -647,7 +662,7 @@ for (const multiple of [false, true]) {
     });
 }
 
-test("hiding the last option clears both radio errors and showing it again retains the draft", async t => {
+test("hiding the last option clears the shared radio error and showing it again retains the draft", async t => {
     const visible = { conditions: [{ fieldId: "mode", value: "both" }] };
     const page = await createPage(t, p => `
         <select id="${p}mode"><option>both</option><option>one</option><option>none</option></select>
@@ -667,6 +682,125 @@ test("hiding the last option clears both radio errors and showing it again retai
     await assertFieldError(page, "f1-delivery", "");
     assert.equal(await home.isChecked(), true);
 });
+
+test("one live error follows the last visible radio without losing descriptions, focus or server reasons", async t => {
+    const values = ["A", "B", "C"];
+    const page = await createPage(t, p => choiceHeading(p + "delivery", "Delivery")
+        + values.map(value => choice(p + "delivery", "radio", value)).join(""),
+        Object.fromEntries(values.map((value, i) => ["delivery:" + i, {
+            conditions: [{ fieldId: "message", operator: "contains", value }]
+        }])));
+    const message = page.locator("#f1-message");
+    const errors = page.locator(".cs-error-f1-delivery");
+    const result = requiredErrors("delivery");
+    result.fieldErrors.delivery = "Select delivery.\nCheck region.";
+    result.fieldErrorDetails.delivery.remaining = "Check region.";
+    await message.fill("ABC");
+    await page.evaluate(data => firstForm.postSaveAction(data), result);
+    await message.focus();
+    const list = await errors.last().locator("ul").elementHandle();
+    for (const visible of ["ABC", "BC", "AC", "AB", "A", "C", "ABC"]) {
+        await message.fill(visible);
+        const index = values.indexOf(visible.at(-1));
+        await assertFieldError(page, "f1-delivery", "Select delivery.Check region.", index);
+        const active = errors.nth(index);
+        assert.deepEqual(await active.locator("li").allTextContents(), ["Select delivery.", "Check region."]);
+        assert.equal(await active.evaluate((el, original) => el.firstElementChild === original, list), true);
+        const id = await active.getAttribute("id");
+        for (const value of values) {
+            const radio = page.locator("#f1-delivery-" + value);
+            assert.equal(await radio.getAttribute("aria-describedby"), `mf-heading-f1-delivery f1-delivery-${value}-hint ${id}`);
+        }
+        assert.equal(await page.evaluate(() => document.activeElement.id), "f1-message");
+    }
+    await message.fill("A");
+    await page.locator("#f1-delivery-A").check();
+    await assertFieldError(page, "f1-delivery", "Check region.", 0);
+    await message.fill("");
+    await page.locator("#f1-delivery-A").waitFor({ state: "hidden" });
+    await assertFieldError(page, "f1-delivery", "");
+    await message.fill("ABC");
+    await assertFieldError(page, "f1-delivery", "");
+});
+
+test("separated radios and a second group each have one error in document order on repeated submissions", async t => {
+    const page = await createPage(t, p => `
+        ${choiceHeading(p + "delivery", "Delivery")}${choice(p + "delivery", "radio", "Home")}
+        <input id="${p}note"><div class="cs-error cs-error-${p}note"></div>
+        ${choice(p + "delivery", "radio", "Office")}
+        ${choiceHeading(p + "payment", "Payment")}${choice(p + "payment", "radio", "Card")}
+        ${choice(p + "payment", "radio", "Cash")}
+        <button type="button" data-multistep-back-step="1">Back</button>`);
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const data = requiredErrors("payment", "delivery");
+    data.fieldErrors.delivery = "Choose delivery.";
+    await page.evaluate(() => firstForm.loadStep("contact", 2));
+    await page.evaluate(response => firstForm.postSaveAction(response), {
+        ...data, fieldErrors: { ...data.fieldErrors, note: "Note required." }
+    });
+    assert.equal(await page.locator(".cs-error-f1-note:focus").count(), 1);
+    await page.locator("#f1-delivery-Home").check();
+    await assertFieldError(page, "f1-note", "Note required.");
+    await page.evaluate(() => firstForm.loadStep("contact", 2));
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await page.evaluate(response => firstForm.postSaveAction(response), data);
+        await assertFieldError(page, "f1-delivery", "Choose delivery.");
+        await assertFieldError(page, "f1-payment", "Bitte auswählen.");
+        assert.equal(await page.locator(".cs-error:not(:empty)").count(), 2);
+        assert.equal(await page.locator(".cs-error-f1-delivery:focus[tabindex='-1']").count(), 1);
+    }
+    const ids = await page.locator(".cs-error").evaluateAll(nodes => nodes.map(node => node.id));
+    assert.equal(new Set(ids).size, ids.length);
+    await page.locator("#f1-delivery-Office").check();
+    await assertFieldError(page, "f1-delivery", "");
+    await assertFieldError(page, "f1-payment", "Bitte auswählen.");
+    await page.route("**/save-draft?*", route => route.fulfill({ json: { success: true } }));
+    await page.locator("#multistep-form-wrapper-first button").click();
+    await page.waitForFunction(() => String(firstForm.stepId) === "1");
+    assert.equal(await page.locator(".cs-error:not(:empty)").count(), 0);
+    await page.evaluate(response => firstForm.postSaveAction(response), data);
+    await assertFieldError(page, "f1-payment", "Bitte auswählen.");
+});
+
+test("standalone radios with a shared error slot clear it when the group becomes optional", async t => {
+    const page = await createPage(t, p => `
+        ${choiceHeading(p + "delivery", "Delivery")}
+        <div class="form-check"><input type="radio" name="${p}delivery" value="Home"></div>
+        <div class="form-check"><input type="radio" name="${p}delivery" value="Office"></div>
+        <div class="cs-error cs-error-${p}delivery"></div>`,
+        { "delivery:0": { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { delivery: { conditions: [{ fieldId: "email", operator: "empty" }] } });
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery"));
+    await page.locator("#f1-message").fill("hide");
+    await assertFieldError(page, "f1-delivery", "Bitte auswählen.");
+    await page.locator("#f1-email").fill("user@example.com");
+    await assertFieldError(page, "f1-delivery", "");
+});
+
+for (const type of ["invalidOption", undefined]) {
+    test(`headingless radios preserve ${type || "processor"} errors when the only visible option changes`, async t => {
+        const page = await createPage(t, p => `
+            <template data-mf-heading="${p}delivery"><span data-mf-mark>*</span></template>
+            ${choice(p + "delivery", "radio", "Home")}${choice(p + "delivery", "radio", "Office")}`, {
+            "delivery:0": { conditions: [{ fieldId: "message", operator: "empty" }] },
+            "delivery:1": { conditions: [{ fieldId: "message", operator: "not_empty" }] }
+        });
+        const data = { fieldErrors: { delivery: "Check delivery." }, fieldErrorDetails: type ? { delivery: { type } } : {} };
+        const mode = page.locator("#f1-message");
+        await page.evaluate(response => firstForm.postSaveAction(response), data);
+        for (const value of ["office", ""]) {
+            await mode.fill(value);
+            const index = value ? 1 : 0;
+            await assertFieldError(page, "f1-delivery", "Check delivery.", index);
+            await page.evaluate(response => firstForm.postSaveAction(response), data);
+            await assertFieldError(page, "f1-delivery", "Check delivery.", index);
+            assert.equal(await page.locator(".cs-error-f1-delivery").nth(index).evaluate(el => el === document.activeElement), true);
+        }
+        await page.locator("#f1-delivery-Home").check();
+        await assertFieldError(page, "f1-delivery", "Check delivery.", 0);
+    });
+}
 
 test("autocomplete clears an error only on selection of the suggested value, not typing the label", async t => {
     const outsideCity = { conditions: [{ fieldId: "city", operator: "not_equals", value: "ZA" }] };
