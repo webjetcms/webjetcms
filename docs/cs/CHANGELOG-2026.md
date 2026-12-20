@@ -4,22 +4,33 @@
 
 > Vývojová verze aktualizovaná z main repozitáře.
 
-### Nástroje AI asistentů
+### Tvorba webových stránek přímo v AI Čete
 
-- **Pro správce** – Po aktualizaci mohou i stávající četoví asistenti bez přiřazených nástrojů, skupin či dovedností používat všechny nástroje dostupné přihlášenému uživateli včetně nástrojů pro zápis. Výběr omezíte přiřazením konkrétních nástrojů v [instrukcích asistenta](redactor/ai/settings/README.md#karta---instrukce) (#401).
-- Při složitějších zadáních může [AI Čet](redactor/ai/chat/README.md#volání-nástrojů) zobrazit plán úlohy s průběhem jednotlivých kroků. V uloženém rozhovoru si můžete plán znovu rozbalit (#401).
-- [AI Čet](redactor/ai/chat/README.md#volání-nástrojů) podporuje vyhledávání a změny záznamů s oprávněními uživatele. Zobrazuje volané nástroje i výsledky zápisu. Odkazem **Otevřít výsledek** přejdete z odpovědi přímo na vytvořený záznam, například na verzi stránky nebo složku (#401).
-- V [AI Čete](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) napište `- V [AI Čete](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) napište  a vyberte dovednost, skupinu nástrojů nebo konkrétní nástroj. Na kartách vidíte počet výsledků vyhledávání. U nástrojů se zobrazuje barevný štítek s HTTP metodou (#401).
-- [Asistentom](redactor/ai/settings/README.md#karta---instrukce) můžete přiřadit nástroje, skupiny a společné [dovednosti](redactor/ai/skills/README.md). [Nástroje](redactor/ai/tools/README.md) zobrazují operace, vstupy a odpovědi (#401).
-- [Audit](sysadmin/audit/README.md) zaznamenává volání nástrojů, asistenta, REST operaci, HTTP stav a související změny záznamů (#401).
-- Asistenty a dovednosti můžete [importovat a aktualizovat z GitHubu](redactor/ai/github/README.md). Před importem vyberete soubory a zkontrolujete jejich náhled (#401).
-- Při [plánovaném publikování s chráněnými soubory](redactor/webpages/planned-publishing.md) WebJET odmítne uložit naplánovanou změnu jako pracovní verzi. Předejde tak nahrazení původního plánu a zveřejnění rozpracovaného obsahu (#401).
-- Website Builder vybírá sekce z knihovny šablony stránky a doplňuje text do jejich editovatelných sloupců. Při vytvoření stránky zachová šablonu zvolenou v editoru. Pokud složka vynucuje vlastní šablonu, použije ji při přípravě i uložení stránky. Stejný postup mohou použít i [externí klienti přes REST API](frontend/page-builder/blocks.md#tvorba-stránky-z-bloků-přes-rest-api) (#401).
-- V [četě u pole](redactor/ai/chat/README.md#čet-pri-poli-av-editore-stránky) můžete před odesláním rozbalit **Zdroj** a zkontrolovat vybraný text nebo obsah pole. Při uložení stránky nástrojem zůstanou náhled a dočasná média rozpracované stránky k dispozici v editoru (#401).
-- Při [ukládání obrázku od asistenta](redactor/ai/datatables/README.md#obrázková-pole) WebJET ověří zadaný i navržený název ve vybrané složce. Po návratu z dialogu použije aktuální výběr obrázku, názvu a umístění (#401).
-- Ve [statistikě AI](redactor/ai/stat/README.md) se filtry poskytovatele, typu požadavku a skupiny uplatní i na koláčové a denní grafy. Žebříček TOP 10 a tabulka uživatelů vycházejí ze stejných součtů za zvolené období (#401).
-- Odkazy v ukázkách a odpovědích [rychlého vyhledávání v dokumentaci](redactor/admin/search/README.md#rychlé-vyhledávání-v-hlavičce) otevřou příslušnou stránku příručky včetně odkazovaného nadpisu (#401).
-- Anotace [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) zpřístupní vlastní REST operace asistentům. Tabulku stránkovanou v prohlížeči označte `@Datatable(clientSidePaging = true)`, aby nástroj nabízel podporované parametry. Integrace používá `webjet-ai` ve verzi `2.2.1` (#401).
+V [AI Čete](redactor/ai/chat/README.md#volání-nástrojů) nyní můžete **vytvářet a upravovat webové stránky**, plánovat jejich zveřejnění i přidávat složky. Asistent volá nástroje a služby WebJET CMS s vašimi oprávněními. Pokud spravujete konfiguraci, můžete přímo v četě zjistit i změnit hodnotu konfigurační proměnné.
+
+**Před prvním použitím** požádejte správce o [import dovedností a asistentů z GitHubu](redactor/ai/github/README.md#první-přidání-dovedností-a-asistenta). Pro tvorbu stránek v editoru nejprve importuje dovednosti `Webpages_Management_1.0` a `PageBuilder_1.0`, poté asistenta **DOC-HTML-01 Website Builder**.
+
+V hlavičce administrace otevřete **Hledat… → AI Čet** a vyberte asistenta pro práci se stránkami. Stačí vlastními slovy popsat, co potřebujete.
+
+Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište `Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište  a část názvu, například ` $Webpages`, az nabídky vyberte `Webpages_Management_1.0`. Můžete také vybrat konkrétní nástroj nebo skupinu nástrojů.
+
+![Nabídka dovedností, skupin a nástrojů po napsání znaku $](redactor/ai/chat/chat-references.png)
+
+Do zprávy dopište například "Vytvoř pracovní verzi stránky Školení WebJET CMS s pozvánkou pro redaktory. Před uložením se mě zeptej na složku." Po odeslání zprávy vyberte složku přímo v četě a klikněte na **Použít složku**.
+
+![Výběr složky pro uložení pozvánky v AI Četě](redactor/ai/chat/chat-folder.png)
+
+Při složitějším zadání může asistent zobrazit **Plán úlohy**. Vidíte, na kterém kroku právě pracuje a co už dokončil.
+
+![Dokončený plán s přípravou pozvánky a uložením pracovní verze](redactor/ai/chat/chat-plan.png)
+
+Asistent uloží pozvánku jako **pracovní verzi** bez zveřejnění. Klepněte na **Otevřít výsledek** a zkontrolujte ji v editoru. O úpravu můžete požádat i ve stejném četě, například „Doplň do pozvánky, že školení začíná v 9.00.“
+
+![Uložená pracovní verze s odkazem Otevřít výsledek a dalším požadavkem na doplnění času školení](redactor/ai/chat/chat-tool-calls.png)
+
+V editoru stránky klikněte na ikonu AI a vyberte asistenta **Webový designér (PageBuilder)**. Zná **strukturu bloků PageBuildera**. Pokud jej požádáte o úvodní sekci pozvánky, vybere vhodný blok z knihovny vaší šablony a doplní nadpis a text bez změny rozložení. Před vložením do stránky si můžete [viz náhled](redactor/ai/datatables/README.md#režim-čet) (#401).
+
+![Úvodní blok stránky Školení WebJET CMS s nadpisem a krátkým textem v PageBuilderu](redactor/ai/chat/chat-pagebuilder.png)
 
 ### Objektové úložiště S3
 
@@ -39,13 +50,6 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
-- Pokud při [plánování změny složky](redactor/webpages/group.md#karta-publikování) chybí termín nebo již uplynul, WebJET změnu odmítne. V editoru i přes AI nástroje lze naplánovat pouze úpravu existující složky (#401).
-- Redaktor s právem **Přidat podadresář** může vytvořit [složku](redactor/webpages/group.md) i bez práva **Přidat stránku**. WebJET tehdy přeskočí automatické vytvoření hlavní stránky, zachová historii složky a při zapnutém schvalování odešle žádost o schválení (#401).
-- Při vypnuté historii stránek WebJET odmítne požadavek na uložení pracovní verze existující stránky přes [AI nástroje](redactor/ai/tools/README.md) nebo REST API. Zveřejněná stránka zůstane nezměněna (#401).
-- Pokud hromadná akce v [AI Četě](redactor/ai/chat/README.md#volání-nástrojů) selže a část změn již mohla být uložena, čet zastaví další zápisy v rámci stejného požadavku (#401).
-- Při změně titulku hlavní stránky se [název složky](redactor/webpages/group.md#synchronizace-názvu-složka-a-web-stránky) sladí až při publikování. Uložení pracovní verze, odeslání ke schválení i naplánování publikování ponechají původní název a URL složky (#401).
-- Při publikování schválené webové stránky WebJET aktualizuje obsah i přístupová práva v jejích [propojených kopiích](redactor/webpages/editor/README.md#zařazení-ve-stromové-struktuře) mimo koš. Při uložení, schválení i plánovaném publikování originálu zůstanou kopie v koši nezměněny a propojeny s originálem (#401).
-- Při [přesunu složky](redactor/webpages/group.md) WebJET ověří celou cestu k nadřazené složce. Přesun odmítne i tehdy, když některá složka v cestě chybí nebo by přesun vytvořil cyklus (#401).
 - Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
 - V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
