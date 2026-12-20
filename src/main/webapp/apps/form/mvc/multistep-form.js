@@ -615,7 +615,7 @@ export class MultistepForm {
         const containers = this.wrapper.getElementsByClassName('cs-error-' + this._toDomFieldId(fieldId));
         if (group) this._placeRadioError(group, errorMessage ? containers : null);
         inputs.forEach(input => {
-            if (!group && containers[0]) this._describeError(input, containers[0].id);
+            if (!group && containers[0]) this._replaceDescription(input, containers[0].id);
             input.setAttribute('aria-invalid', errorMessage ? 'true' : 'false');
             if (errorMessage) this._invalidFields.add(input);
             else this._invalidFields.delete(input);
@@ -628,11 +628,11 @@ export class MultistepForm {
         }
     }
 
-    /** Replace only the error reference, preserving headings and individual hints. */
-    _describeError(input, errorId, previousId) {
+    /** Replace one description, preserving the field's other hints, headings and errors. */
+    _replaceDescription(input, descriptionId, previousId) {
         const descriptions = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
         descriptions.delete(previousId);
-        if (errorId) descriptions.add(errorId);
+        if (descriptionId) descriptions.add(descriptionId);
         if (descriptions.size) input.setAttribute('aria-describedby', [...descriptions].join(' '));
         else input.removeAttribute('aria-describedby');
     }
@@ -647,7 +647,7 @@ export class MultistepForm {
             if (target) target.replaceChildren(...previous.childNodes);
             else previous.replaceChildren();
         }
-        group.inputs.forEach(input => this._describeError(input, target?.id, previous?.id));
+        group.inputs.forEach(input => this._replaceDescription(input, target?.id, previous?.id));
         group.activeError = target;
     }
 
@@ -914,6 +914,7 @@ export class MultistepForm {
 
     /** Link standalone options by name, including radios separated by other fields or columns. */
     _initChoiceHeadings() {
+        const checkboxesByLabel = new Map();
         this.wrapper.querySelectorAll('[data-mf-heading]').forEach(element => {
             const name = element.dataset.mfHeading;
             const inputs = Array.from(this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
@@ -924,6 +925,13 @@ export class MultistepForm {
             if (heading) {
                 heading.id = `mf-heading-${name}`;
                 heading.classList.add('mf-visibility-animated');
+                const label = heading.dataset.mfCheckboxLabel;
+                const checkbox = label && inputs.find(input => input.type === 'checkbox');
+                if (checkbox) {
+                    group.checkbox = checkbox;
+                    if (!checkboxesByLabel.has(label)) checkboxesByLabel.set(label, []);
+                    checkboxesByLabel.get(label).push(group);
+                }
             }
             inputs.forEach(input => {
                 this.choiceGroups.set(this._controlWrapper(input), group);
@@ -935,6 +943,30 @@ export class MultistepForm {
             });
             this._syncChoiceGroup(group, false);
         });
+
+        for (const peers of checkboxesByLabel.values()) {
+            if (peers.length < 2) continue;
+            for (const group of peers) {
+                group.checkboxPeers = peers;
+                group.descriptionId = group.heading.id;
+                const optionLabel = Array.from(group.checkbox.labels).find(label => !group.heading.contains(label));
+                (optionLabel || group.checkbox.parentElement).appendChild(group.mark);
+            }
+            this._syncCheckboxHeadings(peers);
+        }
+    }
+
+    /** Same-label checkboxes share the first visible heading but keep their own required marks. */
+    _syncCheckboxHeadings(peers) {
+        const first = peers.find(group => !this._isFieldHidden(this._controlWrapper(group.checkbox)));
+        const descriptionId = first?.heading.id;
+        for (const group of peers) {
+            this._setFieldVisibility(group.heading, group === first, false);
+            if (group.descriptionId !== descriptionId) {
+                group.inputs.forEach(input => this._replaceDescription(input, descriptionId, group.descriptionId));
+                group.descriptionId = descriptionId;
+            }
+        }
     }
 
     /** Keep the marker on the heading or first visible option and the error on the last visible one. */
@@ -964,6 +996,7 @@ export class MultistepForm {
         if (group.activeError && firstVisible) {
             this._placeRadioError(group, this.wrapper.getElementsByClassName('cs-error-' + firstVisible.name));
         }
+        if (group.checkboxPeers) return;
         if (heading) {
             this._setFieldVisibility(heading, Boolean(firstVisible), animate);
         } else if (firstVisible) {
@@ -1054,6 +1087,7 @@ export class MultistepForm {
             const group = this.choiceGroups.get(field);
             if (group) {
                 this._syncChoiceGroup(group, true);
+                if (group.checkboxPeers) this._syncCheckboxHeadings(group.checkboxPeers);
                 // Revealing a checked radio does not fire a change event on it.
                 if (group.inputs[0].type === 'radio') this._resolveSelectionError(fieldId, group.inputs);
             }

@@ -493,9 +493,9 @@ function choiceHeading(name, title) {
     </div></div>`;
 }
 
-function choice(name, type, value) {
+function choice(name, type, value, required = true) {
     return `<div class="form-check">
-        <input class="required form-check-input" id="${name}-${value}" name="${name}" type="${type}" value="${value}" aria-describedby="${name}-${value}-hint">
+        <input class="${required ? "required " : ""}form-check-input" id="${name}-${value}" name="${name}" type="${type}" value="${value}" aria-describedby="${name}-${value}-hint">
         <label for="${name}-${value}" class="form-check-label">${value}</label>
         <div class="form-hint" id="${name}-${value}-hint">Hint</div><div class="help-block cs-error cs-error-${name}"></div>
     </div>`;
@@ -1057,6 +1057,55 @@ test("unconditional radio options retain one heading and distinct accessible nam
     assert.equal(await form.locator(".requirement-mark:visible").count(), 1);
     assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint");
     assert.equal(await office.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Office-hint");
+});
+
+test("same-label checkboxes share the first visible heading and keep individual required marks", async t => {
+    const whenEmpty = fieldId => ({ conditions: [{ fieldId, operator: "empty" }] });
+    const visibility = {
+        contactMail: whenEmpty("message"),
+        contactSMS: { conditions: [{ fieldId: "message", operator: "not_equals", value: "hide all" }] }
+    };
+    const requirement = { conditions: [{ fieldId: "email", value: "sms" }] };
+    const page = await createPage(t, p => [["contactMail", "E-mail"], ["contactSMS", "SMS"]].map(([id, value]) => {
+        const name = p + id;
+        return `<div class="col"><div data-mf-heading="${name}" data-mf-checkbox-label="Spôsob kontaktu">
+            <h3>Spôsob kontaktu<span data-mf-mark hidden><b class="requirement-mark">*</b></span></h3></div>
+            ${choice(name, "checkbox", value, false)}</div>`;
+    }).join(""), visibility, [], { contactSMS: requirement });
+    const form = page.locator("#multistep-form-wrapper-first");
+    const headings = form.getByRole("heading", { name: /Spôsob kontaktu/ });
+    const mail = form.getByRole("checkbox", { name: "E-mail", exact: true });
+    const sms = form.locator("#f1-contactSMS-SMS");
+    const smsMark = form.locator('label[for="f1-contactSMS-SMS"] .requirement-mark:visible');
+
+    assert.equal(await headings.count(), 1);
+    assert.equal(await form.locator('[data-mf-heading="f1-contactMail"] h3').isVisible(), true);
+    assert.match(await sms.getAttribute("aria-describedby"), /mf-heading-f1-contactMail/);
+    assert.equal(await form.locator(".requirement-mark:visible").count(), 0);
+
+    await form.locator("#f1-email").fill("sms");
+    assert.equal(await mail.getAttribute("aria-required"), "false");
+    assert.equal(await sms.getAttribute("aria-required"), "true");
+    assert.equal(await smsMark.count(), 1);
+    assert.equal(await form.locator(".requirement-mark:visible").count(), 1);
+
+    const message = form.locator("#f1-message");
+    await message.fill("hide mail");
+    await mail.waitFor({ state: "hidden" });
+    assert.equal(await headings.count(), 1);
+    assert.equal(await form.locator('[data-mf-heading="f1-contactSMS"] h3').isVisible(), true);
+    assert.match(await sms.getAttribute("aria-describedby"), /mf-heading-f1-contactSMS/);
+    assert.equal(await smsMark.count(), 1);
+
+    await form.locator("#f1-email").fill("");
+    assert.equal(await sms.getAttribute("aria-required"), "false");
+    assert.equal(await smsMark.count(), 0);
+    await message.fill("hide all");
+    await sms.waitFor({ state: "hidden" });
+    assert.equal(await headings.count(), 0);
+    await message.fill("");
+    assert.equal(await headings.count(), 1);
+    assert.equal(await form.locator('[data-mf-heading="f1-contactMail"] h3').isVisible(), true);
 });
 
 test("a standalone checkbox uses one conditional mark on its heading and keeps its hidden draft", async t => {

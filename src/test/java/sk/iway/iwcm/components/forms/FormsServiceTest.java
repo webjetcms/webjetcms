@@ -457,6 +457,10 @@ class FormsServiceTest {
         item.put("itemFormId", "f2-different").put("label", "Choice");
         String other = FormsService.replaceFields(input, "form", "", item, mark, false, false, seen, prop, null);
         assertTrue(other.contains("data-mf-heading=\"f2-different\""));
+        if ("checkbox".equals(type)) {
+            assertEquals("Choice", doc.selectFirst("[data-mf-heading]").attr("data-mf-checkbox-label"));
+            assertEquals("Choice", Jsoup.parseBodyFragment(other).selectFirst("[data-mf-heading]").attr("data-mf-checkbox-label"));
+        }
         String email = FormsService.replaceFields(input, "form", "", item, mark, true, false, new HashSet<>(), prop, null);
         assertFalse(email.contains("data-mf-heading"));
         assertTrue(email.contains("first-time"));

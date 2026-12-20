@@ -1022,7 +1022,7 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 // Individual options share a DOM name even when their labels have different formatting.
                 if (standaloneChoice) {
                     if (firstTimeHeadingSet.add(id)) {
-                        html = choiceHeading(hasHeading ? firstTimeHeading : "", label, required, requiredLabelAdd, formFields) + html;
+                        html = choiceHeading(hasHeading ? firstTimeHeading : "", fieldType, label, required, requiredLabelAdd, formFields) + html;
                     }
                 } else if (firstTimeHeadingSet != null && hasHeading) {
                     String headingKey = isEmailRender && "radio".equals(fieldType) ? id : label;
@@ -1092,7 +1092,7 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
     }
 
     /** Retain the configured marker even for a choice that only becomes required in the browser. */
-    private static String choiceHeading(String template, String label, boolean required, String requiredLabelAdd, Map<String, String> fields) {
+    private static String choiceHeading(String template, String fieldType, String label, boolean required, String requiredLabelAdd, Map<String, String> fields) {
         String mark = "<span data-mf-mark" + (required ? "" : " hidden") + ">" + requiredLabelAdd + "</span>";
         fields.put("choiceMark", mark);
         if (template.isEmpty()) {
@@ -1101,7 +1101,8 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         }
         fields.put("choiceLabel", addRequiredMark(label, mark));
         String heading = template.contains("${label}") ? template.replace("${label}", "${choiceLabel}") : template + "${choiceMark}";
-        return "<div data-mf-heading=\"${id}\">" + heading + "</div>";
+        String checkboxLabel = "checkbox".equals(fieldType) ? " data-mf-checkbox-label=\"${labelSanitized}\"" : "";
+        return "<div data-mf-heading=\"${id}\"" + checkboxLabel + ">" + heading + "</div>";
     }
 
     private static String addRequiredMark(String label, String mark) {
