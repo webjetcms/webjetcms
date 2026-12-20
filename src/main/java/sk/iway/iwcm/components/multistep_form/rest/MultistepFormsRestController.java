@@ -137,7 +137,7 @@ public class MultistepFormsRestController {
 
         JSONObject response = new JSONObject();
         try {
-            response.put("fieldErrors", multistepFormsService.validateField(formName, stepId, fieldId, request));
+            multistepFormsService.validateField(formName, stepId, fieldId, request, response);
             describeFieldErrors(request, response);
             return ResponseEntity.ok(response.toString());
         } catch (SaveFormException e) {

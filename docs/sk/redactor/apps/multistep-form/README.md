@@ -103,6 +103,8 @@ Editor pre pridávanie a úpravu položiek je špeciálny tým, že mení svoj o
 
 Pravidlá **Povolená hodnota** sa pri povinnom poli kontrolujú aj pre prázdnu hodnotu. Pri nepovinnom poli sa kontrolujú iba vtedy, keď je pole vyplnené. Pri odoslaní kroku sa povinnosť určí podľa karty **Povinnosť**, ak obsahuje podmienky, inak podľa prepínača **Povinné pole**.
 
+Ak návštevník pri prechode na ďalší krok zabudne vybrať povinnú možnosť, hlásenie zmizne hneď po výbere. Pri automatickom dopĺňaní treba vybrať návrh zo zoznamu. Hlásenie zmizne aj vtedy, keď sa pole skryje alebo prázdne pole prestane byť povinné. Ak však návštevník zadal e-mail v nesprávnom tvare, upozornenie na chybný formát zostane aj pri nepovinnom poli.
+
 Na karte **Pokročilé** môžete nastaviť aj tieto parametre:
 
 - **Krok formuláru** - krok, ku ktorému položka patrí, môžete tak ľahko položku presunúť do iného kroku.

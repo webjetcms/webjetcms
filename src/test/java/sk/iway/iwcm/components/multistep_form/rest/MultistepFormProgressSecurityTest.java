@@ -677,6 +677,34 @@ class MultistepFormProgressSecurityTest {
         assertEquals(List.of("counter", "custom", "save"), finalEffects);
     }
 
+    @Test
+    void distinguishesMissingAndRejectedChoicesBehindTheSameCustomMessage() throws Exception {
+        FormItemEntity field = field(1, "country", "autocomplete", true);
+        field.setValue("Slovensko:SK|Česko:CZ");
+        field.setCustomError("Choose a country.");
+        for (String value : List.of("", "Slovensko")) {
+            setBody(request, new JSONObject().put("country", value));
+            JSONObject blur = new JSONObject();
+            service.validateField(FORM, 1L, "country", request, blur);
+            JSONObject response = submit(1, first("Visitor", token(value.length() + 1)).put("country", value));
+            assertEquals(Map.of("country", "Choose a country."), response.getJSONObject("fieldErrors").toMap());
+            assertEquals(response.getJSONObject("fieldErrorDetails").toMap(), blur.getJSONObject("fieldErrorDetails").toMap());
+            assertEquals(value.isEmpty() ? "required" : "invalidOption",
+                response.getJSONObject("fieldErrorDetails").getJSONObject("country").getString("type"));
+        }
+    }
+
+    @Test
+    void processorReplacementIsNotARequiredErrorEvenWithACustomMessage() throws Exception {
+        fields.get(0).setCustomError("Check your name.");
+        JSONObject missing = submit(1, first("", token(1)));
+        assertEquals("required", missing.getJSONObject("fieldErrorDetails").getJSONObject("name").getString("type"));
+        validationError = true;
+        JSONObject replaced = submit(1, first("", token(2)));
+        assertEquals("Check your name.", replaced.getJSONObject("fieldErrors").getString("name"));
+        assertFalse(replaced.has("fieldErrorDetails"));
+    }
+
     /** An old blank option cannot satisfy a requirement or authorize an arbitrary replacement. */
     @ParameterizedTest
     @ValueSource(strings = {"checkbox", "radio"})

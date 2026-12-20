@@ -45,6 +45,10 @@ Overujte iba polia aktuálneho kroku. Ako kľúč v objekte `JSONObject stepData
 
 Mapa `errors` už môže obsahovať chyby zo štandardnej validácie. Vlastnú správu vložte pod identifikátor viditeľného poľa, ktoré má návštevník opraviť. Ak redaktor nastavil pre pole **Vlastnú chybovú správu**, WebJET CMS ju zobrazí namiesto správy z `errors`. Text výnimky `SaveFormException` zostane v zázname na serveri.
 
+Odpovede `save-form` a `validate-field` zachovávajú lokalizované správy v mape `fieldErrors`. Pri štandardnej chybe môže `fieldErrorDetails` pod rovnakým identifikátorom obsahovať `type` s hodnotou `required`, `invalidOption` alebo `format`. Ak prázdne povinné pole nevyhovelo aj regulárnym výrazom, `remaining` obsahuje správu pre prípad, že po zániku povinnosti ostane potrebné overiť formát vyplnenej hodnoty. Pri vlastnej správe redaktora sa použije rovnaký text aj v `remaining`.
+
+Ak spracovateľ pridá alebo zmení správu v `errors`, prehliadač nemá informáciu o dôvode chyby. Pri zmene výberu alebo povinnosti ju preto ponechá do ďalšej validácie. Pri skrytí celého poľa odstráni aj jeho hlásenie.
+
 ### Spracovanie pred potvrdením kroku – `runStepInterceptor`
 
 Ak je mapa `errors` po validácii prázdna, WebJET CMS zavolá `runStepInterceptor`. Tu môžete napríklad [odoslať overovací kód](../../../../../src/main/java/sk/iway/iwcm/components/multistep_form/support/FormEmailVerificationProcessor.java), ktorý návštevník zadá v ďalšom kroku.

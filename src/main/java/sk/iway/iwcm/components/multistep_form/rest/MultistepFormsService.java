@@ -1140,6 +1140,11 @@ public class MultistepFormsService {
      * @throws IllegalArgumentException when the field is not in the step or is an upload, CAPTCHA, or WYSIWYG field
      */
     public final Map<String, String> validateField(String formName, Long stepId, String fieldId, HttpServletRequest request) throws SaveFormException, IOException {
+        return validateField(formName, stepId, fieldId, request, new JSONObject());
+    }
+
+    /** Include the same optional error details on blur as on step submission. */
+    public final Map<String, String> validateField(String formName, Long stepId, String fieldId, HttpServletRequest request, JSONObject response) throws SaveFormException, IOException {
         if (getValidStepEntity(formName, stepId, request) == null) throw new IllegalStateException("Invalid form or step for field validation.");
         beforeStepSaveCheck(false, request);
 
@@ -1160,10 +1165,8 @@ public class MultistepFormsService {
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
         FormSettingsEntity formSettings = getChoiceTemplate(field.getFieldType(), prop).isEmpty()
             ? null : formSettingsRepository.findByFormNameAndDomainId(formName, CloudToolsForCore.getDomainId());
-        validateFields(formName, fields, received, false, null, request, errors, Set.of(), formSettings);
-        if (errors.containsKey(fieldId) && Tools.isNotEmpty(field.getCustomError())) {
-            errors.put(fieldId, prop.getText(field.getCustomError()));
-        }
+        var details = validateFields(formName, fields, received, false, null, request, errors, Set.of(), formSettings);
+        applyFieldErrors(List.of(field), errors, details, prop, response);
         return errors;
     }
 
@@ -1304,7 +1307,7 @@ public class MultistepFormsService {
             stepItems.stream().map(FormItemEntity::getItemFormId).collect(Collectors.toSet()));
         String validationRules = getConfirmationRules(stepItems, formConditions, spamProtectionEnabled, formSettings, request);
         StepVisibility visibility = clearHiddenAnswers(stepItems, received, formConditions);
-        validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
+        var details = validateFields(formName, stepItems, received, spamProtectionEnabled, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
 
         /* Separate validate file fields */
         validateFileFields(formName, formSettings, stepItems, received, errors, request);
@@ -1332,7 +1335,7 @@ public class MultistepFormsService {
         // Processor changes can affect other fields. Recheck the step without consuming CAPTCHA again.
         if (formProcessor != null && errors.isEmpty()) {
             visibility = clearHiddenAnswers(stepItems, received, formConditions);
-            validateFields(formName, stepItems, received, false, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
+            details = validateFields(formName, stepItems, received, false, formConditions, request, errors, visibility.hiddenRadioIds(), formSettings);
         }
 
         if(errors.isEmpty()) {
@@ -1371,23 +1374,34 @@ public class MultistepFormsService {
         } else {
             // Correcting field errors is still part of the same unsubmitted form.
             if (nextStep == null) SpamProtection.cancelPost("form", request);
-            // Use custom Error mesages
-            Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
-            for(FormItemEntity stepItem : stepItems) {
-                if(Tools.isEmpty(stepItem.getCustomError())) continue;
-
-                if(errors.containsKey(stepItem.getItemFormId())) {
-                    // Replace all found errors with one custom message
-                    errors.put(stepItem.getItemFormId(), prop.getText(stepItem.getCustomError()));
-                }
-            }
-
-            // Add error to response to show to user
-            response.put("fieldErrors", errors);
+            applyFieldErrors(stepItems, errors, details, Prop.getInstance(PageLng.getUserLng(request)), response);
 
             // increment field error count
             tryIncrementFieldErrorCount(formName, CloudToolsForCore.getDomainId(), new ArrayList<>(errors.keySet()));
         }
+    }
+
+    private record FieldErrorDetail(String type, String message, String remaining) { }
+
+    /** Only standard errors left intact by the processor can be dismissed by the browser. */
+    private static void applyFieldErrors(List<FormItemEntity> fields, Map<String, String> errors, Map<String, FieldErrorDetail> details,
+            Prop prop, JSONObject response) {
+        JSONObject fieldDetails = new JSONObject();
+        details.forEach((id, detail) -> {
+            if (detail.message() != null && detail.message().equals(errors.get(id))) {
+                fieldDetails.put(id, new JSONObject().put("type", detail.type()).put("remaining", detail.remaining()));
+            }
+        });
+        for (FormItemEntity field : fields) {
+            String id = field.getItemFormId();
+            if (!errors.containsKey(id) || Tools.isEmpty(field.getCustomError())) continue;
+            String custom = prop.getText(field.getCustomError());
+            errors.put(id, custom);
+            JSONObject detail = fieldDetails.optJSONObject(id);
+            if (detail != null && detail.has("remaining")) detail.put("remaining", custom);
+        }
+        response.put("fieldErrors", errors);
+        if (!fieldDetails.isEmpty()) response.put("fieldErrorDetails", fieldDetails);
     }
 
     private record StepVisibility(Set<String> hiddenFields, Set<Long> hiddenRadioIds) { }
@@ -1805,12 +1819,14 @@ public class MultistepFormsService {
      * @param errors                mutable map collecting field validation errors
      * @param hiddenRadioIds        individual radio rows excluded by visibility conditions
      * @param formSettings          settings used to render options in custom field templates
+     * @return standard error reasons before processor and custom message overrides
      * @throws SaveFormException when anti-spam XSS checks fail
      */
-    private void validateFields(String formName, List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
+    private Map<String, FieldErrorDetail> validateFields(String formName, List<FormItemEntity> stepItems, JSONObject received, boolean spamProtectionEnabled,
             FormConditionsHandler formConditionsHandler, HttpServletRequest request, Map<String, String> errors,
             Set<Long> hiddenRadioIds, FormSettingsEntity formSettings) throws SaveFormException {
         Prop prop = Prop.getInstance( PageLng.getUserLng(request) );
+        Map<String, FieldErrorDetail> details = new HashMap<>();
         Set<String> invalidChoices = getInvalidChoices(formName, stepItems, received, hiddenRadioIds, prop, request, formSettings);
         List<RegExpEntity> allRegExps = FormDB.getInstance().getAllRegularExpressionAsEntity();
 
@@ -1858,6 +1874,7 @@ public class MultistepFormsService {
 
             if (invalidChoices.contains(itemFormId)) {
                 errors.put(itemFormId, prop.getText(INVALID_OPTION_KEY));
+                details.put(itemFormId, new FieldErrorDetail("invalidOption", errors.get(itemFormId), null));
                 continue;
             }
 
@@ -1869,22 +1886,21 @@ public class MultistepFormsService {
             } else {
                 isRequired = Tools.isTrue(requiredByFields);
             }
+            boolean missing = false;
             if(isRequired) {
                 String[] values = asArray(itemFormId, received);
-
-                if(values == null || values.length < 1) {
-                    errors.put(itemFormId, fieldName + " - " + prop.getText("checkform.title.required"));
-                } else if("wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
-                    if(values.length == 1) {
-                        String value = values[0].trim();
-                        if (Tools.isEmpty(value) || "<br>".equals(value) || "<p></p>".equals(value) || Tools.isEmpty(Html2Text.html2text(value))) errors.put(itemFormId, fieldName + " - " + prop.getText("checkform.title.required"));
-                    }
+                missing = values.length == 0;
+                if (values.length == 1 && "wysiwyg".equalsIgnoreCase(stepItem.getFieldType())) {
+                    String value = values[0].trim();
+                    missing = Tools.isEmpty(value) || "<br>".equals(value) || "<p></p>".equals(value) || Tools.isEmpty(Html2Text.html2text(value));
                 }
+                if (missing) errors.put(itemFormId, fieldName + " - " + prop.getText("checkform.title.required"));
             }
 
             //if field is not required skip empty values
             if(isRequired == false && Tools.isEmpty(received.optString(itemFormId, ""))) continue;
 
+            String formatErrors = null;
             for(RegExpEntity regExp : allRegExps) {
                 boolean needTovalidate = false;
                 for(int i : Tools.getTokensInt(stepItem.getRegexValidation(), "+")) {
@@ -1917,12 +1933,15 @@ public class MultistepFormsService {
                     else
                         regExpErr = Tools.replace(Tools.replace(prop.getText("validation.expression.valueFailedExpression"), "{1}", value), "{0}", fieldName);
 
-                    if(errors.containsKey(itemFormId)) {
-                        errors.put(itemFormId, errors.get(itemFormId) + "\n" + regExpErr);
-                    } else errors.put(itemFormId, regExpErr);
+                    formatErrors = formatErrors == null ? regExpErr : formatErrors + "\n" + regExpErr;
                 }
             }
+            if (formatErrors != null) errors.merge(itemFormId, formatErrors, (first, next) -> first + "\n" + next);
+            if (missing || formatErrors != null) {
+                details.put(itemFormId, new FieldErrorDetail(missing ? "required" : "format", errors.get(itemFormId), missing ? formatErrors : null));
+            }
         }
+        return details;
     }
 
     /** A standalone choice needs a submitted value even when selecting it is optional. */

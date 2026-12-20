@@ -3,6 +3,26 @@ Feature('apps.forms.multistep-forms-options');
 const { submitAndCheckFieldErrors } = require('../../../helpers/multistep-form-options');
 const form = 'form[name="formMailForm-Multistepform_screens"]';
 
+Scenario('Release the conditional email error while keeping the required note', ({ I }) => {
+    const step = 'form[name="formMailForm-multistep_condition_test"]';
+    const email = step + ' input[id$="-email-1"]';
+    const note = step + ' textarea[id$="-poznamka-1"]';
+    I.amOnPage('/apps/multistep-formular/items-conditions-tests.html');
+    I.waitForVisible(step + ' input[id$="-priezvisko-1"]');
+    I.fillField(step + ' input[id$="-priezvisko-1"]', 'Autotest');
+    I.checkOption(step + ' input[value="lietadlo"]');
+    I.checkOption(step + ' input[value="ine"]');
+    I.waitForVisible(email + '[data-requirement-required="true"]');
+    I.click('button[type="submit"]', step);
+    I.waitForText('Email - povinné pole', 10, step);
+    I.seeAttributesOnElements(email, { 'aria-invalid': 'true' });
+    I.checkOption(step + ' input[value="MUZ"]');
+    I.waitForVisible(email + '[aria-invalid="false"]');
+    I.dontSee('Email - povinné pole', step);
+    I.see('Poznamka - povinné pole', step);
+    I.seeAttributesOnElements(note, { 'aria-invalid': 'true' });
+});
+
 Scenario('Reject HTML-inserted options and accept either individual radio in the Pohlavie group @current', async ({ I }) => {
     I.amOnPage('/apps/multistep-formular/for-screenshots.html');
     I.waitForVisible(form + ' #f1-meno-1');
