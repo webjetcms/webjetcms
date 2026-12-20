@@ -683,6 +683,74 @@ test("hiding the last option clears the shared radio error and showing it again 
     assert.equal(await home.isChecked(), true);
 });
 
+async function createConditionalRadioPage(t) {
+    const page = await createPage(t, p => `
+        <select id="${p}mode"><option>both</option><option>one</option></select>
+        ${choiceHeading(p + "delivery", "Delivery")}${choice(p + "delivery", "radio", "Home")}
+        ${choice(p + "delivery", "radio", "Office")}`, {
+        "delivery:0": { conditions: [{ fieldId: "mode", value: "both" }] }
+    });
+    return {
+        page,
+        mode: page.locator("#f1-mode"),
+        home: page.locator("#f1-delivery-Home"),
+        office: page.locator("#f1-delivery-Office")
+    };
+}
+
+test("restoring a checked radio clears the required error while its sibling stays visible", async t => {
+    const { page, mode, home, office } = await createConditionalRadioPage(t);
+    await home.check();
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await mode.selectOption("one");
+        await home.waitFor({ state: "hidden" });
+        assert.equal(await home.isChecked(), true);
+        assert.equal(await office.isVisible(), true);
+        assert.equal(await office.isChecked(), false);
+        await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery", "email"));
+        await assertFieldError(page, "f1-delivery", "Bitte auswählen.", 1);
+
+        await mode.focus();
+        await mode.selectOption("both");
+        await assertFieldError(page, "f1-delivery", "");
+        assert.equal(await home.isVisible(), true);
+        assert.equal(await home.isChecked(), true);
+        assert.equal(await office.isVisible(), true);
+        assert.equal(await office.isChecked(), false);
+        assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint");
+        assert.equal(await office.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Office-hint");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "f1-mode");
+        await assertFieldError(page, "f1-email", "Bitte auswählen.");
+    }
+});
+
+test("the required error stays when the restored radio is unchecked, unavailable or blank", async t => {
+    const { page, mode, home } = await createConditionalRadioPage(t);
+    for (const state of [{ checked: false }, { disabled: true }, { hidden: true }, { value: "" }, { value: " " }]) {
+        await mode.selectOption("one");
+        await home.evaluate((input, state) => {
+            Object.assign(input, { checked: true, disabled: false, hidden: false, value: "Home" }, state);
+        }, state);
+        await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery"));
+        await mode.selectOption("both");
+        await assertFieldError(page, "f1-delivery", "Bitte auswählen.", 1);
+    }
+});
+
+test("restoring a checked radio preserves independent server errors on the group", async t => {
+    const { page, mode, home } = await createConditionalRadioPage(t);
+    await home.check();
+    for (const detail of [{ type: "required", remaining: "Server rule." }, { type: "invalidOption" }, { type: "format" }, undefined]) {
+        await mode.selectOption("one");
+        await page.evaluate(response => firstForm.postSaveAction(response), {
+            fieldErrors: { delivery: detail?.remaining ? "Select delivery.\nServer rule." : "Server rule." },
+            fieldErrorDetails: detail ? { delivery: detail } : {}
+        });
+        await mode.selectOption("both");
+        await assertFieldError(page, "f1-delivery", "Server rule.", 1);
+    }
+});
+
 test("one live error follows the last visible radio without losing descriptions, focus or server reasons", async t => {
     const values = ["A", "B", "C"];
     const page = await createPage(t, p => choiceHeading(p + "delivery", "Delivery")

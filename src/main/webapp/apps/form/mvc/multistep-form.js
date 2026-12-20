@@ -491,12 +491,8 @@ export class MultistepForm {
             const input = event.target;
             const fieldId = this._controlFieldId(input);
             this._cancelFieldValidation(fieldId);
-            if (!this._fieldErrorDetails.has(fieldId) || this._isControlUnavailable(input)) return;
-            if (!input.matches('select, input[type="checkbox"], input[type="radio"]')) return;
-            const choices = input.selectedOptions || this._getFieldElements(fieldId);
-            const filled = Array.from(choices).some(option => (option.selected || option.checked)
-                && !option.closest('[hidden]') && !this._isControlUnavailable(option) && this._hasValue(option.value));
-            if (filled) this._resolveFieldError(fieldId, 'selection');
+            if (!input.matches('select, input[type="checkbox"], input[type="radio"]') || this._isControlUnavailable(input)) return;
+            this._resolveSelectionError(fieldId, input.selectedOptions);
         });
         if (!validateOnBlur) return;
         form.addEventListener('input', event => this._cancelFieldValidation(this._controlFieldId(event.target)));
@@ -580,6 +576,14 @@ export class MultistepForm {
             container.setAttribute('aria-live', 'polite');
             container.setAttribute('aria-atomic', 'true');
         });
+    }
+
+    /** A restored radio must meet the same conditions as a direct selection. */
+    _resolveSelectionError(fieldId, choices) {
+        if (!this._fieldErrorDetails.has(fieldId)) return;
+        const filled = Array.from(choices || this._getFieldElements(fieldId)).some(option => (option.selected || option.checked)
+            && !option.closest('[hidden]') && !this._isControlUnavailable(option) && this._hasValue(option.value));
+        if (filled) this._resolveFieldError(fieldId, 'selection');
     }
 
     /** A local choice proves presence. Only a fresh autocomplete suggestion confirms membership. */
@@ -1040,7 +1044,11 @@ export class MultistepForm {
         for (const field of fields) this._evaluateConditions(field, changed);
         for (const [fieldId, field] of changed) {
             const group = this.choiceGroups.get(field);
-            if (group) this._syncChoiceGroup(group, true);
+            if (group) {
+                this._syncChoiceGroup(group, true);
+                // Revealing a checked radio does not fire a change event on it.
+                if (group.inputs[0].type === 'radio') this._resolveSelectionError(fieldId, group.inputs);
+            }
             if (!this._isFieldHidden(field)) continue;
             const controls = Array.from(this._getFieldElements(fieldId));
             if (controls.every(control => this._isFieldHidden(this._controlWrapper(control)))) {
