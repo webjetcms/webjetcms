@@ -75,6 +75,7 @@ export class MultistepForm {
 
         // Map each wrapper to its logical field ID and visibility conditions.
         this.visibilityConditions = new Map();
+        this.choiceGroups = new Map();
 
         // Centralized map: element -> array of conditions for conditional requirement
         this.requirementConditions = new Map();
@@ -231,6 +232,7 @@ export class MultistepForm {
 
             // Initialize conditional field visibility from server-provided map
             this._initConditionalVisibility(visibilityConditions);
+            this._initChoiceHeadings();
 
             // Initialize conditional field requirement from server-provided map
             this._initConditionalRequirement(requirementConditions);
@@ -266,6 +268,8 @@ export class MultistepForm {
      */
     _disposeStep(holder) {
         this._cancelFieldValidation();
+        this.choiceGroups.clear();
+        this.requirementConditions.clear();
         formTooltip.dispose(holder);
         holder.querySelectorAll('.wjdropzone').forEach(element => {
             const dropzone = element.dropzone;
@@ -830,6 +834,54 @@ export class MultistepForm {
         return this.wrapper.querySelectorAll(`[name="${domId}"], [id="${domId}"]`);
     }
 
+    /** Link standalone options by name, including radios separated by other fields or columns. */
+    _initChoiceHeadings() {
+        this.wrapper.querySelectorAll('[data-mf-heading]').forEach(element => {
+            const name = element.dataset.mfHeading;
+            const inputs = this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
+            const heading = element.tagName === 'TEMPLATE' ? null : element;
+            const mark = (heading || element.content).querySelector('[data-mf-mark]');
+            if (!inputs.length || !mark) return;
+            const group = { heading, inputs, mark, required: !mark.hidden };
+            if (heading) {
+                heading.id = `mf-heading-${name}`;
+                heading.classList.add('mf-visibility-animated');
+            }
+            inputs.forEach(input => {
+                this.choiceGroups.set(this._controlWrapper(input), group);
+                if (heading) {
+                    const hint = input.getAttribute('aria-describedby') || '';
+                    input.setAttribute('aria-describedby', `${heading.id} ${hint}`.trim());
+                }
+            });
+            this._syncChoiceGroup(group, false);
+        });
+    }
+
+    /** Keep one marker on the shared heading or on the first visible option in a headingless template. */
+    _syncChoiceGroup(group, animate) {
+        const { inputs, heading, mark } = group;
+        let firstVisible;
+        inputs.forEach(input => {
+            const visible = !this._isFieldHidden(this._controlWrapper(input));
+            if (visible && !firstVisible) firstVisible = input;
+            const required = group.required && visible;
+            if (required) input.dataset.requirementRequired = 'true';
+            else delete input.dataset.requirementRequired;
+            if (input.type === 'checkbox' || input.hasAttribute('aria-required')) {
+                input.setAttribute('aria-required', String(required));
+            }
+        });
+
+        mark.hidden = !group.required || !firstVisible;
+        if (heading) {
+            this._setFieldVisibility(heading, Boolean(firstVisible), animate);
+        } else if (firstVisible) {
+            const label = firstVisible.labels[0] || firstVisible.parentElement;
+            if (mark.parentElement !== label) label.appendChild(mark);
+        }
+    }
+
     /**
      * Resolve a field wrapper (.form-group) by itemFormId.
      * Supports standard inputs as well as label-only rows rendered without inputs.
@@ -846,7 +898,7 @@ export class MultistepForm {
             return radio ? radio.closest('.form-check, .form-group') || radio.parentElement : null;
         }
         const input = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (input) return input.closest('.form-group') || input.parentElement;
+        if (input) return this._controlWrapper(input);
 
         const label = this.wrapper.querySelector(`label[for="${domId}"]`);
         if (label) return label.closest('.form-group') || label.parentElement;
@@ -949,6 +1001,8 @@ export class MultistepForm {
 
         // Visibility can change the effective answer without firing an input or change event.
         if (wasVisible !== allMet) {
+            const group = this.choiceGroups.get(field);
+            if (group) this._syncChoiceGroup(group, true);
             active.add(field);
             this.visibilityConditions.forEach(({ conditions: rules }, target) => {
                 if (!active.has(target) && rules.some(rule => rule.fieldId === targetId)) {
@@ -971,9 +1025,6 @@ export class MultistepForm {
      * @param {Object<string, {conditions: MultistepFormCondition[], required: boolean}>} requirementConditionsMap - Conditions and initial required state keyed by logical field ID.
      */
     _initConditionalRequirement(requirementConditionsMap) {
-        // Clear conditions from any previous step
-        this.requirementConditions.clear();
-
         if (!requirementConditionsMap || Object.keys(requirementConditionsMap).length === 0) return;
 
         for (const [itemFormId, entry] of Object.entries(requirementConditionsMap)) {
@@ -1043,14 +1094,7 @@ export class MultistepForm {
             prevJoinOperator = cond.joinOperator || 'AND';
         }
 
-        let allMet = combinedResult == null ? true : combinedResult;
-
-        // If field is hidden by visibility conditions, don't make it required
-        if (this._isFieldHidden(field)) {
-            allMet = false;
-        }
-
-        this._setFieldRequired(field, allMet);
+        this._setFieldRequired(field, combinedResult ?? true);
     }
 
     /**
@@ -1067,6 +1111,12 @@ export class MultistepForm {
         const shouldAnimate = animate && this._prefersReducedMotion() === false;
         const currentlyHidden = this._isFieldHidden(field);
         const fieldColumn = field.parentElement?.classList.contains('col') ? field.parentElement : null;
+        const hideColumn = () => {
+            // The first option may share its column with a still-visible heading.
+            if (fieldColumn && Array.from(fieldColumn.children).every(child => child.tagName === 'TEMPLATE' || this._isFieldHidden(child))) {
+                fieldColumn.classList.add('mf-field-column-hidden');
+            }
+        };
 
         // Avoid replaying animations when visibility state has not changed.
         if (visible && !currentlyHidden) {
@@ -1074,7 +1124,7 @@ export class MultistepForm {
             return;
         }
         if (!visible && currentlyHidden) {
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             return;
         }
 
@@ -1122,7 +1172,7 @@ export class MultistepForm {
             field.classList.remove('mf-hide', 'mf-enter');
             field.classList.add('mf-collapsed');
             field.style.maxHeight = '0px';
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             return;
         }
 
@@ -1140,7 +1190,7 @@ export class MultistepForm {
             field.classList.remove('mf-hide');
             field.classList.add('mf-hidden');
             field.style.maxHeight = '0px';
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             if (field._visibilityTimeoutId) {
                 window.clearTimeout(field._visibilityTimeoutId);
                 field._visibilityTimeoutId = null;
@@ -1150,12 +1200,16 @@ export class MultistepForm {
         field._visibilityTimeoutId = window.setTimeout(finishHide, transitionDurationMs);
     }
 
+    /** A radio option can have its own visibility wrapper inside the group. */
+    _controlWrapper(control) {
+        return control.closest('.mf-visibility-animated, .form-group') || control.parentElement;
+    }
+
     /** Submission and conditions ignore hidden controls and disabled selections. */
     _isControlUnavailable(control) {
         if (control.matches(':disabled')) return true;
         if (control.type === 'select-one' && control.selectedOptions[0]?.matches(':disabled')) return true;
-        // A radio option can have its own visibility wrapper inside the group.
-        return this._isFieldHidden(control.closest('.mf-visibility-animated, .form-group') || control.parentElement);
+        return this._isFieldHidden(this._controlWrapper(control));
     }
 
     /** Drafts retain selected options even when the option or its optgroup is disabled. */
@@ -1182,6 +1236,14 @@ export class MultistepForm {
      * @param {boolean} required - Whether the field should be required.
      */
     _setFieldRequired(field, required) {
+        // A hidden first radio can have visible siblings with the same requirement.
+        const group = this.choiceGroups.get(field);
+        if (group) {
+            group.required = required;
+            this._syncChoiceGroup(group, false);
+            return;
+        }
+        if (this._isFieldHidden(field)) required = false;
         const inputs = field.querySelectorAll('input, select, textarea');
         const label = field.querySelector('label');
 

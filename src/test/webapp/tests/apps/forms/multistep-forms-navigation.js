@@ -35,6 +35,11 @@ async function openForm(I, terminalError = false, threeSteps = false) {
     </form>`;
     const secondStep = `<form action="/rest/v1/multistep-form/save-form?step-id=2">
         <div class="form-group"><label for="f1-details">Details</label><input id="f1-details" name="f1-details"><div class="cs-error-f1-details"></div></div>
+        <div data-mf-heading="f1-confirm"><div class="form-group mt-3">
+            <label class="first-time">Confirmation<span data-mf-mark><span class="text-danger requirement-mark">&nbsp;*</span></span></label>
+        </div></div>
+        <div class="form-check"><input class="required form-check-input" id="f1-confirm-yes" name="f1-confirm" type="checkbox" value="Yes">
+            <label for="f1-confirm-yes" class="form-check-label">Yes</label></div>
         <button type="button" data-multistep-back-step="1">Back</button>
         ${threeSteps ? `<div class="form-group"><input id="f1-clear" value="autotest default"></div>
         <div class="form-group">
@@ -88,9 +93,13 @@ async function openForm(I, terminalError = false, threeSteps = false) {
                 draftValues: drafts[stepId] || {},
                 visibilityConditions: stepId !== '2' ? {} : {
                     details: { conditions, hidden: subscribed },
+                    confirm: { conditions, hidden: subscribed },
                     clear: { conditions: [{ fieldId: 'radio', operator: 'not_equals', value: 'one' }] }
                 },
-                requirementConditions: stepId !== '2' ? {} : { details: { conditions, required: !subscribed } }
+                requirementConditions: stepId !== '2' ? {} : {
+                    details: { conditions, required: !subscribed },
+                    confirm: { conditions: [{ fieldId: 'departments', operator: 'not_empty' }] }
+                }
             } });
         }
         if (url.pathname === '/rest/v1/multistep-form/save-form') {
@@ -141,6 +150,31 @@ Scenario('Re-evaluate later conditions after clearing a previous checkbox', asyn
     I.fillField('#f1-details', 'autotest details');
     I.click('Submit');
     I.waitForText('Saved autotest form');
+});
+
+Scenario('Restore a standalone checkbox heading after changing earlier answers', async ({ I }) => {
+    const heading = '[data-mf-heading="f1-confirm"]';
+    await openForm(I);
+    I.checkOption('#f1-departments-1');
+    I.click('Next');
+    I.waitForVisible(heading + ' .requirement-mark');
+    I.dontSeeElement('label[for="f1-confirm-yes"] .requirement-mark');
+    I.click('Yes');
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.checkOption('#f1-subscribe');
+    I.click('Next');
+    I.waitForVisible('[data-multistep-back-step]');
+    I.waitForInvisible('#f1-confirm-yes');
+    I.dontSeeElement(heading);
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.uncheckOption('#f1-subscribe');
+    I.uncheckOption('#f1-departments-1');
+    I.click('Next');
+    I.waitForVisible(heading);
+    I.dontSeeElement(heading + ' .requirement-mark');
+    I.seeCheckboxIsChecked('#f1-confirm-yes');
 });
 
 Scenario('Restore multiple selections containing commas', async ({ I }) => {

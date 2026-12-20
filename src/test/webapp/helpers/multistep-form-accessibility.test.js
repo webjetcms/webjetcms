@@ -486,6 +486,149 @@ test("an empty condition ignores a hidden company name and reacts when it return
     assert.equal(await company.inputValue(), "Example");
 });
 
+// The heading is a separate fragment, outside each option's visibility wrapper.
+function choiceHeading(name, title) {
+    return `<div data-mf-heading="${name}"><div class="form-group mt-3">
+        <label class="first-time"><strong>${title}</strong><span data-mf-mark><span class="text-danger requirement-mark">&nbsp;*</span></span></label>
+    </div></div>`;
+}
+
+function choice(name, type, value) {
+    return `<div class="form-check">
+        <input class="required form-check-input" id="${name}-${value}" name="${name}" type="${type}" value="${value}" aria-describedby="${name}-${value}-hint">
+        <label for="${name}-${value}" class="form-check-label">${value}</label>
+        <div class="form-hint" id="${name}-${value}-hint">Hint</div><div class="help-block cs-error cs-error-${name}"></div>
+    </div>`;
+}
+
+test("unconditional radio options retain one heading and distinct accessible names", async t => {
+    const page = await createPage(t, prefix => choiceHeading(prefix + "delivery", "Delivery")
+        + choice(prefix + "delivery", "radio", "Home") + choice(prefix + "delivery", "radio", "Office"));
+    const form = page.locator("#multistep-form-wrapper-first");
+    const home = form.getByRole("radio", { name: "Home", exact: true });
+    const office = form.getByRole("radio", { name: "Office", exact: true });
+    await home.check();
+    await home.press("ArrowDown");
+    assert.equal(await office.isChecked(), true);
+    assert.equal(await form.locator(".requirement-mark:visible").count(), 1);
+    assert.equal(await home.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Home-hint");
+    assert.equal(await office.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Office-hint");
+});
+
+test("a standalone checkbox uses one conditional mark on its heading and keeps its hidden draft", async t => {
+    const page = await createPage(t, prefix =>
+        choiceHeading(prefix + "confirm", "Confirmation") + choice(prefix + "confirm", "checkbox", "Yes"),
+        { confirm: { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { confirm: { conditions: [{ fieldId: "email", operator: "not_empty" }] } });
+    const checkbox = page.locator("#f1-confirm-Yes");
+    const heading = page.locator('[data-mf-heading="f1-confirm"]');
+    const email = page.locator("#f1-email");
+    const message = page.locator("#f1-message");
+    const marks = heading.locator(".requirement-mark:visible");
+    assert.equal(await marks.count(), 0);
+    for (const required of [true, false, true]) {
+        await email.fill(required ? "user@example.com" : "");
+        assert.equal(await marks.count(), Number(required));
+        assert.equal(await page.locator('label[for="f1-confirm-Yes"] .requirement-mark').count(), 0);
+        assert.equal(await checkbox.getAttribute("aria-required"), String(required));
+    }
+    assert.equal(await heading.locator("strong").innerText(), "Confirmation");
+    assert.equal(await heading.locator(".text-danger.requirement-mark").count(), 1);
+    assert.equal(await page.locator('[data-mf-heading="f2-confirm"] .requirement-mark:visible').count(), 0);
+    await page.locator('label[for="f1-confirm-Yes"]').click();
+    assert.equal(await checkbox.isChecked(), true);
+    await message.fill("hide");
+    await checkbox.waitFor({ state: "hidden" });
+    assert.equal(await heading.isVisible(), false);
+    assert.equal(await page.locator("#f1-confirm-Yes-hint").isVisible(), false);
+    assert.equal(await page.locator("#f2-confirm-Yes").isVisible(), true);
+    const values = () => page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")));
+    const hidden = await values();
+    assert.equal(hidden.result.confirm, undefined);
+    assert.deepEqual(hidden.draftValues.confirm, ["Yes"]);
+    await email.fill("");
+    await message.fill("");
+    assert.equal(await heading.isVisible(), true);
+    assert.equal(await marks.count(), 0);
+    assert.equal((await values()).result.confirm, "Yes");
+    assert.equal(await page.getByRole("checkbox", { name: "Yes", exact: true }).count(), 2);
+    assert.match(await checkbox.getAttribute("aria-describedby"), /f1-confirm-Yes-hint/);
+    await checkbox.press("Space");
+    assert.equal(await checkbox.isChecked(), false);
+});
+
+test("separated radio options share a heading while either option is visible", async t => {
+    const page = await createPage(t, prefix => `<div class="row">
+        <div class="col">${choiceHeading(prefix + "delivery", "Delivery")}${choice(prefix + "delivery", "radio", "Home")}</div>
+        <div class="col"><div class="form-group"><input id="${prefix}other"></div></div>
+        <div class="col">${choice(prefix + "delivery", "radio", "Office")}</div>
+    </div>`, {
+        "delivery:0": { conditions: [{ fieldId: "message", operator: "contains", value: "home" }] },
+        "delivery:1": { conditions: [{ fieldId: "message", operator: "contains", value: "office" }] }
+    }, [], { delivery: { conditions: [{ fieldId: "email", operator: "empty" }] } });
+    const heading = page.locator('[data-mf-heading="f1-delivery"]');
+    const home = page.locator("#f1-delivery-Home");
+    const office = page.locator("#f1-delivery-Office");
+    const message = page.locator("#f1-message");
+    await office.waitFor({ state: "hidden" });
+    assert.equal(await heading.isVisible(), false);
+    for (const value of ["office", "home office", "home", "", "office"]) {
+        await message.fill(value);
+        for (const [input, option] of [[home, "home"], [office, "office"]]) {
+            await input.waitFor({ state: value.includes(option) ? "visible" : "hidden", timeout: 2000 });
+        }
+        assert.equal(await heading.isVisible(), Boolean(value));
+        assert.equal(await heading.locator(".requirement-mark:visible").count(), Number(Boolean(value)));
+        assert.equal(await page.locator(".form-check-label .requirement-mark").count(), 0);
+        assert.equal(await page.locator("#f1-other").isVisible(), true);
+    }
+    await page.locator('label[for="f1-delivery-Office"]').click();
+    assert.equal(await office.isChecked(), true);
+    await page.locator("#f1-email").fill("user@example.com");
+    assert.equal(await heading.locator(".requirement-mark:visible").count(), 0);
+    assert.equal(await office.getAttribute("data-requirement-required"), null);
+    assert.equal(await page.locator('[data-mf-heading="f2-delivery"]').isVisible(), false);
+});
+
+test("a custom optional checkbox retains its hint and marker across rapid visibility changes", async t => {
+    const page = await createPage(t, prefix => `
+        <div data-mf-heading="${prefix}confirm"><h3>Confirmation<span data-mf-mark hidden><em>Required</em></span>:</h3></div>
+        <div class="form-check"><input id="${prefix}confirm-yes" name="${prefix}confirm" type="checkbox" value="Yes" aria-describedby="${prefix}hint">
+            <label for="${prefix}confirm-yes">Yes</label><p id="${prefix}hint">Details</p></div>`,
+        { confirm: { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { confirm: { conditions: [{ fieldId: "email", operator: "not_empty" }] } });
+    const checkbox = page.locator("#f1-confirm-yes");
+    const mark = page.locator('[data-mf-heading="f1-confirm"] em');
+    assert.equal(await mark.isVisible(), false);
+    await page.locator("#f1-email").fill("user@example.com");
+    assert.equal(await mark.isVisible(), true);
+    await page.locator("#f1-message").evaluate(message => {
+        for (const value of ["hide", "", "hide"]) {
+            message.value = value;
+            message.dispatchEvent(new Event("input"));
+        }
+    });
+    await checkbox.waitFor({ state: "hidden" });
+    assert.equal(await mark.isVisible(), false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator("#f1-message").fill("");
+    assert.equal(await mark.isVisible(), true);
+    assert.equal(await checkbox.getAttribute("aria-describedby"), "mf-heading-f1-confirm f1-hint");
+    assert.equal(await page.locator("#mf-heading-f1-confirm h3").innerText(), "ConfirmationRequired:");
+});
+
+test("a required radio group without a heading marks the first visible option", async t => {
+    const page = await createPage(t, prefix => `<template data-mf-heading="${prefix}delivery"><span data-mf-mark><span class="requirement-mark"><b>*</b></span></span></template>
+        ${choice(prefix + "delivery", "radio", "Home")}${choice(prefix + "delivery", "radio", "Office")}`,
+        { "delivery:0": { conditions: [{ fieldId: "message", operator: "empty" }] } });
+    const mark = page.locator('#multistep-form-wrapper-first .form-check-label .requirement-mark b');
+    assert.equal(await mark.count(), 1);
+    await page.locator("#f1-message").fill("hide");
+    await page.locator("#f1-delivery-Home").waitFor({ state: "hidden" });
+    assert.equal(await mark.count(), 1);
+    assert.equal(await page.locator('label[for="f1-delivery-Office"] .requirement-mark').isVisible(), true);
+});
+
 test("visibility follows the individual radio while submission uses the group name", async t => {
     const whenEmpty = { conditions: [{ fieldId: "delivery", operator: "empty" }] };
     const page = await createPage(t, prefix => `<div class="form-group">

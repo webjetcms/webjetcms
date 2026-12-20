@@ -363,6 +363,52 @@ class FormsServiceTest {
         }
     }
 
+    /** A heading belongs to a logical choice, independently of label formatting and option order. */
+    @ParameterizedTest
+    @ValueSource(strings = {"checkbox", "radio"})
+    void rendersChoiceHeadingOncePerDomName(String type) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading." + type, false))
+            .thenReturn("<div class=\"form-group mt-3\"><label class=\"first-time\">${label}</label></div>");
+        String input = "<div class=\"form-check\"><input class=\"${classes}form-check-input\" type=\"" + type
+            + "\" name=\"${id}\" id=\"${id}-${valueSanitized}\" value=\"${value}\"><label for=\"${id}-${valueSanitized}\">${value}</label></div>";
+        String mark = "<span class=\"text-danger requirement-mark\">&nbsp;*</span>";
+        JSONObject item = new JSONObject().put("fieldType", type).put("itemFormId", "f2-choice")
+            .put("label", "Choice").put("required", true).put("value", "One");
+        HashSet<String> seen = new HashSet<>();
+        String first = FormsService.replaceFields(input, "form", "", item, mark, false, true, seen, prop, null);
+        Document doc = Jsoup.parseBodyFragment(first);
+        assertEquals(1, doc.select(".col > [data-mf-heading=f2-choice] .first-time .requirement-mark").size());
+        assertEquals("f2-choice", doc.selectFirst("input").attr("name"));
+        assertEquals(doc.selectFirst("input").id(), doc.selectFirst(".form-check label").attr("for"));
+        item.put("label", "<em>Choice</em>").put("value", "Two");
+        String second = FormsService.replaceFields(input, "form", "", item, mark, false, true, seen, prop, null);
+        assertFalse(second.contains("first-time"));
+        item.put("itemFormId", "f2-different").put("label", "Choice");
+        String other = FormsService.replaceFields(input, "form", "", item, mark, false, false, seen, prop, null);
+        assertTrue(other.contains("data-mf-heading=\"f2-different\""));
+        String email = FormsService.replaceFields(input, "form", "", item, mark, true, false, new HashSet<>(), prop, null);
+        assertFalse(email.contains("data-mf-heading"));
+        assertTrue(email.contains("first-time"));
+    }
+
+    /** An optional choice keeps its custom marker ready without marking the option itself. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void preservesOptionalChoiceMarkWithOrWithoutHeading(boolean hasHeading) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading.checkbox", false))
+            .thenReturn(hasHeading ? "<h3>${label}</h3>" : "");
+        JSONObject item = new JSONObject().put("fieldType", "checkbox").put("itemFormId", "f1-check")
+            .put("label", "Confirm:").put("required", false);
+        String html = FormsService.replaceFields("<label><input name=\"${id}\" type=\"checkbox\">${label}</label>",
+            "form", "", item, "<b>Required</b>", false, false, new HashSet<>(), prop, null);
+        Document doc = Jsoup.parseBodyFragment(html);
+        String selector = hasHeading ? "div[data-mf-heading] h3" : "template[data-mf-heading]";
+        assertEquals("Required", doc.selectFirst(selector + " [data-mf-mark][hidden] b").text());
+        assertEquals("Confirm:", doc.selectFirst("label").text());
+    }
+
     /** Nested templates expand settings once and never interpret expressions in inserted values. */
     @Test
     void rendersSettingsInFieldsHeadingsTooltipsAndIterableOptions() {

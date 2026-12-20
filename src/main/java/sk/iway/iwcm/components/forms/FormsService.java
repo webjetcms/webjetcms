@@ -1004,23 +1004,21 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
                 // Prefer explicit itemFormId; fallback keeps backward compatibility.
                 String id = Tools.getStringValue(item.optString("itemFormId", ""), "");
+                boolean standaloneChoice = !isEmailRender && firstTimeHeadingSet != null && Tools.isNotEmpty(id)
+                    && ("checkbox".equals(fieldType) || "radio".equals(fieldType));
                 if (Tools.isEmpty(id)) id = DocTools.removeChars(label, true);
 
-                String classes = "";
-                if (required) {
-                    classes = "required ";
-                    if (Tools.isNotEmpty(requiredLabelAdd)) {
-                        //ak label konci na : pridaj required text pred dvojbodku
-                        if (label.endsWith(":")) label = label.substring(0, label.lastIndexOf(":")) + requiredLabelAdd + ":";
-                        else label += requiredLabelAdd;
-                    }
-                }
-
-                //skus zobrazit nadpis nad pole ak je definovany cez components.formsimple.firstTime.xxx
+                String classes = required ? "required " : "";
+                if (required && !standaloneChoice) label = addRequiredMark(label, requiredLabelAdd);
                 String firstTimeHeadingKey = "components.formsimple.firstTimeHeading." + fieldType;
                 String firstTimeHeading = prop.getText(firstTimeHeadingKey, false);
-                if (firstTimeHeadingSet != null && Tools.isNotEmpty(firstTimeHeading) && firstTimeHeading.equals(firstTimeHeadingKey) == false && firstTimeHeadingSet.contains(label) == false) {
-                    firstTimeHeadingSet.add(label);
+                boolean hasHeading = Tools.isNotEmpty(firstTimeHeading) && !firstTimeHeadingKey.equals(firstTimeHeading);
+                // Individual options share a DOM name even when their labels have different formatting.
+                if (standaloneChoice) {
+                    if (firstTimeHeadingSet.add(id)) {
+                        html = choiceHeading(hasHeading ? firstTimeHeading : "", label, required, requiredLabelAdd, formFields) + html;
+                    }
+                } else if (firstTimeHeadingSet != null && hasHeading && firstTimeHeadingSet.add(label)) {
                     html = firstTimeHeading + html;
                 }
 
@@ -1082,6 +1080,25 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
        // Static choice templates are also rendered during validation. Resolve the user only for user codes.
        if (!html.contains("!")) return html;
        return DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(html)).toString();
+    }
+
+    /** Retain the configured marker even for a choice that only becomes required in the browser. */
+    private static String choiceHeading(String template, String label, boolean required, String requiredLabelAdd, Map<String, String> fields) {
+        String mark = "<span data-mf-mark" + (required ? "" : " hidden") + ">" + requiredLabelAdd + "</span>";
+        fields.put("choiceMark", mark);
+        if (template.isEmpty()) {
+            // The first visible option will host the marker instead.
+            return "<template data-mf-heading=\"${id}\">${choiceMark}</template>";
+        }
+        fields.put("choiceLabel", addRequiredMark(label, mark));
+        String heading = template.contains("${label}") ? template.replace("${label}", "${choiceLabel}") : template + "${choiceMark}";
+        return "<div data-mf-heading=\"${id}\">" + heading + "</div>";
+    }
+
+    private static String addRequiredMark(String label, String mark) {
+        if (Tools.isEmpty(mark)) return label;
+        if (label.endsWith(":")) return label.substring(0, label.length() - 1) + mark + ":";
+        return label + mark;
     }
 
     /**
