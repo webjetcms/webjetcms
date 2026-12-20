@@ -692,6 +692,17 @@ class EditorSavePermissionsTest {
         assertDoesNotThrow(() -> editor.checkSavePermissions(user, page(42, 25)));
     }
 
+    /** Moving into Trash or its subfolders must go through deletion even when the editor may delete pages. */
+    @ParameterizedTest
+    @CsvSource({"25,true", "26,false"})
+    void rejectsMovesIntoTrash(int groupId, boolean deleteDisabled) {
+        when(user.getEditableGroups(true)).thenReturn("10,25");
+        when(user.isDisabledItem("deletePage")).thenReturn(deleteDisabled);
+        when(groups.isInTrash(groupId)).thenReturn(true);
+        var error = assertThrows(ResponseStatusException.class, () -> editor.checkSavePermissions(user, page(42, groupId)));
+        assertEquals(400, error.getStatusCode().value());
+    }
+
     /** Creation checks a real destination; empty and nonexistent IDs cannot use the legacy group fallback. */
     @ParameterizedTest
     @ValueSource(ints = {-1, 0, 999})

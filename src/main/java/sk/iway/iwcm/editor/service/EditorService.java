@@ -1271,6 +1271,9 @@ public class EditorService {
 				((original == null || original.getGroupId() != groupId) && !GroupsDB.isGroupEditable(user, groupId))) {
 			throw new RuntimeException(prop.getText("admin.editPage.error"));
 		}
+		if (original != null && original.getGroupId() != groupId && groupsDB.isInTrash(groupId)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a destination outside the Trash.");
+		}
 	}
 
 	/**
