@@ -34,6 +34,65 @@ Scenario('Check setting button and showed dialog', ({ I, Document }) => {
     checkChartSettings(I, Document, "pohlavie-false", "pie_classic");
 });
 
+Scenario('Render escaped answer labels on both bar axes after repeated updates', async ({ I }) => {
+    const statsUrl = "**/multistep-form-stat/get-stat-data?*";
+    // Each pair contains the REST value after splitting choices and the full display text.
+    const prefix = "Ž".repeat(28);
+    const batches = [
+        [["R&amp;D", "R&D"], ["R&amp;amp;D", "R&amp;D"], ["A,B", "A,B"], ["A&amp;#44;B", "A&#44;B"], ["0", "0"]],
+        [["AT&amp;T", "AT&T"], ["Výskum &amp; vývoj", "Výskum & vývoj"], ["A &amp; B &amp; C", "A & B & C"],
+            ["&quot;Produkt A&quot;", '"Produkt A"'], ["O&#39;Reilly", "O'Reilly"]],
+        [["Žilina", "Žilina"], ["Ľúbim slovenčinu", "Ľúbim slovenčinu"], ["10 &lt; 20", "10 < 20"],
+            ["20 &gt; 10", "20 > 10"], ["&amp;lt;test&amp;gt;", "&lt;test&gt;"]],
+        [["A = B", "A = B"], ["50 %", "50 %"], ["A+B", "A+B"], ["A/B", "A/B"],
+            ["&amp;quot;Produkt&amp;quot;", "&quot;Produkt&quot;"]],
+        [[prefix + "&amp;A", prefix + "&A"], [prefix + "&amp;AB", prefix + "&AB"], [prefix + "&amp;AC", prefix + "&AC"],
+            ["Výskum &amp; vývoj &quot;Produkt A&quot; – Žilina", 'Výskum & vývoj "Produkt A" – Žilina'], ["&lt;b&gt;text&lt;/b&gt;", "<b>text</b>"]]
+    ];
+    const types = ["bar_horizontal", "bar_vertical"];
+    let batch = batches[0];
+    await I.mockRoute(statsUrl, async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        const values = batch.map(([name], index) => ({ name, count: index + 1 }));
+        json.chartData = [...types, "table"].map(type => ({ id: type, type, title: "autotest", values }));
+        await route.fulfill({ json });
+    });
+    I.amOnPage("/apps/form/admin/form-stats/?formName=Multistepform_screens");
+
+    for (const [index, answers] of [...batches, batches[0]].entries()) {
+        batch = answers;
+        if (index > 0) I.clickCss("#filter button.dt-filtrujem-dayDate");
+
+        // Canvas labels are not DOM text. Wait for amCharts to bind the new data and create the axis labels.
+        I.waitForFunction(([types, first]) => types.every(type => {
+            const root = window.am5?.registry.rootElements.find(item => item.dom.id === "form-stats_" + type);
+            const chart = root?.container.children.getIndex(0);
+            const axis = (type === "bar_horizontal" ? chart?.yAxes : chart?.xAxes)?.getIndex(0);
+            return axis?.dataItems[0]?.dataContext.name === first && axis.dataItems.every(item => item.get("label")?.getText());
+        }), [types, answers[0][0]], 10);
+        const labels = await I.executeScript(types => types.map(type => {
+            const root = window.am5.registry.rootElements.find(item => item.dom.id === "form-stats_" + type);
+            const chart = root.container.children.getIndex(0);
+            const axis = (type === "bar_horizontal" ? chart.yAxes : chart.xAxes).getIndex(0);
+            const series = chart.series.getIndex(0);
+            return axis.dataItems.map((item, index) => {
+                series.showDataItemTooltip(series.dataItems[index]);
+                const tooltip = series.get("tooltip").label.getText();
+                return [item.dataContext.name, item.get("label").getText(), tooltip];
+            });
+        }), types);
+        const expected = answers.map(([name, text], index) => [
+            name, text.length > 30 ? text.slice(0, 30) + "..." : text, `${text}: ${index + 1}`
+        ]);
+        I.assertDeepEqual(labels, [expected, expected]);
+        const cells = "#form-stats_table tbody td:first-child";
+        I.assertDeepEqual(await I.grabTextFromAll(cells), answers.map(([, text]) => text));
+        I.dontSeeElementInDOM("#form-stats_table tbody b");
+    }
+    I.stopMockingRoute(statsUrl);
+});
+
 function checkChartSettings(I, Document, chartId, chartType, colorScheme = false) {
     I.say('Checking settings of chart : ' + chartId);
     let button = "#form-stats_" + chartId + "_container button.chart-more-btn";
