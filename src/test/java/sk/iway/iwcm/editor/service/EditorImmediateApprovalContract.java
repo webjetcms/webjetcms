@@ -382,7 +382,7 @@ abstract class EditorImmediateApprovalContract {
 
     /** Publish approved content and access rules to existing copies before completing approval. */
     @ParameterizedTest
-    @ValueSource(strings = {"immediate", "shared-order", "future", "copy-failure"})
+    @ValueSource(strings = {"immediate", "shared-order", "future", "copy-failure", "trash", "all-trash"})
     void synchronizesCopiesOnlyWhenPublished(String mode) {
         when(actor.getEditableGroups(true)).thenReturn("11,22");
         boolean keepOrder = !mode.equals("shared-order");
@@ -396,6 +396,8 @@ abstract class EditorImmediateApprovalContract {
         }
 
         List<DocDetails> copies = List.of(page(303, 22), page(404, 33));
+        if (mode.equals("trash") || mode.equals("all-trash")) when(groups.isInTrash(33)).thenReturn(true);
+        if (mode.equals("all-trash")) copies.get(0).setGroupId(33);
         copies.get(0).setExternalLink("/master/");
         for (DocDetails copy : copies) {
             copy.setVirtualPath("/copy-" + copy.getDocId());
@@ -431,7 +433,12 @@ abstract class EditorImmediateApprovalContract {
                 assertEquals(42, target().getApprovedBy());
             }
         }
-        assertEquals(mode.equals("future") ? List.of() : List.of(303, 404), writes);
+        var expected = switch (mode) {
+            case "future", "all-trash" -> List.<Integer>of();
+            case "trash" -> List.of(303);
+            default -> List.of(303, 404);
+        };
+        assertEquals(expected, writes);
     }
 
     private void linkedGrant() {

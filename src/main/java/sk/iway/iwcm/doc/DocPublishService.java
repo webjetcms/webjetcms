@@ -238,17 +238,18 @@ public class DocPublishService {
         }
     }
 
-    /** Propagate the published page to existing copies without changing their mappings. */
+    /** Propagate the published page to existing copies outside Trash without changing their mappings. */
     public static void syncExistingCopies(DocDB docDB, int masterDocId) {
         List<Integer> copyIds = MultigroupMappingDB.getSlaveDocIds(masterDocId);
         if (copyIds.isEmpty()) return;
 
         DocDetails published = docDB.getDoc(masterDocId, -1, false);
         if (published == null) throw new IllegalStateException("Could not load published page " + masterDocId);
+        GroupsDB groupsDB = GroupsDB.getInstance();
         boolean keepOrder = Constants.getBoolean("multiGroupKeepSortPriority");
         for (int copyId : copyIds) {
             DocDetails copy = docDB.getBasicDocDetails(copyId, false);
-            if (copy == null) continue;
+            if (copy == null || groupsDB.isInTrash(copy.getGroupId())) continue;
 
             published.setDocId(copyId);
             published.setGroupId(copy.getGroupId());

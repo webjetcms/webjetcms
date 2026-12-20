@@ -39,9 +39,11 @@ Web stránku môžete uložiť do **viacerých priečinkov**, ktorých zoznam je
 - URL adresa - stránke a jej kópiám je možné URL adresu v prípade potreby modifikovať (ak nie je zvolená možnosť Automaticky generovať URL adresu z názvu položky v menu)
 - Poradie usporiadania - v prípade potreby môžete kópii stránky nastaviť vhodné poradie usporiadania
 
-Na pridanie kópie do ďalšieho priečinka potrebujete právo **Pridať stránku** a oprávnenie upravovať stránky v cieľovom priečinku. Platí to v editore aj v AI čete. Ak upravíte iba obsah stránky, WebJET aktualizuje existujúce kópie aj bez práva **Pridať stránku**.
+Na pridanie kópie do ďalšieho priečinka potrebujete právo **Pridať stránku** a oprávnenie upravovať stránky v cieľovom priečinku. Platí to v editore aj v AI čete. Novú kópiu nemôžete vytvoriť v koši ani v jeho podpriečinkoch. Ak upravíte iba obsah stránky, WebJET aktualizuje existujúce kópie mimo koša aj bez práva **Pridať stránku**.
 
-V prípade, ak **vymažete kópiu web stránky** tak bude presunutá do koša. Kým bude táto kópia v koši, tak originálna stránka z nadradeného priečinka bude mať pri editácii zmenenú adresu priečinku kópie na kôš. Samozrejme, môžete ďalej pridávať ďalšie kópie a to aj do priečinku, odkiaľ sme vymazali tu prvú kópiu. Vymazané kópie web stránky sa po permanentnom vymazaní z koša už naďalej nebudú zobrazovať ako existujúca kópia pri editácii originálnej stránky.
+Ak **vymažete kópiu web stránky**, presunie sa do koša. V editore originálu sa v poli **Kópia web stránky v** zobrazí jej umiestnenie v koši. Pri uložení, schválení ani plánovanom publikovaní originálu WebJET nezmení obsah ani viditeľnosť kópie v koši. Prepojenie zostane zachované, takže po [obnovení z koša](../recover.md) sa kópia pri ďalšej aktualizácii opäť zosynchronizuje s originálom.
+
+Ďalšiu kópiu môžete pridať aj do priečinka, z ktorého ste pôvodnú kópiu vymazali. Po trvalom vymazaní kópie z koša sa jej prepojenie s originálom odstráni.
 
 V prípade, ak **vymažete originálnu web stránku** z nadradeného priečinka, tá sa presunie do koša bez toho, aby to ovplyvnilo už existujúce kópie tejto stránky. Upozorňujeme ale, že pri editácii stránky bude mať vypnutý atribút Zobrazovať, ktorý samozrejme môžete znova zapnúť pre zobrazovanie stránok. Po permanentnom **vymazaní originálnej** web stránky z koša sa **permanentne vymažú všetky jej kópie**. To znamená, že tieto kópie už nebudú naďalej dostupné (ani v koši) a nebudú sa dať obnoviť.
 
