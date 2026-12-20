@@ -2309,6 +2309,10 @@ CREATE TABLE `forms` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `double_optin_confirmation_date` datetime DEFAULT NULL,
   `double_optin_hash` varchar(20) DEFAULT NULL,
+  `form_type` varchar(255) DEFAULT NULL,
+  `duration` int(11) DEFAULT 0,
+  `referer` varchar(255) DEFAULT NULL,
+  `language` varchar(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `id` (`id`),
   KEY `IX_forms_formname` (`form_name`)
@@ -2335,6 +2339,10 @@ CREATE TABLE `forms_archive` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `double_optin_confirmation_date` datetime DEFAULT NULL,
   `double_optin_hash` varchar(20) DEFAULT NULL,
+  `form_type` varchar(255) DEFAULT NULL,
+  `duration` int(11) DEFAULT 0,
+  `referer` varchar(255) DEFAULT NULL,
+  `language` varchar(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `id` (`id`),
   KEY `IX_forms_archive_formname` (`form_name`)
