@@ -40,6 +40,8 @@ Scenario('Render escaped answer labels on both bar axes after repeated updates',
     const prefix = "Ž".repeat(28);
     const batches = [
         [["R&amp;D", "R&D"], ["R&amp;amp;D", "R&amp;D"], ["A,B", "A,B"], ["A&amp;#44;B", "A&#44;B"], ["0", "0"]],
+        [["Ráno 09:30", "Ráno 09:30"], ["Popoludnie", "Popoludnie"], ["Štart 09:30 | A", "Štart 09:30 | A"],
+            ["R&amp;D &amp;#58; &amp;#124;", "R&D &#58; &#124;"], ["&lt;b&gt;09:30&lt;/b&gt;", "<b>09:30</b>"]],
         [["AT&amp;T", "AT&T"], ["Výskum &amp; vývoj", "Výskum & vývoj"], ["A &amp; B &amp; C", "A & B & C"],
             ["&quot;Produkt A&quot;", '"Produkt A"'], ["O&#39;Reilly", "O'Reilly"]],
         [["Žilina", "Žilina"], ["Ľúbim slovenčinu", "Ľúbim slovenčinu"], ["10 &lt; 20", "10 < 20"],

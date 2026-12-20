@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -30,17 +31,56 @@ import sk.iway.iwcm.system.audit.jpa.AuditLogEntity;
 @ResourceLock(Resources.TIME_ZONE)
 class FormStatServiceTest {
 
+    /** Match saved select answers to the complete manual values before counting chart labels. */
+    @Test
+    void countsSelectLabelsWithColonsAndPipes() {
+        FormItemEntity field = new FormItemEntity();
+        field.setFieldType("select");
+        field.setValue(":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00|Štart 09&#58;30 &#124; A:slot&#58;AM&#124;1");
+        field.setCompareInsensitive(false);
+        List<String> rows = List.of("time~AM", "time~14:00", "time~slot:AM&#124;1", "time~AM", "time~", "time~14");
+        assertEquals(Map.of("Ráno 09:30", 2, "Popoludnie", 1, "Štart 09:30 | A", 1, "Unanswered", 1, "14", 1),
+            chartCounts("time", field, rows));
+    }
+
+    /** Legacy and re-saved options must resolve identically without interpreting literal entities twice. */
+    @ParameterizedTest
+    @CsvSource({
+        "Morning:09:00,09:00,Morning",
+        "Morning:09&#58;00|,09:00,Morning",
+        "Morning:09:00,00,00",
+        "BA &#124; Centrum:BA&#124;1|,BA&#124;1,BA | Centrum",
+        "R&amp;D &amp;#58; &amp;#124;:A&amp;B&#58;1|,A&amp;B:1,R&amp;D &amp;#58; &amp;#124;",
+        "&lt;b&gt;09&#58;30&lt;/b&gt;:&#58;|,:,&lt;b&gt;09:30&lt;/b&gt;",
+        "First:AM|Second:AM,AM,First",
+        "enumeration-options|7|string1|string2,09:00,09:00"
+    })
+    void matchesOnlyCompleteSelectValues(String options, String stored, String expected) {
+        FormItemEntity field = new FormItemEntity();
+        field.setFieldType("select");
+        field.setValue(options);
+        field.setCompareInsensitive(false);
+        assertEquals(Map.of(expected, 1), chartCounts("time", field, List.of("time~" + stored)));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void countsLegacyAndEscapedCheckboxAnswersTogether(boolean lax) {
         FormItemEntity field = new FormItemEntity();
         field.setFieldType("checkboxgroup");
+        field.setCompareInsensitive(lax);
+        List<String> rows = List.of("choices~A,B", "choices~A&#44;B", "choices~A&#44;B,C", "choices~á&#44;b", "choices~");
+        Map<String, Integer> expected = new HashMap<>(Map.of("A", 1, "B", 1, "C", 1, "Unanswered", 1));
+        expected.put("A,B", lax ? 3 : 2);
+        if (!lax) expected.put("á,b", 1);
+        assertEquals(expected, chartCounts("choices", field, rows));
+    }
+
+    private Map<String, Integer> chartCounts(String key, FormItemEntity field, List<String> rows) {
         field.setShowUnanswered(true);
         field.setTopCount(10);
         field.setShowOtherCount(false);
-        field.setCompareInsensitive(lax);
-        var fields = Map.of("choices", field);
-        List<String> rows = List.of("choices~A,B", "choices~A&#44;B", "choices~A&#44;B,C", "choices~á&#44;b", "choices~");
+        var fields = Map.of(key, field);
         var service = new FormStatService(null, null, null, null, null);
         Map<String, List<String>> answers = ReflectionTestUtils.invokeMethod(service, "convertFromListToMap", rows, fields, "Unanswered");
         JSONArray charts = ReflectionTestUtils.invokeMethod(service, "mapDataToJsonArray", answers, Map.of(), fields, mock(Prop.class));
@@ -50,10 +90,7 @@ class FormStatServiceTest {
             JSONObject item = values.getJSONObject(i);
             counts.put(item.getString("name"), item.getInt("count"));
         }
-        Map<String, Integer> expected = new HashMap<>(Map.of("A", 1, "B", 1, "C", 1, "Unanswered", 1));
-        expected.put("A,B", lax ? 3 : 2);
-        if (!lax) expected.put("á,b", 1);
-        assertEquals(expected, counts);
+        return counts;
     }
 
     /**

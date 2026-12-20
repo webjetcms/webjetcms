@@ -40,6 +40,7 @@ import sk.iway.iwcm.system.audit.jpa.AuditLogEntity;
 import sk.iway.iwcm.system.audit.jpa.AuditRepository;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverter;
+import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -398,6 +399,7 @@ public class FormStatService {
      */
     private Map<String, List<String>> convertFromListToMap(List<String> allFormData, Map<String, FormItemEntity> allowed, String notAnsweredText) {
         Map<String, List<String>> allData = new LinkedHashMap<>();
+        Map<String, Map<String, String>> selectLabels = new HashMap<>();
 
         // Build map from form data
         for (String data : allFormData) {
@@ -431,17 +433,8 @@ public class FormStatService {
                         addMapValue(allData, key, v.replace(FormsService.ESCAPED_CHOICE_COMMA, ",").replace("&#124;", "|"));
                     }
                 } else if(fieldType.contains("select")) {
-                    String[] options = splitMultiValueTokens(allowedItem.getValue());
-                    boolean found = false;
-                    for(String option : options) {
-                        if(option.endsWith(":" + value)) {
-                            found = true;
-                            addMapValue(allData, key, option.substring(0, option.lastIndexOf(":")));
-                            break;
-                        }
-                    }
-
-                    if(found == false) addMapValue(allData, key, value);
+                    Map<String, String> labels = selectLabels.computeIfAbsent(key, k -> getSelectLabels(allowedItem.getValue()));
+                    addMapValue(allData, key, labels.getOrDefault(value, value));
                 } else if (fieldType.contains("wysiwyg")) {
                     //decode HTML entities from &lt; and then remove HTML tags
                     String decodedValue = DB.unfilterHtml(value);
@@ -470,6 +463,17 @@ public class FormStatService {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (e1, e2) -> e1, LinkedHashMap::new));
 
         return sortedData;
+    }
+
+    /** Match the saved answer format and keep labels safe for both HTML tables and chart tooltips. */
+    private static Map<String, String> getSelectLabels(String options) {
+        Map<String, String> labels = new HashMap<>();
+        for (LabelValue option : FormsService.getManualOptions(options)) {
+            // SaveFormService escapes pipes in forms.data. Tildes are already restored when reading the field.
+            String value = ResponseUtils.filter(option.getValue()).replace("|", "&#124;");
+            labels.putIfAbsent(value, ResponseUtils.filter(option.getLabel()));
+        }
+        return labels;
     }
 
     /**

@@ -202,13 +202,45 @@ class FormsServiceTest {
     }
 
     @Test
-    void manualOptionsStillSplitAtTheFirstColon() {
+    void manualOptionsSplitBeforeDecodingColonsAndPipes() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.select")).thenReturn("");
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
+        String configured = ":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00|Štart 09&#58;30 &#124; A:slot&#58;AM&#124;1"
+            + "|Čas 10&#58;00&#58;15:slot&#58;10&#58;00|Dvojbodka:&#58;|&amp;#58;:&amp;#124;|R&amp;D:&amp;#58;";
+        JSONObject item = new JSONObject().put("fieldType", "select").put("label", "Time").put("value", configured);
+        String html = FormsService.replaceFields("<select>${iterable}</select>", "autotest", "", item,
+            "", false, false, new HashSet<>(), prop, null);
+        var options = Jsoup.parseBodyFragment(html).select("option");
+        assertEquals(List.of("", "Ráno 09:30", "Popoludnie", "Štart 09:30 | A", "Čas 10:00:15", "Dvojbodka", "&#58;", "R&D"),
+            options.stream().map(Element::text).toList());
+        assertEquals(List.of("", "AM", "14:00", "slot:AM|1", "slot:10:00", ":", "&#124;", "&#58;"),
+            options.stream().map(Element::val).toList());
+        assertArrayEquals(new String[] {"Ráno 09:30:AM", "Popoludnie:14:00"},
+            FormsService.parseIterableValues("Ráno 09&#58;30:AM|Popoludnie:14&#58;00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {":|Dvojbodka:&#58;", "Dvojbodka:&#58;|", "Dvojbodka:&#58;"})
+    void aLiteralColonIsNotAnEmptyOption(String configured) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.checkboxgroup")).thenReturn("emptyOption");
+        when(prop.getText("components.formsimple.iterable.checkboxgroup")).thenReturn("${value-label}");
+        var options = FormsService.getIterableOptions(configured, "checkboxgroup", prop);
+        assertEquals(1, options.size());
+        assertEquals("Dvojbodka", options.get(0).getLabel());
+        assertEquals(":", options.get(0).getValue());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Morning:09:00,Morning,09:00", "Ráno 09:30:AM|,Ráno 09,30:AM", "Dvojbodka::,Dvojbodka,:"})
+    void manualOptionsStillSplitAtTheFirstColon(String configured, String label, String value) {
         Prop prop = mock(Prop.class);
         when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
         when(prop.getText("components.formsimple.hide.select")).thenReturn("");
-        var option = FormsService.getIterableOptions("Morning:09:00", "select", prop).get(0);
-        assertEquals("Morning", option.getLabel());
-        assertEquals("09:00", option.getValue());
+        var option = FormsService.getIterableOptions(configured, "select", prop).get(0);
+        assertEquals(label, option.getLabel());
+        assertEquals(value, option.getValue());
     }
 
     @Test

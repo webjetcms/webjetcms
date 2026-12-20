@@ -52,6 +52,12 @@ for (const [label, value] of [['I agree', 'yes'], ['Sales, Europe', 'sales'], ['
 }
 
 for (const options of [
+    [['Ráno 09:30', 'AM'], ['Popoludnie', '14:00']],
+    [['Ráno 09:30', 'AM']],
+    [['Popoludnie', '14:00']],
+    [['Štart 09:30 | A', 'slot:AM|1'], ['Čas 10:00:15', 'slot:10:00']],
+    [['Dvojbodka', ':']],
+    [['&#58;', '&#124;'], ['R&D', '&#58;'], ['&#124;', 'R&D']],
     [['BA | Centrum', 'BA1'], ['Košice', 'KE|2']],
     [['BA | Centrum', 'BA1']],
     [['Košice', 'KE|2']],
@@ -60,7 +66,7 @@ for (const options of [
     [['R&D', 'X&#124;Y'], ['A&amp;B', 'X&Y']],
     [['A&B, |', 'X&#124;Y'], ['&#124; &amp;', '|A,||B|']]
 ]) {
-    test(`Literal pipes survive repeated saves: ${JSON.stringify(options)}`, t => {
+    test(`Manual choices survive repeated saves: ${JSON.stringify(options)}`, t => {
         const { field, conf, wrapper } = fixture(t);
         options.forEach(([label, value], index) => {
             if (index > 0) wrapper.find('.options-add-btn').trigger('click');
@@ -70,7 +76,7 @@ for (const options of [
         });
         for (const empty of [true, false]) {
             wrapper.find('.options-empty-option-btn').prop('checked', empty).trigger('change');
-            for (let save = 0; save < 2; save++) {
+            for (let save = 0; save < 3; save++) {
                 const serialized = field.get(conf);
                 field.set(conf, serialized);
                 const rows = wrapper.find('.options-input-row').toArray();
@@ -81,6 +87,36 @@ for (const options of [
         }
     });
 }
+
+test('Only the separator between the two inputs is stored as a raw colon', t => {
+    const { field, conf, wrapper } = fixture(t);
+    wrapper.find('.options-value-1').val('Štart 09:30 | A');
+    wrapper.find('.options-value-2').val('slot:AM|1');
+    assert.equal(field.get(conf), 'Štart 09&#58;30 &#124; A:slot&#58;AM&#124;1|');
+
+    for (const column of [1, 2]) {
+        wrapper.find('.options-input-row input').val('');
+        wrapper.find('.options-value-' + column).val('14:00');
+        assert.equal(field.get(conf), '14&#58;00:14&#58;00|');
+        field.set(conf, field.get(conf));
+        assert.equal(wrapper.find('.options-value-1').val(), '14:00');
+        assert.equal(wrapper.find('.options-value-2').val(), '14:00');
+    }
+});
+
+test('Legacy options use the first colon as the separator and retain the whole value', t => {
+    const { field, conf, wrapper } = fixture(t);
+    field.set(conf, 'Morning:09:00');
+    assert.equal(wrapper.find('.options-value-1').val(), 'Morning');
+    assert.equal(wrapper.find('.options-value-2').val(), '09:00');
+    assert.equal(field.get(conf), 'Morning:09&#58;00|');
+
+    // The original column boundary cannot be inferred from a previously damaged label.
+    field.set(conf, 'Ráno 09:30:AM|');
+    assert.equal(wrapper.find('.options-value-1').val(), 'Ráno 09');
+    assert.equal(wrapper.find('.options-value-2').val(), '30:AM');
+    assert.equal(field.get(conf), 'Ráno 09:30&#58;AM|');
+});
 
 test('Manual options escape row contents and keep the original separators', t => {
     const { field, conf, wrapper } = fixture(t);
@@ -142,7 +178,7 @@ test('Options fields without allowEmptyOption keep their existing serialization'
 
 test('Simple custom fields keep their own list format', t => {
     const { field, conf, wrapper } = fixture(t, 'specific-field', true);
-    field.set(conf, 'First option|A&#124;B');
-    assert.equal(wrapper.find('.options-simple-input-row').length, 2);
-    assert.equal(field.get(conf), 'First option|A&#124;B');
+    field.set(conf, 'First option|A&#124;B|Morning:09:00|&#58;');
+    assert.equal(wrapper.find('.options-simple-input-row').length, 4);
+    assert.equal(field.get(conf), 'First option|A&#124;B|Morning:09:00|&#58;');
 });

@@ -1,16 +1,5 @@
 import WJ from "../../src/js/webjet";
 
-// Escape each manual option before joining the rows. See FormsService.parseManualIterableValues.
-function encodeOption(row) {
-    return row.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;");
-}
-
-function decodeOption(row) {
-    // Decode ampersands last so a literal "&#124;" survives exactly one round trip.
-    return row.replaceAll("&#124;", "|").replaceAll("&lt;", "<").replaceAll("&gt;", ">")
-        .replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
-}
-
 /**
  * Base factory for OPTIONS-style field types (drag-reorderable list of inputs joined by "|").
  *
@@ -18,8 +7,8 @@ function decodeOption(row) {
  * @param {string} config.prefix - CSS class prefix (e.g. "options" or "options-simple")
  * @param {function} config.createRowHtml - (conf) => jQuery row element with inputs
  * @param {function} config.clearRow - (row$) => clears the input values in a row
- * @param {function} config.getRowValue - (row$) => string|null value from one row (null = skip)
- * @param {function} config.parseValue - (part: string) => array of args to pass to createRowHtml
+ * @param {function} config.getRowValue - (row$, formOptions) => string|null value from one row (null = skip)
+ * @param {function} config.parseValue - (part: string, formOptions) => array of args to pass to createRowHtml
  * @param {function} [config.createHeader] - (conf) => HTML string for header markup (optional)
  * @param {function} config.emptyRowArgs - () => array of args for an empty row
  * @param {boolean} [config.allowEmptyOption] - enable the allowEmptyOption class name behavior
@@ -164,9 +153,9 @@ export function createOptionsFieldType(config) {
                 values.push(":");
             }
             conf._wrapper.find("." + cls.row).each(function () {
-                const val = getRowValue($(this));
+                const val = getRowValue($(this), formOptions);
                 if (val !== null) {
-                    values.push(formOptions ? encodeOption(val) : val);
+                    values.push(val);
                 }
             });
             // Keep form options unambiguous when the only label or value contains spaces or commas.
@@ -190,7 +179,7 @@ export function createOptionsFieldType(config) {
                         setEmptyOptionSelected(conf, true);
                         continue;
                     }
-                    addInputRow(conf, ...parseValue(formOptions ? decodeOption(part) : part));
+                    addInputRow(conf, ...parseValue(part, formOptions));
                     rowAdded = true;
                 }
             }

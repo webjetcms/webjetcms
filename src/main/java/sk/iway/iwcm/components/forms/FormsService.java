@@ -1148,14 +1148,29 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         if (params != null) return resolveEnumerationIterableValues(params);
 
         boolean separateLabels = autocomplete || template.contains("${value-label}");
+        String emptyLabel = "radiogroup".equals(fieldType) ? prop.getText("components.formsimple.emptyOptionLabel.radiogroup") : "";
+        return parseManualOptions(removeUnsupportedEmptyOption(value, fieldType, prop), separateLabels, emptyLabel);
+    }
+
+    /** Read manual label/value pairs without resolving live enumerations for historical answers. */
+    public static List<LabelValue> getManualOptions(String value) {
+        if (getEnumerationParameters(value) != null) return List.of();
+        return parseManualOptions(value, true, "");
+    }
+
+    private static List<LabelValue> parseManualOptions(String value, boolean separateLabels, String emptyLabel) {
         List<LabelValue> options = new ArrayList<>();
-        for (String token : parseManualIterableValues(removeUnsupportedEmptyOption(value, fieldType, prop))) {
+        for (String token : splitManualIterableValues(value)) {
             if (":".equals(token)) {
-                String label = "radiogroup".equals(fieldType) ? prop.getText("components.formsimple.emptyOptionLabel.radiogroup") : "";
-                options.add(new LabelValue(label, ""));
+                options.add(new LabelValue(emptyLabel, ""));
             } else {
                 int separator = separateLabels ? token.indexOf(':') : -1;
-                options.add(separator < 0 ? new LabelValue(token, token) : new LabelValue(token.substring(0, separator), token.substring(separator + 1)));
+                if (separator < 0) {
+                    String text = decodeOptionPart(token);
+                    options.add(new LabelValue(text, text));
+                } else {
+                    options.add(new LabelValue(decodeOptionPart(token.substring(0, separator)), decodeOptionPart(token.substring(separator + 1))));
+                }
             }
         }
         return options;
@@ -1163,20 +1178,20 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
     /**
      * Preserves the legacy token format for callers expecting strings. Use
-     * {@link #getIterableOptions} to keep colons in enumeration labels and values unambiguous.
+     * {@link #getIterableOptions} to keep colons in labels and values unambiguous.
      *
      * @param value  serialized options
      * @return resolved option tokens, or an empty array for an empty or invalid enumeration configuration
      */
     public static String[] parseIterableValues(String value) {
         String params = getEnumerationParameters(value);
-        if (params == null) return parseManualIterableValues(value);
+        if (params == null) return Arrays.stream(splitManualIterableValues(value)).map(FormsService::decodeOptionPart).toArray(String[]::new);
         return resolveEnumerationIterableValues(params).stream()
             .map(option -> option.getLabel() + ":" + option.getValue())
             .toArray(String[]::new);
     }
 
-    private static String[] parseManualIterableValues(String value) {
+    private static String[] splitManualIterableValues(String value) {
         String normalized = Tools.getStringValue(value, "").trim();
         if (Tools.isEmpty(normalized)) return new String[0];
 
@@ -1184,13 +1199,13 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         if (normalized.contains("|")) delimiter = "|";
         else if (normalized.contains(",")) delimiter = ",";
 
-        // Split first so a pipe inside an option never becomes a separator. Decode ampersands last.
-        String[] rows = Tools.getTokens(normalized, delimiter, true);
-        for (int i = 0; i < rows.length; i++) {
-            rows[i] = rows[i].replace("&#124;", "|").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
-        }
-        return rows;
+        return Tools.getTokens(normalized, delimiter, true);
+    }
+
+    // Split rows and pairs before decoding. Decode ampersands last to preserve literal entity text.
+    private static String decodeOptionPart(String text) {
+        return text.replace("&#58;", ":").replace("&#124;", "|").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
     }
 
     /** Read the display label and submitted value directly from their configured columns. */

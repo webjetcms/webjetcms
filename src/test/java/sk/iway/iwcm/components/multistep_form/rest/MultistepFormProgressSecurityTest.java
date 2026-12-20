@@ -961,6 +961,25 @@ class MultistepFormProgressSecurityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"select", "radiogroup", "checkboxgroup", "autocomplete"})
+    void manualColonsOnlyAllowCompleteValues(String type) throws Exception {
+        field(1, "time", type, false).setValue(":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00");
+        condition(field(2, "details", "text", true), ConditionType.VISIBILITY, "time", "14:00");
+        int attempt = 0;
+        for (String invalid : List.of("30:AM", "30", "14", "14&#58;00", "Ráno 09:30")) {
+            JSONObject answers = first("Visitor", token(++attempt)).put("time", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("time"));
+        }
+        for (String valid : List.of("AM", "14:00")) {
+            assertEquals(2, submit(1, first("Visitor", token(++attempt)).put("time", valid)).getLong("step-id"));
+            continueWithNewRequest();
+            assertEquals(valid, request.getSession().getAttribute(key(FORM, request) + "_time"));
+        }
+        assertTrue(submit(2, new JSONObject()).getJSONObject("fieldErrors").has("details"));
+        assertTrue(saved.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "radiogroup", "checkboxgroup", "autocomplete"})
     void manualPipesOnlyAllowCompleteValues(String type) throws Exception {
         field(1, "city", type, false).setValue("BA &#124; Centrum:BA1|Košice:KE&#124;2");
         int attempt = 0;
@@ -1471,20 +1490,27 @@ class MultistepFormProgressSecurityTest {
         return form.getData();
     }
 
-    @Test
-    void configuredTildeRoundTripsWithoutSplittingStoredAnswer() throws Exception {
-        FormItemEntity region = field(1, "region", "select", true);
-        region.setValue("West:EU~West|East:EU~East");
-        assertEquals(2, submit(1, first("Dummy", token(1)).put("region", "EU~West")).getLong("step-id"));
+    /** Select values keep their storage format and resolve to the original chart label. */
+    @ParameterizedTest
+    @CsvSource({
+        "West:EU~West|East:EU~East,EU~West,EU&#126;West,West",
+        ":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00,AM,AM,Ráno 09:30",
+        ":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00,14:00,14:00,Popoludnie",
+        "Štart 09&#58;30 &#124; A:slot&#58;AM&#124;1|,slot:AM|1,slot:AM&#124;1,Štart 09:30 | A"
+    })
+    void selectAnswersRoundTripThroughStorageAndStatistics(String options, String answer, String stored, String label) throws Exception {
+        FormItemEntity choice = field(1, "choice", "select", true);
+        choice.setValue(options);
+        assertEquals(2, submit(1, first("Dummy", token(1)).put("choice", answer)).getLong("step-id"));
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         FormsEntity form = new FormsEntity();
         ReflectionTestUtils.invokeMethod(new SaveFormService(null, null), "setFormDataBeforeSave",
             form, FORM, request, new SaveFormService.FormFiles(), settings);
-        assertTrue(form.getData().contains("region~EU&#126;West"));
+        assertTrue(List.of(form.getData().split("\\|")).contains("choice~" + stored));
         var stats = new FormStatService(null, null, null, null, service);
-        assertEquals(Map.of("region", List.of("West")), ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
-            List.of(form.getData()), Map.of("region", region), ""));
+        assertEquals(Map.of("choice", List.of(label)), ReflectionTestUtils.invokeMethod(stats, "convertFromListToMap",
+            List.of(form.getData()), Map.of("choice", choice), ""));
     }
 
     @ParameterizedTest
