@@ -65,9 +65,11 @@ class FormsRepositoryTest extends BaseWebjetTest {
             FormsRepository forms = new JpaRepositoryFactory(manager).getRepository(FormsRepository.class);
             manager.getTransaction().begin();
             try {
-                String plain = "packages~A,B|note~<p>Text &#124; &#126; &amp;#44;</p>";
-                String literal = "packages~A&amp;#44;B|note~<p>Text</p>";
-                List<String> data = List.of("packages~A,B", "packages~A&#44;B", "packages~&amp;#44;", "packages~A&#44;B|note~<p>Text</p>", plain, literal);
+                String note = "note~<p>Text &#124; &#126; &amp;#44;</p>";
+                String choices = "zone~EU&#126;West|route~KE&#124;2|company~R&amp;D";
+                List<String> data = List.of("packages~A,B", "packages~A&#44;B", "packages~&amp;#44;",
+                    "packages~A&#44;B|" + note, "packages~A,B|" + note, "packages~A&amp;#44;B|" + note,
+                    choices + "|packages~X&#44;Y|" + note, note + "|" + choices + "|packages~Z");
                 for (String value : data) {
                     FormsEntity form = new FormsEntity();
                     form.setFormName(name);
@@ -82,10 +84,10 @@ class FormsRepositoryTest extends BaseWebjetTest {
 
                 var page = PageRequest.of(0, 10);
                 var stored = forms.getFormAllData(name, domainId, new Date(0), new Date(System.currentTimeMillis() + 10000), page);
-                var xss = new XssAttributeConverter();
-                assertEquals(Set.of("packages~A,B", "packages~A&#44;B", "packages~&amp;#44;", "packages~A&#44;B|" + xss.convertToEntityAttribute("note~<p>Text</p>"),
-                    xss.convertToEntityAttribute(plain), xss.convertToEntityAttribute(literal)),
-                    new HashSet<>(stored));
+                String filteredNote = new XssAttributeConverter().convertToEntityAttribute(note);
+                // Only the HTML note may change, regardless of the other answers or their order.
+                var expected = data.stream().map(row -> row.replace(note, filteredNote)).sorted().toList();
+                assertEquals(expected, stored.stream().sorted().toList());
                 var service = new FormsServiceImpl(forms, null, null, null);
                 var matches = service.findInDataByColumns(name, new UserDetails(), Map.of("searchCol_packages", "A,B"), page);
                 assertEquals(4, matches.getTotalElements());

@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import sk.iway.iwcm.components.forms.FormDataAttributeConverter;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.audit.jpa.AuditLogEntity;
@@ -30,6 +31,44 @@ import sk.iway.iwcm.system.audit.jpa.AuditLogEntity;
  */
 @ResourceLock(Resources.TIME_ZONE)
 class FormStatServiceTest {
+
+    /** A note with HTML or a comma inside a checkbox choice must not split another field's chart category. */
+    @ParameterizedTest
+    @CsvSource({
+        "EU~West,EU&#126;West",
+        "EU&#124;West,EU&#124;West",
+        "R&amp;D,R&amp;D",
+        "EU&amp;#126;West,EU&amp;#126;West"
+    })
+    void groupsSelectAnswersIndependentlyOfOtherFields(String configured, String stored) {
+        FormItemEntity field = new FormItemEntity();
+        field.setFieldType("select");
+        field.setValue("Západ:" + configured + "|Východ:East");
+        field.setCompareInsensitive(false);
+        List<String> rows = List.of(
+            "zone~" + stored + "|extras~X&#44;Y|note~<p>Text</p>",
+            "note~<p>Text</p>|zone~" + stored + "|extras~Z",
+            "zone~" + stored + "|extras~X,Y|note~Text"
+        );
+
+        assertEquals(Map.of("Západ", 3), chartCounts("zone", field, rows));
+    }
+
+    /** Keep a single choice with separators distinct from multiple choices and literal entity text. */
+    @Test
+    void preservesCheckboxValuesAlongsideHtml() {
+        FormItemEntity field = new FormItemEntity();
+        field.setFieldType("checkboxgroup");
+        field.setCompareInsensitive(false);
+        List<String> rows = List.of(
+            "choices~A&#44;B&#124;C&#126;D,R&amp;D|note~<p>Text</p>",
+            "choices~A&#44;B&#124;C&#126;D,R&amp;D",
+            "note~<p>Text</p>|choices~A,B,&amp;#44;,&amp;#124;,&amp;#126;"
+        );
+
+        assertEquals(Map.of("A,B|C~D", 2, "R&amp;D", 2, "A", 1, "B", 1,
+            "&amp;#44;", 1, "&amp;#124;", 1, "&amp;#126;", 1), chartCounts("choices", field, rows));
+    }
 
     /** Match saved select answers to the complete manual values before counting chart labels. */
     @Test
@@ -82,7 +121,8 @@ class FormStatServiceTest {
         assertEquals(expected, chartCounts("choices", field, rows));
     }
 
-    private Map<String, Integer> chartCounts(String key, FormItemEntity field, List<String> rows) {
+    private Map<String, Integer> chartCounts(String key, FormItemEntity field, List<String> storedRows) {
+        List<String> rows = storedRows.stream().map(new FormDataAttributeConverter()::convertToEntityAttribute).toList();
         field.setShowUnanswered(true);
         field.setTopCount(10);
         field.setShowOtherCount(false);
