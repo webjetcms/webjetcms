@@ -831,14 +831,78 @@ test("separated radios and a second group each have one error in document order 
     await assertFieldError(page, "f1-payment", "Bitte auswählen.");
 });
 
+async function createDeliveryPage(t, requirements, visibility = {}) {
+    const page = await createPage(t, p => `
+        <select id="${p}city"><option>BA</option><option>KE</option><option>NR</option></select>
+        ${choiceHeading(p + "delivery", "Delivery")}${choice(p + "delivery", "radio", "Home")}
+        ${choice(p + "delivery", "radio", "Office")}`, visibility, [], requirements);
+    return {
+        page,
+        city: page.locator("#f1-city"),
+        mark: page.locator('[data-mf-heading="f1-delivery"] .requirement-mark:visible')
+    };
+}
+
+for (const index of [0, 1]) {
+    test(`radio ${index} becoming optional keeps the error until its required sibling is hidden`, async t => {
+        const { page, city, mark } = await createDeliveryPage(t,
+            { ["delivery:" + index]: { conditions: [{ fieldId: "city", value: "BA" }] } },
+            { ["delivery:" + (1 - index)]: { conditions: [{ fieldId: "message", operator: "empty" }] } });
+        await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery"));
+        await city.selectOption("KE");
+        assert.equal(await mark.count(), 1);
+        await assertFieldError(page, "f1-delivery", "Bitte auswählen.");
+
+        await page.locator("#f1-message").fill("hide");
+        assert.equal(await mark.count(), 0);
+        await assertFieldError(page, "f1-delivery", "");
+        await page.locator("#f1-message").fill("");
+        assert.equal(await mark.count(), 1);
+        await assertFieldError(page, "f1-delivery", "");
+    });
+}
+
+test("switching which radio requires a choice preserves the shared error", async t => {
+    const { page, city, mark } = await createDeliveryPage(t, {
+        "delivery:0": { conditions: [{ fieldId: "city", value: "BA" }] },
+        "delivery:1": { conditions: [{ fieldId: "city", value: "KE" }] }
+    });
+    assert.equal(await mark.count(), 1);
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery"));
+    for (const value of ["KE", "BA", "NR"]) {
+        await city.selectOption(value);
+        assert.equal(await mark.count(), value === "NR" ? 0 : 1);
+        await assertFieldError(page, "f1-delivery", value === "NR" ? "" : "Bitte auswählen.");
+    }
+});
+
+test("visibility and radio requirements apply the preceding AND/OR operator in order", async t => {
+    const rule = { conditions: [
+        { fieldId: "city", value: "BA", joinOperator: "OR" },
+        { fieldId: "city", value: "KE", joinOperator: "AND" },
+        { fieldId: "email", operator: "not_empty" }
+    ] };
+    const { page, city, mark } = await createDeliveryPage(t, { "delivery:0": rule, "delivery:1": rule }, { message: rule });
+    const message = page.locator("#f1-message");
+    await message.waitFor({ state: "hidden" });
+    assert.equal(await mark.count(), 0);
+    await page.locator("#f1-email").fill("user@example.com");
+    for (const value of ["BA", "KE", "NR"]) {
+        await city.selectOption(value);
+        await message.waitFor({ state: value === "NR" ? "hidden" : "visible" });
+        assert.equal(await mark.count(), value === "NR" ? 0 : 1);
+    }
+});
+
 test("standalone radios with a shared error slot clear it when the group becomes optional", async t => {
+    const required = { conditions: [{ fieldId: "email", operator: "empty" }] };
     const page = await createPage(t, p => `
         ${choiceHeading(p + "delivery", "Delivery")}
         <div class="form-check"><input type="radio" name="${p}delivery" value="Home"></div>
         <div class="form-check"><input type="radio" name="${p}delivery" value="Office"></div>
         <div class="cs-error cs-error-${p}delivery"></div>`,
         { "delivery:0": { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
-        { delivery: { conditions: [{ fieldId: "email", operator: "empty" }] } });
+        { "delivery:0": required, "delivery:1": required });
     await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("delivery"));
     await page.locator("#f1-message").fill("hide");
     await assertFieldError(page, "f1-delivery", "Bitte auswählen.");

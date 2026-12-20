@@ -78,8 +78,8 @@ export class MultistepForm {
         this.visibilityConditions = new Map();
         this.choiceGroups = new Map();
 
-        // Centralized map: element -> array of conditions for conditional requirement
-        this.requirementConditions = new Map();
+        // One update per logical field, even when several radios have their own rules.
+        this.requirementUpdates = new Map();
 
         //console.log('MultistepForm initialized with options: ', options);
 
@@ -273,7 +273,7 @@ export class MultistepForm {
         this._fieldErrorDetails.clear();
         this.visibilityConditions.clear();
         this.choiceGroups.clear();
-        this.requirementConditions.clear();
+        this.requirementUpdates.clear();
         formTooltip.dispose(holder);
         holder.querySelectorAll('.wjdropzone').forEach(element => {
             const dropzone = element.dropzone;
@@ -916,11 +916,11 @@ export class MultistepForm {
     _initChoiceHeadings() {
         this.wrapper.querySelectorAll('[data-mf-heading]').forEach(element => {
             const name = element.dataset.mfHeading;
-            const inputs = this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
+            const inputs = Array.from(this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
             const heading = element.tagName === 'TEMPLATE' ? null : element;
             const mark = (heading || element.content).querySelector('[data-mf-mark]');
             if (!inputs.length || !mark) return;
-            const group = { heading, inputs, mark, required: !mark.hidden };
+            const group = { heading, inputs, mark, defaultRequired: !mark.hidden, requirements: new Array(inputs.length) };
             if (heading) {
                 heading.id = `mf-heading-${name}`;
                 heading.classList.add('mf-visibility-animated');
@@ -940,13 +940,20 @@ export class MultistepForm {
     /** Keep the marker on the heading or first visible option and the error on the last visible one. */
     _syncChoiceGroup(group, animate) {
         const { inputs, heading, mark } = group;
-        let firstVisible;
-        group.lastVisibleIndex = -1;
+        // Evaluate all visible options together before releasing a shared error.
+        const visible = inputs.map(input => !this._isFieldHidden(this._controlWrapper(input)));
+        const groupRequired = visible.some((isVisible, index) => {
+            if (!isVisible) return false;
+            const conditions = group.requirements[index];
+            return conditions ? this._conditionsMet(conditions) : group.defaultRequired;
+        });
+        if (!mark.hidden && !groupRequired) this._releaseRequirement(inputs[0]);
+        mark.hidden = !groupRequired;
+
+        const firstVisible = inputs[visible.indexOf(true)];
+        group.lastVisibleIndex = visible.lastIndexOf(true);
         inputs.forEach((input, index) => {
-            const visible = !this._isFieldHidden(this._controlWrapper(input));
-            if (visible && !firstVisible) firstVisible = input;
-            if (visible) group.lastVisibleIndex = index;
-            const required = group.required && visible;
+            const required = groupRequired && visible[index];
             if (required) input.dataset.requirementRequired = 'true';
             else delete input.dataset.requirementRequired;
             if (input.type === 'checkbox' || input.hasAttribute('aria-required')) {
@@ -957,7 +964,6 @@ export class MultistepForm {
         if (group.activeError && firstVisible) {
             this._placeRadioError(group, this.wrapper.getElementsByClassName('cs-error-' + firstVisible.name));
         }
-        mark.hidden = !group.required || !firstVisible;
         if (heading) {
             this._setFieldVisibility(heading, Boolean(firstVisible), animate);
         } else if (firstVisible) {
@@ -988,6 +994,15 @@ export class MultistepForm {
         if (label) return label.closest('.form-group') || label.parentElement;
 
         return null;
+    }
+
+    /** Observe same-step answers used by either kind of condition. */
+    _onConditionChange(fieldId, update) {
+        this._getFieldElements(fieldId).forEach(el => {
+            const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
+            el.addEventListener(eventType, update);
+            if (el.matches('select, input[data-ac-url]')) el.addEventListener('change', update);
+        });
     }
 
     /**
@@ -1027,14 +1042,7 @@ export class MultistepForm {
                 dependents.get(fieldId).add(field);
             });
         }
-        dependents.forEach((fields, fieldId) => {
-            const update = () => this._updateVisibility(fields);
-            this._getFieldElements(fieldId).forEach(el => {
-                const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
-                el.addEventListener(eventType, update);
-                if (el.matches('select, input[data-ac-url]')) el.addEventListener('change', update);
-            });
-        });
+        dependents.forEach((fields, fieldId) => this._onConditionChange(fieldId, () => this._updateVisibility(fields)));
         this._updateVisibility(this.visibilityConditions.keys());
     }
 
@@ -1056,7 +1064,7 @@ export class MultistepForm {
                 if (controls.some(control => this._invalidFields.has(control))) this._showFieldError(fieldId, '');
             }
         }
-        this.requirementConditions.forEach((conditions, field) => this._evaluateRequirementConditions(field, conditions));
+        if (changed.size) this.requirementUpdates.forEach(update => update());
     }
 
     /**
@@ -1067,33 +1075,7 @@ export class MultistepForm {
      */
     _evaluateConditions(field, changed, active = new Set()) {
         const { fieldId: targetId, conditions } = this.visibilityConditions.get(field);
-        let combinedResult = null;
-        let prevJoinOperator = 'AND';
-
-        for (const cond of conditions) {
-            const fieldId = cond.fieldId;
-            const operator = cond.operator || 'equals';
-            const requiredValue = cond.value || '';
-            const caseInsensitive = cond.caseInsensitive === true;
-            if (!fieldId) continue;
-
-            // Get the current value of the referenced field
-            const currentValue = this._getFieldValue(fieldId);
-            const met = this._evaluateOperator(operator, currentValue, requiredValue, caseInsensitive);
-
-            if (combinedResult === null) {
-                combinedResult = met;
-            } else if (prevJoinOperator === 'OR') {
-                // Use joinOperator from the PREVIOUS condition (postfix operator)
-                combinedResult = combinedResult || met;
-            } else {
-                combinedResult = combinedResult && met;
-            }
-            prevJoinOperator = cond.joinOperator || 'AND';
-        }
-
-        const allMet = combinedResult == null ? true : combinedResult;
-
+        const allMet = this._conditionsMet(conditions);
         const wasVisible = !this._isFieldHidden(field);
         this._setFieldVisibility(field, allMet, true);
 
@@ -1112,55 +1094,42 @@ export class MultistepForm {
 
     /**
      * Initialize conditional requirement for fields in the current step.
-     * Uses the server-provided requirementConditions map (itemFormId -> {conditions, required}).
-     * @param {Object<string, {conditions: MultistepFormCondition[], required: boolean}>} requirementConditionsMap - Conditions and initial required state keyed by logical field ID.
+     * @param {Object<string, {conditions: MultistepFormCondition[], required: boolean}>} requirementConditionsMap - Rules keyed by field ID or field ID:index for individual radios.
      */
     _initConditionalRequirement(requirementConditionsMap) {
-        if (!requirementConditionsMap || Object.keys(requirementConditionsMap).length === 0) return;
-
-        for (const [itemFormId, entry] of Object.entries(requirementConditionsMap)) {
-            const conditions = entry.conditions;
+        for (const [target, { conditions }] of Object.entries(requirementConditionsMap)) {
             if (!Array.isArray(conditions) || conditions.length === 0) continue;
 
+            const [itemFormId, index] = target.split(':');
             const field = this._resolveFieldWrapper(itemFormId);
             if (!field) continue;
 
-            // Apply server-side requirement state for cross-step conditions
-            if (entry.required) {
-                this._setFieldRequired(field, true);
+            const group = this.choiceGroups.get(field);
+            if (group) {
+                // Checkboxes and older step responses have one rule for the whole field.
+                if (index === undefined) group.requirements.fill(conditions);
+                else group.requirements[index] = conditions;
             }
 
-            this.requirementConditions.set(field, conditions);
+            if (!this.requirementUpdates.has(itemFormId)) {
+                this.requirementUpdates.set(itemFormId, group
+                    ? () => this._syncChoiceGroup(group, false)
+                    : () => this._setFieldRequired(field, this._conditionsMet(conditions)));
+            }
+            const update = this.requirementUpdates.get(itemFormId);
+            for (const { fieldId } of conditions) {
+                if (fieldId) this._onConditionChange(fieldId, update);
+            }
         }
-
-        // Attach listeners and evaluate initial state
-        this.requirementConditions.forEach((conditions, field) => {
-            conditions.forEach(cond => {
-                const fieldId = cond.fieldId;
-                if (!fieldId) return;
-
-                const referencedElements = this._getFieldElements(fieldId);
-
-                referencedElements.forEach(el => {
-                    const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
-                    el.addEventListener(eventType, () => this._evaluateRequirementConditions(field, conditions));
-                    if (el.matches('select, input[data-ac-url]')) {
-                        el.addEventListener('change', () => this._evaluateRequirementConditions(field, conditions));
-                    }
-                });
-            });
-
-            // Evaluate conditions initially
-            this._evaluateRequirementConditions(field, conditions);
-        });
+        this.requirementUpdates.forEach(update => update());
     }
 
     /**
-     * Evaluate all requirement conditions for a field and toggle its required state.
-     * @param {HTMLElement} field - The field wrapper element.
+     * Evaluate visibility and requirement rules in the same order as the server.
      * @param {MultistepFormCondition[]} conditions - Ordered comparisons joined by the preceding condition's AND/OR operator.
+     * @returns {boolean} Whether the combined condition is met.
      */
-    _evaluateRequirementConditions(field, conditions) {
+    _conditionsMet(conditions) {
         let combinedResult = null;
         let prevJoinOperator = 'AND';
 
@@ -1185,7 +1154,7 @@ export class MultistepForm {
             prevJoinOperator = cond.joinOperator || 'AND';
         }
 
-        this._setFieldRequired(field, combinedResult ?? true);
+        return combinedResult ?? true;
     }
 
     /**
@@ -1321,28 +1290,22 @@ export class MultistepForm {
             || (field.classList.contains('mf-collapsed') && !field.classList.contains('mf-enter'));
     }
 
+    /** Clear obsolete validation only when the entire field becomes optional. */
+    _releaseRequirement(control) {
+        const fieldId = this._controlFieldId(control);
+        this._cancelFieldValidation(fieldId);
+        this._resolveFieldError(fieldId, 'optional');
+    }
+
     /**
      * Set or remove the required state on a field's inputs and update the label.
      * @param {HTMLElement} field - The field wrapper element (.form-group).
      * @param {boolean} required - Whether the field should be required.
      */
     _setFieldRequired(field, required) {
-        // A hidden first radio can have visible siblings with the same requirement.
-        const group = this.choiceGroups.get(field);
-        const control = group?.inputs[0] || field.querySelector('input, select, textarea');
-        const wasRequired = group ? group.required : control?.dataset.requirementRequired === 'true';
-        if (wasRequired && !required) {
-            const fieldId = this._controlFieldId(control);
-            this._cancelFieldValidation(fieldId);
-            this._resolveFieldError(fieldId, 'optional');
-        }
-        if (group) {
-            group.required = required;
-            this._syncChoiceGroup(group, false);
-            return;
-        }
-        if (this._isFieldHidden(field)) required = false;
         const inputs = field.querySelectorAll('input, select, textarea');
+        if (!required && inputs[0]?.dataset.requirementRequired === 'true') this._releaseRequirement(inputs[0]);
+        if (this._isFieldHidden(field)) required = false;
         const label = field.querySelector('label');
 
         inputs.forEach(input => {

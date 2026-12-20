@@ -1379,6 +1379,22 @@ class MultistepFormProgressSecurityTest {
         assertEquals("on", saved.get(0).get("delivery"));
     }
 
+    @Test
+    void radioRequirementsKeepTheirOptionIndexIncludingRowsWithoutConditions() {
+        field(1, "delivery", "radio", true).setValue("office");
+        FormItemEntity home = field(1, "delivery", "radio", true);
+        home.setValue("home");
+        condition(home, ConditionType.REQUIREMENT, "name", "Visitor");
+        FormItemEntity pickup = field(1, "delivery", "radio", true);
+        pickup.setValue("pickup");
+        condition(pickup, ConditionType.REQUIREMENT, "name", "Staff");
+
+        JSONObject requirements = new FormConditionsHandler(FORM, request).getRequirementConditions(1L);
+        assertEquals(Set.of("delivery:1", "delivery:2"), requirements.keySet());
+        assertEquals("Visitor", requirements.getJSONObject("delivery:1").getJSONArray("conditions").getJSONObject(0).getString("value"));
+        assertEquals("Staff", requirements.getJSONObject("delivery:2").getJSONArray("conditions").getJSONObject(0).getString("value"));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void individualRadiosAcceptOnlyOneVisibleValueFromTheSameGroup(boolean serialized) throws Exception {
