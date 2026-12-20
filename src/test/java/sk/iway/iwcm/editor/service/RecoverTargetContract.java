@@ -173,7 +173,7 @@ abstract class RecoverTargetContract {
 
     static Stream<Arguments> deniedPages() {
         return cases("target", "explicit-target", "shared-target", "source", "delete", "save", "module",
-            "missing-page", "no-history", "missing-target", "approval", "source-access-group");
+            "missing-page", "no-history", "missing-target", "non-trash", "trash-target", "approval", "source-access-group");
     }
 
     /** An authorized trash source never grants a forbidden historical folder; denial precedes every effect. */
@@ -187,6 +187,8 @@ abstract class RecoverTargetContract {
             case "save" -> { scope("11,22"); when(actor.isDisabledItem("pageSave")).thenReturn(true); }
             case "module" -> { scope("11,22"); when(actor.isEnabledItem("menuWebpages")).thenReturn(false); }
             case "missing-page", "no-history", "missing-target" -> { scope("11,22"); fixture(mode); }
+            case "non-trash" -> { scope("66,22"); fixture(mode); }
+            case "trash-target" -> { scope("11,22"); when(groups.isInTrash(22)).thenReturn(true); }
             case "approval" -> { scope("11,22"); approver(57); }
             case "source-access-group" -> {
                 scope("11,22"); constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(true);
@@ -212,9 +214,17 @@ abstract class RecoverTargetContract {
             assertFalse(editor.getNotify().isEmpty());
     }
 
+    /** A page deleted with its folder must be restored through the folder. */
+    @Test
+    void refusesPageInsideDeletedFolder() {
+        var before = snapshot();
+        assertFalse(editor.recoverWebpageFromTrash(301));
+        assertNoEffects(before);
+    }
+
     static Stream<Arguments> allowedPages() {
         return cases("direct", "inherited", "global", "explicit-source", "shared-source", "shared-module",
-            "access-groups", "self-approval", "own-latest", "non-trash");
+            "access-groups", "self-approval", "own-latest");
     }
 
     /** Direct, inherited, global and shared source permissions retain history content and the correct identity. */
@@ -235,7 +245,6 @@ abstract class RecoverTargetContract {
             }
             case "self-approval" -> approver(42);
             case "own-latest" -> fixture(mode);
-            case "non-trash" -> { scope("66,22"); fixture(mode); }
             default -> { }
         }
         Map<String, String> before = snapshot();

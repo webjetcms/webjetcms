@@ -1921,7 +1921,7 @@ public class EditorService {
 	 * - set available from history (latest where actual=1 or latest)
 	 * @param recoverDocId
 	 * @param publishEvents - if true, publish ON_RECOVER and AFTER_RECOVER events, if false, do not publish any events
-	 * @return false if history, the destination or its permissions prevent recovery
+	 * @return false if the page is not directly in Trash or its history or destination prevents recovery
 	 */
     public boolean recoverWebpageFromTrash(int recoverDocId, boolean publishEvents) {
         if(recoverDocId < 1) throw new RuntimeException("recoverDocId is not valid");
@@ -1931,6 +1931,10 @@ public class EditorService {
 
         //Check permissions for this action
         checkPermissions(currentUser, docDetailsToRecover, true);
+
+        // Pages inside deleted folders are restored with their folder.
+        GroupDetails trash = groupsDB.getTrashGroup();
+        if (trash == null || docDetailsToRecover.getGroupId() != trash.getGroupId()) return false;
 
         //Find last actual (if possible) history id (so we know where to recover page)
         Integer historyId = historyRepo.findMaxHistoryId(recoverDocId, true)
@@ -1952,6 +1956,8 @@ public class EditorService {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
             return false;
         }
+
+        if (groupsDB.isInTrash(recoveredDoc.getGroupId())) return false;
 
         // Page-specific access to the trash source does not authorize its historical destination.
         if (!GroupsDB.isGroupEditable(currentUser, recoveredDoc.getGroupId())) {
