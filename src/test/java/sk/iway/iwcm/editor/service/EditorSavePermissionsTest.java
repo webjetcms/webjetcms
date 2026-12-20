@@ -493,6 +493,8 @@ class EditorSavePermissionsTest {
         original.setDocId(1);
         original.setAvailable(available);
         original.setData("<section>Template content</section>");
+        original.setSyncId(500);
+        original.setSyncStatus(2);
         doReturn(original).when(service).getDoc(1, -1);
         doReturn(false).when(service).setSortPriority(any(), any());
         try (var defaults = mockStatic(WebpagesService.class); var facade = mockStatic(EditorFacade.class)) {
@@ -501,8 +503,12 @@ class EditorSavePermissionsTest {
             assertEquals(25, page.getGroupId());
             assertEquals(4, page.getTempId());
             assertEquals(copied ? original.getData() : "<p>&nbsp;</p>", page.getData());
+            assertEquals(0, page.getSyncId());
+            assertEquals(0, page.getSyncStatus());
             assertEquals(1, original.getDocId());
             assertEquals(10, original.getGroupId());
+            assertEquals(500, original.getSyncId());
+            assertEquals(2, original.getSyncStatus());
         }
     }
 

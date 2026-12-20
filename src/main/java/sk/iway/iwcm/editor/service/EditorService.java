@@ -495,7 +495,9 @@ public class EditorService {
 			ReflectionUtils.doWithFields(DocBasic.class, field -> {
 				ReflectionUtils.makeAccessible(field);
 				field.set(editedDoc, field.get(template));
-			}, field -> field.isAnnotationPresent(jakarta.persistence.Column.class));
+			}, field -> field.isAnnotationPresent(jakarta.persistence.Column.class)
+					&& !"syncId".equals(field.getName())
+					&& !"syncStatus".equals(field.getName()));
 			editedDoc.setVirtualPath("");
 			editedDoc.setExternalLink("");
 			editedDoc.setEventDateString("");
