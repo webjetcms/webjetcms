@@ -421,7 +421,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
         <span>[X]</span> <label for="checkboxgroup-1-2">lietadlo</label>
         </div>
         </div><div>
-        <label for="email-1">Email</label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
+        <label for="email-1">Email<span>&nbsp;*</span></label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
         </div><div>
         <label>Pohlavie</label>
         </div>

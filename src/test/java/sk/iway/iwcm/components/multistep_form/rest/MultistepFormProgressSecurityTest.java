@@ -64,6 +64,7 @@ import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.stripes.CSRF;
 import sk.iway.iwcm.test.SerializingMockHttpSession;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.iwcm.utils.Pair;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -284,7 +285,7 @@ class MultistepFormProgressSecurityTest {
                 case "formSettingsRepository" -> settingsRepository;
                 default -> throw forbidden(call.getArgument(0));
             };
-            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getStringValue", "getNow", "replace", "removeNbsp").contains(method)) return call.callRealMethod();
+            if (Set.of("isEmpty", "isNotEmpty", "isTrue", "join", "getTokens", "getTokensInt", "getIntValue", "getStringValue", "getNow", "replace", "replaceRegex", "removeNbsp").contains(method)) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
         SaveFormService save = Mockito.mock(SaveFormService.class, call -> {
@@ -1578,6 +1579,99 @@ class MultistepFormProgressSecurityTest {
         assertEquals(-1, submit(2, answers.put("district", "Bratislava")).getLong("step-id"));
         assertEquals("SK", saved.get(0).get("country"));
         assertEquals("Bratislava", saved.get(0).get("district"));
+    }
+
+    /** The stored copy and standard email must describe the last confirmed selection, including after Back. */
+    @ParameterizedTest
+    @CsvSource({"true, BA", "false, BA", "false, ''"})
+    void rendersConfirmedCityRequirement(boolean includesTesting, String cityValue) throws Exception {
+        prepareCopyTemplates();
+        field(1, "services", "checkboxgroup", true).setValue("Vývoj:DEV|Testovanie:QA|Dizajn:UX");
+        FormItemEntity city = field(2, "city", "autocomplete", false);
+        city.setLabel("Mesto QA");
+        city.setValue("Bratislava:BA");
+        condition(city, ConditionType.REQUIREMENT, "services", "QA").setOperator(OperatorType.CONTAINS);
+        field(2, "consent", "suhlasPodmienky", true).setLabel("Súhlas QA");
+        FormItemEntity code = field(2, "code", "select", true);
+        code.setLabel("Číselník QA");
+        code.setValue("Label:A|Other:B");
+        condition(field(2, "hidden", "text", true), ConditionType.VISIBILITY, "services", "other");
+
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("services", List.of("DEV", "QA"))).getLong("step-id"));
+        JSONObject answers = new JSONObject().put("consent", "true").put("code", "A");
+        assertEquals(Set.of("city"), submit(2, answers).getJSONObject("fieldErrors").keySet());
+        if (!includesTesting) {
+            draft(2, answers);
+            assertEquals(2, submit(1, first("Visitor", token(2)).put("services", List.of("UX"))).getLong("step-id"));
+        }
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("city", cityValue)).getLong("step-id"));
+
+        for (String html : renderCopies()) {
+            var copy = Jsoup.parse(html);
+            assertEquals(includesTesting ? "Mesto QA *" : "Mesto QA", copy.select("label[for=city]").text());
+            assertEquals(includesTesting ? 1 : 0, copy.select("label[for=city] > span.requirement-mark").size());
+            assertEquals(cityValue, copy.selectFirst("label[for=city] + span").text());
+            assertEquals("Súhlas QA *", copy.select("label[for=consent]").text());
+            assertEquals("Číselník QA *", copy.select("label[for=code]").text());
+            assertEquals("note", copy.select("label[for=note]").text());
+            assertTrue(copy.select("label[for=hidden]").isEmpty());
+        }
+        assertFalse(city.getRequired());
+    }
+
+    /** Same-step rules compare the exact choice, before escaping separators and trimming for display. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Česká republika", " SK~A&B|C "})
+    void rendersConfirmedRequirementsBeforeHtmlEscaping(String selection) throws Exception {
+        prepareCopyTemplates();
+        field(2, "country", "countrySelect", true);
+        FormItemEntity district = field(2, "district", "text", false);
+        condition(district, ConditionType.REQUIREMENT, "country", selection);
+        FormItemEntity other = field(2, "other", "text", true);
+        condition(other, ConditionType.REQUIREMENT, "country", selection).setOperator(OperatorType.NOT_EQUALS);
+        condition(field(2, "address", "text", true), ConditionType.VISIBILITY, "country", selection)
+            .setOperator(OperatorType.NOT_EQUALS);
+
+        assertEquals(2, submit(1, first("Visitor", token(1))).getLong("step-id"));
+        JSONObject answers = new JSONObject().put("country", selection);
+        assertEquals(Set.of("district"), submit(2, answers).getJSONObject("fieldErrors").keySet());
+        allowFinal = true;
+        assertEquals(-1, submit(2, answers.put("district", "R&D <b>QA</b>")).getLong("step-id"));
+
+        for (String html : renderCopies()) {
+            var copy = Jsoup.parse(html);
+            assertEquals("other", copy.select("label[for=other]").text());
+            assertEquals("district *", copy.select("label[for=district]").text());
+            assertEquals("R&D <b>QA</b>", copy.select("label[for=district] + span").text());
+            assertTrue(copy.select("label[for=address]").isEmpty());
+        }
+        assertTrue(other.getRequired());
+    }
+
+    private void prepareCopyTemplates() {
+        Mockito.doReturn(List.of(sequence.get(1L), sequence.get(2L))).when(steps)
+            .findAllByFormNameAndDomainIdOrderBySortPriorityAsc(FORM, domain);
+        Prop prop = Prop.getInstance(request);
+        Mockito.when(prop.getText("components.formsimple.requiredLabelAdd")).thenReturn("<span class='requirement-mark'>&nbsp;*</span>");
+        String label = "<label for='${id}'>${label}</label>";
+        for (String type : List.of("text", "autocomplete", "suhlasPodmienky", "select")) {
+            String key = "components.formsimple.input." + type;
+            String input = Set.of("text", "autocomplete").contains(type) ? "<input name='${id}'>" : prop.getText(key);
+            Mockito.when(prop.getText(key)).thenReturn(label + input);
+        }
+        keep(Mockito.mockStatic(FormHtmlHandler.class, Mockito.CALLS_REAL_METHODS))
+            .when(() -> FormHtmlHandler.getCssDataLink(10, false, null)).thenReturn(new Pair<>("", ""));
+    }
+
+    private List<String> renderCopies() {
+        FormsEntity form = new FormsEntity();
+        form.setFormName(FORM);
+        Map<String, String> notification = ReflectionTestUtils.invokeMethod(new SaveFormService(null, null),
+            "setFormDataBeforeSave", form, FORM, request, new SaveFormService.FormFiles(), settings);
+        FormHtmlHandler handler = new FormHtmlHandler(FORM, 1, request);
+        handler.setFormHtml(form, notification, request, 10);
+        return List.of(form.getHtml(), handler.getFormHtmlBeforeCss());
     }
 
     @ParameterizedTest

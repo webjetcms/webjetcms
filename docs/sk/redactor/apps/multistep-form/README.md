@@ -275,6 +275,7 @@ Každá podmienka obsahuje tieto parametre:
 - Podmienky sa vyhodnocujú priebežne počas vypĺňania kroku.
 - Ak sú splnené **Podmienky zobrazenia**, pole sa zobrazí, inak sa skryje.
 - Ak sú splnené **Podmienky povinnosti**, pole je povinné, inak je nepovinné.
+- V uloženej HTML kópii a v štandardnom HTML e-maile označuje hviezdička polia, ktoré boli povinné pri odoslaní formulára. Po návrate na predchádzajúci krok rozhodujú posledné potvrdené odpovede. Skryté polia sa nezobrazia.
 - Ak je výber povinný, pri nadpise samostatného zaškrtávacieho poľa alebo skupiny samostatných rádiových tlačidiel sa zobrazí jedna hviezdička. Ak šablóna nemá nadpis, hviezdička sa zobrazí pri prvej viditeľnej možnosti. Keď podmienky skryjú poslednú možnosť, skryje sa aj nadpis.
 - Ak návštevník nevyberie povinnú možnosť v skupine samostatných rádiových tlačidiel, chybové hlásenie sa zobrazí raz pod poslednou viditeľnou možnosťou. Ak ju podmienka skryje, hlásenie sa presunie pod poslednú zo zostávajúcich možností. Keď sa skryjú všetky možnosti, hlásenie zmizne.
 - Ak sa po zmene podmienky znova zobrazí už označená možnosť, hlásenie o chýbajúcom výbere zmizne hneď, ako je táto možnosť dostupná a má neprázdnu hodnotu. Návštevník ju nemusí označiť znova.

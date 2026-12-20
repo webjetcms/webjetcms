@@ -85,6 +85,7 @@ public class FormHtmlHandler {
     private String formAddClasses;
     private String formCss;
     private Map<String, String> formData;
+    private JSONObject conditionValues;
 
     private String emailTextBefore;
     private String emailTextAfter;
@@ -315,16 +316,16 @@ public class FormHtmlHandler {
     private StringBuilder getStepItems(Long stepId, HttpServletRequest request) {
         StringBuilder stepItemsHtml = new StringBuilder();
 
-        FormConditionsHandler formConditionsHandler = new FormConditionsHandler(this.formName, request);
-        // isFieldHiddenByCondition requires data as JSONObject
-        JSONObject jsonObject = new JSONObject(this.formData);
+        FormConditionsHandler conditions = isEmailRender ? new FormConditionsHandler(formName, request) : null;
 
         for(FormItemEntity stepItem : formItemsRepository.getAllStepItems(stepId, CloudToolsForCore.getDomainId())) {
-
-            // DO NOT ADD item from form step if its hidden by condition - for email render
-            if(isEmailRender == true && Tools.isTrue(formConditionsHandler.isFieldHiddenByCondition(stepItem, jsonObject))) continue;
+            if (conditions != null && Tools.isTrue(conditions.isFieldHiddenByCondition(stepItem, conditionValues))) continue;
 
             JSONObject item = getTemplateItem(stepItem, isEmailRender ? "" : getDomIdPrefix(), prop);
+            if (conditions != null) {
+                Boolean required = conditions.isFieldRequiredByCondition(stepItem, conditionValues);
+                if (required != null) item.put("required", required);
+            }
             String fieldType = stepItem.getFieldType();
             String itemHtml = FormsService.replaceFields(prop.getText("components.formsimple.input." + fieldType), this.formName, formSettings, recipients, item, requiredLabelAdd, isEmailRender, rowView, firstTimeHeadingSet, prop, request);
 
@@ -446,8 +447,14 @@ public class FormHtmlHandler {
         // Form start
         formHtml.append( getFormStart(-1L, request) );
 
-        // prepare data
         this.formData = formData;
+        // Compare confirmed answers before HTML escaping and trimming. Only formData is rendered.
+        String prefix = MultistepFormsService.getSessionKey(formName, request) + "_";
+        this.conditionValues = new JSONObject();
+        formData.forEach((id, value) -> {
+            Object confirmed = request.getSession().getAttribute(prefix + id);
+            conditionValues.put(id, confirmed == null ? value : confirmed.toString());
+        });
 
         for(FormStepEntity formSteps : formStepsRepository.findAllByFormNameAndDomainIdOrderBySortPriorityAsc(this.formName, CloudToolsForCore.getDomainId()))
             formHtml.append( getStepHtml(request, formSteps) ).append("<hr>");
