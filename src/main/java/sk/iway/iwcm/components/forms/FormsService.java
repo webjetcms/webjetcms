@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.commons.text.StringSubstitutor;
+import org.eclipse.persistence.jpa.JpaCriteriaBuilder;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.springframework.beans.BeanWrapperImpl;
@@ -551,6 +552,11 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                         String searchParam = "%" + key + "~" + value + "%";
                         Expression<String> data = root.get("data");
                         if (value.contains(",")) {
+                            if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+                                // SQL Server cannot apply REPLACE directly to an ntext column.
+                                JpaCriteriaBuilder eclipseLink = (JpaCriteriaBuilder) builder;
+                                data = eclipseLink.fromExpression(eclipseLink.toExpression(data).cast("NVARCHAR(MAX)"), String.class);
+                            }
                             data = builder.function("replace", String.class, data, builder.literal(ESCAPED_CHOICE_COMMA), builder.literal(","));
                         }
                         if (Constants.DB_TYPE==Constants.DB_ORACLE) {
