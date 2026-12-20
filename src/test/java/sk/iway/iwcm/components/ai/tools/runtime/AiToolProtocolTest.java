@@ -25,6 +25,7 @@ import com.webjetcms.ai.AiToolCall;
 import com.webjetcms.ai.AiToolStep;
 import com.webjetcms.ai.TokenUsage;
 
+import sk.iway.iwcm.components.ai.chat.AiChatEntry.WriteOutcome;
 import sk.iway.iwcm.components.ai.dto.AssistantResponseDTO;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.components.ai.dto.WebpageEditorContext;
@@ -282,6 +283,60 @@ class AiToolProtocolTest {
         assertEquals(AiToolProtocol.TOOL_LIMIT_REACHED, blocked.getErrorCategory());
         assertNull(blocked.getToolCall());
         assertNull(blocked.getToolCorrection());
+    }
+
+    /** Recovery IDs determine the outcome independently of translated notices. Only partial writes block a new write. */
+    @ParameterizedTest
+    @CsvSource({"webpages_action, recoverDoc", "groups_action, recoverGroup"})
+    void distinguishesRecoveryOutcomes(String name, String action) {
+        var tool = new AiToolDefinition(name, "Restore", Map.of(), "/action/{action}", "POST", Map.of());
+        var args = Map.<String, Object>of("action", action, "ids[]", List.of(10, 20));
+        for (var state : List.of("success", "rejected", "partial")) {
+            var restored = switch (state) {
+                case "success" -> List.of(10L, 20L);
+                case "partial" -> List.of(10L);
+                default -> List.<Long>of();
+            };
+            var failed = List.of(10L, 20L).stream().filter(id -> !restored.contains(id)).toList();
+            var result = new AiToolProtocol.Result(name, args, 200, Map.of("recoveredIds", restored, "failedIds", failed), false);
+            var protocol = new AiToolProtocol(List.of(tool, save), List.of(result));
+            assertTrue(protocol.observations(false).contains("\"outcome\":\"" + state + "\""), () -> protocol.observations(false));
+            var summary = WriteOutcome.from(result, false);
+            assertEquals(restored, summary.ids());
+            assertEquals(failed, summary.failedIds());
+            assertEquals(!failed.isEmpty(), summary.rejected());
+            assertFalse(summary.uncertain());
+            var next = decide(protocol, """
+                    {"type":"call","name":"save","arguments":{"body":{"title":"Other"}}}
+                    """);
+            if ("partial".equals(state)) assertCorrection(next, "unknown or partial");
+            else assertEquals("save", next.getToolCall().name());
+        }
+    }
+
+    /** A legacy warning or missing or conflicting IDs cannot confirm that a batch completed. */
+    @Test
+    void incompleteRecoveryCannotAuthorizeAnotherWrite() {
+        var tool = new AiToolDefinition("groups_action", "Restore", Map.of(), "/action/{action}", "POST", Map.of());
+        var args = Map.<String, Object>of("action", "recoverGroup", "ids[]", List.of(10, 20));
+        for (var body : List.of(Map.of("notify", List.of(Map.of("type", "warning"))),
+                Map.of("recoveredIds", List.of(10), "failedIds", List.of()),
+                Map.of("recoveredIds", List.of(10), "failedIds", List.of(10, 20)))) {
+            var result = new AiToolProtocol.Result(tool.name(), args, 200, body, false);
+            var protocol = new AiToolProtocol(List.of(tool, save), List.of(result));
+            assertTrue(WriteOutcome.from(result, false).uncertain());
+            assertCorrection(decide(protocol, """
+                    {"type":"call","name":"save","arguments":{"body":{"title":"Other"}}}
+                    """), "unknown or partial");
+        }
+    }
+
+    /** A warning about an ordinary successful operation is informational. */
+    @Test
+    void ordinaryWarningsDoNotRejectWrites() {
+        var result = new AiToolProtocol.Result("save", Map.of(), 200,
+                Map.of("notify", List.of(Map.of("type", "warning"))), false);
+        assertFalse(WriteOutcome.from(result, false).rejected());
     }
 
     /** A later operation permits a fresh read but cannot make a repeated write safe. */

@@ -206,7 +206,7 @@ abstract class RecoverTargetContract {
             RuntimeException ex = assertThrows(RuntimeException.class, () -> recoverPage(entry));
             assertTrue(List.of("admin.editPage.error", "admin.delete.deletePageDisabled.error", "error.userNotLogged",
                 "DocDetails doesn't exists.").contains(ex.getMessage()), ex.toString());
-        } else recoverPage(entry);
+        } else assertFalse(recoverPage(entry));
         assertNoEffects(before);
         if (List.of("target", "explicit-target", "shared-target", "approval").contains(mode))
             assertFalse(editor.getNotify().isEmpty());
@@ -240,7 +240,7 @@ abstract class RecoverTargetContract {
         }
         Map<String, String> before = snapshot();
         List<WebjetEventType> published = observeEvents(before, false);
-        recoverPage(entry);
+        assertTrue(recoverPage(entry));
         assertOtherRows(before, Set.of("d101"));
         DocDetails recovered = pageById(101);
         assertEquals(22, recovered.getGroupId());
@@ -278,6 +278,22 @@ abstract class RecoverTargetContract {
         assertFalse(recoverFolder(entry));
         assertEquals(11, submittedGroup.getParentGroupId());
         assertNoEffects(before);
+    }
+
+    /** A stale folder from the cache cannot trigger a success notice or restore its former subtree. */
+    @Test
+    void missingFolderAtUpdateDoesNotReportSuccess() {
+        scope("44,22");
+        fixture("missing-folder");
+        var before = snapshot();
+        var published = observeEvents(before, true);
+        assertFalse(recoverFolder("facade"));
+        assertEquals(List.of(WebjetEventType.ON_RECOVER), published);
+        assertEquals(before, snapshot());
+        assertEquals(11, submittedGroup.getParentGroupId());
+        assertTrue(facade.getNotify().isEmpty());
+        verify(groups, never()).getGroupsTree(anyInt(), anyBoolean(), anyBoolean());
+        docs.verify(() -> DocDB.updateFileNameField(anyInt()), never());
     }
 
     static Stream<Arguments> allowedFolders() {
@@ -352,11 +368,12 @@ abstract class RecoverTargetContract {
         before.forEach((key, value) -> { if (!changed.contains(key)) assertEquals(value, after.get(key), key); });
     }
 
-    private void recoverPage(String entry) {
+    private boolean recoverPage(String entry) {
         if (entry.equals("facade")) {
             DocDetails submitted = page(101, 66); submitted.setData("Client input");
-            facade.recoverWebpageFromTrash(submitted);
-        } else editor.recoverWebpageFromTrash(101, !entry.equals("silent"));
+            return facade.recoverWebpageFromTrash(submitted);
+        }
+        return editor.recoverWebpageFromTrash(101, !entry.equals("silent"));
     }
 
     private boolean recoverFolder(String entry) {

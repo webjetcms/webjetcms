@@ -358,8 +358,8 @@ public class EditorFacade {
 		return editorService.deleteWebpage(doc, true);
 	}
 
-	public void recoverWebpageFromTrash(DocDetails doc) {
-		if (doc != null && doc.getDocId()>0) editorService.recoverWebpageFromTrash(doc.getDocId());
+	public boolean recoverWebpageFromTrash(DocDetails doc) {
+		return doc != null && doc.getDocId() > 0 && editorService.recoverWebpageFromTrash(doc.getDocId());
 	}
 
     public boolean isForceReload() {

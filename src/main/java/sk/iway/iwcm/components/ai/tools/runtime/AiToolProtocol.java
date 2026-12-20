@@ -94,6 +94,14 @@ public record AiToolProtocol(List<AiToolDefinition> definitions, Set<String> dir
             return toolName.equals(name) && sameJson(arguments, args);
         }
 
+        /** Only these two action endpoints report the result of a trash recovery. */
+        public boolean recoversFromTrash() {
+            if (arguments == null) return false;
+            Object action = arguments.get("action");
+            return ("webpages_action".equals(name) && "recoverDoc".equals(action))
+                    || ("groups_action".equals(name) && "recoverGroup".equals(action));
+        }
+
         /** A DataTable may report a failed write in a successful HTTP response. */
         public static boolean hasErrors(Map<?, ?> body) {
             return (body.get("error") instanceof String error && !error.isEmpty()) || Boolean.FALSE.equals(body.get("result"))

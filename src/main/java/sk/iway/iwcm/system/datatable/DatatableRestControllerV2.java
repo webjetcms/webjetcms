@@ -1701,6 +1701,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	public ResponseEntity<DatatableResponse<T>> action(@PathVariable String action, @RequestParam(value = "ids[]") Long[] ids) {
 		clearThreadData();
 		DatatableResponse<T> response = new DatatableResponse<>();
+		List<Long> successfulIds = new ArrayList<>();
+		List<Long> failedIds = new ArrayList<>();
 
 		for (Long id : ids) {
 			Logger.debug(DatatableRestControllerV2.class, "action=" + action + ", id=" + id);
@@ -1710,19 +1712,28 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 			if (id != -1) entity = getOneItem(id);
 			if (entity != null || id==-1) {
 				checkItemPermsThrows(entity, id);
-				boolean success = processAction(entity, action);
-				if (success == false) {
-					response.setError(getProp().getText("datatable.error.unknown") + ": id=" + id);
+				if (processAction(entity, action)) {
+					successfulIds.add(id);
+					continue;
 				}
+				response.setError(getProp().getText("datatable.error.unknown") + ": id=" + id);
 			}
+			// A row that disappeared before processing was not successfully changed either.
+			failedIds.add(id);
 		}
 
+		response = actionResponse(action, response, successfulIds, failedIds);
 		//If thread notify list != null, set list into response
 		if(hasNotify()) response.setNotify(getThreadData().getNotify());
 		response.setForceReload(isForceReload());
 		response.setRedirect(getThreadData().getRedirect());
 
 		return ResponseEntity.ok(response);
+	}
+
+	/** Actions with per-row feedback can return both lists instead of the default last error. */
+	protected DatatableResponse<T> actionResponse(String action, DatatableResponse<T> response, List<Long> successfulIds, List<Long> failedIds) {
+		return response;
 	}
 
 	@PreAuthorize(value = "@WebjetSecurityService.checkAccessAllowedOnController(this)")

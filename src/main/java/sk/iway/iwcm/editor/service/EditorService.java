@@ -1909,9 +1909,10 @@ public class EditorService {
 	 * - set groupId from history (latest where actual=1 or latest)
 	 * - set available from history (latest where actual=1 or latest)
 	 * @param recoverDocId
+	 * @return true only after the historical page was restored
 	 */
-	public void recoverWebpageFromTrash(int recoverDocId) {
-		recoverWebpageFromTrash(recoverDocId, true);
+	public boolean recoverWebpageFromTrash(int recoverDocId) {
+		return recoverWebpageFromTrash(recoverDocId, true);
 	}
 
 	/**
@@ -1920,8 +1921,9 @@ public class EditorService {
 	 * - set available from history (latest where actual=1 or latest)
 	 * @param recoverDocId
 	 * @param publishEvents - if true, publish ON_RECOVER and AFTER_RECOVER events, if false, do not publish any events
+	 * @return false if history, the destination or its permissions prevent recovery
 	 */
-    public void recoverWebpageFromTrash(int recoverDocId, boolean publishEvents) {
+    public boolean recoverWebpageFromTrash(int recoverDocId, boolean publishEvents) {
         if(recoverDocId < 1) throw new RuntimeException("recoverDocId is not valid");
 
         //Try get DocDetails object by id, if not present throw error
@@ -1938,7 +1940,7 @@ public class EditorService {
         if(historyId == null) {
             //There is no history
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         DocDetails recoveredDoc = DocDetailsToDocHistoryMapper.INSTANCE.docHistoryToDocDetails(
@@ -1948,13 +1950,13 @@ public class EditorService {
 
         if(recoveredDoc.getGroup() == null) {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         // Page-specific access to the trash source does not authorize its historical destination.
         if (!GroupsDB.isGroupEditable(currentUser, recoveredDoc.getGroupId())) {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         //Check approve permissions for target group
@@ -1962,7 +1964,7 @@ public class EditorService {
         if(approveService.needApprove() == true && approveService.isSelfApproved() == false) {
             //No right
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         //Publish recover event after successful permission check
@@ -1981,5 +1983,6 @@ public class EditorService {
 
         //Success
         addNotify(new NotifyBean(prop.getText("editor.recover.notify_title.success_page"), prop.getText("editor.recover.notify_body.success_page", recoveredDoc.getTitle(), recoveredDoc.getFullPath()), NotifyBean.NotifyType.SUCCESS, 60000));
+        return true;
     }
 }

@@ -31,6 +31,20 @@ function isEditorBatch(body) {
         typeof body.data === 'object' && !Array.isArray(body.data) && Object.keys(body.data).length > 1;
 }
 
+function isRecovery(call) {
+    const action = call.arguments.action;
+    return (call.name === 'webpages_action' && action === 'recoverDoc') ||
+        (call.name === 'groups_action' && action === 'recoverGroup');
+}
+
+// A legacy warning or an incomplete batch cannot confirm which records changed.
+function completeRecovery(ids, result) {
+    if (!Array.isArray(ids) || !ids.length || !Array.isArray(result?.recoveredIds) || !Array.isArray(result.failedIds)) return false;
+    const remaining = new Set(ids);
+    const matched = id => Number.isSafeInteger(id) && id > 0 && remaining.delete(id);
+    return result.recoveredIds.every(matched) && result.failedIds.every(matched) && remaining.size === 0;
+}
+
 function emptyToolResult(response, responseType) {
     if (response.ok && responseType === 'empty') return null;
     if (response.ok && responseType === 'text') return '';
@@ -107,6 +121,15 @@ async function callEndpoint(assistantId, call, signal) {
     }
     // Editor batches and actions process rows individually. Even a 4xx can omit IDs already saved.
     const ids = call.arguments['ids[]'];
+    if (call.write !== false && isRecovery(call) && !rejected(observation, call)) {
+        const { name, status, result } = observation;
+        if (completeRecovery(ids, result)) {
+            const outcome = { name, status, uncertain: false, ids: result.recoveredIds, failedIds: result.failedIds,
+                rejected: result.failedIds.length > 0 };
+            return { observation, outcome };
+        }
+        observation.uncertain = true;
+    }
     const isBatch = isEditorBatch(call.arguments.body) || (Array.isArray(ids) && ids.length > 1);
     if (call.write !== false && !invalidArguments && isBatch && rejected(observation, call)) {
         observation.uncertain = true;
@@ -121,10 +144,16 @@ function rejected(observation, call) {
         (Array.isArray(result?.notify) && result.notify.some(note => note?.type === 'error'));
 }
 
-export function formatWriteOutcome({ name, status, uncertain, rejected, ids = [] }) {
+export function formatWriteOutcome({ name, status, uncertain, rejected, ids = [], failedIds }) {
     const prefix = name ? name + ' — ' : '';
     const records = ids.length ? ' (ID ' + ids.join(', ') + ')' : '';
     if (uncertain) return prefix + WJ.translate('components.ai.tools.uncertain.js') + records;
+    if (Array.isArray(failedIds)) {
+        const parts = [];
+        if (ids.length) parts.push(WJ.translate('editor.recover.restoredIds.js', ids.join(', ')));
+        if (failedIds.length) parts.push(WJ.translate('editor.recover.failedIds.js', failedIds.join(', ')));
+        return prefix + parts.join(' · ');
+    }
     return prefix + 'HTTP ' + status + records +
         (rejected ? ' · ' + WJ.translate('components.ai.tools.unverified.js') : '');
 }
@@ -205,7 +234,7 @@ export async function runToolSteps(assistantId, next, signal, onWrite = () => {}
                 throw new Error(WJ.translate('components.ai.tools.uncertain.js'));
             }
             const { observation, outcome } = delivery;
-            const succeeded = Boolean(call.progress) && !observation.uncertain && !rejected(observation, call);
+            const succeeded = Boolean(call.progress) && !observation.uncertain && !(outcome?.rejected ?? rejected(observation, call));
             onToolActivity?.(null, true, succeeded);
             previous = key;
             results.push(observation);

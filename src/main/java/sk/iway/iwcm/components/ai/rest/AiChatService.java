@@ -573,7 +573,7 @@ public class AiChatService implements DisposableBean {
     }
 
     private WriteOutcome withCreatedEntities(WriteOutcome outcome, AiToolProtocol.Result result) {
-        if (outcome.uncertain() || outcome.rejected()) return outcome;
+        if (outcome.uncertain() || outcome.rejected() || result.recoversFromTrash()) return outcome;
         return new WriteOutcome(outcome.name(), outcome.status(), false, false, outcome.ids(), tools.createdEntities(result));
     }
 

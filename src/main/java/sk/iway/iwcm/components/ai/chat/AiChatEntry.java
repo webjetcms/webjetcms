@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.ai.chat;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -151,9 +152,15 @@ public class AiChatEntry {
     /** Navigation is resolved from the current tool definition when a saved conversation is opened. */
     @JsonIgnoreProperties(value = {"createdPage", "createdEntities"}, allowGetters = true)
     public record WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AiCreatedEntity> createdEntities) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AiCreatedEntity> createdEntities,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Long> failedIds) {
         public WriteOutcome {
             createdEntities = createdEntities == null ? List.of() : List.copyOf(createdEntities);
+            if (failedIds != null) failedIds = List.copyOf(failedIds);
+        }
+
+        public WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids, List<AiCreatedEntity> createdEntities) {
+            this(name, status, uncertain, rejected, ids, createdEntities, null);
         }
 
         public WriteOutcome(String name, int status, boolean uncertain, boolean rejected, List<Long> ids) {
@@ -177,6 +184,17 @@ public class AiChatEntry {
             Map<?, ?> body = observation.result() instanceof Map<?, ?> map ? map : Map.of();
             boolean rejected = observation.status() < 200 || observation.status() >= 300 || Result.hasErrors(body)
                     || (rowReorder && Boolean.FALSE.equals(observation.result()));
+            if (!rejected && observation.recoversFromTrash()) {
+                List<Long> recovered = recoveryIds(body.get("recoveredIds"));
+                List<Long> failed = recoveryIds(body.get("failedIds"));
+                List<Long> requested = recoveryIds(observation.arguments().get("ids[]"));
+                // Older responses and missing rows cannot confirm which records changed.
+                if (!completeRecovery(requested, recovered, failed)) {
+                    return new WriteOutcome(observation.name(), observation.status(), true, false, List.of());
+                }
+                return new WriteOutcome(observation.name(), observation.status(), observation.uncertain(),
+                        !failed.isEmpty(), recovered, List.of(), failed);
+            }
             List<?> rows = body.get("data") instanceof List<?> data ? data : List.of(body);
             String idField = isDirectFolderWrite(observation.name()) || "groups_handle_editor".equals(observation.name()) ? "groupId" : "id";
             List<Long> ids = new ArrayList<>();
@@ -188,6 +206,20 @@ public class AiChatEntry {
             }
             boolean uncertain = observation.uncertain() || observation.status() == 0 || observation.status() >= 500;
             return new WriteOutcome(observation.name(), observation.status(), uncertain, rejected, ids);
+        }
+
+        private static List<Long> recoveryIds(Object value) {
+            if (!(value instanceof List<?> values)) return null;
+            List<Long> ids = values.stream().map(Result::numericId).toList();
+            return ids.contains(null) ? null : ids;
+        }
+
+        private static boolean completeRecovery(List<Long> requested, List<Long> recovered, List<Long> failed) {
+            if (requested == null || requested.isEmpty() || recovered == null || failed == null) return false;
+            var remaining = new HashSet<>(requested);
+            for (Long id : recovered) if (!remaining.remove(id)) return false;
+            for (Long id : failed) if (!remaining.remove(id)) return false;
+            return remaining.isEmpty();
         }
     }
 }

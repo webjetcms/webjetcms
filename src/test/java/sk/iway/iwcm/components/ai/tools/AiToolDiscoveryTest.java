@@ -1084,6 +1084,62 @@ class AiToolDiscoveryTest {
         assertEquals(expected, row.propertyNames());
     }
 
+    /** Recovery reports every selected ID, even when the last folder fails without a notice. */
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+    void recoveryReportsPartialSuccessForEditorAndTools(boolean folder, boolean tool) throws Exception {
+        useWebsiteBuilder();
+        var facade = context.getBean(EditorFacade.class);
+        WebpagesRestController pages = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        GroupsRestController groups = AopTestUtils.getUltimateTargetObject(context.getBean(GroupsRestController.class));
+        for (int id : List.of(10, 20, 30)) {
+            if (folder) {
+                var group = new GroupDetails();
+                group.setGroupId(id);
+                doReturn(group).when(groups).getOneItem(id);
+                doReturn(true).when(groups).checkItemPerms(group, (long) id);
+                when(facade.recoverGroupFromTrash(eq(group), any())).thenReturn(id == 20);
+            } else {
+                var page = new DocDetails();
+                page.setDocId(id);
+                doReturn(true).when(pages).exists(id);
+                doReturn(page).when(pages).getOneItem(id);
+                doReturn(true).when(pages).checkItemPerms(page, (long) id);
+                when(facade.recoverWebpageFromTrash(page)).thenReturn(id == 20);
+            }
+        }
+        String action = folder ? "recoverGroup" : "recoverDoc";
+        String name = folder ? "groups_action" : "webpages_action";
+        String path = folder ? "/admin/rest/groups/action/" : "/admin/rest/web-pages/action/";
+        for (var ids : List.of(List.of(10), List.of(20), List.of(10, 20, 30))) {
+            if (!folder) {
+                var notices = ids.contains(10) ? List.of(new NotifyBean("Recovery", "No history", NotifyBean.NotifyType.WARNING)) : List.<NotifyBean>of();
+                when(facade.getNotify()).thenReturn(notices).thenReturn(List.of());
+            }
+            var request = tool ? toolRequest(name, Map.of("action", action, "ids[]", ids))
+                    : post(path + action).param("ids[]", ids.stream().map(Object::toString).toArray(String[]::new));
+            var result = json.readTree(perform(request, 200).getContentAsByteArray());
+            assertEquals(json.valueToTree(ids.stream().filter(id -> id == 20).toList()), result.get("recoveredIds"));
+            assertEquals(json.valueToTree(ids.stream().filter(id -> id != 20).toList()), result.get("failedIds"));
+            assertEquals(ids.contains(20), result.required("forceReload").asBoolean());
+            assertFalse(result.hasNonNull("error"));
+            if (!folder && ids.contains(10)) assertEquals("warning", result.at("/notify/0/type").asString());
+        }
+    }
+
+    /** A stale selection must not produce an empty success in the regular editor. */
+    @Test
+    void recoveryReportsMissingPageInEditor() throws Exception {
+        WebpagesRestController pages = AopTestUtils.getUltimateTargetObject(context.getBean(WebpagesRestController.class));
+        doReturn(null).when(pages).getOneItem(999);
+        var response = perform(post("/admin/rest/web-pages/action/recoverDoc").param("ids[]", "999"), 200);
+        var result = json.readTree(response.getContentAsByteArray());
+        assertTrue(result.required("recoveredIds").isEmpty());
+        assertEquals(json.valueToTree(List.of(999)), result.get("failedIds"));
+        assertFalse(result.required("forceReload").asBoolean());
+        verify(pages, never()).processAction(any(), anyString());
+    }
+
     @Test
     void webpageActionsCheckAllTargetsBeforeProcessingTheFirstPage() throws Exception {
         useWebsiteBuilder();
@@ -1101,8 +1157,11 @@ class AiToolDiscoveryTest {
         assertTrue(response.getContentAsString().contains("999"));
         verify(controller, never()).getOneItem(101);
 
-        perform(toolRequest("webpages_action", Map.of(
+        var success = perform(toolRequest("webpages_action", Map.of(
                 "action", "addPerexGroup", "ids[]", List.of(101), "customData", 30)), 200);
+        var result = json.readTree(success.getContentAsByteArray());
+        assertFalse(result.has("recoveredIds"));
+        assertFalse(result.has("failedIds"));
         verify(controller).processAction(page, "addPerexGroup");
     }
 

@@ -44,6 +44,8 @@ Pri mazaní priečinka cez `groups_delete` alebo `groups_handle_editor` s akciou
 
 Ak zmazanie vyžaduje schválenie, nástroje `webpages_delete` a `groups_delete` vrátia v poli `notify` oznam o žiadosti. Website Builder má vtedy uviesť, že zmazanie čaká na schválenie. Dovtedy môže stránka zostať verejne dostupná.
 
+Pri [obnove z koša](../../webpages/recover.md) vrátia nástroje `webpages_action` (akcia `recoverDoc`) a `groups_action` (akcia `recoverGroup`) zoznam obnovených ID v poli `recoveredIds` a neúspešných ID v poli `failedIds`. Ak sa obnoví iba časť výberu alebo výsledok nemožno overiť, AI čet zastaví ďalšie zápisy v rámci tej istej požiadavky. Asistent môže stav položiek overiť čítaním.
+
 Voľba **Príklad hodnoty** ukazuje vzor JSON údajov. Voľba **Schéma** zobrazuje rozbaľovaciu štruktúru s názvami polí, typmi, opismi a označením povinných polí. Objekt alebo zoznam rozbaľte, keď chcete vidieť jeho vnorené polia. Označenie povinnosti platí v rámci nadradeného objektu; ak je tento objekt voliteľný, nemusíte ho odoslať. Voľba **JSON** zobrazí úplnú pôvodnú schému vrátane definícií a odkazov. Rovnako môžete preskúmať štruktúru na karte **Očakávaná odpoveď**.
 
 ![Vstupná schéma s povinnými poľami body, title a groupId](tool-input-schema.png)

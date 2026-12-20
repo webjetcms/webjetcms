@@ -108,6 +108,22 @@ export class WebPagesDatatable {
         return window.webPagesEditorTabs.map(tab => ({ ...tab }));
     }
 
+    /** Cancel a failed recovery or report only the IDs restored from a mixed selection. */
+    static onRecoveryResult(TABLE, action, ids, json) {
+        if (action !== "recoverDoc" && action !== "recoverGroup") return;
+        if (!Array.isArray(json.recoveredIds) || !Array.isArray(json.failedIds) || !json.failedIds.length) return;
+
+        const failed = WJ.translate("editor.recover.failedIds.js", json.failedIds.filter(Number.isSafeInteger).join(", "));
+        if (!json.recoveredIds.length) {
+            WJ.notifyError(failed);
+            return false;
+        }
+
+        const restored = WJ.translate("editor.recover.restoredIds.js", json.recoveredIds.filter(Number.isSafeInteger).join(", "));
+        WJ.notifyWarning(failed, restored, 60000);
+        return json.recoveredIds;
+    }
+
     #bindAll() {
         this.#innerTableInitialized();
         this.#setButtons();

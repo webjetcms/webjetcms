@@ -204,6 +204,21 @@ class AiChatServiceTest {
         return service.detail(thread, scope).messages().get(1).writeOutcomes();
     }
 
+    /** The history view keeps both sets of IDs and never treats recovery as creation. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reopensRecoverySummary(boolean partial) throws Exception {
+        var restored = partial ? List.of(11L) : List.of(11L, 22L);
+        var failed = partial ? List.of(22L) : List.<Long>of();
+        var result = new Result("webpages_action", Map.of("action", "recoverDoc", "ids[]", List.of(11, 22)), 200,
+                Map.of("recoveredIds", restored, "failedIds", failed), false);
+        var outcome = reopenHistory(List.of(WriteOutcome.from(result, false)), List.of(result)).get(0);
+        assertEquals(restored, outcome.ids());
+        assertEquals(failed, outcome.failedIds());
+        assertEquals(partial, outcome.rejected());
+        verify(toolService, never()).createdEntities(any());
+    }
+
     /** A reopened chat resolves a link from its tool definition, including for old page summaries. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

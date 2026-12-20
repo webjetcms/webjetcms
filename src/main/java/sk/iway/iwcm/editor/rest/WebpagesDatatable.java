@@ -55,6 +55,7 @@ import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpageReadScope;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
@@ -456,14 +457,21 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
             return true;
         } else if("recoverDoc".equals(action)) {
-            editorFacade.recoverWebpageFromTrash(entity);
-
+            boolean recovered = editorFacade.recoverWebpageFromTrash(entity);
             addNotify(editorFacade.getNotify());
-
-            return true;
+            editorFacade.clearNotify();
+            if (recovered) setForceReload(true);
+            return recovered;
         }
 
         return false;
+    }
+
+    @Override
+    protected DatatableResponse<DocDetails> actionResponse(String action, DatatableResponse<DocDetails> response,
+            List<Long> successfulIds, List<Long> failedIds) {
+        if ("recoverDoc".equals(action)) return new RecoveryResponse<>(successfulIds, failedIds);
+        return response;
     }
 
 

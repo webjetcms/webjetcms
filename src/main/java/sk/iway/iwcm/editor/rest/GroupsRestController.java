@@ -74,6 +74,7 @@ import sk.iway.iwcm.system.ConfDetails;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
@@ -1310,13 +1311,20 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     @Override
     public boolean processAction(GroupDetails entity, String action) {
         if ("recoverGroup".equals(action) && entity != null) {
-            boolean status = editorFacade.recoverGroupFromTrash(entity, getUser());
+            boolean recovered = editorFacade.recoverGroupFromTrash(entity, getUser());
             addNotify(editorFacade.getNotify());
-            //we must clear it to prevent duplicate notifications on multiple groups recovery
-            setForceReload(status);
-            return true;
+            editorFacade.clearNotify();
+            if (recovered) setForceReload(true);
+            return recovered;
         }
         return false;
+    }
+
+    @Override
+    protected DatatableResponse<GroupDetails> actionResponse(String action, DatatableResponse<GroupDetails> response,
+            List<Long> successfulIds, List<Long> failedIds) {
+        if ("recoverGroup".equals(action)) return new RecoveryResponse<>(successfulIds, failedIds);
+        return response;
     }
 
     @Override
