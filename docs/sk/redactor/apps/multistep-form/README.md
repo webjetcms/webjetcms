@@ -112,6 +112,10 @@ Na karte **Pokročilé** môžete nastaviť aj tieto parametre:
 - **Predvyplnená hodnota** - v textovom poli sa zobrazí ako počiatočný text. Pri samostatnom poli typu **Zaškrtávacie pole** alebo **Výberové pole (radio)** zadajte text možnosti, napríklad *Áno* alebo *Kuriér*. Návštevník ho uvidí vedľa políčka a po označení sa tento text odošle. Pri rádiách s rovnakým názvom zadajte každej možnosti inú hodnotu.
 - **Povolené možnosti** - pri položke typu výberové pole (select, checkbox skupina, radio skupina, automatické dopĺňanie a pod.) môžete manuálne definovať zoznam možností. Každá možnosť sa skladá z textu zobrazeného používateľovi a hodnoty odoslanej pri odoslaní formulára. Možnosti je možné pridávať, odoberať a meniť ich poradie pomocou `drag & drop`. Prepínačom **Pridať prázdnu možnosť** - môžete do výberového zoznamu alebo skupiny výberových polí vložiť na začiatok aj voľbu bez hodnoty. Pri novom poli je prepínač vypnutý. Pole sa zobrazuje iba ak nie je povolená možnosť **Použiť prepojenie na číselník**.
 
+Do názvu aj hodnoty ručne zadanej možnosti môžete napísať zvislú čiaru `|` priamo. Napríklad názov `BA | Centrum` a hodnota `BA|1` v jednom riadku vytvoria jednu možnosť.
+
+Ak sa vám v staršej verzii možnosť rozdelila na viac riadkov, opravte ju v editore. Z uložených riadkov sa už nedá určiť, ktoré patrili k sebe. Ak ste v staršom formulári použili zápis `&#124;`, skontrolujte aj nadväzujúce podmienky. Automatické dopĺňanie aj podmienky teraz tento zápis v uloženej možnosti čítajú ako `|`.
+
 ![](form-item-editor-advanced.png)
 
 - **Použiť prepojenie na číselník** - prepínač, ktorý určuje, či sa možnosti výberového poľa zadávajú manuálne cez **Povolené možnosti**, alebo sa načítajú dynamicky z aplikácie [Číselníky](../../apps/enumeration/README.md).

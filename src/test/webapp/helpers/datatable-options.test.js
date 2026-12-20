@@ -7,19 +7,19 @@ const { JSDOM } = require('jsdom');
 const jquery = require('jquery');
 
 /** Loads the production options field with its real inputs and serialization methods. */
-function fixture(t, className = 'allowEmptyOption') {
+function fixture(t, className = 'allowEmptyOption', simple = false) {
     const dom = new JSDOM('<!doctype html><body></body>');
     t.after(() => dom.window.close());
     const $ = jquery(dom.window);
     $.fn.dataTable = { Editor: { safeId: id => id } };
     const context = vm.createContext({ $, WJ: { translate: key => key } });
-    for (const filename of ['field-type-options-base.js', 'field-type-options.js']) {
+    for (const filename of ['field-type-options-base.js', simple ? 'field-type-options-simple.js' : 'field-type-options.js']) {
         const source = fs.readFileSync(path.resolve(__dirname,
             '../../../main/webapp/admin/v9/npm_packages/webjetdatatables', filename), 'utf8')
             .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
         vm.runInContext(source, context);
     }
-    const field = context.typeOptions();
+    const field = simple ? context.typeOptionsSimple() : context.typeOptions();
     const conf = { id: 'autotest-options', className };
     const wrapper = $(field.create(conf));
     return { field, conf, wrapper };
@@ -51,9 +51,61 @@ for (const [label, value] of [['I agree', 'yes'], ['Sales, Europe', 'sales'], ['
     });
 }
 
-test('Multiple choices and legacy comma-separated choices preserve order and empty-option state', t => {
+for (const options of [
+    [['BA | Centrum', 'BA1'], ['Košice', 'KE|2']],
+    [['BA | Centrum', 'BA1']],
+    [['Košice', 'KE|2']],
+    [['A|B', 'C|D']],
+    [['|', '|'], ['||A|', 'A|B']],
+    [['R&D', 'X&#124;Y'], ['A&amp;B', 'X&Y']],
+    [['A&B, |', 'X&#124;Y'], ['&#124; &amp;', '|A,||B|']]
+]) {
+    test(`Literal pipes survive repeated saves: ${JSON.stringify(options)}`, t => {
+        const { field, conf, wrapper } = fixture(t);
+        options.forEach(([label, value], index) => {
+            if (index > 0) wrapper.find('.options-add-btn').trigger('click');
+            const row = wrapper.find('.options-input-row').eq(index);
+            row.find('.options-value-1').val(label);
+            row.find('.options-value-2').val(value);
+        });
+        for (const empty of [true, false]) {
+            wrapper.find('.options-empty-option-btn').prop('checked', empty).trigger('change');
+            for (let save = 0; save < 2; save++) {
+                const serialized = field.get(conf);
+                field.set(conf, serialized);
+                const rows = wrapper.find('.options-input-row').toArray();
+                assert.deepEqual(rows.map(row => Array.from(row.querySelectorAll('input'), input => input.value)), options);
+                assert.equal(wrapper.find('.options-empty-option-btn').prop('checked'), empty);
+                assert.equal(field.get(conf), serialized);
+            }
+        }
+    });
+}
+
+test('Manual options escape row contents and keep the original separators', t => {
     const { field, conf, wrapper } = fixture(t);
-    for (const options of [':|First:one|Second:two', ':,First:one,Second:two']) {
+    assert.equal(conf.entityDecode, false);
+    const saved = ':|BA &#124; Centrum:BA1|Košice:KE&#124;2';
+    field.set(conf, saved);
+    assert.equal(wrapper.find('.options-value-1').first().val(), 'BA | Centrum');
+    assert.equal(wrapper.find('.options-value-2').last().val(), 'KE|2');
+    assert.equal(field.get(conf), saved);
+    field.set(conf, 'A&amp;B:one&amp;#124;two|');
+    assert.equal(wrapper.find('.options-value-1').val(), 'A&B');
+    assert.equal(wrapper.find('.options-value-2').val(), 'one&#124;two');
+    assert.equal(field.get(conf), 'A&amp;B:one&amp;#124;two|');
+    field.set(conf, '&quot;A&quot;:&#39;B&#39;|');
+    assert.equal(wrapper.find('.options-value-1').val(), '"A"');
+    assert.equal(wrapper.find('.options-value-2').val(), "'B'");
+    field.set(conf, '|BA, &#124; Centrum:BA,SK&#124;1');
+    assert.equal(wrapper.find('.options-input-row').length, 1);
+    assert.equal(wrapper.find('.options-empty-option-btn').prop('checked'), false);
+    assert.equal(field.get(conf), 'BA, &#124; Centrum:BA,SK&#124;1|');
+});
+
+test('Multiple choices and legacy separators preserve order and empty-option state', t => {
+    const { field, conf, wrapper } = fixture(t);
+    for (const options of [':|First:one|Second:two', ':,First:one,Second:two', ': First:one Second:two']) {
         field.set(conf, options);
         assert.equal(wrapper.find('.options-input-row').length, 2);
         assert.equal(wrapper.find('.options-empty-option-btn').prop('checked'), true);
@@ -78,7 +130,19 @@ test('Empty fields retain one editable row without inventing a choice', t => {
 
 test('Options fields without allowEmptyOption keep their existing serialization', t => {
     const { field, conf, wrapper } = fixture(t, '');
+    assert.equal(conf.entityDecode, undefined);
     field.set(conf, 'First:one');
     assert.equal(wrapper.find('.options-empty-option-btn').length, 0);
     assert.equal(field.get(conf), 'First:one');
+    field.set(conf, 'First option:one&#124;two');
+    assert.equal(field.get(conf), 'First option:one&#124;two');
+    wrapper.find('.options-value-1').val('A|B');
+    assert.equal(field.get(conf), 'A|B:one&#124;two');
+});
+
+test('Simple custom fields keep their own list format', t => {
+    const { field, conf, wrapper } = fixture(t, 'specific-field', true);
+    field.set(conf, 'First option|A&#124;B');
+    assert.equal(wrapper.find('.options-simple-input-row').length, 2);
+    assert.equal(field.get(conf), 'First option|A&#124;B');
 });

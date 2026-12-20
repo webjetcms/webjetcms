@@ -1,5 +1,16 @@
 import WJ from "../../src/js/webjet";
 
+// Escape each manual option before joining the rows. See FormsService.parseManualIterableValues.
+function encodeOption(row) {
+    return row.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;");
+}
+
+function decodeOption(row) {
+    // Decode ampersands last so a literal "&#124;" survives exactly one round trip.
+    return row.replaceAll("&#124;", "|").replaceAll("&lt;", "<").replaceAll("&gt;", ">")
+        .replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+}
+
 /**
  * Base factory for OPTIONS-style field types (drag-reorderable list of inputs joined by "|").
  *
@@ -110,6 +121,8 @@ export function createOptionsFieldType(config) {
         create: function (conf) {
             const id = $.fn.dataTable.Editor.safeId(conf.id);
             conf._id = id;
+            // Editor would otherwise turn "&amp;#124;" into "&#124;" before set() sees the row.
+            if (isEmptyOptionAllowed(conf)) conf.entityDecode = false;
 
             const headerHtml = createHeader ? createHeader(conf) : "";
             const emptyOptionHtml = isEmptyOptionAllowed(conf) ? `
@@ -146,17 +159,18 @@ export function createOptionsFieldType(config) {
 
         get: function (conf) {
             const values = [];
-            if (isEmptyOptionAllowed(conf) && isEmptyOptionSelected(conf)) {
+            const formOptions = isEmptyOptionAllowed(conf);
+            if (formOptions && isEmptyOptionSelected(conf)) {
                 values.push(":");
             }
             conf._wrapper.find("." + cls.row).each(function () {
                 const val = getRowValue($(this));
                 if (val !== null) {
-                    values.push(val);
+                    values.push(formOptions ? encodeOption(val) : val);
                 }
             });
             // Keep form options unambiguous when the only label or value contains spaces or commas.
-            if (isEmptyOptionAllowed(conf) && values.length === 1) return values[0] + "|";
+            if (formOptions && values.length === 1) return values[0] + "|";
             return values.join("|");
         },
 
@@ -165,18 +179,18 @@ export function createOptionsFieldType(config) {
             setEmptyOptionSelected(conf, false);
             let rowAdded = false;
             if (val && val.length > 0) {
-                let parts;
+                const formOptions = isEmptyOptionAllowed(conf);
+                let delimiter = ",";
+                if (val.includes("|")) delimiter = "|";
+                else if (formOptions && !val.includes(",")) delimiter = " ";
 
-                if (val.indexOf("|") == -1) parts = val.split(",");
-                else parts = val.split("|");
-
-                for (let i = 0; i < parts.length; i++) {
-                    if (isEmptyOptionAllowed(conf) && parts[i].trim() === "") continue;
-                    if (isEmptyOptionAllowed(conf) && parts[i].trim() === ":") {
+                for (const part of val.split(delimiter)) {
+                    if (formOptions && part.trim() === "") continue;
+                    if (formOptions && part.trim() === ":") {
                         setEmptyOptionSelected(conf, true);
                         continue;
                     }
-                    addInputRow(conf, ...parseValue(parts[i]));
+                    addInputRow(conf, ...parseValue(formOptions ? decodeOption(part) : part));
                     rowAdded = true;
                 }
             }

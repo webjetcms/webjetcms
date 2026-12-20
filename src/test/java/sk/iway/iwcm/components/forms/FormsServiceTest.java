@@ -110,6 +110,44 @@ class FormsServiceTest {
         }
     }
 
+    @Test
+    void splitsEscapedOptionsBeforeDecodingEachRowOnce() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.select")).thenReturn("");
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
+        String configured = ":|BA &#124; Centrum:BA1|Košice:KE&#124;2|A&amp;B, &#124;:X&amp;#124;Y";
+        assertArrayEquals(new String[] {":", "BA | Centrum:BA1", "Košice:KE|2", "A&B, |:X&#124;Y"},
+            FormsService.parseIterableValues(configured));
+
+        JSONObject item = new JSONObject().put("fieldType", "select").put("label", "City").put("value", configured);
+        String html = FormsService.replaceFields("<select>${iterable}</select>", "autotest", "", item,
+            "", false, false, new HashSet<>(), prop, null);
+        var options = Jsoup.parseBodyFragment(html).select("option");
+        assertEquals(List.of("", "BA | Centrum", "Košice", "A&B, |"), options.stream().map(Element::text).toList());
+        assertEquals(List.of("", "BA1", "KE|2", "X&#124;Y"), options.stream().map(Element::val).toList());
+    }
+
+    @Test
+    void removingEmptyOptionPreservesEscapedSingleChoice() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.checkboxgroup")).thenReturn("emptyOption");
+        String configured = ":|BA, &#124; Centrum:BA,SK&#124;1";
+        String filtered = FormsService.removeUnsupportedEmptyOption(configured, "checkboxgroup", prop);
+        assertArrayEquals(new String[] {"BA, | Centrum:BA,SK|1"}, FormsService.parseIterableValues(filtered));
+    }
+
+    @Test
+    void preservesLegacySeparatorsAndDecodesManualOptionsOnce() {
+        for (String options : List.of("A:one|B:two", "A:one,B:two", "A:one B:two")) {
+            assertArrayEquals(new String[] {"A:one", "B:two"}, FormsService.parseIterableValues(options));
+        }
+        assertArrayEquals(new String[] {"A|B:one&two"}, FormsService.parseIterableValues("A&#124;B:one&amp;two|"));
+        assertArrayEquals(new String[] {"A&#124;B:one&amp;two"}, FormsService.parseIterableValues("A&amp;#124;B:one&amp;amp;two|"));
+        // The original row boundaries cannot be recovered from an already split list.
+        assertArrayEquals(new String[] {":", "BA", "Centrum:BA1", "Košice:KE", "2"},
+            FormsService.parseIterableValues(":|BA | Centrum:BA1|Košice:KE|2"));
+    }
+
     /** Hidden empty entries are ignored with legacy separators and with multiple or no remaining choices. */
     @Test
     void preservesLegacyAndMultipleOptionsWhenRemovingEmptyOption() {
@@ -146,7 +184,7 @@ class FormsServiceTest {
 
     /** Enumeration columns stay separate even when the template only displays the submitted value. */
     @ParameterizedTest
-    @CsvSource({"09:00,AM", "Morning,09:00", "Start: 09:00,slot:AM"})
+    @CsvSource({"09:00,AM", "Morning,09:00", "Start: 09:00,slot:AM", "BA | Centrum,KE|2", "A&#124;B,X&#124;Y"})
     void preservesColonsInEnumerationLabelsAndValues(String label, String value) {
         Prop prop = mock(Prop.class);
         when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option>${value}</option>");

@@ -1054,10 +1054,12 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 if (values != null) {
                     StringBuilder iterable = new StringBuilder();
                     int counter = 0;
+                    // Decoded manual options are plain text. Protect literal entities in HTML as well.
+                    boolean manualOptions = getEnumerationParameters(value) == null;
                     for (LabelValue option : values) {
                         Map<String, String> iterableFields = new HashMap<>(replacementFields);
-                        iterableFields.put("value", option.getValue());
-                        iterableFields.put("value-label", option.getLabel());
+                        iterableFields.put("value", manualOptions ? ResponseUtils.filter(option.getValue()) : option.getValue());
+                        iterableFields.put("value-label", manualOptions ? ResponseUtils.filter(option.getLabel()) : option.getLabel());
                         iterableFields.put("counter", String.valueOf(counter));
                         iterable.append(replaceFields(iterableCode, iterableFields)).append("\n");
                         counter++;
@@ -1149,7 +1151,7 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         List<LabelValue> options = new ArrayList<>();
         for (String token : parseManualIterableValues(removeUnsupportedEmptyOption(value, fieldType, prop))) {
             if (":".equals(token)) {
-                String label = "radiogroup".equals(fieldType) ? ResponseUtils.filter(prop.getText("components.formsimple.emptyOptionLabel.radiogroup")) : "";
+                String label = "radiogroup".equals(fieldType) ? prop.getText("components.formsimple.emptyOptionLabel.radiogroup") : "";
                 options.add(new LabelValue(label, ""));
             } else {
                 int separator = separateLabels ? token.indexOf(':') : -1;
@@ -1182,7 +1184,13 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         if (normalized.contains("|")) delimiter = "|";
         else if (normalized.contains(",")) delimiter = ",";
 
-        return Tools.getTokens(normalized, delimiter, true);
+        // Split first so a pipe inside an option never becomes a separator. Decode ampersands last.
+        String[] rows = Tools.getTokens(normalized, delimiter, true);
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = rows[i].replace("&#124;", "|").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+        }
+        return rows;
     }
 
     /** Read the display label and submitted value directly from their configured columns. */

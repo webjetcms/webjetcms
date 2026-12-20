@@ -252,6 +252,7 @@ class MultistepFormProgressSecurityTest {
             default -> throw forbidden(call.getMethod());
         });
         FormItemsRepository items = Mockito.mock(FormItemsRepository.class, call -> switch (call.getMethod().getName()) {
+            case "findById" -> fields.stream().filter(field -> field.getId().equals(call.getArgument(0))).findFirst();
             case "findAllForValidation" -> new ArrayList<>(fields);
             case "getAllStepItems" -> fields.stream().filter(field -> field.getStepId().equals(call.getArgument(0))).toList();
             case "incrementErrorCountByItemFormIds" -> 1;
@@ -956,6 +957,47 @@ class MultistepFormProgressSecurityTest {
         allowFinal = true;
         assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
         assertEquals("tel,tel", saved.get(0).get("channels"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "radiogroup", "checkboxgroup", "autocomplete"})
+    void manualPipesOnlyAllowCompleteValues(String type) throws Exception {
+        field(1, "city", type, false).setValue("BA &#124; Centrum:BA1|Košice:KE&#124;2");
+        int attempt = 0;
+        for (String invalid : List.of("BA", "Centrum", "KE", "2", "KE&#124;2")) {
+            JSONObject answers = first("Visitor", token(++attempt)).put("city", invalid);
+            assertEquals("components.multistep_form.invalid_option", submit(1, answers).getJSONObject("fieldErrors").getString("city"));
+        }
+        for (String valid : List.of("BA1", "KE|2")) {
+            assertEquals(2, submit(1, first("Visitor", token(++attempt)).put("city", valid)).getLong("step-id"));
+            continueWithNewRequest();
+            assertEquals(valid, request.getSession().getAttribute(key(FORM, request) + "_city"));
+        }
+        allowFinal = true;
+        assertEquals(-1, submit(2, new JSONObject()).getLong("step-id"));
+        assertEquals("KE|2", saved.get(0).get("city"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VISIBILITY", "REQUIREMENT"})
+    void autocompleteAndConditionsUseTheSameDecodedOption(ConditionType type) throws Exception {
+        FormItemEntity city = field(1, "city", "autocomplete", false);
+        city.setFormName(FORM);
+        city.setDomainId(domain);
+        city.setValue("BA &#124; Centrum:BA1|Košice &#124; mesto:KE&#124;2");
+        var matches = service.getAutocompleteOptions(FORM, 1L, city.getId(), "KE|2", request);
+        assertEquals(1, matches.size());
+        assertEquals("Košice | mesto", matches.get(0).getLabel());
+        assertEquals("KE|2", matches.get(0).getValue());
+        var choices = MultistepFormsService.prepareConditionValueOptions(List.of(city), Prop.getInstance(request)).get("city");
+        assertEquals(2, choices.size());
+        assertEquals(matches.get(0).getLabel(), choices.get(1).getLabel());
+        assertEquals(matches.get(0).getValue(), choices.get(1).getValue());
+
+        condition(field(2, "district", "text", type == ConditionType.VISIBILITY), type, "city", choices.get(1).getValue());
+        assertEquals(2, submit(1, first("Visitor", token(1)).put("city", "KE|2")).getLong("step-id"));
+        assertTrue(submit(2, new JSONObject()).getJSONObject("fieldErrors").has("district"));
+        assertTrue(saved.isEmpty());
     }
 
     @ParameterizedTest
