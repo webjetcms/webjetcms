@@ -1,8 +1,36 @@
 # List of changes version 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Development version updated from the main repository.
+
+### Website creation directly in AI Chat
+
+In [AI Chat](redactor/ai/chat/README.md#tool-calls) you can now **create and edit websites**, schedule their publication, and add folders. The assistant calls WebJET CMS tools and services with your permissions. If you manage the configuration, you can find out and change the value of a configuration variable directly in the chat.
+
+**Before first use**, ask the administrator to [import skills and assistants from GitHub](redactor/ai/github/README.md#first-add-skills-and-assistant). To create pages in the editor, first import the skills `Webpages_Management_1.0` and `PageBuilder_1.0`, then the assistant **DOC-HTML-01 Website Builder**.
+
+In the administration header, open **Search… → AI Chat** and select a site assistant. Simply describe what you need in your own words.
+
+If you want to tell the assistant how to do it, include [skill](redactor/ai/chat/README.md#select-skill-group-or-tool) (*skill*) in the message. Type `If you want to tell the assistant how to do it, include [skill](redactor/ai/chat/README.md#select-skill-group-or-tool) (*skill*) in the message. Type  and part of the name, for example ` $Webpages`, and select `Webpages_Management_1.0` from the menu. You can also select a specific tool or tool group.
+
+![Menu of skills, groups and tools after typing the $ character](redactor/ai/chat/chat-references.png)
+
+For example, add to the message "Create a working version of the WebJET CMS Training page with an invitation for editors. Ask me about the folder before saving." After sending the message, select the folder directly in the chat and click **Use folder**.
+
+![Selecting a folder to save the invitation in AI Chat](redactor/ai/chat/chat-folder.png)
+
+For more complex tasks, the assistant can display a **Task Plan**. You can see which steps they are currently working on and what they have already completed.
+
+![Completed plan with invitation preparation and working version saved](redactor/ai/chat/chat-plan.png)
+
+The assistant will save the invitation as a **draft** without publishing it. Click **Open result** to review it in the editor. You can also request an edit in the same chat, for example, "Add to the invitation that the training starts at 9:00."
+
+![Saved working version with Open result link and additional request to add training time](redactor/ai/chat/chat-tool-calls.png)
+
+In the page editor, click the AI icon and select the **Web Designer (PageBuilder)** assistant. It knows the **PageBuilder block structure**. If you ask it for the opening section of the invitation, it will select a suitable block from your template library and fill in the title and text without changing the layout. You can [preview](redactor/ai/datatables/README.md#chat-mode) (#401) before inserting it into the page.
+
+![Introductory block of the WebJET CMS Training page with a title and short text in PageBuilder](redactor/ai/chat/chat-pagebuilder.png)
 
 ### S3 object storage
 

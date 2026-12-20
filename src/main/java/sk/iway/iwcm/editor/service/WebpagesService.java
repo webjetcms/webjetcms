@@ -14,7 +14,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
@@ -108,6 +113,82 @@ public class WebpagesService {
 			this.groupId = rootGroupId;
 		}
 		this.prop = prop;
+    }
+
+	/**
+	 * Checks whether a user can edit a stored folder. Cloud installations also enforce tenant ownership.
+	 *
+	 * @param user user whose folder permissions to check, or {@code null} if there is no user
+	 * @param groupId ID of the stored folder to check
+	 * @return {@code true} if the positive ID identifies a stored folder that passes the tenant and edit checks
+	 */
+	public static boolean isExistingGroupEditable(Identity user, int groupId) {
+		return groupId > 0 && isInTenant(GroupsDB.getInstance().getGroup(groupId)) && GroupsDB.isGroupEditable(user, groupId);
+	}
+
+	/**
+	 * Applies the cloud tenant check to a folder.
+	 *
+	 * @param group folder to check, or {@code null} if the lookup found no folder
+	 * @return {@code true} for a non-null folder if cloud mode is disabled or its domain exactly matches the current tenant
+	 */
+	static boolean isInTenant(GroupDetails group) {
+		return group != null && (InitServlet.isTypeCloud() == false
+				|| CloudToolsForCore.getDomainName().equals(group.getDomainName()));
+	}
+
+    /**
+     * Checks whether a folder is in scope for the current domain.
+     * Multi-domain mode accepts a folder with an empty domain name or a case-insensitive domain match.
+     * Cloud mode also requires an exact tenant match.
+     *
+     * @param folder folder to check, or {@code null} if the lookup found no folder
+     * @return {@code true} if the supplied folder is non-null and satisfies the applicable domain checks
+     */
+    public static boolean isInCurrentDomain(GroupDetails folder) {
+        return isInTenant(folder) && (!Constants.getBoolean("multiDomainEnabled") || Tools.isEmpty(folder.getDomainName())
+                || folder.getDomainName().equalsIgnoreCase(CloudToolsForCore.getDomainName()));
+    }
+
+    /** Resolves a destination folder that the editor can use in the current domain. */
+    public static GroupDetails requireEditableFolder(Identity user, int groupId) {
+        GroupDetails folder = groupId > 0 ? GroupsDB.getInstance().getGroup(groupId) : null;
+        if (!isInCurrentDomain(folder) || !GroupsDB.isGroupEditable(user, groupId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return folder;
+    }
+
+    /**
+     * Resolves the stored destination before returning its new-page defaults or creating a page there.
+     * The destination must be editable, in the current domain and outside the Trash.
+     *
+     * @param user user whose folder permissions and {@code addPage} permission to check
+     * @param groupId positive ID of the destination folder
+     * @return the stored folder that passed the checks
+     * @throws ResponseStatusException with status 404 if the folder is missing, outside the current domain or
+     *         inaccessible, 403 if the user lacks {@code addPage}, or 400 if the folder is in the Trash
+     */
+    public static GroupDetails requireCreateFolder(Identity user, int groupId) {
+        GroupDetails folder = requireEditableFolder(user, groupId);
+        if (user.isDisabledItem("addPage")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (GroupsDB.getInstance().isInTrash(groupId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a destination outside the Trash.");
+        return folder;
+    }
+
+    /** Resolves the template for a page in the destination folder, including its display override. */
+    public static TemplateDetails requirePageTemplate(GroupDetails folder, int currentTemplateId, Integer selectedTemplateId) {
+        TemplatesDB templates = TemplatesDB.getInstance();
+        TemplateDetails template;
+        if (folder.isForceTheUseOfGroupTemplate()) {
+            template = templates.getTemplate(folder.getTempId());
+        } else if (selectedTemplateId == null || selectedTemplateId == currentTemplateId) {
+            template = templates.getTemplate(currentTemplateId);
+        } else {
+            template = TemplatesDB.filterDeviceTemplates(templates.getTemplates(folder.getGroupId())).stream()
+                    .filter(option -> option.getTempId() == selectedTemplateId)
+                    .findFirst().orElse(null);
+        }
+        if (template == null || template.getTempId() < 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Template unavailable.");
+        return template;
     }
 
 	/**
@@ -861,6 +942,7 @@ public class WebpagesService {
 	 */
     public static DatatablePageImpl<DocDetails> getAllItems(GetAllItemsDocOptions options) {
         DocDetailsRepository repository = options.getDocDetailsRepository();
+        Pageable pageable = options.getPageable();
         Identity user = options.getCurrentUser();
         Specification<DocDetails> selection;
 
@@ -870,21 +952,31 @@ public class WebpagesService {
 			if(options.getColumnsSpecification() != null) {
 				selection = selection.and(options.getColumnsSpecification());
 			}
-		} else if(options.isUserGroupIdRequested()) {
-			// Match the requested user group as a complete token in the page's access-group list.
+		} else if (options.isUserGroupIdRequested() || options.isTempIdRequested()) {
+			// The tool combines filters. Admin lookups remain cross-folder with user group taking precedence.
+			boolean tool = options.isCurrentDomainOnly();
 			selection = (root, query, builder) -> {
 				List<Predicate> predicates = new ArrayList<>();
-				new SpecSearch<DocDetails>().addSpecSearchPasswordProtected(options.getUserGroupId(), PASSWORD_PROTECTED, predicates, root, builder);
+				if (tool && options.getRequest().getParameter(GROUP_ID) != null) {
+					addSpecSearch(Map.of(GROUP_ID, Integer.toString(options.getGroupId()), "recursive", Boolean.toString(options.isRecursiveSubfolders())),
+							predicates, root, builder, user);
+				}
+				if (options.isUserGroupIdRequested())
+					new SpecSearch<DocDetails>().addSpecSearchPasswordProtected(options.getUserGroupId(), PASSWORD_PROTECTED, predicates, root, builder);
+				if (options.isTempIdRequested() && (tool || !options.isUserGroupIdRequested()))
+					predicates.add(builder.equal(root.get("tempId"), options.getTempId()));
 				return builder.and(predicates.toArray(Predicate[]::new));
 			};
-        } else if(options.isTempIdRequested()) {
-			selection = (root, query, builder) -> builder.equal(root.get("tempId"), options.getTempId());
 		} else if("true".equals(options.getRequest().getParameter("auditVersion"))) {
-			// The change audit is a global list with its own permission.
 			if(!user.isEnabledItem("cmp_adminlog")) throw new IllegalArgumentException("Access is denied");
-			return preparePage(repository.findAllByOrderByDateCreatedDesc(options.getPageable()), options);
+			if (!options.isCurrentDomainOnly()) return preparePage(repository.findAllByOrderByDateCreatedDesc(pageable), options);
 
-		} else if (GroupsDB.isGroupEditable(user, options.getGroupId())) {
+			Sort sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(pageable.getSort());
+			pageable = pageable.isPaged() ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort) : Pageable.unpaged(sort);
+			selection = Specification.unrestricted();
+
+		} else if (GroupsDB.isGroupEditable(user, options.getGroupId()) || options.isRecursiveSubfolders()) {
+			// A visible parent can contain editable subfolders. The read scope below filters the selected tree.
 			Map<String, String> params = DatatableRestControllerV2.getParamsMap(options.getRequest());
 			params.put(GROUP_ID, Integer.toString(options.getGroupId()));
 			selection = (root, query, builder) -> {
@@ -903,7 +995,7 @@ public class WebpagesService {
 		}
 
 		// Intersect the requested selection with the user's scope before the repository counts and pages the rows.
-		Page<DocDetails> page = repository.findAll(selection.and(WebpageReadScope.forUser(user, repository)), options.getPageable());
+		Page<DocDetails> page = repository.findAll(selection.and(WebpageReadScope.forUser(user, repository, options.isCurrentDomainOnly())), pageable);
 		return preparePage(page, options);
     }
 

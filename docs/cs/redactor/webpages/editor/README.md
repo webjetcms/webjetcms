@@ -39,7 +39,11 @@ Web stránku můžete uložit do **více složek**, jejichž seznam je v sekci Z
 - URL adresa - stránce a jejím kopiím lze URL adresu v případě potřeby modifikovat (není-li zvolena možnost Automaticky generovat URL adresu z názvu položky v menu)
 - Pořadí uspořádání - v případě potřeby můžete kopii stránky nastavit vhodné pořadí uspořádání
 
-V případě, že **vymažete kopii web stránky** tak bude přesunuta do koše. Než bude tato kopie v koši, tak originální stránka z nadřazené složky bude mít při editaci změněnu adresu složky kopie na koš. Samozřejmě můžete dále přidávat další kopie a to i do složky, odkud jsme vymazali tu první kopii. Vymazané kopie web stránky se po permanentním vymazání z koše již nadále nebudou zobrazovat jako existující kopie při editaci originální stránky.
+Pro přidání kopie do další složky potřebujete právo **Přidat stránku** a oprávnění upravovat stránky v cílové složce. Platí to v editoru i v AI četě. Novou kopii nemůžete vytvořit v koši ani v jeho podsložkách. Pokud upravíte pouze obsah stránky, WebJET aktualizuje stávající kopie mimo koš i bez práva **Přidat stránku**.
+
+Pokud **vymažete kopii web stránky**, přesune se do koše. V editoru originálu se v poli **Kopie web stránky v** zobrazí její umístění v koši. Při uložení, schválení ani plánovaném publikování originálu WebJET nezmění obsah ani viditelnost kopie v koši. Propojení zůstane zachováno, takže po [obnovení z koše](../recover.md) se kopie při další aktualizaci opět sesynchronizuje s originálem.
+
+Další kopii můžete přidat také do složky, ze které jste původní kopii vymazali. Po trvalém vymazání kopie z koše se její propojení s originálem odstraní.
 
 V případě, že **vymažete originální web stránku** z nadřazené složky, ta se přesune do koše, aniž by to ovlivnilo již existující kopie této stránky. Upozorňujeme ale, že při editaci stránky bude mít vypnutý atribut Zobrazovat, který samozřejmě můžete znovu zapnout pro zobrazování stránek. Po permanentním **vymazání originální** webové stránky z koše se **permanentně vymažou všechny její kopie**. To znamená, že tyto kopie již nebudou nadále dostupné (ani v koši) a nebudou se dát obnovit.
 
@@ -213,6 +217,8 @@ Více informací je v sekci [Historie](../history.md).
 ![](../history.png)
 
 ## Uložit pracovní verzi
+
+Je-li historie stránek vypnuta (`editorDisableHistory=true`), při úpravě existující stránky se volba **Uložit pracovní verzi** nezobrazí. Změny se uloží přímo a při dostupné stránce je návštěvníci hned uvidí. Změny vyžadující schválení nebo odložené publikování potřebují zapnutou historii.
 
 Po zvolení možnosti Uložit pracovní verzi před kliknutím na tlačítko Uložit se upravená web stránka uloží jako pracovní verze do historie. Nebude dostupná pro návštěvníky web sídla.
 

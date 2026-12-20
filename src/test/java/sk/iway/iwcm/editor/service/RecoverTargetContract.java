@@ -173,7 +173,7 @@ abstract class RecoverTargetContract {
 
     static Stream<Arguments> deniedPages() {
         return cases("target", "explicit-target", "shared-target", "source", "delete", "save", "module",
-            "missing-page", "no-history", "missing-target", "approval", "source-access-group");
+            "missing-page", "no-history", "missing-target", "non-trash", "trash-target", "approval", "source-access-group");
     }
 
     /** An authorized trash source never grants a forbidden historical folder; denial precedes every effect. */
@@ -187,6 +187,8 @@ abstract class RecoverTargetContract {
             case "save" -> { scope("11,22"); when(actor.isDisabledItem("pageSave")).thenReturn(true); }
             case "module" -> { scope("11,22"); when(actor.isEnabledItem("menuWebpages")).thenReturn(false); }
             case "missing-page", "no-history", "missing-target" -> { scope("11,22"); fixture(mode); }
+            case "non-trash" -> { scope("66,22"); fixture(mode); }
+            case "trash-target" -> { scope("11,22"); when(groups.isInTrash(22)).thenReturn(true); }
             case "approval" -> { scope("11,22"); approver(57); }
             case "source-access-group" -> {
                 scope("11,22"); constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(true);
@@ -206,15 +208,23 @@ abstract class RecoverTargetContract {
             RuntimeException ex = assertThrows(RuntimeException.class, () -> recoverPage(entry));
             assertTrue(List.of("admin.editPage.error", "admin.delete.deletePageDisabled.error", "error.userNotLogged",
                 "DocDetails doesn't exists.").contains(ex.getMessage()), ex.toString());
-        } else recoverPage(entry);
+        } else assertFalse(recoverPage(entry));
         assertNoEffects(before);
         if (List.of("target", "explicit-target", "shared-target", "approval").contains(mode))
             assertFalse(editor.getNotify().isEmpty());
     }
 
+    /** A page deleted with its folder must be restored through the folder. */
+    @Test
+    void refusesPageInsideDeletedFolder() {
+        var before = snapshot();
+        assertFalse(editor.recoverWebpageFromTrash(301));
+        assertNoEffects(before);
+    }
+
     static Stream<Arguments> allowedPages() {
         return cases("direct", "inherited", "global", "explicit-source", "shared-source", "shared-module",
-            "access-groups", "self-approval", "own-latest", "non-trash");
+            "access-groups", "self-approval", "own-latest");
     }
 
     /** Direct, inherited, global and shared source permissions retain history content and the correct identity. */
@@ -235,12 +245,11 @@ abstract class RecoverTargetContract {
             }
             case "self-approval" -> approver(42);
             case "own-latest" -> fixture(mode);
-            case "non-trash" -> { scope("66,22"); fixture(mode); }
             default -> { }
         }
         Map<String, String> before = snapshot();
         List<WebjetEventType> published = observeEvents(before, false);
-        recoverPage(entry);
+        assertTrue(recoverPage(entry));
         assertOtherRows(before, Set.of("d101"));
         DocDetails recovered = pageById(101);
         assertEquals(22, recovered.getGroupId());
@@ -278,6 +287,22 @@ abstract class RecoverTargetContract {
         assertFalse(recoverFolder(entry));
         assertEquals(11, submittedGroup.getParentGroupId());
         assertNoEffects(before);
+    }
+
+    /** A stale folder from the cache cannot trigger a success notice or restore its former subtree. */
+    @Test
+    void missingFolderAtUpdateDoesNotReportSuccess() {
+        scope("44,22");
+        fixture("missing-folder");
+        var before = snapshot();
+        var published = observeEvents(before, true);
+        assertFalse(recoverFolder("facade"));
+        assertEquals(List.of(WebjetEventType.ON_RECOVER), published);
+        assertEquals(before, snapshot());
+        assertEquals(11, submittedGroup.getParentGroupId());
+        assertTrue(facade.getNotify().isEmpty());
+        verify(groups, never()).getGroupsTree(anyInt(), anyBoolean(), anyBoolean());
+        docs.verify(() -> DocDB.updateFileNameField(anyInt()), never());
     }
 
     static Stream<Arguments> allowedFolders() {
@@ -352,11 +377,12 @@ abstract class RecoverTargetContract {
         before.forEach((key, value) -> { if (!changed.contains(key)) assertEquals(value, after.get(key), key); });
     }
 
-    private void recoverPage(String entry) {
+    private boolean recoverPage(String entry) {
         if (entry.equals("facade")) {
             DocDetails submitted = page(101, 66); submitted.setData("Client input");
-            facade.recoverWebpageFromTrash(submitted);
-        } else editor.recoverWebpageFromTrash(101, !entry.equals("silent"));
+            return facade.recoverWebpageFromTrash(submitted);
+        }
+        return editor.recoverWebpageFromTrash(101, !entry.equals("silent"));
     }
 
     private boolean recoverFolder(String entry) {

@@ -4,7 +4,8 @@ import { AiUserInterface } from "./ai/ai-ui";
 import { AiExecutionResult } from "./ai/ai-execution-result";
 import { AiChat } from "../../src/js/ai/ai-chat";
 import { AiChatHost } from "../../src/js/ai/ai-chat-host";
-import { parseAiResponse } from "../../src/js/ai/ai-response-parser";
+import { chatAnswerHtml } from "../../src/js/ai/ai-response-parser";
+import { refreshAssistantRuntime } from "../../src/js/ai/ai-rest-transport";
 import { editorPreviewContext } from "../../src/js/ai/html-preview";
 
 /**
@@ -23,6 +24,7 @@ export class EditorAi {
     //field to remember value for undo process
     undoField = null;
     stopped = false;
+    runtimeController = null;
 
     //constructor
     constructor(EDITOR, bindEvents = true) {
@@ -115,7 +117,7 @@ export class EditorAi {
                     } else if ("options"===column.type || "enumeration"===column.type || "optionsSimple"===column.type) {
                         //skip OPTIONS, ENUMERATION, OPTIONS_SIMPLE field type - AI button is not supported
                     } else {
-                        let inputField = $(field.dom.inputControl[0]).find(".form-control");
+                        let inputField = $(field.dom.inputControl[0]).find(".form-control").not(".reference-drawer input");
                         const focusedInput = inputField.filter(':focus')[0];
 
                         //console.log("inputField:", inputField, "parents=", inputField.parents(".bootstrap-select").length);
@@ -180,6 +182,7 @@ export class EditorAi {
 
     stopExecution() {
         this.stopped = true;
+        this.runtimeController?.abort();
         this.aiUserInterface.saveUserPrompt();
         this.aiUserInterface.setCurrentStatus("components.ai_assistants.stopping.js", false);
         if (this.aiBrowserExecutor != null) this.aiBrowserExecutor.destroy();
@@ -204,7 +207,6 @@ export class EditorAi {
         const button = $(buttonHTML);
         button.on('click', () => {
             this.aiUserInterface.generateOtherAssistentOptions(inputField);
-            this.aiUserInterface.getPathForNewImage();
         });
         return button;
     }
@@ -300,9 +302,10 @@ export class EditorAi {
 
     /** Returns a reusable chat with editor-specific insertion callbacks for this field. */
     getChatConversation(button, column, aiCol) {
-        const context = this._getChatContext(aiCol.to || column.name);
+        const fieldName = aiCol.to || column.name;
+        const context = this._getChatContext(fieldName);
         // A saved field shares one host across assistants; an unsaved field keeps a separate transient chat per assistant.
-        const key = JSON.stringify([context, aiCol.to || column.name, context ? null : aiCol.assistantId]);
+        const key = JSON.stringify([context, fieldName, context ? null : aiCol.assistantId]);
         let conversation = this.chatConversations.get(key);
         if (conversation == null) {
             conversation = { key, button, column, aiCol, selection: null, undo: null, applying: false, revision: 0 };
@@ -315,10 +318,19 @@ export class EditorAi {
                 showAttachment: true,
                 allowAttachments: ['openai', 'gemini'].includes(assistant.provider)
                     && this._getColumnType(column, assistant.from) === 'text',
-                getInputData: () => {
+                getInputLabel: assistant.provider === 'browser' ? undefined : () => {
+                    if (conversation.selection) return WJ.translate("components.ai_assistants.chat.sourceSelection.js");
+                    if (!assistant.from) return "";
+                    const field = this.EDITOR.TABLE?.DATA.fields.find(item => item.name === assistant.from);
+                    return WJ.translate("components.ai_assistants.chat.sourceField.js", [WJ.htmlToText(field?.label) || assistant.from]);
+                },
+                getInputData: assistant.provider === 'browser' ? undefined : () => {
                     let inputValue = "";
-                    const inputIsSelectedTextInEditor = this._isChatSelectionValid(conversation.selection) === true;
+                    const inputIsSelectedTextInEditor = conversation.selection != null;
                     if (inputIsSelectedTextInEditor) {
+                        if (!this._isChatSelectionValid(conversation.selection)) {
+                            throw new Error(WJ.translate("components.ai_assistants.chat.selectionStale.js"));
+                        }
                         inputValue = conversation.selection.inputValue;
                     } else if (assistant.from) {
                         inputValue = this.EDITOR.get(assistant.from);
@@ -326,6 +338,7 @@ export class EditorAi {
                     return {
                         inputValue,
                         inputIsSelectedTextInEditor,
+                        webpageEditor: this._getWebpageEditor(fieldName, conversation.selection),
                         inputValueType: this._getColumnType(conversation.column, assistant.from),
                         outputValueType: "text"
                     };
@@ -373,18 +386,65 @@ export class EditorAi {
                 && this._getColumnType(column, aiCol.from) === 'text';
         }
         conversation.selection = this._captureChatSelection(column, aiCol);
+        if (conversation.chat?.state?.notice === WJ.translate("components.ai_assistants.chat.selectionStale.js")) {
+            conversation.chat.state.notice = null;
+        }
         return conversation;
+    }
+
+    _getEditorResourcePath() {
+        const url = this.EDITOR.TABLE?.DATA?.url;
+        return url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : null;
     }
 
     /** Uses the REST resource and saved record ID so identical fields in different editors cannot share history. */
     _getChatContext(fieldName) {
-        const data = this.EDITOR.TABLE?.DATA;
         const ids = this.EDITOR.ids?.();
-        if (!data?.url || this.EDITOR.mode?.() !== 'edit' || ids?.length !== 1) return null;
+        if (this.EDITOR.mode?.() !== 'edit' || ids?.length !== 1) return null;
         const id = ids[0];
         if (id == null || String(id).trim() === '' || Number(id) <= 0) return null;
-        return { entityType: new URL(data.url, window.location.href).pathname.replace(/\/$/, ''),
-            entityId: String(id), fieldName };
+        const entityType = this._getEditorResourcePath();
+        return entityType == null ? null : { entityType, entityId: String(id), fieldName };
+    }
+
+    /** Read current form values for each new turn, including a template chosen since the last save. */
+    _getWebpageEditor(fieldName, selection) {
+        const editor = this.EDITOR;
+        if (fieldName !== "data" || !this._getEditorResourcePath()?.endsWith('/admin/rest/web-pages')) return;
+        let docId = null;
+        if (editor.mode() === "edit") {
+            const ids = editor.ids();
+            if (ids.length !== 1) return;
+            docId = Number(ids[0]);
+        }
+        const fields = editor.fields?.() ?? [];
+        const pageBuilder = editor.field(fieldName)?.s?.opts?.wjeditor?.editingMode === "pageBuilder";
+        const groupId = Number(fields.includes('editorFields.groupDetails')
+            ? editor.get('editorFields.groupDetails')?.groupId : editor.currentJson?.groupId);
+        const tempId = Number(fields.includes('tempId') ? editor.get('tempId') : editor.currentJson?.tempId);
+        return {
+            docId,
+            groupId: groupId > 0 ? groupId : null,
+            tempId: tempId > 0 ? tempId : null,
+            pageBuilder,
+            selectedInColumn: pageBuilder && selection ? this._isChatSelectionInColumn(selection) : null
+        };
+    }
+
+    _isChatSelectionInColumn(selection) {
+        const selectors = selection.editor.editable()?.$.ownerDocument.defaultView.pageBuilder?.tagc;
+        if (!selectors?.column_content || !selection.ranges.length) return false;
+        const protectedContent = [selectors.not_editable_element, '[contenteditable="false"]', '[data-iwcm-write]'].filter(Boolean).join(', ');
+        let selectedColumn;
+        return selection.ranges.every(range => {
+            // An inline editor can own the whole tab pane, with the column content nested inside it.
+            const element = range.getCommonAncestor(true, true).$;
+            const column = element.closest(selectors.column_content);
+            if (!column || (selectedColumn && selectedColumn !== column)) return false;
+            selectedColumn = column;
+            return !column.contains(element.closest(protectedContent))
+                && !range.cloneContents().$.querySelector(protectedContent + ', ' + selectors.column_content);
+        });
     }
 
     _getChatAnswerActions(conversation, message) {
@@ -461,7 +521,7 @@ export class EditorAi {
                 conversation.chat.state.notice = WJ.translate("components.ai_assistants.chat.selectionStale.js");
                 return;
             }
-            const content = parseAiResponse(message.text).html;
+            const content = chatAnswerHtml(message.text);
             if (typeof content !== "string" || !content.trim()) return;
             const wjeditor = fieldOptions?.wjeditor;
             // Capture undo at insertion time, then use the selected editor, PageBuilder or ordinary field write path.
@@ -559,220 +619,133 @@ export class EditorAi {
             this.aiUserInterface.openChat(this.getChatConversation(button, column, aiCol));
             return;
         }
-        // Implement AI button click handling logic here
-        //console.log("Executing action for AI column:", aiCol);
+        this._showLoader(button);
+        this.undoField = null;
+        this.stopped = false;
+        const from = aiCol.from || aiCol.to;
+        const isPageBuilder = column.type === "wysiwyg" && aiCol.to === column.name &&
+            this.EDITOR.field(aiCol.to)?.s?.opts?.wjeditor?.editingMode === "pageBuilder";
+        const selection = this._captureChatSelection(column, aiCol);
+        const inputData = {
+            ...inputValues,
+            inputValueType: this._getColumnType(column, aiCol.from),
+            outputValueType: this._getColumnType(column, aiCol.to)
+        };
+        this.setCurrentStatus("components.ai_assistants.editor.loading.js");
 
-        let self = this;
-        self._showLoader(button);
-        self.undoField = null;
-        self.stopped = false;
-
-        let from = aiCol.from;
-        if (from == null || from == "")  from = aiCol.to; //if from is not set, use to as from
-
-        let isPageBuilder = false;
-        let ckEditorRanges = null;
-        let ckEditorSelectionInstance = null;
-        if ("wysiwyg" === column.type && aiCol.to === column.name) {
+        if (aiCol.action === "generate_text") {
+            this.runtimeController?.abort();
+            const controller = new AbortController();
+            this.runtimeController = controller;
+            const revision = this.aiUserInterface.viewRevision;
             try {
-                let wjeditor = this.EDITOR.field(aiCol.to).s.opts.wjeditor;
-                //for PageBuilder if to===pageBuilder element we need to execute function for every editor in PB page to prevent HTML structure issues
-                if (wjeditor != null) {
-                    if ("pageBuilder" === wjeditor.editingMode) {
-                        isPageBuilder = true;
-
-                        //iterate over editors and find selection (if any)
-                        let editors = this.EDITOR.field(aiCol.to).s.opts.wjeditor.getWysiwygEditors();
-                        for (let i=0; i<editors.length; i++) {
-                            let editor = editors[i];
-                            let selection = editor.getSelection();
-                            if (selection != null && selection.getSelectedText().length > 0) {
-                                let ranges = selection.getRanges();
-                                if (ranges.length > 0) {
-                                    ckEditorSelectionInstance = editor;
-                                }
-                            }
-                        }
-                    } else {
-                        //check selection in ckeditor
-                        ckEditorSelectionInstance = ckEditorInstance;
-                    }
-
-                    if (ckEditorSelectionInstance != null) {
-                        let selection = ckEditorSelectionInstance.getSelection();
-                        if (selection != null && selection.getSelectedText().length > 0) {
-                            let ranges = selection.getRanges();
-                            if (ranges.length > 0) {
-                                ckEditorRanges = ranges;
-
-                                self.undoField = {};
-                                self.undoField.type = "range";
-                                self.undoField.value = ckEditorSelectionInstance.getData();
-                                self.undoField.ckEditorSelectionInstance = ckEditorSelectionInstance;
-                            }
-                        }
-                    }
-                }
-            } catch (e) {
-                console.error("Error checking PageBuilder editor:", e);
-            }
-        }
-
-        let totalTokens = 0;
-        let executionResult = null;
-
-        let inputData = {};
-        if(inputValues !== null && typeof inputValues === 'object' && !Array.isArray(inputValues)) {
-            inputData = inputValues;
-        }
-
-        //Add other values
-        inputData.inputValueType = this._getColumnType(column, aiCol.from);
-        inputData.outputValueType = this._getColumnType(column, aiCol.to);
-
-        //console.log(inputData);
-
-        self.setCurrentStatus("components.ai_assistants.editor.loading.js");
-
-        if (ckEditorRanges != null && ckEditorSelectionInstance != null) {
-
-            // Get selected HTML
-            var tempDiv = document.createElement('div');
-            for (var i = 0; i < ckEditorRanges.length; i++) {
-                var fragment = ckEditorRanges[i].cloneContents();
-                tempDiv.appendChild(fragment.$);
-            }
-            //console.log("tempDiv=", tempDiv, "html=", tempDiv.innerHTML);
-
-            inputData.inputValue = tempDiv.innerHTML;
-
-            executionResult = await this._executeSingleAction(button, column, aiCol, inputData, false, (response, finished) => {
-                //console.log("response="+response, "setting to editor: ", ckEditorInstance, "inputData=", inputData);
-
-                // Replace selection with AI response, do not stream, wait for finished
-                if (finished === true) {
-                    ckEditorRanges[0].deleteContents();
-                    ckEditorSelectionInstance.insertHtml(response);
-                }
-            });
-            if (executionResult!=null) totalTokens += executionResult.totalTokens;
-
-        } else if (isPageBuilder) {
-            //get all PB editor instances and execute action on them separately
-            let editors = this.EDITOR.field(aiCol.to).s.opts.wjeditor.getWysiwygEditors();
-            let reuseApiInstance = false;
-
-            self.undoField = {};
-            self.undoField.type = "pageBuilder";
-            self.undoField.editors = [];
-            let successCount = 0;
-            let explanatoryText = null;
-            executionResult = new AiExecutionResult();
-
-            for (let i=0; i<editors.length; i++) {
-                if (self.stopped === true) {
-                    executionResult.stopped = true;
-                    break;
-                }
-
-                let editor = editors[i];
-                if (i>0) reuseApiInstance = true;
-                //console.log("Executing on editor: ", editor);
-
-                self.setCurrentStatus("components.ai_assistants.editor.loading.js", false, (i+1)+"/"+editors.length);
-
-                inputData.inputValue = editor.getData();
-                self.undoField.editors.push({instance: editor, value: inputData.inputValue});
-
-                let editorExecutionResult = await this._executeSingleAction(button, column, aiCol, inputData, reuseApiInstance, (response) => {
-                    //console.log("response="+response, "setting to editor: ", editor);
-
-                    //if response contains section wrapped extract only inner part, it is often wrapped by AI into section element, but we are allready inside outer section
-                    let startSection = response.indexOf("<section");
-                    let endSection = response.lastIndexOf("</section>");
-                    if (startSection != -1 && endSection != -1) {
-                        //move to end of <section tag
-                        startSection = response.indexOf(">", startSection);
-                        response = response.substring(startSection+1, endSection+10);
-                    }
-
-                    if (self.stopped === false) editor.setData(response);
-                });
-                //console.log("editorExecutionResult=", editorExecutionResult);
-                if (editorExecutionResult!=null) {
-                    totalTokens += editorExecutionResult.totalTokens;
-
-                    if (editorExecutionResult.stopped === true) {
-                        this._stoppedSignalReceived(button);
-                        return;
-                    }
-
-                    //preserve status to executionResults
-                    if (editorExecutionResult.statusKey != null) executionResult.statusKey = editorExecutionResult.statusKey;
-                    if (editorExecutionResult.statusKeyParams != null) executionResult.statusKeyParams = editorExecutionResult.statusKeyParams;
-                    if (editorExecutionResult.errorText != null) executionResult.errorText = editorExecutionResult.errorText;
-                    if (editorExecutionResult.success === true) successCount++;
-
-                    if (editorExecutionResult.explanatoryText != null) {
-                        if (explanatoryText == null || explanatoryText.trim() === "") explanatoryText = editorExecutionResult.explanatoryText;
-                        else explanatoryText += "\n---\n" + editorExecutionResult.explanatoryText;
-                    }
-                }
-            }
-
-            if (successCount === editors.length) executionResult.success = true;
-            executionResult.explanatoryText = explanatoryText;
-
-        } else {
-
-            inputData.inputValue = self.EDITOR.get(from);
-            try {
-                self.undoField = {};
-                self.undoField.type = "field";
-                self.undoField.value = self.EDITOR.get(aiCol.to);
-                self.undoField.to = aiCol.to;
+                const current = await refreshAssistantRuntime(aiCol, controller.signal);
+                controller.signal.throwIfAborted();
+                if (!this.aiUserInterface._isCurrentAssistantView(aiCol, revision)) return this._hideLoader(button);
+                aiCol = current;
             } catch (error) {
-                console.error("Error setting undoField:", error);
-            }
-            executionResult = await this._executeSingleAction(button, column, aiCol, inputData);
-
-            if (executionResult!=null) totalTokens += executionResult.totalTokens;
-        }
-
-        //console.log("executionResult=", executionResult, "totalTokens=", totalTokens, "stopped=", self.stopped);
-
-        if (executionResult == null) {
-            self._hideLoader(button);
-            self.setError();
-        } else {
-            if (executionResult.errorText != null) {
-                self._hideLoader(button);
-                self.setError(executionResult.errorText);
-            } else if (executionResult.statusKey != null) {
-                self.setCurrentStatus(executionResult.statusKey, false, ...(executionResult.statusKeyParams ?? []));
-            } else if (executionResult.success === true) {
-                if (self.isUndo()==false) self._closeToast(3000);
-                self._hideLoader(button);
-
-                self.setCurrentStatus("components.ai_assistants.stat.totalTokens.js", false, totalTokens);
-            }
-
-            if (executionResult.stopped === true || self.stopped === true) {
-                this._stoppedSignalReceived(button);
+                if (this.runtimeController !== controller) return;
+                if (!this.aiUserInterface._isCurrentAssistantView(aiCol, revision)) return this._hideLoader(button);
+                if (controller.signal.aborted) return this._stoppedSignalReceived(button);
+                this._hideLoader(button);
+                this.setError(error.message);
                 return;
-            }
-
-            if (executionResult.explanatoryText != null) {
-                self.aiUserInterface.setExplanatoryText(executionResult.explanatoryText);
+            } finally {
+                if (this.runtimeController === controller) this.runtimeController = null;
             }
         }
+
+        // A write preset can create records. Run it once for the selection or field, never once per region.
+        let result;
+        if (isPageBuilder && !selection && !aiCol.toolsWrite) {
+            result = await this._executePageBuilderAction(button, aiCol, inputData);
+        } else {
+            inputData.inputValue = selection?.inputValue ?? this.EDITOR.get(from);
+            let update;
+            if (aiCol.toolsWrite && selection) {
+                inputData.inputValueType = "text";
+                inputData.inputIsSelectedTextInEditor = true;
+            } else if (selection) {
+                this.undoField = { type: "range", value: selection.value, ckEditorSelectionInstance: selection.editor };
+                update = (response, finished) => {
+                    if (!finished) return;
+                    selection.ranges[0].deleteContents();
+                    selection.editor.insertHtml(response);
+                };
+            } else if (!aiCol.toolsWrite) {
+                try {
+                    this.undoField = { type: "field", value: this.EDITOR.get(aiCol.to), to: aiCol.to };
+                } catch (error) {
+                    console.error("Error setting undoField:", error);
+                }
+            }
+            result = await this._executeSingleAction(button, aiCol, inputData, false, update);
+        }
+
+        if (result.errorText != null) {
+            this._hideLoader(button);
+            this.setError(result.errorText);
+        } else if (result.statusKey != null) {
+            this._hideLoader(button);
+            this.setCurrentStatus(result.statusKey, false, ...(result.statusKeyParams ?? []));
+        } else if (result.success) {
+            if (!this.isUndo() && !aiCol.toolsWrite) this._closeToast(3000);
+            this._hideLoader(button);
+            this.setCurrentStatus("components.ai_assistants.stat.totalTokens.js", false, result.totalTokens);
+        }
+        if (result.stopped || this.stopped) {
+            this._stoppedSignalReceived(button, aiCol.toolsWrite && result.explanatoryText);
+            return;
+        }
+        if (result.explanatoryText != null) this.aiUserInterface.setExplanatoryText(result.explanatoryText, aiCol.toolsWrite);
     }
 
-    _stoppedSignalReceived(button) {
+    /** Apply ordinary generation to individual Page Builder regions with one undo snapshot and usage total. */
+    async _executePageBuilderAction(button, aiCol, inputData) {
+        const editors = this.EDITOR.field(aiCol.to).s.opts.wjeditor.getWysiwygEditors();
+        this.undoField = { type: "pageBuilder", editors: [] };
+        const result = new AiExecutionResult();
+        result.success = true;
+        for (const [index, editor] of editors.entries()) {
+            if (this.stopped) {
+                result.stopped = true;
+                result.success = false;
+                break;
+            }
+            this.setCurrentStatus("components.ai_assistants.editor.loading.js", false, (index + 1) + "/" + editors.length);
+            inputData.inputValue = editor.getData();
+            this.undoField.editors.push({ instance: editor, value: inputData.inputValue });
+
+            const region = await this._executeSingleAction(button, aiCol, inputData, index > 0, response => {
+                if (this.stopped) return;
+                // The region already has its own opening section tag.
+                const start = response.indexOf("<section");
+                const end = response.lastIndexOf("</section>");
+                if (start !== -1 && end !== -1) response = response.substring(response.indexOf(">", start) + 1, end + 10);
+                editor.setData(response);
+            });
+            if (region.stopped) return region;
+            result.totalTokens += region.totalTokens;
+            result.success &&= region.success;
+            result.statusKey = region.statusKey ?? result.statusKey;
+            result.statusKeyParams = region.statusKeyParams ?? result.statusKeyParams;
+            result.errorText = region.errorText ?? result.errorText;
+            if (region.explanatoryText != null) {
+                const prefix = result.explanatoryText?.trim() ? result.explanatoryText + "\n---\n" : "";
+                result.explanatoryText = prefix + region.explanatoryText;
+            }
+        }
+        return result;
+    }
+
+    _stoppedSignalReceived(button, toolStatus) {
         this._hideLoader(button);
         $("#toast-container-ai").removeClass("ai-status-working");
 
-        if (this.isUndo()) {
+        if (toolStatus) {
+            this.setCurrentStatus("components.ai_assistants.chat.stopped.js", false);
+            this.aiUserInterface.setExplanatoryText(toolStatus, true);
+        } else if (this.isUndo()) {
             this.undo();
         } else {
             //return to list of AI assistants as failsafe
@@ -781,37 +754,15 @@ export class EditorAi {
     }
 
 
-    async _executeSingleAction(button, column, aiCol, inputData, reuseApiInstance = false, setFunction = null) {
-        let self = this;
-        let executionResult = null;
-
-        if ("browser" === aiCol.provider) {
-            if (this.aiBrowserExecutor.isAvailable(aiCol)) {
-                executionResult = await this.aiBrowserExecutor.execute(aiCol, inputData, reuseApiInstance, setFunction);
-            } else {
-                executionResult = new AiExecutionResult();
-                executionResult.statusKey = "components.ai_assistants.browser.api_not_available.js"
-                let apiName = this.aiBrowserExecutor.getApiName(aiCol);
-                executionResult.statusKeyParams = [apiName];
-            }
-        } else {
-            // IS IMAGE
-
-            if ("image"===inputData.outputValueType) {
-                //inputData.value = "/images/zo-sveta-financii/konsolidacia-napriec-trhmi/oil-pump.jpg";
-
-                //We want IMAGE AI response, because SRC field is IMAGE
-                if(aiCol.action === "generate_image") {
-                    // We want image BUT we want generated new image from prompt (TEXT) so we set inputValueType as TEXT (we do NOT send image path od old image)
-                    inputData.inputValueType = "text"
-                }
-
-                executionResult = await this.aiRestExecutor.executeImageAction(aiCol, inputData, button);
-            } else {
-                executionResult = await this.aiRestExecutor.execute(aiCol, inputData, setFunction);
-            }
+    _executeSingleAction(button, aiCol, inputData, reuseApiInstance, setFunction = null) {
+        if (aiCol.provider === "browser") {
+            return this.aiBrowserExecutor.execute(aiCol, inputData, reuseApiInstance, setFunction);
         }
-        return executionResult;
+        if (inputData.outputValueType === "image") {
+            if (aiCol.action === "generate_image") inputData.inputValueType = "text";
+            return this.aiRestExecutor.executeImageAction(aiCol, inputData, button);
+        }
+        return this.aiRestExecutor.execute(aiCol, inputData, setFunction);
     }
 
 }

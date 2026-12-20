@@ -481,6 +481,12 @@ The action triggers the following events:
 - `WJ.DT.executeAction` - ​​after successful execution of the action.
 - `WJ.DT.executeActionCancel` - ​​after an unsuccessful action, or after clicking the Cancel button when confirming the action.
 
+In the `WJ.DataTable` configuration, you can set the function `onActionResult(TABLE, action, ids, json)`. The table will call it after displaying notifications from the non-error response `json.error`, before reloading the data.
+
+- If the function does not return a value, the table continues with the original IDs.
+- If it returns `false`, the table will call `WJ.DT.executeActionCancel` and will not reload the data.
+- If it returns an ID field, the table will reload the data and in the `WJ.DT.executeAction` event, it will only pass the returned ID. In case of partial success, you can list only the successfully processed records.
+
 ## Buttons by rights
 
 If you need to display buttons based on rights (e.g. Add button only if the user has a certain right), you can add the ```perms``` attribute to the datatable configuration:

@@ -28,15 +28,22 @@ export function parseAiResponse(wholeText) {
         parsed.explanatoryText = parsed.explanatoryText.replace(/&amp;lt;!--/g, "&lt!--").replace(/--&amp;gt;/g, "--&gt;");
     }
 
-    if (parsed.html != null) {
-        let bodyStart = parsed.html.indexOf("<body");
-        const bodyEnd = parsed.html.indexOf("</body>");
-        if (bodyStart != -1 && bodyEnd != -1) {
-            bodyStart = parsed.html.indexOf(">", bodyStart);
-            parsed.html = parsed.html.substring(bodyStart + 1, bodyEnd).trim();
-        }
-    }
+    parsed.html = responseBody(parsed.html);
     return parsed;
+}
+
+function responseBody(html) {
+    const bodyStart = html.indexOf('<body');
+    const bodyEnd = html.indexOf('</body>');
+    if (bodyStart === -1 || bodyEnd === -1) return html;
+    return html.substring(html.indexOf('>', bodyStart) + 1, bodyEnd).trim();
+}
+
+/** Applies the same HTML block shown in the chat preview, including backticks within page content. */
+export function chatAnswerHtml(text) {
+    if (!text) return null;
+    const block = splitChatResponse(text).find(part => part.html);
+    return block ? responseBody(block.text) : parseAiResponse(text).html;
 }
 
 /**

@@ -1,8 +1,36 @@
 # Seznam změn verze 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Vývojová verze aktualizovaná z main repozitáře.
+
+### Tvorba webových stránek přímo v AI Čete
+
+V [AI Čete](redactor/ai/chat/README.md#volání-nástrojů) nyní můžete **vytvářet a upravovat webové stránky**, plánovat jejich zveřejnění i přidávat složky. Asistent volá nástroje a služby WebJET CMS s vašimi oprávněními. Pokud spravujete konfiguraci, můžete přímo v četě zjistit i změnit hodnotu konfigurační proměnné.
+
+**Před prvním použitím** požádejte správce o [import dovedností a asistentů z GitHubu](redactor/ai/github/README.md#první-přidání-dovedností-a-asistenta). Pro tvorbu stránek v editoru nejprve importuje dovednosti `Webpages_Management_1.0` a `PageBuilder_1.0`, poté asistenta **DOC-HTML-01 Website Builder**.
+
+V hlavičce administrace otevřete **Hledat… → AI Čet** a vyberte asistenta pro práci se stránkami. Stačí vlastními slovy popsat, co potřebujete.
+
+Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište `Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište  a část názvu, například ` $Webpages`, az nabídky vyberte `Webpages_Management_1.0`. Můžete také vybrat konkrétní nástroj nebo skupinu nástrojů.
+
+![Nabídka dovedností, skupin a nástrojů po napsání znaku $](redactor/ai/chat/chat-references.png)
+
+Do zprávy dopište například "Vytvoř pracovní verzi stránky Školení WebJET CMS s pozvánkou pro redaktory. Před uložením se mě zeptej na složku." Po odeslání zprávy vyberte složku přímo v četě a klikněte na **Použít složku**.
+
+![Výběr složky pro uložení pozvánky v AI Četě](redactor/ai/chat/chat-folder.png)
+
+Při složitějším zadání může asistent zobrazit **Plán úlohy**. Vidíte, na kterém kroku právě pracuje a co už dokončil.
+
+![Dokončený plán s přípravou pozvánky a uložením pracovní verze](redactor/ai/chat/chat-plan.png)
+
+Asistent uloží pozvánku jako **pracovní verzi** bez zveřejnění. Klepněte na **Otevřít výsledek** a zkontrolujte ji v editoru. O úpravu můžete požádat i ve stejném četě, například „Doplň do pozvánky, že školení začíná v 9.00.“
+
+![Uložená pracovní verze s odkazem Otevřít výsledek a dalším požadavkem na doplnění času školení](redactor/ai/chat/chat-tool-calls.png)
+
+V editoru stránky klikněte na ikonu AI a vyberte asistenta **Webový designér (PageBuilder)**. Zná **strukturu bloků PageBuildera**. Pokud jej požádáte o úvodní sekci pozvánky, vybere vhodný blok z knihovny vaší šablony a doplní nadpis a text bez změny rozložení. Před vložením do stránky si můžete [viz náhled](redactor/ai/datatables/README.md#režim-čet) (#401).
+
+![Úvodní blok stránky Školení WebJET CMS s nadpisem a krátkým textem v PageBuilderu](redactor/ai/chat/chat-pagebuilder.png)
 
 ### Objektové úložiště S3
 

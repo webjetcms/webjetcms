@@ -28,10 +28,10 @@ class MultigroupNewTargetTest extends MultigroupNewTargetContract {
         if (page.getDocId() < 1) page.setDocId(rows.keySet().stream().max(Integer::compareTo).orElse(0) + 1);
         rows.put(page.getDocId(), copy(page));
     }
-    @Override protected void deletePage(int id) { rows.remove(id); links.remove(id); redirects.remove(id); }
+    @Override protected void deletePage(int id) { rows.remove(id); }
     @Override protected List<Integer> slaveIds(int master) { return links.entrySet().stream().filter(e -> e.getValue() == master).map(Map.Entry::getKey).sorted().toList(); }
     @Override protected int masterId(int id) { return links.getOrDefault(id, -1); }
-    @Override protected void clearMappings(int master) { for (int id : slaveIds(master)) { links.remove(id); redirects.remove(id); } }
+    @Override protected void removeMapping(int id) { links.remove(id); redirects.remove(id); }
     @Override protected void addMapping(int id, int master, boolean redirect) { links.put(id, master); redirects.put(id, redirect); }
     @Override protected boolean redirect(int id) { return redirects.getOrDefault(id, false); }
     @Override protected int defaultPage(int group) { return defaults.getOrDefault(group, 0); }
