@@ -1367,6 +1367,107 @@ test("the step preview keeps distinct links and shares the first visible matchin
     assert.equal(await preview.locator('label[for="sms-SMS"] [data-mf-mark]').isVisible(), true);
 });
 
+function customChoice(id, type, attributes = "") {
+    return `<template data-mf-heading="${id}"><span data-mf-mark><b>*</b></span></template>
+        <div class="form-check">
+            <input id="${id}" type="${type}" value="Yes" ${attributes}>
+            <label for="${id}">Consent</label>
+            <div class="cs-error cs-error-${id}"></div>
+        </div>`;
+}
+
+test("the step preview and public form mark checkboxes with a missing or empty name", async t => {
+    const fields = p => customChoice(p + "agree", "checkbox") + customChoice(p + "terms", "checkbox", 'name=""');
+    const preview = await createStepPreview(t, `<form>${fields("f1-")}</form>`);
+    const page = await createPage(t, fields);
+    const form = page.locator("#multistep-form-wrapper-first");
+    for (const id of ["f1-agree", "f1-terms"]) {
+        for (const root of [preview, form]) {
+            assert.deepEqual(await root.locator(`label[for="${id}"] [data-mf-mark] b:visible`).allTextContents(), ["*"]);
+        }
+        assert.equal(await form.locator("#" + id).getAttribute("aria-required"), "true");
+    }
+});
+
+test("an unnamed checkbox keeps its custom mark when visibility and requirement change", async t => {
+    const page = await createPage(t, p => customChoice(p + "agree", "checkbox"),
+        { agree: { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { agree: { conditions: [{ fieldId: "email", operator: "not_empty" }] } });
+    const checkbox = page.locator("#f1-agree");
+    const mark = page.locator('label[for="f1-agree"] [data-mf-mark] b');
+    const check = async (visible, required) => {
+        await checkbox.waitFor({ state: visible ? "visible" : "hidden", timeout: 2000 });
+        assert.equal(await mark.isVisible(), required);
+        assert.equal(await checkbox.getAttribute("aria-required"), String(required));
+    };
+
+    await check(true, false);
+    await page.locator("#f1-email").fill("user@example.com");
+    await check(true, true);
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("agree"));
+    await assertFieldError(page, "f1-agree", "Bitte auswählen.");
+    await page.locator("#f1-message").fill("hide");
+    await check(false, false);
+    await assertFieldError(page, "f1-agree", "");
+    await page.locator("#f1-message").fill("");
+    await check(true, true);
+    await page.locator("#f1-email").fill("");
+    await check(true, false);
+    assert.equal(await mark.count(), 1);
+});
+
+test("an unnamed checkbox controls visibility and requirement only while checked", async t => {
+    const checked = { conditions: [{ fieldId: "agree", value: "Yes" }] };
+    const page = await createPage(t, p => customChoice(p + "agree", "checkbox"), { message: checked }, [], { email: checked });
+    const checkbox = page.locator("#f1-agree");
+    for (const selected of [false, true, false]) {
+        await checkbox.setChecked(selected);
+        await page.locator("#f1-message").waitFor({ state: selected ? "visible" : "hidden", timeout: 2000 });
+        assert.equal(await page.locator("#f1-email").getAttribute("data-requirement-required"), selected ? "true" : null);
+        const answer = await page.evaluate(() => firstForm._collectStepValues(firstForm.wrapper.querySelector("form")).result.agree);
+        assert.equal(answer, selected ? "Yes" : undefined);
+    }
+});
+
+test("an unnamed radio retains its error while required and follows its indexed visibility rule", async t => {
+    const page = await createPage(t, p => customChoice(p + "agree", "radio"),
+        { "agree:0": { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { "agree:0": { conditions: [{ fieldId: "email", operator: "not_empty" }] } });
+    const email = page.locator("#f1-email");
+    const mark = page.locator('label[for="f1-agree"] [data-mf-mark] b');
+    await email.fill("user@example.com");
+    assert.equal(await mark.isVisible(), true);
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("agree"));
+    await assertFieldError(page, "f1-agree", "Bitte auswählen.");
+    await email.fill("other@example.com");
+    await assertFieldError(page, "f1-agree", "Bitte auswählen.");
+    await page.locator("#f1-message").fill("hide");
+    await page.locator("#f1-agree").waitFor({ state: "hidden", timeout: 2000 });
+    await assertFieldError(page, "f1-agree", "");
+    await page.locator("#f1-message").fill("");
+    assert.equal(await mark.isVisible(), true);
+});
+
+test("a named checkbox stays in its own group when another field uses its option ID as a name", async t => {
+    const page = await createPage(t, p =>
+        checkboxWithHeading(p + "contact", "Mail", "Kontakt") +
+        checkboxWithHeading(p + "contact-Mail", "SMS", "Kontakt"),
+        { "contact-Mail": { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { "contact-Mail": { conditions: [{ fieldId: "email", operator: "empty" }] } });
+    const form = page.locator("#multistep-form-wrapper-first");
+    assert.equal(await form.locator("[data-mf-heading]:visible").count(), 1);
+    assert.equal(await form.locator("#f1-contact-Mail").getAttribute("aria-required"), "false");
+    assert.equal(await form.locator("#f1-contact-Mail-SMS").getAttribute("aria-required"), "true");
+    assert.equal(await form.locator('label[for="f1-contact-Mail-SMS"] [data-mf-mark]').isVisible(), true);
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("contact-Mail"));
+    assert.equal(await form.locator("#f1-contact-Mail").getAttribute("aria-invalid"), null);
+    assert.equal(await form.locator("#f1-contact-Mail-SMS").getAttribute("aria-invalid"), "true");
+    await form.locator("#f1-message").fill("hide SMS");
+    await form.locator("#f1-contact-Mail-SMS").waitFor({ state: "hidden", timeout: 2000 });
+    assert.equal(await form.locator("#f1-contact-Mail").isVisible(), true);
+    assert.equal(await form.locator("[data-mf-heading]:visible").count(), 1);
+});
+
 test("the step preview shows custom required marks on headingless checkboxes and radios", async t => {
     const mark = (name, optional = false) => `<template data-mf-heading="${name}">
         <span data-mf-mark${optional ? " hidden" : ""}><b>*</b></span></template>`;

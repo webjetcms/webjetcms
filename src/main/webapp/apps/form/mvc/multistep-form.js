@@ -10,18 +10,29 @@ function placeChoiceMark(mark, input, heading) {
     if (mark.parentElement !== label) label.appendChild(mark);
 }
 
+function isChoiceInput(input) {
+    return input.type === 'checkbox' || input.type === 'radio';
+}
+
+/** A named choice belongs to its group even when its individual ID matches another field's name. */
+function findFieldElements(root, domId) {
+    const key = CSS.escape(domId);
+    const candidates = root.querySelectorAll(`[name="${key}"], [id="${key}"]`);
+    return Array.from(candidates).filter(input => !isChoiceInput(input) || (input.name || input.id) === domId);
+}
+
 /** Group choices within one step and move shared headings' required marks to the individual options. */
 function initChoiceGroups(root) {
     const groups = [];
     const checkboxesByHeading = new Map();
     for (const element of root.querySelectorAll('[data-mf-heading]')) {
-        const name = CSS.escape(element.dataset.mfHeading);
-        const inputs = Array.from(root.querySelectorAll(`input:is([type="checkbox"], [type="radio"])[name="${name}"]`));
+        const domId = element.dataset.mfHeading;
+        const inputs = findFieldElements(root, domId).filter(isChoiceInput);
         const heading = element.tagName === 'TEMPLATE' ? null : element;
         const mark = (heading || element.content).querySelector('[data-mf-mark]');
         if (!inputs.length || !mark) continue;
 
-        const group = { heading, inputs, mark };
+        const group = { domId, heading, inputs, mark };
         groups.push(group);
         const label = heading?.dataset.mfCheckboxLabel;
         const checkbox = label && inputs.find(input => input.type === 'checkbox');
@@ -382,12 +393,11 @@ export class MultistepForm {
 
         Object.entries(savedValues).forEach(([fieldId, rawValue]) => {
             const matchingControls = controls.filter(control => {
-                const grouped = control.type === 'checkbox' || control.type === 'radio';
-                const domKey = grouped ? (control.name || control.id) : (control.id || control.name);
+                const domKey = isChoiceInput(control) ? (control.name || control.id) : (control.id || control.name);
                 return domKey && this._toLogicalFieldId(domKey) === fieldId;
             });
 
-            const groupedControls = matchingControls.filter(control => control.type === 'checkbox' || control.type === 'radio');
+            const groupedControls = matchingControls.filter(isChoiceInput);
             if (groupedControls.length > 0) {
                 const selectedValues = this._getSavedGroupValues(rawValue, groupedControls);
                 groupedControls.forEach(control => { control.checked = selectedValues.includes(control.value); });
@@ -749,7 +759,7 @@ export class MultistepForm {
             // (id="${id}-${value}"), so collect them by name to keep grouped values
             // together. Other fields are matched by id after the NAME->ID change, with
             // a name fallback for id-less elements (e.g. the multiupload dropzone inputs).
-            const isGrouped = el.type === 'checkbox' || el.type === 'radio';
+            const isGrouped = isChoiceInput(el);
             const key = this._controlFieldId(el);
             if (!key) return;
             stepFieldIds.add(key);
@@ -940,7 +950,7 @@ export class MultistepForm {
 
     /** Grouped options have a shared name and distinct DOM IDs. */
     _controlFieldId(control) {
-        const useName = control.type === 'checkbox' || control.type === 'radio' || control.name === 'g-recaptcha-response';
+        const useName = isChoiceInput(control) || control.name === 'g-recaptcha-response';
         return this._toLogicalFieldId(useName ? (control.name || control.id) : (control.id || control.name));
     }
 
@@ -967,14 +977,13 @@ export class MultistepForm {
     /**
      * Find DOM elements belonging to a logical form item ID.
      * @param {string} logicalId - Unprefixed form item identifier.
-     * @returns {NodeListOf<Element>} Matching form controls.
+     * @returns {Element[]} Matching form controls.
      */
     _getFieldElements(logicalId) {
-        const domId = this._toDomFieldId(logicalId);
-        return this.wrapper.querySelectorAll(`[name="${domId}"], [id="${domId}"]`);
+        return findFieldElements(this.wrapper, this._toDomFieldId(logicalId));
     }
 
-    /** Link standalone options by name, including radios separated by other fields or columns. */
+    /** Link standalone options by their submitted key, including radios separated by other fields or columns. */
     _initChoiceHeadings() {
         const { groups, sharedHeadings } = initChoiceGroups(this.wrapper);
         for (const group of groups) {
@@ -982,7 +991,7 @@ export class MultistepForm {
             group.defaultRequired = !mark.hidden;
             group.requirements = new Array(inputs.length);
             if (heading) {
-                heading.id = `mf-heading-${heading.dataset.mfHeading}`;
+                heading.id = `mf-heading-${group.domId}`;
                 heading.classList.add('mf-visibility-animated');
                 if (group.checkboxPeers) group.descriptionId = heading.id;
             }
@@ -1037,7 +1046,7 @@ export class MultistepForm {
         });
 
         if (group.activeError && firstVisible) {
-            this._placeRadioError(group, this.wrapper.getElementsByClassName('cs-error-' + firstVisible.name));
+            this._placeRadioError(group, this.wrapper.getElementsByClassName('cs-error-' + group.domId));
         }
         if (group.checkboxPeers) return;
         if (heading) {
@@ -1057,15 +1066,14 @@ export class MultistepForm {
         if (!target) return null;
 
         const [itemFormId, radioIndex] = target.split(':');
-        const domId = this._toDomFieldId(itemFormId);
+        const controls = this._getFieldElements(itemFormId);
         if (radioIndex !== undefined) {
-            const radio = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`)[radioIndex];
+            const radio = controls.filter(input => input.type === 'radio')[radioIndex];
             return radio ? radio.closest('.form-check, .form-group') || radio.parentElement : null;
         }
-        const input = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (input) return this._controlWrapper(input);
+        if (controls.length) return this._controlWrapper(controls[0]);
 
-        const label = this.wrapper.querySelector(`label[for="${domId}"]`);
+        const label = this.wrapper.querySelector(`label[for="${CSS.escape(this._toDomFieldId(itemFormId))}"]`);
         if (label) return label.closest('.form-group') || label.parentElement;
 
         return null;
@@ -1074,7 +1082,7 @@ export class MultistepForm {
     /** Observe same-step answers used by either kind of condition. */
     _onConditionChange(fieldId, update) {
         this._getFieldElements(fieldId).forEach(el => {
-            const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
+            const eventType = isChoiceInput(el) ? 'change' : 'input';
             el.addEventListener(eventType, update);
             if (el.matches('select, input[data-ac-url]')) el.addEventListener('change', update);
         });
@@ -1134,7 +1142,7 @@ export class MultistepForm {
                 if (group.inputs[0].type === 'radio') this._resolveSelectionError(fieldId, group.inputs);
             }
             if (!this._isFieldHidden(field)) continue;
-            const controls = Array.from(this._getFieldElements(fieldId));
+            const controls = this._getFieldElements(fieldId);
             if (controls.every(control => this._isFieldHidden(this._controlWrapper(control)))) {
                 this._cancelFieldValidation(fieldId);
                 if (controls.some(control => this._invalidFields.has(control))) this._showFieldError(fieldId, '');
@@ -1478,10 +1486,8 @@ export class MultistepForm {
      * @returns {string} The current value of the field.
      */
     _getFieldValue(fieldId) {
-        const domId = this._toDomFieldId(fieldId);
-
-        // Check radio buttons first (radios share name, IDs are unique per option)
-        const radios = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`);
+        const controls = this._getFieldElements(fieldId);
+        const radios = controls.filter(input => input.type === 'radio');
         if (radios.length > 0) {
             for (const radio of radios) {
                 if (radio.checked && !this._isControlUnavailable(radio)) return radio.value;
@@ -1489,16 +1495,14 @@ export class MultistepForm {
             return '';
         }
 
-        // Check checkboxes (checkboxes share name, IDs are unique per option)
-        const checkboxes = this.wrapper.querySelectorAll(`input[type="checkbox"][name="${domId}"]`);
+        const checkboxes = controls.filter(input => input.type === 'checkbox');
         if (checkboxes.length > 0) {
-            const checked = [];
-            checkboxes.forEach(cb => { if (cb.checked && !this._isControlUnavailable(cb)) checked.push(cb.value); });
-            return this._joinConditionValues(checked);
+            const checked = checkboxes.filter(input => input.checked && !this._isControlUnavailable(input));
+            return this._joinConditionValues(checked.map(input => input.value));
         }
 
         // Standard input/select/textarea
-        const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
+        const el = controls[0];
         if (el && this._isControlUnavailable(el)) return '';
         if (el?.type === 'select-multiple') return this._joinConditionValues(this._getMultiSelectValues(el));
         if (el) return this._trimFieldValue(fieldId, el.value || '');
