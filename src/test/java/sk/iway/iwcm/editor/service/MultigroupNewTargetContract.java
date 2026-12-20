@@ -281,6 +281,40 @@ abstract class MultigroupNewTargetContract {
         }
     }
 
+    /** An editable folder alone does not authorize creating a linked page in either editor. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsNewCopyWithoutAddPageBeforeSavingMaster(boolean toolRequest) {
+        when(actor.getEditableGroups(true)).thenReturn("11,33");
+        when(actor.isDisabledItem("addPage")).thenReturn(true);
+        DocDetails submitted = submission(101, 11, 33, 44, 23);
+        Map<String, String> before = snapshot();
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            var denial = assertThrows(RuntimeException.class, () -> run(submitted, true, false));
+            assertEquals("admin.addPage.addPageDisabled.error", denial.getMessage());
+        }
+        verify(editor, never()).saveEditedDoc(any());
+        docs.verify(() -> DocDB.saveDoc(any()), never());
+        assertEquals(before, snapshot());
+    }
+
+    /** Editing content still synchronizes existing linked pages without the addPage permission. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void synchronizesExistingCopiesWithoutAddPage(boolean toolRequest) {
+        when(actor.isDisabledItem("addPage")).thenReturn(true);
+        DocDetails submitted = submission(101, 11, 33, 44);
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            run(submitted, true, false);
+        }
+        assertEquals(List.of(201, 202), slaveIds(101));
+        for (int id : List.of(101, 201, 202)) {
+            assertEquals("<p>updated</p>", findPage(id).getData());
+        }
+    }
+
     /** Removing one or all assignments would permanently delete copies, even on a draft save. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

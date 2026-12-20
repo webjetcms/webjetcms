@@ -52,8 +52,8 @@ public class MultigroupService {
     }
 
     /**
-     * Checks new copy destinations and prevents tools from permanently deleting omitted copies.
-     * The master's stored mappings exclude existing shared-copy folders from this check.
+     * Requires {@code addPage} and an editable destination only for newly linked copies.
+     * Tools must also retain all existing copies to avoid permanently deleting them.
      * Permissions for the master page itself are checked by {@link EditorService#checkSavePermissions}.
      *
      * @param masterDocId resolved master ID, or a non-positive ID for a new page
@@ -79,7 +79,12 @@ public class MultigroupService {
             }
         }
 
+        if (newGroupIds.isEmpty()) return;
+
         Identity user = UsersDB.getCurrentUser(request);
+        if (user == null || user.isDisabledItem("addPage")) {
+            throw new RuntimeException(editorService.getProp().getText("admin.addPage.addPageDisabled.error"));
+        }
         for (Integer groupId : newGroupIds) {
             if (groupsDB.getGroup(groupId) == null || !GroupsDB.isGroupEditable(user, groupId)) {
                 throw new RuntimeException(editorService.getProp().getText("admin.editPage.error"));
