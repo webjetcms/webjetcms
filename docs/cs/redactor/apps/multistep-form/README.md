@@ -135,6 +135,10 @@ Pokud během vyplňování odstraníte již vybranou možnost, při odeslání f
 
 U samostatného zaškrtávacího pole a rádia vyplňte **Předvyplněnou hodnotu** i tehdy, když je výběr nepovinný nebo jeho povinnost závisí na podmínce na kartě **Povinnost**. Samotné mezery nestačí. Pokud má starší položka prázdnou hodnotu, otevřete ji a doplňte hodnotu na kartě **Pokročilé**. Dokud ji nedoplníte, návštěvník nedokáže splnit povinný výběr.
 
+Samostatná rádiová tlačítka se stejným textem v poli **Název pole** a stejným nastavením přepínače **Povinné pole** tvoří jednu skupinu. Formulář zobrazí společný nadpis pouze jednou. Pokud do stejného názvu vložíte odkazy na různé stránky, v nadpisu se zobrazí pouze odkaz z prvního tlačítka.
+
+Pokud má každá možnost vlastní odkaz, vložte jej do pole **Podrobnější popis** příslušné položky. Například pro obě tlačítka zadejte název *Podmínky* bez odkazu. U možnosti *Domácnost* vložte do popisu odkaz na podmínky pro domácnosti a u možnosti *Firma* odkaz na podmínky pro firmy.
+
 U typu **Souhlas s podmínkami** se po zaškrtnutí automaticky odešle `true`. Chcete-li souhlas vyžadovat, stačí zapnout **Povinné pole**.
 
 Chcete-li definovat vlastní položky formulářů, nebo chcete změnit existující, či změnit jaká nastavení jsou dostupná pro jednotlivé typy položek, podívejte se do dokumentace v sekci [Položky formulářů](../formsimple/README.md#informace-pro-web-designera).
@@ -276,7 +280,7 @@ Každá podmínka obsahuje tyto parametry:
 - Jsou-li splněny **Podmínky zobrazení**, pole se zobrazí, jinak se skryje.
 - Jsou-li splněny **Podmínky povinnosti**, pole je povinné, jinak je nepovinné.
 - V uložené HTML kopii a ve standardním HTML e-mailu označuje hvězdička pole, která byla povinná při odeslání formuláře. Po návratu na předchozí krok rozhodují poslední potvrzené odpovědi. Skrytá pole se nezobrazí.
-- Pokud je výběr povinen, při nadpisu samostatného zaškrtávacího pole nebo skupiny samostatných rádiových tlačítek se zobrazí jedna hvězdička. Pokud šablona nemá nadpis, hvězdička se zobrazí při první viditelné možnosti. Když podmínky skryjí poslední možnost, skryje se i nadpis.
+- Pokud je výběr povinný, u nadpisu samostatného zaškrtávacího pole nebo skupiny samostatných rádiových tlačítek se zobrazí jedna hvězdička. Pokud šablona nemá nadpis, hvězdička se zobrazí při první viditelné možnosti. Když podmínky skryjí poslední možnost, skryje se i nadpis.
 - U samostatných rádiových tlačítek se stejným názvem a nastavením přepínače **Povinné pole** se podmínky povinnosti vyhodnocují pro každou možnost zvlášť. Pokud alespoň jedna viditelná možnost vyžaduje výběr, návštěvník musí vybrat jednu z viditelných možností.
 - Pokud návštěvník nevybere povinnou možnost ve skupině samostatných rádiových tlačítek, chybové hlášení se zobrazí jednou pod poslední viditelnou možností. Pokud ji podmínka skryje, hlášení se přesune pod poslední ze zbývajících možností. Když se skryjí všechny možnosti, hlášení zmizí.
 - Pokud se po změně podmínky znovu zobrazí již označená možnost, hlášení o chybějícím výběru zmizí, jakmile je tato možnost dostupná a má neprázdnou hodnotu. Návštěvník ji nemusí označit znovu.

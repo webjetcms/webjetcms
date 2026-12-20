@@ -135,6 +135,10 @@ If you remove an already selected option while filling out the form, when the vi
 
 For a single checkbox and radio, fill in the **Prefilled value** even if the selection is optional or its requirement depends on a condition on the **Required** tab. Spaces alone are not enough. If an older item has a blank value, open it and fill in the value on the **Advanced** tab. Until you fill it in, the visitor will not be able to complete the required selection.
 
+Radio buttons with the same **Field title** and **Required field** setting form a single group. The form displays the group heading only once. If you link the same title to different pages, only the first radio button’s link appears in the heading.
+
+If each option has its own link, enter it in the **Detailed description** field of the corresponding item. For example, for both buttons, enter the name *Terms* without a link. For the *Household* option, enter a link to the terms for households in the description, and for the *Company* option, enter a link to the terms for businesses.
+
 For the type **Consent to terms**, `true` will be automatically sent after checking. If you want to require consent, just turn on **Required field**.
 
 If you want to define your own form items, or want to change existing ones, or change what settings are available for individual item types, see the documentation in the [Form Items] section(../formsimple/README.md#information-for-web-designers).
@@ -277,12 +281,12 @@ Each condition contains the following parameters:
 - If **Requirement conditions** are met, the field is required, otherwise it is optional.
 - In the saved HTML copy and in the standard HTML email, an asterisk indicates fields that were required when the form was submitted. When you return to the previous step, the last confirmed answers are decisive. Hidden fields will not be displayed.
 - If selection is required, a single asterisk appears next to the title of a single checkbox or group of single radio buttons. If the template does not have a title, the asterisk appears next to the first visible option. When conditions hide the last option, the title is also hidden.
-- For separate radio buttons with the same name and the **Required Field** radio button setting, the requirement conditions are evaluated for each option separately. If at least one visible option requires a selection, the visitor must select one of the visible options.
+- For radio buttons with the same **Field title** and **Required field** setting, the form evaluates the requirement rules separately for each option. If at least one visible option requires a selection, the visitor must select one of the visible options.
 - If a visitor does not select a required option in a group of individual radio buttons, the error message will be displayed once under the last visible option. If the condition hides it, the message will be moved under the last of the remaining options. When all options are hidden, the message will disappear.
 - If an already selected option reappears after changing the condition, the missing selection message will disappear as soon as the option is available and has a non-empty value. The visitor does not need to select it again.
 - When selecting multiple options, their values are compared as one text in the order they are submitted, for example `SK,CZ`. Empty values and values containing only spaces are skipped. If the visitor does not select anything, the condition **is empty** is valid.
 - The hidden field is not required and is not validated by the form. The display conditions and obligations in this and the next steps treat it as empty.
-- When the field is displayed again in the same step or after [returning to step](#returning-to-previous-step), the last processed value is restored. The next time the step is confirmed, the form checks it against the current rules and allowed options.
+- When the field is displayed again in the same step or after [returning to the previous step](#return-to-previous-step), the form restores the last value the visitor entered. The next time the step is confirmed, the form checks it against the current rules and allowed options.
 
 #### Important limitations
 

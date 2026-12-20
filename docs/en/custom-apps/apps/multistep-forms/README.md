@@ -67,12 +67,12 @@ When reading `forms.data` directly, separate the items by `|` and the identifier
 
 | Selection | Writing to `forms.data` without encryption |
 | --- | --- |
-| One option `A,B` | `packages~A,B` |
-| Two options `A` and `B` | `packages~A,B` |
-| Two options `A,B` and `C` | `packages~A,B,C` |
-| Literal text `,` | `packages~&#44;` |
+| One option `A,B` | `baliky~A&#44;B` |
+| Two options `A` and `B` | `baliky~A,B` |
+| Two options `A,B` and `C` | `baliky~A&#44;B,C` |
+| Literal text `&#44;` | `baliky~&amp;#44;` |
 
-`SaveFormService` uses the exact values confirmed in the session. After HTML filtering, it writes the comma in the option as `&#44;`. The `|` character is stored as `&#124;` and in the unencrypted value, `~` is stored as `&#126;`. Decode the delimiters in each option only once, before processing `&amp;`. The concatenated text is preserved for [conditions](../../../redactor/apps/multistep-form/README.md#rule-evaluating), the handler, and text outputs.
+`SaveFormService` uses the exact values confirmed in the session. After HTML filtering, it writes the comma in the option as `&#44;`. The `|` character is stored as `&#124;` and in the unencrypted value, `~` is stored as `&#126;`. Decode the delimiters in each option only once, before processing `&amp;`. The concatenated text is preserved for [conditions](../../../redactor/apps/multistep-form/README.md#evaluating-rules), the handler, and text outputs.
 
 If the exact values in the session are missing or if their combination does not produce a current answer, the original text is saved. Older records are not overwritten. It is not possible to determine from the original `baliky~A,B` entry whether the visitor selected one or two options. Statistics will process it as two options even in a period that contains answers from both versions. The saved HTML may contain the selected fields, but may not contain their submitted values.
 

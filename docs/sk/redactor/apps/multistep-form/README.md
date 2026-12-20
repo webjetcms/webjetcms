@@ -135,6 +135,10 @@ Ak počas vypĺňania odstránite už vybranú možnosť, pri odoslaní formulá
 
 Pri samostatnom zaškrtávacom poli a rádiu vyplňte **Predvyplnenú hodnotu** aj vtedy, keď je výber nepovinný alebo jeho povinnosť závisí od podmienky na karte **Povinnosť**. Samotné medzery nestačia. Ak má staršia položka prázdnu hodnotu, otvorte ju a doplňte hodnotu na karte **Pokročilé**. Kým ju nedoplníte, návštevník nedokáže splniť povinný výber.
 
+Samostatné rádiové tlačidlá s rovnakým textom v poli **Názov poľa** a rovnakým nastavením prepínača **Povinné pole** tvoria jednu skupinu. Formulár zobrazí spoločný nadpis iba raz. Ak do rovnakého názvu vložíte odkazy na rôzne stránky, v nadpise sa zobrazí iba odkaz z prvého tlačidla.
+
+Ak má každá možnosť vlastný odkaz, vložte ho do poľa **Podrobnejší popis** príslušnej položky. Napríklad pre obe tlačidlá zadajte názov *Podmienky* bez odkazu. Pri možnosti *Domácnosť* vložte do popisu odkaz na podmienky pre domácnosti a pri možnosti *Firma* odkaz na podmienky pre firmy.
+
 Pri type **Súhlas s podmienkami** sa po zaškrtnutí automaticky odošle `true`. Ak chcete súhlas vyžadovať, stačí zapnúť **Povinné pole**.
 
 Ak chcete definovať vlastné položky formulárov, alebo chcete zmeniť existujúce, či zmeniť aké nastavenia sú dostupné pre jednotlivé typy položiek, pozrite si dokumentáciu v sekcii [Položky formulárov](../formsimple/README.md#informácia-pre-web-dizajnéra).

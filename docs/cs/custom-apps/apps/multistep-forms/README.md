@@ -67,12 +67,12 @@ Při přímém čtení `forms.data` oddělte položky podle `|` a identifikátor
 
 | Výběr | Zápis v `forms.data` bez šifrování |
 | --- | --- |
-| Jedna možnost `A,B` | `baliky~A,B` |
+| Jedna možnost `A,B` | `baliky~A&#44;B` |
 | Dvě možnosti `A` a `B` | `baliky~A,B` |
-| Dvě možnosti `A,B` a `C` | `balíky~A,B,C` |
-| Doslovný text `,` | `baliky~&#44;` |
+| Dvě možnosti `A,B` a `C` | `baliky~A&#44;B,C` |
+| Doslovný text `&#44;` | `baliky~&amp;#44;` |
 
-`SaveFormService` používá přesné hodnoty potvrzené v session. Po filtrování HTML zapíše čárku v možnosti jako `&#44;`. Znak `|` se ukládá jako `&#124;` av nešifrované hodnotě se `~` ukládá jako `&#126;`. Oddělovače v každé možnosti dekódujte pouze jednou, před zpracováním `&amp;`. Pro [podmínky](../../../redactor/apps/multistep-form/README.md#vyhodnocování-pravidel), zpracovatele a textové výstupy zůstává zachován spojený text.
+`SaveFormService` používá přesné hodnoty potvrzené v session. Po filtrování HTML zapíše čárku v možnosti jako `&#44;`. Znak `|` se ukládá jako `&#124;` a v nešifrované hodnotě se `~` ukládá jako `&#126;`. Oddělovače v každé možnosti dekódujte pouze jednou, před zpracováním `&amp;`. Pro [podmínky](../../../redactor/apps/multistep-form/README.md#vyhodnocování-pravidel), zpracovatele a textové výstupy zůstává zachován spojený text.
 
 Pokud přesné hodnoty v session chybí nebo jejich spojením nevznikne aktuální odpověď, uloží se původní text. Starší záznamy se nepřepisují. Z původního zápisu `baliky~A,B` nelze určit, zda návštěvník vybral jednu nebo dvě možnosti. Statistika jej zpracuje jako dvě možnosti i v období, které obsahuje odpovědi z obou verzí. Uložené HTML může obsahovat označená políčka, ale nemusí obsahovat jejich odeslané hodnoty.
 

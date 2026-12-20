@@ -50,7 +50,7 @@ On the column chart axis, names longer than 30 characters are truncated. When yo
 
 In a group of checkboxes, each selected option is counted once. If one visitor selects the option with the value `A,B` and another selects the separate options `A` and `B`, the graph will add one response for each of the three values. In the response table and in the export, both selections will still appear as `A,B`.
 
-In older answers, the comma in the value was stored in the same way as the comma between options. Therefore, the chart continues to count such an answer as a separate option. If you need to check a specific selection, open the answer via **View**. In the standard detail, you can see which boxes the visitor checked.
+In older responses, commas within values were stored in the same way as commas between options. The chart still counts each part of such a value as a separate option. If you need to check a specific selection, open the answer via **View**. In the standard detail, you can see which boxes the visitor checked.
 
 !>**Warning:** The graph will only be displayed for those form items that have the **Show statistics** option enabled in the [Statistics](./README.md#statistics) tab when editing the item.
 
