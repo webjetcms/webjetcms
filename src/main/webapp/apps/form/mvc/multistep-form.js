@@ -933,7 +933,7 @@ export class MultistepForm {
 
     /** Link standalone options by name, including radios separated by other fields or columns. */
     _initChoiceHeadings() {
-        const checkboxesByLabel = new Map();
+        const checkboxesByHeading = new Map();
         this.wrapper.querySelectorAll('[data-mf-heading]').forEach(element => {
             const name = element.dataset.mfHeading;
             const inputs = Array.from(this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
@@ -948,8 +948,14 @@ export class MultistepForm {
                 const checkbox = label && inputs.find(input => input.type === 'checkbox');
                 if (checkbox) {
                     group.checkbox = checkbox;
-                    if (!checkboxesByLabel.has(label)) checkboxesByLabel.set(label, []);
-                    checkboxesByLabel.get(label).push(group);
+                    // The plain label omits links. Ignore inline formatting and attribute order when comparing them.
+                    const links = Array.from(heading.querySelectorAll('a'), link => {
+                        const attributes = link.getAttributeNames().sort().map(attr => [attr, link.getAttribute(attr)]);
+                        return [link.textContent, attributes];
+                    });
+                    const key = JSON.stringify([label, links]);
+                    if (!checkboxesByHeading.has(key)) checkboxesByHeading.set(key, []);
+                    checkboxesByHeading.get(key).push(group);
                 }
             }
             inputs.forEach(input => {
@@ -963,7 +969,7 @@ export class MultistepForm {
             this._syncChoiceGroup(group, false);
         });
 
-        for (const peers of checkboxesByLabel.values()) {
+        for (const peers of checkboxesByHeading.values()) {
             if (peers.length < 2) continue;
             for (const group of peers) {
                 group.checkboxPeers = peers;
@@ -975,7 +981,7 @@ export class MultistepForm {
         }
     }
 
-    /** Same-label checkboxes share the first visible heading but keep their own required marks. */
+    /** Checkboxes with matching text and links share the first visible heading but keep their own required marks. */
     _syncCheckboxHeadings(peers) {
         const first = peers.find(group => !this._isFieldHidden(this._controlWrapper(group.checkbox)));
         const descriptionId = first?.heading.id;

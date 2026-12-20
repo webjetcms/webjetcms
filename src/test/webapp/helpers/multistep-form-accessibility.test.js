@@ -1059,6 +1059,88 @@ test("unconditional radio options retain one heading and distinct accessible nam
     assert.equal(await office.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Office-hint");
 });
 
+function checkboxWithHeading(name, value, label, html = label) {
+    return `<div class="col"><div data-mf-heading="${name}" data-mf-checkbox-label="${label}">
+        <h3>${html}<span data-mf-mark hidden><b class="requirement-mark">*</b></span></h3></div>
+        ${choice(name, "checkbox", value, false)}</div>`;
+}
+
+test("checkboxes with different links keep their own headings when visibility and requirements change", async t => {
+    const page = await createPage(t, p =>
+        checkboxWithHeading(p + "mail", "Mail", "Podmienky", '<a href="/mail">Podmienky</a>') +
+        checkboxWithHeading(p + "sms", "SMS", "Podmienky", '<a href="/sms">Podmienky</a>'), {
+        mail: { conditions: [{ fieldId: "message", operator: "empty" }] },
+        sms: { conditions: [{ fieldId: "message", operator: "not_equals", value: "none" }] }
+    }, [], {
+        mail: { conditions: [{ fieldId: "email", operator: "empty" }] },
+        sms: { conditions: [{ fieldId: "email", operator: "not_empty" }] }
+    });
+    const form = page.locator("#multistep-form-wrapper-first");
+    const email = form.locator("#f1-email");
+    const message = form.locator("#f1-message");
+    const check = async (visible, required) => {
+        for (const [id, value] of [["mail", "Mail"], ["sms", "SMS"]]) {
+            const box = form.locator(`#f1-${id}-${value}`);
+            const heading = form.locator(`[data-mf-heading="f1-${id}"]`);
+            const state = visible.includes(id) ? "visible" : "hidden";
+            await box.waitFor({ state, timeout: 2000 });
+            await heading.locator(`a[href="/${id}"]`).waitFor({ state, timeout: 2000 });
+            const descriptions = (await box.getAttribute("aria-describedby")).split(/\s+/);
+            assert.deepEqual(descriptions.filter(ref => ref.startsWith("mf-heading-")), [`mf-heading-f1-${id}`]);
+            assert.ok(descriptions.includes(`f1-${id}-${value}-hint`));
+            assert.equal(await box.getAttribute("aria-required"), String(required === id));
+            assert.equal(await heading.locator(".requirement-mark:visible").count(), Number(required === id));
+        }
+    };
+
+    await check(["mail", "sms"], "mail");
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("mail"));
+    await assertFieldError(page, "f1-mail", "Bitte auswählen.");
+    await message.fill("hide mail");
+    await check(["sms"], null);
+    await assertFieldError(page, "f1-mail", "");
+    await email.fill("user@example.com");
+    await check(["sms"], "sms");
+    await message.fill("none");
+    await check([], null);
+    await message.fill("");
+    await check(["mail", "sms"], "sms");
+    await page.evaluate(data => firstForm.postSaveAction(data), requiredErrors("sms"));
+    await assertFieldError(page, "f1-sms", "Bitte auswählen.");
+    await email.fill("");
+    await check(["mail", "sms"], "mail");
+    await assertFieldError(page, "f1-sms", "");
+});
+
+test("checkbox headings share only matching links and follow the first visible matching option", async t => {
+    const label = "Podmienky a cenník";
+    const terms = '<a href="/terms">Podmienky</a>';
+    const basic = `${terms} a <a href="/basic" title="Cenník">cenník</a>`;
+    const page = await createPage(t, p =>
+        checkboxWithHeading(p + "plain", "Plain", label) +
+        checkboxWithHeading(p + "bold", "Bold", label, "<strong>Podmienky</strong> a cenník") +
+        checkboxWithHeading(p + "basic", "Basic", label, basic) +
+        checkboxWithHeading(p + "plus", "Plus", label, `${terms} a <a href="/plus" title="Cenník">cenník</a>`) +
+        checkboxWithHeading(p + "copy", "Copy", label, `${terms} a <a title="Cenník" href="/basic"><strong>cenník</strong></a>`) +
+        checkboxWithHeading(p + "tab", "Tab", label, `${terms} a <a href="/basic" title="Cenník" target="_blank">cenník</a>`),
+        { basic: { conditions: [{ fieldId: "message", operator: "empty" }] } }, [],
+        { copy: { conditions: [{ fieldId: "email", operator: "not_empty" }] } });
+    const form = page.locator("#multistep-form-wrapper-first");
+    const headings = () => form.locator("[data-mf-heading]:visible").evaluateAll(nodes => nodes.map(node => node.dataset.mfHeading));
+    const copy = form.locator("#f1-copy-Copy");
+    const mark = form.locator('label[for="f1-copy-Copy"] .requirement-mark:visible');
+
+    assert.deepEqual(await headings(), ["f1-plain", "f1-basic", "f1-plus", "f1-tab"]);
+    assert.match(await copy.getAttribute("aria-describedby"), /mf-heading-f1-basic/);
+    await form.locator("#f1-email").fill("user@example.com");
+    assert.equal(await mark.count(), 1);
+    await form.locator("#f1-message").fill("hide basic");
+    await form.locator("#f1-basic-Basic").waitFor({ state: "hidden" });
+    assert.deepEqual(await headings(), ["f1-plain", "f1-plus", "f1-copy", "f1-tab"]);
+    assert.match(await copy.getAttribute("aria-describedby"), /mf-heading-f1-copy/);
+    assert.equal(await mark.count(), 1);
+});
+
 test("same-label checkboxes share the first visible heading and keep individual required marks", async t => {
     const whenEmpty = fieldId => ({ conditions: [{ fieldId, operator: "empty" }] });
     const visibility = {
@@ -1066,12 +1148,9 @@ test("same-label checkboxes share the first visible heading and keep individual 
         contactSMS: { conditions: [{ fieldId: "message", operator: "not_equals", value: "hide all" }] }
     };
     const requirement = { conditions: [{ fieldId: "email", value: "sms" }] };
-    const page = await createPage(t, p => [["contactMail", "E-mail"], ["contactSMS", "SMS"]].map(([id, value]) => {
-        const name = p + id;
-        return `<div class="col"><div data-mf-heading="${name}" data-mf-checkbox-label="Spôsob kontaktu">
-            <h3>Spôsob kontaktu<span data-mf-mark hidden><b class="requirement-mark">*</b></span></h3></div>
-            ${choice(name, "checkbox", value, false)}</div>`;
-    }).join(""), visibility, [], { contactSMS: requirement });
+    const page = await createPage(t, p =>
+        checkboxWithHeading(p + "contactMail", "E-mail", "Spôsob kontaktu") +
+        checkboxWithHeading(p + "contactSMS", "SMS", "Spôsob kontaktu"), visibility, [], { contactSMS: requirement });
     const form = page.locator("#multistep-form-wrapper-first");
     const headings = form.getByRole("heading", { name: /Spôsob kontaktu/ });
     const mail = form.getByRole("checkbox", { name: "E-mail", exact: true });
