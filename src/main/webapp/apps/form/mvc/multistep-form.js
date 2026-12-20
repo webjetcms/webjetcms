@@ -1,21 +1,64 @@
 let autocompleteAssetsPromise;
 
-/** Attach the configured mark to the label of a standalone choice without a heading. */
-function placeChoiceMark(mark, input) {
-    const label = input.labels?.[0] || input.parentElement;
+/** A custom heading can itself contain a label for the checkbox. */
+function choiceLabel(input, heading) {
+    return Array.from(input.labels || []).find(label => !heading?.contains(label)) || input.parentElement;
+}
+
+function placeChoiceMark(mark, input, heading) {
+    const label = choiceLabel(input, heading);
     if (mark.parentElement !== label) label.appendChild(mark);
+}
+
+/** Group choices within one step and move shared headings' required marks to the individual options. */
+function initChoiceGroups(root) {
+    const groups = [];
+    const checkboxesByHeading = new Map();
+    for (const element of root.querySelectorAll('[data-mf-heading]')) {
+        const name = CSS.escape(element.dataset.mfHeading);
+        const inputs = Array.from(root.querySelectorAll(`input:is([type="checkbox"], [type="radio"])[name="${name}"]`));
+        const heading = element.tagName === 'TEMPLATE' ? null : element;
+        const mark = (heading || element.content).querySelector('[data-mf-mark]');
+        if (!inputs.length || !mark) continue;
+
+        const group = { heading, inputs, mark };
+        groups.push(group);
+        const label = heading?.dataset.mfCheckboxLabel;
+        const checkbox = label && inputs.find(input => input.type === 'checkbox');
+        if (!checkbox) continue;
+
+        group.checkbox = checkbox;
+        // The plain label omits links. Ignore inline formatting and attribute order when comparing them.
+        const links = Array.from(heading.querySelectorAll('a'), link => {
+            const attributes = link.getAttributeNames().sort().map(attr => [attr, link.getAttribute(attr)]);
+            return [link.textContent, attributes];
+        });
+        const key = JSON.stringify([label, links]);
+        if (!checkboxesByHeading.has(key)) checkboxesByHeading.set(key, []);
+        checkboxesByHeading.get(key).push(group);
+    }
+
+    const sharedHeadings = Array.from(checkboxesByHeading.values()).filter(peers => peers.length > 1);
+    for (const peers of sharedHeadings) {
+        for (const group of peers) {
+            group.checkboxPeers = peers;
+            placeChoiceMark(group.mark, group.checkbox, group.heading);
+        }
+    }
+    return { groups, sharedHeadings };
 }
 
 /** The read-only step preview uses the required state rendered by the server. */
 export function initPreviewChoiceMarks(root) {
-    for (const template of root.querySelectorAll('template[data-mf-heading]')) {
-        const mark = template.content.querySelector('[data-mf-mark]');
-        if (!mark || mark.hidden) continue;
-
-        const name = CSS.escape(template.dataset.mfHeading);
-        const options = root.querySelectorAll(`input:is([type="checkbox"], [type="radio"])[name="${name}"]`);
-        const firstVisible = Array.from(options).find(input => (input.labels[0] || input.parentElement).getClientRects().length > 0);
+    const { groups, sharedHeadings } = initChoiceGroups(root);
+    for (const { heading, inputs, mark } of groups) {
+        if (heading || mark.hidden) continue;
+        const firstVisible = inputs.find(input => choiceLabel(input).getClientRects().length > 0);
         if (firstVisible) placeChoiceMark(mark, firstVisible);
+    }
+    for (const peers of sharedHeadings) {
+        const first = peers.find(group => choiceLabel(group.checkbox, group.heading).getClientRects().length > 0);
+        for (const group of peers) group.heading.hidden = group !== first;
     }
 }
 
@@ -933,30 +976,15 @@ export class MultistepForm {
 
     /** Link standalone options by name, including radios separated by other fields or columns. */
     _initChoiceHeadings() {
-        const checkboxesByHeading = new Map();
-        this.wrapper.querySelectorAll('[data-mf-heading]').forEach(element => {
-            const name = element.dataset.mfHeading;
-            const inputs = Array.from(this.wrapper.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
-            const heading = element.tagName === 'TEMPLATE' ? null : element;
-            const mark = (heading || element.content).querySelector('[data-mf-mark]');
-            if (!inputs.length || !mark) return;
-            const group = { heading, inputs, mark, defaultRequired: !mark.hidden, requirements: new Array(inputs.length) };
+        const { groups, sharedHeadings } = initChoiceGroups(this.wrapper);
+        for (const group of groups) {
+            const { heading, inputs, mark } = group;
+            group.defaultRequired = !mark.hidden;
+            group.requirements = new Array(inputs.length);
             if (heading) {
-                heading.id = `mf-heading-${name}`;
+                heading.id = `mf-heading-${heading.dataset.mfHeading}`;
                 heading.classList.add('mf-visibility-animated');
-                const label = heading.dataset.mfCheckboxLabel;
-                const checkbox = label && inputs.find(input => input.type === 'checkbox');
-                if (checkbox) {
-                    group.checkbox = checkbox;
-                    // The plain label omits links. Ignore inline formatting and attribute order when comparing them.
-                    const links = Array.from(heading.querySelectorAll('a'), link => {
-                        const attributes = link.getAttributeNames().sort().map(attr => [attr, link.getAttribute(attr)]);
-                        return [link.textContent, attributes];
-                    });
-                    const key = JSON.stringify([label, links]);
-                    if (!checkboxesByHeading.has(key)) checkboxesByHeading.set(key, []);
-                    checkboxesByHeading.get(key).push(group);
-                }
+                if (group.checkboxPeers) group.descriptionId = heading.id;
             }
             inputs.forEach(input => {
                 this.choiceGroups.set(this._controlWrapper(input), group);
@@ -967,18 +995,8 @@ export class MultistepForm {
                 }
             });
             this._syncChoiceGroup(group, false);
-        });
-
-        for (const peers of checkboxesByHeading.values()) {
-            if (peers.length < 2) continue;
-            for (const group of peers) {
-                group.checkboxPeers = peers;
-                group.descriptionId = group.heading.id;
-                const optionLabel = Array.from(group.checkbox.labels).find(label => !group.heading.contains(label));
-                (optionLabel || group.checkbox.parentElement).appendChild(group.mark);
-            }
-            this._syncCheckboxHeadings(peers);
         }
+        for (const peers of sharedHeadings) this._syncCheckboxHeadings(peers);
     }
 
     /** Checkboxes with matching text and links share the first visible heading but keep their own required marks. */

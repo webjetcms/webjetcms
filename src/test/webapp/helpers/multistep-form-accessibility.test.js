@@ -1059,10 +1059,10 @@ test("unconditional radio options retain one heading and distinct accessible nam
     assert.equal(await office.getAttribute("aria-describedby"), "mf-heading-f1-delivery f1-delivery-Office-hint");
 });
 
-function checkboxWithHeading(name, value, label, html = label) {
+function checkboxWithHeading(name, value, label, html = label, required = false) {
     return `<div class="col"><div data-mf-heading="${name}" data-mf-checkbox-label="${label}">
-        <h3>${html}<span data-mf-mark hidden><b class="requirement-mark">*</b></span></h3></div>
-        ${choice(name, "checkbox", value, false)}</div>`;
+        <h3>${html}<span data-mf-mark${required ? "" : " hidden"}><b class="requirement-mark">*</b></span></h3></div>
+        ${choice(name, "checkbox", value, required)}</div>`;
 }
 
 test("checkboxes with different links keep their own headings when visibility and requirements change", async t => {
@@ -1301,16 +1301,10 @@ test("a required radio group without a heading marks the first visible option", 
     assert.equal(await page.locator('label[for="f1-delivery-Office"] .requirement-mark').isVisible(), true);
 });
 
-test("the step preview shows custom required marks on headingless checkboxes and radios", async t => {
+async function createStepPreview(t, html) {
     const page = await browser.newPage();
     t.after(() => page.close());
     const formDir = path.resolve(__dirname, "../../../main/webapp/apps/form");
-    const mark = (name, optional = false) => `<template data-mf-heading="${name}">
-        <span data-mf-mark${optional ? " hidden" : ""}><b>*</b></span></template>`;
-    const html = `<form>${mark("agree")}${choice("agree", "checkbox", "Yes")}
-        ${mark("delivery")}<div hidden>${choice("delivery", "radio", "Home")}</div>
-        ${choice("delivery", "radio", "Office")}${choice("delivery", "radio", "Shop")}
-        ${mark("newsletter", true)}${choice("newsletter", "checkbox", "Subscribe", false)}</form>`;
     await page.route("**/*", route => {
         switch (new URL(route.request().url()).pathname) {
             case "/": return route.fulfill({ path: path.join(formDir, "admin/form-steps.html"), contentType: "text/html" });
@@ -1331,6 +1325,55 @@ test("the step preview shows custom required marks on headingless checkboxes and
     });
     const preview = page.locator(".stepPreview");
     assert.equal(await preview.locator("form").count(), 1);
+    return preview;
+}
+
+for (const [scenario, mailRequired, smsRequired] of [
+    ["both optional", false, false],
+    ["both required", true, true],
+    ["only Mail required", true, false],
+    ["only SMS required", false, true]
+]) {
+    test(`the step preview and public form share one checkbox heading and mark each option separately (${scenario})`, async t => {
+        const fields = prefix =>
+            checkboxWithHeading(prefix + "mail", "Mail", "Kontakt", "Kontakt", mailRequired) +
+            checkboxWithHeading(prefix + "sms", "SMS", "Kontakt", "Kontakt", smsRequired);
+        const preview = await createStepPreview(t, `<form>${fields("f1-")}</form>`);
+        const page = await createPage(t, fields);
+        const form = page.locator("#multistep-form-wrapper-first");
+        for (const root of [preview, form]) {
+            assert.deepEqual(await root.locator("[data-mf-heading]:visible").allInnerTexts(), ["Kontakt"]);
+            assert.equal(await root.locator('label[for="f1-mail-Mail"] [data-mf-mark]:visible').count(), Number(mailRequired));
+            assert.equal(await root.locator('label[for="f1-sms-SMS"] [data-mf-mark]:visible').count(), Number(smsRequired));
+            assert.equal(await root.getByRole("checkbox").count(), 2);
+        }
+        assert.equal(await form.locator("#f1-mail-Mail").getAttribute("aria-required"), String(mailRequired));
+        assert.equal(await form.locator("#f1-sms-SMS").getAttribute("aria-required"), String(smsRequired));
+    });
+}
+
+test("the step preview keeps distinct links and shares the first visible matching checkbox heading", async t => {
+    const terms = '<a href="/terms">Podmienky</a>';
+    const preview = await createStepPreview(t, `<form>
+        <div hidden>${checkboxWithHeading("hidden", "Hidden", "Podmienky", terms)}</div>
+        ${checkboxWithHeading("mail", "Mail", "Podmienky", terms)}
+        ${checkboxWithHeading("other", "Other", "Podmienky", '<a href="/other">Podmienky</a>', true)}
+        ${checkboxWithHeading("sms", "SMS", "Podmienky", terms, true)}
+    </form>`);
+    const links = preview.getByRole("link", { name: "Podmienky" });
+    assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute("href"))), ["/terms", "/other"]);
+    assert.equal(await preview.locator('[data-mf-heading="mail"]').isVisible(), true);
+    assert.equal(await preview.locator('[data-mf-heading="other"] [data-mf-mark]').isVisible(), true);
+    assert.equal(await preview.locator('label[for="sms-SMS"] [data-mf-mark]').isVisible(), true);
+});
+
+test("the step preview shows custom required marks on headingless checkboxes and radios", async t => {
+    const mark = (name, optional = false) => `<template data-mf-heading="${name}">
+        <span data-mf-mark${optional ? " hidden" : ""}><b>*</b></span></template>`;
+    const preview = await createStepPreview(t, `<form>${mark("agree")}${choice("agree", "checkbox", "Yes")}
+        ${mark("delivery")}<div hidden>${choice("delivery", "radio", "Home")}</div>
+        ${choice("delivery", "radio", "Office")}${choice("delivery", "radio", "Shop")}
+        ${mark("newsletter", true)}${choice("newsletter", "checkbox", "Subscribe", false)}</form>`);
     for (const id of ["agree-Yes", "delivery-Office"]) {
         assert.equal(await preview.locator(`label[for="${id}"] [data-mf-mark] b:visible`).textContent({ timeout: 2000 }), "*");
     }
