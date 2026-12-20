@@ -127,6 +127,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
+import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
@@ -481,6 +482,78 @@ class AiToolDiscoveryTest {
         }
     }
 
+    /** A requested schedule must never fall back to an immediate tool write. */
+    @ParameterizedTest
+    @CsvSource({"groups_edit, missing", "groups_edit, past", "groups_edit, seconds", "groups_add, future"})
+    void folderToolsRejectInvalidPlans(String tool, String date) throws Exception {
+        useWebsiteBuilder();
+        var row = plannedFolderRow(date);
+        boolean edit = "groups_edit".equals(tool);
+        var args = edit ? Map.of("id", 10, "body", row) : Map.of("body", row);
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        stored.setGroupName("Original");
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var publisher = mockStatic(GroupPublisher.class); var events = mockStatic(WebjetEventPublisher.class)) {
+            var groups = stubFolderSave(access, documents, stored);
+            var rejected = perform(toolRequest(tool, args), 400);
+            assertTrue(rejected.getContentAsString().contains(edit ? "editorFields.publishDate" : "editorFields.publishPlan"));
+            assertEquals("Original", stored.getGroupName());
+            verify(groups, never()).setGroup(any(), anyBoolean());
+            verify(groups, never()).setGroup(any(), anyBoolean(), anyBoolean());
+            publisher.verifyNoInteractions();
+        }
+    }
+
+    /** Even a valid first row must wait for the remaining schedules, including duplicate sources. */
+    @ParameterizedTest
+    @CsvSource({"edit, 20, missing", "edit, 20, past", "edit, 20, seconds", "create, -2, future", "create, 20, future"})
+    void folderEditorRejectsInvalidPlansBeforeWriting(String action, String key, String date) throws Exception {
+        String field = "edit".equals(action) ? "publishDate" : "publishPlan";
+        try (var publisher = mockStatic(GroupPublisher.class)) {
+            assertFolderBatchRejected(action, key, plannedFolderRow(date), "data." + key + ".editorFields." + field);
+            publisher.verifyNoInteractions();
+        }
+    }
+
+    private static Map<String, Object> plannedFolderRow(String date) {
+        var fields = folderEditorFields();
+        fields.put("publishPlan", true);
+        long future = System.currentTimeMillis() + 60000;
+        switch (date) {
+            case "past" -> fields.put("publishDate", System.currentTimeMillis() - 60000);
+            case "seconds" -> fields.put("publishDate", future / 1000);
+            case "future" -> fields.put("publishDate", future);
+            case "iso" -> fields.put("publishDate", java.time.Instant.ofEpochMilli(future).toString());
+            case "missing" -> { }
+            default -> throw new IllegalArgumentException(date);
+        }
+        return Map.of("groupName", "Changed", "navbarName", "Changed", "editorFields", fields);
+    }
+
+    /** Both numeric milliseconds and ISO dates reach the scheduler without changing the live folder. */
+    @ParameterizedTest
+    @CsvSource({"groups_edit, future", "groups_handle_editor, iso"})
+    void folderToolsScheduleFutureEdits(String tool, String date) throws Exception {
+        useWebsiteBuilder();
+        var row = plannedFolderRow(date);
+        var args = "groups_edit".equals(tool) ? Map.of("id", 10, "body", row)
+                : Map.of("body", Map.of("action", "edit", "data", Map.of("10", row)));
+        var stored = new GroupDetails();
+        stored.setGroupId(10);
+        stored.setGroupName("Original");
+        try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
+                var publisher = mockStatic(GroupPublisher.class); var events = mockStatic(WebjetEventPublisher.class);
+                var customFields = mockStatic(CustomFieldsService.class)) {
+            var groups = stubFolderSave(access, documents, stored);
+            publisher.when(() -> GroupPublisher.addRecord(any(), any(), anyInt())).thenReturn(true);
+            perform(toolRequest(tool, args), 200);
+            publisher.verify(() -> GroupPublisher.addRecord(any(), any(), anyInt()));
+            verify(groups, never()).setGroup(any(), anyBoolean());
+            assertEquals("Original", stored.getGroupName());
+        }
+    }
+
     /** A new folder or duplicate keeps its logon page after the editor resets the original row ID. */
     @ParameterizedTest
     @CsvSource({"-1, 0", "10, 35"})
@@ -670,8 +743,8 @@ class AiToolDiscoveryTest {
 
     /** The row or its target can become invalid after an earlier row has already been saved. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void folderEditorDoesNotMarkAPartiallySavedBatchAsInvalidArguments(boolean targetRemoved) throws Exception {
+    @CsvSource({"removed, groupId 20", "missing, editorFields.defaultDocDetails", "expired, editorFields.publishDate"})
+    void folderEditorDoesNotMarkAPartiallySavedBatchAsInvalidArguments(String reason, String expectedError) throws Exception {
         useWebsiteBuilder();
         var stored = new GroupDetails();
         stored.setGroupId(10);
@@ -679,18 +752,23 @@ class AiToolDiscoveryTest {
         second.setGroupId(20);
         var rows = new LinkedHashMap<String, Object>();
         rows.put("10", Map.of("groupName", "News", "navbarName", "News", "editorFields", folderEditorFields()));
-        rows.put("20", Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
+        rows.put("20", "expired".equals(reason) ? plannedFolderRow("future")
+                : Map.of("groupName", "Sports", "navbarName", "Sports", "editorFields", folderEditorFields()));
         var batch = Map.of("action", "edit", "data", rows);
         try (var access = mockStatic(GroupsDB.class); var documents = mockStatic(DocDB.class);
-                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class)) {
+                var customFields = mockStatic(CustomFieldsService.class); var events = mockStatic(WebjetEventPublisher.class);
+                var publisher = mockStatic(GroupPublisher.class)) {
             var groups = stubFolderSave(access, documents, stored);
             when(groups.getGroup(20)).thenReturn(second);
             events.when(() -> WebjetEventPublisher.publishEvent(any(DatatableEvent.class))).thenAnswer(call -> {
                 DatatableEvent<?> event = call.getArgument(0);
                 if (event.getEventType() == DatatableEventType.BEFORE_SAVE && event.getSource() instanceof GroupDetails folder
                         && folder.getGroupId() == 20) {
-                    if (targetRemoved) when(groups.getGroup(20)).thenReturn(null);
-                    else folder.getEditorFields().setDefaultDocDetails(null);
+                    switch (reason) {
+                        case "removed" -> when(groups.getGroup(20)).thenReturn(null);
+                        case "missing" -> folder.getEditorFields().setDefaultDocDetails(null);
+                        case "expired" -> folder.getEditorFields().setPublishDate(new java.util.Date(0));
+                    }
                 }
                 return null;
             });
@@ -698,7 +776,8 @@ class AiToolDiscoveryTest {
             var response = perform(toolRequest("groups_handle_editor", Map.of("body", batch)), 400);
             verify(groups).setGroup(stored, true);
             verify(groups).setGroup(any(), anyBoolean());
-            assertTrue(response.getContentAsString().contains(targetRemoved ? "groupId 20" : "editorFields.defaultDocDetails"));
+            publisher.verifyNoInteractions();
+            assertTrue(response.getContentAsString().contains(expectedError));
             assertEquals(List.of("json"), response.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
         }
     }
@@ -825,6 +904,7 @@ class AiToolDiscoveryTest {
             assertEquals(List.of("invalid-arguments"), rejected.getHeaders(AiToolCallFilter.TOOL_RESPONSE_HEADER));
             assertTrue(rejected.getContentAsString().contains(field), rejected.getContentAsString());
             verify(groups, never()).setGroup(any(), anyBoolean());
+            verify(groups, never()).setGroup(any(), anyBoolean(), anyBoolean());
             events.verifyNoInteractions();
             access.verify(() -> GroupsDB.deleteGroup(anyInt(), any()), never());
         }

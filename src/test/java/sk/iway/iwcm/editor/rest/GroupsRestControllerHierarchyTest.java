@@ -3,6 +3,7 @@ package sk.iway.iwcm.editor.rest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -16,7 +17,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BeanPropertyBindingResult;
 
 import sk.iway.iwcm.Constants;
@@ -29,12 +34,15 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
+import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
+import sk.iway.iwcm.system.spring.DatatableExceptionHandlerV2;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -115,6 +123,116 @@ class GroupsRestControllerHierarchyTest {
     @ValueSource(ints = {90, 0})
     void savesValidMove(int newParent) {
         assertSavedMove(submittedMove(newParent), newParent);
+    }
+
+    /** Invalid plans must fail both Editor validation and direct saves without changing the live folder. */
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "past", "seconds"})
+    void rejectsInvalidFolderPublicationDate(String date) {
+        var submitted = submittedMove(90);
+        var fields = submitted.getEditorFields();
+        fields.setPublishPlan(true);
+        if ("past".equals(date)) fields.setPublishDate(new Date(System.currentTimeMillis() - 60000));
+        if ("seconds".equals(date)) fields.setPublishDate(new Date((System.currentTimeMillis() + 60000) / 1000));
+
+        var error = validateInEditor(submitted).getFieldError("errorField.editorFields.publishDate");
+        assertNotNull(error);
+        assertEquals("groupedit.scheduler.futureDate", error.getDefaultMessage());
+        try (var publisher = mockStatic(GroupPublisher.class)) {
+            var failure = assertThrows(ConstraintViolationException.class, () -> controller.edit(FOLDER_ID, submitted));
+            assertEquals(error.getDefaultMessage(), failure.getMessage());
+            publisher.verifyNoInteractions();
+        }
+        assertEquals(ORIGINAL_PARENT, tree.get(FOLDER_ID).getParentGroupId());
+        verify(groups, never()).setGroup(any(), anyBoolean());
+    }
+
+    /** A duplicate still carries a positive source ID when the Editor validates a create batch. */
+    @ParameterizedTest
+    @ValueSource(ints = {-1, FOLDER_ID})
+    void rejectsPlannedFolderCreationAndDuplication(int sourceId) {
+        var submitted = submittedMove(ORIGINAL_PARENT);
+        submitted.setGroupId(sourceId);
+        submitted.getEditorFields().setPublishPlan(true);
+        submitted.getEditorFields().setPublishDate(new Date(System.currentTimeMillis() + 60000));
+        var error = validateInEditor(submitted, "create").getFieldError("errorField.editorFields.publishPlan");
+        assertNotNull(error);
+        assertEquals("groupedit.scheduler.editOnly", error.getDefaultMessage());
+        try (var publisher = mockStatic(GroupPublisher.class)) {
+            var failure = assertThrows(ConstraintViolationException.class, () -> controller.add(submitted));
+            assertEquals(error.getDefaultMessage(), failure.getMessage());
+            publisher.verifyNoInteractions();
+        }
+        verify(groups, never()).setGroup(any(), anyBoolean(), anyBoolean());
+    }
+
+    /** The ordinary Editor returns a field error before the valid first row can change the live folder. */
+    @Test
+    void rejectsEntireEditorBatchForMissingPublicationDate() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new DatatableExceptionHandlerV2()).build();
+        var body = """
+            {"action":"edit","data":{
+              "10":{"groupId":10,"groupName":"First","navbarName":"First","editorFields":{
+                "parentGroupDetails":{"groupId":1},"defaultDocDetails":{"docId":0},"useDefaultLogonPage":true}},
+              "90":{"groupId":90,"groupName":"Second","navbarName":"Second","editorFields":{
+                "parentGroupDetails":{"groupId":1},"defaultDocDetails":{"docId":0},"useDefaultLogonPage":true,"publishPlan":true}}
+            }}
+            """;
+        var prop = Prop.getInstance();
+        translations.when(() -> Prop.getInstance(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(prop);
+        try (var customFields = mockStatic(CustomFieldsService.class); var publisher = mockStatic(GroupPublisher.class)) {
+            var response = mvc.perform(MockMvcRequestBuilders.post("/admin/rest/groups/editor")
+                    .session((MockHttpSession) request.getSession()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andReturn().getResponse();
+            var error = JsonMapper.builder().build().readTree(response.getContentAsByteArray()).at("/fieldErrors/0");
+            assertEquals("editorFields.publishDate", error.path("name").asString());
+            assertEquals("groupedit.scheduler.futureDate", error.path("status").asString());
+            publisher.verifyNoInteractions();
+        }
+        verify(groups, never()).setGroup(any(), anyBoolean());
+        assertEquals("Folder 10", tree.get(FOLDER_ID).getGroupName());
+    }
+
+    /** A date that expires during the save must not cause a live write or a silent success. */
+    @Test
+    void rejectsFolderPlanThatExpiresBeforeScheduling() {
+        var submitted = submittedMove(90);
+        var date = mock(Date.class);
+        when(date.getTime()).thenReturn(System.currentTimeMillis() + 60000, 0L);
+        submitted.getEditorFields().setPublishPlan(true);
+        submitted.getEditorFields().setPublishDate(date);
+        try (var publisher = mockStatic(GroupPublisher.class); var documents = mockStatic(DocDB.class, RETURNS_MOCKS)) {
+            var failure = assertThrows(ConstraintViolationException.class, () -> controller.edit(FOLDER_ID, submitted));
+            assertEquals("groupedit.scheduler.futureDate", failure.getMessage());
+            publisher.verifyNoInteractions();
+        }
+        verify(groups, never()).setGroup(any(), anyBoolean());
+        assertEquals(ORIGINAL_PARENT, tree.get(FOLDER_ID).getParentGroupId());
+    }
+
+    /** A valid plan writes only the scheduled version, even when moving a folder. */
+    @Test
+    void schedulesFolderChangeWithoutMovingLiveFolder() {
+        var submitted = submittedMove(90);
+        var date = new Date(System.currentTimeMillis() + 60000);
+        submitted.getEditorFields().setPublishPlan(true);
+        submitted.getEditorFields().setPublishDate(date);
+        assertFalse(validateInEditor(submitted).hasErrors());
+        try (var publisher = mockStatic(GroupPublisher.class); var documents = mockStatic(DocDB.class, RETURNS_MOCKS)) {
+            publisher.when(() -> GroupPublisher.addRecord(any(), eq(date), anyInt())).thenReturn(true);
+            controller.edit(FOLDER_ID, submitted);
+            publisher.verify(() -> GroupPublisher.addRecord(argThat(folder -> folder.getParentGroupId() == 90), eq(date), anyInt()));
+        }
+        assertEquals(ORIGINAL_PARENT, tree.get(FOLDER_ID).getParentGroupId());
+        verify(groups, never()).setGroup(any(), anyBoolean());
+    }
+
+    /** An old date on its own does not turn an ordinary edit into a scheduled change. */
+    @Test
+    void ignoresDateWhenFolderPlanIsDisabled() {
+        var submitted = submittedMove(90);
+        submitted.getEditorFields().setPublishDate(new Date(0));
+        assertSavedMove(submitted, 90);
     }
 
     /** A tool rename keeps omitted access lists and only clears an explicitly empty list. */
@@ -475,7 +593,8 @@ class GroupsRestControllerHierarchyTest {
         edit.setAction(action);
         edit.setErrorField(submitted);
         var errors = new BeanPropertyBindingResult(edit, "editor");
-        controller.validateEditor(request, edit, user, errors, (long) FOLDER_ID, submitted);
+        long rowId = edit.isInsert() ? submitted.getGroupId() : FOLDER_ID;
+        controller.validateEditor(request, edit, user, errors, rowId, submitted);
         return errors;
     }
 

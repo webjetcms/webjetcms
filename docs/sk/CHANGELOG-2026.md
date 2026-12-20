@@ -39,6 +39,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Ak pri [plánovaní zmeny priečinka](redactor/webpages/group.md#karta-publikovanie) chýba termín alebo už uplynul, WebJET zmenu odmietne. V editore aj cez AI nástroje možno naplánovať iba úpravu existujúceho priečinka (#401).
 - Redaktor s právom **Pridať podadresár** môže vytvoriť [priečinok](redactor/webpages/group.md) aj bez práva **Pridať stránku**. WebJET vtedy preskočí automatické vytvorenie hlavnej stránky, zachová históriu priečinka a pri zapnutom schvaľovaní odošle žiadosť o schválenie (#401).
 - Pri vypnutej histórii stránok WebJET odmietne požiadavku na uloženie pracovnej verzie existujúcej stránky cez [AI nástroje](redactor/ai/tools/README.md) alebo REST API. Zverejnená stránka zostane nezmenená (#401).
 - Ak hromadná akcia v [AI Čete](redactor/ai/chat/README.md#volania-nástrojov) zlyhá a časť zmien sa už mohla uložiť, čet zastaví ďalšie zápisy v rámci tej istej požiadavky (#401).

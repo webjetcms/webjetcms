@@ -339,6 +339,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             if (groupDetails == null) throw InvalidFolderToolInput.unavailable(entity.getGroupId());
             restoreOmittedToolFields(entity, groupDetails, id);
         }
+        // insertItem delegates here with id 0, even when the submitted folder has a source ID.
+        validatePublicationPlan(entity.getEditorFields(), id > 0 && groupDetails != null, null, null);
         entity.getEditorFields().toGroupDetails(entity);
         Identity user = getUser();
         List<String> errors = new ArrayList<>();
@@ -457,11 +459,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
         }
 
-        boolean isScheduledForPublication = false;
-        if (entity.getEditorFields().isPublishPlan() && isEdit && entity.getEditorFields().getPublishDate() != null
-                && entity.getEditorFields().getPublishDate().getTime() > Tools.getNow()) {
-            isScheduledForPublication = true;
-
+        // A requested plan must never fall through to a live save if its date expires.
+        boolean isScheduledForPublication = entity.getEditorFields().isPublishPlan();
+        if (isScheduledForPublication) {
             if(needApproval) {
                 throwError("Cant schedule for publication when approval is needed.");
                 return entity;
@@ -913,7 +913,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
     }
 
-    private static void validateFolderRow(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target,
+    private void validateFolderRow(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target,
             Identity user, Errors errors, Long id, GroupDetails entity) {
         // Check the entire batch before writing. A positive create key identifies the source of a duplicate.
         prepareToolFolderId(request, entity, target.isInsert() && id <= 0 ? null : id);
@@ -956,6 +956,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         validateToolEditorFields(request, entity, id);
+        // A duplicate has a positive source ID but still uses the create action.
+        validatePublicationPlan(entity.getEditorFields(), target.isUpdate() && id > 0, id, errors);
         int parentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
         if (!GroupsDB.isGroupEditable(user, parentGroupId)) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance().getText("user.rights.no_folder_rights"));
@@ -966,6 +968,24 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         if (parentError != null) {
             errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText(parentError));
         }
+    }
+
+    /** Validate every Editor row before the first write and recheck direct or delayed saves. */
+    private void validatePublicationPlan(GroupEditorField fields, boolean edit, Long rowId, Errors errors) {
+        if (!fields.isPublishPlan()) return;
+        if (edit && fields.getPublishDate() != null && fields.getPublishDate().getTime() > Tools.getNow()) return;
+
+        String field = edit ? "editorFields.publishDate" : "editorFields.publishPlan";
+        if (AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+            String path = rowId == null ? field : "data." + rowId + "." + field;
+            throw new InvalidFolderToolInput(path + (edit
+                    ? " must be a future date in milliseconds since the Unix epoch or ISO 8601 format."
+                    : " is only supported when editing an existing folder."));
+        }
+
+        String key = edit ? "groupedit.scheduler.futureDate" : "groupedit.scheduler.editOnly";
+        if (errors == null) throwConstraintViolation(key);
+        else errors.rejectValue("errorField." + field, "400", getProp().getText(key));
     }
 
     /** Preserve settings that a partial tool edit would otherwise overwrite with Java defaults. */
@@ -1224,10 +1244,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
      */
     private void scheduleFutureUpdate(GroupDetails group, Identity user)
     {
+        validatePublicationPlan(group.getEditorFields(), true, null, null);
         Date date = group.getEditorFields().getPublishDate();
-        if (date.before(new Date())) {
-            return;
-        }
 
         int userId = -1;
         if(user != null) {

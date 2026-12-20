@@ -68,7 +68,9 @@ Priradiť stránku k hromadnému emailu - stránka bude dostupná pre hromadný 
 
 ## Karta Publikovanie
 
-V tejto karte môžete nastaviť publikovanie zmeny uloženia priečinka do budúcnosti. Ak nastavíte dátum a čas zmeny a zvolíte možnosť Naplánovať vykonanie zmien a priečinok uložíte, tak zmeny, ktoré ste vykonali sa neprejavia ihneď, ale až po zadanom dátume a čase. Môžete tak napr. zverejniť novú sekciu webu až v určitý čas. Publikovaná verzia bude mať hodnotu Menu na Nezobrazovať, nebude sa teda zatiaľ zobrazovať v menu. V načasovanej verzii napr. na zajtra ráno nastavíte hodnotu na Zobraziť. Zajtra ráno sa teda začne adresár zobrazovať v menu.
+Pri úprave existujúceho priečinka zvoľte **Naplánovať vykonanie zmien** a zadajte dátum a čas v budúcnosti. Ak termín chýba alebo už uplynul, WebJET zmenu odmietne a aktuálna verzia priečinka zostane bez zmeny. Vytvorenie ani duplikovanie priečinka sa nedá naplánovať.
+
+Ak sa má nová sekcia webu objaviť v menu napríklad zajtra ráno, pri vytváraní priečinka nastavte v poli **Menu** možnosť **Nezobraziť**. Potom priečinok otvorte, vyberte **Zobraziť** a naplánujte zmenu na zajtrajšie ráno.
 
 Ak existuje naplánovaná verzia na publikovanie v tejto karte ju uvidíte a môžete ju zmazať alebo načítať jej hodnoty do formuláru.
 

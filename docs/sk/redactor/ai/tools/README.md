@@ -22,6 +22,8 @@ Ak môžete upravovať stránky v priečinku `/Web/Novinky`, ale priečinok `/We
 
 Pri výpise priečinkov cez `groups_get_all` dostane asistent názov a celú cestu priečinka spolu s ID priečinka, nadradeného priečinka, hlavnej stránky a šablóny. Pred úpravou načíta úplné nastavenia priečinka cez `groups_get_one`.
 
+Pri [plánovaní zmeny priečinka](../../webpages/group.md#karta-publikovanie) asistent nastaví `editorFields.publishPlan=true` a do `editorFields.publishDate` zadá budúci termín v milisekundách od začiatku unixovej epochy alebo vo formáte ISO 8601. Ak termín chýba, už uplynul alebo ide o vytvorenie či duplikovanie priečinka, WebJET požiadavku odmietne (HTTP 400). Pri hromadnej úprave cez `groups_handle_editor` skontroluje plány všetkých riadkov pred prvým zápisom.
+
 Ak WebJET pri vytvorení priečinka automaticky vytvorí aj hlavnú stránku, nástroj `groups_add` vráti jej ID v poliach `defaultDocId` aj `editorFields.defaultDocDetails.docId`. Asistent tak môže upraviť vytvorenú stránku bez pridávania ďalšej. ID stránky dostane aj vtedy, keď priečinok čaká na schválenie.
 
 Asistent upravuje každú stránku samostatne cez `webpages_edit`. Pri každej úprave musí uviesť dostupnosť stránky (`body.available`) a požiadavku na publikovanie (`body.editorFields.requestPublish`). Ak vynechá zoznam prístupových alebo e-mailových skupín, WebJET zachová príslušný zoznam z upravovanej verzie. Prázdne pole `[]` zruší všetky priradenia v danom zozname.
