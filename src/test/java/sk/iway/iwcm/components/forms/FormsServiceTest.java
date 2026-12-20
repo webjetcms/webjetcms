@@ -16,11 +16,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -30,6 +33,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
@@ -49,12 +54,37 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
+import sk.iway.iwcm.form.FormDetails;
+import sk.iway.iwcm.form.XLSServlet;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.PermissionGroupBean;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
 class FormsServiceTest {
+
+    @Test
+    void exportsCheckboxCommasAsTextWithoutDecodingLiteralEntitiesTwice() throws IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Identity admin = new Identity();
+        admin.setAdmin(true);
+        request.getSession().setAttribute(Constants.USER_KEY, admin);
+        request.setParameter("formname", "autotest");
+        FormDetails row = new FormDetails();
+        row.setColNames(Map.of("combined", 0, "separate", 1, "literal", 2));
+        row.setData("combined~A&#44;B|separate~A,B|literal~&amp;#44;");
+        request.setAttribute("data", List.of(row));
+
+        XLSServlet.doExport(request, response);
+        try (var workbook = new HSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            var cells = workbook.getSheetAt(0).getRow(0);
+            assertEquals("A,B", cells.getCell(2).getStringCellValue());
+            assertEquals("A,B", cells.getCell(3).getStringCellValue());
+            assertEquals("&#44;", cells.getCell(4).getStringCellValue());
+        }
+        assertEquals("A,B", row.getNameValueTable().get("combined"));
+    }
 
     /** Removing a hidden empty option preserves the remaining label and submitted value before and after saving. */
     @ParameterizedTest
@@ -78,6 +108,44 @@ class FormsServiceTest {
             assertEquals(value, document.selectFirst("input").val());
             assertEquals(label, document.selectFirst("label").text());
         }
+    }
+
+    @Test
+    void splitsEscapedOptionsBeforeDecodingEachRowOnce() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.select")).thenReturn("");
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
+        String configured = ":|BA &#124; Centrum:BA1|Košice:KE&#124;2|A&amp;B, &#124;:X&amp;#124;Y";
+        assertArrayEquals(new String[] {":", "BA | Centrum:BA1", "Košice:KE|2", "A&B, |:X&#124;Y"},
+            FormsService.parseIterableValues(configured));
+
+        JSONObject item = new JSONObject().put("fieldType", "select").put("label", "City").put("value", configured);
+        String html = FormsService.replaceFields("<select>${iterable}</select>", "autotest", "", item,
+            "", false, false, new HashSet<>(), prop, null);
+        var options = Jsoup.parseBodyFragment(html).select("option");
+        assertEquals(List.of("", "BA | Centrum", "Košice", "A&B, |"), options.stream().map(Element::text).toList());
+        assertEquals(List.of("", "BA1", "KE|2", "X&#124;Y"), options.stream().map(Element::val).toList());
+    }
+
+    @Test
+    void removingEmptyOptionPreservesEscapedSingleChoice() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.checkboxgroup")).thenReturn("emptyOption");
+        String configured = ":|BA, &#124; Centrum:BA,SK&#124;1";
+        String filtered = FormsService.removeUnsupportedEmptyOption(configured, "checkboxgroup", prop);
+        assertArrayEquals(new String[] {"BA, | Centrum:BA,SK|1"}, FormsService.parseIterableValues(filtered));
+    }
+
+    @Test
+    void preservesLegacySeparatorsAndDecodesManualOptionsOnce() {
+        for (String options : List.of("A:one|B:two", "A:one,B:two", "A:one B:two")) {
+            assertArrayEquals(new String[] {"A:one", "B:two"}, FormsService.parseIterableValues(options));
+        }
+        assertArrayEquals(new String[] {"A|B:one&two"}, FormsService.parseIterableValues("A&#124;B:one&amp;two|"));
+        assertArrayEquals(new String[] {"A&#124;B:one&amp;two"}, FormsService.parseIterableValues("A&amp;#124;B:one&amp;amp;two|"));
+        // The original row boundaries cannot be recovered from an already split list.
+        assertArrayEquals(new String[] {":", "BA", "Centrum:BA1", "Košice:KE", "2"},
+            FormsService.parseIterableValues(":|BA | Centrum:BA1|Košice:KE|2"));
     }
 
     /** Hidden empty entries are ignored with legacy separators and with multiple or no remaining choices. */
@@ -116,7 +184,7 @@ class FormsServiceTest {
 
     /** Enumeration columns stay separate even when the template only displays the submitted value. */
     @ParameterizedTest
-    @CsvSource({"09:00,AM", "Morning,09:00", "Start: 09:00,slot:AM"})
+    @CsvSource({"09:00,AM", "Morning,09:00", "Start: 09:00,slot:AM", "BA | Centrum,KE|2", "A&#124;B,X&#124;Y"})
     void preservesColonsInEnumerationLabelsAndValues(String label, String value) {
         Prop prop = mock(Prop.class);
         when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option>${value}</option>");
@@ -134,13 +202,45 @@ class FormsServiceTest {
     }
 
     @Test
-    void manualOptionsStillSplitAtTheFirstColon() {
+    void manualOptionsSplitBeforeDecodingColonsAndPipes() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.select")).thenReturn("");
+        when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
+        String configured = ":|Ráno 09&#58;30:AM|Popoludnie:14&#58;00|Štart 09&#58;30 &#124; A:slot&#58;AM&#124;1"
+            + "|Čas 10&#58;00&#58;15:slot&#58;10&#58;00|Dvojbodka:&#58;|&amp;#58;:&amp;#124;|R&amp;D:&amp;#58;";
+        JSONObject item = new JSONObject().put("fieldType", "select").put("label", "Time").put("value", configured);
+        String html = FormsService.replaceFields("<select>${iterable}</select>", "autotest", "", item,
+            "", false, false, new HashSet<>(), prop, null);
+        var options = Jsoup.parseBodyFragment(html).select("option");
+        assertEquals(List.of("", "Ráno 09:30", "Popoludnie", "Štart 09:30 | A", "Čas 10:00:15", "Dvojbodka", "&#58;", "R&D"),
+            options.stream().map(Element::text).toList());
+        assertEquals(List.of("", "AM", "14:00", "slot:AM|1", "slot:10:00", ":", "&#124;", "&#58;"),
+            options.stream().map(Element::val).toList());
+        assertArrayEquals(new String[] {"Ráno 09:30:AM", "Popoludnie:14:00"},
+            FormsService.parseIterableValues("Ráno 09&#58;30:AM|Popoludnie:14&#58;00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {":|Dvojbodka:&#58;", "Dvojbodka:&#58;|", "Dvojbodka:&#58;"})
+    void aLiteralColonIsNotAnEmptyOption(String configured) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.hide.checkboxgroup")).thenReturn("emptyOption");
+        when(prop.getText("components.formsimple.iterable.checkboxgroup")).thenReturn("${value-label}");
+        var options = FormsService.getIterableOptions(configured, "checkboxgroup", prop);
+        assertEquals(1, options.size());
+        assertEquals("Dvojbodka", options.get(0).getLabel());
+        assertEquals(":", options.get(0).getValue());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Morning:09:00,Morning,09:00", "Ráno 09:30:AM|,Ráno 09,30:AM", "Dvojbodka::,Dvojbodka,:"})
+    void manualOptionsStillSplitAtTheFirstColon(String configured, String label, String value) {
         Prop prop = mock(Prop.class);
         when(prop.getText("components.formsimple.iterable.select")).thenReturn("<option value='${value}'>${value-label}</option>");
         when(prop.getText("components.formsimple.hide.select")).thenReturn("");
-        var option = FormsService.getIterableOptions("Morning:09:00", "select", prop).get(0);
-        assertEquals("Morning", option.getLabel());
-        assertEquals("09:00", option.getValue());
+        var option = FormsService.getIterableOptions(configured, "select", prop).get(0);
+        assertEquals(label, option.getLabel());
+        assertEquals(value, option.getValue());
     }
 
     @Test
@@ -331,6 +431,74 @@ class FormsServiceTest {
             verify(repository).findByFormNameAndDomainId("contact", 2);
             verify(repository).findByFormNameAndDomainId("other", 2);
         }
+    }
+
+    /** A heading belongs to a logical choice, independently of label formatting and option order. */
+    @ParameterizedTest
+    @ValueSource(strings = {"checkbox", "radio"})
+    void rendersChoiceHeadingOncePerDomName(String type) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading." + type, false))
+            .thenReturn("<div class=\"form-group mt-3\"><label class=\"first-time\">${label}</label></div>");
+        String input = "<div class=\"form-check\"><input class=\"${classes}form-check-input\" type=\"" + type
+            + "\" name=\"${id}\" id=\"${id}-${valueSanitized}\" value=\"${value}\"><label for=\"${id}-${valueSanitized}\">${value}</label></div>";
+        String mark = "<span class=\"text-danger requirement-mark\">&nbsp;*</span>";
+        JSONObject item = new JSONObject().put("fieldType", type).put("itemFormId", "f2-choice")
+            .put("label", "Choice").put("required", true).put("value", "One");
+        HashSet<String> seen = new HashSet<>();
+        String first = FormsService.replaceFields(input, "form", "", item, mark, false, true, seen, prop, null);
+        Document doc = Jsoup.parseBodyFragment(first);
+        assertEquals(1, doc.select(".col > [data-mf-heading=f2-choice] .first-time .requirement-mark").size());
+        assertEquals("f2-choice", doc.selectFirst("input").attr("name"));
+        assertEquals(doc.selectFirst("input").id(), doc.selectFirst(".form-check label").attr("for"));
+        item.put("label", "<em>Choice</em>").put("value", "Two");
+        String second = FormsService.replaceFields(input, "form", "", item, mark, false, true, seen, prop, null);
+        assertFalse(second.contains("first-time"));
+        item.put("itemFormId", "f2-different").put("label", "Choice");
+        String other = FormsService.replaceFields(input, "form", "", item, mark, false, false, seen, prop, null);
+        assertTrue(other.contains("data-mf-heading=\"f2-different\""));
+        if ("checkbox".equals(type)) {
+            assertEquals("Choice", doc.selectFirst("[data-mf-heading]").attr("data-mf-checkbox-label"));
+            assertEquals("Choice", Jsoup.parseBodyFragment(other).selectFirst("[data-mf-heading]").attr("data-mf-checkbox-label"));
+        }
+        String email = FormsService.replaceFields(input, "form", "", item, mark, true, false, new HashSet<>(), prop, null);
+        assertFalse(email.contains("data-mf-heading"));
+        assertTrue(email.contains("first-time"));
+    }
+
+    @Test
+    void emailRadioHeadingsFollowTheFieldIdRegardlessOfLabelFormatting() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading.radio", false)).thenReturn("<h3>${label}</h3>");
+        JSONObject item = new JSONObject().put("fieldType", "radio").put("itemFormId", "delivery-true")
+            .put("label", "Delivery").put("required", true);
+        HashSet<String> seen = new HashSet<>();
+        String input = "<input type='radio' name='${id}'>";
+        String first = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        item.put("label", "<em>Delivery</em>");
+        String second = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        item.put("itemFormId", "delivery-false").put("label", "Delivery");
+        String other = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        assertTrue(first.contains("<h3>"));
+        assertFalse(second.contains("<h3>"));
+        assertTrue(other.contains("<h3>"));
+    }
+
+    /** An optional choice keeps its custom marker ready without marking the option itself. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void preservesOptionalChoiceMarkWithOrWithoutHeading(boolean hasHeading) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading.checkbox", false))
+            .thenReturn(hasHeading ? "<h3>${label}</h3>" : "");
+        JSONObject item = new JSONObject().put("fieldType", "checkbox").put("itemFormId", "f1-check")
+            .put("label", "Confirm:").put("required", false);
+        String html = FormsService.replaceFields("<label><input name=\"${id}\" type=\"checkbox\">${label}</label>",
+            "form", "", item, "<b>Required</b>", false, false, new HashSet<>(), prop, null);
+        Document doc = Jsoup.parseBodyFragment(html);
+        String selector = hasHeading ? "div[data-mf-heading] h3" : "template[data-mf-heading]";
+        assertEquals("Required", doc.selectFirst(selector + " [data-mf-mark][hidden] b").text());
+        assertEquals("Confirm:", doc.selectFirst("label").text());
     }
 
     /** Nested templates expand settings once and never interpret expressions in inserted values. */

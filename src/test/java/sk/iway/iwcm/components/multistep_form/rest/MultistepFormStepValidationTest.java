@@ -252,6 +252,7 @@ class MultistepFormStepValidationTest {
 
                 if (shouldProceed) {
                     assertFalse(response.has("fieldErrors"));
+                    assertFalse(response.has("fieldErrorDetails"));
                     assertEquals(lastStep ? -1L : 3L, response.getLong("step-id"));
                     assertEquals("", request.getSession().getAttribute(sessionKey + "_invoice"));
                     assertEquals("", request.getSession().getAttribute(sessionKey + "_company"));
@@ -269,11 +270,20 @@ class MultistepFormStepValidationTest {
                 } else {
                     assertTrue(response.getJSONObject("fieldErrors").has("company"));
                     assertEquals("company - Required field\nInvalid format", response.getJSONObject("fieldErrors").getString("company"));
+                    JSONObject detail = response.getJSONObject("fieldErrorDetails").getJSONObject("company");
+                    assertEquals("required", detail.getString("type"));
+                    assertEquals("Invalid format", detail.getString("remaining"));
                     assertFalse(response.has("step-id"));
                     assertEquals("yes", request.getSession().getAttribute(sessionKey + "_invoice"));
                     assertEquals("Previous company", request.getSession().getAttribute(sessionKey + "_company"));
                     assertEquals("Draft company", draft.getString("company"));
                     assertEquals("  Draft note  ", draft.getString("note"));
+
+                    JSONObject blur = new JSONObject();
+                    request.setContent(new JSONObject().put("company", "Invalid!").toString().getBytes(StandardCharsets.UTF_8));
+                    service.validateField("contact-form", 2L, "company", request, blur);
+                    assertEquals("Invalid format", blur.getJSONObject("fieldErrors").getString("company"));
+                    assertEquals("format", blur.getJSONObject("fieldErrorDetails").getJSONObject("company").getString("type"));
                 }
             }
         }

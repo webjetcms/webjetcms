@@ -4,6 +4,10 @@
 
 > Vývojová verze aktualizovaná z main repozitáře.
 
+### Průlomové změny
+
+- **Vícekrokové formuláře** – pokud jste v názvech nebo hodnotách ručně zadaných možností používali HTML entity, po aktualizaci zkontrolujte pole **Povolené možnosti** na kartě **Pokročilé**. Namísto `&#44;` nebo `&euro;` zadejte přímo čárku `,` nebo znak `€`. Zkontrolujte také navazující podmínky zobrazení a povinnosti polí. Starší zápisy `&#58;` a `&#124;` zůstávají podporovány (#466).
+
 ### Tvorba webových stránek přímo v AI Čete
 
 V [AI Čete](redactor/ai/chat/README.md#volání-nástrojů) nyní můžete **vytvářet a upravovat webové stránky**, plánovat jejich zveřejnění i přidávat složky. Asistent volá nástroje a služby WebJET CMS s vašimi oprávněními. Pokud spravujete konfiguraci, můžete přímo v četě zjistit i změnit hodnotu konfigurační proměnné.

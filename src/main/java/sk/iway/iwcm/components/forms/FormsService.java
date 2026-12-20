@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.commons.text.StringSubstitutor;
+import org.eclipse.persistence.jpa.JpaCriteriaBuilder;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.springframework.beans.BeanWrapperImpl;
@@ -22,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +77,8 @@ import sk.iway.iwcm.utils.Pair;
  * @param <E> form entity type handled by the repository
  */
 public class FormsService<R extends FormsRepositoryInterface<E>, E extends FormsEntityBasic> {
+
+    public static final String ESCAPED_CHOICE_COMMA = "&#44;";
 
     /**
      * Identifies the supported form layouts and their persisted values.
@@ -546,12 +550,21 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                         String value = DatatableRestControllerV2.getCleanValue(paramsEntry.getValue());
                         if (key.startsWith("col_")) key = key.substring(4);
                         String searchParam = "%" + key + "~" + value + "%";
+                        Expression<String> data = root.get("data");
+                        if (value.contains(",")) {
+                            if (Constants.DB_TYPE == Constants.DB_MSSQL) {
+                                // SQL Server cannot apply REPLACE directly to an ntext column.
+                                JpaCriteriaBuilder eclipseLink = (JpaCriteriaBuilder) builder;
+                                data = eclipseLink.fromExpression(eclipseLink.toExpression(data).cast("NVARCHAR(MAX)"), String.class);
+                            }
+                            data = builder.function("replace", String.class, data, builder.literal(ESCAPED_CHOICE_COMMA), builder.literal(","));
+                        }
                         if (Constants.DB_TYPE==Constants.DB_ORACLE) {
-                            predicates.add(builder.like(builder.lower(root.get("data")), searchParam.toLowerCase()));
+                            predicates.add(builder.like(builder.lower(data), searchParam.toLowerCase()));
                         } else if (Constants.DB_TYPE==Constants.DB_PGSQL) {
-                            predicates.add(builder.like(builder.lower(builder.function("unaccent", String.class, root.get("data"))), DB.internationalToEnglish(searchParam).toLowerCase()));
+                            predicates.add(builder.like(builder.lower(builder.function("unaccent", String.class, data)), DB.internationalToEnglish(searchParam).toLowerCase()));
                         } else {
-                            predicates.add(builder.like(root.get("data"), searchParam));
+                            predicates.add(builder.like(data, searchParam));
                         }
                     }
                 }
@@ -587,6 +600,11 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         return dateRangePair;
     }
 
+    /** Returns the joined text for lists and exports, before HTML entities are unescaped. */
+    public static String decryptFormValue(String storedValue) {
+        return CryptoFactory.decrypt(storedValue).replace(ESCAPED_CHOICE_COMMA, ",");
+    }
+
     /**
      * Parses serialized submission data into named, decrypted values for DataTable rendering.
      *
@@ -612,7 +630,7 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 if (nameAndValueArray.length == 1) {
                     columnNamesAndValues.put(nameAndValueArray[0], "");
                 } else {
-                    columnNamesAndValues.put(nameAndValueArray[0], CryptoFactory.decrypt(nameAndValueArray[1]));
+                    columnNamesAndValues.put(nameAndValueArray[0], decryptFormValue(nameAndValueArray[1]));
                 }
 
                 //allow HTML for cleditor - unescape entities
@@ -992,24 +1010,23 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
                 // Prefer explicit itemFormId; fallback keeps backward compatibility.
                 String id = Tools.getStringValue(item.optString("itemFormId", ""), "");
+                boolean standaloneChoice = !isEmailRender && firstTimeHeadingSet != null && Tools.isNotEmpty(id)
+                    && ("checkbox".equals(fieldType) || "radio".equals(fieldType));
                 if (Tools.isEmpty(id)) id = DocTools.removeChars(label, true);
 
-                String classes = "";
-                if (required) {
-                    classes = "required ";
-                    if (Tools.isNotEmpty(requiredLabelAdd)) {
-                        //ak label konci na : pridaj required text pred dvojbodku
-                        if (label.endsWith(":")) label = label.substring(0, label.lastIndexOf(":")) + requiredLabelAdd + ":";
-                        else label += requiredLabelAdd;
-                    }
-                }
-
-                //skus zobrazit nadpis nad pole ak je definovany cez components.formsimple.firstTime.xxx
+                String classes = required ? "required " : "";
+                if (required && !standaloneChoice) label = addRequiredMark(label, requiredLabelAdd);
                 String firstTimeHeadingKey = "components.formsimple.firstTimeHeading." + fieldType;
                 String firstTimeHeading = prop.getText(firstTimeHeadingKey, false);
-                if (firstTimeHeadingSet != null && Tools.isNotEmpty(firstTimeHeading) && firstTimeHeading.equals(firstTimeHeadingKey) == false && firstTimeHeadingSet.contains(label) == false) {
-                    firstTimeHeadingSet.add(label);
-                    html = firstTimeHeading + html;
+                boolean hasHeading = Tools.isNotEmpty(firstTimeHeading) && !firstTimeHeadingKey.equals(firstTimeHeading);
+                // Individual options share a DOM name even when their labels have different formatting.
+                if (standaloneChoice) {
+                    if (firstTimeHeadingSet.add(id)) {
+                        html = choiceHeading(hasHeading ? firstTimeHeading : "", fieldType, label, required, requiredLabelAdd, formFields) + html;
+                    }
+                } else if (firstTimeHeadingSet != null && hasHeading) {
+                    String headingKey = isEmailRender && "radio".equals(fieldType) ? id : label;
+                    if (firstTimeHeadingSet.add(headingKey)) html = firstTimeHeading + html;
                 }
 
                 // Prepare nested templates before expanding any replacement values.
@@ -1044,10 +1061,12 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                 if (values != null) {
                     StringBuilder iterable = new StringBuilder();
                     int counter = 0;
+                    // Decoded manual options are plain text. Protect literal entities in HTML as well.
+                    boolean manualOptions = getEnumerationParameters(value) == null;
                     for (LabelValue option : values) {
                         Map<String, String> iterableFields = new HashMap<>(replacementFields);
-                        iterableFields.put("value", option.getValue());
-                        iterableFields.put("value-label", option.getLabel());
+                        iterableFields.put("value", manualOptions ? ResponseUtils.filter(option.getValue()) : option.getValue());
+                        iterableFields.put("value-label", manualOptions ? ResponseUtils.filter(option.getLabel()) : option.getLabel());
                         iterableFields.put("counter", String.valueOf(counter));
                         iterable.append(replaceFields(iterableCode, iterableFields)).append("\n");
                         counter++;
@@ -1070,6 +1089,26 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
        // Static choice templates are also rendered during validation. Resolve the user only for user codes.
        if (!html.contains("!")) return html;
        return DocTools.updateUserCodes(UsersDB.getCurrentUser(request), new StringBuilder(html)).toString();
+    }
+
+    /** Retain the configured marker even for a choice that only becomes required in the browser. */
+    private static String choiceHeading(String template, String fieldType, String label, boolean required, String requiredLabelAdd, Map<String, String> fields) {
+        String mark = "<span data-mf-mark" + (required ? "" : " hidden") + ">" + requiredLabelAdd + "</span>";
+        fields.put("choiceMark", mark);
+        if (template.isEmpty()) {
+            // The first visible option will host the marker instead.
+            return "<template data-mf-heading=\"${id}\">${choiceMark}</template>";
+        }
+        fields.put("choiceLabel", addRequiredMark(label, mark));
+        String heading = template.contains("${label}") ? template.replace("${label}", "${choiceLabel}") : template + "${choiceMark}";
+        String checkboxLabel = "checkbox".equals(fieldType) ? " data-mf-checkbox-label=\"${labelSanitized}\"" : "";
+        return "<div data-mf-heading=\"${id}\"" + checkboxLabel + ">" + heading + "</div>";
+    }
+
+    private static String addRequiredMark(String label, String mark) {
+        if (Tools.isEmpty(mark)) return label;
+        if (label.endsWith(":")) return label.substring(0, label.length() - 1) + mark + ":";
+        return label + mark;
     }
 
     /**
@@ -1117,14 +1156,38 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         if (params != null) return resolveEnumerationIterableValues(params);
 
         boolean separateLabels = autocomplete || template.contains("${value-label}");
+        String emptyLabel = "radiogroup".equals(fieldType) ? prop.getText("components.formsimple.emptyOptionLabel.radiogroup") : "";
+        String manualOptions = removeUnsupportedEmptyOption(value, fieldType, prop);
+        return parseManualOptions(splitManualIterableValues(manualOptions), separateLabels, emptyLabel);
+    }
+
+    /** Read manual label/value pairs without resolving live enumerations for historical answers. */
+    public static List<LabelValue> getManualOptions(String value) {
+        if (getEnumerationParameters(value) != null) return List.of();
+        String normalized = Tools.getStringValue(value, "").trim();
+        // Older editors saved a single label:value pair without a trailing pipe. Split it only at
+        // the colon so spaces stay in the historical label and value. A standalone ":" is the empty option.
+        int colon = normalized.indexOf(':');
+        boolean singlePair = colon > 0 && colon < normalized.length() - 1 && colon == normalized.lastIndexOf(':');
+        if (singlePair && !normalized.contains("|") && !normalized.contains(",") && !normalized.contains(" : ")) {
+            return parseManualOptions(new String[] {normalized}, true, "");
+        }
+        return parseManualOptions(splitManualIterableValues(normalized), true, "");
+    }
+
+    private static List<LabelValue> parseManualOptions(String[] tokens, boolean separateLabels, String emptyLabel) {
         List<LabelValue> options = new ArrayList<>();
-        for (String token : parseManualIterableValues(removeUnsupportedEmptyOption(value, fieldType, prop))) {
+        for (String token : tokens) {
             if (":".equals(token)) {
-                String label = "radiogroup".equals(fieldType) ? ResponseUtils.filter(prop.getText("components.formsimple.emptyOptionLabel.radiogroup")) : "";
-                options.add(new LabelValue(label, ""));
+                options.add(new LabelValue(emptyLabel, ""));
             } else {
                 int separator = separateLabels ? token.indexOf(':') : -1;
-                options.add(separator < 0 ? new LabelValue(token, token) : new LabelValue(token.substring(0, separator), token.substring(separator + 1)));
+                if (separator < 0) {
+                    String text = decodeOptionPart(token);
+                    options.add(new LabelValue(text, text));
+                } else {
+                    options.add(new LabelValue(decodeOptionPart(token.substring(0, separator)), decodeOptionPart(token.substring(separator + 1))));
+                }
             }
         }
         return options;
@@ -1132,20 +1195,20 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
     /**
      * Preserves the legacy token format for callers expecting strings. Use
-     * {@link #getIterableOptions} to keep colons in enumeration labels and values unambiguous.
+     * {@link #getIterableOptions} to keep colons in labels and values unambiguous.
      *
      * @param value  serialized options
      * @return resolved option tokens, or an empty array for an empty or invalid enumeration configuration
      */
     public static String[] parseIterableValues(String value) {
         String params = getEnumerationParameters(value);
-        if (params == null) return parseManualIterableValues(value);
+        if (params == null) return Arrays.stream(splitManualIterableValues(value)).map(FormsService::decodeOptionPart).toArray(String[]::new);
         return resolveEnumerationIterableValues(params).stream()
             .map(option -> option.getLabel() + ":" + option.getValue())
             .toArray(String[]::new);
     }
 
-    private static String[] parseManualIterableValues(String value) {
+    private static String[] splitManualIterableValues(String value) {
         String normalized = Tools.getStringValue(value, "").trim();
         if (Tools.isEmpty(normalized)) return new String[0];
 
@@ -1154,6 +1217,12 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
         else if (normalized.contains(",")) delimiter = ",";
 
         return Tools.getTokens(normalized, delimiter, true);
+    }
+
+    // Split rows and pairs before decoding. Decode ampersands last to preserve literal entity text.
+    private static String decodeOptionPart(String text) {
+        return text.replace("&#58;", ":").replace("&#124;", "|").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
     }
 
     /** Read the display label and submitted value directly from their configured columns. */

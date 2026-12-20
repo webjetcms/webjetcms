@@ -4,6 +4,10 @@
 
 > Development version updated from the main repository.
 
+### Groundbreaking changes
+
+- **Multi-step forms** - if you used HTML entities in the names or values of manually entered options, check the **Allowed options** field on the **Advanced** tab after the upgrade. Instead of `&#44;` or `&euro;`, enter a comma `,` or a character `€` directly. Also check the following display conditions and field obligations. The older notations `&#58;` and `&#124;` remain supported (#466).
+
 ### Website creation directly in AI Chat
 
 In [AI Chat](redactor/ai/chat/README.md#tool-calls) you can now **create and edit websites**, schedule their publication, and add folders. The assistant calls WebJET CMS tools and services with your permissions. If you manage the configuration, you can find out and change the value of a configuration variable directly in the chat.

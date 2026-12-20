@@ -8,6 +8,7 @@ var newMultistepFormName;
 var duplicatedMultistepFormName;
 var specialFormName;
 var emptyOptionFormName;
+var choiceFormName;
 var stepOrderFormName;
 Before(({ I, DT, login }) => {
     login('admin');
@@ -17,6 +18,7 @@ Before(({ I, DT, login }) => {
         duplicatedMultistepFormName = "multistepform_duplicate_autotest_" + randomNumber;
         specialFormName = "multistep_new_logic_autotest_" + randomNumber;
         emptyOptionFormName = "multistep_empty_option_autotest_" + randomNumber;
+        choiceFormName = "multistep_choice_autotest_" + randomNumber;
         stepOrderFormName = "step_order_autotest_" + randomNumber;
     }
 
@@ -1340,6 +1342,63 @@ Scenario('Field step labels follow drag-and-drop order immediately and after rel
 Scenario('Cleanup step order autotest form', ({ I, DT }) => {
     I.amOnPage('/apps/form/admin/');
     DT.filterEquals('formName', stepOrderFormName);
+    DT.deleteAll('formsDataTable');
+});
+
+Scenario('Standalone choices require a value even when selection is optional', ({ I, DT, DTE }) => {
+    I.amOnPage('/apps/form/admin/');
+    I.clickCss('#formsDataTable_wrapper button.buttons-create');
+    DTE.waitForEditor('formsDataTable');
+    DTE.fillField('formName', choiceFormName);
+    DTE.save();
+    I.waitForVisible('#formStepsDataTable tbody tr.selected');
+
+    const valueField = '#DTE_Field_value';
+    function expectMissingValue() {
+        DTE.save();
+        I.waitForText('Zadajte hodnotu, ktorá sa odošle po označení tejto možnosti.', 10, '.DTE_Field_Name_value.is-invalid');
+        I.seeElement(valueField);
+    }
+
+    for (const [type, label, value] of [
+        ['Zaškrtávacie pole', 'Confirmation autotest', 'Áno'],
+        ['Výberové pole (radio)', 'Delivery autotest', 'Kuriér']
+    ]) {
+        I.click(DT.btn.formItems_add_button);
+        DTE.waitForEditor('formItemsDataTable');
+        selectFieldType(I, type);
+        DTE.fillQuill('label', label);
+        I.checkOption('#DTE_Field_required_0');
+        expectMissingValue();
+        I.clickCss('#pills-dt-formItemsDataTable-basic-tab');
+        I.uncheckOption('#DTE_Field_required_0');
+        expectMissingValue();
+        I.fillField(valueField, '   ');
+        expectMissingValue();
+        I.fillField(valueField, value);
+        DTE.save('formItemsDataTable', true);
+        I.waitForVisible('div.stepPreview input[value="' + value + '"]');
+
+        I.click(locate('#formItemsDataTable tbody td').withText(label));
+        I.click(DT.btn.formItems_edit_button);
+        DTE.waitForEditor('formItemsDataTable');
+        I.checkOption('#DTE_Field_required_0');
+        I.clickCss('#pills-dt-formItemsDataTable-advanced-tab');
+        I.seeInField(valueField, value);
+        I.clearField(valueField);
+        expectMissingValue();
+        I.fillField(valueField, value);
+        DTE.save('formItemsDataTable', true);
+        I.waitForVisible('div.stepPreview input.required[value="' + value + '"]');
+    }
+
+    createAndFillFormItem(I, DT, DTE, 'Súhlas s podmienkami', true, 'Consent autotest', null, null, null);
+    I.waitForVisible('div.stepPreview input[type="checkbox"][value="true"]');
+});
+
+Scenario('Cleanup standalone choices autotest form', ({ I, DT }) => {
+    I.amOnPage('/apps/form/admin/');
+    DT.filterEquals('formName', choiceFormName);
     DT.deleteAll('formsDataTable');
 });
 

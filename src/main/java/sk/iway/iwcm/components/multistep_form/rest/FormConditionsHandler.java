@@ -338,11 +338,10 @@ public class FormConditionsHandler {
 
     /**
      * Build a JSON map of requirement conditions for the given step.
-     * Structure mirrors getVisibilityConditions: keys are itemFormId, values contain
-     * "conditions" array and "required" boolean (true when cross-step conditions are all met).
+     * Individual radios use the same zero-based option index as visibility conditions.
      *
      * @param stepId ID of the step
-     * @return JSONObject where keys are itemFormId and values are objects with "conditions" array and "required" boolean
+     * @return conditions and initial required state keyed by itemFormId or itemFormId:index for individual radios
      */
     public final JSONObject getRequirementConditions(Long stepId) {
         return getConditionalMap(stepId, ConditionType.REQUIREMENT, "required", true, "requirement");
@@ -374,7 +373,7 @@ public class FormConditionsHandler {
         Map<String, Integer> radioCounts = new HashMap<>();
         for (FormItemEntity stepItem : stepItems) {
             String target = stepItem.getItemFormId();
-            if (conditionType == ConditionType.VISIBILITY && "radio".equals(stepItem.getFieldType())) {
+            if ("radio".equals(stepItem.getFieldType())) {
                 // Count every rendered option, including those without a condition.
                 int index = radioCounts.merge(target, 1, Integer::sum) - 1;
                 target += ":" + index;

@@ -9,6 +9,7 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.components.forms.FormsService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.users.UserDetails;
 
@@ -258,7 +259,7 @@ public class XLSServlet extends HttpServlet
                }
                else
                {
-                   text = Tools.unescapeHtmlEntities(CryptoFactory.decrypt(text));
+                   text = Tools.unescapeHtmlEntities(FormsService.decryptFormValue(text));
                }
                text = text.trim();
 
