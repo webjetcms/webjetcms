@@ -128,6 +128,8 @@ components.formsimple.input.wysiwyg=<div class="form-group"><label for="${id}">$
 components.formsimple.hide.wysiwyg=placeholder
 ```
 
+If the template for a single checkbox or radio uses `value="${value}"` or `value="${valueSanitized}"`, the [multistep form](../multistep-form/README.md) editor requires a **Prefilled value**. Therefore, leave the `value` field available in the `components.formsimple.hide.NAZOV` key. If the value should be hidden from the editor, set it directly in the template, for example `value="true"` as in the terms and conditions agreement.
+
 !>**Warning for multi-step forms:** a custom definition `components.formsimple.input.NAZOV` that contains a native element `<input type="file">` will not work. File uploads are only supported using the `Dropzone` component.
 The following tags can be used in the code, which will be replaced when the form is displayed:
 

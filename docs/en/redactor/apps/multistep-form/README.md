@@ -52,7 +52,9 @@ A web designer can also edit the [HTML button code](../formsimple/README.md#html
 
 The **Back** button will save the data in progress even without filling in all the required fields. When you return to a step, the texts, selections and completed uploads will be restored. Deleting a value or canceling a selection will also be preserved. CAPTCHA verification must be repeated. If the data cannot be saved, you will remain in the current step and can try returning again.
 
-The data is validated when you continue forward. The values ​​of hidden fields are preserved in case they are displayed again, but they are not used when you submit the step.
+When moving to the next step, the form checks the visible fields. If the visitor hides a field by changing the selection, its last value remains in progress even after moving to another step and returning. This is already true in the first step. If the visitor deleted text or deselected before hiding, the field will remain empty.
+
+For example, with **Courier** shipping, a visitor corrects the phone number and then selects **Personal Collection**. The number is hidden. If they go back from the next step and select **Courier**, they will see the corrected number. If they complete the form with personal collection, the number will not be saved in the response and will not appear in the email or PDF.
 
 !>**Warning:** Please use the **Back** button on the form. Data retention is temporary and does not allow you to continue after refreshing or closing the page.
 
@@ -101,12 +103,20 @@ The editor for adding and editing items is special in that it changes its conten
 
 **Allowed Value** rules are checked for a mandatory field even if it is empty. For an optional field, they are checked only if the field is filled in. When submitting a step, the obligation is determined by the **Requirement** card, if it contains conditions, otherwise by the **Required Field** radio button.
 
-In the **Advanced** tab, you can set additional optional parameters such as:
+If the visitor forgets to select a required option when moving to the next step, the message disappears immediately after the selection. With autocomplete, a suggestion must be selected from the list. The message also disappears when the field is hidden or an empty field is no longer required. However, if the visitor entered the email in the wrong format, the warning about the incorrect format will remain even for an optional field.
+
+On the **Advanced** tab, you can also set the following parameters:
 
 - **Form Step** - the step the item belongs to, so you can easily move the item to another step.
 - **Order** - determines the order of the item within the step.
-- **Prefilled value** - a value that will be displayed filled in the field, so the user does not have to set a value if it is generally known. This field is only displayed if it is not a select field type item.
+- **Prefilled value** - will appear as the initial text in the text field. For a single field of type **Check box** or **Radio field**, enter the option text, for example *Yes* or *Courier*. The visitor will see it next to the box and this text will be sent when checked. For radios with the same name, enter a different value for each option.
 - **Allowed options** - for a selection field type item (select, checkbox group, radio group, autocomplete, etc.), you can manually define a list of options. Each option consists of the text displayed to the user and the value sent when the form is submitted. Options can be added, removed, and reordered using `drag & drop`. With the **Add empty option** switch - you can also insert an option without a value at the beginning of a selection list or group of selection fields. The switch is disabled for a new field. The field is displayed only if the **Use link to code list** option is not enabled.
+
+You can directly type a colon `:` and a vertical bar `|` in both the name and value of a manually entered option. If you enter a name `Ráno 09:30` and a value `AM`, the visitor will see the full name and the form will be submitted `AM`. For a name `Popoludnie` and a value `14:00`, use the full value `14:00` in the conditions. A name `BA | Centrum` and a value `BA|1` on one line will create one option.
+
+In the older `Morning:09:00` notation, the name `Morning` and the value `09:00` remain. If part of the name or value is missing in the older form or the option is split across multiple lines, correct it in the editor. The original contents of both columns cannot be reliably restored.
+
+After the fix, also check the following conditions. If you have `&#58;` or `&#124;` entries stored in older data, autocomplete and conditions read them as `:` or `|`.
 
 ![](form-item-editor-advanced.png)
 
@@ -123,7 +133,9 @@ When submitting a step, WebJET CMS verifies that each selected value is among th
 
 If you remove an already selected option while filling out the form, when the visitor submits the form, they will be returned to the appropriate step and can correct their selection.
 
-With a separate checkbox, WebJET CMS will automatically validate the value of the checked option. If you want to require **Agreement with terms**, just enable **Required field**.
+For a single checkbox and radio, fill in the **Prefilled value** even if the selection is optional or its requirement depends on a condition on the **Required** tab. Spaces alone are not enough. If an older item has a blank value, open it and fill in the value on the **Advanced** tab. Until you fill it in, the visitor will not be able to complete the required selection.
+
+For the type **Consent to terms**, `true` will be automatically sent after checking. If you want to require consent, just turn on **Required field**.
 
 If you want to define your own form items, or want to change existing ones, or change what settings are available for individual item types, see the documentation in the [Form Items] section(../formsimple/README.md#information-for-web-designers).
 
@@ -198,7 +210,7 @@ Available brands are:
 
 You can insert the value of an already filled item into the **Introductory text** of the next step or into the [email version page](../form/README.md#tab---settings) tag with `!identifikator-polozky!`. The identifier is displayed when editing a saved item.
 
-For example, if the item has an identifier of `emailova-adresa-1`, use the tag `!emailova-adresa-1!`. When the next step is displayed or the email is created, the tag is replaced with the submitted value. If the item has not yet been filled in, it is replaced with an empty value.
+For example, if the item has the identifier `emailova-adresa-1`, use the tag `!emailova-adresa-1!`. When the next step is displayed or the email is created, the tag is replaced with the confirmed value. If the item was left blank or hidden when the step was confirmed, nothing is printed in place of the tag.
 
 ### Conditional display/validation of an item
 
@@ -263,9 +275,14 @@ Each condition contains the following parameters:
 - Conditions are evaluated continuously while completing a step.
 - If **Display conditions** are met, the field will be displayed, otherwise it will be hidden.
 - If **Requirement conditions** are met, the field is required, otherwise it is optional.
+- In the saved HTML copy and in the standard HTML email, an asterisk indicates fields that were required when the form was submitted. When you return to the previous step, the last confirmed answers are decisive. Hidden fields will not be displayed.
+- If selection is required, a single asterisk appears next to the title of a single checkbox or group of single radio buttons. If the template does not have a title, the asterisk appears next to the first visible option. When conditions hide the last option, the title is also hidden.
+- For separate radio buttons with the same name and the **Required Field** radio button setting, the requirement conditions are evaluated for each option separately. If at least one visible option requires a selection, the visitor must select one of the visible options.
+- If a visitor does not select a required option in a group of individual radio buttons, the error message will be displayed once under the last visible option. If the condition hides it, the message will be moved under the last of the remaining options. When all options are hidden, the message will disappear.
+- If an already selected option reappears after changing the condition, the missing selection message will disappear as soon as the option is available and has a non-empty value. The visitor does not need to select it again.
 - When selecting multiple options, their values are compared as one text in the order they are submitted, for example `SK,CZ`. Empty values and values containing only spaces are skipped. If the visitor does not select anything, the condition **is empty** is valid.
-- A hidden field is not submitted or validated. The display conditions and obligations of other fields treat it as empty. If the field is displayed again in the same step, the form will use its original value again.
-- If a field is hidden, it can never be required at the same time.
+- The hidden field is not required and is not validated by the form. The display conditions and obligations in this and the next steps treat it as empty.
+- When the field is displayed again in the same step or after [returning to step](#returning-to-previous-step), the last processed value is restored. The next time the step is confirmed, the form checks it against the current rules and allowed options.
 
 #### Important limitations
 
