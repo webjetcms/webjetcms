@@ -3,9 +3,11 @@ package sk.iway.iwcm.components.multistep_form.rest;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -316,16 +318,23 @@ public class FormHtmlHandler {
     private StringBuilder getStepItems(Long stepId, HttpServletRequest request) {
         StringBuilder stepItemsHtml = new StringBuilder();
 
-        FormConditionsHandler conditions = isEmailRender ? new FormConditionsHandler(formName, request) : null;
-
-        for(FormItemEntity stepItem : formItemsRepository.getAllStepItems(stepId, CloudToolsForCore.getDomainId())) {
-            if (conditions != null && Tools.isTrue(conditions.isFieldHiddenByCondition(stepItem, conditionValues))) continue;
-
-            JSONObject item = getTemplateItem(stepItem, isEmailRender ? "" : getDomIdPrefix(), prop);
-            if (conditions != null) {
-                Boolean required = conditions.isFieldRequiredByCondition(stepItem, conditionValues);
-                if (required != null) item.put("required", required);
+        List<FormItemEntity> stepItems = formItemsRepository.getAllStepItems(stepId, CloudToolsForCore.getDomainId());
+        Set<String> requiredIds = new HashSet<>();
+        if (isEmailRender) {
+            FormConditionsHandler conditions = new FormConditionsHandler(formName, request);
+            List<FormItemEntity> visibleItems = new ArrayList<>();
+            // Resolve requirements before rendering the first radio, since a later option can require the group.
+            for (FormItemEntity item : stepItems) {
+                if (Tools.isTrue(conditions.isFieldHiddenByCondition(item, conditionValues))) continue;
+                visibleItems.add(item);
+                if (MultistepFormsService.isFieldRequired(item, conditionValues, conditions)) requiredIds.add(item.getItemFormId());
             }
+            stepItems = visibleItems;
+        }
+
+        for (FormItemEntity stepItem : stepItems) {
+            JSONObject item = getTemplateItem(stepItem, isEmailRender ? "" : getDomIdPrefix(), prop);
+            if (isEmailRender) item.put("required", requiredIds.contains(stepItem.getItemFormId()));
             String fieldType = stepItem.getFieldType();
             String itemHtml = FormsService.replaceFields(prop.getText("components.formsimple.input." + fieldType), this.formName, formSettings, recipients, item, requiredLabelAdd, isEmailRender, rowView, firstTimeHeadingSet, prop, request);
 

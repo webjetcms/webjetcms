@@ -1018,8 +1018,9 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
                     if (firstTimeHeadingSet.add(id)) {
                         html = choiceHeading(hasHeading ? firstTimeHeading : "", label, required, requiredLabelAdd, formFields) + html;
                     }
-                } else if (firstTimeHeadingSet != null && hasHeading && firstTimeHeadingSet.add(label)) {
-                    html = firstTimeHeading + html;
+                } else if (firstTimeHeadingSet != null && hasHeading) {
+                    String headingKey = isEmailRender && "radio".equals(fieldType) ? id : label;
+                    if (firstTimeHeadingSet.add(headingKey)) html = firstTimeHeading + html;
                 }
 
                 // Prepare nested templates before expanding any replacement values.

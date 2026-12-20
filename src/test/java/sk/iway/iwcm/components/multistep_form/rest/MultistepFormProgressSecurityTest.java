@@ -1636,6 +1636,47 @@ class MultistepFormProgressSecurityTest {
         assertFalse(city.getRequired());
     }
 
+    /** A blank city condition leaves that option statically required. The submitted city is KE. */
+    @ParameterizedTest
+    @CsvSource({
+        "BA,   , false, Delivery *",
+        "  , BA, false, Delivery *",
+        "KE, KE, false, Delivery *",
+        "BA, BA, false, Delivery",
+        "BA,   , true,  Delivery"
+    })
+    void rendersOneRadioHeadingForVisibleOptions(String homeRequiredIn, String officeRequiredIn,
+            boolean hideOffice, String expectedHeading) throws Exception {
+        prepareCopyTemplates();
+        Prop prop = Prop.getInstance(request);
+        Mockito.when(prop.getText("components.formsimple.firstTimeHeading.radio", false))
+            .thenReturn("<label class='first-time'>${label}</label>");
+        field(2, "city", "select", true).setValue("Bratislava:BA|Košice:KE");
+        FormItemEntity home = field(2, "delivery-true", "radio", true);
+        home.setLabel("Delivery");
+        home.setValue("Home");
+        FormItemEntity office = field(2, "delivery-true", "radio", true);
+        office.setLabel("Delivery");
+        office.setValue("Office");
+        if (homeRequiredIn != null) condition(home, ConditionType.REQUIREMENT, "city", homeRequiredIn);
+        if (officeRequiredIn != null) condition(office, ConditionType.REQUIREMENT, "city", officeRequiredIn);
+        if (hideOffice) condition(office, ConditionType.VISIBILITY, "city", "BA");
+
+        assertEquals(2, submit(1, first("Visitor", token(1))).getLong("step-id"));
+        allowFinal = true;
+        JSONObject answers = new JSONObject().put("city", "KE").put("delivery-true", "Home");
+        assertEquals(-1, submit(2, answers).getLong("step-id"));
+
+        for (String html : renderCopies()) {
+            var copy = Jsoup.parse(html);
+            assertEquals(List.of(expectedHeading), copy.select("label.first-time").eachText());
+            assertEquals(hideOffice ? 1 : 2, copy.select(".emailinput-radio").size());
+            assertEquals(1, copy.select(".emailinput-radio.input-checked").size());
+        }
+        assertTrue(home.getRequired());
+        assertTrue(office.getRequired());
+    }
+
     /** Same-step rules compare the exact choice, before escaping separators and trimming for display. */
     @ParameterizedTest
     @ValueSource(strings = {"Česká republika", " SK~A&B|C "})

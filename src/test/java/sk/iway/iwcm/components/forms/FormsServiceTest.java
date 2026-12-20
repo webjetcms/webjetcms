@@ -462,6 +462,24 @@ class FormsServiceTest {
         assertTrue(email.contains("first-time"));
     }
 
+    @Test
+    void emailRadioHeadingsFollowTheFieldIdRegardlessOfLabelFormatting() {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.firstTimeHeading.radio", false)).thenReturn("<h3>${label}</h3>");
+        JSONObject item = new JSONObject().put("fieldType", "radio").put("itemFormId", "delivery-true")
+            .put("label", "Delivery").put("required", true);
+        HashSet<String> seen = new HashSet<>();
+        String input = "<input type='radio' name='${id}'>";
+        String first = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        item.put("label", "<em>Delivery</em>");
+        String second = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        item.put("itemFormId", "delivery-false").put("label", "Delivery");
+        String other = FormsService.replaceFields(input, "form", "", item, "*", true, false, seen, prop, null);
+        assertTrue(first.contains("<h3>"));
+        assertFalse(second.contains("<h3>"));
+        assertTrue(other.contains("<h3>"));
+    }
+
     /** An optional choice keeps its custom marker ready without marking the option itself. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

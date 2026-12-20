@@ -1804,6 +1804,12 @@ public class MultistepFormsService {
         }
     }
 
+    /** A requirement condition overrides the static flag in both validation and rendered copies. */
+    static boolean isFieldRequired(FormItemEntity field, JSONObject answers, FormConditionsHandler conditions) {
+        Boolean required = conditions == null ? null : conditions.isFieldRequiredByCondition(field, answers);
+        return required != null ? required : Tools.isTrue(field.getRequired());
+    }
+
     /**
      * Validates step fields against allowed choices, required, CAPTCHA, XSS, and regular-expression rules.
      * Multi-upload fields are handled separately by {@link #validateFileFields}.
@@ -1878,14 +1884,7 @@ public class MultistepFormsService {
                 continue;
             }
 
-            // Check if field is required (static flag or dynamic requirement conditions) - IF requiredByFields is set (is not null) use it as higher priority indicator
-            Boolean requiredByFields = formConditionsHandler == null ? null : formConditionsHandler.isFieldRequiredByCondition(stepItem, received);
-            boolean isRequired;
-            if (requiredByFields == null) {
-                isRequired = Tools.isTrue(stepItem.getRequired());
-            } else {
-                isRequired = Tools.isTrue(requiredByFields);
-            }
+            boolean isRequired = isFieldRequired(stepItem, received, formConditionsHandler);
             boolean missing = false;
             if(isRequired) {
                 String[] values = asArray(itemFormId, received);
