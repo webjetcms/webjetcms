@@ -169,11 +169,17 @@ export function createOptionsFieldType(config) {
             let rowAdded = false;
             if (val && val.length > 0) {
                 const formOptions = isEmptyOptionAllowed(conf);
-                let delimiter = ",";
-                if (val.includes("|")) delimiter = "|";
-                else if (formOptions && !val.includes(",")) delimiter = " ";
+                let parts;
+                if (val.includes("|")) parts = val.split("|");
+                else if (!formOptions || val.includes(",")) parts = val.split(",");
+                else {
+                    // Older editors saved a single label:value pair without a trailing pipe.
+                    // Split that pair only at the colon. A standalone ":" is the empty option.
+                    const singlePair = /^[^:]+:[^:]+$/.test(val.trim()) && !val.includes(" : ");
+                    parts = singlePair ? [val] : val.split(" ");
+                }
 
-                for (const part of val.split(delimiter)) {
+                for (const part of parts) {
                     if (formOptions && part.trim() === "") continue;
                     if (formOptions && part.trim() === ":") {
                         setEmptyOptionSelected(conf, true);

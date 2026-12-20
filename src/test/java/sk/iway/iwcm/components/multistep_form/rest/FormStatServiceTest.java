@@ -46,6 +46,12 @@ class FormStatServiceTest {
     /** Legacy and re-saved options must resolve identically without interpreting literal entities twice. */
     @ParameterizedTest
     @CsvSource({
+        // Older editors omitted the trailing pipe. Split a single pair at the colon so spaces
+        // stay in the label or value, while two complete pairs can still be separated by a space.
+        "Osobný odber:pickup,pickup,Osobný odber",
+        "Odber:store pickup,store pickup,Odber",
+        "A:one B:two,one,A",
+        "A:one B:two,two,B",
         "Morning:09:00,09:00,Morning",
         "Morning:09&#58;00|,09:00,Morning",
         "Morning:09:00,00,00",

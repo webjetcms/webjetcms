@@ -1156,18 +1156,27 @@ public class FormsService<R extends FormsRepositoryInterface<E>, E extends Forms
 
         boolean separateLabels = autocomplete || template.contains("${value-label}");
         String emptyLabel = "radiogroup".equals(fieldType) ? prop.getText("components.formsimple.emptyOptionLabel.radiogroup") : "";
-        return parseManualOptions(removeUnsupportedEmptyOption(value, fieldType, prop), separateLabels, emptyLabel);
+        String manualOptions = removeUnsupportedEmptyOption(value, fieldType, prop);
+        return parseManualOptions(splitManualIterableValues(manualOptions), separateLabels, emptyLabel);
     }
 
     /** Read manual label/value pairs without resolving live enumerations for historical answers. */
     public static List<LabelValue> getManualOptions(String value) {
         if (getEnumerationParameters(value) != null) return List.of();
-        return parseManualOptions(value, true, "");
+        String normalized = Tools.getStringValue(value, "").trim();
+        // Older editors saved a single label:value pair without a trailing pipe. Split it only at
+        // the colon so spaces stay in the historical label and value. A standalone ":" is the empty option.
+        int colon = normalized.indexOf(':');
+        boolean singlePair = colon > 0 && colon < normalized.length() - 1 && colon == normalized.lastIndexOf(':');
+        if (singlePair && !normalized.contains("|") && !normalized.contains(",") && !normalized.contains(" : ")) {
+            return parseManualOptions(new String[] {normalized}, true, "");
+        }
+        return parseManualOptions(splitManualIterableValues(normalized), true, "");
     }
 
-    private static List<LabelValue> parseManualOptions(String value, boolean separateLabels, String emptyLabel) {
+    private static List<LabelValue> parseManualOptions(String[] tokens, boolean separateLabels, String emptyLabel) {
         List<LabelValue> options = new ArrayList<>();
-        for (String token : splitManualIterableValues(value)) {
+        for (String token : tokens) {
             if (":".equals(token)) {
                 options.add(new LabelValue(emptyLabel, ""));
             } else {

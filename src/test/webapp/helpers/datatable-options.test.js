@@ -104,6 +104,22 @@ test('Only the separator between the two inputs is stored as a raw colon', t => 
     }
 });
 
+// Older editors omitted the trailing pipe for one option. The colon separates its
+// label and value, so spaces in either input must survive opening and saving it.
+for (const [stored, options, saved] of [
+    ['Osobný odber:pickup', [['Osobný odber', 'pickup']], 'Osobný odber:pickup|'],
+    ['Odber:store pickup', [['Odber', 'store pickup']], 'Odber:store pickup|'],
+    ['A:one B:two', [['A', 'one'], ['B', 'two']], 'A:one|B:two']
+]) {
+    test(`Reads and saves legacy manual options: ${stored}`, t => {
+        const { field, conf, wrapper } = fixture(t);
+        field.set(conf, stored);
+        const rows = wrapper.find('.options-input-row').toArray();
+        assert.deepEqual(rows.map(row => Array.from(row.querySelectorAll('input'), input => input.value)), options);
+        assert.equal(field.get(conf), saved);
+    });
+}
+
 test('Legacy options use the first colon as the separator and retain the whole value', t => {
     const { field, conf, wrapper } = fixture(t);
     field.set(conf, 'Morning:09:00');
@@ -147,6 +163,9 @@ test('Multiple choices and legacy separators preserve order and empty-option sta
         assert.equal(wrapper.find('.options-empty-option-btn').prop('checked'), true);
         assert.equal(field.get(conf), ':|First:one|Second:two');
     }
+    field.set(conf, 'A : B');
+    assert.equal(wrapper.find('.options-empty-option-btn').prop('checked'), true);
+    assert.equal(field.get(conf), ':|A:A|B:B');
 });
 
 test('Empty fields retain one editable row without inventing a choice', t => {
