@@ -1,5 +1,24 @@
 let autocompleteAssetsPromise;
 
+/** Attach the configured mark to the label of a standalone choice without a heading. */
+function placeChoiceMark(mark, input) {
+    const label = input.labels?.[0] || input.parentElement;
+    if (mark.parentElement !== label) label.appendChild(mark);
+}
+
+/** The read-only step preview uses the required state rendered by the server. */
+export function initPreviewChoiceMarks(root) {
+    for (const template of root.querySelectorAll('template[data-mf-heading]')) {
+        const mark = template.content.querySelector('[data-mf-mark]');
+        if (!mark || mark.hidden) continue;
+
+        const name = CSS.escape(template.dataset.mfHeading);
+        const options = root.querySelectorAll(`input:is([type="checkbox"], [type="radio"])[name="${name}"]`);
+        const firstVisible = Array.from(options).find(input => (input.labels[0] || input.parentElement).getClientRects().length > 0);
+        if (firstVisible) placeChoiceMark(mark, firstVisible);
+    }
+}
+
 /**
  * Details emitted with the `WJ.multistepForm.stepShown` window event.
  *
@@ -1000,8 +1019,7 @@ export class MultistepForm {
         if (heading) {
             this._setFieldVisibility(heading, Boolean(firstVisible), animate);
         } else if (firstVisible) {
-            const label = firstVisible.labels[0] || firstVisible.parentElement;
-            if (mark.parentElement !== label) label.appendChild(mark);
+            placeChoiceMark(mark, firstVisible);
         }
     }
 

@@ -1222,6 +1222,42 @@ test("a required radio group without a heading marks the first visible option", 
     assert.equal(await page.locator('label[for="f1-delivery-Office"] .requirement-mark').isVisible(), true);
 });
 
+test("the step preview shows custom required marks on headingless checkboxes and radios", async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const formDir = path.resolve(__dirname, "../../../main/webapp/apps/form");
+    const mark = (name, optional = false) => `<template data-mf-heading="${name}">
+        <span data-mf-mark${optional ? " hidden" : ""}><b>*</b></span></template>`;
+    const html = `<form>${mark("agree")}${choice("agree", "checkbox", "Yes")}
+        ${mark("delivery")}<div hidden>${choice("delivery", "radio", "Home")}</div>
+        ${choice("delivery", "radio", "Office")}${choice("delivery", "radio", "Shop")}
+        ${mark("newsletter", true)}${choice("newsletter", "checkbox", "Subscribe", false)}</form>`;
+    await page.route("**/*", route => {
+        switch (new URL(route.request().url()).pathname) {
+            case "/": return route.fulfill({ path: path.join(formDir, "admin/form-steps.html"), contentType: "text/html" });
+            case "/apps/form/mvc/multistep-form.js": return route.fulfill({ path: path.join(formDir, "mvc/multistep-form.js"), contentType: "text/javascript" });
+            case "/admin/rest/form-steps/get-step": return route.fulfill({ body: html, contentType: "text/html" });
+            default: return route.abort();
+        }
+    });
+    // Isolate the preview from the administration shell and its DataTables startup.
+    await page.addInitScript(() => { window.WJ = { breadcrumb() {}, translate(key) { return key; } }; window.domReady = { add() {} }; });
+    await page.goto("https://multistep-form.test/?formName=contact");
+    await page.addScriptTag({ path: require.resolve("jquery") });
+    await page.evaluate(async () => {
+        const row = document.querySelector("#formStepsDataTable").createTBody().insertRow();
+        row.id = "1";
+        row.className = "selected";
+        await loadStepPreview();
+    });
+    const preview = page.locator(".stepPreview");
+    assert.equal(await preview.locator("form").count(), 1);
+    for (const id of ["agree-Yes", "delivery-Office"]) {
+        assert.equal(await preview.locator(`label[for="${id}"] [data-mf-mark] b:visible`).textContent({ timeout: 2000 }), "*");
+    }
+    assert.equal(await preview.locator("[data-mf-mark]:visible").count(), 2);
+});
+
 test("visibility follows the individual radio while submission uses the group name", async t => {
     const whenEmpty = { conditions: [{ fieldId: "delivery", operator: "empty" }] };
     const page = await createPage(t, prefix => `<div class="form-group">
