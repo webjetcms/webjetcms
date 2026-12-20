@@ -4,6 +4,8 @@ Obnovenie web stránok a priečinkov je proces, ktorý sa dá vykonať iba na t�
 
 Technicky obnovenie web stránky je vykonané získaním jej verzie z histórie.
 
+Ak sa podarí obnoviť iba časť vybraných stránok alebo priečinkov, editor zobrazí osobitne ID obnovených položiek a ID položiek, ktoré sa nepodarilo obnoviť. Po odstránení príčiny zopakujte obnovu iba pre neúspešné položky.
+
 ![](recover.png)
 
 ## Obnovenie web stránky

@@ -16,9 +16,13 @@ Clicking on the assistant will start its execution. If it has progressive loadin
 
 ![](textarea-waiting.png)
 
-Upon successful completion, the resulting text will be automatically inserted into the field. A confirmation window will appear with information about token consumption. If the result is not satisfactory, use the button<button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i>Cancel the change</button> to return to the original value.
+In normal text generation, the result is automatically inserted into the field upon completion. A confirmation window and information about token consumption are displayed. If the result is not satisfactory, use the button<button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i>Cancel the change</button> to return to the original value.
 
 ![](textarea-done.png)
+
+### Assistant with writing tool
+
+If the text assistant has a [writing tool](../settings/README.md#tab---instructions) assigned, it can, for example, create a page from the selected text. The answer is displayed in the assistant window and the field contents are preserved. When writing, you will see the tool name, the result, and, depending on the answer, the record ID. If the result is uncertain, check the record in the corresponding table before running it again. The message **No changes were made.** means that the assistant did not write when processing the request.
 
 ### User input
 
@@ -60,19 +64,19 @@ If the field contains an image, processing will begin and a progress indication 
 
 Once completed, a confirmation, token consumption information, and a preview of the result will be displayed. Use the button<a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> you can open the image in full size in a new tab.
 
-The image is not saved automatically. First, fill in or edit the **Image Name** and **Location** fields. The values ​​are filled in according to the original image, but you can change them. The **Location** field allows you to select a folder via a tree structure.
+After selecting an image, check the **Image Name** and **Location**. When editing your own image, the fields will be pre-filled based on the original file. You can select a different folder in the tree that you have write access to. You can save to `/images`, `/files`, `/shared` and their subfolders.
 
 Press **Save image** to save.
 
 ![](image-done.png)
 
-If you have not changed the name or location or the combination already exists, a dialog with options will appear:
+WebJET checks both the entered and suggested names in the target folder in the form in which it would save them. The extension is omitted and the comparison is not case-sensitive. For example, if the file `Foto.jpg` exists, the name `foto.png` will prompt for confirmation. In case of a conflict, you have the following options.
 
-- **Overwrite file** – the original file will be replaced with the new one
-- **Rename file** – the system will offer a recommended (AI generated) new name
-- **Cancel Save** – go back without saving
+- **Overwrite file** saves the image under the specified name.
+- **Rename file to** will save the image under the suggested name. This option will appear if the suggested name is available.
+- **Cancel** will take you back to your selection. You can change the image, name, and folder and click **Save Image** again.
 
-When you select **Overwrite file** or **Rename file**, the image in the field is updated immediately.
+If the name check fails, you will be left with the image selected and an error will be displayed. After successful saving, the path to the saved image will be inserted into the field.
 
 ![](image-name-select.png)
 
@@ -139,7 +143,7 @@ Clicking on it will open a window with all available assistants for the given fi
 
 ![](page_builder-assistants.png)
 
-Clicking on the assistant will start its execution. Each block is considered a separate text/content and is processed separately. The window will gradually update the status of how many blocks out of the total number have already been processed.
+Clicking on the assistant will start its execution. In normal text editing, each block is processed separately. The assistant with the writing tool will run once for the entire selection or the contents of the source field. The window will gradually update the status of how many blocks out of the total number have already been processed.
 
 ![](page_builder-loading.png)
 
@@ -167,7 +171,9 @@ After sending the message, the assistant prepares the HTML blocks. When the repl
 
 ![Salon page design with device switchers and block insertion buttons](pb-chat-preview.png)
 
-When you are satisfied with the suggestion, click **Replace content** below the answer. This will insert the suggested blocks into the page. If you want to keep the original blocks and add the new ones at the end, use **Add**. The **Minimize chat** button (minus in the top right) minimizes the chat window to a small icon in the bottom right and you can continue working directly on the page.
+When you are satisfied with the design of the entire page, click **Replace content** below the answer. If you request to add a section to the end of the page or do not specify a location, Website Builder will return only new blocks. You can add them to the end by clicking **Add**. When you specify "Insert price list section before contact", the design also includes the original sections, including any changes in progress. Check their order in the preview and click **Replace content**. The assistant below the design will indicate which button to use.
+
+The **Minimize chat** button (minus in the top right) minimizes the chat window to a small icon in the bottom right and you can continue working directly on the page.
 
 ![Salon page created from PDF and minimized chat icon](pb-chat-success.png)
 
@@ -195,8 +201,10 @@ After clicking, a window will open with all available assistants, which are work
 
 ## Empty field
 
-Assistants often use the contents of a given field as an input value, if the field is empty, they will not be displayed. For example, Translate to English does not make sense to display if the field is empty. It may happen that no assistant is available for an empty field, in which case an error message will be displayed. You must first enter text into the field before displaying assistants.
+With an empty field, you can open **Chat** or launch a text assistant, which is informed by your request, assigned skill, or available tool. Assistants that require existing content will only appear after it is added. For example, a translation assistant needs text, and an image editing assistant needs an image.
 
 However, the same field is not always used for the input value. For example, in editing a web page, there is an assistant for generating the Web page name from its text. If the web page text is currently empty, this option may not be displayed.
 
-![](no-assistants-available.png)
+![Warning for empty group name field](no-assistants-available.png)
+
+*If all assistants for this field require input text, WebJET will display this warning. After entering text, open the assistants menu again.*

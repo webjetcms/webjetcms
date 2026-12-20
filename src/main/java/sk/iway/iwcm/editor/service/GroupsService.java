@@ -119,9 +119,10 @@ public class GroupsService extends NotifyService {
 			(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_RECOVER)).publishEvent();
 		}
 
-		//Set folder derent to root
-		group.setParentGroupId( parentGroupId );
-		(new SimpleQuery()).execute("UPDATE groups SET parent_group_id=? WHERE group_id=?", parentGroupId, group.getGroupId());
+		// The folder may have been deleted since it was loaded from the cache.
+		int updated = new SimpleQuery().executeWithUpdateCount("UPDATE groups SET parent_group_id=? WHERE group_id=?", parentGroupId, group.getGroupId());
+		if (updated == 0) return false;
+		group.setParentGroupId(parentGroupId);
 
 		NotifyBean info = new NotifyBean(prop.getText("editor.recover.notify_title.success_folder"), prop.getText("editor.recover.notify_body.success_group", group.getGroupName(), parentGroupPath), NotifyBean.NotifyType.SUCCESS, 60000);
 		addNotify(info);
@@ -189,6 +190,14 @@ public class GroupsService extends NotifyService {
 
         return true;
 	}
+
+    /** Returns the destination used by folder deletion, or null when it would permanently remove the subtree. */
+    public static GroupDetails groupTrashDestination(GroupsDB groups, int groupId) {
+        if (Constants.getBoolean("editorDisableHistory")) return null;
+        GroupDetails trash = groups.getTrashGroup();
+        if (trash == null || trash.getGroupId() == groupId || groups.isInTrash(groupId)) return null;
+        return trash;
+    }
 
 	/**
 	 * Check if group is in trash

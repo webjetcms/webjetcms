@@ -366,6 +366,8 @@ public class ConstantsV9 {
 		Constants.setInt("gdprDeleteDocAndGroupsAfterDays", 186, Constants.MOD_GDPR, "Koľko dní staré priečinky a stránky, ktoré sú v koši, sa majú vymazať (POZOR, nie ako dlho sú v koši).");
 
 		Constants.setBoolean("fileArchivCheckHistoryValid", true, Constants.MOD_FILE_ARCHIV, "Ak je true, historické verzie dokumentov možno stiahnuť iba v rozsahu Platnosť od a Platnosť do. Pri false sa oba dátumy historických verzií ignorujú; viditeľnosť a prístupové oprávnenia sa naďalej kontrolujú.");
+
+		Constants.setString("ai_githubCatalogUrl", "https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main", Constants.MOD_AI_ASSISTANTS, "GitHub Contents API URL of the public catalog used to import AI assistants and skills.");
 	}
 
 	/**

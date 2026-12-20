@@ -60,6 +60,7 @@ class AiTempFileStorageTest extends BaseWebjetTest {
             config.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(false);
             config.when(() -> Constants.getBoolean("iwfs_useVersioning")).thenReturn(true);
             translations.when(() -> Prop.getInstance(request)).thenReturn(mock(Prop.class));
+            gallery.when(() -> UploadFileTools.isAllowedDestinationFolder("/images")).thenCallRealMethod();
 
             ByteArrayOutputStream png = new ByteArrayOutputStream();
             ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);

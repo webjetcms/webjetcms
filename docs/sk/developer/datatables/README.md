@@ -481,6 +481,12 @@ Akcia vyvolá nasledovné udalosti:
 - `WJ.DT.executeAction` - po úspešnom vykonaní akcie.
 - `WJ.DT.executeActionCancel` - po neúspešnom vykonaní akcie, alebo kliknutí na tlačidlo Zrušiť pri potvrdení akcie.
 
+V konfigurácii `WJ.DataTable` môžete nastaviť funkciu `onActionResult(TABLE, action, ids, json)`. Tabuľka ju zavolá po zobrazení notifikácií z odpovede bez chyby `json.error`, ešte pred opätovným načítaním údajov.
+
+- Ak funkcia nevráti hodnotu, tabuľka pokračuje s pôvodnými ID.
+- Ak vráti `false`, tabuľka vyvolá `WJ.DT.executeActionCancel` a údaje znova nenačíta.
+- Ak vráti pole ID, tabuľka znova načíta údaje a v udalosti `WJ.DT.executeAction` odovzdá iba vrátené ID. Pri čiastočnom úspechu tak môžete uviesť iba úspešne spracované záznamy.
+
 ## Tlačidlá podľa práv
 
 Ak potrebujete zobrazovať tlačidlá podľa práv (napr. tlačidlo Pridať len ak má používateľ určité právo) je možné do konfigurácie datatabuľky pridať atribút ```perms```:

@@ -30,6 +30,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.clone_structure.CloneStructureService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.ConfDB;
@@ -39,6 +40,54 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Covers the license boundary between persistent mirroring and a one-time structure clone. */
 class MirroringAvailabilityTest {
+
+    /** Rebuilding a second language's links must neither use nor unlink copies in Trash. */
+    @Test
+    void preservesTrashedLinksWhenMirroring() {
+        DocDetails source = new DocDetails();
+        source.setDocId(101);
+        source.setSyncId(77);
+        DocDetails mirrored = new DocDetails();
+        mirrored.setDocId(404);
+        mirrored.setGroupId(22);
+        GroupDetails english = new GroupDetails();
+        english.setLng("en");
+        DocDetails deleted = new DocDetails();
+        deleted.setGroupId(44);
+        DocDetails retained = new DocDetails();
+        retained.setDocId(407);
+        retained.setGroupId(22);
+        var groups = mock(GroupsDB.class);
+        var cache = mock(DocDB.class);
+        when(groups.getGroup(22)).thenReturn(english);
+        when(groups.isInTrash(44)).thenReturn(true);
+        when(cache.getBasicDocDetails(201, false)).thenReturn(source);
+        when(cache.getBasicDocDetails(202, false)).thenReturn(deleted);
+        when(cache.getBasicDocDetails(405, false)).thenReturn(deleted);
+        when(cache.getBasicDocDetails(406, false)).thenReturn(mirrored);
+        try (var config = mockStatic(MirroringService.class); var copies = mockStatic(MultigroupMappingDB.class);
+                var mirrors = mockStatic(DocMirroringServiceV9.class); var folders = mockStatic(GroupsDB.class);
+                var docs = mockStatic(DocDB.class)) {
+            config.when(MirroringService::hasMapping).thenReturn(true);
+            folders.when(GroupsDB::getInstance).thenReturn(groups);
+            docs.when(DocDB::getInstance).thenReturn(cache);
+            copies.when(() -> MultigroupMappingDB.getSlaveDocIds(101)).thenReturn(List.of(201, 202));
+            copies.when(() -> MultigroupMappingDB.getSlaveDocIds(404)).thenReturn(List.of(405, 406, 407));
+            mirrors.when(() -> DocMirroringServiceV9.getDocBySyncId(77, 101)).thenReturn(List.of(mirrored));
+            mirrors.when(() -> DocMirroringServiceV9.getSyncId(201)).thenReturn(78);
+            mirrors.when(() -> DocMirroringServiceV9.getDocBySyncId(78, 201)).thenReturn(List.of(retained, deleted));
+            mirrors.when(() -> DocMirroringServiceV9.handleMultigroupMapping(any(), anyList(), anyBoolean(), any())).thenCallRealMethod();
+
+            DocMirroringServiceV9.handleMultigroupMapping(source, List.of(), true, null);
+
+            copies.verify(() -> MultigroupMappingDB.deleteSlaves(404), never());
+            copies.verify(() -> MultigroupMappingDB.deleteSlaveDocFromMapping(405), never());
+            copies.verify(() -> MultigroupMappingDB.deleteSlaveDocFromMapping(406));
+            copies.verify(() -> MultigroupMappingDB.newMultigroupMapping(407, 404, true));
+            copies.verify(() -> MultigroupMappingDB.deleteSlaveDocFromMapping(407), never());
+            mirrors.verify(() -> DocMirroringServiceV9.getSyncId(202), never());
+        }
+    }
 
     @Test
     void languageSwitcherUsesConfiguredRootBelowStaleAncestor() {
