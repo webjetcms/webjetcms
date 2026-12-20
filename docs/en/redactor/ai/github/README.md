@@ -1,72 +1,75 @@
 # Import from GitHub
 
-Import selected [assistants](../settings/README.md) and [skills](../skills/README.md) from the shared GitHub catalog into the current domain. Use the same button to add new definitions and update existing ones. Changes on GitHub reach your saved definitions when you import again.
+Import will transfer the selected [assistant](../settings/README.md) and [skill](../skills/README.md) definitions from the shared GitHub catalog to the current domain. The same button is used for both initial addition and later update. Changes in GitHub are not automatically transferred to saved assistants and skills.
 
-## Importing skills and an assistant for the first time
+## First addition of skills and assistant
 
-To create pages in the editor with **DOC-HTML-01 Website Builder**, first select both of its skills. `PageBuilder_1.0` describes the structure of HTML blocks and `Webpages_Management_1.0` describes reading and saving pages and folders. Once both skills are imported, select the assistant in the catalog.
+If you want to create pages in the editor with the **DOC-HTML-01 Website Builder** assistant, first select both of its skills. According to `PageBuilder_1.0`, the assistant loads the block library for the page template, selects sections according to the input, and fills in the text in their editable columns. The `Webpages_Management_1.0` skill describes the procedure for reading and saving pages and folders. After importing both skills, select the assistant in the catalog. Use the same procedure when updating from an older version with fixed blocks.
 
-1. Open **AI tools → Skills** and click **Import from GitHub**, the GitHub icon on the right of the toolbar.
-2. Review the available items. Click **Preview** to expand the file content below a row. You can preview an item before selecting it.
-3. Select the skills and click **Import selected**. The number in parentheses is the selection count. **Select all** selects every item eligible for import.
-4. Check each item’s result and close the dialog.
-5. Repeat under **AI tools → Assistants**. The skills referenced by the assistant must already exist.
-6. Open the imported assistant and verify its provider, model, **Enable use** setting and target fields. Set up the provider API key separately. The assistant appears to users when its usual availability conditions are met.
+1. Open **AI Tools → Skills** and click the GitHub icon button **Import from GitHub** on the right toolbar.
+2. In the dialog, review the available items. Click **Preview** to expand the file contents below the line; you can also open the preview without selecting an item.
+3. Select the desired skills and click **Import selected**. The number in parentheses indicates the number of items selected. **Select all** selects all items that can be imported.
+4. Check the result for each item and close the dialog.
+5. Repeat the same procedure in **AI Tools → Assistants**. First, the skills that the assistant refers to must exist.
+6. Open the imported assistant and verify the provider, model, **Allow to use**, and target fields. The import does not set the provider's API key. The assistant will only be offered to the user after the usual conditions for its availability are met.
+
+For example, in the chat on a page in progress, you can type “Add a section with two services, training and support.” Website Builder will select a suitable section from the library of the selected template and prepare the content for preview. If the library is missing a suitable block, the assistant will notify you. If you only want to correct the title, select it in the editable column and enter the new text.
 
 ## Updating existing definitions
 
-Open **Import from GitHub** again. If the dialog is already open, click **Reload** to fetch the current catalog and check existing records again. Update the required skills before their assistants.
+Open **Import from GitHub** again. With the dialog already open, click the **Reload** button to get the current catalog contents and revalidate existing records. Update the necessary skills first, then the assistants.
 
-| Import type | Meaning |
+| Import type | What does it mean? |
 | --- | --- |
-| **New record** | No matching skill or assistant exists in the current domain. Import creates a record. |
-| **Update** | A matching record exists. WebJET saves the selected definition on confirmation even if the contents are identical. |
-| Error message | Resolve the reported issue and reload the catalog to make the item selectable. |
+| **New entry** | There is no matching skill or assistant in the current domain. The import will create a new record. |
+| **Update** | The corresponding record already exists. The mark does not mean that WebJET found a difference in content; even the same content will be saved again after confirmation. |
+| Error message | The item cannot be selected until you resolve the cause and reload the catalog. |
 
-Skills match by name. Assistants match by name and provider. Matching ignores case. Any other name change, or changing the assistant provider, creates a new record.
+Skills are matched by name, assistants by name and provider. Matching is not case-sensitive. Changing the name beyond case or changing the assistant provider means a new record.
 
-![Selected skill update with the file preview expanded](github-skills-update.png)
+![Skill update with file contents unpacked and item highlighted](github-skills-update.png)
 
-Compare the preview with your local edits before confirming. An update replaces the **entire instruction text**. For assistants it also replaces settings declared in the file header, such as the model, target fields or activation. Local instructions are overwritten. Omitted settings, the ID, original name capitalization, local token limits and notification address are preserved.
+Compare the preview with your local edits before committing. The update replaces **the entire text of the instructions** and, for the assistant, also the settings listed in the file header, such as model, target fields, or usage permission. Instructions are not merged with local changes. Assistant settings not included in the file are preserved, as are the ID, original name notation, local token limits, and notification address.
 
-![Assistant update showing its settings and instruction preview](github-assistants-update.png)
+![Assistant update with preview of its settings and instructions](github-assistants-update.png)
 
-Click **Import selected** to see a result for each selected item. Check the **Saved / Failed** counts to see whether all succeeded. Successfully saved rows can no longer be selected in the same view. Unselected items are unchanged and import deletes no records.
+After clicking **Import Selected**, the result will be displayed for each selected item. The **Saved / Failed** summary will allow you to verify whether the entire selection has passed. Successfully saved rows cannot be marked again in the same view. Unmarked items are not changed and the import does not delete any records.
 
 ![Result of updating the selected skill](github-skills-result.png)
 
-![Result of updating the selected assistant](github-assistants-result.png)
+![Result of update of selected assistant](github-assistants-result.png)
 
-After updating, open the record in the table and review the saved instructions. Test in a new chat to avoid carrying over earlier conversation context.
+After updating, open the table record and review the saved instructions. Verify the behavior in a new chat to ensure the result does not affect the older chat context.
 
 ## Import errors
 
-If an assistant references a missing skill, import shows its name. Import it under **Skills**, then click **Reload** in the assistant import dialog.
+If the assistant refers to a non-existent skill, the import will first list its name. Import it in the **Skills** list and click **Reload** in the assistant dialog.
 
-![Import blocked for a missing skill and an invalid assistant file](github-missing-skills.png)
+![Import blocked with missing skill and invalid assistant file](github-missing-skills.png)
 
-| Problem | What to do |
+| Problem | How to proceed |
 | --- | --- |
-| Invalid file or assistant header | Correct the file using the [assistant definition example](#adding-and-editing-files-on-github) and reload the catalog once the file is available on GitHub. |
-| Multiple records with the same identity | Check for duplicates in the current domain. Rename them or remove unnecessary records. |
-| Folder or file unavailable on GitHub | Verify that the catalog was pushed to the configured branch and that GitHub is reachable. |
-| Save failed or outcome uncertain | Inspect the record in the table. Failed saves are not retried automatically. Use **Reload** before trying again. |
+| Invalid file or assistant header | Fix the file according to [example assistant definition](#adding-and-editing-files-in-github) and reload the catalog after making it available on GitHub. |
+| Multiple records with the same identity | Check for duplicates in the current domain and edit their names or remove unnecessary records. |
+| The record has changed since the catalog was loaded. | If someone has created, deleted, replaced or modified the entry's instructions in the meantime, WebJET will skip this item. It will process the other selected items. Click **Reload**, check the import type and local instructions, and select the item again. |
+| The folder or file is not available on GitHub | Verify that the catalog has been published to the specified branch and that a connection to GitHub is available. |
+| Storage error or uncertain result | Check the relevant table entry. Failed saves are not automatically retried; use **Reload** before trying again. |
 
-## Configuring the catalog source
+## Setting up a catalog source
 
-To use another catalog, set `ai_githubCatalogUrl` in **Settings → Configuration**. The default URL points to the shared WebJET catalog.
+To use a different catalog, set the variable `ai_githubCatalogUrl` in **Settings → Configuration**. The default address points to the WebJET CMS shared catalog.
 
 ```text
 https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main
 ```
 
-The URL uses the GitHub Contents API. `webjetcms/webjetcms` specifies the owner and repository, `.wj-assistants` the catalog root and `ref` the branch or tag.
+The URL uses the GitHub Contents API. The `webjetcms/webjetcms` part specifies the owner and repository, the `.wj-assistants` the root folder of the catalog, and the `ref` parameter specifies the branch or tag.
 
-Import appends `skills` or `assistants` automatically. The catalog must be publicly accessible because requests to GitHub carry no credentials.
+Importing automatically adds a folder `skills` or `assistants` to the address. The catalog must be publicly accessible, as GitHub requests do not include credentials.
 
-## Adding and editing files on GitHub
+## Adding and editing files in GitHub
 
-Place new files directly in the corresponding catalog directory of the configured repository and branch. The default layout is shown below.
+Save new files directly to the appropriate catalog folder in the configured repository and branch. With the default path, the catalog has this structure:
 
 ```text
 .wj-assistants/
@@ -78,15 +81,15 @@ Place new files directly in the corresponding catalog directory of the configure
     └── Webpages_Management_1.0.md
 ```
 
-- **Skill.** Create `.wj-assistants/skills/<skill name>.md`. The filename without `.md` becomes the WebJET skill name. The entire file supplies its instructions. A single-line `description` between the opening `---` delimiters fills an empty **Description** field. Existing descriptions are preserved.
-- **Assistant.** Create `.wj-assistants/assistants/<filename>.md`. Start with JSON between `---` lines, followed by a blank line and the instructions. Supply nonempty strings for `name`, `provider`, `action`, `className` and `fieldTo`. Preserve the name and provider for updates.
+- **Skill:** create `.wj-assistants/skills/<názov zručnosti>.md`. The file name without `.md` will be used as the skill name in WebJET CMS and the entire file content as its instructions. If you add a single line of `description` to the opening header between the lines `---`, the import will fill in the empty **Description** field with it. The existing description will be preserved.
+- **Assistant:** create `.wj-assistants/assistants/<názov súboru>.md`. The file starts with a JSON-formatted configuration between lines `---`, followed by an empty line and instructions. The non-empty text values `name`, `provider`, `action`, `className`, and `fieldTo` are required. Keep the name and provider when updating.
 
-This example adds a chat assistant to quick search. Import the referenced `Webpages_Management_1.0` skill first.
+For example, this file adds the chat assistant to quick search. Before importing, add the skill `Webpages_Management_1.0` that it references.
 
 ```markdown
 ---
 {
-  "name": "Page management",
+  "name": "Správa stránok",
   "provider": "gemini",
   "model": "gemini-pro-latest",
   "active": true,
@@ -96,11 +99,11 @@ This example adds a chat assistant to quick search. Import the referenced `Webpa
 }
 ---
 
-When editing pages, follow @skill(Webpages_Management_1.0).
+Pri úprave stránok postupuj podľa @skill(Webpages_Management_1.0).
 ```
 
-Import reads `.md` files directly inside the selected directory. A GitHub listing of 1,000 or more entries is rejected as incomplete. The count includes entries that are not definitions.
+The import will load the `.md` files directly in the appropriate folder. If the list from GitHub contains 1,000 or more items, the import will reject it as incomplete. The count also includes items that are not definitions.
 
-To update a definition, edit its original file. To match the same record, keep the skill filename or the assistant header’s `name` and `provider` values.
+When editing an existing definition, change its original file. If the import is to update the same record, keep the skill file name, and for the assistant, the values `name` and `provider` in the header.
 
-Publish the changes to GitHub (`commit` and `push`) on the branch named by `ref`. Once available, open **Import from GitHub** in WebJET CMS or click **Reload**. Preview the changes and import the selected items. Import skills before the assistants that use them.
+Save the changes to Git and push them to GitHub (`commit` and `push`) to the branch specified by the `ref` parameter. Only then will they be available in the import. In WebJET CMS, open **Import from GitHub**, or click **Reload**, check the preview and import the selected items. First import the skills, then the assistants who use them.

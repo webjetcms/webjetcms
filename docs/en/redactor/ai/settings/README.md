@@ -1,16 +1,16 @@
 # Setting
 
-Under **AI tools**, configure assistants, shared procedures and access to WebJET CMS operations.
+In the **AI Tools** section, you will set up assistants, their common procedures, and access to WebJET CMS operations:
 
-| Menu item | Purpose | Example |
+| Menu item | What you will set or find out in it | Example |
 | --- | --- | --- |
-| **Assistants** | Set the provider, model, instructions and fields where an assistant appears. | An assistant prepares page content from a chat request. |
-| **[Tools](../tools/README.md)** | Inspect available operations, their arguments and responses. | `webpages_add` saves a new page in the selected folder. |
-| **[Skills](../skills/README.md)** | Assign a reusable procedure to one or more assistants. | A procedure for creating a page draft. |
+| **Assistants** | The provider, model, instructions, and fields where the assistant will be offered. | The assistant will prepare the page content according to the input in the chat. |
+| **[Tools](../tools/README.md) ** | Overview of available operations, their arguments and responses. | `webpages_add` saves a new page to the selected folder. |
+| **[Skills](../skills/README.md) ** | A reusable procedure that you assign to one or more assistants. | The process of creating a working version of the page. |
 
-A skill describes **how to proceed**. A tool performs **a specific operation**. An assistant can use both according to its instruction references and the signed-in user’s permissions. To assign a newly created skill, reference it in the assistant instructions.
+A skill describes ** how to do something**, a tool performs **a specific operation**. The assistant can use both according to the links in its instructions and the permissions of the logged-in user. Creating a skill alone does not assign it to the assistant.
 
-You can [import or update predefined assistants from GitHub](../github/README.md). Managing them requires **AI tools** permission. Settings and imports apply in the selected domain.
+You can [import or update ready-made assistants from GitHub](../github/README.md). You need the **AI Tools** permission to manage them. The settings and import apply to the currently selected domain.
 
 The **Status** column in the assistant list shows the possible states:
 
@@ -97,7 +97,7 @@ This tab is used to select the AI ​​service provider that will be used to pr
 
 ![](datatable-provider-tab.png)
 
-<a id="card-instructions"></a>
+<a id="karta---inštrukcie"></a>
 
 ### Card - Instructions
 
@@ -105,38 +105,40 @@ On the **Instructions** tab, you can see the full current text of the assistant 
 
 WebJET CMS does not store separate versions of instructions that you can select and restore. You can read the previous version in the audit if the audit recorded it in full when the change was made. [Audit of instructions and responses](#audit-of-instructions-and-responses)
 
-The references panel is available for **Generate text** and **Chat** when supported by the selected provider. The **Browser** provider, local translation and local embeddings ignore references. Place the cursor where you want the reference in the instructions. **References** opens on **Tools**. Use **Find a group** to select a group by name and filter its tools by HTTP method.
+The links panel is available for the **Generate Text** and **Chat** actions, if supported by the selected provider. Links are not processed for the **Browser** provider, local translation, and local embeddings. Place the cursor in the instructions where you want to insert a link. The **Links** panel opens on the **Tools** tab. In the **Search Group** field, you can select a group by name and filter its tools by HTTP method.
 
-A **chat** assistant with no assigned tools, groups or skills can use all of the signed-in user’s tools, including write tools. This also applies to older instructions referencing `ai_tools_preview` when the other references are only for browsing catalogs or loading definitions or skills.
+If you do not assign specific tools, groups, or skills to the assistant in **chat**, it can use all tools available to the logged-in user, including writing tools. This also applies to older instructions that reference `ai_tools_preview`, if the other links are only for browsing catalogs and loading definitions or skills.
 
-For example, to create a page it can use `ai_tools_preview` to find `webpages_add` and `ai_tools_details` to load its arguments. With `cmp_ai_tools` permission it can also use `ai_skill_preview` to find a procedure in the current domain and `ai_tools_load_skill` to load it.
+For example, when requesting to create a page, it searches for the tool `ai_tools_preview` and loads its parameters via `ai_tools_details`. If the user has permission `cmp_ai_tools`, the assistant can also search for a procedure in the current domain via `ai_skill_preview` and load it via `ai_tools_load_skill`.
 
-To restrict an assistant, assign a tool, group or skill. WebJET then allows only assigned operations that the user has permission to run. It resolves references on every request for both existing assistants and assistants imported from GitHub.
+To limit an assistant to selected operations, assign it a specific tool, group, or skill. WebJET then allows only the assigned operations that the user has permission to perform. It evaluates references on every request, even for existing assistants and assistants imported from GitHub.
 
-In instructions, skill references have a purple background and groups a pale yellow background. Tools match the HTTP method badge in **References** (green for `GET`, blue for `POST`, red for `DELETE`). Manually typed references are highlighted after the closing parenthesis.
+In the instruction text, links to skills have a purple background and links to groups have a light yellow background. The tool color corresponds to its HTTP method label in the **References** panel (green for `GET`, blue for `POST`, red for `DELETE`). They will also be highlighted when hand-writing after entering a closing parenthesis.
 
-- Click a tool name to insert a reference such as `@tool(configuration_get_autocomplete_detail)`.
-- Click **Insert group** to insert a reference such as `@group(configuration)`. At runtime the assistant can use current group members for which the user has permission.
+- Click on the tool name to insert, for example, `@tool(configuration_get_autocomplete_detail)`.
+- Use the **Insert group** button to insert, for example, `@group(configuration)`. When launched, the assistant will make available the tools that currently belong to the group and to which the user has authorization.
 
-![Assigning tools through References in the assistant instructions](assistant-tools.png)
+![Assign tools via the Links panel in the assistant instructions](assistant-tools.png)
 
-On **Skills**, search by name or description. Click a row to insert a reference such as `@skill(Check configuration)`. When you return to **Tools**, your group and HTTP method selections are retained. For creation instructions see [Skills](../skills/README.md).
+On the **Skills** tab, you can search for a skill by name or description. Click on the line to insert a link, for example `@skill(Kontrola konfigurácie)`. When you return to the **Tools** tab, the group and HTTP method will remain selected. For instructions on how to create one, see [Skills](../skills/README.md).
 
-![Finding a skill and assigning it to an assistant](assistant-skills.png)
+![Find and assign a skill to an assistant](assistant-skills.png)
 
-Before saving an assistant switched to the **Browser** provider, remove all `@skill(...)`, `@tool(...)` and `@group(...)` references from its instructions. Older assistants with this provider ignore references at runtime.
+When changing the provider to **Browser**, remove all references to `@skill(...)`, `@tool(...)`, and `@group(...)` from the instructions so that the assistant can be saved. In older assistants with this provider, the references are ignored at launch.
 
-To remove a tool or skill, delete its assignment references and choose **Save**. Removing the last assignment lets a chat assistant use all tools available to the user again. **Cancel** retains the original assignments.
+To remove a tool or skill, delete the links that assign it and click **Save**. After removing the last assignment, the assistant can use all tools available to the user in the chat again. Click **Cancel** to keep the original assignments.
 
-Repeated references to the same skill appear once in the assigned list. A tool also appears once even when referenced directly, through a group or through several skills.
+If you reference the same skill multiple times, it will only appear once in the list of assigned skills. A tool that you reference directly, through a group, or across multiple skills will also only appear once in the list of available tools.
 
-With manual assignments, the assistant starts with the assigned tools’ names and short descriptions. Loading a skill also supplies input schemas for its permitted direct `@tool(...)` references. It requests other schemas, such as tools assigned only via `@group(...)`, using `ai_tools_details`. Output schemas require `includeOutputSchema=true`. This loading tool is available automatically and can load several related definitions in one call.
+When manually assigned, the assistant initially receives a brief list of assigned tools with a name and a short description. When loading a skill, it also receives the input schemes of the allowed tools, which the skill lists via `@tool(...)`. Missing input schemes, for example for tools assigned only via `@group(...)`, are requested by the tool `ai_tools_details`. It receives the output scheme only with the parameter `includeOutputSchema=true`. This tool is made available automatically; you do not need to add it to the instructions. It can load multiple related definitions with a single call.
 
-To share a page creation procedure, create a **Webpages Management** skill, insert `@tool(webpages_add)` and assign the skill to the assistant. After a folder is selected, the assistant can call the tool with arguments such as `{"groupId":25,"body":{"title":"About us","data":"<p>Our team</p>"}}`. WebJET uses the destination folder’s template and defaults. The page title `title` is required. Omitting `data` keeps the default content. The menu title `navbar` defaults to the page title. The page is saved as a draft. If publication is requested, the assistant sets `publish` to `true` and WebJET follows the normal publishing or approval workflow. The response includes the page ID and, when available, the version ID.
+To share the page creation process, for example, create a **Webpages Management** skill, put `@tool(webpages_add)` in it, and assign it to the assistant. After selecting the target folder, the assistant can directly call the tool, for example with arguments `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET loads the template and default folder settings. The page name `title` is required. Omitting `data` will keep the default content and the page name will be used for the name in the menu `navbar`. The page is saved as a working version. If the user requests to publish, the assistant sets `publish` to `true` and WebJET uses the normal publishing or approval process. The page ID and any version IDs can be found in the response after saving.
 
-In chats with retained provider context, WebJET uses native function calls if the OpenAI or Gemini adapter supports the model. A direct `@tool(...)` in the instructions supplies the input schema on the first step if the user may run the tool. Once a skill or definition is loaded, WebJET makes its current tool schema available for the remaining steps of that question. A new question starts a new selection. The text protocol can reuse a definition still in context with the same version. Standalone requests without history resend the results of preceding steps.
+In a chat with conversation retention, WebJET for OpenAI uses native function calls if the selected model supports them. With a native call, the assistant receives the input schema of the tool specified directly in the instructions via `@tool(...)` already in the first step, if the user has permission to use the tool. After loading a skill or definition, WebJET offers the model the current schema of the tool in all subsequent steps of the same question. For a new question, the selection starts again.
 
-To make `ai_tools_preview` available alongside manually assigned tools, add `@group(ai)` or `@tool(ai_tools_preview)`. The catalog and details then contain only assigned tools the user may run. **AI tools → Tools** still shows all the user’s permitted operations. Reading a definition grants no new execution rights.
+Gemini uses the WebJET text protocol for new queries. With this protocol, the assistant can reuse a definition that it already has in context and whose version has not changed. Single requests without history resend the results of previous steps.
+
+If you want to make `ai_tools_preview` available even when manually assigning other tools, enter `@group(ai)` or `@tool(ai_tools_preview)`. In this case, the catalog and details only contain assigned tools authorized for the logged-in user. On the **AI Tools → Tools** page, you still see all operations available according to your permissions. Loading a definition does not add permissions to perform the operation.
 
 ![](datatable-instructions-tab.png)
 
@@ -146,7 +148,7 @@ This tab provides advanced configuration options for the Assistant, allowing you
 
 - **Preserve HTML code** - if enabled, HTML tags from the source field will not be stripped and will be sent to the provider as is. Enable only if the model needs to work with structured HTML (e.g. parsing or editing content). Otherwise, leave disabled for cleaner input.
 - **Use progressive loading** – the answer will be displayed in parts (streaming) instead of in one block. Suitable for longer generated texts so that the user has immediate feedback. Works only for text outputs.
-- **Enable temporary chat** disables saving to AI Chat history. Messages stay on the current administration page. Quick search supports attachments only in saved chats. Field and page editor chats with OpenAI or Gemini also support attachments in temporary chats. To keep history in the AI Chat tab, turn this option off and use a supported OpenAI or Gemini model. Provider data processing and retention rules still apply.
+- **Enable temporary chat** – disables saving the conversation to the AI Chat history. The displayed messages remain only on the current administration page. In quick search, attachments are only available in the saved chat. In the field or in the page editor, OpenAI and Gemini also support attachments in the temporary chat. For saved history on the AI Chat tab, disable this option and use the supported OpenAI or Gemini model. The setting does not replace the data processing and retention policies of the provider.
 - **Require user input** – Before running the assistant, the user must provide their own input (e.g., entering a topic, additional instructions, or keywords). If disabled, the assistant runs without additional input.
 - **Request Description** – a short hint displayed next to the input field (makes it easier for the user to understand what to type). A translation key can also be entered; its evaluated value will be displayed in the field below it.
 
@@ -280,7 +282,7 @@ The menu displays the model name (`{model}`). Assistants have response loading a
 
 To set up your own chat assistant:
 
-1. In **AI tools → Assistants**, create or edit an assistant and turn on **Enable use**.
+1. In **AI Tools → Assistants**, create or edit an assistant and turn on **Allow use**.
 2. On the **Action** tab, select **Request Type → Chat**.
 3. To display in quick search, add the value `top-search-field` to the **Target Field**. Separate additional target fields with a comma. For example, for an entity `sk.iway.iwcm.doc.DocDetails` and a target `title,top-search-field`, the assistant will be available in the page title and in quick search. If it should be available only in quick search, just set **Use for Entity** to `CHAT_SEARCH`.
 4. On the **Provider** tab, select the configured provider and model supporting the desired way of working.
@@ -351,12 +353,12 @@ There are three separate types of providers available:
 - **Local translation model** - uses the `facebook/m2m100_418M` model for plain text translation. It does not support HTML code, `INCLUDE` commands, structured input, or additional user input.
 - **Local Embedding Model** - uses the `intfloat/multilingual-e5-base` model for [semantic indexing and search](../../apps/semantic-search/README.md). The model generates vectors with `768` dimensions.
 
-Model packages in ZIP format must be prepared and approved in advance for WebJET CMS. First, you need to add a dependency and a task to create the files in your `build.gradle` file (set the `com.webjetcms:webjet-ai-local` version to match the version in WebJET CMS):
+Model packages in ZIP format must be prepared and approved in advance for WebJET CMS. In the `build.gradle` file, add the dependency and task to create the packages. For `com.webjetcms:webjet-ai-local`, use the value of the `webjetAiVersion` variable from the appropriate WebJET CMS version.
 
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.2.0"
+	implementation "com.webjetcms:webjet-ai-local:2.2.1"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')

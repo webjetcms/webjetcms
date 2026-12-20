@@ -8,7 +8,7 @@ Pro potřeby dokumentace existují speciální funkce:
 - ```Document.screenshotElement(selector, screenshotFilePath, width, height)``` - ​​pořídí snímek elementu podle zadaného ```selector``` parametru.
 - ```Document.screenshotAppEditor(docId, path, callback, width, height)``` - ​​pořídí snímek nastavení aplikace v editoru (např. galerie).
 
-Například při nastavení `CODECEPT_LNG=cs` se snímek s cestou `/redactor/webpages/domain-select.png` uloží do `docs/cs/redactor/webpages/domain-select.png`.
+Například při nastavení `CODECEPT_LNG=sk` se snímek s cestou `/redactor/webpages/domain-select.png` uloží do `docs/sk/redactor/webpages/domain-select.png`.
 
 [Příklad](../../../../src/test/webapp/screenshots/generator/manual-redactor.js) scénáře pro pořízení snímků obrazovky:
 
@@ -22,19 +22,19 @@ Before(({ I, login }) => {
 Scenario('web-pages-list', ({ I, DT, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
 
-    // Výběr domény
+    // Výber domény
     I.click("div.js-domain-toggler div.bootstrap-select button");
     Document.screenshot("/redactor/webpages/domain-select.png", 1280, 220);
     I.click("div.js-domain-toggler div.bootstrap-select button");
 
-    // Systémová složka
+    // Systémový priečinok
     I.clickCss("#pills-system-tab");
     DT.waitForLoader();
     Document.screenshotElement("div.tree-col", "/redactor/webpages/system-folder.png", 1280, 300);
 
-    // Nastavení aplikace Galerie
+    // Nastavenia aplikácie Galéria
     Document.screenshotAppEditor(45926, "/redactor/apps/gallery/editor-dialog.png", function(Document, I, DT, DTE) {
-        // Otevřít první kartu
+        // Otvoriť prvú kartu
         I.clickCss("#tabLink1");
     }, 1280, 800);
 });
@@ -44,19 +44,19 @@ Snímky obrazovky vygenerujete následujícím příkazem:
 
 ```shell
 cd src/test/webapp
-# Vygenerovat všechny snímky
+# Vygenerovať všetky snímky
 npm run scr
-# Spustit jeden soubor
+# Spustiť jeden súbor
 npm run scr screenshots/generator/manual-sysadmin.js
-# Spustit scénáře se značkou @current
+# Spustiť scenáre so značkou @current
 npm run scr:current
 ```
 
-## Snímky z existujících E2E testů
+## Snímky ze stávajících E2E testů
 
-Do existujícího E2E scénáře přidejte `Document.screenshot()` nebo `Document.screenshotElement()` a název označte `@screenshot`. Značka slouží k výběru scénářů. Snímky dokumentace se ukládají jen při `CODECEPT_SCREENSHOTS=true`.
+Volání `Document.screenshot()` a `Document.screenshotElement()` můžete přidat i do existujícího scénáře E2E a jeho název označit `@screenshot`. Obrázky se ukládají pouze u `CODECEPT_SCREENSHOTS=true` ; samotné označení slouží k výběru scénářů. Při běžném běhu se snímky dokumentace nepřepisují.
 
-Následující příkazy vytvoří ve všech třech jazycích snímky AI nástrojů, dovedností, importu z GitHubu, chatu (včetně chatu v editoru), nastavení a statistik. Vyžadují spuštěnou místní instanci WebJETu.
+Následující příkazy vytvoří ve všech třech jazycích snímky AI nástrojů, dovedností, importu z GitHubu, četu (včetně četu v editoru), nastavení a statistik. Vyžadují spuštěnou lokální instanci WebJETu.
 
 ```shell
 cd src/test/webapp
@@ -70,9 +70,9 @@ for lang in sk cs en; do
 done
 ```
 
-Scénáře používají běžné testovací přihlášení. Každý běh nastaví jazyk administrace i ukázkových textů pomocí `CODECEPT_LNG` a uloží obrázky do `docs/<jazyk>/redactor/ai/`. Bez nastavené hodnoty se použije `sk`.
+Scénáře používají běžné testovací přihlášení. Každý běh nastaví jazyk administrace i ukázkových textů pomocí `CODECEPT_LNG` a uloží obrázky do `docs/<jazyk>/redactor/ai/`. Bez nastavené hodnoty se používá `sk`.
 
-Test katalogu nahrazuje odpovědi GitHubu ukázkovými soubory a vytváří záznamy s jedinečným prefixem `catalog-autotest-`. Závěrečný scénář je odstraní a je také označen `@screenshot`. Při filtrování jej zahrňte. Chat používá ukázkové odpovědi asistenta i nástrojů, takže snímkování nevolá poskytovatele AI ani nevytváří stránku. Katalog nástrojů se načítá ze spuštěné aplikace.
+Test katalogu nahrazuje odpovědi GitHubu ukázkovými soubory a vytváří pouze záznamy s jedinečným prefixem `catalog-autotest-`. Jeho závěrečný scénář je odstraní a má také označení `@screenshot`, proto jej při filtrování nevynechejte. Čet používá ukázkové odpovědi AI i nástrojů, takže generování obrázků nevolá poskytovatele AI ani nevytváří webovou stránku. Katalog nástrojů se načítá ze spuštěné aplikace. Snímky zachycují skutečné rozhraní s reprodukovatelnými testovacími údaji.
 
 ## Úprava CSS stylů
 

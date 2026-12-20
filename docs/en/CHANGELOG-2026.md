@@ -6,18 +6,20 @@
 
 ### AI assistant tools
 
-- **For administrators** – After the upgrade, existing chat assistants with no assigned tools, groups or skills can use all tools available to the signed-in user, including tools that modify records. To limit access, assign specific tools in the [assistant’s instructions](redactor/ai/settings/README.md#card-instructions) (#401).
-- For multi-step requests, [AI Chat](redactor/ai/chat/README.md#tool-calls) can show a task plan and progress for each step. You can reopen the plan in a saved conversation (#401).
-- [AI Chat](redactor/ai/chat/README.md#tool-calls) can find and change records using your permissions. It shows tool calls and write results. Choose **Open result** to open the created record, such as a page version or folder (#401).
-- In [AI Chat](redactor/ai/chat/README.md#selecting-a-skill-group-or-tool), type `$` to select a skill, a tool group or a tool. Each tab shows the number of matches. A colored badge identifies each tool’s HTTP method (#401).
-- You can assign tools, groups and shared [skills](redactor/ai/skills/README.md) to [assistants](redactor/ai/settings/README.md#card-instructions). [Tools](redactor/ai/tools/README.md) lists the available operations, inputs and responses (#401).
-- The [audit log](sysadmin/audit/README.md) records tool calls, the assistant, the REST operation, the HTTP status and related record changes (#401).
-- You can [import and update assistants and skills from GitHub](redactor/ai/github/README.md). Select and preview the files before importing (#401).
-- In [field chat](redactor/ai/chat/README.md#chat-in-the-field-and-in-the-page-editor), expand **Source** to check the selected text or field content before sending. When a tool saves a page, the editor retains the preview and temporary media for the page you are editing (#401).
-- When you [save an assistant-generated image](redactor/ai/datatables/README.md#image-fields), WebJET checks both the entered and suggested filenames in the selected folder. After you return from the dialog, it uses the current image, filename and location (#401).
-- In [AI statistics](redactor/ai/stat/README.md), the provider, request type and group filters also apply to the pie and daily charts. The top ten and the user table use the same totals for the selected period (#401).
-- Links in [documentation quick search](redactor/admin/search/README.md#quick-search-in-the-header) excerpts and answers open the manual in the selected language and go directly to the linked heading when specified (#401).
-- The [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) annotation exposes custom REST operations to assistants. Mark tables that use browser-side paging with `@Datatable(clientSidePaging = true)` so the tool offers the supported parameters. The integration uses `webjet-ai` version `2.2.0` (#401).
+- **For admins** – After the update, existing chat assistants without assigned tools, groups, or skills can also use all tools available to the logged-in user, including writing tools. You can limit the selection by assigning specific tools in [assistant instructions](redactor/ai/settings/README.md#tab---instructions) (#401).
+- For more complex tasks, [AI Chat](redactor/ai/chat/README.md#tool-calls) can display a task plan with the progress of individual steps. You can expand the plan again in the saved conversation (#401).
+- [AI Chat](redactor/ai/chat/README.md#tool-calls) supports searching and editing records with user permissions. It displays both the called tools and the write results. The **Open result** link will take you from the response directly to the created record, for example, to the page version or folder (#401).
+- In [AI Chat](redactor/ai/chat/README.md#select-skill-group-or-tool) type `- In [AI Chat](redactor/ai/chat/README.md#select-skill-group-or-tool) type  and select a skill, tool group, or specific tool. You can see the number of search results on the tabs. Tools are shown with a colored label with the HTTP method (#401).
+- You can assign tools, groups, and common [skills](redactor/ai/skills/README.md) to [Assistants]. [Tools](redactor/ai/tools/README.md) display operations, inputs, and responses (#401).
+- [Audit](sysadmin/audit/README.md) records tool calls, assistant, REST operation, HTTP status and related record changes (#401).
+- You can [import and update assistants and skills from GitHub](redactor/ai/github/README.md). Before importing, select the files and check their preview (#401).
+- When [planned publishing with protected files](redactor/webpages/planned-publishing.md) WebJET refuses to save the planned change as a working version. This prevents the original plan from being overwritten and the content in progress from being published (#401).
+- Website Builder selects sections from the page template library and fills text into their editable columns. When creating a page, it preserves the template selected in the editor. If a folder enforces a custom template, it uses it when preparing and saving the page. The same procedure can also be used by [external clients via REST API](frontend/page-builder/blocks.md#tvorba-stranky-z-blokov-cez-rest-api) (#401).
+- In the [chat by field](redactor/ai/chat/README.md#čet-pri-poli-av-editore-pagánky) you can expand **Zdrój** and check the selected text or content of the field before submitting. When saving the page with the tool, the preview and temporary media of the page in progress will remain available in the editor (#401).
+- When [saving an image from an assistant](redactor/ai/datatables/README.md#image-fields) WebJET will verify both the entered and suggested names in the selected folder. After returning from the dialog, it will use the current selection of image, name, and location (#401).
+- In [AI statistics](redactor/ai/stat/README.md) the provider, request type and group filters are also applied to the pie and daily charts. The TOP 10 ranking and the user table are based on the same totals for the selected period (#401).
+- Links in the [quick search in documentation](redactor/admin/search/README.md#quick-search-in-header) examples and answers will open the corresponding manual page including the referenced heading (#401).
+- The annotation [`@AiTool`](developer/datatables/restcontroller.md#ai_tools) exposes custom REST operations to assistants. Mark the browser-paginated table with `@Datatable(clientSidePaging = true)` so that the tool offers supported parameters. The integration uses `webjet-ai` in version `2.2.1` (#401).
 
 ### S3 object storage
 
@@ -37,7 +39,13 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
-- When [moving a folder](redactor/webpages/group.md), WebJET checks the entire path to its new parent. It rejects the move if an ancestor is missing or the move would create a cycle (#401).
+- If the deadline is missing or has already passed when [scheduling a folder change](redactor/webpages/group.md#publishing-tab), WebJET will reject the change. In the editor and via AI tools, only editing of an existing folder (#401) can be scheduled.
+- An editor with the **Add subdirectory** right can create a [folder](redactor/webpages/group.md) even without the **Add page** right. WebJET will then skip the automatic creation of the main page, preserve the folder history, and send an approval request (#401) if approval is enabled.
+- When page history is disabled, WebJET will reject a request to save a working version of an existing page via [AI tools](redactor/ai/tools/README.md) or REST API. The published page will remain unchanged (#401).
+- If a bulk action in [AI Chat](redactor/ai/chat/README.md#tool-calls) fails and some of the changes could already be saved, the chat will stop further writes within the same request (#401).
+- When changing the title of the main page, the [folder name](redactor/webpages/group.md#synchronize-folder-name-and-web-page) will only be synchronized when publishing. Saving a draft, sending for approval, and scheduling publishing will retain the original folder name and URL (#401).
+- When publishing an approved web page, WebJET updates the content and access rights in its [linked copies](redactor/webpages/editor/README.md#insertion-in-tree-structure) outside the trash. When saving, approving, and scheduled publishing of the original, the copies in the trash remain unchanged and linked to the original (#401).
+- When [moving a folder](redactor/webpages/group.md) WebJET will verify the entire path to the parent folder. It will also reject the move if a folder is missing in the path or if the move would create a cycle (#401).
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
 - In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).

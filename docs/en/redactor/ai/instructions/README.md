@@ -26,13 +26,13 @@ When writing instructions for the OpenAI response API, follow these recommendati
 
 Following these guidelines will ensure that your answers are relevant and actionable.
 
-## Instructions that use tools
+## Instructions with tools
 
-To check whether a page is accessible by ID, give the assistant an instruction like the following.
+If you want the assistant to verify the existence of a page by ID, you can give it this instruction, for example:
 
-> When the user supplies a page ID, check whether you can access it using `@tool(webpages_exists)`. Ask for the ID if it is missing.
+> When the user enters a page ID, verify its availability using `@tool(webpages_exists)`. If the ID is missing, request it.
 
-If several assistants use this procedure, save it as a [skill](../skills/README.md) and reference it in their instructions. Keep placeholders such as `{userPrompt}` or `{inputText}` in the main assistant instructions when WebJET needs to substitute current request data.
+If this procedure is used by multiple assistants, save it as [skill](../skills/README.md) and reference it in their instructions. Insert tags like `{userPrompt}` or `{inputText}` in the main instructions of the assistant, after which WebJET should substitute data from the current request.
 
 ## Pictures
 

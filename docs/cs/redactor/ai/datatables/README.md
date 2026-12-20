@@ -16,13 +16,13 @@ Klepnutím na asistenta se spustí jeho provedení. Má-li povoleno postupné na
 
 ![](textarea-waiting.png)
 
-Při běžném generování textu se výsledek po dokončení vloží do pole. V okně se zobrazí potvrzení a spotřeba tokenů. Tlačítkem <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušit změnu</button> obnovíte původní hodnotu.
+Při běžném generování textu se výsledek po dokončení automaticky vloží do pole. V okně se zobrazí potvrzení a informace o spotřebě tokenů. Pokud výsledek nevyhovuje, pomocí tlačítka<button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i>Zrušit změnu</button> vrátíte původní hodnotu.
 
 ![](textarea-done.png)
 
 ### Asistent se zápisovým nástrojem
 
-Textový asistent s [nástrojem pro zápis](../settings/README.md#karta-instrukce) může například vytvořit stránku z označeného textu. Odpověď se zobrazí v okně asistenta a obsah pole zůstane zachován. U zápisu uvidíte název nástroje, výsledek a případné ID záznamu. Při nejistém výsledku zkontrolujte před dalším spuštěním záznam v příslušné tabulce. Hlášení **Nebyly provedeny žádné změny.** znamená, že asistent při zpracování požadavku nic nezapsal.
+Pokud má textový asistent přiřazený [nástroj pro zápis](../settings/README.md#karta---instrukce), může například vytvořit stránku z označeného textu. Odpověď se zobrazí v okně asistenta a obsah pole se zachová. Při zápisu uvidíte název nástroje, výsledek a podle odpovědi i ID záznamu. Pokud je výsledek nejistý, před dalším spuštěním zkontrolujte záznam v příslušné tabulce. Hlášení **Nebyly provedeny žádné změny.** znamená, že asistent při zpracování požadavku neprovedl zápis.
 
 ### Vstup od uživatele
 
@@ -64,19 +64,19 @@ Pokud pole obsahuje obrázek, spustí se zpracování a zobrazí se indikace pr�
 
 Po dokončení se zobrazí potvrzení, informace o spotřebě tokenů a náhled výsledku. Pomocí tlačítka<a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> si můžete obrázek otevřít v plné velikosti na nové kartě.
 
-Po výběru obrázku zkontrolujte **Název obrázku** a **Umístění**. Při úpravě vlastního obrázku se pole předvyplní podle původního souboru. Ve stromu můžete vybrat jinou složku, do níž smíte zapisovat. Ukládat lze do `/images`, `/files`, `/shared` a jejich podsložek.
+Po výběru obrázku zkontrolujte **Název obrázku** a **Umístění**. Při úpravě vlastního obrázku se pole předvyplní podle původního souboru. Ve stromu můžete vybrat jinou složku, do které máte právo zapisovat. Ukládat můžete do `/images`, `/files`, `/shared` a jejich podsložek.
 
 Pro uložení stiskněte **Uložit obrázek**.
 
 ![](image-done.png)
 
-WebJET v cílové složce zkontroluje zadaný i navržený název v podobě, v jaké by jej uložil. Při porovnání vynechá příponu a nerozlišuje velikost písmen. Pokud například existuje `Foto.jpg`, u názvu `foto.png` si vyžádá potvrzení. V dialogu máte následující možnosti.
+WebJET v cílové složce zkontroluje zadaný i navržený název ve tvaru, v jakém by jej uložil. Při porovnání vynechá příponu a nerozlišuje velká a malá písmena. Například u stávajícího souboru `Foto.jpg` si název `foto.png` vyžádá potvrzení. Při konfliktu máte tyto možnosti.
 
 - **Přepsat soubor** uloží obrázek pod zadaným názvem.
-- **Přejmenovat soubor na** uloží obrázek pod navrženým názvem. Tato možnost se zobrazí, pokud je název volný.
+- **Přejmenovat soubor na** uloží obrázek pod navrženým názvem. Tato možnost se zobrazí, pokud je navržený název volný.
 - **Zrušit** vás vrátí k výběru. Můžete změnit obrázek, název i složku a znovu kliknout na **Uložit obrázek**.
 
-Pokud kontrola názvu selže, zůstanete u výběru obrázku a zobrazí se chyba. Po úspěšném uložení se do pole vloží cesta k uloženému obrázku.
+Pokud kontrola názvu selže, zůstanete při výběru obrázku a zobrazí se chyba. Po úspěšném uložení se do pole vloží cesta k uloženému obrázku.
 
 ![](image-name-select.png)
 
@@ -143,7 +143,7 @@ Po kliknutí se otevře okno se všemi dostupnými asistenty pro dané pole. Jso
 
 ![](page_builder-assistants.png)
 
-Kliknutím asistenta spustíte. Při běžné úpravě textu se zpracuje každý blok samostatně. Asistent se zápisovým nástrojem se spustí jednou pro celý výběr nebo obsah zdrojového pole. Okno průběžně ukazuje počet zpracovaných bloků z celkového počtu.
+Klepnutím na asistenta se spustí jeho provedení. Při běžné úpravě textu se každý blok zpracuje samostatně. Asistent se zápisovým nástrojem se spustí jednou pro celý výběr nebo obsah zdrojového pole. Okno bude postupně aktualizovat stav, kolik bloků z celkového počtu již bylo zpracováno.
 
 ![](page_builder-loading.png)
 
@@ -171,7 +171,9 @@ Po odeslání zprávy asistent připraví HTML bloky. Když odpověď dokončí,
 
 ![Návrh stránky salonu s přepínači zařízení a tlačítky pro vložení bloků](pb-chat-preview.png)
 
-Když vám návrh vyhovuje, klikněte pod odpovědí na **Nahradit obsah**. Až tímto krokem vložíte navržené bloky do stránky. Chcete-li původní bloky ponechat a nové připojit na konec, použijte **Přidat**. Tlačítkem **Minimalizovat čet** (minus vpravo nahoře) minimalizujete okno četu do malé ikony vpravo dole a můžete pokračovat v práci přímo ve stránce.
+Když vám návrh celé stránky vyhovuje, klikněte pod odpovědí na **Nahradit obsah**. Pokud požádáte o přidání sekce na konec stránky nebo polohu neuvedete, Website Builder vrátí pouze nové bloky. Tlačítkem **Přidat** je připojíte na konec. Při zadání „Vlož sekci s ceníkem před kontakt“ obsahuje návrh i původní sekce včetně rozpracovaných změn. Zkontrolujte jejich pořadí v náhledu a klikněte na **Nahradit obsah**. Asistent pod návrhem uvede, které tlačítko máte použít.
+
+Tlačítkem **Minimalizovat čet** (minus vpravo nahoře) minimalizujete okno četu do malé ikony vpravo dole a můžete pokračovat v práci přímo ve stránce.
 
 ![Stránka salonu vytvořená z PDF a ikona minimalizovaného četu](pb-chat-success.png)
 
@@ -185,7 +187,7 @@ Pod novou odpovědí klikněte na **Nahradit obsah** a zkontrolujte výsledek v 
 
 Při uložené stránce a asistentovi OpenAI nebo Gemini s vypnutým dočasným četem najdete zprávy i přílohy přes **Historie četů** u téhož pole stránky. Rozhovor můžete otevřít i po zavření a opětovném otevření editoru. Když ho už nepotřebujete, klikněte u jeho názvu na ikonu koše a potvrďte vymazání.
 
-Stejný režim lze podle nastavení asistenta použít také v textových polích a v editoru stránky. Výběr textu, přílohy a historii popisuje kapitola [Chat u pole a v editoru stránky](../chat/README.md#chat-u-pole-a-v-editoru-stránky).
+Stejný režim podporují i ​​textová pole a editor stránky podle nastavení asistenta. Práci s výběrem textu, přílohami a historií popisuje kapitola [Čet u pole av editoru stránky](../chat/README.md#čet-pri-poli-av-editore-stránky).
 
 ## Obrázky ve stránce
 
@@ -199,7 +201,7 @@ Po kliknutí se otevře okno se všemi dostupnými asistenty, se kterými se pra
 
 ## Prázdné pole
 
-U prázdného pole můžete otevřít **Chat** nebo spustit textového asistenta, který získá podklady ze zadání, přiřazené dovednosti či dostupného nástroje. Asistenti vyžadující existující obsah se zobrazí až po jeho doplnění. Překlad například potřebuje text a úprava obrázku potřebuje obrázek.
+U prázdného pole můžete otevřít **Čet** nebo spustit textového asistenta, kterému podklady poskytne váš požadavek, přiřazená dovednost nebo dostupný nástroj. Asistenti, kteří potřebují existující obsah, se zobrazí až po jeho doplnění. Například asistent pro překlad potřebuje text a asistent pro úpravu obrázku potřebuje obrázek.
 
 Ne vždy se ale používá stejné pole pro vstupní hodnotu. Například v editaci webové stránky je asistent ke generování Názvu webové stránky z jejího textu. Pokud text web stránky je zatím prázdný nemusí se tato možnost zobrazit.
 

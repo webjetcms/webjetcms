@@ -4,9 +4,9 @@ In today's world, artificial intelligence is all around us, and of course, WebJE
 
 These features will make it easier for you to create and edit content - from grammar correction, text translations, title suggestions, generating illustrative images, to complete page design from PageBuilder blocks.
 
-In [AI Chat](chat/README.md) you can refine your request and work with attached documents. Open a standalone conversation through **Search… → AI Chat**. In a field or the page editor you can append the assistant’s answer or replace the content with it. An assistant with [tools](tools/README.md) can also find or save records, for example by creating a draft in a selected folder.
+In [AI Chat](chat/README.md), you can gradually refine your entry and work with attached documents. You can open a separate chat via **Search… → AI Chat**, and you can add the assistant's answer directly to the content or replace it with the content in the field or in the page editor. If the assistant has [tools](tools/README.md) assigned, you can also ask it to search for or save a record, for example, to create a working version of the page in the selected folder.
 
-Administrators can create [skills for shared procedures](skills/README.md), assign [tools](settings/README.md#card-instructions) and [import or update assistants and skills from GitHub](github/README.md). Each guide includes the steps and screenshots.
+An administrator can create [skills with common steps](skills/README.md), assign [tools](settings/README.md#card---instructions) to an assistant, and [import or update assistants and skills from GitHub](github/README.md). The tutorials include steps and screenshots of the corresponding screens.
 
 <div class="video-container">
     <iframe width="560" height="315" src="https://www.youtube.com/embed/LhXo7zx7bEc" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>

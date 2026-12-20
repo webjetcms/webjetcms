@@ -1,36 +1,36 @@
 # Skills
 
-When several assistants need the same procedure, create it once under **AI tools → Skills**. Updating a saved skill affects every assistant in the same domain that references it.
+If multiple assistants are to use the same procedure, create it once in **AI Tools → Skills**. Changing the saved skill will then be reflected in all assistants in the same domain that reference it.
 
-You can [import or update predefined skills from GitHub](../github/README.md).
+You can [import or update ready-made skills from GitHub](../github/README.md).
 
-![Skill list with the GitHub import button](skills-datatable.png)
+![Skills list with button to import from GitHub](skills-datatable.png)
 
-## Creating and assigning a skill
+## Create and assign a skill
 
-1. Click **Add** in the **Skills** list.
-2. On **Basic**, enter a unique name, such as `Create a page draft`. Use **Description** to say when to use the skill, in up to 512 characters. For example, “Use when an editor wants to prepare changes to a page without publishing them.”
-3. On **Instructions**, describe when to use the procedure, what to ask the user and what to do. Insert tools from the **Tool references** panel.
-4. Save the skill. In **Assistants**, open the assistant and go to [Instructions](../settings/README.md#card-instructions).
-5. In **References**, select **Skills**, find the name and click its row. This inserts a reference such as `@skill(Create a page draft)`.
-6. Save the assistant and try the procedure in a [new chat](../chat/README.md#tool-calls).
+1. In the **Skills** list, click **Add**.
+2. On the **Basic** tab, enter a unique name, such as `Tvorba pracovnej verzie`. In the **Description** field, type when the assistant should use the skill. You have 512 characters. An example description is "Use when an editor wants to prepare changes to a page without publishing them."
+3. On the **Instructions** tab, describe when the assistant should use the procedure, what it should ask the user, and what it should do. Insert tools from the **Tool Links** panel.
+4. Save the skill. In the **Assistants** list, open the desired assistant and go to the [Instructions] tab(../settings/README.md#tab---instructions).
+5. In the **References** panel, select the **Skills** tab, search for the name, and click the line. For example, `@skill(Tvorba pracovnej verzie)` will be inserted into the text.
+6. Save the assistant and verify the progress in [new chat](../chat/README.md#tool-calls).
 
-Skill instructions can reference [tools](../tools/README.md) and groups. Group references have a pale yellow background. Tools match the HTTP method badge color (green for `GET`, blue for `POST`, red for `DELETE`). Assign additional skills directly to the assistant.
+You can reference [tools](../tools/README.md) and groups in the skill text. Group links have a light yellow background. The tool color corresponds to its HTTP method label (green for `GET`, blue for `POST`, red for `DELETE`). Assign additional skills directly to the assistant.
 
-![Skill instructions with the tool references panel open](skill-instructions.png)
+![Skill instructions with tool and operation group links](skill-instructions.png)
 
-When creating or editing a skill, **Tool references** opens automatically on **Instructions**. Use the sidebar icon <i class="ti ti-layout-sidebar-right" aria-hidden="true"></i> above the instructions on the right to hide or reopen it. Click **Find a group** to choose from the list or type part of a name to narrow the results. Filter the selected group by HTTP method, for example `GET` in **Configuration**. Clear the group name to see that method across all groups.
+When you create or edit a skill, the **Tool Links** panel automatically appears on the **Instructions** tab. Click the sidebar icon<i class="ti ti-layout-sidebar-right" aria-hidden="true"></i> You can hide and reopen it on the right above the instructions. Click in the **Search group** field and select a group from the list. If you start typing its name, the menu will narrow down to matching groups. You can filter the tools in the selected group by HTTP method, for example, to the `GET` tools in the **Configuration** group. Clearing the group name will display the tools of the selected method from all groups.
 
-Click a row to insert a tool at the cursor, for example `@tool(configuration_get_autocomplete_detail)`. **Insert group** in the panel header inserts the whole selected group, such as `@group(configuration)`, even with a method filter active.
+Clicking on a line will insert a tool reference at the cursor location, for example `@tool(configuration_get_autocomplete_detail)`. The **Insert Group** button in the panel header will insert a reference to all tools in the selected group, for example `@group(configuration)`, even if you have the method filter turned on.
 
-Name uniqueness in a domain, import matching and skill loading are case-insensitive. `@skill(PageBuilder_1.0)` and `@skill(pagebuilder_1.0)` load the same skill. If you rename a skill beyond changing its capitalization, update the references in assistant instructions as well.
+WebJET is not case-sensitive when checking the uniqueness of a name in a domain, importing, and loading a skill. The links `@skill(PageBuilder_1.0)` and `@skill(pagebuilder_1.0)` will therefore load the same skill. If you change the name in any other way than by case, also edit the links in the assistant instructions.
 
-The assistant receives a shortlist of assigned skills with names, descriptions and versions. With no description, the list uses the first 160 characters of the instructions. It loads full instructions only when needed. `ai_tools_load_skill` is enabled automatically when you insert the `@skill(...)` reference.
+The assistant will receive a short list of assigned skills, with their name, description, and version. If a description is missing, the first 160 characters of the instructions will be displayed in this list. The full instructions will only be requested when they are needed to fulfill the request. The `ai_tools_load_skill` tool will be automatically available; simply insert the `@skill(...)` link into the instructions.
 
-In a continuing chat the assistant can reuse a skill already in context. Editing its instructions changes its version, so the assistant should reload the text before using it again. A separate request without history must load it again. User permissions continue to govern the tools referenced in the skill.
+In a continuing chat, the assistant can use an already loaded skill from the context of the conversation. After editing the instructions, its version in the list changes and the assistant is required to load the current text before using it again. A standalone request without history requires reloading the skill. The tools referenced by the skill remain available according to the user's permissions.
 
-Loading skills on demand saves tokens on requests that do not use them. Text retained in conversation context can still count toward the provider’s token usage.
+Loading as needed saves tokens for requests that do not use the skill. However, text that has already been loaded in the context of a conversation can still consume provider tokens.
 
-A chat assistant with no assigned tools, groups or skills can find a skill in the current domain if the user has AI management permission (`cmp_ai_tools`). It reads names and descriptions via `ai_skill_preview`, then uses `ai_tools_load_skill` to load the selected procedure and schemas for directly referenced tools the user may run. It can find other permitted tools with `ai_tools_preview` and load their parameters with `ai_tools_details`.
+If the assistant in the chat does not have specific tools, groups or skills assigned, it can search for a suitable skill in the current domain. The user must have permission to manage AI tools (`cmp_ai_tools`). The assistant obtains the names and descriptions of the skills via `ai_skill_preview`. The selected procedure is loaded via `ai_tools_load_skill` along with the schemas of the directly mentioned tools that the user is allowed to use. It can search for other allowed tools via `ai_tools_preview` and load their parameters via `ai_tools_details`.
 
-With manual tool, group or skill assignments, `ai_tools_load_skill` loads only assigned skills. To allow browsing other skills, add `@tool(ai_skill_preview)` and `@tool(ai_skill_get_by_name)`. WebJET enables these automatically when no skill is assigned. Both require `cmp_ai_tools` permission. Reading stored instructions through `ai_skill_get_by_name` leaves tool assignments unchanged.
+When manually assigning tools, groups or skills, the assistant can only load the assigned skills via `ai_tools_load_skill`. If you want to also allow viewing of other skills, add `@tool(ai_skill_preview)` and `@tool(ai_skill_get_by_name)`. If you have not assigned any skills, WebJET will make these tools available automatically. Here too, the user needs the `cmp_ai_tools` permission. Reading saved instructions via `ai_skill_get_by_name` will not expand the list of assigned tools.

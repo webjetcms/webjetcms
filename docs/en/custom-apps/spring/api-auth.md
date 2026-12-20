@@ -1,6 +1,6 @@
 # API authorization
 
-An external system can call the same REST services under `/admin/rest/` that are used by the WebJET CMS administration via the API key. For example, it can work with web pages and folders or read submitted forms without modifying the CMS source code. Each call is made with the privileges of the account to which the key belongs. When logging in with an API key, a CSRF token is not required.
+An external system can call the same REST services under `/admin/rest/` that are used by the WebJET CMS administration via the API key. For example, it can work with web pages and folders, [build pages from Page Builder blocks](../../frontend/page-builder/blocks.md#build-pages-from-blocks-via-rest-api) or read submitted forms without modifying the CMS source code. Each call is made with the permissions of the account to which the key belongs. When logging in with an API key, a CSRF token is not required.
 
 API key login is enabled by default. It is controlled by the value `api-token` in [configuration variable `springSecurityAllowedAuths`](../../sysadmin/pentests/README.md#configuration).
 

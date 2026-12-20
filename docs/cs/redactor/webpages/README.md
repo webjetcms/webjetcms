@@ -123,7 +123,7 @@ Ve stromové struktuře složek a stránek se mohou zobrazit následující typy
 -<i class="ti ti-folder" role="presentation"></i> prázdná ikonka složky = není nezobrazen v menu
 -<i class="ti ti-map-pin" role="presentation"></i> stránka je zobrazena v menu
 -<i class="ti ti-map-pin-off" role="presentation"></i> stránka není zobrazena v menu
--<i class="ti ti-folder-x" role="presentation"></i> nemáte práva na editaci/smazání složky, v této složce nebudete vidět ani žádný seznam web stránek (i když složku ve skutečnosti web stránky obsahuje). Používá se v případě, kdy máte povolena práva pouze na některou z podsložek.
+-<i class="ti ti-folder-x" role="presentation"></i> složku vidíte ve stromu, ale nemůžete ji upravit ani smazat. Přímo v něm vidíte pouze stránky, které vám správce výslovně přidělil. Po zapnutí možnosti **Zobrazit stránky iz podadresářů** uvidíte i stránky z podsložek, ke kterým máte přístup.
 -<i class="ti ti-exclamation-circle" style="color: #E00028;" role="presentation"></i> více zrcadlených složek ve stejném jazyce. Zobrazí se při zapnuté volbě **Zobrazit zrcadlení**.
 -<i class="ti ti-alert-triangle" style="color: #fabd00;" role="presentation"></i> zrcadlené složky mají rozdílnou hloubku vnoření. Zobrazí se při zapnuté volbě **Zobrazit zrcadlení**.
 -<i class="ti ti-lock" role="presentation"></i> zámek = dostupné pouze pro přihlášeného návštěvníka

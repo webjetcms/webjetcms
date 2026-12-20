@@ -8,7 +8,7 @@ The data is displayed for the period you choose (the default range is the last 3
 - **Provider** (e.g. Browser, OpenAI, Gemini)
 - **Group** (e.g. Generation, Analysis, Editing)
 
-You can combine request type, provider and group. Applying these filters updates the pie charts, daily charts and call table. The user ranking and user totals table use only the selected date range.
+You can combine request type, provider, and group. Once confirmed, these filters will be applied to the pie and daily charts as well as the call table. The user ranking and the table of their total consumption only take into account the selected period.
 
 You can find more about parameters in the [settings](../settings/README.md) section.
 
@@ -28,7 +28,7 @@ This graph shows the number of uses of individual AI assistants on specific days
 
 ## Number of tokens used by AI assistants per day
 
-Usage for a tool-assisted answer includes earlier model calls for the same question, such as describing an attached image or correcting invalid arguments. If a later step fails, usage from completed calls stays recorded. Continuing records only new usage.
+When responding with tools, previous model calls on the same question, such as describing an attached image or fixing invalid arguments, are also counted in the consumption. If a later step fails, tokens already consumed in completed calls remain recorded. Continuing only counts new consumption.
 
 This chart shows how many tokens (resources) each AI assistant consumed on each day during the given period. Token consumption may not be directly related to the number of uses - but the chart can help you identify over-consumers and consider optimizing their instructions to reduce costs.
 
@@ -40,9 +40,9 @@ The statistics section also offers a table with an overview of all assistant cal
 
 ![](datatable.png)
 
-## Top 10 users by token usage
+## TOP 10 users with the highest token consumption
 
-Both the chart and user table sum tokens across all assistants in the selected period. The chart shows the top ten users by that total. The user ID breaks ties in the chart.
+Both the graph and the user table sum the tokens of all assistants for the selected period. The graph displays the top ten users based on this sum. In cases of equal consumption, the user ID determines the order in the graph.
 
 ![](graph-4.png)
 
