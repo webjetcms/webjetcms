@@ -1293,7 +1293,9 @@ export class MultistepForm {
     /** Clear obsolete validation only when the entire field becomes optional. */
     _releaseRequirement(control) {
         const fieldId = this._controlFieldId(control);
-        this._cancelFieldValidation(fieldId);
+        if (!this._hasValue(this._getFieldValue(fieldId))) {
+            this._cancelFieldValidation(fieldId);
+        }
         this._resolveFieldError(fieldId, 'optional');
     }
 

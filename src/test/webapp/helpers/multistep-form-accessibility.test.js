@@ -983,6 +983,32 @@ test("one blur sends one request after repeatedly loading the same step", async 
     await assertFieldError(page, "f1-email", "Email is invalid.");
 });
 
+test("a filled email still shows its pending format error after becoming optional", async t => {
+    const rule = { conditions: [{ fieldId: "notify", value: "yes" }] };
+    const page = await createPage(t, p => `<input type="checkbox" id="${p}notify" name="${p}notify" value="yes" checked>`,
+        {}, [], { email: rule });
+    const email = page.locator("#f1-email");
+    assert.equal(await email.getAttribute("data-requirement-required"), "true");
+
+    // The same click blurs the email and releases its requirement before the format check returns.
+    let sendResponse;
+    const delay = new Promise(resolve => { sendResponse = resolve; });
+    await page.route("**/validate-field?*", async route => {
+        await delay;
+        await route.fulfill({ json: {
+            fieldErrors: { email: "Email is invalid." },
+            fieldErrorDetails: { email: { type: "format" } }
+        } });
+    });
+    await email.fill("invalid");
+    await page.locator("#f1-notify").uncheck();
+    assert.equal(await email.getAttribute("data-requirement-required"), null);
+    sendResponse();
+
+    await page.waitForSelector('#f1-email[aria-invalid="true"]', { timeout: 5000 });
+    await assertFieldError(page, "f1-email", "Email is invalid.");
+});
+
 for (const action of ["optional", "hide", "edit", "reload", "next", "back"]) {
     test(`a late blur response is ignored after ${action}`, async t => {
         const rule = { conditions: [{ fieldId: "mode", value: "on" }] };
