@@ -271,8 +271,10 @@ public class WebpagesRestController extends WebpagesDatatable {
 
     /** Keeps the editor's split fields in sync so saving does not overwrite passwordProtected. */
     private boolean changeUserGroup(DocDetails entity, int groupId, boolean remove) {
-        List<UserGroupDetails> available = UserGroupsDB.getInstance().getUserGroups();
-        if (groupId < 1 || available.stream().noneMatch(group -> group.getUserGroupId() == groupId)) {
+        var selected = UserGroupsDB.getInstance().getUserGroups().stream()
+                .filter(group -> group.getUserGroupId() == groupId).findFirst().orElse(null);
+        if (groupId < 1 || selected == null || getNonEditablePageFields().contains(
+                selected.getUserGroupType() == UserGroupDetails.TYPE_EMAIL ? "editorFields.emails" : "editorFields.permisions")) {
             throwError("editor.user_groups.invalid");
         }
         Set<Integer> groups = new LinkedHashSet<>();

@@ -60,6 +60,8 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.users.UserDetails;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 
 /**
  * Base for all REST controlers for webpages/based on web-pages-datatable.js
@@ -109,6 +111,10 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return AiToolService.isToolRequest(getRequest(), WebpagesRestController.class);
     }
 
+    List<String> getNonEditablePageFields() {
+        return getNonEditableFields(DocDetails.class, "editorFields.", DocEditorFields.class);
+    }
+
     @Override
     public DocDetails editItem(DocDetails entity, long id) {
         boolean toolRequest = isWebpageToolRequest();
@@ -123,7 +129,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         DocDetails one = editorFacade.getExistingDocForEditor((int) id, entity.getHistoryId());
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
-        List<String> fieldsToRestore = getNonEditableProperties(entity);
+        List<String> fieldsToRestore = getNonEditablePageFields();
         Map<?, ?> toolRow = toolRequest ? AiToolService.submittedRow(getRequest(), id) : Map.of();
         if (toolRequest) restoreOmittedToolFields(entity, one, toolRow, fieldsToRestore);
         restoreNonEditableFields(entity, one, fieldsToRestore);
@@ -170,7 +176,6 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     private static void restoreOmittedToolFields(DocDetails entity, DocDetails one, Map<?, ?> body, List<String> fieldsToRestore) {
         DocEditorFields fields = entity.getEditorFields();
         if (fields == null) return;
-        restoreOmittedAccessGroups(fields, one);
         if (!(body.get("editorFields") instanceof Map<?, ?> editor)) return;
 
         DocEditorFields stored = one.getEditorFields();
@@ -191,8 +196,26 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         }
     }
 
-    /** toDocDetails rebuilds passwordProtected from the two selections, including any explicit empty lists. */
-    private static void restoreOmittedAccessGroups(DocEditorFields fields, DocDetails one) {
+    /** Both selections become passwordProtected. Treat locked selections as omitted to retain unresolved IDs. */
+    private void restoreAccessGroups(DocDetails entity, DocDetails one, List<String> protectedFields) {
+        DocEditorFields fields = entity.getEditorFields();
+        boolean permissionsLocked = protectedFields.remove("editorFields.permisions");
+        boolean emailsLocked = protectedFields.remove("editorFields.emails");
+        if (permissionsLocked) fields.setPermisions(null);
+        if (emailsLocked) fields.setEmails(null);
+        if (permissionsLocked || emailsLocked) {
+            // An ID from the locked selection must not be added through the editable one.
+            Integer[] editable = permissionsLocked ? fields.getEmails() : fields.getPermisions();
+            if (editable != null) {
+                for (Integer id : editable) {
+                    if (id == null) continue;
+                    var group = UserGroupsDB.getInstance().getUserGroup(id);
+                    if (group == null || (group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL ? emailsLocked : permissionsLocked))
+                        throwError("editor.user_groups.invalid");
+                }
+            }
+        } else if (entity.getDocId() < 1 || !isWebpageToolRequest()) return;
+
         if (fields.getPermisions() != null && fields.getEmails() != null) return;
         DocEditorFields stored = one.getEditorFields();
         var permissions = new LinkedHashSet<Integer>();
@@ -213,17 +236,24 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     }
 
     /**
-     * Restores hidden, disabled or omitted fields before saving the submitted page or its editor fields.
+     * Restores hidden, disabled or omitted page fields, including nested editor paths.
      *
-     * @param entity submitted page or editor fields to update
+     * @param entity submitted page to update
      * @param defaults matching object from the edited revision or the destination folder's new-page defaults
      * @param fields names of the fields whose values should come from {@code defaults}
      */
-    private static void restoreNonEditableFields(Object entity, Object defaults, List<String> fields) {
+    private void restoreNonEditableFields(DocDetails entity, DocDetails defaults, List<String> fields) {
+        var editor = entity.getEditorFields();
+        if (editor != null) {
+            restoreAccessGroups(entity, defaults, fields);
+            // A stored publication flag must never turn a draft request into a publication.
+            if (!editor.isRequestPublish()) fields.remove("editorFields.requestPublish");
+        }
         // Direct access preserves empty defaults even for setters that ignore empty strings.
         var target = new DirectFieldAccessor(entity);
         var source = new DirectFieldAccessor(defaults);
         for (String name : fields) {
+            if (editor == null && name.startsWith("editorFields.")) continue;
             target.setPropertyValue(name, source.getPropertyValue(name));
         }
     }
@@ -239,6 +269,15 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             if (entity.getEditorFields().getGroupDetails().getFullPath().startsWith(trash)) {
                 addNotify(new NotifyBean(getProp().getText("webpage.insert_into_trash.title"), getProp().getText("webpage.insert_into_trash.text"), NotifyBean.NotifyType.ERROR, 60000));
                 return null;
+            }
+            // Only configured nested fields need folder defaults here. Status icons are display-only.
+            var protectedFields = getNonEditablePageFields();
+            protectedFields.removeIf(name -> !name.startsWith("editorFields.") || "editorFields.statusIcons".equals(name));
+            if (!protectedFields.isEmpty()) {
+                int groupId = entity.getEditorFields().getGroupDetails().getGroupId();
+                var defaults = editorFacade.getDocForEditor(-1, -1, groupId, false);
+                if (defaults == null) throwError("datatables.error.recordIsNotEditable");
+                restoreNonEditableFields(entity, defaults, protectedFields);
             }
         }
 
@@ -270,8 +309,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A positive editorFields.groupDetails.groupId is required.");
         var folder = WebpagesService.requireCreateFolder(getUser(), fields.getGroupDetails().getGroupId());
         var defaults = editorFacade.getDocForEditor(-1, -1, folder.getGroupId());
-        restoreNonEditableFields(entity, defaults, getNonEditableProperties(entity));
-        restoreNonEditableFields(fields, defaults.getEditorFields(), getNonEditableFields(DocEditorFields.class));
+        restoreNonEditableFields(entity, defaults, getNonEditablePageFields());
         fields.setGroupDetails(folder);
         if (fields.getGroupCopyDetails() != null)
             for (var copy : fields.getGroupCopyDetails()) WebpagesService.requireCreateFolder(getUser(), copy.getGroupId());

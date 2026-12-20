@@ -43,6 +43,9 @@ import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.WebpagesService;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies preparation of submitted page edits before the editor save workflow. */
@@ -73,6 +76,7 @@ class WebpagesDatatableTest {
         settings = mock(FieldsSettingsService.class);
         tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(settings);
         when(settings.getFieldsSettings(DocDetails.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[0]);
+        when(settings.getFieldsSettings(DocEditorFields.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[0]);
 
         DocDB database = mock(DocDB.class);
         documents.when(DocDB::getInstance).thenReturn(database);
@@ -206,6 +210,58 @@ class WebpagesDatatableTest {
         assertEquals(expectedGroups, saved.getPasswordProtected());
     }
 
+    /** Both the editor and tools must use the selected revision for protected nested fields. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesLockedEditorFields(boolean tool) {
+        doReturn(tool).when(controller).isWebpageToolRequest();
+        fieldSetting("editorFields.permisions").setDisabled(true);
+        var copies = new FieldsSettingsEntity();
+        copies.setFieldName("groupCopyDetails");
+        copies.setHiddenEditor(true);
+        when(settings.getFieldsSettings(DocEditorFields.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[] {copies});
+        DocDetails revision = page("Draft");
+        revision.setPasswordProtected("11,22,99"); // The editor could not resolve group 99.
+        revision.getEditorFields().setPermisions(new Integer[] {11});
+        revision.getEditorFields().setEmails(new Integer[] {22});
+        revision.getEditorFields().setGroupCopyDetails(List.of(new GroupDetails()));
+        when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
+        DocDetails submitted = page("");
+        submitted.setHistoryId(456);
+        submitted.setData("<p>Updated</p>");
+        var fields = submitted.getEditorFields();
+        fields.setGroupDetails(new GroupDetails());
+        fields.setPermisions(new Integer[0]);
+        fields.setEmails(new Integer[0]);
+        fields.setGroupCopyDetails(List.of());
+
+        DocDetails saved = controller.editItem(submitted, 123);
+        saved.getEditorFields().toDocDetails(saved);
+        assertEquals("11,99", saved.getPasswordProtected());
+        assertEquals(revision.getEditorFields().getGroupCopyDetails(), saved.getEditorFields().getGroupCopyDetails());
+    }
+
+    /** Access and email groups share a database column. Only the editable type may be submitted. */
+    @Test
+    void checksGroupTypeWhenOneSelectionIsLocked() {
+        fieldSetting("editorFields.permisions").setDisabled(true);
+        when(facade.getExistingDocForEditor(123, 0)).thenReturn(published);
+        doThrow(new IllegalArgumentException()).when(controller).throwError("editor.user_groups.invalid");
+        var submitted = page("");
+        submitted.getEditorFields().setEmails(new Integer[] {22});
+        var group = new UserGroupDetails();
+        try (var groups = mockStatic(UserGroupsDB.class)) {
+            var database = mock(UserGroupsDB.class);
+            groups.when(UserGroupsDB::getInstance).thenReturn(database);
+            when(database.getUserGroup(22)).thenReturn(group);
+            group.setUserGroupType(UserGroupDetails.TYPE_PERMS);
+            assertThrows(IllegalArgumentException.class, () -> controller.editItem(submitted, 123));
+            verify(facade, never()).save(any());
+            group.setUserGroupType(UserGroupDetails.TYPE_EMAIL);
+            assertArrayEquals(new Integer[] {22}, controller.editItem(submitted, 123).getEditorFields().getEmails());
+        }
+    }
+
     /** webpages_action changes the loaded page directly and submits no editor body. */
     @Test
     void toolActionKeepsTheUpdatedTags() {
@@ -238,6 +294,7 @@ class WebpagesDatatableTest {
         @AutoClose final MockedStatic<WebpagesService> pages = mockStatic(WebpagesService.class);
         final GroupDetails folder = new GroupDetails();
         final DocDetails draft = page("Inherited value");
+        final DocDetails defaults = page("Folder default");
 
         @BeforeEach
         void selectFolder() {
@@ -254,8 +311,26 @@ class WebpagesDatatableTest {
             pages.when(() -> WebpagesService.requireCreateFolder(user, 25)).thenReturn(folder);
             pages.when(() -> WebpagesService.getOneItem(eq(-1L), eq(25), eq(-1), eq(facade), any(), anyList(), eq(request)))
                     .thenReturn(draft);
-            when(settings.getFieldsSettings(DocEditorFields.class.getName(), 9)).thenReturn(new FieldsSettingsEntity[0]);
-            doReturn(page("Folder default")).when(facade).getDocForEditor(-1, -1, 25);
+            doReturn(defaults).when(facade).getDocForEditor(-1, -1, 25);
+            doReturn(defaults).when(facade).getDocForEditor(-1, -1, 25, false);
+        }
+
+        /** The parent path controls the new page's inherited selection for both entry points. */
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void preservesHiddenEditorDefault(boolean tool) {
+            doReturn(tool).when(controller).isWebpageToolRequest();
+            fieldSetting("editorFields.emails").setHiddenEditor(true);
+            defaults.getEditorFields().setEmails(new Integer[] {22});
+            draft.getEditorFields().setEmails(new Integer[0]);
+            folder.setFullPath("/Site");
+            try (var translations = mockStatic(Prop.class)) {
+                var prop = mock(Prop.class);
+                translations.when(() -> Prop.getInstance(Constants.getString("defaultLanguage"))).thenReturn(prop);
+                when(prop.getText("config.trash_dir")).thenReturn("/Trash");
+                assertArrayEquals(new Integer[] {22}, controller.insertItem(draft).getEditorFields().getEmails());
+                if (!tool) verify(facade).getDocForEditor(-1, -1, 25, false);
+            }
         }
 
         @ParameterizedTest

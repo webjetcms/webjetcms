@@ -85,7 +85,6 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearc
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.JsonEditorValidator;
 import sk.iway.iwcm.system.datatable.settings.fields.jpa.FieldsSettingsEntity;
-import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.database.ActiveRecordBase;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.i18n.Prop;
@@ -2440,23 +2439,21 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 	}
 
 	protected List<String> getNonEditableFields(Class<?> entityType) {
+		return getNonEditableFields(entityType, DataTableColumnsFactory.getFieldsSettings(entityType));
+	}
+
+	/** Include nested paths only for controllers that restore individual nested fields. */
+	protected List<String> getNonEditableFields(Class<?> entityType, String prefix, Class<?> nestedType) {
+		var settings = DataTableColumnsFactory.getFieldsSettings(entityType);
+		var nested = DataTableColumnsFactory.getFieldsSettings(nestedType);
+		nested.putAll(DataTableColumnsFactory.getNestedSettings(settings, prefix));
+		List<String> fields = getNonEditableFields(entityType, settings);
+		for (String name : getNonEditableFields(nestedType, nested)) fields.add(prefix + name);
+		return fields;
+	}
+
+	private List<String> getNonEditableFields(Class<?> entityType, Map<String, FieldsSettingsEntity> settings) {
 		List<String> ignoreProperties = new ArrayList<>();
-
-		// Match DataTableColumnsFactory's current domain, even when the controller uses a shared repository domain.
-		Map<String, Boolean> hiddenEditorOverrides = new HashMap<>();
-		Map<String, Boolean> disabledOverrides = new HashMap<>();
-		FieldsSettingsService fieldsSettingsService = Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class);
-		if (fieldsSettingsService != null) {
-			for (FieldsSettingsEntity setting : fieldsSettingsService.getFieldsSettings(entityType.getName(), CloudToolsForCore.getDomainId())) {
-				if (setting.getHiddenEditor() != null) {
-					hiddenEditorOverrides.put(setting.getFieldName(), setting.getHiddenEditor());
-				}
-				if (setting.getDisabled() != null) {
-					disabledOverrides.put(setting.getFieldName(), setting.getDisabled());
-				}
-			}
-		}
-
 		Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(entityType);
 		for (Field field : declaredFields) {
 			if (field.isAnnotationPresent(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class)) {
@@ -2465,13 +2462,14 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 				// Settings can expose a field declared hiddenEditor=true, such as FileArchivatorBean.orderId.
 				// Checking only the annotation would show an editable field but silently discard its submitted value.
 				// Absent or null ("Unchanged") overrides preserve the annotation's original behavior.
-				boolean isHiddenEditor = hiddenEditorOverrides.getOrDefault(field.getName(), hiddenEditor.length > 0 && hiddenEditor[0]);
+				FieldsSettingsEntity setting = settings.get(field.getName());
+				boolean isHiddenEditor = setting != null && setting.getHiddenEditor() != null ? setting.getHiddenEditor() : hiddenEditor.length > 0 && hiddenEditor[0];
 				if (isHiddenEditor) {
 					ignoreProperties.add(field.getName());
 					continue;
 				}
 
-				Boolean disabledOverride = disabledOverrides.get(field.getName());
+				Boolean disabledOverride = setting == null ? null : setting.getDisabled();
 				if (Boolean.TRUE.equals(disabledOverride)) {
 					ignoreProperties.add(field.getName());
 					continue;

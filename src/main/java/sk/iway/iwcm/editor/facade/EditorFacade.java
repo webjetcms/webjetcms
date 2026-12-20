@@ -252,10 +252,11 @@ public class EditorFacade {
      * @param historyId history record ID, or {@code -1} to load the current page or prepare a new one
      * @param groupId folder ID used to prepare a new page. For an existing page, a non-positive value lets the editor infer its folder.
      * @param clearTempMedia whether to delete the current user's temporary media after the page is loaded.
-     *        Folder creation passes {@code false} to preserve uploads for an open editor draft. Webpage tool requests always skip this cleanup.
+     *        Folder creation and loading defaults during save pass {@code false} to preserve uploads for an open editor draft.
+     *        Webpage tool requests always skip this cleanup.
      * @return the page prepared for editing, or {@code null} if the requested page or new-page folder is unavailable
      */
-    private DocDetails getDocForEditor(int docId, int historyId, int groupId, boolean clearTempMedia) {
+    public DocDetails getDocForEditor(int docId, int historyId, int groupId, boolean clearTempMedia) {
         GroupsDB groupsDB = GroupsDB.getInstance();
 		if (groupId < 1 && docId > 0) {
 			//try to autodetect current groupId
