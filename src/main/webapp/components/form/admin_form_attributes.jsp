@@ -43,49 +43,46 @@ table.formAttributes td
 </style>
 <script type="text/javascript">
 
-var lastPressed = null;
+var formPageInput;
 
-//called from user_addoc.jsp
-function setPage(document)
+function chooseFormPage(button)
 {
-	var virtualPath = ""
-	$.ajax({
-		type: "GET",
-		dataType: "json",
-		url: "/admin/_docid_to_virtual_path.jsp?docid="+document[0],
-		async: false,
-		success: function(text){virtualPath = eval(text).virtualPath}
-	})
-	if (lastPressed == $('#forward_button').get(0))
-		$("input[name='attribute_forward']").val(virtualPath)
-	else if (lastPressed == $('#forward_fail_button').get(0))
-		$("input[name='attribute_forwardFail']").val(virtualPath)
-	else if (lastPressed == $('#use_form_doc_id_button').get(0))
-		$("input[name='attribute_useFormDocId']").val(document[0])
-	else if (lastPressed == $('#use_form_mail_doc_id_button').get(0))
-		$("input[name='attribute_useFormMailDocId']").val(document[0])
-	else
-		$("input[name='attribute_formMailSendUserInfoDocId']").val(document[0])
+	formPageInput = button.closest("td").querySelector("input[name]");
+	// user_adddoc.jsp calls setPage on the window that opened it, including in Page Builder.
+	window.open("/admin/user_adddoc.jsp", "", "width=450,height=340,resizable=yes,scrollbars=yes");
 }
 
-function saveAttributes(that)
+function setPage(selected)
+{
+	const input = formPageInput;
+	if (!input || !input.isConnected) return;
+	if (input.name === "attribute_forward" || input.name === "attribute_forwardFail") {
+		$.getJSON("/admin/_docid_to_virtual_path.jsp", { docid: selected[0] }, function(page) {
+			input.value = page.virtualPath;
+		});
+	} else {
+		input.value = selected[0];
+	}
+}
+
+function saveAttributes(that, adminJQuery)
 {
 	var formName = that.getContentElement("info", "wjFormName").getValue();
 	var postData = {'form_name' : formName };
-	$(":input[name^='attribute_']").each(function(){
+	var inputs = $(that.getElement().$).find(":input[name^='attribute_']");
+	inputs.each(function(){
 		postData[$(this).attr('name')] = $(this).val()
 	})
 
-	$(":input[name^='attribute_'][type='checkbox']:not(:checked)").each(function(){
+	inputs.filter("[type='checkbox']:not(:checked)").each(function(){
 		postData[$(this).attr('name')] = ""
 	})
 
-	//console.log(postData);
-
-	$.ajax({
+	// Page Builder uses the administration's CSRF-aware transport. Legacy callers save synchronously.
+	return (adminJQuery || $).ajax({
 		url: '/components/form/_save_form_attributes.jsp',
 		data : postData,
-		async: false,
+		async: !!adminJQuery,
 		method : "POST"
 	})
 }
@@ -122,13 +119,13 @@ function saveAttributes(that)
 		<tr><td><iwcm:text key="editor.form.forward" /></td>
 		<td><input type="text" size="40" name="attribute_forward" class="" value="<%=inputValue.apply("forward")%>" title="<iwcm:text key="editor.form.help.forward"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="forward_button"
-				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
+				 onclick='chooseFormPage(this);'/>
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.forward_fail" /></td>
 		<td><input type="text" size="40" name="attribute_forwardFail" class="" value="<%=inputValue.apply("forwardFail")%>" title="<iwcm:text key="editor.form.help.forward_fail"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value='<iwcm:text key="editor.form.choose" />'  id="forward_fail_button"
-				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
+				 onclick='chooseFormPage(this);'/>
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.forward_type" /></td>
@@ -142,13 +139,13 @@ function saveAttributes(that)
 		<tr><td><iwcm:text key="editor.form.use_form_doc_id" /></td>
 		<td><input type="text" size="4"  name="attribute_useFormDocId" class="" value="<%=inputValue.apply("useFormDocId")%>" title="<iwcm:text key="editor.form.help.use_form_doc_id"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="use_form_doc_id_button"
-				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
+				 onclick='chooseFormPage(this);'/>
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.use_form_mail_doc_id" /></td>
 		<td><input type="text" size="4" name="attribute_useFormMailDocId" class="" value="<%=inputValue.apply("useFormMailDocId")%>" title="<iwcm:text key="editor.form.help.use_form_mail_doc_id"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="use_form_mail_doc_id_button"
-				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
+				 onclick='chooseFormPage(this);'/>
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.force_text_plain"/>"><iwcm:text key="editor.form.force_text_plain" /></label></td>
@@ -190,7 +187,7 @@ function saveAttributes(that)
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.send_user_info_doc_id"/>"><iwcm:text key="editor.form.send_user_info_doc_id" /></label></td>
 			<td><input type="docid" size="4"  name="attribute_formMailSendUserInfoDocId" class="inputtext" value="<%=inputValue.apply("formMailSendUserInfoDocId")%>" title="<iwcm:text key="editor.form.help.send_user_info_doc_id"/>" />
-		   <input type="button" class="btn btn-sm btn-outline-secondary button70" value='<iwcm:text key="editor.form.choose"/>'  id="info_docid_button" onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
+		   <input type="button" class="btn btn-sm btn-outline-secondary button70" value='<iwcm:text key="editor.form.choose"/>'  id="info_docid_button" onclick='chooseFormPage(this);'/>
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.fields_emaiL_header"/>"><iwcm:text key="editor.form.fields_email_header" /></label></td>
@@ -226,7 +223,7 @@ $("table.formAttributes input").on("keyup keydown", function(e) {
 });
 </script>
 <script type="text/javascript">
-	$('#attribute-afterSendInterceptor').autocomplete({
+	if ($.fn.autocomplete) $('#attribute-afterSendInterceptor').autocomplete({
         source: "/components/form/admin_form_attributes_interceptor_ajax.jsp",
         minLength: 2
 

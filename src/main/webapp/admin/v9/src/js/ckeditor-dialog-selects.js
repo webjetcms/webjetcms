@@ -1,5 +1,10 @@
 import { initSelectPicker } from "./select-picker";
 
+/**
+ * Binds pickers and keyboard handlers to the dialog's document for each opening.
+ * @param {Object} dialog - CKEditor dialog in the administration window or a Page Builder frame.
+ * @returns {function(): void} Initializes newly loaded selects while the dialog is visible.
+ */
 export function bindDialogSelects(dialog) {
     const pickers = [];
     let openPicker;
