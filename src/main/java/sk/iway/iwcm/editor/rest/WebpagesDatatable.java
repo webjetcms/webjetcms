@@ -354,11 +354,12 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     }
 
     /**
-     * Stores an unsaved page for {@link PreviewController}.
+     * Stores an unsaved page for {@link PreviewController}. Requests with
+     * {@code X-WebJET-Review: true} keep their marked content separate from the regular preview.
      *
      * @param entity submitted page and editor fields
-     * @param request editor request carrying the session
-     * @return JSON with the resolved path and domain, or {@code ok=false}
+     * @param request editor request carrying the session and optional review header
+     * @return JSON with the resolved path, domain and optional review ID, or {@code ok=false}
      *         when the editor omits the destination folder
      * @throws AccessDeniedException if the user cannot preview the page in this folder
      */
@@ -375,7 +376,11 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             entity.setVirtualPath(path);
             return new JSONObject().put("ok", true).put("virtualPath", path).put("domainName", domain == null ? "" : domain);
         });
-        setPreviewObject(entity, request);
+        if ("true".equals(request.getHeader("X-WebJET-Review"))) {
+            result.put("reviewId", PreviewController.storeReview(request, entity));
+        } else {
+            setPreviewObject(entity, request);
+        }
         return result.toString();
     }
 

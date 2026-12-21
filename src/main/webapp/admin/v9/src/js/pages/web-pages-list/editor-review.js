@@ -6,8 +6,8 @@ const t = (key, ...params) => WJ.translate(`editor.review.${key}.js`, ...params)
 export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /**
- * Loads custom axe diagnostics for the administration language; other languages use axe's English defaults.
- * @param {string} language - Administration language, including WebJET's Czech code cz.
+ * Loads Slovak or Czech axe diagnostics. Other languages use the English defaults.
+ * @param {string} [language] - Defaults to the administration language or Slovak when unset.
  * @returns {Promise<Object|null>} Native axe locale, or null to retain the engine's default messages.
  */
 export async function reviewAxeLocale(language = window.userLng || 'sk') {
@@ -17,6 +17,20 @@ export async function reviewAxeLocale(language = window.userLng || 'sk') {
 }
 
 const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Resolves relative assets from the page directory because srcdoc inherits the editor URL.
+ * @param {string} html - Rendered preview from the server.
+ * @param {string} pageUrl - Absolute public URL supplying the path on the preview server.
+ * @returns {string} Preview with a fallback base in the head, preserving any explicit base URL.
+ */
+function previewHtml(html, pageUrl) {
+    if (/<base\b[^>]*\bhref\s*=/i.test(html)) return html;
+    const base = document.createElement('base');
+    base.href = window.location.origin + new URL(pageUrl).pathname;
+    return html.replace(/<head\b[^>]*>/i, head => head + base.outerHTML);
+}
+
 const button = (label, action, symbol, className = 'btn btn-sm btn-outline-secondary') => {
     const element = node('button', className);
     element.type = 'button';
@@ -188,46 +202,64 @@ export class EditorReview {
         this.panel.classList.add('is-stale');
     }
 
+    /**
+     * The review header keeps marked HTML separate from the user's ordinary preview window.
+     * @param {string} path - Preview or header endpoint relative to the editor's REST controller.
+     * @param {string} json - Serialized draft, with source markers only for the HTML preview.
+     * @returns {JQuery.jqXHR} Request that the editor can abort when the dialog closes.
+     */
     post(path, json) {
         const request = $.ajax({ url: WJ.urlAddPath(this.table.DATA.url, path), method: 'POST',
-            contentType: 'application/json', data: json, timeout: 25000 });
+            headers: { 'X-WebJET-Review': 'true' }, contentType: 'application/json', data: json, timeout: 25000 });
         this.requests.add(request);
         request.always(() => this.requests.delete(request));
         return request;
     }
 
     /**
-     * Loads the server-rendered preview, including its template and generated applications.
+     * Loads the server-rendered preview in a sandbox. Same-origin access lets the bundled
+     * axe engine inspect the document while the preview's own scripts remain disabled.
      * @param {string} url - Same-origin WebJET preview URL.
-     * @param {number} generation - Current review generation; closing/reopening invalidates it.
+     * @param {number} generation - Identifies the scan so a reopened editor can reject a late response.
+     * @param {string} pageUrl - Public URL used to resolve page-relative assets.
      * @returns {Promise<Document>} Loaded document, or a rejection on timeout/cancellation/unavailable preview.
      */
-    loadFrame(url, generation) {
+    async loadFrame(url, generation, pageUrl) {
         this.frame?.remove();
+        // An iframe load event also fires for HTTP errors. Reject expired reviews and login redirects.
+        const response = await fetch(url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(25000)]), redirect: 'error' });
+        if (!response.ok) throw new Error('Preview unavailable');
+        const html = await response.text();
+        if (!html.trim() || generation !== this.generation) throw new Error('Review cancelled');
         return new Promise((resolve, reject) => {
             const frame = node('iframe', 'wj-editor-review-frame');
             this.frame = frame;
             frame.title = t('previewTitle');
             frame.tabIndex = -1;
             frame.setAttribute('aria-hidden', 'true');
-            frame.setAttribute('sandbox', 'allow-same-origin allow-scripts');
+            frame.setAttribute('sandbox', 'allow-same-origin');
             const timer = setTimeout(() => reject(new Error('Preview timeout')), 25000);
             this.cancelFrame = () => { clearTimeout(timer); reject(new Error('Review cancelled')); };
             frame.addEventListener('load', () => {
                 try {
                     if (generation !== this.generation) throw new Error('Review cancelled');
                     const doc = frame.contentDocument;
-                    if (!doc?.body || !doc.location.pathname.startsWith('/admin/webpages/preview/')) throw new Error('Preview unavailable');
+                    if (!doc?.body || doc.URL !== 'about:srcdoc') throw new Error('Preview unavailable');
                     clearTimeout(timer);
                     this.cancelFrame = null;
                     resolve(doc);
                 } catch (error) { clearTimeout(timer); reject(error); }
             }, { once: true });
-            frame.src = url;
+            frame.srcdoc = previewHtml(html, pageUrl);
             document.body.append(frame);
         });
     }
 
+    /**
+     * Checks one unsaved draft. The review ID selects its server snapshot across tabs,
+     * while the local generation prevents late results from updating a reopened editor.
+     * @returns {Promise<void>} Resolves after updating the panel or discarding an obsolete scan.
+     */
     async run() {
         if (this.busy) return;
         const generation = ++this.generation;
@@ -246,11 +278,7 @@ export class EditorReview {
             const preview = { ...snapshot, data: marked.html };
             const response = await this.post('/preview/', JSON.stringify(preview));
             if (generation !== this.generation) return;
-            if (response?.ok !== true) throw new Error('Preview was not prepared');
-            const headersPromise = this.post('/http-headers', serialized).catch(() => null);
-            const doc = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${generation}`, generation);
-            const headers = await headersPromise;
-            if (generation !== this.generation) return;
+            if (response?.ok !== true || !response.reviewId) throw new Error('Preview was not prepared');
             // An external canonical never determines the page's origin.
             const domain = [response.domainName, snapshot.editorFields?.groupDetails?.domainName, window.adminSearchContext?.currentDomain]
                 .find(value => value && value !== 'default' && value !== 'unknown');
@@ -259,17 +287,18 @@ export class EditorReview {
             const path = response.virtualPath?.replaceAll('*', '').replace(/\/{2,}/g, '/');
             const pageUrl = httpUrl(path, publicBase)?.href;
             if (!pageUrl) throw new Error('Preview URL was not resolved');
+            const headersPromise = this.post('/http-headers', serialized).catch(() => null);
+            const doc = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${encodeURIComponent(response.reviewId)}`, generation, pageUrl);
+            const headers = await headersPromise;
+            if (generation !== this.generation) return;
             const seo = analyzeSeo(doc, { pageUrl, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '',
                 headersChecked: !!headers && typeof headers === 'object' && !headers.error && !headers.Location });
             let accessibility = null;
             try {
-                const { default: axeSource } = await import(/* webpackChunkName: "editor-review-axe" */ 'axe-core/axe.min.js?review-source');
+                const { default: createAxe } = await import(/* webpackChunkName: "editor-review-axe" */ 'axe-core/axe.min.js?review-engine');
                 const axeLocale = await reviewAxeLocale();
                 if (generation !== this.generation) return;
-                const script = doc.createElement('script');
-                script.textContent = axeSource;
-                doc.head.append(script);
-                const engine = this.frame.contentWindow.axe;
+                const engine = createAxe(this.frame.contentWindow);
                 if (!engine) throw new Error('Accessibility engine unavailable');
                 if (axeLocale) engine.configure({ locale: axeLocale });
                 // Incomplete results remain review items; they are never counted as passing checks.
@@ -411,6 +440,10 @@ export class EditorReview {
         fieldNode.querySelector('input:not([type=hidden]),textarea,button,select')?.focus();
     }
 
+    /**
+     * Finds the corresponding live element without copying preview markers into saved content.
+     * @param {{tag: string, signature: string, occurrence: number}} source - The occurrence distinguishes identical elements.
+     */
     focusSource(source) {
         try {
             if (this.stale || JSON.stringify(reviewSnapshot(this.editor)) !== this.lastSnapshot) {
@@ -447,6 +480,7 @@ export class EditorReview {
         } catch (error) { this.status.textContent = t('elementUnavailable'); }
     }
 
+    /** Cancel pending requests and invalidate results from checks that cannot be interrupted. */
     dispose() {
         this.generation++;
         this.cancelFrame?.(); this.cancelFrame = null;

@@ -1,5 +1,8 @@
 package sk.iway.iwcm.editor.rest;
 
+import java.io.Serializable;
+import java.util.UUID;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -22,17 +25,53 @@ import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
- * Nastavi objekty potrebne pre nahlad stranky, DocDetails objekt pre nahlad ocakava v
- * session.getAttribute("ShowdocAction.showDocData");
+ * Renders the editor's regular page preview and its separate review snapshot.
  */
 @Controller
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
 public class PreviewController {
 
+    private static final String REVIEW_ATTRIBUTE = PreviewController.class.getName() + ".review";
+
+    private record Review(String id, DocDetails document) implements Serializable {}
+
+    /**
+     * Replaces the session's last review snapshot while keeping the regular preview reloadable.
+     * A new ID prevents an older tab from rendering another tab's marked content.
+     *
+     * @param request request that owns the editor session
+     * @param document unsaved page with review markers
+     * @return ID for the preview URL's {@code review} parameter
+     */
+    static String storeReview(HttpServletRequest request, DocDetails document) {
+        Review review = new Review(UUID.randomUUID().toString(), document);
+        request.getSession().setAttribute(REVIEW_ATTRIBUTE, review);
+        return review.id();
+    }
+
+    /**
+     * Prepares the requested snapshot for rendering. The page's domain determines which
+     * planned media settings apply when restoring editor fields after session deserialization.
+     *
+     * @param request preview request with an optional review ID
+     * @param response receives cache and script restrictions or an error status
+     * @return forward to the page renderer or missing-preview page, or {@code null} after a 404
+     */
     @GetMapping("/admin/webpages/preview/")
     public String preview(HttpServletRequest request, HttpServletResponse response) {
 
-        DocDetails doc = (DocDetails)request.getSession().getAttribute("ShowdocAction.showDocData");
+        DocDetails doc;
+        String reviewId = request.getParameter("review");
+        if (reviewId != null) {
+            if (!(request.getSession().getAttribute(REVIEW_ATTRIBUTE) instanceof Review review) || !review.id().equals(reviewId)) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return null;
+            }
+            response.addHeader("Content-Security-Policy", "script-src 'none'; object-src 'none'; form-action 'none'");
+            doc = review.document();
+        } else {
+            doc = (DocDetails)request.getSession().getAttribute("ShowdocAction.showDocData");
+        }
         if (doc == null) {
             return "forward:/404.jsp";
         }
