@@ -9,11 +9,13 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
@@ -24,6 +26,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.rest.DeleteMirrorsResult;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Covers the core page and folder deletion preview without database access. */
 class DeleteMirrorsServiceTest {
@@ -83,6 +86,18 @@ class DeleteMirrorsServiceTest {
         assertEquals(folders ? "/autotest-folder-12" : "/autotest-folder-12/autotest-page-1012", visible.getFullPath());
         assertEquals(DOMAIN, visible.getDomainName());
         assertTrue(result.isHiddenMirrors());
+    }
+
+    /** Both previews must expose the history setting even when there are no additional mirrors. */
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void reportsHistorySettingInPreview(boolean folders, boolean historyDisabled) {
+        addItem(10, true);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(historyDisabled);
+            var response = JsonMapper.builder().build().valueToTree(preview(folders, List.of(10)));
+            assertEquals(historyDisabled, response.required("historyDisabled").booleanValue());
+        }
     }
 
     /** Disabled mirroring produces an empty preview without a warning. */

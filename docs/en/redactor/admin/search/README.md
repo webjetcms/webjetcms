@@ -16,7 +16,7 @@ The **All** range shows up to three results from each area. Clicking the **All**
 - **Administration** – links to available menu items including their tabs.
 - **Users** – search by first name, last name, full name, email or login name.
 - **Text keys** – search for keys and their translations.
-- **Documentation** – semantic search with documentation previews right in the dialog. If the service also returns an AI answer, it will be displayed above the results and you can expand it. Headings, lists, and other Markdown formatting will remain readable. Clicking on a result will open the corresponding documentation page in a new tab.
+- **Documentation** – semantic search with documentation samples directly in the dialog. If the service also returns an AI answer, it will be displayed above the results and you can expand it. Both the samples and the answer preserve headings, lists, tables, and code blocks. A link to the `.md` file in the manual will open a formatted page in the corresponding language in a new tab. If the link also contains a heading, the given section will be opened directly.
 
 **All** is selected by default on the initial page. When opening from a supported section, its scope is selected by default. The scope change is valid until the dialog is closed. You can also switch it in a field using **Alt+left/right arrow**. **Tab** and **Shift+Tab** move the focus between controls, the up/down arrows select the result, and **Enter** opens it.
 

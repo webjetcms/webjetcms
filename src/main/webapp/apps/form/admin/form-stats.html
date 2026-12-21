@@ -156,7 +156,29 @@
         document.getElementById("conversionRate").textContent = conversionRate + "%";
     }
 
+    // Decode the escapes from SaveFormService once, after splitting and counting.
+    // The original name remains the category key and the value for HTML tables.
+    const answerEntities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#124;": "|" };
+    function prepareChart(chartDef) {
+        const type = chartDef.type?.toLowerCase();
+        if (type === ChartTools.ChartType.Table) return chartDef;
+
+        const values = chartDef.values.map(row => ({
+            ...row,
+            categoryText: row.name.replace(/&(?:amp|lt|gt|quot|#39|#124);/g, entity => answerEntities[entity])
+        }));
+        // The amCharts live region uses HTML, so it needs the original escaped name.
+        const chart = { ...chartDef, values, tooltipAriaLabel: "{name}: {count}" };
+        if (type === ChartTools.ChartType.Bar_Horizontal || type === ChartTools.ChartType.Bar_Vertical) {
+            chart.categoryLabelField = "categoryText";
+        } else {
+            chart.xAxeName = "categoryText";
+        }
+        return chart;
+    }
+
     async function renderStatsCharts(data) {
+        const charts = data.chartData.map(prepareChart);
         if(statsChartsInstance == null) {
             statsChartsInstance = new StatsByCharts({
                 targetSelector: "#chartContainer",
@@ -171,11 +193,11 @@
                 }
             });
 
-            statsChartsInstance.createCharts(data.chartData);
+            statsChartsInstance.createCharts(charts);
             return;
         }
 
-        await updateStatsCharts(data.chartData);
+        await updateStatsCharts(charts);
     }
 
     async function updateStatsCharts(chartsDefinitions) {
@@ -302,7 +324,7 @@
 
         try {
             const data = await $.getJSON(getStatUrl("/admin/rest/multistep-form-stat/get-chart-data", {"item-form-id": chartId}));
-            await updateStatsCharts(data);
+            await statsChartsInstance.updateChart(data.map(prepareChart));
         } catch(error) {
             console.error("Error fetching chart new data:", error);
         }

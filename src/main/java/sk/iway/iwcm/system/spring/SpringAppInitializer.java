@@ -10,6 +10,7 @@ import jakarta.servlet.ServletException;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
@@ -32,6 +33,8 @@ import sk.iway.iwcm.Logger;
 @Configuration(proxyBeanMethods = false)
 public class SpringAppInitializer
 {
+	public static final String DISPATCHER_NAME = DispatcherServletAutoConfiguration.DEFAULT_DISPATCHER_SERVLET_BEAN_NAME;
+
 	private static final String WEBJET_BANNER = """
 
 		__      __   _       _ ___ _____    ___ __  __ ___

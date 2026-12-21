@@ -81,10 +81,10 @@ Pokud je pro daný adresář nastaven schvalovatel, změny v adresáři se nepro
 
 ### Vytvoření složky
 
-Při vytváření nového adresáře se složka vytvoří jako **Nedostupná** (interní) a čeká na schválení. Je-li nastavena možnost generování výchozí stránky, vytvořená stránka se přednastaví s vypnutým zobrazením. Odesílá se **pouze** žádost o schválení vytvoření adresáře - stránka se schválí nebo zamítne spolu s adresářem.
+Nová složka je až do schválení **nedostupná** (interní). WebJET odešle jednu žádost o schválení složky i tehdy, když autor nemá právo **Přidat stránku**. Pokud WebJET při vytváření [složka](../group.md) automaticky vytvoří hlavní stránku, skryje ji a zahrne do téže žádosti.
 
-Po **schválení** se složka automaticky nastaví jako dostupná a výchozí stránka se nastaví jako zobrazená.
-Po **zamítnutí** se složka ani stránka nevymažou, pouze zůstanou nedostupné/skryté.
+Po **schválení** se použije zvolená dostupnost složky a automaticky vytvořená hlavní stránka se zobrazí.
+Po **zamítnutí** zůstane složka interní a automaticky vytvořená stránka skrytá.
 
 ### Úprava složky
 

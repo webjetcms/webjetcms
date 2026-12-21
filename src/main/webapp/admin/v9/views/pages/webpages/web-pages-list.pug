@@ -219,6 +219,7 @@ block content
                         idAutoOpener: false,
                         customFieldsUpdateColumns: true,
                         customFieldsUpdateColumnsPreserveVisibility: true,
+                        onActionResult: window.WebPagesDatatable.onRecoveryResult,
                         onEdit: function(TABLE, row, dataAfterFetch, dataBeforeFetch) {
                             //console.log("onEdit, TABLE=", TABLE, "row=", row, "id=", row[0].id);
 
@@ -293,6 +294,7 @@ block content
                         id: 'groups-datatable',
                         url: groupsInitialUrl,
                         initialData: groupsInitialJson,
+                        onActionResult: window.WebPagesDatatable.onRecoveryResult,
                         serverSide: false,
                         columns: groupColumns,
                         tabs: groupsTabs,

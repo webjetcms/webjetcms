@@ -89,16 +89,17 @@ class MultigroupNewTargetIntegrationTest extends MultigroupNewTargetContract {
             } else {
                 DocDetails stored = em.find(DocDetails.class, Long.valueOf(page.getDocId()));
                 stored.setGroupId(page.getGroupId()); stored.setTitle(page.getTitle()); stored.setData(page.getData());
+                stored.setAvailable(page.isAvailable());
                 stored.setVirtualPath(page.getVirtualPath()); stored.setExternalLink(page.getExternalLink());
                 em.flush();
             }
         });
     }
 
-    @Override protected void deletePage(int id) { execute("DELETE FROM documents WHERE doc_id=?", id); execute("DELETE FROM f011_mapping WHERE doc_id=?", id); }
+    @Override protected void deletePage(int id) { execute("DELETE FROM documents WHERE doc_id=?", id); }
     @Override protected List<Integer> slaveIds(int master) { return integers("SELECT doc_id FROM f011_mapping WHERE master_id=? ORDER BY doc_id", master); }
     @Override protected int masterId(int id) { return first("SELECT master_id FROM f011_mapping WHERE doc_id=?", id, -1); }
-    @Override protected void clearMappings(int master) { execute("DELETE FROM f011_mapping WHERE master_id=?", master); }
+    @Override protected void removeMapping(int id) { execute("DELETE FROM f011_mapping WHERE doc_id=?", id); }
     @Override protected void addMapping(int id, int master, boolean redirect) { execute("REPLACE INTO f011_mapping VALUES (?,?,?)", id, master, redirect); }
     @Override protected boolean redirect(int id) { return first("SELECT redirect FROM f011_mapping WHERE doc_id=?", id, 0) == 1; }
     @Override protected int defaultPage(int group) { return first("SELECT default_doc_id FROM f011_groups WHERE group_id=?", group, 0); }

@@ -20,6 +20,7 @@ import java.lang.reflect.UndeclaredThrowableException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.json.JSONArray;
@@ -72,6 +73,34 @@ import sk.iway.iwcm.system.cluster.ClusterDB;
  * Tests caching, identifiers, conditions, uploads, and saved selections in {@link MultistepFormsService}.
  */
 class MultistepFormsServiceTest {
+
+    /** Only an editable standalone choice whose submitted value depends on the item needs a value. */
+    @ParameterizedTest
+    @CsvSource({
+        "checkbox, <input type=checkbox value=${value}>, , , true",
+        "radio, <input type=radio value=${value}>, '', , true",
+        "custom, <input type=RADIO value=${value}>, '   ', placeholder, true",
+        "custom, <input type=checkbox value=${valueSanitized}>, , , true",
+        "checkbox, <input type=checkbox value=${value}>, 0, , false",
+        "radio, <input type=radio value=${value}>, Kuriér, , false",
+        "suhlasPodmienky, <input type=checkbox value=true>, , , false",
+        "checkbox, <input type=checkbox value=yes>${value}, , , false",
+        "radio, <input type=radio value=r-${value}>, , , false",
+        "custom, <input type=checkbox>, , , false",
+        "custom, <input type=checkbox value=${value}>, , 'placeholder, value', false",
+        "custom, <input type=radio value=${value}><input type=radio value=other>, , , false",
+        "radiogroup, <input type=radio value=${value}>${iterable}, , , false",
+        "select, <select>${iterable}</select>, , , false",
+        "text, <input type=text value=${value}>, , , false"
+    })
+    void checksStandaloneChoiceValue(String type, String html, String value, String hidden, boolean missing) {
+        Prop prop = mock(Prop.class);
+        when(prop.getText("components.formsimple.input." + type)).thenReturn(html);
+        when(prop.getText("components.formsimple.hide." + type)).thenReturn(hidden);
+        FormItemEntity field = validationField("choice", type);
+        field.setValue(value);
+        assertEquals(missing, MultistepFormsService.isMissingChoiceValue(field, prop));
+    }
 
     /** Verifies that allowed-value rules check empty required fields and only filled optional fields. */
     @ParameterizedTest
@@ -129,7 +158,8 @@ class MultistepFormsServiceTest {
             props.when(() -> Prop.getInstance("en")).thenReturn(prop);
             databases.when(FormDB::getInstance).thenReturn(database);
 
-            ReflectionTestUtils.invokeMethod(service, "validateFields", List.of(field), received, false, conditions, request, errors);
+            received = ReflectionTestUtils.invokeMethod(service, "prepareSubmittedValues", received, List.of(field), request);
+            ReflectionTestUtils.invokeMethod(service, "validateFields", "contact-form", List.of(field), received, false, conditions, request, errors, Set.of(), null);
 
             assertEquals(requiredError || regexError, errors.containsKey("name"));
             assertEquals(requiredError, errors.getOrDefault("name", "").contains("Required field"));

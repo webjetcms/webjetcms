@@ -8,9 +8,9 @@ Pre potreby dokumentácie existujú špeciálne funkcie:
 - ```Document.screenshotElement(selector, screenshotFilePath, width, height)``` - vytvorí snímku elementu podľa zadaného ```selector``` parametra.
 - ```Document.screenshotAppEditor(docId, path, callback, width, height)``` - vytvorí snímku nastavenia aplikácie v editore (napr. galérie).
 
-!>**Upozornenie:** snímky obrazovky sú automaticky ukladané do ```/docs``` adresára. Pre zadanú cestu ```/redactor/webpages/domain-select.png``` vznikne súbor ```/docs/redactor/webpages/domain-select.png```.
+Napríklad pri nastavení `CODECEPT_LNG=sk` sa snímka s cestou `/redactor/webpages/domain-select.png` uloží do `docs/sk/redactor/webpages/domain-select.png`.
 
-[Príklad](../../../src/test/webapp/screenshots/generator/manual-redactor.js) scenára pre vytvorenie snímkov obrazovky:
+[Príklad](../../../../src/test/webapp/screenshots/generator/manual-redactor.js) scenára pre vytvorenie snímkov obrazovky:
 
 ```javascript
 Feature('manual-redactor');
@@ -22,19 +22,19 @@ Before(({ I, login }) => {
 Scenario('web-pages-list', ({ I, DT, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
 
-    //domenovy selektor
+    // Výber domény
     I.click("div.js-domain-toggler div.bootstrap-select button");
     Document.screenshot("/redactor/webpages/domain-select.png", 1280, 220);
     I.click("div.js-domain-toggler div.bootstrap-select button");
 
-    //priecinky system/kod
+    // Systémový priečinok
     I.clickCss("#pills-system-tab");
     DT.waitForLoader();
     Document.screenshotElement("div.tree-col", "/redactor/webpages/system-folder.png", 1280, 300);
 
-    //screenshot nastavenia aplikacie galeria
+    // Nastavenia aplikácie Galéria
     Document.screenshotAppEditor(45926, "/redactor/apps/gallery/editor-dialog.png", function(Document, I, DT, DTE) {
-        //prepni sa na prvu kartu
+        // Otvoriť prvú kartu
         I.clickCss("#tabLink1");
     }, 1280, 800);
 });
@@ -44,17 +44,39 @@ Snímky obrazovky vygenerujete nasledovným príkazom:
 
 ```shell
 cd src/test/webapp
-#spustenie generovania vsetkych screenshotov
+# Vygenerovať všetky snímky
 npm run scr
-#spustenie generovania screenshotov z konkretneho suboru
+# Spustiť jeden súbor
 npm run scr screenshots/generator/manual-sysadmin.js
-#spustenie generovania screenshotov konkrétneho scenára s hodnotou ```@current``` v názve
+# Spustiť scenáre so značkou @current
 npm run scr:current
 ```
 
+## Snímky z existujúcich E2E testov
+
+Volania `Document.screenshot()` a `Document.screenshotElement()` môžete pridať aj do existujúceho E2E scenára a jeho názov označiť `@screenshot`. Obrázky sa ukladajú iba pri `CODECEPT_SCREENSHOTS=true`; samotné označenie slúži na výber scenárov. Pri bežnom behu sa snímky dokumentácie neprepisujú.
+
+Nasledujúce príkazy vytvoria vo všetkých troch jazykoch snímky AI nástrojov, zručností, importu z GitHubu, četu (vrátane četu v editore), nastavení a štatistík. Vyžadujú spustenú lokálnu inštanciu WebJETu.
+
+```shell
+cd src/test/webapp
+export CODECEPT_URL='http://iwcm.interway.sk' CODECEPT_SHOW=false CODECEPT_SCREENSHOTS=true
+for lang in sk cs en; do
+    export CODECEPT_LNG="$lang"
+    for test in ai-tools catalog-import chat-quick-search chat-window; do
+        npx codeceptjs run "tests/ai/$test.js" --grep '@screenshot' || exit 1
+    done
+    npx codeceptjs run --override '{"tests":"./screenshots/generator/ai/*.js"}' --grep 'AI Chat documentation screenshots|ai-stats screenshots|ai-assistants (table screenshots|token limits screenshot)' || exit 1
+done
+```
+
+Scenáre používajú bežné testovacie prihlásenie. Každý beh nastaví jazyk administrácie aj ukážkových textov pomocou `CODECEPT_LNG` a uloží obrázky do `docs/<jazyk>/redactor/ai/`. Bez nastavenej hodnoty sa používa `sk`.
+
+Test katalógu nahrádza odpovede GitHubu ukážkovými súbormi a vytvára iba záznamy s jedinečným prefixom `catalog-autotest-`. Jeho záverečný scenár ich odstráni a má tiež označenie `@screenshot`, preto ho pri filtrovaní nevynechajte. Čet používa ukážkové odpovede AI aj nástrojov, takže generovanie obrázkov nevolá poskytovateľa AI ani nevytvára webovú stránku. Katalóg nástrojov sa načítava zo spustenej aplikácie. Snímky zachytávajú skutočné rozhranie s reprodukovateľnými testovacími údajmi.
+
 ## Úprava CSS štýlov
 
-V niektorých prípadoch pri vytvorení snímky elementu je vhodné mať zobrazenú väčšiu časť (okraje), prípadne elementu nastaviť vhodnú CSS triedu (napr. na orámovanie elementu). Z automatizovaného testu je možné vykonať JavaScript kód v kontexte stránky. Príklad je v teste [manual-redactor.js](../../../src/test/webapp/screenshots/generator/manual-redactor.js):
+V niektorých prípadoch pri vytvorení snímky elementu je vhodné mať zobrazenú väčšiu časť (okraje), prípadne elementu nastaviť vhodnú CSS triedu (napr. na orámovanie elementu). Z automatizovaného testu je možné vykonať JavaScript kód v kontexte stránky. Príklad je v teste [manual-redactor.js](../../../../src/test/webapp/screenshots/generator/manual-redactor.js):
 
 ```javascript
 Scenario('custom-fields', async({ I, Document }) => {

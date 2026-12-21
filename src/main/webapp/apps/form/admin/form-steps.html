@@ -523,6 +523,13 @@
             openingRelatedField = false;
         });
 
+        formItemsDataTable.EDITOR.on('postSubmit', function(e, json) {
+            // Reveal the field before Editor tries to focus the first invalid input.
+            if (json?.fieldErrors?.[0]?.name === "value") {
+                $("#pills-dt-formItemsDataTable-advanced-tab").trigger("click");
+            }
+        });
+
         formItemsDataTable.EDITOR.on( 'open', function( e, mode, action ) {
             formItemRelationsSnapshot = JSON.stringify(this.get());
             openingRelatedField = false;
@@ -799,17 +806,18 @@
             }
             const html = await r.text();
 
-            let formTooltip = null;
+            let formModule;
             try {
-                ({ formTooltip } = await import("/apps/form/mvc/multistep-form.js"));
+                formModule = await import("/apps/form/mvc/multistep-form.js");
             } catch (error) {
-                console.warn("Failed to load form tooltips:", error);
+                console.warn("Failed to load step preview helpers:", error);
             }
 
             const stepPreview = document.querySelector("div.stepPreview");
-            if (formTooltip) formTooltip.dispose(stepPreview);
+            formModule?.formTooltip.dispose(stepPreview);
             $(stepPreview).html(html);
-            if (formTooltip) formTooltip.init(stepPreview);
+            formModule?.initPreviewChoiceMarks(stepPreview);
+            formModule?.formTooltip.init(stepPreview);
 
             applyPreviewCssTemplate();
 

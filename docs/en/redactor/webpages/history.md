@@ -2,7 +2,11 @@
 
 The History tab displays published historical versions of the website and **currently in-progress (not yet published) versions**. When publishing a in-progress version, temporary/working versions of the page are deleted from the history and the published version is kept in the history.
 
-Scheduled versions have the date that the version will/was published displayed in the **Will be published** column. If you have a page scheduled for publication and want to cancel it, simply delete it. Without permission to clean up the database, you can only delete versions scheduled for publication in the future. If you save a new version of a page with the same publication date as an existing scheduled version, the originally scheduled version will be unpublished. Such versions have the date in the **Will be published** column displayed in strikethrough.
+In the **Will be published** column, you can see the publication date of the planned version. To cancel the publication, delete this version. Without permission to clean up the database, you can only delete versions scheduled for publication in the future.
+
+If you schedule another version of the page for the same date, WebJET will cancel the original schedule and cross out its date in the **Will be published** column. For regular scheduling, you can select **Save draft version** when editing a scheduled version. The original schedule will remain in effect. The draft version will retain the start date, but will not be automatically published.
+
+For [planned publishing with protected files](planned-publishing.md), the **Save draft** option is unavailable while editing a plan. To create a separate draft, open the current page from the page list. The original plan remains in effect.
 
 With the **Clean up database** permission, you can also delete older published, working, or canceled planned versions directly in History. You must also have the right to edit the page. **The currently published version and versions awaiting approval cannot be deleted.**
 

@@ -26,6 +26,14 @@ When writing instructions for the OpenAI response API, follow these recommendati
 
 Following these guidelines will ensure that your answers are relevant and actionable.
 
+## Instructions with tools
+
+If you want the assistant to verify the existence of a page by ID, you can give it this instruction, for example:
+
+> When the user enters a page ID, verify its availability using `@tool(webpages_exists)`. If the ID is missing, request it.
+
+If this procedure is used by multiple assistants, save it as [skill](../skills/README.md) and reference it in their instructions. Insert tags like `{userPrompt}` or `{inputText}` in the main instructions of the assistant, after which WebJET should substitute data from the current request.
+
 ## Pictures
 
 For instructions for generating and editing images, it is necessary to insert the tag `{userPrompt}` into the instructions to insert the specified user request. This tag is replaced by the specified text. Examples of instructions:

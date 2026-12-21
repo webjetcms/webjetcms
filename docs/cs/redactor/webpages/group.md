@@ -15,8 +15,10 @@ Po kliknutí na složku ve stromové struktuře se zobrazí web stránky ve vybr
 - Doména - pokud používáte Multi Domain WebJET a upravujete kořenový adresář sem zadáváte doménu pro kterou se zobrazují stránky v tomto adresáři (a podadresářích).
   - Změnit přesměrování domény, konfigurační proměnné a překladové texty s prefixem domény - pokud změníte doménu a zvolíte tuto možnost doméně se změní i ve stávajících přesměrování, konfiguračních proměnných a překladových klíčích s prefixem původní domény.
   - Změnit doménu ve všech složkách původní domény - při přejmenování domény kořenové složky zahrne i ostatní jazykové větve a systémovou složku. Stránky získají novou doménu podle své složky.
-- Nadřazená složka - složka, která je rodičem této složky. Určuje, kde se bude tato složka nacházet ve stromové struktuře.
+- Nadřazená složka určuje umístění ve stromové struktuře. Při přesunu vyberte existující složku, kterou máte právo upravovat. Pokud vyberete přesouvanou složku nebo některou z jejích podsložek, WebJET přesun odmítne.
 - Hlavní stránka složky - web stránka, která bude použita jako hlavní web stránka složky po kliknutí na název složky v menu.
+  - Při vytváření složky můžete vybrat existující stránku. Pokud žádnou nevyberete, WebJET vytvoří prázdnou hlavní stránku pouze s právem **Přidat stránku** a při zapnutém nastavení `groupCreateBlankWebpageAfterCreate`.
+  - S právem **Přidat podadresář** můžete vytvořit složku i bez práva **Přidat stránku**. Tehdy WebJET automatické vytvoření stránky přeskočí.
 - Dostupnost složky pro veřejnost - určuje zda se jedná o veřejnou, nebo neveřejnou (interní) složku. Neveřejná složka se běžným návštěvníkům nezobrazuje ve stromové struktuře navigace (zobrazuje se pouze v admin části). Stránky v neveřejné složce nelze vyhledat a nezobrazují se v menu.
 
 ## Karta Šablona
@@ -66,7 +68,9 @@ Přiřadit stránku k hromadnému emailu - stránka bude dostupná pro hromadný
 
 ## Karta Publikování
 
-V této kartě můžete nastavit publikování změny uložení složky do budoucnosti. Pokud nastavíte datum a čas změny a zvolíte možnost Naplánovat provedení změn a složku uložíte, tak změny, které jste provedli se neprojeví ihned, ale až po zadaném datu a čase. Můžete tak např. zveřejnit novou sekci webu až v určitý čas. Publikovaná verze bude mít hodnotu Menu na Nezobrazovat, nebude se tedy zatím zobrazovat v menu. V načasované verzi např. na zítra ráno nastavíte hodnotu na Zobrazit. Zítra ráno se tedy začne adresář zobrazovat v menu.
+Při úpravě existující složky zvolte **Naplánovat provedení změn** a zadejte datum a čas v budoucnosti. Pokud termín chybí nebo již uplynul, WebJET změnu odmítne a aktuální verze složky zůstane beze změny. Vytvoření ani duplikování složky nelze naplánovat.
+
+Pokud se má nová sekce webu objevit v menu například zítra ráno, při vytváření složky nastavte v poli **Menu** možnost **Nezobrazit**. Potom složku otevřete, vyberte **Zobrazit** a naplánujte změnu na zítřejší ráno.
 
 Pokud existuje naplánovaná verze pro publikování v této kartě ji uvidíte a můžete ji smazat nebo načíst její hodnoty do formuláře.
 
@@ -81,6 +85,8 @@ Zobrazí historii změn v nastavení složky s datem a jménem redaktora, který
 ## Synchronizace názvu složky a web stránky
 
 Konfigurační proměnná `syncGroupAndWebpageTitle` nastavená na hodnotu `true` zajišťuje synchronizaci názvu složky a názvu **hlavní** webové stránky. To znamená, že pokud se změní název složky, automaticky se změní název hlavní webové stránky tak, aby byl stejný a naopak.
+
+Pokud změníte titulek hlavní stránky, složka se přejmenuje až při **publikování stránky**. Při uložení pracovní verze, během čekání na schválení i do termínu plánovaného publikování zůstane název složky nezměněn.
 
 Existují však výjimky, kdy tato synchronizace nenastane ani pokud je zapnuta tato konfigurační proměnná.
 

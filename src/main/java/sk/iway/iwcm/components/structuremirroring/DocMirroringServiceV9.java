@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.structuremirroring;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -531,13 +532,16 @@ public class DocMirroringServiceV9 {
       if (editedDoc.getSyncId()<1 || !MirroringService.hasMapping()) return;
 
       List<DocDetails> syncedMasterDocs = getDocBySyncId(editedDoc.getSyncId(), editedDoc.getDocId());
-      List<Integer> slaveDocIds = MultigroupMappingDB.getSlaveDocIds(editedDoc.getDocId());
-
       GroupsDB groupsDB = GroupsDB.getInstance();
+      DocDB docDB = DocDB.getInstance();
+      List<Integer> slaveDocIds = MultigroupMappingDB.getSlaveDocIds(editedDoc.getDocId()).stream().filter(id -> {
+         DocDetails copy = docDB.getBasicDocDetails(id, false);
+         return copy != null && !groupsDB.isInTrash(copy.getGroupId());
+      }).toList();
 
       for (DocDetails syncedDoc : syncedMasterDocs) {
-         //delete mapping for this syncedDoc
-         MultigroupMappingDB.deleteSlaves(syncedDoc.getDocId());
+         if (groupsDB.isInTrash(syncedDoc.getGroupId())) continue;
+         var obsolete = new HashSet<>(MultigroupMappingDB.getSlaveDocIds(syncedDoc.getDocId()));
 
          GroupDetails syncedDocGroup = groupsDB.getGroup(syncedDoc.getGroupId());
          String syncedLng = GroupMirroringServiceV9.getLanguage(syncedDocGroup);
@@ -548,15 +552,22 @@ public class DocMirroringServiceV9 {
             if (syncId < 1) continue;
             List<DocDetails> syncedSlaveDocs = getDocBySyncId(syncId, slaveDocId);
             for (DocDetails syncedSlaveDoc : syncedSlaveDocs) {
+               if (groupsDB.isInTrash(syncedSlaveDoc.getGroupId())) continue;
                GroupDetails syncedSlaveDocGroup = groupsDB.getGroup(syncedSlaveDoc.getGroupId());
                String syncedSlaveLng = GroupMirroringServiceV9.getLanguage(syncedSlaveDocGroup);
 
                if (syncedSlaveLng.equals(syncedLng)) {
+                  obsolete.remove(syncedSlaveDoc.getDocId());
                   //nasiel som stranku, ktora je v rovnakej jazykovej verzii ako aktualne spracovavana stranka, takze to je ten spravny slave
                   Logger.debug(DocMirroringServiceV9.class, "NASTAVUJEM MAPPING, syncedDoc="+syncedDoc.getDocId()+" slaveDocId="+syncedSlaveDoc.getDocId());
                   MultigroupMappingDB.newMultigroupMapping(syncedSlaveDoc.getDocId(), syncedDoc.getDocId(), redirect);
                }
             }
+         }
+         // A deleted copy keeps its original link for recovery, even when no active mirror matches.
+         for (int id : obsolete) {
+            DocDetails copy = docDB.getBasicDocDetails(id, false);
+            if (copy == null || !groupsDB.isInTrash(copy.getGroupId())) MultigroupMappingDB.deleteSlaveDocFromMapping(id);
          }
       }
 
@@ -565,6 +576,7 @@ public class DocMirroringServiceV9 {
          if (syncId < 1) continue;
          List<DocDetails> syncedDocs = getDocBySyncId(syncId, docId);
          for (DocDetails syncedDoc : syncedDocs) {
+            if (groupsDB.isInTrash(syncedDoc.getGroupId())) continue;
             DocDB.deleteDoc(syncedDoc.getDocId(), request, false);
          }
       }
