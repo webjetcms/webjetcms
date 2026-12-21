@@ -30,6 +30,10 @@ $(() => {
         return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     }
 
+    /**
+     * Search temporarily replaces the selected category. The mobile placeholder uses an
+     * empty value so installations can still define a category named "search".
+     */
     function render() {
         const query = normalize(search.value);
         const discover = view === "discover" && !query;
@@ -47,7 +51,7 @@ $(() => {
         featuredSlot.replaceChildren(...(shelf ? [shelf] : []));
         grid.replaceChildren(...visible);
         for (const button of choices) button.setAttribute("aria-current", String(!query && button === selected));
-        select.value = query ? "search" : view;
+        select.value = query ? "" : view;
         content.querySelector(".view-title").textContent = query ? catalog.dataset.resultsLabel : selected.textContent.trim();
         const count = content.querySelector(".result-count");
         count.hidden = discover;
