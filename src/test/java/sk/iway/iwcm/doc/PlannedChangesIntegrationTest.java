@@ -26,7 +26,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ComponentScan.Filter;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -606,7 +605,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         return revision;
     }
 
-    @Configuration
+    /** Registered explicitly so that production component scans skip these test repositories. */
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {DocDetailsRepository.class, MediaRepository.class},
         includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {DocDetailsRepository.class, DocHistoryRepository.class, MediaRepository.class}))

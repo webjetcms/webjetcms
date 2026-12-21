@@ -206,8 +206,9 @@ Scenario('Pridanie/zmena licencie', ({I, Document}) => {
 
     I.fillField("#username", "admin");
 
-    I.say("Zadaj heslo a licencne cislo");
+    I.say("Zadaj platne licencne cislo a pokracuj v teste");
     I.fillField("#password", secret(I.getDefaultPassword()));
+    pause();
 
     I.clickCss("#btnOk");
 
@@ -227,6 +228,8 @@ Scenario('Pridanie/zmena licencie', ({I, Document}) => {
 
 
     Document.screenshot("/install/license/license-saved.png");
+
+    I.say("Reštartni aplikačný server, aby sa použila nová licencia");
 });
 
 Scenario('reset DB', async({ I, DT, DTE, Document }) => {

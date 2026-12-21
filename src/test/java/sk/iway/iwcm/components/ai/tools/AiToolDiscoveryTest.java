@@ -75,7 +75,6 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
@@ -139,7 +138,6 @@ import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.adminlog.AdminlogNotifyManager;
-import sk.iway.iwcm.system.datatable.DatatableExceptionHandler;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
@@ -206,9 +204,6 @@ class AiToolDiscoveryTest {
             WebpageCreateToolResponseAdvice.class, WebpageListToolResponseAdvice.class, AiCreatedEntityResponseAdvice.class,
             ConfigurationController.class, ServerMaintenanceRestController.class, AuditProbeController.class, ItemProbeController.class})
     static class Config {
-        @ControllerAdvice(assignableTypes = GroupsRestController.class)
-        static class FolderErrors extends DatatableExceptionHandler {}
-
         @Bean(name = "WebjetSecurityService")
         WebjetSecurityService security() { return mock(WebjetSecurityService.class); }
         @Bean AssistantDefinitionRepository assistants() { return mock(AssistantDefinitionRepository.class); }
@@ -244,7 +239,7 @@ class AiToolDiscoveryTest {
             }
             @Override public Map<String, ? extends FilterRegistration> getFilterRegistrations() { return Map.of(); }
         });
-        context.register(Config.class, Config.FolderErrors.class);
+        context.register(Config.class);
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).defaultRequest(get("/").session(session))
                 .addFilters(context.getBean(AiToolCallFilter.class)).build();
@@ -381,7 +376,7 @@ class AiToolDiscoveryTest {
                     .thenReturn("Folder 999 not found");
 
             var response = perform(request, 200);
-            assertEquals("exception: Folder 999 not found", json.readTree(response.getContentAsByteArray()).required("error").asString());
+            assertEquals("Folder 999 not found", json.readTree(response.getContentAsByteArray()).required("error").asString());
             verify(groups).getGroup(999);
             verify(groups, never()).getNewGroupDetails("", 999);
         }
@@ -410,7 +405,7 @@ class AiToolDiscoveryTest {
             for (var request : List.of(toolRequest("groups_get_one", Map.of("id", -1, "groupId", parentId)),
                     get("/admin/rest/groups/-1").param("groupId", String.valueOf(parentId)))) {
                 var response = perform(request, 200);
-                assertEquals("exception: Folder access denied", json.readTree(response.getContentAsByteArray()).required("error").asString());
+                assertEquals("Folder access denied", json.readTree(response.getContentAsByteArray()).required("error").asString());
             }
             verify(groups, never()).getNewGroupDetails("", parentId);
         }
@@ -1462,6 +1457,7 @@ class AiToolDiscoveryTest {
         var saved = new DocDetails();
         saved.setDocId(84);
         saved.setHistoryId(38);
+        saved.setTitle("About");
         saved.setDocLink("/about/");
         saved.setFullPath("/Site/About");
         saved.setData("x".repeat(64 * 1024));
@@ -2254,8 +2250,8 @@ class AiToolDiscoveryTest {
                 .param("name", "QUIZ").param("domainId", "999").param("size", "1000");
 
         for (var request : List.of(assistantsRequest, skillsRequest)) {
-            var failure = assertThrows(ServletException.class, () -> mvc.perform(request));
-            assertInstanceOf(AccessDeniedException.class, failure.getCause());
+            var failure = mvc.perform(request).andExpect(status().isForbidden()).andReturn();
+            assertInstanceOf(AccessDeniedException.class, failure.getResolvedException());
         }
         verifyNoInteractions(repository, skills);
         permissions.add("cmp_ai_tools");

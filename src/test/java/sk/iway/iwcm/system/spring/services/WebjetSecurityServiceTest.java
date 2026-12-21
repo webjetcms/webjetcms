@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -71,7 +72,7 @@ class WebjetSecurityServiceTest {
             return call.callRealMethod();
         }));
         request = new MockHttpServletRequest();
-        request.getServletContext().setAttribute("springContext", new Object());
+        request.getServletContext().setAttribute("springContext", mock(ApplicationContext.class));
         constants.when(Constants::getServletContext).thenReturn(request.getServletContext());
         catalog = mock(Modules.class);
         when(catalog.isAllowedForDomain(anyString())).thenReturn(true);

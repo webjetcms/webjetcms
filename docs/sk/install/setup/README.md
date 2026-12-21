@@ -4,10 +4,10 @@ Pri novej inštalácii WebJET CMS môžete prázdnu databázu naplniť cez inšt
 
 ## Predpoklady
 
-- lokálne funkčný WebJET (nakonfigurovaný Tomcat, web aplikácia)
+- funkčný WebJET (nakonfigurovaný Tomcat, web aplikácia)
 - prístup na DB server s právami pre zriadenie novej DB schémy (alebo už zriadená DB schéma)
 
-!>**Upozornenie:** ak zriaďujete novú inštaláciu použite ako základ repozitár [basecms](https://github.com/webjetcms/basecms) nie repozitár [webjetcms](https://github.com/webjetcms/webjetcms). Rozdiel je v tom, že `basemcs` je základný projekt použitia WebJET CMS s možnosťou vlastného [dizajnu web stránok](../../frontend/README.md) a programovania [zákazníckych aplikácií](../../custom-apps/README.md). Repozitár `webjetcms` je určený pre programátora jadra WebJET CMS a vyžaduje [zložitejšie nastavenie](../../developer/install/README.md).
+Pre novú inštaláciu s vlastným [dizajnom webových stránok](../../frontend/README.md), [zákazníckymi aplikáciami](../../custom-apps/README.md) a nasadením do Tomcatu použite [basecms](https://github.com/webjetcms/basecms). Ak chcete WebJET lokálne vyskúšať v projekte zo Spring Initializr, použite [Spring Boot starter](../spring-boot-starter.md). Pri ňom sa `poolman.xml` môže vytvoriť až po vyplnení formulára. Repozitár [webjetcms](https://github.com/webjetcms/webjetcms) je určený pre [vývoj jadra](../../developer/install/README.md).
 
 ## Základné požiadavky na server
 
@@ -64,6 +64,8 @@ Pre inštalácie produktov ako je `NET, LMS, DSK` je na serveri potrebné povoli
   </datasource>
 </poolman>
 ```
+
+Pre novú databázu Microsoft SQL setup používa collation `Latin1_General_100_CI_AI_SC`: `Latin1_General` určuje jazykové pravidlá radenia a porovnávania, `_100` ich novšiu verziu, `CI` porovnávanie bez rozlišovania veľkosti písmen, `AI` bez rozlišovania diakritiky a `_SC` podporu doplnkových znakov Unicode. Vďaka `_SC` SQL Server spracuje UTF-16 surrogate pair ako jeden znak, čo je dôležité napríklad pre emoji a ďalšie znaky mimo základnej viacjazyčnej roviny; podrobnosti uvádza dokumentácia Microsoftu [Collation and Unicode support](https://learn.microsoft.com/sql/relational-databases/collations/collation-and-unicode-support?view=sql-server-ver17).
 
 [Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/23/jajdb/):
 
@@ -145,7 +147,7 @@ Príklad nastavenia špecifických vlastností:
 
 ## Aktivácia režimu setup
 
-Pri bežnom štarte je setup vypnutý. Ak sa WebJET nedokáže pripojiť k databáze, inštalačný formulár sa automaticky nesprístupní. Na úspešne inicializovanom WebJETe zostáva setup vypnutý aj pri nastavenom prepínači. Obnova licencie má vlastný postup a nevyžaduje zapnutie setupu.
+Pri bežnom štarte je setup vypnutý. Ak sa WebJET nedokáže pripojiť k databáze, inštalačný formulár sa automaticky nesprístupní. Ak ste setup povolili a WebJET úspešne načíta existujúcu inštaláciu, štart sa preruší. Vypnite setup, odstráňte token a spustite server znova. Obnova licencie má vlastný postup a nevyžaduje zapnutie setupu.
 
 Token musí mať **aspoň 16 znakov a najviac 72 bajtov v kódovaní UTF-8**. Znak s diakritikou môže zaberať viac bajtov. Odporúčame náhodný token so 64 hexadecimálnymi znakmi. V prostredí, v ktorom spúšťate Tomcat, ho vygenerujete a nastavíte bez vypísania do konzoly nasledujúcimi príkazmi.
 
@@ -154,21 +156,21 @@ export WEBJET_SETUP_ENABLED=true
 export WEBJET_SETUP_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo nespĺňa požiadavky na dĺžku, inštalátor sa nespustí.
+Zodpovedajúce vlastnosti Spring Boot sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo nespĺňa požiadavky na dĺžku, inštalátor sa nespustí.
 
-!> **Dôležité** – Pri vzdialenej inštalácii povoľte prístup iba cez HTTPS a obmedzte ho na správcov. Token nevkladajte do URL adresy, repozitára ani logov. V klastri spustite počas inštalácie iba jeden uzol.
+!> **Dôležité** – Pri vzdialenej inštalácii povoľte prístup iba cez HTTPS a obmedzte ho na správcov. Token nevkladajte do URL adresy, repozitára ani logov. Ak používate vstavaný Tomcat, ďalší HTTP port vypnite nastavením `webjet.server.http-redirect.enabled=false`. V klastri spustite počas inštalácie iba jeden uzol.
 
 ## Naplnenie DB schémy
 
 1. Spustite Tomcat s nastavenými premennými pre setup.
-2. V prehliadači otvorte `https://MENO-SERVERA/wjerrorpages/setup/setup`. Pri lokálnej inštalácii môžete použiť [localhost](http://localhost/wjerrorpages/setup/setup).
+2. V prehliadači otvorte `https://MENO-SERVERA/wjerrorpages/setup/setup`. Pri lokálnej inštalácii môžete použiť [localhost](https://localhost/wjerrorpages/setup/setup).
 3. Na prihlasovacej stránke zadajte používateľské meno `setup` a ako heslo použite hodnotu `WEBJET_SETUP_TOKEN`. Tento účet platí iba pre inštaláciu.
 4. Po prihlásení sa zobrazí inštalačný formulár.
 
 ![](./setup.png)
 
 - Skontrolujte databázový server, port, názov databázy a používateľa. WebJET ich môže predvyplniť zo súboru `poolman.xml`. Zadajte heslo a skontrolujte doplnkové parametre JDBC. Heslá sa nepredvypĺňajú ani po chybe. Z parametrov sa predvyplní len `currentSchema` pre PostgreSQL alebo `encoding` pre Microsoft SQL Server.
-- WebJET overí pripojenie podľa údajov vo formulári. Súbor `poolman.xml` vytvorí až po úspešnom pripojení. Ak súbor už existuje, WebJET ho použije pri plnení databázy aj pri štarte. Chybné údaje v existujúcom súbore opravte priamo v ňom.
+- WebJET overí pripojenie podľa údajov vo formulári. Súbor `poolman.xml` vytvorí až po úspešnom pripojení. Ak naplnenie databázy alebo uloženie nastavení zlyhá, WebJET novovytvorený súbor odstráni. Ak súbor už existuje, WebJET ho použije pri plnení databázy aj pri štarte. Chybné údaje v existujúcom súbore opravte priamo v ňom.
 - Zadajte jedinečný názov inštalácie bez medzier a diakritiky, napríklad `interway2023`. Pri komerčnej verzii zadajte aj licenčné číslo.
 - Kliknite na **OK**. WebJET naplní databázu podľa `/WEB-INF/sql/blank_web_DBTYPE.sql` a zobrazí potvrdenie.
 
@@ -177,7 +179,7 @@ Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`.
 Po úspešnej inštalácii WebJET ukončí prihlasovaciu reláciu a zablokuje ďalšie spustenie setupu až do reštartu. Pri chybe môžete údaje opraviť a uloženie zopakovať.
 
 1. Zastavte aplikačný server.
-2. Odstráňte `WEBJET_SETUP_ENABLED` a `WEBJET_SETUP_TOKEN` z prostredia servera alebo odstráňte zodpovedajúce vlastnosti JVM.
+2. Odstráňte `WEBJET_SETUP_ENABLED` a `WEBJET_SETUP_TOKEN` z prostredia servera alebo odstráňte zodpovedajúce vlastnosti Spring Boot.
 3. Znova spustite aplikačný server v bežnom režime.
 
 V logu by ste mali vidieť niečo ako:
@@ -210,8 +212,6 @@ Executing:
 INSERT INTO users VALUES("2", "", "Obchodny", "Partner", "partner", "34f414bd2609b73403ea09787fb0aac4", "0", "2", "Interway s.r.o.", "Hattalova 12/a", "", "lubos.balat@interway.sk", "83103", "Slovensko", "0903-945990", "1", "", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
 Executing:
 INSERT INTO users VALUES("3", "", "VIP", "Klient", "vipklient", "d1a9b4b9977e4829011396ec9dd2cf6a", "0", "1", "Interway s.r.o.", "Hattalova 12/a", NULL, "lubos.balat@interway.sk", "83103", "Slovensko", "0903-945990", "1", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
-[27.11 9:24:31 {webjet} {InitServlet}] RESTART request ret=true
-[27.11 9:24:31 {webjet} {InitServlet}] RESTART request ret=true
 ```
 
 Po reštarte sa vykoná aktualizáciu schémy podľa `autoupdate.xml`:
