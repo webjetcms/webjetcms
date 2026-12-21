@@ -1655,13 +1655,16 @@ public class EditorService {
 	}
 
     /**
-     * Checks whether the current administrator can permanently delete the page from Trash with its unused files.
+     * Checks whether to offer file cleanup in the deletion preview.
+     * Deleting an existing page also requires {@code pageSave}, which the delete branch of
+     * {@link #isPageEditable} skips. A later approval runs in a separate request and cannot
+     * use the cleanup selection from this preview.
      *
      * @param doc page shown in the deletion preview
      * @return true if storage and permission checks pass and the deletion needs no further approval
      */
     public boolean canChooseFileCleanup(DocDetails doc) {
-        if (!fileCleanup.canClean(doc, currentUser) || !isPageEditable(currentUser, doc, true)) return false;
+        if (!isPageEditable(currentUser, doc, true) || currentUser.isDisabledItem("pageSave") || !fileCleanup.canClean(doc, currentUser)) return false;
         approveService.loadApproveTables(doc.getGroupId());
         return !approveService.needApprove() || approveService.isSelfApproved();
     }
