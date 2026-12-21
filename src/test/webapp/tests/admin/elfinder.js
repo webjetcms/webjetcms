@@ -601,6 +601,13 @@ Scenario('search webpages', async ({ I }) => {
     const selected = await I.executeScript(() => elFinderInstance.i18n('selected'));
     checkFooterStat(I, selection, selected + ': 2');
 
+    // Page sort priorities must not be added up as a file size.
+    I.executeScript(() => elFinderInstance.exec('info'));
+    I.waitForText('Položky: 2', 10, '.elfinder-dialog-info .elfinder-info-title');
+    I.dontSee('Veľkosť', '.elfinder-dialog-info .elfinder-info-tb');
+    I.clickCss('.elfinder-dialog-info .ui-dialog-titlebar-close');
+    I.waitForDetached('.elfinder-dialog-info', 5);
+
     I.fillField(input, 'autotest-missing-search-result');
     I.pressKey('Enter');
     I.waitForVisible('.elfinder-search-empty', 10);
@@ -1061,6 +1068,7 @@ Scenario('info copies public links for web pages and groups with a default page'
     }, page);
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), page);
     await checkInfoLink(I, new URL(pageUrl).href);
+    I.dontSee('Veľkosť', dialog + ' .elfinder-info-tb');
     I.assertEqual(await I.executeScript(hash => elFinderInstance.file(hash).url, page), '/doc:59071');
     I.clickCss(dialog + ' .ui-dialog-titlebar-close');
     I.waitForDetached(dialog, 5);

@@ -104,10 +104,30 @@ script.
             });
     }
 
+    function usesSizeAsMetadata(finder, hash) {
+        const volumeId = finder.file(finder.root(hash))?.volumeid;
+        // These volumes use size for page ordering or archive IDs.
+        return volumeId === 'iwcm_doc_group_volume' || volumeId === 'iwcm_archiv_volume';
+    }
+
     function initElfinderInfo(dialog, finder) {
         if (!dialog.hasClass('elfinder-dialog-info') || dialog.data('wjInfoReady')) return;
         dialog.data('wjInfoReady', true);
         const table = dialog.find('.elfinder-info-tb');
+        // elFinder assigns the target hashes to the content ID just after dialogopen.
+        // The dialog can be opened for items other than the current selection.
+        queueMicrotask(() => {
+            const id = table.closest('.ui-dialog-content').attr('id');
+            const prefix = finder.namespace + '-info-';
+            if (!id?.startsWith(prefix)) return;
+            const targets = id.slice(prefix.length).split('-');
+            if (!targets.some(hash => usesSizeAsMetadata(finder, hash))) return;
+            const sizeLabel = finder.i18n('size');
+            table.find('.elfinder-info-label').filter(function() {
+                return this.textContent.replace(/\s*:\s*$/, '') === sizeLabel;
+            }).closest('tr').remove();
+        });
+
         const hashes = table.find('.elfinder-info-hash').closest('tr');
         if (hashes.length) {
             const details = $('<details class="elfinder-info-technical">').insertAfter(table);
@@ -740,14 +760,8 @@ script.
         const stat = finder.getUI('stat');
         const selection = finder.getUI('statusbar').children('.elfinder-stat-selected');
 
-        function usesSizeAsMetadata(hash) {
-            const volumeId = finder.file(finder.root(hash))?.volumeid;
-            // These volumes use size for page ordering or archive IDs.
-            return volumeId === 'iwcm_doc_group_volume' || volumeId === 'iwcm_archiv_volume';
-        }
-
         function updateFolderStat(event) {
-            if (usesSizeAsMetadata()) {
+            if (usesSizeAsMetadata(finder)) {
                 const count = event?.data.length ?? Object.keys(finder.files(finder.cwd().hash)).length;
                 const text = finder.i18n('items') + ': ' + count;
                 stat.text(text).attr('title', text);
@@ -763,7 +777,7 @@ script.
 
         function updateSelectionStat() {
             const files = finder.selectedFiles();
-            if (!files.some(file => usesSizeAsMetadata(file.hash))) return;
+            if (!files.some(file => usesSizeAsMetadata(finder, file.hash))) return;
             if (files.length === 1) {
                 const file = files[0];
                 // Keep elFinder's link to the parent folder when selecting a search result.
