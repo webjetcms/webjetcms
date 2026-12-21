@@ -25,6 +25,7 @@ import sk.iway.iwcm.components.gallery.GalleryService;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.elfinder.FolderPropertiesService;
 import sk.iway.iwcm.system.elfinder.FolderSizeService;
+import sk.iway.iwcm.system.elfinder.IwcmDocGroupFsVolume;
 
 public abstract class AbstractCommandExecutor implements CommandExecutor
 {
@@ -226,7 +227,7 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 	{
 		Map<String, Object> map = new HashMap<String, Object>();
 		map.put("path", cwd.getName());
-		map.put("disabled", new String[0]);
+		map.put("disabled", cwd.getVolume() instanceof IwcmDocGroupFsVolume ? new String[]{"upload"} : new String[0]);
 		map.put("separator", "/");
 		map.put("copyOverwrite", 1);
 		map.put("archivers", getArchivers());
