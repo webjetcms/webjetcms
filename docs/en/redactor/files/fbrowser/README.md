@@ -154,12 +154,14 @@ You may also have noticed tools that we didn't mention in the [Toolbar](#toolbar
 
 -<span><i class="ti ti-reload"></i></span> **Refresh** is an action above the main interface that reloads the data of the current folder.
 -<span><i class="ti ti-file-plus"></i></span> **New text file**, this is an action above the main area, allows you to immediately create a text file of these types `TEXT, CSS, HTML` in the current folder.
--<span><i class="ti ti-folder-cog"></i></span> **Directory settings**, this is an action on a folder, more information in the [Directory settings] section (../fbrowser/folder-settings/README.md).
+- <span><i class="ti ti-folder-cog"></i></span> **[Folder properties](folder-settings/README.md)** – use the **Unused files** tab to find and delete files for which WebJET found no links.
 -<span><i class="ti ti-maximize"></i></span> **View file** opens the file in a new tab.
 -<span><i class="ti ti-file-upload"></i></span> **Update file**, this is an action on a file, it allows you to upload a new file that will replace the selected file (on which we called this action).
 -<span><i class="ti ti-file-settings"></i></span> **File settings**, this is an action on a file, more information in the [File settings] section (../fbrowser/file-settings/README.md).
 
 ## Configuration
+
+- `editorDeleteUnusedPageFilesDefault` – with the default value of `true`, WebJET preselects [deletion of unused page files](../../webpages/README.md#deleting-page-files) and removes them automatically when you permanently delete a folder. With `false`, WebJET keeps the files unless you select the checkbox for individual pages.
 
 - `elfinderMoveConfirm` - ​​by default, a confirmation of moving a file or folder is displayed when using the "drag & drop" function or copy/paste via the context menu. If you want to disable confirmation of moving a file or folder, change the value of the configuration variable `elfinderMoveConfirm` to `false`.
 

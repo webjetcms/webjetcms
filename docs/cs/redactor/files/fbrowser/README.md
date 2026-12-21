@@ -154,12 +154,14 @@ Také jste si mohli všimnout nástrojů, které jsme si v sekci [Panelu nástro
 
 -<span><i class="ti ti-reload"></i></span> , **Obnovit**, je to akce nad hlavní plochou, která provede opětovné načtení dat aktuální složky.
 -<span><i class="ti ti-file-plus"></i></span> , **Nový textový soubor**, je to akce nad hlavní plochou, umožňuje okamžitě v aktuální složce vytvořit textový soubor těchto typů `TEXT, CSS, HTML`.
--<span><i class="ti ti-folder-cog"></i></span> , **Nastavení adresáře**, je to akce nad složkou, bližší informace v části [Nastavení adresáře](../fbrowser/folder-settings/README.md).
+- <span><i class="ti ti-folder-cog"></i></span> **[Nastavení složky](folder-settings/README.md)** – na kartě **Nepoužívané soubory** můžete vyhledat a smazat soubory, na které WebJET nenašel odkaz.
 -<span><i class="ti ti-maximize"></i></span> , **Zobrazit soubor**, otevře soubor v nové kartě.
 -<span><i class="ti ti-file-upload"></i></span> , **Aktualizovat soubor**, je to akce nad souborem, umožňuje nahrát nový soubor, který nahradí zvolený soubor (nad kterém jsme volali tuto akci).
 -<span><i class="ti ti-file-settings"></i></span> , **Nastavení souboru**, je to akce nad souborem, bližší informace v části [Nastavení souboru](../fbrowser/file-settings/README.md).
 
 ## Konfigurace
+
+- `editorDeleteUnusedPageFilesDefault` – při výchozí hodnotě `true` je [smazání nepoužívaných souborů stránky](../../webpages/README.md#smazání-souborů-stránky) předem zaškrtnuté. Při trvalém smazání složky WebJET smaže nepoužívané soubory automaticky. Při hodnotě `false` je ponechá a u jednotlivých stránek můžete volbu zapnout ručně.
 
 - `elfinderMoveConfirm` - ​​standardně se zobrazí potvrzení přesunu souboru nebo složky, při použití funkce "drag & drop" nebo kopírování/vložení přes kontextové menu. Chcete-li potvrzování přesunu souboru nebo složky vypnout, změňte hodnotu konfigurační proměnné `elfinderMoveConfirm` na `false`.
 

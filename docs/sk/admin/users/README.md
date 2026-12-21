@@ -111,6 +111,8 @@ V tejto časti je možné zvoliť práva na nahrávanie súborov do adresárov s
 
 Ak nastavíte konfiguračnú premennú `userPermsActualPageAutomatic` na hodnotu `true` tak sa práva do priečinkov `/images` a `/files` nastavia automaticky podľa práv na stromovú štruktúru web stránok tak, aby pre povolené priečinky web stránok mal redaktor práva na zápis obrázkov a súborov do príslušných priečinkov Média tejto stránky.
 
+Pri [zmazaní súborov spolu so stránkou](../../redactor/webpages/README.md#zmazanie-súborov-stránky) potrebuje používateľ okrem práva zmazať stránku aj prístup k správe súborov a právo zapisovať do priečinkov s týmito súbormi.
+
 ### Skupiny práv a Prístupové práva
 
 V karte práva sa zobrazuje zoznam skupín práv. Pri každej skupine sa zobrazuje **farebný kruh s prvým písmenom mena skupiny**. Rovnaké kruhy sa následne zobrazujú aj v jednotlivých právach. Zvýrazňujú jednotlivé práva z danej skupiny.

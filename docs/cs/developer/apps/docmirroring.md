@@ -63,16 +63,23 @@ Služba `sk.iway.iwcm.editor.service.DeleteMirrorsService` poskytuje údaje pro 
 
 Oba požadavky přijímají formulářový parametr `ids`, tedy kladné ID oddělené čárkou. Vyžadují přihlášení, právo `menuWebpages` a přístup k vybraným položkám. U stránek se ověřuje `EditorService.isPageEditable(user, doc, true)`, u složek práva `editDir`, `deleteDir` a `GroupsDB.isGroupEditable`. V MultiWeb režimu se kontroluje i doména nájemce.
 
-Odpověď `DeleteMirrorsResult` obsahuje:
+Oba požadavky vracejí objekt `DeleteMirrorsResult` s následujícími poli.
 
 - `items` – seznam položek s poli `id`, `fullPath` a `domainName`. Vybrané položky a duplicity jsou vyloučeny.
 - `hiddenMirrors` – hodnota `true`, pokud existuje i zrcadlená položka, jejíž cestu uživatel nesmí vidět. Klient zobrazí obecné upozornění bez její identifikace.
+- `historyDisabled` – při vypnuté historii se položky mažou trvale i mimo Koš.
+- `pageFileCleanupAvailable` – má hodnotu `true`, pokud lze alespoň jednu z vybraných stránek trvale smazat z Koše i s nepoužívanými soubory.
+- `pageFileCleanupDefaultChecked` – určuje výchozí stav zaškrtávacího políčka podle `editorDeleteUnusedPageFilesDefault`, pokud je volba dostupná.
 
-Úspěšné načtení náhledu nepotvrzuje oprávnění smazat všechny zrcadlené stránky. Klient po načtení povolí potvrzení iu `hiddenMirrors=true`, ale samotné mazání stránky ještě provede výše uvedenou kontrolu práv ke všem jejím verzím.
+Samotná hodnota `hiddenMirrors=true` neblokuje potvrzení. Před smazáním server ještě ověří oprávnění ke všem zrcadleným stránkám.
 
-Náhled vychází z `syncId > 1` az `MirroringService.isEnabled(...)` pro zdrojovou položku, stejně jako mazání. Neplatné ID se odmítne stavem `400`, neexistující položka stavem `404` a nepřístupná zdrojová položka stavem `403`.
+Náhled vychází z `syncId > 1` a z `MirroringService.isEnabled(...)` pro zdrojovou položku, stejně jako mazání. Neplatné ID se odmítne stavem `400`, neexistující položka stavem `404` a nepřístupná zdrojová položka stavem `403`.
 
-Funkce `bindDeleteMirrors` v `admin/v9/src/js/pages/web-pages-list/delete-mirrors.js` během načítání blokuje potvrzení mazání. Při chybě požadavku nebo neplatném formátu odpovědi jej ponechá zablokováno. Po zavření nebo opětovném otevření okna se starý požadavek zruší a jeho opožděná odpověď se ignoruje.
+Funkce `bindDeleteMirrors` v `admin/v9/src/js/pages/web-pages-list/delete-mirrors.js` blokuje potvrzení, dokud neobdrží platný náhled zrcadlených položek. Při zavření nebo opětovném otevření okna zruší probíhající požadavky a ignoruje opožděné odpovědi.
+
+Při `pageFileCleanupAvailable=true` klient samostatně volá `POST /admin/rest/web-pages/deletion-preview/files` se stejným parametrem `ids`. Odpovědí je pole objektů s údaji `docId`, `fullPath` a `files` pouze pro vybrané stránky, u kterých je [smazání souborů](webpages/api.md#smazání-nepoužívaných-souborů-stránky) dostupné. Zrcadlené stránky se do výběru automaticky nepřidávají.
+
+Během načítání souborů stačí zrušit zaškrtnutí a potvrdit smazání samotných stránek. Pokud náhled souborů selže nebo seznam neobsahuje žádné soubory, klient zaškrtnutí zruší a volbu zablokuje.
 
 ## Klonování a zrušení zrcadlení
 

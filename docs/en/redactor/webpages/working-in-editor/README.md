@@ -168,6 +168,7 @@ In the **Link** dialog, they are indicated by an icon<i class="ti ti-folder-x"><
   - You search for a document, click on it, and the link to the document is automatically copied into the URL field.
   - If the required document is not in the list, you can use the ```drag&drop``` function to upload a document from your computer.
   - Confirm OK, which will create a link to the file at the marked location.
+  - Moving the page to the Trash keeps the file. When you [permanently delete the page](../README.md#deleting-page-files), you can also delete the file if it is no longer used elsewhere.
 
 - if the document **is not intended only for a given page** (the document may also be located on another page), it is necessary to select the **Media of all pages** item and then the **Files** item.
   - You will be shown the directory structure of directories and files on the server to which you are allowed access.

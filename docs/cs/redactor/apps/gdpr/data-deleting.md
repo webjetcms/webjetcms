@@ -20,11 +20,13 @@ Mazání spustíte výběrem jednoho nebo více řádků a klepnutím na tlačí
 
 U typu **Webové stránky a složky v Koši** se provede trvalé odstranění z Koše. Mazání zahrnuje staré stránky, staré složky včetně jejich podsložek a stránek a také složky, které po odstranění starých položek zůstanou prázdné. Odstraněné stránky a složky již nebude možné z Koše obnovit.
 
-!> **Upozornění:** mazání stránek a složek z Koše je nevratné. Před spuštěním si ověřte, že zvolené období je správné.
+Při ručním spuštění WebJET ponechá soubory stránek, které smaže samostatně. Pokud smaže celou složku a `editorDeleteUnusedPageFilesDefault` má výchozí hodnotu `true`, automaticky smaže i [nepoužívané soubory stránek](../../webpages/README.md#smazání-souborů-stránky) v ní a jejích podsložkách, pokud k tomu máte oprávnění. Při hodnotě `false` ponechá všechny soubory.
+
+!> Před spuštěním zkontrolujte zvolené období. Trvale smazané stránky, složky ani soubory nelze obnovit.
 
 ## Automatizovaný úkol
 
-Automatizovaná úloha `sk.iway.iwcm.components.gdpr.GdprDataDeleting` bez parametrů spustí všechny typy mazání včetně stránek a složek v Koši.
+Automatizovaná úloha `sk.iway.iwcm.components.gdpr.GdprDataDeleting` bez parametrů spustí všechny typy mazání včetně stránek a složek v Koši. Pokud běží bez přihlášeného uživatele, soubory stránek ponechá i při smazání celé složky.
 
 Pokud má úloha zpracovat pouze vybrané typy, je možné zadat čárkou oddělený seznam hodnot:
 

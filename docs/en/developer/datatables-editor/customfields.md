@@ -67,45 +67,37 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Example in [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) where there are multiple operations and therefore the method ```fromDocDetails``` is implemented separately in the ```editorFields``` object and called from ```DocRestController.processFromEntity```.
+When loading web pages, [WebpagesService.processFromEntity](../../../../src/main/java/sk/iway/iwcm/editor/service/WebpagesService.java) calls `fromDocDetails` on [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java). This excerpt shows how the method sets up custom fields.
 
 ```java
-
-//zoznam volnych poli
-public List<Field> fieldsDefinition;
-
-/**
- * Nastavi hodnoty atributov z DocDetails objektu
- * @param doc
- */
-public void fromDocDetails(DocDetails doc, boolean loadSubQueries) {
-
-    if (loadSubQueries) {
-        //nastav prefix prekladovych klucov podla sablony a skupiny sablon
-        if (doc.getTempId() > 0)
-        {
-            //nastavenie prefixu klucov podla skupiny sablon
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-            if (temp != null && temp.getTemplatesGroupId()!=null && temp.getTemplatesGroupId().longValue() > 0) {
-                TemplatesGroupBean tgb = TemplatesGroupDB.getInstance().getById(temp.getTemplatesGroupId());
-                if (tgb != null && Tools.isNotEmpty(tgb.getKeyPrefix())) {
-                    RequestBean.addTextKeyPrefix(tgb.getKeyPrefix(), false);
-                }
-            }
-
-            RequestBean.addTextKeyPrefix("temp-"+doc.getTempId(), false);
+public void fromDocDetails(DocBasic doc, boolean loadSubQueries, boolean addFields) {
+    // ...
+    if (addFields) {
+        int tempId = doc.getTempId();
+        if (!loadSubQueries && doc.getGroup() != null) {
+            tempId = doc.getGroup().getTempId();
         }
-
-        //ziskaj zoznam volitelnych poli
-        fieldsDefinition = getFields(doc, "editor", 'T');
+        if (tempId > 0) {
+            setRequestBeanTextPrefixes(tempId);
+            // ...
+        }
+        setFieldsDefinition(getFields(doc, "editor", 'T'));
     }
-
+    // ...
 }
 ```
 
-In the ```fromDocDetails``` method, the translation key prefixes are first set for searching by template group and template ID, and then the list ```fieldsDefinition``` is obtained (the frontend implicitly searches for this list in the ```editorFields.fieldsDefinition``` object).
+The editor uses the page template for a single page and prefers the folder template when loading a list. The `setRequestBeanTextPrefixes` method sets translation key prefixes based on the template group and template ID. The frontend reads the result from `editorFields.fieldsDefinition`.
 
 For functionality, it is necessary that the given bean contains attributes named ```fieldX```, which can then bring optional fields to any bean with a call to ```getFields```.
+
+### Class and record ID
+
+To include your class in the **Use for entity** suggestions, annotate it with `@Entity` for JPA or [`@IsEntity`](../../../../src/main/java/sk/iway/iwcm/system/annotations/IsEntity.java) for a non-JPA class. The class or its direct superclass must declare a field annotated with `@DataTableColumnNested`. Its type must be `BaseEditorFields` or a subclass. WebJET always includes `GroupDetails` and `TemplateDetails`.
+
+When you call `getFields(bean, keyPrefix, lastAlphabet)`, [CustomFieldsSearchDto](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/jpa/CustomFieldsSearchDto.java) uses the bean's concrete class name. It reads `groupId` for `GroupDetails` and `tempId` for `TemplateDetails`. For other classes, it first searches the class and its direct superclass for a field annotated with `@Id`. If neither declares one, it checks both for `@DataTableColumn(inputType = DataTableColumnType.ID)`.
+
+If WebJET cannot read a numeric ID, `entityId` remains `-1` and only class-wide settings apply.
 
 ## Configuration resource priority
 

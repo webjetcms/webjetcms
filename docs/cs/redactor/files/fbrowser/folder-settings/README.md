@@ -49,17 +49,17 @@ Obě hodnoty jsou současně linky směřující na rozdílné lokace.
 
 ## Nepoužívané soubory
 
-Karta **Nepoužívané soubory** slouží k vyhledání a odstranění souborů, pro které se ve známých částech systému nenašlo použití. Pomáhá uvolnit místo na disku a udržovat pořádek ve složkách tím, že upozorní na soubory, které již pravděpodobně nejsou potřebné.
+Na kartě **Nepoužívané soubory** najdete soubory, na které WebJET v [kontrolovaném obsahu](#co-se-kontroluje) nenašel odkaz. Před smazáním si můžete každý soubor prohlédnout.
 
 !> Karta je dostupná pouze uživateli s právem na správu souborů, který má zároveň právo zapisovat do zvolené složky. Ostatním uživatelům se karta nezobrazí.
 
-![](folder_settings_unused_files.png)
+![Karta Nepoužívané soubory před spuštěním kontroly s vypnutou volbou Zahrnout podsložky](folder_settings_unused_files.png)
 
 ### Spuštění kontroly
 
 Nová kontrola se **nespustí automaticky** – vždy ji musíte spustit ručně. Pokud je však pro aktuálního administrátora, doménu a složku dostupná poslední kontrola, po otevření karty se automaticky obnoví její stav, nastavení přepínače **Zahrnout podsložky** a výsledek. Pokud kontrola ještě probíhá, obnoví se i sledování jejího stavu. Postup spuštění nové kontroly:
 
-1. V případě potřeby povolte přepínač **Zahrnout podsložky**. Ve výchozím nastavení je vypnutý, takže se kontrolují pouze soubory přímo ve zvolené složce. Po zapnutí se kontrolují i ​​všechny jeho podsložky.
+1. V případě potřeby zapněte přepínač **Zahrnout podsložky**. Ve výchozím nastavení je vypnutý, takže se kontrolují pouze soubory přímo ve zvolené složce. Po zapnutí se kontrolují i soubory ve všech jejích podsložkách.
 2. Spusťte kontrolu tlačítkem <button class="btn btn-sm btn-warning" type="button"><span><i class="ti ti-line-scan"></i></span></button> **Spustit kontrolu**.
 3. Počkejte na dokončení. Kontrola probíhá na pozadí, okno složky zůstává použitelné a jeho stav se průběžně aktualizuje.
 
@@ -68,9 +68,10 @@ Stav kontroly se zobrazuje v informačním pruhu nad tabulkou:
 Stav | Význam
 :----|:------
 Kontrola zatím nebyla spuštěna. | Výchozí stav před prvním spuštěním.
-Kontrolují se nepoužívané soubory… | Kontrola právě probíhá.
+Kontrolují se nepoužívané soubory... | Kontrola právě probíhá.
 Počet nalezených nepoužívaných souborů: N | Kontrola skončila a našla N souborů.
-Nebyly nalezeny žádné nepoužívané soubory. | Kontrola skončila, všechny soubory se používají.
+Nebyly nalezeny žádné nepoužívané soubory. | WebJET nenašel žádný soubor ke smazání.
+Kontrolu nepoužívaných souborů se nepodařilo dokončit. | Pokud selže čtení databáze nebo souboru, WebJET nenabídne částečný výsledek. Spusťte kontrolu znovu.
 
 ### Výsledek a mazání
 
@@ -81,12 +82,12 @@ Výsledek se zobrazí v tabulce, která obsahuje tyto sloupce:
 - **Datum** – datum poslední změny souboru
 - **Velikost**
 
-![](folder_settings_unused_files_result.png)
+![Tři nepoužívané soubory nalezené po zahrnutí podsložek](folder_settings_unused_files_result.png)
 
 Soubory z výsledku odstraníte dvěma způsoby:
 
 - Označené soubory smažete tlačítkem <button class="btn btn-sm buttons-selected btn-danger" type="button"><span><i class="ti ti-trash"></i></span></button> **Smazat označené**.
-- Celý zobrazený výsledek najednou smažete tlačítkem <button class="btn btn-sm btn-danger" type="button"><span><i class="ti ti-recycle"></i></span></button> **Smazat všechny**.
+- Všechny soubory ve výsledku kontroly smažete tlačítkem <button class="btn btn-sm btn-danger" type="button"><span><i class="ti ti-recycle"></i></span></button> **Smazat vše**.
 
 !> Mazání je nevratné. Před potvrzením si proto zkontrolujte, zda se skutečně jedná o soubory, které již nepotřebujete. Přečtěte si také část [Omezení](#omezení), protože použití z některých zdrojů systém nemusí rozpoznat.
 
@@ -94,22 +95,21 @@ Soubory z výsledku odstraníte dvěma způsoby:
 
 ### Co se kontroluje
 
-Kontrola porovnává soubory s jejich použitím v publikovaných webových stránkách a ve vybraných částech systému:
+Volba **Zahrnout podsložky** určuje, které soubory se mohou objevit ve výsledku. Odkazy na ně hledá WebJET i mimo zvolenou složku.
 
-- externí odkazy stránek,
-- bannery,
-- kalendář,
-- diskusní fórum,
-- galerie,
-- média,
-- tipy dne,
-- odkazy v souborech šablon a komponent příslušné instalace.
+- **Webové stránky** – včetně stránek v Koši, nejnovějších konceptů a verzí čekajících na schválení nebo publikování. Kontrolují se také externí odkazy stránek, přiřazená média, atributy a volitelná pole.
+- **Vložený obsah** – adresa dokumentu v aplikaci [Vložení dokumentu](../../../apps/app-docsembed/README.md), odkazy v aplikaci [Vložení HTML kódu](../../../apps/app-htmlembed/README.md) a obrázky či odkazy v položkách aplikací jako **Slider**, **Carousel Slider** a **Doporučení**.
+- **Další aplikace** – galerie včetně popisů fotografií a alb, bannery, dotazníky, ankety, kalendář, diskusní fórum, tipy dne, otázky a odpovědi, slovník, vícekrokové formuláře a rezervační objekty.
+- **Volitelná pole** – například u uživatelů, událostí v kalendáři, otázek a odpovědí, dokumentů v archivu, objednávek, značek (perex skupin) a číselníků.
+- **Šablony a soubory** – nastavení šablon, šablony novinek, vložené skripty, HTML kód v hlavičkách složek a styly CSS přiřazené k šablonám. WebJET prohledá také vybrané typy textových souborů v šablonách, komponentách aktuální instalace a ve složkách `/files` a `/images`.
 
-Systémové a skryté cesty se do výsledku **nezařazují**, konkrétně:
+Pokud galerie zobrazuje obrázky z celé složky, stačí odkaz na složku. WebJET tyto obrázky nenabídne ke smazání, i když jejich názvy v textu stránky nenajde.
+
+**Systémové a skryté cesty** se ve výsledku nezobrazují.
 
 - `/WEB-INF`, `/META-INF`, `/admin`, `/wjerrorpages`,
 - složka `/components` (kromě složky komponent aktuální instalace),
-- skryté složky (obsahující `/.`) a složky `CVS`.
+- skryté soubory a složky (cesta obsahuje `/.`) a cesty obsahující `CVS`.
 
 ### Souběžná práce více administrátorů
 
@@ -138,7 +138,7 @@ Mazané v různých složkách (např. rodič a podsložka) | ✅ Povoleno – u
 Před spuštěním kontroly a mazání je dobré znát tato omezení:
 
 - **Kontrola může chvíli trvat.** Při velkém počtu souborů nebo webových stránek může trvat i několik minut. Najednou běží nejvýše dvě kontroly, další čekají v pořadí. I čekající kontrola dočasně blokuje mazání ve složkách, které pokrývá.
-- **Rozpoznává se pouze použití ze známých zdrojů.** Kontrola zná standardní umístění a databázová pole WebJET CMS. Pokud soubor používáte z vlastního kódu, externího systému, konfiguračního souboru nebo jiného nestandardního zdroje, systém to nemusí rozpoznat a soubor může omylem označit za nepoužívaný.
-- **Mezi kontrolou a mazáním se použití neověřuje znovu.** Mazání vychází z výsledku poslední kontroly a nesrovnává velikost ani datum změny souboru. Pokud mezitím někdo soubor začne používat nebo změní, mazání o tom neví.
+- **Některé odkazy může kontrola přehlédnout.** Před smazáním ověřte zejména odkazy z externích systémů, cesty sestavené vlastním kódem a odkazy uložené pouze ve starších verzích stránek.
+- **Mazání na této kartě vychází z poslední kontroly.** WebJET znovu neověřuje použití, velikost ani datum změny souboru. Pokud mezitím někdo upravil soubor nebo na něj přidal odkaz, spusťte kontrolu znovu. Při [smazání souborů spolu se stránkou](../../../webpages/README.md#smazání-souborů-stránky) WebJET před smazáním použití ověří znovu.
 - **Před každým mazáním proběhne bezpečnostní kontrola.** Systém ověří cestu souboru, jeho typ a vaše právo na zápis. Soubor, který mezitím přestal existovat, se považuje za bezpečně odstraněný; soubor, který se nepodaří odstranit, zůstane ve výsledku.
 - **Koordinace platí pouze v rámci jednoho serveru.** Při provozu na více serverech (uzlech) se operace spuštěné na různých serverech navzájem neblokují.

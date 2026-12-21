@@ -2,7 +2,9 @@
 
 Restoring web pages and folders is a process that can only be performed on those pages/folders that are located in the **Trash** folder. A special icon ![](recover-button.png ":no-zoom") is used for this action.
 
-Technically, restoring a website is done by retrieving its version from history.
+WebJET restores a page from its history. Moving a page or folder to the Trash leaves its files in place, so you do not need to restore them separately.
+
+!> Permanent deletion removes the page or folder from the Trash. You cannot restore it or any [unused files deleted with it](./README.md#deleting-page-files).
 
 If only a portion of the selected pages or folders are successfully restored, the editor will display separately the IDs of the restored items and the IDs of the items that failed to be restored. After eliminating the cause, retry the restore only for the failed items.
 

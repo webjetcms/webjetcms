@@ -67,45 +67,37 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Příklad v [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) kde je více operací a proto metoda ```fromDocDetails``` je implementována samostatně v ```editorFields``` objektu a volána z @@CODE_2
+Při načítání webových stránek volá [WebpagesService.processFromEntity](../../../../src/main/java/sk/iway/iwcm/editor/service/WebpagesService.java) metodu `fromDocDetails` třídy [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java). Následující příklad ukazuje část, která nastaví volitelná pole.
 
 ```java
-
-//zoznam volnych poli
-public List<Field> fieldsDefinition;
-
-/**
- * Nastavi hodnoty atributov z DocDetails objektu
- * @param doc
- */
-public void fromDocDetails(DocDetails doc, boolean loadSubQueries) {
-
-    if (loadSubQueries) {
-        //nastav prefix prekladovych klucov podla sablony a skupiny sablon
-        if (doc.getTempId() > 0)
-        {
-            //nastavenie prefixu klucov podla skupiny sablon
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-            if (temp != null && temp.getTemplatesGroupId()!=null && temp.getTemplatesGroupId().longValue() > 0) {
-                TemplatesGroupBean tgb = TemplatesGroupDB.getInstance().getById(temp.getTemplatesGroupId());
-                if (tgb != null && Tools.isNotEmpty(tgb.getKeyPrefix())) {
-                    RequestBean.addTextKeyPrefix(tgb.getKeyPrefix(), false);
-                }
-            }
-
-            RequestBean.addTextKeyPrefix("temp-"+doc.getTempId(), false);
+public void fromDocDetails(DocBasic doc, boolean loadSubQueries, boolean addFields) {
+    // ...
+    if (addFields) {
+        int tempId = doc.getTempId();
+        if (!loadSubQueries && doc.getGroup() != null) {
+            tempId = doc.getGroup().getTempId();
         }
-
-        //ziskaj zoznam volitelnych poli
-        fieldsDefinition = getFields(doc, "editor", 'T');
+        if (tempId > 0) {
+            setRequestBeanTextPrefixes(tempId);
+            // ...
+        }
+        setFieldsDefinition(getFields(doc, "editor", 'T'));
     }
-
+    // ...
 }
 ```
 
-v metodě ```fromDocDetails``` jsou nejprve nastaveny prefixy překladových klíčů pro vyhledávání podle skupiny šablon i podle ID šablony a následně je získán seznam ```fieldsDefinition``` (frontend implicitně tento seznam hledá v objektu ```editorFields.fieldsDefinition```).
+Při úpravě jedné stránky se použije její šablona. Při načítání seznamu má přednost šablona složky. Metoda `setRequestBeanTextPrefixes` nastaví prefixy překladových klíčů podle skupiny šablon a ID šablony. Frontend načte výsledek z `editorFields.fieldsDefinition`.
 
 Pro funkčnost je třeba aby daný bean obsahoval atributy s názvem ```fieldX```, což následně s voláním ```getFields``` umí přinést volitelná pole do libovolného beanu.
+
+### Třída a ID záznamu
+
+Aby se vaše třída zobrazila v návrzích pole **Použít pro entitu**, označte ji anotací `@Entity` nebo u třídy mimo JPA použijte [`@IsEntity`](../../../../src/main/java/sk/iway/iwcm/system/annotations/IsEntity.java). Ve třídě nebo v její přímé nadtřídě označte atribut typu `BaseEditorFields` nebo jeho podtřídy anotací `@DataTableColumnNested`. Třídy `GroupDetails` a `TemplateDetails` jsou v nabídce vždy.
+
+Při volání `getFields(bean, keyPrefix, lastAlphabet)` použije [CustomFieldsSearchDto](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/jpa/CustomFieldsSearchDto.java) název konkrétní třídy objektu. Pro `GroupDetails` čte `groupId`, pro `TemplateDetails` čte `tempId`. V ostatních případech hledá ve třídě a její přímé nadtřídě nejprve atribut s `@Id`. Pokud ho nenajde, hledá v obou třídách `@DataTableColumn(inputType = DataTableColumnType.ID)`.
+
+Pokud z objektu nelze načíst číselné ID, `entityId` zůstane `-1`. Pro danou třídu se použijí pouze společná nastavení bez vazby na konkrétní záznam.
 
 ## Priorita zdrojů konfigurace
 
@@ -138,7 +130,7 @@ Používané formáty:
 - `enumeration_2_string1_string2` nebo `enumeration_2_string1_string2_null`
 - `json_group` /`json_doc` s volitelným suffixem `_null`
 
-Transformaci mezi editor poli a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/@@FieldsService.
+Převod mezi poli editoru a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/CustomFieldsService.java).
 
 ## JSON Editor
 
@@ -268,4 +260,4 @@ Nastavením `customFieldsUpdateColumnsPreserveVisibility` na hodnotu `true` se p
 
 Zpracování je v ```index.js``` ve funkci ```updateOptionsFromJson```. Pokud je zapnuta možnost ```DATA.customFieldsUpdateColumns===true``` a JSON objekt obsahuje v prvním záznamu obsahuje ```editorFields?.fieldsDefinition``` tak se změní názvy sloupců v hlavičce a také v ```DATA``` objektu. Sloupce s názvem ```null``` se schovají (to zabezpečuje konfigurace ```colVis``` ve funkci ```columns``` kde se sloupce s názvem ```null``` vynechají). Následně se vyvolá ```$("#"+DATA.id).trigger("column-reorder.dt");```, aby se aktualizovaly názvy sloupců v nastavení zobrazení sloupců (```colvis```).
 
-V definici ```buttons.colvis``` je upraveno čtení ```columnText``` tak, aby sebralo vždy aktuální hodnotu z ```DATA``` definice a ```columns``` funkci, která definuje jaké sloupce se v nastavení zobrazí, se vrátí ```true/false``` podle toho, zda má sloupec název @@CODE_5. Takto se vždy v nastavení zobrazení sloupců zobrazí aktuální názvy sloupců a schovají se ty, které nemají definovaný název (nepoužívají se).
+V nastavení viditelnosti sloupců (`buttons.colvis`) čte funkce `columnText` aktuální názvy sloupců z `DATA.columns`. Funkce `columns` vrátí `false` pro sloupce s názvem `null`, takže se nepoužívaná pole v nabídce nezobrazí.

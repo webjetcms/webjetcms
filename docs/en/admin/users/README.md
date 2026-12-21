@@ -111,6 +111,8 @@ By default, an administrator who has no file system directory selected can uploa
 
 If you set the configuration variable `userPermsActualPageAutomatic` to the value `true`, the permissions to the folders `/images` and `/files` will be set automatically according to the permissions on the website tree structure so that for the allowed website folders, the editor has the rights to write images and files to the corresponding Media folders of this page.
 
+To [delete files with a page](../../redactor/webpages/README.md#deleting-page-files), users need permission to delete the page, access to the file manager and write access to the folders containing those files.
+
 ### Rights Groups and Access Rights
 
 The rights tab displays a list of rights groups. Each group displays a **colored circle with the first letter of the group name**. The same circles are then displayed in individual rights. They highlight individual rights from the given group.

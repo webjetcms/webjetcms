@@ -52,6 +52,8 @@ Pri `enableStaticFilesExternalDir=false` používajú všetky domény prefix `de
 
 Ak sú `multiDomainEnabled` aj `enableStaticFilesExternalDir` zapnuté, každý web má vlastný prefix. Napríklad na `www.example.org` sa súbor uloží ako `example.org/files/manual.pdf`. WebJET názov domény prevedie na malé písmená a odstráni úvodné `www.`. Cloudová inštalácia pridáva aj podpriečinky podľa prvých troch písmen. Priečinok `/shared` a jeho náhľady sú spoločné pre všetky domény. Pri práci s doménovými súbormi mimo HTTP požiadavky nastavte v `RequestBean` doménu ešte pred otvorením súboru alebo streamu.
 
+Pri [zmazaní súborov spolu so stránkou](../redactor/webpages/README.md#zmazanie-súborov-stránky) WebJET overí, či pôvodná doména stránky používa rovnaký prefix S3 ako aktuálna doména. Ak sa prefixy líšia alebo sa pôvodný prefix nedá určiť, súbory v S3 ponechá.
+
 Zmenou režimu sa zmenia kľúče, pod ktorými WebJET hľadá súbory. Ak už bucket obsahuje súbory pod pôvodnými prefixmi, pred prepnutím ich treba presunúť. Pri zlúčení domén do `defaulthost/` najprv skontrolujte, či majú súbory s rovnakou cestou aj rovnaký obsah.
 
 ### Prázdny bucket

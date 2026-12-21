@@ -125,7 +125,10 @@ Scenario('Moving pages to Trash keeps their files and permanent deletion removes
     I.waitForVisible(locate(preview + ' li').withTextEquals(files[0].url), 120);
     I.dontSee(files[1].url, preview);
     i18n.click('Delete::2', modal + ' .DTE_Form_Buttons');
-    i18n.waitForText('Errors checking or deleting files: 0', 120, '.toast-message');
+    // Capture only the cleanup summary while it is visible, before the next request can replace it.
+    const summary = '#toast-container-webjet .toast-info';
+    i18n.waitForText('Files deleted: 1. Files kept: 0. Errors checking or deleting files: 0.', 120, summary + ' .toast-message');
+    Document.screenshotElement(summary, '/redactor/webpages/delete-page-files-result.png');
     I.assertEqual(await fileStatus(I, files[0].url), 404);
     I.assertEqual(await fileStatus(I, files[1].url), 200);
 

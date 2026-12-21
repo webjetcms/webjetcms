@@ -49,28 +49,29 @@ The **URL address** of a website is a link directly to that website.
 
 ## Unused files
 
-The **Unused Files** tab is used to find and remove files that have no known use in known parts of the system. It helps free up disk space and keep folders organized by highlighting files that are probably no longer needed.
+The **Unused files** tab lists files for which WebJET found no links in the [content it scans](#what-is-being-checked). You can preview each file before deleting it.
 
-!> The tab is only available to a user with file management rights who also has write rights to the selected folder. The tab will not be visible to other users.
+!> To see this tab, you need permission to manage files and write access to the selected folder.
 
-![](folder_settings_unused_files.png)
+![Unused files tab before the first scan with Include subfolders turned off](folder_settings_unused_files.png)
 
 ### Starting the check
 
-The new scan **does not start automatically** - you must always start it manually. However, if the last scan is available for the current administrator, domain, and folder, opening the tab will automatically refresh its status, **Include subfolders** radio button setting, and result. If the scan is still running, tracking its status will also refresh. To start a new scan:
+Start a new scan manually. If your last scan for this domain and folder is still available, reopening the tab restores its status, the **Include subfolders** setting and the results. If the scan is still running, the tab resumes tracking its progress.
 
-1. If necessary, enable the **Include subfolders** switch. It is off by default, so only files directly in the selected folder are scanned. When enabled, all its subfolders are also scanned.
-2. Start the check with the button <button class="btn btn-sm btn-warning" type="button"><span><i class="ti ti-line-scan"></i></span></button> **Start scan**.
-3. Wait for it to complete. The scan runs in the background, the folder window remains usable, and its status is updated continuously.
+1. Turn on **Include subfolders** to check files in all subfolders. By default, WebJET checks only files directly in the selected folder.
+2. Click <button class="btn btn-sm btn-warning" type="button"><span><i class="ti ti-line-scan"></i></span></button> **Start scan**.
+3. You can continue working in the folder window while the scan runs in the background.
 
-The status of the check is displayed in the information bar above the table:
+The bar above the table shows the current scan status.
 
 Status | Meaning
 :----|:------
-The check has not yet been run. | Initial state before first run.
-Checking unused files... | Checking in progress.
-Number of unused files found: N | The scan finished and found N files.
-No unused files found. | Scan finished, all files are in use.
+The scan has not been started yet. | No scan has run yet.
+Scanning for unused files... | The scan is in progress.
+Number of unused files found: N | The scan found N files to review.
+No unused files were found. | WebJET found no files to offer for deletion.
+The unused files scan could not be completed. | If WebJET cannot read a database record or file, it discards partial results. Run the scan again.
 
 ### Result and deletion
 
@@ -81,35 +82,34 @@ The result is displayed in a table that contains the following columns:
 - **Date** – date of last file change
 - **Size**
 
-![](folder_settings_unused_files_result.png)
+![Three unused files found with Include subfolders turned on](folder_settings_unused_files_result.png)
 
 There are two ways to remove files from the result:
 
-- Delete marked files with the button <button class="btn btn-sm buttons-selected btn-danger" type="button"><span><i class="ti ti-trash"></i></span></button> **Delete marked**.
-- You can delete the entire displayed result at once by pressing the button <button class="btn btn-sm btn-danger" type="button"><span><i class="ti ti-recycle"></i></span></button> **Delete all**.
+- To delete only the files you selected, click <button class="btn btn-sm buttons-selected btn-danger" type="button"><span><i class="ti ti-trash"></i></span></button> **Delete selected**.
+- To delete every file in the scan results, click <button class="btn btn-sm btn-danger" type="button"><span><i class="ti ti-recycle"></i></span></button> **Delete all**.
 
-!> The deletion is irreversible. Before confirming, please check that these are files that you no longer need. Also read the [Restrictions](#restrictions) section, as the system may not recognize use from some sources.
+!> Deletion is permanent. Before confirming, check that you no longer need the files and review the [limits of the scan](#restrictions).
 
 ?> Each administrator runs their own scan with their own result. The results are not shared between administrators or domains and can only be retrieved by the user who ran the scan. The completed result is stored in the application memory for 30 minutes and is automatically loaded when the same folder is reopened. After this time, the scan must be run again. Files that have ceased to exist in the meantime will not be displayed when the result is reloaded.
 
 ### What is being checked?
 
-The check compares files with their use in published websites and in selected parts of the system:
+**Include subfolders** determines which files can appear in the results. WebJET looks for links to those files outside the selected folder as well.
 
-- external site links,
-- banners,
-- calendar,
-- discussion forum,
-- gallery,
-- media,
-- tips of the day,
-- links in the template and component files of the respective installation.
+- **Pages** – including pages in the trash, the latest drafts and versions awaiting approval or publication. WebJET also checks external links, attached media, page attributes and custom fields.
+- **Embedded content** – document URLs in [Insert a document](../../../apps/app-docsembed/README.md), links in [Embed HTML code](../../../apps/app-htmlembed/README.md) and images or links in apps such as **Slider**, **Carousel Slider** and **Testimonials**.
+- **Other apps** – galleries and their photo and album descriptions, banners, quizzes, polls, calendar events, forum posts, tips of the day, questions and answers, dictionary entries, multi-step forms and reservation objects.
+- **Custom fields** – for example, on user profiles, calendar events, questions and answers, archived documents, orders, tags and enumeration entries.
+- **Templates and files** – template settings, news templates, inserted scripts, HTML in folder headers and stylesheets assigned to templates. WebJET also scans selected text file types in templates, in the current installation's components and under `/files` and `/images`.
 
-System and hidden paths are **not included** in the result, namely:
+If a gallery displays images from a folder, a link to the folder is enough. WebJET keeps those images out of the results even when their names do not appear in the page text.
+
+WebJET excludes **system and hidden paths** from the results.
 
 - `/WEB-INF`, `/META-INF`, `/admin`, `/wjerrorpages`,
-- folder `/components` (except for the components folder of the current installation),
-- hidden folders (containing `/.`) and folders `CVS`.
+- `/components` except for the current installation's components folder,
+- hidden files and folders (paths containing `/.`) and paths containing `CVS`.
 
 ### Simultaneous work of multiple administrators
 
@@ -138,7 +138,7 @@ Deletions in different folders (e.g. parent and subfolder) | ✅ Allowed – a s
 Before starting the scan and deletion, it is good to know the following limitations:
 
 - **The scan may take a while.** With a large number of files or websites, it may take several minutes. A maximum of two scans are running at a time, with more waiting in line. A pending scan also temporarily blocks deletion in the folders it covers.
-- **Only usage from known sources is recognized.** The check recognizes standard WebJET CMS locations and database fields. If you use a file from your own code, an external system, a configuration file, or other non-standard source, the system may not recognize it and may mistakenly mark the file as unused.
-- **Use is not re-verified between check and deletion.** Deletion is based on the result of the last check and does not compare the size or modification date of the file. If someone starts using or modifying the file in the meantime, deletion does not know about it.
+- **The scan can miss links.** Before deleting files, check for links from external systems, paths built by custom code and links saved only in older page revisions.
+- **Deletion from this tab uses the last scan.** WebJET does not recheck file usage, size or modification date. Run the scan again if someone has edited a file or added a link to it. When [deleting files with a page](../../../webpages/README.md#deleting-page-files), WebJET checks for links again before removing the files.
 - **A security check is performed before each deletion.** The system verifies the file path, its type, and your write rights. A file that has ceased to exist in the meantime is considered securely deleted; a file that fails to be deleted remains in the result.
 - **Coordination only applies within a single server.** When running on multiple servers (nodes), operations running on different servers do not block each other.

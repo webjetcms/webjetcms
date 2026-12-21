@@ -67,45 +67,37 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Príklad v [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) kde je viac operácii a preto metóda ```fromDocDetails``` je implementovaná samostatne v ```editorFields``` objekte a volaná z ```DocRestController.processFromEntity```.
+Pri načítaní webových stránok volá [WebpagesService.processFromEntity](../../../../src/main/java/sk/iway/iwcm/editor/service/WebpagesService.java) metódu `fromDocDetails` triedy [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java). Nasledujúci príklad ukazuje časť, ktorá nastaví voliteľné polia.
 
 ```java
-
-//zoznam volnych poli
-public List<Field> fieldsDefinition;
-
-/**
- * Nastavi hodnoty atributov z DocDetails objektu
- * @param doc
- */
-public void fromDocDetails(DocDetails doc, boolean loadSubQueries) {
-
-    if (loadSubQueries) {
-        //nastav prefix prekladovych klucov podla sablony a skupiny sablon
-        if (doc.getTempId() > 0)
-        {
-            //nastavenie prefixu klucov podla skupiny sablon
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-            if (temp != null && temp.getTemplatesGroupId()!=null && temp.getTemplatesGroupId().longValue() > 0) {
-                TemplatesGroupBean tgb = TemplatesGroupDB.getInstance().getById(temp.getTemplatesGroupId());
-                if (tgb != null && Tools.isNotEmpty(tgb.getKeyPrefix())) {
-                    RequestBean.addTextKeyPrefix(tgb.getKeyPrefix(), false);
-                }
-            }
-
-            RequestBean.addTextKeyPrefix("temp-"+doc.getTempId(), false);
+public void fromDocDetails(DocBasic doc, boolean loadSubQueries, boolean addFields) {
+    // ...
+    if (addFields) {
+        int tempId = doc.getTempId();
+        if (!loadSubQueries && doc.getGroup() != null) {
+            tempId = doc.getGroup().getTempId();
         }
-
-        //ziskaj zoznam volitelnych poli
-        fieldsDefinition = getFields(doc, "editor", 'T');
+        if (tempId > 0) {
+            setRequestBeanTextPrefixes(tempId);
+            // ...
+        }
+        setFieldsDefinition(getFields(doc, "editor", 'T'));
     }
-
+    // ...
 }
 ```
 
-v metóde ```fromDocDetails``` sú najskôr nastavené prefixy prekladových kľúčov pre vyhľadávanie podľa skupiny šablón aj podľa ID šablóny a následne je získaný zoznam ```fieldsDefinition``` (frontend implicitne tento zoznam hľadá v objekte ```editorFields.fieldsDefinition```).
+Pri úprave jednej stránky sa použije jej šablóna. Pri načítaní zoznamu má prednosť šablóna priečinka. Metóda `setRequestBeanTextPrefixes` nastaví prefixy prekladových kľúčov podľa skupiny šablón a ID šablóny. Frontend načíta výsledok z `editorFields.fieldsDefinition`.
 
 Pre funkčnosť je potrebné aby daný bean obsahoval atribúty s názvom ```fieldX```, čo následne s volaním ```getFields``` vie priniesť voliteľné polia do ľubovoľného bean-u.
+
+### Trieda a ID záznamu
+
+Aby sa vaša trieda zobrazila v návrhoch poľa **Použiť pre entitu**, označte ju anotáciou `@Entity` alebo pri triede mimo JPA použite [`@IsEntity`](../../../../src/main/java/sk/iway/iwcm/system/annotations/IsEntity.java). V triede alebo v jej priamej nadtriede označte atribút typu `BaseEditorFields` alebo jeho podtriedy anotáciou `@DataTableColumnNested`. Triedy `GroupDetails` a `TemplateDetails` sú v ponuke vždy.
+
+Pri volaní `getFields(bean, keyPrefix, lastAlphabet)` použije [CustomFieldsSearchDto](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/jpa/CustomFieldsSearchDto.java) názov konkrétnej triedy objektu. Pre `GroupDetails` číta `groupId`, pre `TemplateDetails` číta `tempId`. V ostatných prípadoch hľadá v triede a jej priamej nadtriede najprv atribút s `@Id`. Ak ho nenájde, hľadá v oboch triedach `@DataTableColumn(inputType = DataTableColumnType.ID)`.
+
+Ak sa z objektu nedá načítať číselné ID, `entityId` zostane `-1`. Pre danú triedu sa použijú iba spoločné nastavenia bez väzby na konkrétny záznam.
 
 ## Priorita zdrojov konfigurácie
 
