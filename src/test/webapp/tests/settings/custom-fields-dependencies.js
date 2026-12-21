@@ -13,7 +13,7 @@ Before(({ I, login }) => {
     if (!marker) marker = 'autotest-deps-' + I.getRandomText();
 });
 
-Scenario('Template group and installation dependencies @screenshot', async ({ I, DT, DTE, Document }) => {
+Scenario('Template group and installation dependencies', async ({ I, DT, DTE }) => {
     I.amOnPage('/admin/v9/settings/configuration/');
     I.clickCss('#configuration-view-all_anchor');
     DT.waitForLoader('configurationDatatable');
@@ -91,7 +91,6 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.seeInField('#DTE_Field_templatesGroupId', '0');
     DTE.selectOption('templatesGroupId', groupNames[0]);
     DTE.fillField('installName', '  ' + installName + '  ');
-    if (I.getConfLng() === 'sk') Document.screenshotElement('div.DTE_Action_Create', '/frontend/datatables/custom-fields-settings-editor-bonus.png');
     DTE.save(table, true);
 
     openSettings(I, DT);
@@ -165,7 +164,7 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     }
 });
 
-Scenario('Cleanup dependency fixtures @screenshot', async ({ I, DT, DTE }) => {
+Scenario('Cleanup dependency fixtures', async ({ I, DT, DTE }) => {
     await deleteRows(I, DT, DTE, settingsUrl, 'tooltip', table);
     I.amOnPage(pagesUrl + '?groupid=0');
     DT.waitForLoader();

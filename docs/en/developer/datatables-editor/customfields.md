@@ -4,7 +4,7 @@ Optional fields allow you to set optional attributes (values, texts) for the web
 
 ## Backend
 
-The settings of optional fields depend on the template, template group or domain used (as they are controlled by the translation key settings). Therefore, the options need to be sent from the backend for each edited web page separately. The transfer of settings is generically implemented [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java):
+Custom field definitions can vary by page, template, template group, domain and installation name. Use [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java) to prepare the definitions for each page separately.
 
 ```java
 @JsonIgnore
@@ -67,61 +67,23 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Example in [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) where there are multiple operations and therefore the method ```fromDocDetails``` is implemented separately in the ```editorFields``` object and called from ```DocRestController.processFromEntity```.
+When you open a page, [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) sets the translation key prefixes for the template and its group. The following call populates `editorFields.fieldsDefinition` with the definitions for `fieldA` through `fieldT`.
 
 ```java
-
-//zoznam volnych poli
-public List<Field> fieldsDefinition;
-
-/**
- * Nastavi hodnoty atributov z DocDetails objektu
- * @param doc
- */
-public void fromDocDetails(DocDetails doc, boolean loadSubQueries) {
-
-    if (loadSubQueries) {
-        //nastav prefix prekladovych klucov podla sablony a skupiny sablon
-        if (doc.getTempId() > 0)
-        {
-            //nastavenie prefixu klucov podla skupiny sablon
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-            if (temp != null && temp.getTemplatesGroupId()!=null && temp.getTemplatesGroupId().longValue() > 0) {
-                TemplatesGroupBean tgb = TemplatesGroupDB.getInstance().getById(temp.getTemplatesGroupId());
-                if (tgb != null && Tools.isNotEmpty(tgb.getKeyPrefix())) {
-                    RequestBean.addTextKeyPrefix(tgb.getKeyPrefix(), false);
-                }
-            }
-
-            RequestBean.addTextKeyPrefix("temp-"+doc.getTempId(), false);
-        }
-
-        //ziskaj zoznam volitelnych poli
-        fieldsDefinition = getFields(doc, "editor", 'T');
-    }
-
-}
+setFieldsDefinition(getFields(doc, "editor", 'T'));
 ```
-
-In the ```fromDocDetails``` method, the translation key prefixes are first set for searching by template group and template ID, and then the list ```fieldsDefinition``` is obtained (the frontend implicitly searches for this list in the ```editorFields.fieldsDefinition``` object).
 
 For functionality, it is necessary that the given bean contains attributes named ```fieldX```, which can then bring optional fields to any bean with a call to ```getFields```.
 
 ## Configuration resource priority
 
-The configuration of optional fields consists of two sources:
+`CustomFieldsService.getCustomFields` selects at most one `dt_customfields` record per field letter (`alphabet`). It considers only rules for the given class and domain that match every specified condition. If no rule matches, `BaseEditorFields.getFields` uses translation keys such as `editor.field_a` and `editor.field_a.type`.
 
-1. translation keys (`editor.field_x`, `editor.field_x.type`, ...),
-2. records from table `dt_customfields`.
+When multiple rules match, the priority order is `bonusEntityId` → `bonusClassName` → `templatesGroupId` → `entityId` → `installName`. The first restriction set on only one of the rules determines which rule wins. For example, a rule for a specific template takes precedence over a rule for its group, even if the group rule also specifies an installation.
 
-When generating `fieldsDefinition` in `BaseEditorFields.getFields`, the priority is applied:
+For `DocDetails`, the service looks up the template by `tempId` and reads its `templatesGroupId`. If you pass a template to `getCustomFields(main, bonus)`, the service uses that template for both the ID and the group. If the template is unavailable, the service skips rules that depend on it. A template group requires `sk.iway.iwcm.doc.TemplateDetails` as the dependency class and a blank or zero `bonusEntityId`. The service compares the installation name with `Constants.getInstallName()` ignoring case. See the [Dependent on tab](../../frontend/datatables/custom-fields-settings.md#dependent-on-tab) for examples.
 
-1. translation key
-2. global class setting (without `entityId`),
-3. specific setting for a particular entity (`entityId`),
-4. bonus context (`bonusClassName` + `bonusEntityId`, e.g. `TemplateDetails` for `DocDetails`).
-
-A higher level always overrides a lower one for the same field letter (`alphabet`).
+The server applies the same rules when checking required fields and validating JSON. For `EnumerationDataBean`, `entityId` identifies the enumeration type. The server checks only string fields that have a name in that type.
 
 ## Serialization of settings in `dt_customfields.value`
 

@@ -1,10 +1,7 @@
 Feature('settings.custom-fields');
 
-let screenshotsPath;
-
-Before(({ I, login }) =>{
+Before(({ login }) => {
     login('admin');
-    screenshotsPath = I.getConfLng() === 'sk' ? '/frontend/datatables/' : '/frontend/webpages/customfields/';
 });
 
 const docId_1 = "163799";
@@ -66,7 +63,7 @@ Scenario('Custom fields require Editor configuration permission', ({ DT }) => {
     DT.checkPerms('dataTablesConfig', '/admin/v9/settings/custom-fields/', 'customFieldsDataTable');
 });
 
-Scenario('Custom fields required logic test @screenshot', async ({ I, DT, DTE, Document }) =>{
+Scenario('Custom fields required logic test', async ({ I, DT, DTE }) =>{
     I.say("Do some basic checks");
     await deleteCustomFieldSettingsByTooltip(I, DT, DTE);
     I.amOnPage("/admin/v9/settings/custom-fields/");
@@ -121,10 +118,8 @@ Scenario('Custom fields required logic test @screenshot', async ({ I, DT, DTE, D
 
     I.say("DocDetails are SPECIAL they custom fields logic can be ovewrite by TEMPLATES logic");
     I.amOnPage("/admin/v9/settings/custom-fields/");
-    addCustomFieldSetting(I, DTE, docClass, "f", null, true, null, templateClass, templateId, Document);
+    addCustomFieldSetting(I, DTE, docClass, "f", null, true, null, templateClass, templateId);
     addCustomFieldSetting(I, DTE, docClass, requiredOverrideAlphabet.toLowerCase(), null, true, null, templateClass, templateId);
-
-    Document.screenshot(screenshotsPath + "custom-fields-settings-datatable.png");
 
     I.clickCss("button.buttons-create");
     DTE.waitForEditor("customFieldsDataTable");
@@ -136,7 +131,7 @@ Scenario('Custom fields required logic test @screenshot', async ({ I, DT, DTE, D
     I.fillField("input.options-value-2", "macos");
     I.click("button.options-add-btn");
 
-    Document.screenshotElement("div.DTE_Action_Create", screenshotsPath + "custom-fields-settings-editor.png");
+    I.seeElement(".DTE_Field_Name_selectOptions .options-input-row:nth-child(2)");
 
     DTE.cancel();
 
@@ -148,14 +143,14 @@ Scenario('Custom fields required logic test @screenshot', async ({ I, DT, DTE, D
 Scenario('Custom fields entity override applies type label and options', async ({ I, DT, DTE }) => {
     I.say("Create global text custom field for DocDetails");
     I.amOnPage("/admin/v9/settings/custom-fields/");
-    addCustomFieldSetting(I, DTE, docClass, overrideAlphabet, null, false, null, null, null, null, {
+    addCustomFieldSetting(I, DTE, docClass, overrideAlphabet, null, false, null, null, null, {
         type: "text",
         label: overrideGlobalLabel,
         textMaxLength: 12
     });
 
     I.say("Create entity-specific select custom field for the same DocDetails alphabet");
-    addCustomFieldSetting(I, DTE, docClass, overrideAlphabet, docId_1, false, null, null, null, null, {
+    addCustomFieldSetting(I, DTE, docClass, overrideAlphabet, docId_1, false, null, null, null, {
         type: "select",
         label: overrideSpecificLabel,
         selectOptions: [overrideOptionOne, overrideOptionTwo]
@@ -205,7 +200,7 @@ Scenario('Custom fields render all supported field types', async ({ I, DT, DTE }
     I.say("Create entity-specific custom field settings for every supported type");
 
     allTypesDefinitions.forEach(fieldDefinition => {
-        addCustomFieldSetting(I, DTE, docClass, fieldDefinition.alphabet, allTypesDocId, false, null, null, null, null, {
+        addCustomFieldSetting(I, DTE, docClass, fieldDefinition.alphabet, allTypesDocId, false, null, null, null, {
             type: fieldDefinition.type,
             label: fieldDefinition.label,
             ...fieldDefinition.settings
@@ -222,7 +217,7 @@ Scenario('Custom fields render all supported field types', async ({ I, DT, DTE }
     DTE.cancel();
 });
 
-Scenario('Custom fields required logic test - AFTER @screenshot', async ({ I, DT, DTE }) =>{
+Scenario('Custom fields required logic test - AFTER', async ({ I, DT, DTE }) =>{
     I.say('Return it back to basic state - REMOVE added settings');
 
     await deleteCustomFieldSettingsByTooltip(I, DT, DTE);
@@ -245,7 +240,7 @@ Scenario('JSON editor validates JSON values and canonicalizes HTML-sensitive cha
 
     I.amOnPage("/admin/v9/settings/custom-fields/");
     for (const alphabet of ["A", "B"]) {
-        addCustomFieldSetting(I, DTE, docClass, alphabet, docId_2, alphabet === "A", null, null, null, null, {
+        addCustomFieldSetting(I, DTE, docClass, alphabet, docId_2, alphabet === "A", null, null, null, {
             type: "jsoneditor",
             label: "autotest-jsoneditor-" + alphabet,
             tooltip: jsonEditorMarker
@@ -762,7 +757,7 @@ async function checkChoiceHasOptions(I, fieldSelector, type) {
     I.assertAbove(optionCount, 0, "Enumeration-backed custom field type " + type + " must render available options");
 }
 
-function addCustomFieldSetting(I, DTE, className, alphabet, entityId, isRequired, seeError = null, bonusClassName = null, bonusEntityId = null, Document = null, fieldSettings = {}) {
+function addCustomFieldSetting(I, DTE, className, alphabet, entityId, isRequired, seeError = null, bonusClassName = null, bonusEntityId = null, fieldSettings = {}) {
     I.clickCss("button.buttons-create");
     DTE.waitForEditor("customFieldsDataTable");
     I.fillField("#DTE_Field_className", className);
@@ -824,8 +819,6 @@ function addCustomFieldSetting(I, DTE, className, alphabet, entityId, isRequired
         I.clickCss("#pills-dt-customFieldsDataTable-bonus-tab");
         I.fillField("#DTE_Field_bonusClassName", bonusClassName);
         I.fillField("#DTE_Field_bonusEntityId", bonusEntityId);
-
-        if (Document != null && I.getConfLng() !== 'sk') Document.screenshot(screenshotsPath + "custom-fields-settings-editor-bonus.png");
 
         I.clickCss("#pills-dt-customFieldsDataTable-basic-tab");
     }

@@ -1,12 +1,8 @@
 # Voliteľné polia
 
-Tabuľka Voliteľné polia umožňuje centrálne nastaviť vlastnosti voliteľných polí pre rôzne entity v systéme. Nastavenia sa nachádzajú v menu **Nastavenia → Dátové tabuľky**, na karte **Voliteľné polia**. Pomocou tejto tabuľky je možné meniť typ poľa, popis, povinnosť, tooltip aj typovo špecifické parametre bez potreby editácie prekladových kľúčov.
+Na karte **Nastavenia → Dátové tabuľky → Voliteľné polia** nastavíte typ poľa, popis, nápovedu, možnosti a povinnosť vyplnenia. Nastavenia sa ukladajú pre aktuálne zvolenú doménu. Na prístup potrebujete oprávnenie **Dátové tabuľky** (`dataTablesConfig`).
 
-Typ, povinnosť a možnosti voliteľného poľa nastavíte na tejto karte. Na presun poľa do inej karty alebo zmenu jeho zobrazenia použite [Nastavenia polí](fields-settings.md). Vlastnú kartu vytvoríte cez [Nastavenia kariet](tabs-settings.md). Nastavenia sa ukladajú pre aktuálne zvolenú doménu; na prístup potrebujete právo **Dátové tabuľky** (`dataTablesConfig`).
-
-Existujúci záznam upravíte v dialógu **Upraviť**. Obmedzenie zrušíte vyprázdnením príslušného poľa. Pri číselnom ID môžete zadať aj `0`.
-
-Pri aktualizácii záznamov importom sa vynechané stĺpce a prázdne obmedzenia zachovajú. Ak chcete zrušiť číselné obmedzenie, zadajte do príslušného stĺpca `0`. Názov inštalácie a triedu závislej entity môžete vymazať v dialógu **Upraviť**.
+Na presun poľa na inú kartu alebo zmenu jeho zobrazenia použite [Nastavenia polí](fields-settings.md). Vlastnú kartu vytvoríte cez [Nastavenia kariet](tabs-settings.md).
 
 Vo videu uvidíte, ako pre konkrétnu webovú stránku nastavíte povinné pole **Typ služby** s nápovedou a ako redaktor vyberie jednu z možností z číselníka.
 
@@ -14,7 +10,9 @@ Vo videu uvidíte, ako pre konkrétnu webovú stránku nastavíte povinné pole 
     <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="Ako nastaviť vlastné polia priamo v administrácii WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-![](custom-fields-settings-datatable.png)
+Na obrázku je stĺpec **Použiť pre entitu** skrytý, aby boli viditeľné všetky obmedzenia.
+
+![Voliteľné polia v nastaveniach dátových tabuliek](custom-fields-settings-datatable.png)
 
 ## Stĺpce tabuľky
 
@@ -24,13 +22,13 @@ Tabuľka obsahuje nasledovné stĺpce:
 | --- | --- |
 | **Použiť pre entitu** | Názov triedy entity (napr. `sk.iway.iwcm.doc.DocDetails`), pre ktorú sa nastavenie aplikuje. Pole podporuje autocomplete - po zadaní aspoň 1 znaku sa zobrazia návrhy dostupných entít, ktoré využívajú voliteľné polia. |
 | **Voliteľné pole** | Písmeno abecedy (A-Z), ktorým sa identifikuje voliteľné pole. V nastaveniach polí zodpovedá názvom `fieldA`, `fieldB` atď.; v prekladových kľúčoch sa používa zápis `field_A`, `field_B`. |
-| **ID entity** | Voliteľné ID konkrétnej entity (napr. ID stránky). Ak nie je zadané, nastavenie nie je obmedzené na konkrétne ID; ostatné vyplnené podmienky na karte Závislé od naďalej platia. |
+| **ID entity** | ID konkrétneho záznamu, napríklad stránky. Ak ho nevyplníte, nastavenie platí pre všetky záznamy danej triedy, ktoré spĺňajú podmienky na karte [Závislé od](#karta-závislé-od). |
 | **Typ poľa** | Typ voliteľného poľa (napr. `text`, `textarea`, `boolean`, `number` atď.). |
 | **Popis poľa** | Popis (label), ktorý sa zobrazí pri voliteľnom poli v editore (môžete zadať prekladový kľúč). |
 | **Tooltip poľa** | Text nápovedy, ktorý sa zobrazí po prejdení myšou ponad ikonu <i class="ti ti-info-circle"></i>. |
 | **Povinné pole** | Ak je nastavené na `true`, pole bude povinné a pri uložení entity sa skontroluje, či je vyplnené. |
 
-![](custom-fields-settings-editor.png)
+![Povinné výberové pole C s názvom Operačný systém](custom-fields-settings-editor.png)
 
 ## Podporované typy poľa
 
@@ -99,9 +97,9 @@ V poli **Možnosti** zadajte do stĺpca **Názov** text zobrazený používateľ
 
 Pri výbere zdroja **Číselník** sa zobrazí pole **Prepojenie na číselník**, kde sa nastavuje:
 
-- **ID číselníka** - identifikátor typu číselníka, z ktorého sa načítajú možnosti
-- **Label stĺpec** - vlastnosť z číselníka použitá ako zobrazený text (predvolene `string1`)
-- **Value stĺpec** - vlastnosť z číselníka použitá ako uložená hodnota (predvolene `string1`)
+- **ID** určuje typ číselníka, z ktorého sa načítajú možnosti.
+- **Názov** určuje stĺpec so zobrazeným textom (predvolene `string1`).
+- **Hodnota** určuje stĺpec s hodnotou, ktorá sa uloží (predvolene `string1`).
 
 Môžete použiť ktorúkoľvek vlastnosť z číselníka: `string1` až `string12`, `decimal1` až `decimal4`, `boolean1` až `boolean4`, `date1` až `date4`, `id`.
 
@@ -125,30 +123,32 @@ Staršie záznamy s typom `enumeration` sa pri otvorení v editore automaticky z
 
 ## Karta Závislé od
 
-Na karte **Závislé od** môžete obmedziť použitie nastavenia podľa šablóny, skupiny šablón alebo názvu inštalácie. Všetky obmedzenia sú voliteľné. **Každá vyplnená podmienka sa musí splniť súčasne**, vrátane poľa **ID entity** na karte Základné.
+Na karte **Závislé od** určíte, pre ktoré šablóny alebo inštalácie nastavenie platí. **Musia byť splnené všetky vyplnené podmienky** vrátane **ID entity** na karte **Základné**. Prázdne pole ani číselné ID `0` výber neobmedzujú.
 
-| Stĺpec | Popis |
+| Pole | Ako ho vyplniť |
 | --- | --- |
-| **Závislé od entity** | Trieda závislej entity. Pre webové stránky (`DocDetails`) zadajte `sk.iway.iwcm.doc.TemplateDetails`, aby sa kontrolovala použitá šablóna. |
-| **ID závislej entity** | ID použitej šablóny. Napríklad hodnota `6` obmedzí nastavenie na stránky so šablónou s ID 6. |
-| **Skupina šablón** | Výber skupiny, do ktorej musí patriť šablóna webovej stránky. Prázdny výber znamená ľubovoľnú skupinu. Výber sa zobrazí, keď je **Závislé od entity** nastavené na `sk.iway.iwcm.doc.TemplateDetails`. Nemožno ho kombinovať s poľom **ID závislej entity**. |
-| **Názov inštalácie** | Porovnáva sa s aktuálnym názvom z `Constants.getInstallName()` bez rozlišovania veľkosti písmen. Podporuje aj názov odvodený z aliasu domény. Platí pre všetky podporované entity. Maximálna dĺžka je 128 znakov. Názov v pravidle sa uloží malými písmenami bez medzier na začiatku a na konci. |
+| **Závislé od entity** | Pre webové stránky (`DocDetails`) zadajte `sk.iway.iwcm.doc.TemplateDetails`. Ak nevyberiete skupinu ani nezadáte ID šablóny, pravidlo platí pre každú stránku s dostupnou šablónou. |
+| **ID závislej entity** | Zadajte ID jednej šablóny, napríklad `6`. |
+| **Skupina šablón** | Pri závislosti od `TemplateDetails` vyberte skupinu, ak chcete rovnaké nastavenie pre všetky jej šablóny. |
+| **Názov inštalácie** | Pre ľubovoľnú entitu môžete zadať názov inštalácie (najviac 128 znakov). WebJET ho uloží malými písmenami bez medzier na začiatku a na konci. Porovnáva ho s hodnotou `Constants.getInstallName()` bez rozlišovania veľkosti písmen. Táto hodnota môže vychádzať aj z aliasu domény. |
 
-Pre zdieľané entity, napríklad položky číselníka, uložte pravidlo s názvom inštalácie v spoločnej doméne.
+V tomto príklade bude pole **Operačný systém** povinné iba pre stránky so šablónou zo skupiny `default` v inštalácii `demo`.
 
-Prázdne hodnoty neobmedzujú použitie nastavenia. Pri číselných ID má rovnaký význam hodnota `0`. Ak sa vyžaduje šablóna alebo skupina šablón a príslušný kontext nie je dostupný, nastavenie sa nepoužije.
+1. Na karte **Základné** vyberte entitu `sk.iway.iwcm.doc.DocDetails`, nechajte **ID entity** prázdne a zapnite **Povinné pole**.
+2. Na karte **Závislé od** zadajte do poľa **Závislé od entity** triedu `sk.iway.iwcm.doc.TemplateDetails`.
+3. Vyberte skupinu `default` a do poľa **Názov inštalácie** zadajte `demo`.
 
-Pri závislosti od `TemplateDetails` sú **ID závislej entity** a **Skupina šablón** alternatívy: vyplňte najviac jednu z týchto hodnôt. Po vyplnení jednej sa druhá zablokuje; vymazaním hodnoty sa opäť sprístupní. Pri zmene závislej entity na inú triedu sa skupina šablón skryje a vymaže. **ID entity** na karte Základné zostáva samostatnou voliteľnou podmienkou a môžete ho kombinovať s oboma alternatívami. **Názov inštalácie** je tiež dostupný pre obe alternatívy a pre všetky entity.
+![Skupina šablón default a inštalácia demo so zablokovaným poľom ID závislej entity](custom-fields-settings-editor-bonus.png)
+
+Po výbere skupiny sa **ID závislej entity** zablokuje a naopak. Ak chcete prejsť zo skupiny na jednu šablónu, najprv zrušte výber skupiny. Pri zmene závislej entity na inú triedu sa skupina skryje a vymaže. Ak WebJET nenájde požadovanú šablónu alebo jej skupinu, pravidlo sa nepoužije.
+
+Pre zdieľané entity, napríklad [položky číselníka](../../redactor/apps/enumeration/README.md#karta-typy-reťazcových-polí), uložte pravidlo s názvom inštalácie v spoločnej doméne.
 
 Editor stránky načíta voliteľné polia pri otvorení. Ak počas úpravy zmeníte šablónu, pri ukladaní už platia povinné polia novej šablóny. Pri prechode medzi šablónami preto ponechajte takéto polia viditeľné aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
 
-Napríklad nastavte **Závislé od entity** na `sk.iway.iwcm.doc.TemplateDetails`, vyberte **Skupinu šablón** `Firemný web` a nechajte **ID závislej entity** prázdne. Nastavenie sa použije pre stránky so všetkými šablónami z tejto skupiny, bez vytvárania samostatného záznamu pre každú šablónu. Ak vyplníte aj **Názov inštalácie** `firma`, nastavenie sa použije len v tejto inštalácii. Pre jedinú šablónu namiesto skupiny vyplňte jej **ID závislej entity**, napríklad `6`.
-
-![](custom-fields-settings-editor-bonus.png)
-
 ## Priorita nastavení
 
-Najprv sa vyberú záznamy, ktoré spĺňajú všetky podmienky. Ak ich pre rovnaké voliteľné pole vyhovuje viac, použije sa nastavenie s vyššou prioritou. Poradie od najnižšej priority je:
+Pre každé písmeno poľa sa použije jedno z vyhovujúcich pravidiel. Nasledujúci zoznam uvádza bežné prípady od najnižšej po najvyššiu prioritu.
 
 1. **Globálne nastavenie** bez obmedzení.
 2. **Názov inštalácie**.
@@ -159,16 +159,27 @@ Najprv sa vyberú záznamy, ktoré spĺňajú všetky podmienky. Ak ich pre rovn
 
 Pri kombinovaných pravidlách sa porovnávajú vyplnené obmedzenia v poradí **ID závislej entity → Závislé od entity → Skupina šablón → ID entity → Názov inštalácie**. Prvé odlišné obmedzenie rozhodne v prospech záznamu, ktorý ho má vyplnené. Nastavenie pre konkrétnu šablónu tak naďalej prepisuje nastavenie pre konkrétnu stránku. Pri rovnakej šablóne vyhrá pravidlo s ďalším zodpovedajúcim obmedzením.
 
-**Zmena oproti staršiemu správaniu:** pri pravidle závislom od šablóny sa kontroluje aj vyplnené **ID entity**. Takéto pravidlo sa už nepoužije pre všetky stránky s danou šablónou.
+### Kontrola pred aktualizáciou
 
-Pred aktualizáciou skontrolujte aj pravidlá, v ktorých je vyplnená len časť závislosti.
+Skontrolujte staršie pravidlá pre webové stránky, najmä ak určujú povinné polia.
 
-- Pri závislosti od `TemplateDetails` bez **ID závislej entity** sa pravidlo predtým neuplatňovalo. Po aktualizácii platí pre všetky stránky s dostupnou šablónou, prípadne len pre stránku uvedenú v poli **ID entity**. Ak nastavuje pole ako povinné, redaktor ho musí pred uložením stránky vyplniť.
-- Ak je vyplnené len **ID závislej entity**, predtým sa ignorovalo. Teraz sa musí zhodovať s ID závislej entity. Ak má byť pravidlo nezávislé od šablóny, vymažte toto ID.
+- Ak pravidlo obsahuje šablónu aj **ID entity**, po aktualizácii platí len pre uvedenú stránku s danou šablónou. Ak má platiť pre všetky stránky s touto šablónou, vymažte **ID entity**.
+- Pravidlo s triedou `TemplateDetails` bez **ID závislej entity** sa predtým neuplatňovalo. Teraz platí pre všetky stránky s dostupnou šablónou, ktoré spĺňajú ostatné podmienky.
+- Samostatné **ID závislej entity** sa predtým ignorovalo. Teraz sa musí zhodovať s ID šablóny stránky. Ak má byť pravidlo nezávislé od šablóny, vymažte ho.
+
+## Úpravy a import
+
+Vyberte jeden alebo viac riadkov a kliknite na **Upraviť**. Priama úprava buniek nie je dostupná. Pri hromadnej úprave si každý záznam zachová hodnoty, ktoré nezmeníte. Ak majú vybrané záznamy rôzne triedy závislej entity, voľbou **Vrátiť zmeny** obnovíte pri každom zázname pôvodnú triedu aj skupinu šablón.
+
+V dialógu zrušíte obmedzenie vyprázdnením poľa. Rovnako môžete vymazať popis, tooltip, text varovania či limity dĺžky textu.
+
+Pri **aktualizácii importom** sa zachovajú hodnoty vo vynechaných stĺpcoch aj obmedzenia s prázdnou bunkou. Číselné obmedzenie zrušíte hodnotou `0`. Ak napríklad meníte skupinu na jednu šablónu, do stĺpca **Skupina šablón** zadajte `0` a do **ID závislej entity** zadajte `6`. Prázdna bunka by zachovala skupinu a riadok by obsahoval obe obmedzenia. Názov inštalácie a triedu závislej entity vymažte v dialógu **Upraviť**.
 
 ## Validácia
 
-Kombinácia polí **Použiť pre entitu**, **Voliteľné pole**, **ID entity** a všetkých obmedzení na karte **Závislé od** musí byť v aktuálnej doméne jedinečná. Záznamy s odlišnou skupinou šablón alebo názvom inštalácie môžu existovať vedľa seba. Systém nedovolí uložiť duplicitnú kombináciu. Aj pri importe odmietne súčasne vyplnené **ID závislej entity** a **Skupinu šablón** alebo skupinu šablón bez závislosti od `TemplateDetails`.
+V každej doméne musí byť kombinácia polí **Použiť pre entitu**, **Voliteľné pole**, **ID entity** a všetkých obmedzení na karte **Závislé od** jedinečná. Pred uložením hromadnej úpravy WebJET kontroluje duplicity aj medzi vybranými riadkami.
+
+Aj pri importe WebJET odmietne skupinu šablón bez závislosti od `TemplateDetails` alebo skupinu zadanú spolu s **ID závislej entity**. Chybu priradí k príslušnému riadku súboru.
 
 ## Povinné polia
 

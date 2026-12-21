@@ -40,19 +40,21 @@ Po prvom uložení typu číselníka sa zobrazí karta **Typy reťazcových pol�
 
 ![](editor_stringFieldTypes.png)
 
-V tabuľke sa zobrazujú iba reťazcové polia, pre ktoré je vytvorená konfigurácia. Pri jej pridaní sú v poli **Voliteľné pole** dostupné iba pomenované reťazcové polia vo formáte **Reťazec N – názov**. Ponuka polí, ich názvy a popisy vychádzajú z poslednej uloženej verzie typu číselníka. Po pomenovaní alebo premenovaní reťazcového poľa preto najskôr uložte typ číselníka; konfigurácia sa následne automaticky aktualizuje. Ak názov poľa odstránite, pole sa skryje a jeho nastavenie povinnosti sa zruší.
+V tabuľke sa zobrazujú iba reťazcové polia, ktoré už majú nastavený typ. Pri pridávaní záznamu sú v poli **Voliteľné pole** dostupné iba pomenované polia vo formáte **Reťazec N – názov**. Ponuka vychádza z poslednej uloženej verzie typu číselníka. Po pomenovaní alebo premenovaní poľa preto najskôr uložte typ číselníka. Ak názov odstránite, pole sa skryje a systém už nebude vyžadovať jeho vyplnenie.
 
-Pre každé pole je možné nastaviť:
+Pre každé pole môžete na tejto karte vytvoriť jeden záznam. Ak už pole v tabuľke vidíte, upravte existujúci záznam. Môžete zmeniť typ poľa, jeho možnosti, povinnosť vyplnenia aj text nápovedy.
 
-- typ poľa a vlastnosti špecifické pre daný typ, napríklad možnosti výberového poľa,
-- povinnosť vyplnenia,
-- pomocný text zobrazený ako `tooltip`.
+Pri novom výberovom poli sú predvolené **Statické možnosti**. Ak chcete hodnoty načítať z číselníka, v poli **Zdroj možností** vyberte **Číselník**.
 
 ![](editor_stringFieldType.png)
 
 Bez špecifickej konfigurácie sa pomenované reťazcové pole zobrazí ako bežné textové pole s maximálnou dĺžkou 1024 znakov. Nepomenované reťazcové polia sa v dátach číselníka ani v možnostiach konfigurácie nezobrazia.
 
-!> Číselníky sú spoločné pre všetky domény. Na karte **Typy reťazcových polí** upravíte nastavenia platné pre všetky inštalácie. Pravidlá pre konkrétnu inštaláciu sa na tejto karte nezobrazujú. Vytvoríte a upravíte ich v spoločnej doméne v sekcii [Voliteľné polia](../../../frontend/datatables/custom-fields-settings.md#karta-závislé-od).
+!> Číselníky sú spoločné pre všetky domény. Na karte **Typy reťazcových polí** upravíte iba nastavenia platné pre všetky inštalácie. Pravidlá pre konkrétnu inštaláciu sa tu nezobrazujú.
+
+Ak chcete nastaviť pole len pre jednu inštaláciu, v spoločnej doméne otvorte [Voliteľné polia](../../../frontend/datatables/custom-fields-settings.md#karta-závislé-od). Vyberte entitu `sk.iway.iwcm.components.enumerations.model.EnumerationDataBean`, do poľa **ID entity** zadajte ID typu číselníka a vyberte písmeno poľa (`A` pre **Reťazec 1** až `L` pre **Reťazec 12**). Na karte **Závislé od** vyplňte **Názov inštalácie**.
+
+Pri duplikovaní typu číselníka sa skopírujú aj nastavenia reťazcových polí pre jednotlivé inštalácie.
 
 !> **Upozornenie na spätnú kompatibilitu:** dátové atribúty reťazcových polí sa zmenili z `string1` až `string12` na `fieldA` až `fieldL`. Vo vlastných alebo starších šablónach programu Excel na import dát číselníka musíte kódové názvy v hlavičke ručne upraviť, napríklad `Mesto|string1` na `Mesto|fieldA`. Rovnaké názvy `fieldA` až `fieldL` používajte aj v integráciách REST API, ktoré spracúvajú dáta číselníkov. Databázové stĺpce `string1` až `string12` zostávajú nezmenené.
 

@@ -20,6 +20,10 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
+### Custom fields
+
+- On the [Dependent on](frontend/datatables/custom-fields-settings.md#dependent-on-tab) tab, you can now restrict rules by template group and installation name. [Review existing rules before upgrading](frontend/datatables/custom-fields-settings.md#before-upgrading) (#58898, #451).
+
 ## Bug fixes
 
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).

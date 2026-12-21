@@ -25,7 +25,7 @@ Názvy Pole A - Pole X lze změnit v konfiguraci v části editace textů. Stač
 
 Technické informace jsou uvedeny v [dokumentaci pro programátora](../../../developer/datatables-editor/customfields.md).
 
-!>Nastavení doporučujeme provádět přes uživatelské rozhraní [Volitelná pole](../../datatables/custom-fields-settings.md). Pokud pro stejné pole existuje záznam v tabulce, má přednost před konfigurací z překladových klíčů.
+!> Pokud pro pole platí pravidlo v tabulce [Volitelná pole](../../datatables/custom-fields-settings.md#priorita-nastavení), má přednost před překladovými klíči. Pokud žádné pravidlo nesplňuje všechny podmínky, WebJET použije překladové klíče.
 
 ## Typy polí
 

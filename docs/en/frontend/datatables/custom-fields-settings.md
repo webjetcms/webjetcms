@@ -1,16 +1,18 @@
-# Optional fields
+# Custom fields
 
-The Optional Fields table allows you to centrally set the properties of optional fields for various entities in the system. The settings are located in the **Settings → Data Tables** menu, on the **Optional Fields** tab. Using this table, you can change the field type, description, obligation, tooltip, and type-specific parameters without having to edit translation keys.
+Open **Settings → Data tables → Custom fields** to set a field’s type, label, tooltip, options and whether it is required. WebJET saves these settings for the selected domain. You need the **Data tables** permission (`dataTablesConfig`).
 
-You set the type, requirement, and options of an optional field on this tab. To move a field to another tab or change its display, use [Field Settings](fields-settings.md). You create a custom tab via [Tab Settings](tabs-settings.md). The settings are saved for the currently selected domain; you need the **Data Tables** (`dataTablesConfig`) right to access them.
+Use [Field settings](fields-settings.md) to move a field to another tab or change how it appears. To create a tab, use [Tab settings](tabs-settings.md).
 
-In the video, you will see how to set up a required **Service Type** field for a specific website with a helper and how the editor selects one of the options from the code list.
+The video shows how to make **Service type** a required field on a specific web page, add a tooltip and let editors choose a value from a codebook.
 
 <div class="video-container">
-    <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="Ako nastaviť vlastné polia priamo v administrácii WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+    <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="How to configure custom fields in WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-![](custom-fields-settings-datatable.png)
+The screenshot hides **Use for entity** so you can see all the restriction columns.
+
+![Custom fields under Data tables](custom-fields-settings-datatable.png)
 
 ## Table columns
 
@@ -18,15 +20,15 @@ The table contains the following columns:
 
 | Column | Description |
 | --- | --- |
-| **Use for entity** | The name of the entity class (e.g. `sk.iway.iwcm.doc.DocDetails`) for which the setting is applied. The field supports autocomplete - after entering at least 1 character, suggestions of available entities that use optional fields will be displayed. |
-| **Optional field** | A letter of the alphabet (AZ) that identifies an optional field. In field settings, it corresponds to `fieldA`, `fieldB`, etc.; in translation keys, it is written as `field_A`, `field_B`. |
-| **Entity ID** | Optional ID of a specific entity (e.g. page ID). If not specified, the setting is applied globally to all entities of the given class. |
-| **Field type** | The type of optional field (e.g. `text`, `textarea`, `boolean`, `number`, etc.). |
-| **Field description** | The label that will appear next to the optional field in the editor (you can enter a translation key). |
-| **Field tooltip** | The tooltip text that appears when you hover over an icon<i class="ti ti-info-circle"></i> . |
-| **Required field** | If set to `true`, the field will be required and will be checked for completion when the entity is saved. |
+| **Use for entity** | Enter the entity class, for example `sk.iway.iwcm.doc.DocDetails` for web pages. Start typing to see suggestions. |
+| **Custom field** | The letter (A–Z) that identifies the field. Field settings use names such as `fieldA` and `fieldB`. Translation keys use `field_A` and `field_B`. |
+| **Entity ID** | Enter the ID of a specific record, such as a page. Leave it blank to include all records of that class that meet the conditions on the [Dependent on tab](#dependent-on-tab). |
+| **Field type** | The type of custom field, such as `text`, `textarea`, `boolean` or `number`. |
+| **Field description** | The label displayed in the editor. You can enter a translation key. |
+| **Field tooltip** | Help text shown when you hover over the <i class="ti ti-info-circle"></i> icon. |
+| **Required field** | If enabled, the editor must supply a value before saving the record. |
 
-![](custom-fields-settings-editor.png)
+![Required field C with an Operating system dropdown](custom-fields-settings-editor.png)
 
 ## Supported field types
 
@@ -36,7 +38,7 @@ In the **Field type** field, the available types are:
 | --- | --- | --- |
 | `text` | Text field | Single-valued |
 | `textarea` | Text area (multiple lines) | Single-valued |
-| `json editor` | JSON value editor with line numbers, formatting, and validation | Single-valued |
+| `jsoneditor` | JSON value editor with line numbers, formatting, and validation | Single-valued |
 | `select` | Dropdown | Single-valued |
 | `multiselect` | Multiple-value selection field | Multivalued (values ​​separated by `\|`) |
 | `radio` | List of radio buttons | Single-valued |
@@ -55,7 +57,7 @@ In the **Field type** field, the available types are:
 | `color` | Color selection including translucency | Single-valued |
 | `none` | The field is not displayed. | — |
 
-!>**Warning:** The type `enumeration` is no longer a separately available field type in the table. The link to the code list is set as the **option source** for the types `select`, `multiselect`, `radio` and `checkbox` (see [Option source](#option-source)).
+!> To load options from a codebook, choose **Enumeration** as the [options source](#source-of-options) for `select`, `multiselect`, `radio` or `checkbox`. The old `enumeration` field type is no longer available separately.
 
 ## Settings by type
 
@@ -64,7 +66,7 @@ When changing a field type, additional fields that belong only to that type are 
 | Field type | Additional settings |
 | --- | --- |
 | `text` | **Maximum text length**, **Text length for warning display**, **Warning text** |
-| `select`, `multiselect`, `radio`, `checkbox` | **Options Source** (**Static Options** / **Dial** toggle) |
+| `select`, `multiselect`, `radio`, `checkbox` | **Options source** (**Static options** or **Enumeration**) |
 | `autocomplete` | list of options (editor of type `OPTIONS_SIMPLE`, single-valued rows) |
 | `docsIn` | **Website Folder Selection** (specifies the source of the pages for selection) |
 
@@ -72,14 +74,14 @@ When changing a field type, additional fields that belong only to that type are 
 
 If **Required field** is disabled for types `select`, `docsIn`, `json_group`, `json_doc`, the editor will automatically offer an empty value. For types `radio` and `checkbox`, disabled required field means that the user does not have to select any option.
 
-For type `jsoneditor`, an empty input is governed by the **Required field** setting and a filled input must contain exactly one JSON value: object, field, string, number, `true`, `false` or `null`. An error will block saving in the editor and on the server. The supported syntax, formatting and capacity of database columns are described in the [JSON Editor](../../developer/datatables-editor/customfields.md#json-editor) documentation.
+For type `jsoneditor`, an empty input is governed by the **Required field** setting and a filled input must contain exactly one JSON value: object, array, string, number, `true`, `false` or `null`. An error will block saving in the editor and on the server. The supported syntax, formatting and capacity of database columns are described in the [JSON Editor](../../developer/datatables-editor/customfields.md#json-editor) documentation.
 
 ### Source of options
 
-For types `select`, `multiselect`, `radio` and `checkbox` you can change the source of options using the **Source of options** switch:
+For `select`, `multiselect`, `radio` and `checkbox`, choose an **Options source**.
 
-- **Static Options** - displays the **Options** field with **Name** and **Value** columns. Used for a fixed list of options specified directly in the settings.
-- **Codebook** - displays the **Link to Codebook** field with the `ID číselníka`, `label` column, and `value` column settings. The options are loaded dynamically from the selected codebook.
+- **Static options** displays **Options** with **Name** and **Value** columns. Enter the choices directly in the editor.
+- **Enumeration** displays **Enumeration link**. Select a codebook and the columns for the display label and stored value.
 
 #### Static options
 
@@ -87,17 +89,17 @@ In the **Options** field, enter the text displayed to the user in the **Name** c
 
 | Name | Value |
 | --- | --- |
-| Slovakia | en |
+| Slovakia | sk |
 | Czechia | cz |
 | Austria | at |
 
-#### Link to dialer
+#### Enumeration link
 
-When selecting the **Dialbook** source, the **Link to Dialbook** field appears, where you can set:
+When you choose **Enumeration**, set the following values in **Enumeration link**.
 
-- **Codebook ID** - identifier of the codebook type from which the options are loaded
-- **Label column** - property from the code list used as the displayed text (by default `string1`)
-- **Value column** - property from the code list used as the stored value (by default `string1`)
+- **ID** identifies the codebook type that supplies the options.
+- **Name** specifies the column whose text appears in the editor (default `string1`).
+- **Value** specifies the column whose value is saved (default `string1`).
 
 You can use any property from the code list: `string1` to `string12`, `decimal1` to `decimal4`, `boolean1` to `boolean4`, `date1` to `date4`, `id`.
 
@@ -113,42 +115,72 @@ The types `multiselect` and `checkbox` allow the selection of multiple values:
 - **`multiselect`** - will appear as a drop-down list with multiple selections
 - **`checkbox`** - displayed as a list of checkboxes, all options are visible at once
 
-For multi-valued types (`multiselect`, `checkbox`), the selected values ​​are stored in an array separated by the `|` character.
+For multi-valued types (`multiselect`, `checkbox`), the selected values are stored in the field separated by `|`.
 
 ### Backward compatibility with enumeration type
 
-Older records with type `enumeration` will automatically be displayed as type `select` with option source `Číselník` when opened in the editor. The next time they are saved, the type will be saved as `select`. The original codebook configuration will be preserved.
+When you open an existing `enumeration` field, the editor shows it as a `select` field with **Enumeration** as the options source. The next save stores the new type and preserves the codebook configuration.
 
 ## Dependent on tab
 
-In the **Dependent on** tab, the following fields can be set:
+Use **Dependent on** to limit a rule to particular templates or installations. **All specified conditions must match**, including **Entity ID** on the **Basic** tab. A blank field or a numeric ID of `0` adds no restriction.
 
-| Column | Description |
+| Field | What to enter |
 | --- | --- |
-| **Entity dependent** | The name of the class this setting depends on, used only for `DocDetails` web pages where it is possible to have a template dependency, set `sk.iway.iwcm.doc.TemplateDetails` |
-| **Dependent Entity ID** | The ID of the entity on which the setting depends, if the optional field should be set this way only for the template with ID 6, set the value to 6 |
+| **Dependent on entity** | For web pages (`DocDetails`), enter `sk.iway.iwcm.doc.TemplateDetails`. If you leave both the template ID and group blank, the rule matches any page with an available template. |
+| **Dependent on entity ID** | Enter a single template ID, for example `6`. |
+| **Template group** | When the dependency is `TemplateDetails`, select a group to apply the rule to all its templates. |
+| **Installation name** | For any entity, enter an installation name of up to 128 characters. WebJET trims leading and trailing spaces and stores the name in lowercase. It compares the name with `Constants.getInstallName()` without regard to case. This value can also come from a domain alias. |
 
-![](custom-fields-settings-editor-bonus.png)
+In this example, **Operating system** is required only on pages that use a template in the `default` group on the `demo` installation.
+
+1. On **Basic**, select `sk.iway.iwcm.doc.DocDetails` as the entity, leave **Entity ID** blank and enable **Required field**.
+2. On the **Dependent on** tab, enter `sk.iway.iwcm.doc.TemplateDetails` in **Dependent on entity**.
+3. Select the `default` group and enter `demo` in **Installation name**.
+
+![The default template group and demo installation with the template ID disabled](custom-fields-settings-editor-bonus.png)
+
+Selecting a group disables **Dependent on entity ID**. Entering a template ID disables **Template group**. Clear the current value to switch between them. Changing the dependency to another class clears and hides the group. WebJET skips the rule if the required template or group is unavailable.
+
+For shared entities such as [codebook entries](../../redactor/apps/enumeration/README.md#string-field-types-tab), save installation-specific rules in the common domain.
+
+The page editor loads custom fields when it opens. If you switch templates while editing, WebJET checks the new template’s required fields when you save. Keep those fields visible in the original template as well. For new pages, set an appropriate default template on the folder.
 
 ## Setting priority
 
-The settings are applied in order of priority:
+WebJET uses one matching rule per field letter. Common cases are listed from lowest to highest priority.
 
-1. **Global settings** - records without a filled in `ID entity` apply to all entities of the given class.
-2. **Specific settings** - records with `ID entity` filled in have higher priority and will override the global settings for the given identifier.
-3. **Dependent on** - for some entities (e.g. `DocDetails`), the template context (`TemplateDetails`) is also automatically applied according to the template ID used, which has the highest priority.
+1. **Global rule** with no restrictions.
+2. **Installation name**.
+3. **Entity ID**.
+4. **Template dependency** without a template group or ID.
+5. **Template group**.
+6. **Specific template** by ID.
 
-For example, for a web page (`DocDetails`), field A can be set as mandatory globally (without an entity ID), but for pages with a template with a specific ID, this requirement can be overridden.
+For combined rules, WebJET compares **Dependent on entity ID → Dependent on entity → Template group → Entity ID → Installation name** in that order. The first condition specified in only one rule gives that rule priority. A template ID therefore takes precedence over a page ID. If two rules specify the same template, the one that also matches a specific page takes precedence.
+
+### Before upgrading
+
+Review existing page rules, especially those that make fields required.
+
+- If a rule specifies both a template and an **Entity ID**, it now applies only to that page when it uses that template. Clear **Entity ID** to cover all pages using the template.
+- A `TemplateDetails` dependency without a **Dependent on entity ID** previously had no effect. It now applies to every page with an available template that meets the other conditions.
+- WebJET previously ignored **Dependent on entity ID** when the dependency class was blank. The ID must now match the page’s template. Clear it to remove the template restriction.
+
+## Editing and importing rules
+
+Select one or more rows and click **Edit**. Inline cell editing is unavailable. During a bulk edit, each record keeps the values you leave unchanged. If the selected records have different dependency classes, **Revert changes** restores each record’s original class and template group.
+
+In the dialog, clear a field to remove its restriction. You can also clear the field description, tooltip, warning text and text length limits.
+
+When **updating records by import**, WebJET keeps existing values for omitted columns and for restrictions with empty cells. Enter `0` to remove a numeric restriction. For example, to switch from a group to template 6, enter `0` in **Template group** and `6` in **Dependent on entity ID**. A blank group cell would keep the old group and cause a conflict. Use **Edit** to clear the installation name or dependency class.
 
 ## Validation
 
-The combination of fields `Použiť pre entitu`, `Voliteľné pole`, `ID entity`, `Závislé od entity` and `ID závislej entity` must be unique. The system will not allow you to create a duplicate record with the same combination of these values.
+Within a domain, the combination of **Use for entity**, **Custom field**, **Entity ID** and all restrictions on **Dependent on** must be unique. Before saving a bulk edit, WebJET also checks for duplicates among the selected rows.
+
+WebJET rejects a group without a `TemplateDetails` dependency or a group combined with a **Dependent on entity ID**. This also applies to imports, where WebJET reports the affected spreadsheet row.
 
 ## Required fields
 
-If the `Povinné pole` flag is enabled for an optional field, the system automatically:
-
-- Marks a field as mandatory in the editor (a visual indication of a mandatory field is displayed).
-- When saving an entity, it checks if the field is filled in. If it is not, it displays an error message and the save is not allowed.
-
-For types `checkbox`, the obligation check is evaluated so that at least one option must be checked. For types `radio`, exactly one option must be selected.
+When you enable **Required field**, the editor marks the field as required and blocks saving until the user supplies a value. For `checkbox`, the user must select at least one option. For `radio`, the user must select exactly one.

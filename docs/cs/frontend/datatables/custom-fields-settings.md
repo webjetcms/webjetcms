@@ -1,16 +1,18 @@
 # Volitelná pole
 
-Tabulka Volitelná pole umožňuje centrálně nastavit vlastnosti volitelných polí pro různé entity v systému. Nastavení se nacházejí v menu **Nastavení → Datové tabulky**, na kartě **Volitelná pole**. Pomocí této tabulky lze měnit typ pole, popis, povinnost, tooltip i typově specifické parametry bez potřeby editace překladových klíčů.
+Na kartě **Nastavení → Datové tabulky → Volitelná pole** nastavíte typ pole, popis, nápovědu, možnosti a povinnost vyplnění. Nastavení se ukládají pro aktuálně zvolenou doménu. Pro přístup potřebujete oprávnění **Datové tabulky** (`dataTablesConfig`).
 
-Typ, povinnost a možnosti volitelného pole nastavíte na této kartě. Pro přesun pole do jiné karty nebo změnu jeho zobrazení použijte [Nastavení polí](fields-settings.md). Vlastní kartu vytvoříte přes [Nastavení karet](tabs-settings.md). Nastavení se ukládají pro aktuálně zvolenou doménu; pro přístup potřebujete právo **Datové tabulky** (`dataTablesConfig`).
+Pro přesun pole na jinou kartu nebo změnu jeho zobrazení použijte [Nastavení polí](fields-settings.md). Vlastní kartu vytvoříte v [Nastavení karet](tabs-settings.md).
 
-Ve videu uvidíte, jak pro konkrétní webovou stránku nastavíte povinné pole **Typ služby** s nápovědou a jako redaktor vybere jednu z možností z číselníku.
+Ve videu uvidíte, jak pro konkrétní webovou stránku nastavit povinné pole **Typ služby** s nápovědou a jak redaktor vybere jednu z možností z číselníku.
 
 <div class="video-container">
-    <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="Ako nastaviť vlastné polia priamo v administrácii WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+    <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="Jak nastavit volitelná pole v administraci WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-![](custom-fields-settings-datatable.png)
+Na obrázku je sloupec **Použít pro entitu** skrytý, aby byla vidět všechna omezení.
+
+![Volitelná pole v nastavení datových tabulek](custom-fields-settings-datatable.png)
 
 ## Sloupce tabulky
 
@@ -19,14 +21,14 @@ Tabulka obsahuje následující sloupce:
 | Sloupec | Popis |
 | --- | --- |
 | **Použít pro entitu** | Název třídy entity (např. `sk.iway.iwcm.doc.DocDetails`), pro kterou se nastavení aplikuje. Pole podporuje autocomplete - po zadání alespoň 1 znaku se zobrazí návrhy dostupných entit, které využívají volitelná pole. |
-| **Volitelné pole** | Písmeno abecedy (AZ), kterým se identifikuje volitelné pole. V nastaveních polí odpovídá názvem `fieldA`, `fieldB` atd.; v překladových klíčích se používá zápis `field_A`, `field_B`. |
-| **ID entity** | Volitelné ID konkrétní entity (např. ID stránky). Pokud není zadáno, nastavení se aplikuje globálně pro všechny entity dané třídy. |
+| **Volitelné pole** | Písmeno abecedy (A–Z), které označuje volitelné pole. V nastavení polí odpovídá názvům `fieldA`, `fieldB` atd. V překladových klíčích se používá zápis `field_A`, `field_B`. |
+| **ID entity** | ID konkrétního záznamu, například stránky. Pokud ho nevyplníte, nastavení platí pro všechny záznamy dané třídy, které splňují podmínky na kartě [Závislé na](#karta-závislé-na). |
 | **Typ pole** | Typ volitelného pole (např. `text`, `textarea`, `boolean`, `number` atd.). |
 | **Popis pole** | Popis (label), který se zobrazí u volitelného pole v editoru (můžete zadat překladový klíč). |
 | **Tooltip pole** | Text nápovědy, který se zobrazí po najetí myší přes ikonu<i class="ti ti-info-circle"></i> . |
 | **Povinné pole** | Pokud je nastaveno na `true`, pole bude povinné a při uložení entity se zkontroluje, zda je vyplněno. |
 
-![](custom-fields-settings-editor.png)
+![Povinné výběrové pole C s názvem Operační systém](custom-fields-settings-editor.png)
 
 ## Podporované typy pole
 
@@ -79,7 +81,7 @@ U typu `jsoneditor` se prázdný vstup řídí nastavením **Povinné pole** a v
 U typů `select`, `multiselect`, `radio` a `checkbox` si umíte změnit zdroj možností pomocí přepínače **Zdroj možností**:
 
 - **Statické možnosti** - zobrazí pole **Možnosti** se sloupci **Název** a **Hodnota**. Používá se pro pevný seznam možností zadaný přímo v nastavení.
-- **Číselník** - zobrazí pole **Propojení na číselník** s nastavením `ID číselníka`, `label` sloupce a `value` sloupce. Možnosti se načtou dynamicky z vybraného číselníku.
+- **Číselník** - zobrazí pole **Propojení na číselník** s nastavením `ID číselníku`, `label` sloupce a `value` sloupce. Možnosti se načtou dynamicky z vybraného číselníku.
 
 #### Statické možnosti
 
@@ -87,7 +89,7 @@ V poli **Možnosti** zadejte do sloupce **Název** text zobrazený uživateli a 
 
 | Název | Hodnota |
 | --- | --- |
-| Slovensko | cs |
+| Slovensko | sk |
 | Česko | cz |
 | Rakousko | at |
 
@@ -95,9 +97,9 @@ V poli **Možnosti** zadejte do sloupce **Název** text zobrazený uživateli a 
 
 Při výběru zdroje **Číselník** se zobrazí pole **Propojení na číselník**, kde se nastavuje:
 
-- **ID číselníku** - identifikátor typu číselníku, ze kterého se načtou možnosti
-- **Label sloupec** - vlastnost z číselníku použitá jako zobrazený text (výchozí `string1`)
-- **Value sloupec** - vlastnost z číselníku použitá jako uložená hodnota (výchozí `string1`)
+- **ID** určuje typ číselníku, ze kterého se načítají možnosti.
+- **Název** určuje sloupec se zobrazeným textem (výchozí `string1`).
+- **Hodnota** určuje sloupec s hodnotou, která se uloží (výchozí `string1`).
 
 Můžete použít kteroukoli vlastnost z číselníku: `string1` až `string12`, `decimal1` až `decimal4`, `boolean1` až `boolean4`, `date1` až `date4`, `id`.
 
@@ -121,28 +123,63 @@ Starší záznamy s typem `enumeration` se při otevření v editoru automaticky
 
 ## Karta Závislé na
 
-V kartě **Závislé na** lze nastavit pole:
+Na kartě **Závislé na** určíte, pro které šablony nebo instalace nastavení platí. **Musí být splněny všechny vyplněné podmínky** včetně **ID entity** na kartě **Základní**. Prázdné pole ani číselné ID `0` výběr neomezují.
 
-| Sloupec | Popis |
+| Pole | Jak ho vyplnit |
 | --- | --- |
-| **Závislé na entity** | Název třídy na které je toto nastavení závislé, používá se pouze pro `DocDetails` webové stránky kde je možné mít závislost na šabloně, nastavte `cz.iway.iwcm.doc.TemplateDetails` |
-| **ID závislé entity** | ID entity na které je nastavení závislé, pokud se má volitelné pole takto nastavit pouze pro šablonu s ID 6 nastavte hodnotu 6 |
+| **Závislé na entitě** | Pro webové stránky (`DocDetails`) zadejte `sk.iway.iwcm.doc.TemplateDetails`. Pokud nevyberete skupinu ani nezadáte ID šablony, pravidlo platí pro každou stránku s dostupnou šablonou. |
+| **ID závislé entity** | Zadejte ID jedné šablony, například `6`. |
+| **Skupina šablon** | Při závislosti na `TemplateDetails` vyberte skupinu, pokud chcete stejné nastavení pro všechny její šablony. |
+| **Název instalace** | Pro libovolnou entitu můžete zadat název instalace (nejvýše 128 znaků). WebJET ho uloží malými písmeny bez mezer na začátku a na konci. Porovnává ho s hodnotou `Constants.getInstallName()` bez rozlišení velikosti písmen. Tato hodnota může vycházet i z aliasu domény. |
 
-![](custom-fields-settings-editor-bonus.png)
+V tomto příkladu bude pole **Operační systém** povinné pouze pro stránky se šablonou ze skupiny `default` v instalaci `demo`.
+
+1. Na kartě **Základní** vyberte entitu `sk.iway.iwcm.doc.DocDetails`, ponechte **ID entity** prázdné a zapněte **Povinné pole**.
+2. Na kartě **Závislé na** zadejte do pole **Závislé na entitě** třídu `sk.iway.iwcm.doc.TemplateDetails`.
+3. Vyberte skupinu `default` a do pole **Název instalace** zadejte `demo`.
+
+![Skupina šablon default a instalace demo se zablokovaným polem ID závislé entity](custom-fields-settings-editor-bonus.png)
+
+Výběrem skupiny se zablokuje **ID závislé entity** a naopak. Pokud chcete přejít ze skupiny na jednu šablonu, nejprve zrušte výběr skupiny. Při změně závislé entity na jinou třídu se skupina skryje a vymaže. Pokud WebJET nenajde požadovanou šablonu nebo její skupinu, pravidlo se nepoužije.
+
+Pro sdílené entity, například [položky číselníku](../../redactor/apps/enumeration/README.md#karta-typy-řetězcových-polí), uložte pravidlo s názvem instalace ve společné doméně.
+
+Editor stránky načte volitelná pole při otevření. Pokud během úpravy změníte šablonu, při ukládání už platí povinná pole nové šablony. Ponechte proto tato pole viditelná i v původní šabloně. Pro nové stránky nastavte vhodnou výchozí šablonu ve složce.
 
 ## Priorita nastavení
 
-Nastavení se aplikují podle priority:
+Pro každé písmeno pole se použije jedno z vyhovujících pravidel. Následující seznam uvádí běžné případy od nejnižší po nejvyšší prioritu.
 
-1. **Globální nastavení** - záznamy bez vyplněného `ID entity` platí pro všechny entity dané třídy.
-2. **Specifická nastavení** - záznamy s vyplněným `ID entity` mají vyšší prioritu a přepíší globální nastavení pro daný identifikátor.
-3. **Závislé na** - pro některé entity (např. `DocDetails`) se automaticky aplikuje i kontext šablony (`TemplateDetails`) podle použitého ID šablony, který má nejvyšší prioritu.
+1. **Globální nastavení** bez omezení.
+2. **Název instalace**.
+3. **ID entity**.
+4. **Závislost na šabloně** bez určení skupiny nebo ID.
+5. **Skupina šablon**.
+6. **Konkrétní šablona** podle ID závislé entity.
 
-Např. pro web stránku (`DocDetails`) lze nastavit pole A jako povinné globální (bez ID entity), ale pro stránky se šablonou s konkrétním ID může být tato povinnost přepsána.
+U kombinovaných pravidel WebJET porovnává omezení v pořadí **ID závislé entity → Závislé na entitě → Skupina šablon → ID entity → Název instalace**. Při prvním rozdílu má přednost pravidlo s vyplněnou hodnotou. Pravidlo pro konkrétní šablonu má proto přednost před pravidlem pro konkrétní stránku. Při stejné šabloně má přednost pravidlo, které navíc odpovídá ID stránky.
+
+### Kontrola před aktualizací
+
+Zkontrolujte starší pravidla pro webové stránky, zejména pokud určují povinná pole.
+
+- Pokud pravidlo obsahuje šablonu i **ID entity**, po aktualizaci platí pouze pro uvedenou stránku s danou šablonou. Má-li platit pro všechny stránky s touto šablonou, vymažte **ID entity**.
+- Pravidlo s třídou `TemplateDetails` bez **ID závislé entity** se dříve neuplatňovalo. Nyní platí pro všechny stránky s dostupnou šablonou, které splňují ostatní podmínky.
+- Samostatné **ID závislé entity** se dříve ignorovalo. Nyní se musí shodovat s ID šablony stránky. Pokud má být pravidlo nezávislé na šabloně, toto ID vymažte.
+
+## Úpravy a import
+
+Vyberte jeden nebo více řádků a klikněte na **Upravit**. Přímá úprava buněk není dostupná. Při hromadné úpravě si každý záznam zachová hodnoty, které nezměníte. Pokud mají vybrané záznamy různé třídy závislé entity, volbou **Vrátit změny** obnovíte u každého záznamu původní třídu i skupinu šablon.
+
+V dialogu zrušíte omezení vyprázdněním pole. Stejně můžete vymazat popis, tooltip, text varování nebo limity délky textu.
+
+Při **aktualizaci importem** se zachovají hodnoty ve vynechaných sloupcích i omezení s prázdnou buňkou. Číselné omezení zrušíte hodnotou `0`. Pokud například měníte skupinu na jednu šablonu, do sloupce **Skupina šablon** zadejte `0` a do **ID závislé entity** zadejte `6`. Prázdná buňka by zachovala skupinu a řádek by obsahoval obě omezení. Název instalace a třídu závislé entity vymažte v dialogu **Upravit**.
 
 ## Validace
 
-Kombinace polí `Použiť pre entitu`, `Voliteľné pole`, `ID entity`, `Závislé od entity` a `ID závislej entity` musí být jedinečná. Systém nedovolí vytvořit duplicitní záznam se stejnou kombinací těchto hodnot.
+V každé doméně musí být kombinace polí **Použít pro entitu**, **Volitelné pole**, **ID entity** a všech omezení na kartě **Závislé na** jedinečná. Před uložením hromadné úpravy WebJET kontroluje duplicity i mezi vybranými řádky.
+
+I při importu WebJET odmítne skupinu šablon bez závislosti na `TemplateDetails` nebo skupinu zadanou spolu s **ID závislé entity**. Chybu přiřadí k příslušnému řádku souboru.
 
 ## Povinná pole
 

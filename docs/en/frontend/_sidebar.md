@@ -8,7 +8,7 @@
   - Data tables
     - [Field Settings](/frontend/datatables/fields-settings.md)
     - [Tabs Settings](/frontend/datatables/tabs-settings.md)
-    - [Optional fields](/frontend/datatables/custom-fields-settings.md)
+    - [Custom fields](/frontend/datatables/custom-fields-settings.md)
   - [Optional fields via translation keys](/frontend/webpages/customfields/README.md)
   - [FontAwesome](/frontend/webpages/fontawesome/README.md)
   - [CKEditor](/frontend/setup/ckeditor.md)

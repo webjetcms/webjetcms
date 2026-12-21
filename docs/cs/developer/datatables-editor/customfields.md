@@ -4,7 +4,7 @@ Přes volitelná pole lze web stránce a adresáři nastavovat volitelné atribu
 
 ## Backend
 
-Nastavení volitelných polí jsou závislá na použité šabloně, skupině šablon nebo domény (jelikož jsou řízena nastavením překladových klíčů). Možnosti je tedy z backend-u třeba odesílat pro každou editovanou web stránku samostatně. Přenos nastavení je genericky implementován [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java):
+Definice volitelných polí se mohou lišit podle stránky, šablony, skupiny šablon, domény a názvu instalace. Pro každou upravovanou stránku je proto připravte samostatně pomocí metody [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java).
 
 ```java
 @JsonIgnore
@@ -67,61 +67,23 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Příklad v [DocEditorFields](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) kde je více operací a proto metoda ```fromDocDetails``` je implementována samostatně v ```editorFields``` objektu a volána z @@CODE_2
+Při otevření stránky nastaví metoda [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) předpony překladových klíčů podle šablony a její skupiny. Následujícím voláním připraví pro editor definice polí `fieldA` až `fieldT` v `editorFields.fieldsDefinition`.
 
 ```java
-
-//zoznam volnych poli
-public List<Field> fieldsDefinition;
-
-/**
- * Nastavi hodnoty atributov z DocDetails objektu
- * @param doc
- */
-public void fromDocDetails(DocDetails doc, boolean loadSubQueries) {
-
-    if (loadSubQueries) {
-        //nastav prefix prekladovych klucov podla sablony a skupiny sablon
-        if (doc.getTempId() > 0)
-        {
-            //nastavenie prefixu klucov podla skupiny sablon
-            TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-            if (temp != null && temp.getTemplatesGroupId()!=null && temp.getTemplatesGroupId().longValue() > 0) {
-                TemplatesGroupBean tgb = TemplatesGroupDB.getInstance().getById(temp.getTemplatesGroupId());
-                if (tgb != null && Tools.isNotEmpty(tgb.getKeyPrefix())) {
-                    RequestBean.addTextKeyPrefix(tgb.getKeyPrefix(), false);
-                }
-            }
-
-            RequestBean.addTextKeyPrefix("temp-"+doc.getTempId(), false);
-        }
-
-        //ziskaj zoznam volitelnych poli
-        fieldsDefinition = getFields(doc, "editor", 'T');
-    }
-
-}
+setFieldsDefinition(getFields(doc, "editor", 'T'));
 ```
-
-v metodě ```fromDocDetails``` jsou nejprve nastaveny prefixy překladových klíčů pro vyhledávání podle skupiny šablon i podle ID šablony a následně je získán seznam ```fieldsDefinition``` (frontend implicitně tento seznam hledá v objektu ```editorFields.fieldsDefinition```).
 
 Pro funkčnost je třeba aby daný bean obsahoval atributy s názvem ```fieldX```, což následně s voláním ```getFields``` umí přinést volitelná pole do libovolného beanu.
 
 ## Priorita zdrojů konfigurace
 
-Konfigurace volitelných polí se skládá ze dvou zdrojů:
+Metoda `CustomFieldsService.getCustomFields` vybere pro každé písmeno pole (`alphabet`) nejvýše jeden záznam z `dt_customfields`. Zohlední pouze pravidla pro danou třídu a doménu, která splňují všechny zadané podmínky. Pokud žádné nevyhovuje, `BaseEditorFields.getFields` použije překladové klíče, například `editor.field_a` a `editor.field_a.type`.
 
-1. překladové klíče (`editor.field_x`, `editor.field_x.type`, ...),
-2. záznamy z tabulky `dt_customfields`.
+Pokud vyhovuje více pravidel, služba porovná jejich omezení v pořadí `bonusEntityId` → `bonusClassName` → `templatesGroupId` → `entityId` → `installName`. Při prvním rozdílu má přednost pravidlo s vyplněnou hodnotou. Pravidlo pro konkrétní šablonu tak má přednost před pravidlem pro celou skupinu, i když se pravidlo pro skupinu vztahuje pouze na jednu instalaci.
 
-Při generování `fieldsDefinition` v `BaseEditorFields.getFields` se aplikuje priorita:
+Pro `DocDetails` služba načte šablonu podle `tempId` a z ní zjistí `templatesGroupId`. Při volání `getCustomFields(main, bonus)` se zadanou šablonou použije její ID i skupinu. Pokud šablonu nenajde, pravidla závislá na šabloně přeskočí. Skupinu lze zadat pouze při závislosti na `sk.iway.iwcm.doc.TemplateDetails` a prázdném nebo nulovém `bonusEntityId`. Název instalace porovnává s `Constants.getInstallName()` bez rozlišení velikosti písmen. Příklady najdete v popisu karty [Závislé na](../../frontend/datatables/custom-fields-settings.md#karta-závislé-na).
 
-1. překladový klíč
-2. globální nastavení třídy (bez `entityId`),
-3. specifické nastavení pro konkrétní entitu (`entityId`),
-4. bonus kontext (`bonusClassName` + `bonusEntityId`, např. `TemplateDetails` pro `DocDetails`).
-
-Vyšší úroveň vždy přepíše nižší pro stejné písmeno pole (`alphabet`).
+Stejná pravidla platí při kontrole povinných polí i při validaci JSON na serveru. Pro `EnumerationDataBean` označuje `entityId` typ číselníku. Server kontroluje pouze řetězcová pole, která mají v daném typu název.
 
 ## Serializace nastavení v `dt_customfields.value`
 
@@ -138,7 +100,7 @@ Používané formáty:
 - `enumeration_2_string1_string2` nebo `enumeration_2_string1_string2_null`
 - `json_group` /`json_doc` s volitelným suffixem `_null`
 
-Transformaci mezi editor poli a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/@@FieldsService.
+Převod mezi poli editoru a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/CustomFieldsService.java).
 
 ## JSON Editor
 

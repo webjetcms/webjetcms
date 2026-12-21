@@ -40,19 +40,21 @@ Po prvním uložení typu číselníku se zobrazí karta **Typy řetězcových p
 
 ![](editor_stringFieldTypes.png)
 
-V tabulce se zobrazují pouze řetězcová pole, pro která je vytvořena konfigurace. Při jejím přidání jsou v poli **Volitelné pole** dostupná pouze pojmenovaná řetězcová pole ve formátu **Řetězec N – název**. Nabídka polí, jejich názvy a popisy vycházejí z poslední uložené verze typu číselníku. Po pojmenování nebo přejmenování řetězcového pole proto nejprve uložte typ číselníku; konfigurace se následně automaticky aktualizuje. Pokud název pole odstraníte, pole se skryje a jeho nastavení povinnosti se zruší.
+V tabulce se zobrazují pouze řetězcová pole, která už mají nastavený typ. Při přidávání záznamu jsou v poli **Volitelné pole** dostupná pouze pojmenovaná pole ve formátu **Řetězec N – název**. Nabídka vychází z poslední uložené verze typu číselníku. Po pojmenování nebo přejmenování pole proto nejprve uložte typ číselníku. Pokud název odstraníte, pole se skryje a systém už nebude vyžadovat jeho vyplnění.
 
-Pro každé pole lze nastavit:
+Pro každé pole můžete na této kartě vytvořit jeden záznam. Pokud už pole v tabulce vidíte, upravte stávající záznam. Můžete změnit typ pole, jeho možnosti, povinnost vyplnění i text nápovědy.
 
-- typ pole a vlastnosti specifické pro daný typ, například možnosti výběrového pole,
-- povinnost vyplnění,
-- pomocný text zobrazený jako `tooltip`.
+U nového výběrového pole jsou předvolené **Statické možnosti**. Pokud chcete hodnoty načíst z číselníku, v poli **Zdroj možností** vyberte **Číselník**.
 
 ![](editor_stringFieldType.png)
 
 Bez specifické konfigurace se pojmenované řetězcové pole zobrazí jako běžné textové pole s maximální délkou 1024 znaků. Nepojmenovaná řetězcová pole se v datech číselníku ani v možnostech konfigurace nezobrazí.
 
-!> **Upozornění:** číselníky zatím nejsou rozděleny podle zvolené domény, proto se nastavení volitelných polí (typy řetězcových polí) vždy ukládají do hlavní domény. V sekci [Volitelná pole](../../../frontend/datatables/custom-fields-settings.md) se tato nastavení zobrazí pouze v hlavní doméně. Doporučujeme je nastavovat a upravovat vždy na kartě **Typy řetězcových polí**.
+!> Číselníky jsou společné pro všechny domény. Na kartě **Typy řetězcových polí** upravíte pouze nastavení platná pro všechny instalace. Pravidla pro konkrétní instalaci se zde nezobrazují.
+
+Pokud chcete nastavit pole jen pro jednu instalaci, ve společné doméně otevřete [Volitelná pole](../../../frontend/datatables/custom-fields-settings.md#karta-závislé-na). Vyberte entitu `sk.iway.iwcm.components.enumerations.model.EnumerationDataBean`, do pole **ID entity** zadejte ID typu číselníku a vyberte písmeno pole (`A` pro **Řetězec 1** až `L` pro **Řetězec 12**). Na kartě **Závislé na** vyplňte **Název instalace**.
+
+Při duplikování typu číselníku se zkopírují i nastavení řetězcových polí pro jednotlivé instalace.
 
 !> **Upozornění na zpětnou kompatibilitu:** datové atributy řetězcových polí se změnily z `string1` až `string12` na `fieldA` až `fieldL`. Ve vlastních nebo starších šablonách aplikace Excel pro import dat číselníku musíte kódové názvy v hlavičce ručně upravit, například `Mesto|string1` na `Mesto|fieldA`. Stejné názvy `fieldA` až `fieldL` používejte iv integracích REST API, které zpracovávají data číselníků. Databázové sloupce `string1` až `string12` zůstávají nezměněny.
 

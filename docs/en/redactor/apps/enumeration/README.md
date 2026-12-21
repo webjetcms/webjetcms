@@ -34,25 +34,27 @@ In the data table of the given codebook, two columns of type string and one colu
 
 You can define the data structure for each codebook separately. You can combine text, numeric, boolean, and date fields. The number of fields of each data type is limited by the number of fields on the corresponding card.
 
-### String Field Types tab
+### String field types tab
 
-After saving a codebook type for the first time, the **String Field Types** tab appears. It allows you to extend named fields from the **Strings** tab with settings known from [custom fields](../../../frontend/datatables/custom-fields-settings.md), such as a selection box, multiple selection, autocomplete, link to another codebook, or select an image, link, folder, or web page.
+After you save a codebook type for the first time, the **String field types** tab appears. For each named field on the **Strings** tab, you can use the same options as for [custom fields](../../../frontend/datatables/custom-fields-settings.md), including single or multiple selection, autocomplete, and links to other codebooks. You can also let users select an image, link, folder, or web page.
 
 ![](editor_stringFieldTypes.png)
 
-Only string fields for which a configuration is created are displayed in the table. When you add a field, only named string fields in the format **String N – name** are available in the **Optional field** field. The field menu, their names, and descriptions are based on the last saved version of the codebook type. Therefore, after naming or renaming a string field, save the codebook type first; the configuration will then be automatically updated. If you delete the field name, the field will be hidden and its mandatory setting will be canceled.
+The table lists only configured string fields. When you add a configuration, **Custom field** lists named fields in the format **Text N – name**. The list uses the last saved version of the codebook type. After naming or renaming a field, save the type to update the list. If you remove a field name, WebJET hides the field and stops requiring a value.
 
-For each field you can set:
+Each field can have one configuration on this tab. If the field is already listed, edit its existing row. You can change the field type, its options, the tooltip, and whether the field is required.
 
-- field type and type-specific properties, such as select field options,
-- obligation to fulfill,
-- help text displayed as `tooltip`.
+New selection fields default to **Static options**. To load values from a codebook, set **Options source** to **Enumeration**.
 
 ![](editor_stringFieldType.png)
 
 Without specific configuration, a named string field will appear as a regular text field with a maximum length of 1024 characters. Unnamed string fields will not appear in the codebook data or configuration options.
 
-!> **Warning:** The code lists are not yet divided by the selected domain, therefore the settings of optional fields (string field types) are always saved in the main domain. In the [Optional Fields](../../../frontend/datatables/custom-fields-settings.md) section, these settings are displayed only in the main domain. We recommend that you always set and edit them on the **String Field Types** tab.
+!> All domains share the same codebooks. The **String field types** tab only shows settings that apply to all installations. Rules for individual installations are hidden here.
+
+To configure a field for one installation, open [Custom fields](../../../frontend/datatables/custom-fields-settings.md#dependent-on-tab) in the common domain. Select `sk.iway.iwcm.components.enumerations.model.EnumerationDataBean` as the entity, enter the codebook type ID in **Entity ID**, and select the field letter (`A` for **Text 1** through `L` for **Text 12**). On the **Dependent on** tab, enter the **Installation name**.
+
+Duplicating a codebook type also copies its installation-specific string field settings.
 
 !> **Backward compatibility note:** String field data attributes have changed from `string1` to `string12` to `fieldA` to `fieldL`. In custom or legacy Excel templates to import codebook data, you must manually edit the code names in the header, for example `Mesto|string1` to `Mesto|fieldA`. Use the same names `fieldA` to `fieldL` in REST API integrations that process codebook data. Database columns `string1` to `string12` remain unchanged.
 
