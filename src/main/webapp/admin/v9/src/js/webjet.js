@@ -1534,12 +1534,14 @@ const WJ = (() => {
                 .on('inserted.bs.tooltip.wjTooltipA11y shown.bs.tooltip.wjTooltipA11y', function() {
                     var tooltipId = $el.attr('aria-describedby');
                     var $tooltip = tooltipId ? $(el.ownerDocument.getElementById(tooltipId)) : $();
+                    // Bootstrap listens for native mouseover/out. jQuery's synthetic enter/leave
+                    // events do not cancel the pending hide when the pointer enters the tooltip.
                     $tooltip.off('.wjTooltipA11y')
                         .on('mouseenter.wjTooltipA11y', function() {
-                            $el.trigger('mouseenter');
+                            el.dispatchEvent(new MouseEvent('mouseover'));
                         })
                         .on('mouseleave.wjTooltipA11y', function() {
-                            $el.trigger('mouseleave');
+                            el.dispatchEvent(new MouseEvent('mouseout'));
                         });
                 });
         });
