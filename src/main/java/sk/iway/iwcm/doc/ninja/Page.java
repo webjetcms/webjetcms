@@ -6,15 +6,18 @@ import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.GalleryDBTools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 
+/** Provides page metadata and URLs to Ninja templates for public pages and editor previews. */
 public class Page {
     private Ninja ninja;
     private DocDetails doc;
@@ -39,30 +42,19 @@ public class Page {
         return seoTitle;
     }
 
+    /**
+     * Uses field Q as the canonical override when it contains a path or URL.
+     *
+     * @return canonical URL with the current {@code page} parameter preserved
+     */
     public String getCanonical(){
         String canonical = null;
         if(doc!=null){
             if (doc.getFieldQ()!=null && doc.getFieldQ().contains("/")) {
-                canonical = ResponseUtils.filter(doc.getFieldQ());
-                canonical = Tools.replace(canonical, "&amp;", "&");
+                canonical = filterCanonicalValue(doc.getFieldQ());
             }
 
-            DocDB docDB = DocDB.getInstance();
-            String docLink = docDB.getDocLink(doc.getDocId(), doc.getExternalLink(), true, ninja.getRequest());
-            if(Tools.isEmpty(canonical)){
-                canonical = docLink;
-            } else {
-                //if canonical is not empty, check if it contains http:// or https://, if not, add domain to it
-                if (canonical != null && canonical.toLowerCase().startsWith("http") == false) {
-                    //reuse domain from docLink, but only domain, without path
-                    int i = docLink.indexOf("/", 10);
-                    String domain = null;
-                    if (i > 0 && i < docLink.length() - 1) domain = docLink.substring(0, i);
-                    else domain = getUrlDomain();
-
-                    canonical = domain + canonical;
-                }
-            }
+            canonical = resolveCanonical(canonical);
         }
 
         if (Tools.isEmpty(canonical) || "-".equals(canonical)) canonical = getUrl();
@@ -74,6 +66,38 @@ public class Page {
         }
 
         return canonical;
+    }
+
+    /**
+     * Uses the destination folder and unsaved path only for the document supplied by
+     * the editor. History previews and public pages keep their published links.
+     *
+     * @param override filtered field Q value, or {@code null} to use the page link
+     * @return resolved link before pagination
+     */
+    private String resolveCanonical(String override) {
+        if (override != null && override.regionMatches(true, 0, "http", 0, 4)) return override;
+
+        // The published URL index cannot resolve a new page or an unsaved change of folder or path.
+        HttpServletRequest request = ninja.getRequest();
+        if (Boolean.TRUE.equals(request.getAttribute("isPreview")) && request.getAttribute("ShowdocAction.showDocData") == doc
+                && Tools.isEmpty(doc.getExternalLink()) && doc.getVirtualPath().startsWith("/")) {
+            String domain = Constants.getBoolean("multiDomainEnabled") ? GroupsDB.getInstance().getDomain(doc.getGroupId()) : null;
+            String base = Tools.isEmpty(domain) || "default".equals(domain) ? getUrlDomain() : Tools.getScheme(request) + "://" + domain;
+            if (Tools.isNotEmpty(override)) return base + override;
+            String path = doc.getVirtualPath().replace("*", "").replace("//", "/");
+            return base + filterCanonicalValue(path);
+        }
+
+        String docLink = DocDB.getInstance().getDocLink(doc.getDocId(), doc.getExternalLink(), true, request);
+        if (Tools.isEmpty(override)) return docLink;
+        int i = docLink.indexOf("/", 10);
+        String domain = i > 0 && i < docLink.length() - 1 ? docLink.substring(0, i) : getUrlDomain();
+        return domain + override;
+    }
+
+    private static String filterCanonicalValue(String value) {
+        return ResponseUtils.filter(value).replace("&amp;", "&");
     }
 
     public String getSeoTitleHtml() {

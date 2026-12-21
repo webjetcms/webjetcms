@@ -251,13 +251,16 @@ export class EditorReview {
             const doc = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${generation}`, generation);
             const headers = await headersPromise;
             if (generation !== this.generation) return;
-            // The public domain can differ from the admin hostname; an external canonical is not the page's origin.
-            const canonical = httpUrl(doc.querySelector('link[rel~="canonical"]')?.getAttribute('href'), window.location.href);
-            const domain = response.domainName || snapshot.editorFields?.groupDetails?.domainName || window.adminSearchContext?.currentDomain;
-            const publicBase = (domain && httpUrl(`//${domain}`, window.location.href)?.origin) || canonical?.origin || window.location.origin;
-            const pageUrl = httpUrl(response.virtualPath, publicBase)?.href;
+            // An external canonical never determines the page's origin.
+            const domain = [response.domainName, snapshot.editorFields?.groupDetails?.domainName, window.adminSearchContext?.currentDomain]
+                .find(value => value && value !== 'default' && value !== 'unknown');
+            const publicBase = (domain && httpUrl(`//${domain}`, window.location.href)?.origin) || window.location.origin;
+            // WebJET wildcard routes resolve to the public path without the matching suffix.
+            const path = response.virtualPath?.replaceAll('*', '').replace(/\/{2,}/g, '/');
+            const pageUrl = httpUrl(path, publicBase)?.href;
             if (!pageUrl) throw new Error('Preview URL was not resolved');
-            const seo = analyzeSeo(doc, { pageUrl, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '', headersChecked: headers !== null });
+            const seo = analyzeSeo(doc, { pageUrl, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '',
+                headersChecked: !!headers && typeof headers === 'object' && !headers.error && !headers.Location });
             let accessibility = null;
             try {
                 const { default: axeSource } = await import(/* webpackChunkName: "editor-review-axe" */ 'axe-core/axe.min.js?review-source');
