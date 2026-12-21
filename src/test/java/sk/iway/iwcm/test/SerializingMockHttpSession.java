@@ -13,6 +13,21 @@ import org.springframework.mock.web.MockHttpSession;
  * Exposes missing session updates without requiring a Redis server or a particular codec.
  */
 public class SerializingMockHttpSession extends MockHttpSession {
+    public SerializingMockHttpSession() {
+        this(null);
+    }
+
+    private SerializingMockHttpSession(String id) {
+        super(null, id);
+    }
+
+    /** Moves the serialized attributes to a fresh session with the same ID on another simulated node. */
+    public SerializingMockHttpSession transferToAnotherNode() {
+        SerializingMockHttpSession restored = new SerializingMockHttpSession(getId());
+        restored.deserializeState(serializeState());
+        return restored;
+    }
+
     @Override
     public void setAttribute(String name, Object value) {
         if (value == null) {

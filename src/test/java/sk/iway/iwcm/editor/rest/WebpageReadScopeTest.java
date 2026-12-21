@@ -42,6 +42,7 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FileIndexerTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
@@ -99,6 +100,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
     private DocHistoryRestController histories;
     private boolean checkPublicGroups;
     private boolean cloud;
+    private boolean multiDomain;
     private int selectedDomain;
     private int exportAuditRequests;
     private boolean includeUnrelatedHistory;
@@ -138,7 +140,11 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             throw unexpected(call.getMethod());
         }));
         keep(mockStatic(Constants.class, call -> switch (call.getMethod().getName()) {
-            case "getBoolean" -> "adminCheckUserGroups".equals(call.getArgument(0)) && checkPublicGroups;
+            case "getBoolean" -> switch (call.<String>getArgument(0)) {
+                case "adminCheckUserGroups" -> checkPublicGroups;
+                case "multiDomainEnabled" -> multiDomain;
+                default -> false;
+            };
             case "getInt" -> switch (call.<String>getArgument(0)) {
                 case "rootGroupId" -> 11;
                 case "systemPagesRecentPages" -> RECENT;
@@ -157,6 +163,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         }));
         keep(mockStatic(CloudToolsForCore.class, call -> switch (call.getMethod().getName()) {
             case "getDomainId" -> selectedDomain;
+            case "getDomainName" -> "selected.invalid";
             case "getRootGroupIds" -> "10";
             default -> throw unexpected(call.getMethod());
         }));
@@ -215,7 +222,8 @@ class WebpageReadScopeTest extends BaseWebjetTest {
 
     private void configureStorageDoubles() {
         GroupsDB groups = mock(GroupsDB.class, call -> switch (call.getMethod().getName()) {
-            case "getGroup" -> folders.get(call.<Integer>getArgument(0));
+            case "getGroup", "findGroup" -> folders.get(call.<Integer>getArgument(0));
+            case "getParentGroups", "getNavbarNoHref" -> call.callRealMethod();
             case "getParents" -> parents(call.getArgument(0));
             case "getGroupsAll" -> List.copyOf(folders.values());
             case "getGroupsTree" -> subtree(call.getArgument(0));
@@ -223,8 +231,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         });
         keep(mockStatic(GroupsDB.class, call -> switch (call.getMethod().getName()) {
             case "getInstance" -> groups;
-            case "isGroupEditable" -> call.callRealMethod();
-            case "isGroupViewable" -> user != null && "101".equals(user.getEditablePages()) && Objects.equals(11, call.getArgument(1));
+            case "isGroupEditable", "isGroupViewable", "getGroupsList" -> call.callRealMethod();
             default -> throw unexpected(call.getMethod());
         }));
         DocDB docs = mock(DocDB.class, call -> switch (call.getMethod().getName()) {
@@ -309,6 +316,7 @@ class WebpageReadScopeTest extends BaseWebjetTest {
         GroupDetails folder = new GroupDetails();
         folder.setGroupId(id);
         folder.setParentGroupId(parent);
+        folder.setNavbar("Folder " + id);
         folder.setFullPath("/dummy/" + id);
         folders.put(id, folder);
     }
@@ -531,6 +539,31 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             assertEquals("components.jstree.access_denied__group", denied.getMessage());
         }
 
+        /** Folder 5 is visible through editable branch 10. Only an explicit grant can include page B from sibling 20. */
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void recursiveListFromVisibleParentRespectsPageScope(boolean tool) {
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(tool);
+                var recursive = Map.of("groupId", "5", "recursive", "true");
+                var direct = Map.of("groupId", "5", "recursive", "false");
+                assertPage(pageRequest(false, direct, 0), 0, null, false);
+                assertPage(pageRequest(false, recursive, 0), 1, A, false);
+                assertPage(pageRequest(false, recursive, 1), 1, null, false);
+
+                user.setEditablePages(Integer.toString(B));
+                assertPage(pageRequest(false, direct, 0), 0, null, false);
+                assertPage(pageRequest(false, recursive, 0), 2, A, false);
+                assertPage(pageRequest(false, recursive, 1), 2, B, false);
+                assertPage(pageRequest(false, recursive, 2), 2, null, false);
+
+                // Only B keeps the parent visible. Editable folder 30 is outside the selected tree.
+                user.setEditableGroups("30");
+                assertPage(pageRequest(false, recursive, 0), 1, B, false);
+                assertPage(pageRequest(false, Map.of("groupId", "20"), 0), 1, B, false);
+            }
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"userGroupId", "tempId", "recent", "recursive", "groupIdList"})
         void nonAuditListsAndTheirExportsUseTheSameScope(String filter) throws Exception {
@@ -566,6 +599,43 @@ class WebpageReadScopeTest extends BaseWebjetTest {
             tables.jdbc().update("UPDATE documents SET author_id = ?, group_id = 11, root_group_l1 = 20 WHERE doc_id = ?", user.getUserId(), OTHER);
             var params = Map.of("groupId", Integer.toString(RECENT), "export", "true");
             assertPage(pageRequest(true, params, 0), 1, A, false);
+        }
+
+        @Test void toolListsIntersectFolderTemplateAndUserGroupBeforePagination() {
+            user.setEditableGroups("");
+            var filtered = Map.of("groupId", "20", "tempId", "7");
+            assertPage(pageRequest(false, filtered, 0), 2, A, false);
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(true);
+                assertPage(pageRequest(false, filtered, 0), 1, B, false);
+                assertPage(pageRequest(false, Map.of("groupId", "10", "recursive", "true", "userGroupId", "77"), 0), 1, A, false);
+                assertPage(pageRequest(false, Map.of("groupId", "11", "userGroupId", "77", "tempId", "8"), 0), 0, null, false);
+                assertPage(pageRequest(false, Map.of("tempId", "7"), 1), 2, B, false);
+            }
+        }
+
+        /** A foreign page sorts first in both search and audit order. Each tool must page over the remaining folders. */
+        @Test void toolSearchAndListsScopeRowsAndTotalsBeforePagination() throws Exception {
+            multiDomain = true;
+            user.setEditableGroups("");
+            folders.get(11).setDomainName("foreign.invalid");
+            folders.get(20).setDomainName("selected.invalid");
+            folders.get(30).setDomainName("");
+            tables.jdbc().update("UPDATE documents SET date_created = '2020-01-01' WHERE doc_id = ?", B);
+
+            var params = Map.of("searchTitle", "dummy title");
+            assertPage(pageRequest(true, params, 0), 3, A, false);
+            try (var dispatch = mockStatic(AiToolService.class)) {
+                dispatch.when(() -> AiToolService.isToolRequest(any(), eq(WebpagesRestController.class))).thenReturn(true);
+                assertPage(pageRequest(true, params, 0), 2, B, false);
+                assertPage(pageRequest(true, params, 1), 2, OTHER, false);
+                assertPage(pageRequest(true, params, 2), 2, null, false);
+
+                assertPage(pageRequest(false, Map.of("groupId", "20", "tempId", "7"), 0), 1, B, false);
+                var audit = Map.of("groupId", "20", "auditVersion", "true");
+                assertPage(pageRequest(false, audit, 0), 2, OTHER, false);
+                assertPage(pageRequest(false, audit, 1), 2, B, false);
+            }
         }
 
         @Test void globalExplicitAndMirrorGrantsArePreserved() throws Exception {

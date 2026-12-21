@@ -21,6 +21,10 @@ class EditorImmediateApprovalTest extends EditorImmediateApprovalContract {
         historiesById.put(7L, history(7, 101)); historiesById.put(8L, history(8, 202));
         documents = mock(DocDetailsRepository.class);
         histories = mock(DocHistoryRepository.class);
+        when(documents.getGroupId(anyInt())).thenAnswer(call -> {
+            DocDetails page = pageRows.get(call.getArgument(0));
+            return page == null ? null : Long.valueOf(page.getGroupId());
+        });
         when(documents.save(any())).thenAnswer(call -> {
             DocDetails page = call.getArgument(0); pageRows.put(page.getDocId(), copy(page)); return page;
         });
@@ -40,6 +44,7 @@ class EditorImmediateApprovalTest extends EditorImmediateApprovalContract {
     private static DocDetails copy(DocDetails source) {
         DocDetails result = page(source.getDocId(), source.getGroupId());
         result.setTitle(source.getTitle()); result.setData(source.getData()); result.setAvailable(source.isAvailable());
+        result.setPasswordProtected(source.getPasswordProtected()); result.setSortPriority(source.getSortPriority());
         return result;
     }
 

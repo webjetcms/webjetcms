@@ -67,6 +67,33 @@ Pokud používáte `pug` formát, tak v souboru `build-pug.js` zkontrolujte/dopl
   )
 ```
 
+## Tvorba stránky z bloků přes REST API
+
+Externí klient s právem na webové stránky as přístupem k cílové stránce nebo složce může použít stejnou knihovnu jako Website Builder. K přihlášení použijte [API klíč](../../custom-apps/spring/api-auth.md).
+
+Pro stávající stránku pošlete `docId`, pro novou stránku `groupId` cílové složky. Při rozpracovaném přesunu stránky pošlete jí `docId` i nové `groupId`. WebJET ověří přístup k původní stránce ik cílové složce a použije výchozí šablonu cílové složky. Vybranou šablonu můžete zadat parametrem `tempId`. Pokud cílová složka vynucuje svou šablonu, WebJET použije její knihovnu a cesty k souborům. Při dalších voláních použijte stejný kontext.
+
+1. Načtěte `GET /admin/rest/page-builder-library/list?groupId=25`. Pole `blocks` obsahuje ID, skupinu, název, typ, značky a adresu náhledu dostupných sekcí. Podle nich vyberte bloky vhodné pro zadání. Seznam můžete filtrovat parametrem `search`. Pokud je `hasMore` nastaveno na `true`, zvyšte parametr `page` o jeden. První strana má číslo 0.
+2. Načtěte `GET /admin/rest/page-builder-library/describe?groupId=25&ids=…`. Použijte ID z prvního kroku. Při více výběrech opakujte parametr `ids` pro každé ID. Pro každý blok dostanete jeho `id` a seznam `slots`. V každé položce je identifikátor textového pole `id`, pořadí sekce `section` a sloupce `column` počítáno od 1, název elementu `element` a jeho původní `text`.
+3. Připravte sekce požadavkem `POST /admin/rest/page-builder-library/prepare?groupId=25` s typem obsahu `application/json`. Pošlete bloky v pořadí, v jakém mají být na stránce, a nové hodnoty jako obyčejný text. V ukázce nahraďte oba identifikátory hodnotami z předchozích odpovědí.
+
+```json
+{
+  "blocks": [
+    {
+      "id": "<id z blocks>",
+      "texts": {
+        "<id zo slots>": "Školenie a podpora"
+      }
+    }
+  ]
+}
+```
+
+Odpověď obsahuje pole `html` s připravenými sekcemi. Nástroj doplní hodnoty pouze do označených textových polí ve sloupcích. Původní text vynechaných polí, struktura bloku, obrázky, odkazy i aplikace zůstávají v sekci. Pro náhled použijte tento fragment přímo. Při vytvoření nebo úpravě stránky vložte výsledek do pole `data` běžné REST operace webových stránek. Pokud jste při přípravě vybrali šablonu přes `tempId`, pošlete stejné `tempId` iv těle požadavky na uložení stránky. Při vkládání sekce do existující stránky nejprve načtěte její aktuální obsah a doplňte fragment na požadované místo.
+
+Příprava bloku a uložení stránky jsou dvě samostatné operace. Omezení na textová pole uplatňuje služba přípravy bloků. Server čte nastavené selektory mřížky. Pokud šablona mění pravidla sloupců až v prohlížeči přes `pbCustomSettings`, ověřte použitelná textová pole v odpovědi `describe` a výsledek v editoru. Blok s automatickou navigací `ul.pb-automenu` vložte v editoru. Položky navigace se sestavují ze sekcí celé stránky včetně jejího původního obsahu. Při přímém zápisu vlastního HTML do `data` se JavaScript editoru nespouští. Při ukládání platí běžná oprávnění, zpracování obsahu a schvalování stránky. [Konvence bloků Page Buildera](settings.md#konvence-css-tried-s-podporou-pro-ninja-page-builder)
+
 ## Nastavení šířky sloupců
 
 Editor umožňuje nastavit šířky sloupce podle zvoleného zařízení. V nástrojové liště u přepínače typu editoru je možnost nastavit velikost (šířku) zařízení.

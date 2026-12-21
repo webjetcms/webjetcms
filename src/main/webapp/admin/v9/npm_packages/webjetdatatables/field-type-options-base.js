@@ -7,8 +7,8 @@ import WJ from "../../src/js/webjet";
  * @param {string} config.prefix - CSS class prefix (e.g. "options" or "options-simple")
  * @param {function} config.createRowHtml - (conf) => jQuery row element with inputs
  * @param {function} config.clearRow - (row$) => clears the input values in a row
- * @param {function} config.getRowValue - (row$) => string|null value from one row (null = skip)
- * @param {function} config.parseValue - (part: string) => array of args to pass to createRowHtml
+ * @param {function} config.getRowValue - (row$, formOptions) => string|null value from one row (null = skip)
+ * @param {function} config.parseValue - (part: string, formOptions) => array of args to pass to createRowHtml
  * @param {function} [config.createHeader] - (conf) => HTML string for header markup (optional)
  * @param {function} config.emptyRowArgs - () => array of args for an empty row
  * @param {boolean} [config.allowEmptyOption] - enable the allowEmptyOption class name behavior
@@ -110,6 +110,8 @@ export function createOptionsFieldType(config) {
         create: function (conf) {
             const id = $.fn.dataTable.Editor.safeId(conf.id);
             conf._id = id;
+            // Editor would otherwise turn "&amp;#124;" into "&#124;" before set() sees the row.
+            if (isEmptyOptionAllowed(conf)) conf.entityDecode = false;
 
             const headerHtml = createHeader ? createHeader(conf) : "";
             const emptyOptionHtml = isEmptyOptionAllowed(conf) ? `
@@ -146,17 +148,18 @@ export function createOptionsFieldType(config) {
 
         get: function (conf) {
             const values = [];
-            if (isEmptyOptionAllowed(conf) && isEmptyOptionSelected(conf)) {
+            const formOptions = isEmptyOptionAllowed(conf);
+            if (formOptions && isEmptyOptionSelected(conf)) {
                 values.push(":");
             }
             conf._wrapper.find("." + cls.row).each(function () {
-                const val = getRowValue($(this));
+                const val = getRowValue($(this), formOptions);
                 if (val !== null) {
                     values.push(val);
                 }
             });
             // Keep form options unambiguous when the only label or value contains spaces or commas.
-            if (isEmptyOptionAllowed(conf) && values.length === 1) return values[0] + "|";
+            if (formOptions && values.length === 1) return values[0] + "|";
             return values.join("|");
         },
 
@@ -165,18 +168,24 @@ export function createOptionsFieldType(config) {
             setEmptyOptionSelected(conf, false);
             let rowAdded = false;
             if (val && val.length > 0) {
+                const formOptions = isEmptyOptionAllowed(conf);
                 let parts;
+                if (val.includes("|")) parts = val.split("|");
+                else if (!formOptions || val.includes(",")) parts = val.split(",");
+                else {
+                    // Older editors saved a single label:value pair without a trailing pipe.
+                    // Split that pair only at the colon. A standalone ":" is the empty option.
+                    const singlePair = /^[^:]+:[^:]+$/.test(val.trim()) && !val.includes(" : ");
+                    parts = singlePair ? [val] : val.split(" ");
+                }
 
-                if (val.indexOf("|") == -1) parts = val.split(",");
-                else parts = val.split("|");
-
-                for (let i = 0; i < parts.length; i++) {
-                    if (isEmptyOptionAllowed(conf) && parts[i].trim() === "") continue;
-                    if (isEmptyOptionAllowed(conf) && parts[i].trim() === ":") {
+                for (const part of parts) {
+                    if (formOptions && part.trim() === "") continue;
+                    if (formOptions && part.trim() === ":") {
                         setEmptyOptionSelected(conf, true);
                         continue;
                     }
-                    addInputRow(conf, ...parseValue(parts[i]));
+                    addInputRow(conf, ...parseValue(part, formOptions));
                     rowAdded = true;
                 }
             }

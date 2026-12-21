@@ -68,7 +68,11 @@ Spusťte skript z kořene repozitáře.
 ./ant/codeql.sh
 ```
 
-Skript zkontroluje Javu a JavaScript/TypeScript v pracovním stromu včetně vašich necommitnutých změn a nových souborů, které Git neignoruje. Po dokončení otevře `report.html` ve výchozím prohlížeči a vypíše jeho cestu. Každý běh má vlastní podsložku v `build/codeql/`, který Git ignoruje. Reporty zůstávají na vašem počítači.
+Skript zkontroluje Javu a JavaScript/TypeScript v pracovním stromu včetně vašich necommitnutých změn a nových souborů, které Git neignoruje. Po úspěšné analýze nahradí výsledky v `build/codeql/`, vypíše cestu k `build/codeql/report.html` a otevře jej ve výchozím prohlížeči. Výsledky zůstávají na vašem počítači a Git je ignoruje.
+
+Pokud již máte report otevřený, spusťte `./ant/codeql.sh --agent`. Skript neotevře další kartu. Po dokončení stačí obnovit stránku. Máte-li otevřený starší report v podsložce s datem, jednou přejděte na `build/codeql/report.html`.
+
+Po prověření nálezu můžete přímo nad hlášený řádek vložit samostatný komentář `// codeql[ID-pravidla] dôvod výnimky`. ID zkopírujte z rozbaleného pravidla a vysvětlete, za jakých podmínek je výjimka opodstatněná. Při další analýze se nález s vysvětlením zobrazí ve sbalené části **Výjimky ve zdrojovém kódu**. Do počtu aktivních nálezů se nezapočítá. V souboru SARIF zůstane zachován a stav nálezu na GitHube se nezmění.
 
 Pro zobrazení nálezů přímo v kódu otevřete ve VS Code složku repozitáře a nainstalujte rozšíření **SARIF Viewer**. Přes **File → Open File…** otevřete `java.sarif` nebo `javascript.sarif` ze stejné složky jako HTML report. V panelu **SARIF Results** můžete výsledky filtrovat a klepnutím přejít na příslušný řádek. [SARIF Viewer pro VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
@@ -81,6 +85,8 @@ Pokud potřebujete pracovat s HTML kódem je třeba daný atribut anotovat:
 - ```@jakarta.persistence.Convert(converter = AllowHtmlAttributeConverter.class)``` - ​​povolí veškerý HTML kód, doporučujeme používat v minimální míře, respektive pouze v případě, že HTML kód skutečně má obsahovat i např. JavaScript nebo jiný potenciálně nebezpečný kód.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - ​​povolí pouze základní HTML formátování podle doporučení [OWASP](https://owasp.org/www-project-java-html-sanitizer/). Čistí hodnotu **při načtení přes JPA**, zápis do databáze nemění. Používá se například pro jednoduchý WYSIWYG editor typu ```DataTableColumnType.QUILL```.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - ​​používá stejnou HTML politiku při **ukládání i načítání**. Zachovává `null` a ochranu nevypíná ani hodnota `jpaentity` v konfiguraci `xssHtmlAllowedFields`. Čištění při čtení chrání i starší záznamy a hodnoty zapsané mimo JPA.
+
+Oba konvertory bezpečného HTML zachovají atribut `target` pouze na odkazech `<a>` a pouze s hodnotou `_blank`. Pokud má takový odkaz povolenou adresu `href`, OWASP automaticky doplní `rel="noopener noreferrer"`. Odkazem bez atributu `target` jej konvertory nepřidávají.
 
 Pole `title` a `navbar` v `DocBasic` používají `PageTitleAttributeConverter`. Ten před čištěním dekóduje starší zápis WebJET HTML `*|...|*` přes `Tools.convertToHtmlTags`. Ochrana je iv `setter` a ve starším JDBC ukládání přes `EditorDB`. `DocDetails` a `DocHistory` dědí anotace z `DocBasic`.
 

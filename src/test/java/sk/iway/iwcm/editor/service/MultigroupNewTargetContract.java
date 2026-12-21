@@ -14,12 +14,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
@@ -57,7 +61,7 @@ abstract class MultigroupNewTargetContract {
     protected abstract void deletePage(int id);
     protected abstract List<Integer> slaveIds(int masterId);
     protected abstract int masterId(int id);
-    protected abstract void clearMappings(int masterId);
+    protected abstract void removeMapping(int docId);
     protected abstract void addMapping(int id, int masterId, boolean redirect);
     protected abstract boolean redirect(int id);
     protected abstract int defaultPage(int groupId);
@@ -141,7 +145,14 @@ abstract class MultigroupNewTargetContract {
             slaveIds(call.getArgument(0)).stream().map(id -> {
                 MultigroupMapping link = new MultigroupMapping(); link.setDocId(id); return link;
             }).toList());
-        mappings.when(() -> MultigroupMappingDB.deleteSlaves(anyInt())).thenAnswer(call -> { clearMappings(call.getArgument(0)); return null; });
+        mappings.when(() -> MultigroupMappingDB.deleteSlaves(anyInt())).thenAnswer(call -> {
+            slaveIds(call.getArgument(0)).forEach(this::removeMapping);
+            return null;
+        });
+        mappings.when(() -> MultigroupMappingDB.deleteSlaveDocFromMapping(anyInt())).thenAnswer(call -> {
+            removeMapping(call.getArgument(0));
+            return null;
+        });
         mappings.when(() -> MultigroupMappingDB.newMultigroupMapping(anyInt(), anyInt(), anyBoolean())).thenAnswer(call -> {
             addMapping(call.getArgument(0), call.getArgument(1), call.getArgument(2)); return null;
         });
@@ -269,12 +280,151 @@ abstract class MultigroupNewTargetContract {
                 assertEquals(entry.getValue(), after.get(entry.getKey()), entry.getKey());
             }
         }
-        if (mode.equals("omit-shared")) assertNull(findPage(202));
+        if (mode.equals("omit-shared")) {
+            assertNull(findPage(202));
+            assertEquals(List.of(201), slaveIds(101));
+        }
         else if (!mode.equals("new-master")) assertEquals(101, masterId(202));
         if (mode.equals("new-master")) {
             assertEquals(before.get("page:101"), snapshot().get("page:101"));
             assertEquals(101, masterId(201));
             assertEquals(101, masterId(202));
+        }
+    }
+
+    /** An editable folder alone does not authorize creating a linked page in either editor. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsNewCopyWithoutAddPageBeforeSavingMaster(boolean toolRequest) {
+        when(actor.getEditableGroups(true)).thenReturn("11,33");
+        when(actor.isDisabledItem("addPage")).thenReturn(true);
+        DocDetails submitted = submission(101, 11, 33, 44, 23);
+        Map<String, String> before = snapshot();
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            var denial = assertThrows(RuntimeException.class, () -> run(submitted, true, false));
+            assertEquals("admin.addPage.addPageDisabled.error", denial.getMessage());
+        }
+        verify(editor, never()).saveEditedDoc(any());
+        docs.verify(() -> DocDB.saveDoc(any()), never());
+        assertEquals(before, snapshot());
+    }
+
+    /** Editing content still synchronizes existing linked pages without the addPage permission. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void synchronizesExistingCopiesWithoutAddPage(boolean toolRequest) {
+        when(actor.isDisabledItem("addPage")).thenReturn(true);
+        DocDetails submitted = submission(101, 11, 33, 44);
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            run(submitted, true, false);
+        }
+        assertEquals(List.of(201, 202), slaveIds(101));
+        for (int id : List.of(101, 201, 202)) {
+            assertEquals("<p>updated</p>", findPage(id).getData());
+        }
+    }
+
+    /** Multiple deleted copies can share a trash folder. Its presence in the form must not affect their links. */
+    @ParameterizedTest
+    @CsvSource({"false, listed", "true, listed", "false, omitted", "true, omitted", "false, all", "true, all"})
+    void preservesTrashedCopiesOnSave(boolean toolRequest, String mode) {
+        when(groups.isInTrash(44)).thenReturn(true);
+        addMapping(405, 101, true);
+        boolean allTrashed = mode.equals("all");
+        when(groups.isInTrash(33)).thenReturn(allTrashed);
+        DocDetails submitted = submission(101, 11, 33);
+        submitted.setAvailable(true);
+        if (mode.equals("listed")) copies(submitted, 33, 44, 44);
+        if (allTrashed) copies(submitted);
+        Map<String, String> before = snapshot();
+
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            run(submitted, true, true);
+        }
+
+        assertEquals("<p>updated</p>", findPage(101).getData());
+        assertEquals(List.of(201, 202, 405), slaveIds(101));
+        if (!allTrashed) {
+            assertEquals("<p>updated</p>", findPage(201).getData());
+            assertTrue(findPage(201).isAvailable());
+        }
+        Map<String, String> after = snapshot();
+        for (int id : allTrashed ? List.of(201, 202, 405) : List.of(202, 405)) {
+            assertFalse(findPage(id).isAvailable());
+            for (String prefix : List.of("page:", "attrs:", "mapping:")) {
+                assertEquals(before.get(prefix + id), after.get(prefix + id), prefix + id);
+            }
+            verify(cache, never()).updateInternalCaches(id);
+            mirroring.verify(() -> DocMirroringServiceV9.getSyncId(id), never());
+        }
+        docs.verify(() -> DocDB.saveDoc(any()), times(allTrashed ? 0 : 1));
+        docs.verify(() -> DocDB.deleteDoc(anyInt(), any(), anyBoolean()), never());
+    }
+
+    /** A restored copy participates in the next update without creating a replacement. */
+    @Test
+    void synchronizesRestoredCopyAgain() {
+        when(groups.isInTrash(44)).thenReturn(true);
+        run(submission(101, 11, 33), true, false);
+        assertEquals(101, masterId(202));
+        assertEquals("<p>dummy 202</p>", findPage(202).getData());
+
+        DocDetails restored = findPage(202);
+        restored.setGroupId(23);
+        savePage(restored);
+        when(actor.isDisabledItem("addPage")).thenReturn(true);
+        run(submission(101, 11, 33, 23), true, false);
+        assertEquals(List.of(201, 202), slaveIds(101));
+        assertEquals("<p>updated</p>", findPage(202).getData());
+    }
+
+    /** A trash folder may appear in an existing link but cannot be a new copy destination. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsNewCopyInTrashBeforeSavingMaster(boolean toolRequest) {
+        when(actor.getEditableGroups(true)).thenReturn("");
+        when(groups.isInTrash(23)).thenReturn(true);
+        DocDetails submitted = submission(101, 11, 33, 44, 23);
+        Map<String, String> before = snapshot();
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(toolRequest);
+            var failure = assertThrows(RuntimeException.class, () -> run(submitted, true, false));
+            assertEquals("admin.editPage.error", failure.getMessage());
+        }
+        verify(editor, never()).saveEditedDoc(any());
+        assertEquals(before, snapshot());
+    }
+
+    /** Removing one or all assignments would permanently delete copies, even on a draft save. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void toolCannotRemoveLinkedCopies(boolean removeAll) {
+        DocDetails submitted = submission(101, 11, 33);
+        if (removeAll) copies(submitted);
+        Map<String, String> before = snapshot();
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(true);
+            var rejected = assertThrows(ResponseStatusException.class, () -> run(submitted, true, false));
+            assertEquals(409, rejected.getStatusCode().value());
+            verify(editor, never()).saveEditedDoc(any());
+            assertEquals(before, snapshot());
+        }
+    }
+
+    /** Tools can still edit content and add an authorized destination while retaining both linked copies. */
+    @Test
+    void toolCanKeepAndAddLinkedCopies() {
+        when(actor.getEditableGroups(true)).thenReturn("11,33");
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request)).thenReturn(true);
+            var submitted = submission(101, 11, 33, 44, 23);
+            run(submitted, true, false);
+            assertEquals(101, masterId(201));
+            assertEquals(101, masterId(202));
+            assertEquals(3, slaveIds(101).size());
         }
     }
 
@@ -336,6 +486,7 @@ abstract class MultigroupNewTargetContract {
     protected static DocDetails copy(DocDetails source) {
         DocDetails result = page(source.getDocId(), source.getGroupId());
         result.setTitle(source.getTitle()); result.setData(source.getData()); result.setVirtualPath(source.getVirtualPath());
+        result.setAvailable(source.isAvailable());
         result.setExternalLink(source.getExternalLink()); result.setSortPriority(source.getSortPriority());
         return result;
     }

@@ -1,14 +1,18 @@
 package sk.iway.iwcm.grideditor.generator;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.URISyntaxException;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.ImageTools;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 
 
@@ -25,67 +29,72 @@ public class ScreenshotGenerator {
      */
     public static ScreenShotPropBean generatePreview(ScreenShotPropBean properties)
     {
-        String[] args = new String[11];//4
-        args[0] = Constants.getString("grideditorPhantomjsPath")+getRuntimeFile();//phantomjs.exe";
-        IwcmFile f1 = new IwcmFile(args[0]);
+        IwcmFile f1 = new IwcmFile(Constants.getString("grideditorPhantomjsPath")+getRuntimeFile());
         IwcmFile f2 = new IwcmFile("C:/"+ScreenshotGenerator.getRuntimeFile());
         if(!f1.exists() && f2.exists())
         {
             f1 = f2;
-            args[0] = f2.getAbsolutePath();
         }
         String error = "";
-        if(!f1.exists())
+        if (!f1.isFile())
         {
-            error = "Binarny subor Phantomjs neexistuje nie je mozne generovat nahlady. Subor: " + args[0];
+            error = "Binarny subor Phantomjs neexistuje nie je mozne generovat nahlady. Subor: " + f1.getAbsolutePath();
             Logger.debug(ScreenshotGenerator.class, error);
             properties.getErrors().add(error);
         }
         else
         {
             //JS skript na generovanie nahladu
-            args[1] = Tools.getRealPath("/components/grideditor/phantom/phantomjs_screenshot.js");
-            IwcmFile fileScreenShotJs = new IwcmFile(args[1]);
-            if(!fileScreenShotJs.exists())
+            String script = Constants.getServletContext().getRealPath("/components/grideditor/phantom/phantomjs_screenshot.js");
+            if (script == null || !new File(script).isFile())
             {
-                error = "JS subor pre Phantomjs neexistuje nie je mozne generovat nahlady. Subor: " + args[1];
+                error = "JS subor pre Phantomjs neexistuje nie je mozne generovat nahlady. Subor: " + script;
                 Logger.debug(ScreenshotGenerator.class, error);
                 properties.getErrors().add(error);
                 properties.setResultNumber(5);
-                //return 5;
+                return properties;
             }
-            //web stranka
-            args[2] = (properties.getScreenshotUrl().startsWith("http")) ? properties.getScreenshotUrl() : "http://"+properties.getScreenshotUrl();
-            //nazov suboru-nahladu ktory bude vytvoreny
-            String generatedScreenshotFileName = convertDomainToImageName(properties.getScreenshotUrl());
-            String defaultScreenshotFilePath = Constants.getString("phantomjsFileUrl")+"screenshots/"+generatedScreenshotFileName;//Tools.getRealPath(Constants.getString("imagesRootDir") + "/screenshots/"+file_name);
-            String dirRealPath = Tools.getRealPath( properties.getSaveImageToPath());//Tools.getRealPath(Constants.getString("imagesRootDir") + "/screenshots/");
-
-            if (dirRealPath != null)
-            {
-                IwcmFile screenshotFile = new IwcmFile(dirRealPath);
-                if (screenshotFile.getParentFile().getParentFile().getParentFile().exists()==false)
-                    screenshotFile.getParentFile().getParentFile().getParentFile().mkdirs();
-                if (screenshotFile.getParentFile().getParentFile().exists()==false)
-                    screenshotFile.getParentFile().getParentFile().mkdirs();
-                if (screenshotFile.getParentFile().exists()==false)
-                    screenshotFile.getParentFile().mkdirs();
-            }
-
-            args[3] = fixImagePath(properties.getSaveImageToPath() ,defaultScreenshotFilePath);
-
-            args[4] = properties.getImageWidth()+"";//"920";//width
-            args[5] = properties.getImageHeight()+"";//"880";//height
-            args[6] = properties.getZoom()+"";//"1";//zoom
-            args[7] = properties.getTimeDelayMilisecond()+"";//"3000";//delay before screenshot
-            //ak potrebujeme nastavit cookie
-            args[8] = properties.getCookieHtmlData();
-            args[9] = getDomainName(properties.getScreenshotUrl());// domena pre cookies
-            args[10] = properties.isAutoHeigth()? "true" : "false";
             try
             {
-                Runtime rt = Runtime.getRuntime();
-                Process proc = rt.exec(args);
+                FileTools.validateCommandPath(script);
+                String url = properties.getScreenshotUrl();
+                if (Tools.isEmpty(url))
+                {
+                    throw new IllegalArgumentException("Missing screenshot URL");
+                }
+                if (!url.contains("://"))
+                {
+                    url = "http://" + url;
+                }
+                URI uri = new URI(url);
+                if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                        || uri.getHost() == null || uri.getUserInfo() != null || uri.getRawAuthority().endsWith(":"))
+                {
+                    throw new IllegalArgumentException("Invalid screenshot URL");
+                }
+
+                String generatedScreenshotFileName = convertDomainToImageName(uri.getHost() + uri.getPath());
+                String defaultScreenshotFilePath = Constants.getString("phantomjsFileUrl")+"screenshots/"+generatedScreenshotFileName;
+                String outputPath = new File(fixImagePath(properties.getSaveImageToPath(), defaultScreenshotFilePath)).getAbsolutePath();
+                FileTools.validateCommandPath(outputPath);
+                if (!ImageTools.isImage(outputPath))
+                {
+                    throw new IllegalArgumentException("Invalid screenshot image extension");
+                }
+                IwcmFile parent = new IwcmFile(outputPath).getParentFile();
+                if (!parent.exists())
+                {
+                    parent.mkdirs();
+                }
+
+                String[] args = {
+                    f1.getAbsolutePath(), script, url, outputPath,
+                    Integer.toString(properties.getImageWidth()), Integer.toString(properties.getImageHeight()),
+                    Integer.toString(properties.getZoom()), Integer.toString(properties.getTimeDelayMilisecond()),
+                    Tools.getStringValue(properties.getCookieHtmlData(), ""), getDomainName(url),
+                    Boolean.toString(properties.isAutoHeigth())
+                };
+                Process proc = new ProcessBuilder(args).start();
                 if(properties.isDebug())
                 {
                     InputStream stderr = proc.getErrorStream();
@@ -102,13 +111,15 @@ public class ScreenshotGenerator {
                     br.close();
                 }
                 properties.setResultNumber(proc.waitFor());
+                Logger.debug(ScreenshotGenerator.class,"exitValue: "+ properties.getResultNumber()+" "+outputPath);
+                properties.setSaveImageToPath(outputPath);
             }
             catch (Exception ex)
             {
+                properties.setResultNumber(5);
+                properties.getErrors().add(Prop.getInstance().getText("html_area.insert_image.error_occured"));
                 sk.iway.iwcm.Logger.error(ex);
             }
-            Logger.debug(ScreenshotGenerator.class,"exitValue: "+ properties.getResultNumber()+" "+fixImagePath(properties.getSaveImageToPath() ,defaultScreenshotFilePath));
-            properties.setSaveImageToPath(fixImagePath(properties.getSaveImageToPath() ,defaultScreenshotFilePath));
             return properties;
         }
         properties.setResultNumber(4);
@@ -130,7 +141,7 @@ public class ScreenshotGenerator {
             {
                 fixedPath =  fixedPath+"image.jpg" ;
             }
-            else if(fixedPath.indexOf(".") == -1)
+            else if (new File(fixedPath).getName().indexOf('.') == -1)
             {
                 fixedPath = fixedPath + ".jpg";
             }

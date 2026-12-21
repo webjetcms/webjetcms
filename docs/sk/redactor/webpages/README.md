@@ -123,7 +123,7 @@ V stromovej štruktúre priečinkov a stránok sa môžu zobraziť nasledovné t
 - <i class="ti ti-folder" role="presentation"></i> prázdna ikonka priečinku = nie je nezobrazený v menu
 - <i class="ti ti-map-pin" role="presentation"></i> stránka je zobrazená v menu
 - <i class="ti ti-map-pin-off" role="presentation"></i> stránka nie je zobrazená v menu
-- <i class="ti ti-folder-x" role="presentation"></i> nemáte práva na editáciu/zmazanie priečinku, v tomto priečinku nebudete vidieť ani žiaden zoznam web stránok (aj keď priečinok v skutočnosti web stránky obsahuje). Používa sa v prípade, keď máte povolené práva len na niektorý z podpriečinkov.
+- <i class="ti ti-folder-x" role="presentation"></i> priečinok vidíte v strome, ale nemôžete ho upraviť ani zmazať. Priamo v ňom vidíte iba stránky, ktoré vám správca výslovne pridelil. Po zapnutí možnosti **Zobraziť stránky aj z podadresárov** uvidíte aj stránky z podpriečinkov, ku ktorým máte prístup.
 - <i class="ti ti-exclamation-circle" style="color: #E00028;" role="presentation"></i> viacero zrkadlených priečinkov v rovnakom jazyku. Zobrazí sa pri zapnutej voľbe **Zobraziť zrkadlenie**.
 - <i class="ti ti-alert-triangle" style="color: #fabd00;" role="presentation"></i> zrkadlené priečinky majú rozdielnu hĺbku vnorenia. Zobrazí sa pri zapnutej voľbe **Zobraziť zrkadlenie**.
 - <i class="ti ti-lock" role="presentation"></i> zámok = dostupné len pre prihláseného návštevníka

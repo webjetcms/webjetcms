@@ -138,14 +138,17 @@ public class IwcmOutputStream extends OutputStream
 
 	/**
 	 * Discards S3 staging or the database entry and blocks created by this stream.
-	 * Local streams close normally.
+	 * Local streams close without recording the incomplete write in file history.
 	 *
 	 * @throws IOException if closing the stream or discarding an incomplete write fails
 	 */
 	public void abort() throws IOException {
 		if (s3Output != null) s3Output.abort();
 		else if (useDBStorage) abortDatabaseWrite();
-		else close();
+		else if (!localClosed) {
+			out.close();
+			localClosed = true;
+		}
 	}
 
 	@Override

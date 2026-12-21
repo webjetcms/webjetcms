@@ -100,6 +100,7 @@ public class FormsEntityBasic {
     private transient Integer count;
 
     @Lob
+    @jakarta.persistence.Convert(converter = FormDataAttributeConverter.class)
     private String data;
 
     @Column(name = "create_date")

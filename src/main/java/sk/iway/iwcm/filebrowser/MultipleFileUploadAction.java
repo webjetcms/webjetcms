@@ -1,10 +1,10 @@
 package sk.iway.iwcm.filebrowser;
 
 import java.awt.Dimension;
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -31,6 +31,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.FileIndexerTools;
 import sk.iway.iwcm.common.ImageTools;
 import sk.iway.iwcm.common.LogonTools;
@@ -43,11 +44,9 @@ import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.stat.SessionDetails;
 import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.system.context.ContextFilter;
-import sk.iway.iwcm.system.metadata.MetadataCleaner;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -207,7 +206,6 @@ public class MultipleFileUploadAction extends HttpServlet
 			for (Map.Entry<String,UploadedFile> me : set)
 			{
 				formFile = files.get(me.getKey());
-				cleanMetadata(formFile);
 				Logger.debug(MultipleFileUploadAction.class, "formFile="+formFile);
 				if (formFile != null && formFile.getFileSize() > 0)
 				{
@@ -257,15 +255,16 @@ public class MultipleFileUploadAction extends HttpServlet
 								{
 									IwcmFile f = new IwcmFile(realPath);
 
-									IwcmFsDB.writeFiletoDest(formFile.getInputStream(), new File(f.getPath()), formFile.getFileSize());
+									if (!saveUpload(formFile, f, request, out))
+									{
+										continue;
+									}
 
 									Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "Multiple file upload, file="+dir+"/"+fileName, -1, -1);
 
 									//ak je treba, aplikujem vodotlac na obrazky
 									GalleryDB.applyWatermarkOnUpload(f);
 
-									//zmaz temp subor
-									formFile.destroy();
 									//ak existuje adresar files, treba indexovat
 									if (FileIndexer.isFileIndexerConfigured())
 									{
@@ -276,7 +275,6 @@ public class MultipleFileUploadAction extends HttpServlet
 										FileIndexerTools.indexFile(dir + "/" + fileName, indexedFiles, request);
 										if (userInSessionExists==false) request.getSession().removeAttribute(Constants.USER_KEY);
 									}
-									//MetadataCleaner.removeMetadata(f);
 								}
 
 								out.println(getMessageForFile(request, true, dir, fileName));
@@ -317,7 +315,6 @@ public class MultipleFileUploadAction extends HttpServlet
 								fileName = DB.internationalToEnglish(fileName);
 								fileName = DocTools.removeChars(fileName);
 
-								BufferedInputStream buffReader = new BufferedInputStream(formFile.getInputStream());
 								String realPath = null;
 
 								Prop prop = Prop.getInstance(Constants.getServletContext(), request);
@@ -336,18 +333,15 @@ public class MultipleFileUploadAction extends HttpServlet
 									{
 										IwcmFile f = new IwcmFile(realPath);
 
-										//odstranime metadata este pred dalsim spracovanim suborov v galerii
-										//MetadataCleaner.removeMetadata(f);
-
-										IwcmFsDB.writeFiletoDest(formFile.getInputStream(), new File(f.getPath()),formFile.getFileSize());
+										if (!saveUpload(formFile, f, request, out))
+										{
+											continue;
+										}
 
 										Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "Multiple file upload, file="+dir+"/"+fileName, -1, -1);
 
 										//ak je treba, aplikujem vodotlac na obrazky
 										GalleryDB.applyWatermarkOnUpload(f);
-
-										//zmaz temp subor
-										formFile.destroy();
 
 										if (VideoConvert.isVideoFile(fNameLC))
 										{
@@ -386,7 +380,6 @@ public class MultipleFileUploadAction extends HttpServlet
 										}
 									}
 								}
-								buffReader.close();
 								out.println(getMessageForFile(request, false, dir, fileName));
 								if (fileNameFallback==null) fileNameFallback = fileName;
 							}
@@ -412,25 +405,44 @@ public class MultipleFileUploadAction extends HttpServlet
 		out.close();
 	}
 
+	private boolean saveUpload(UploadedFile upload, IwcmFile target, HttpServletRequest request, PrintWriter out) throws IOException
+	{
+		try
+		{
+			var result = FileBrowserTools.saveUploadWithResult(upload.getInputStream(), target, upload.getFileSize(), upload.getFileName());
+			if (result != FileBrowserTools.UploadResult.SAVED)
+			{
+				out.println(getMessage(request, false, Prop.getInstance(request).getText(result.getErrorKey())));
+				return false;
+			}
+			return true;
+		}
+		finally
+		{
+			upload.destroy();
+		}
+	}
+
+	/** Legacy callers own the cleaned copy until they destroy the uploaded file. */
 	public static void cleanMetadata(UploadedFile uploadedFile)
 	{
-//		String fileName = formFile.get
-		String metadataRemoverCommand = Constants.getString("metadataRemoverCommand");
-		if (Tools.isNotEmpty(metadataRemoverCommand) && uploadedFile != null)
+		if (uploadedFile == null || Tools.isEmpty(Constants.getString("metadataRemoverCommand")))
 		{
-			try
-			{
-				File tempFile = File.createTempFile("upload", uploadedFile.getFileName());
-				IwcmFile tempIwcm = new IwcmFile(tempFile);
-				IwcmFsDB.writeFiletoDest(uploadedFile.getInputStream(), tempFile, 0);
-				MetadataCleaner.removeMetadata(tempIwcm);
-				uploadedFile.setLocalFile(tempIwcm);
-			} catch (IOException e)
-			{
-				sk.iway.iwcm.Logger.error(e);
-			}
+			return;
 		}
-
+		try
+		{
+			IwcmFile cleaned = FileBrowserTools.cleanMetadata(uploadedFile.getInputStream(), uploadedFile.getFileSize(), uploadedFile.getFileName(), true);
+			if (cleaned == null)
+			{
+				throw new IOException("Metadata cleaning failed");
+			}
+			uploadedFile.setLocalFile(cleaned);
+		}
+		catch (IOException ex)
+		{
+			throw new UncheckedIOException(ex);
+		}
 	}
 
 	private String getMessageForFile(HttpServletRequest request, boolean result, String dir, String fileName) {

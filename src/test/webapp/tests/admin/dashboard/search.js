@@ -307,6 +307,9 @@ Scenario('Documentation reuses pending and completed results when changing scope
     I.waitForFunction(() => typeof window.autotestReleaseDocumentation === 'function', 15);
     I.seeElement(`${scopes} [data-scope="documentation"][aria-busy="true"] .md-quick-search__spinner`);
     I.clickCss(`${scopes} [data-scope="documentation"]`);
+    // The documentation tooltip can cover All when the scope buttons wrap as counts arrive.
+    I.moveCursorTo(input);
+    I.waitForDetached(`${modal} .tooltip`, 5);
     I.clickCss(`${scopes} [data-scope="all"]`);
     I.clickCss(`${scopes} [data-scope="documentation"]`);
     I.assertEqual(await I.executeScript(() => window.autotestDocumentationRequests), 1,

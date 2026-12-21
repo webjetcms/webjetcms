@@ -24,8 +24,6 @@ import net.sourceforge.stripes.controller.StripesRequestWrapper;
 import net.sourceforge.stripes.exception.StripesServletException;
 import net.sourceforge.stripes.mock.MockHttpServletRequest;
 import net.sourceforge.stripes.mock.MockHttpServletResponse;
-import sk.iway.Password;
-import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
@@ -309,6 +307,13 @@ public class EditorToolsForCore {
 
     public static String renderIncludes(DocDetails doc, boolean addInternationalToEnglishSection, HttpServletRequest request)
     {
+        if (request == null)
+        {
+            // Background indexing needs a request before the page language and attributes are set.
+            return FulltextRequest.render(doc.getVirtualPath(), doc.getGroupId(),
+                    renderRequest -> renderIncludes(doc, addInternationalToEnglishSection, renderRequest));
+        }
+
         GroupsDB groupsDB = GroupsDB.getInstance();
         TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
         GroupDetails group = groupsDB.getGroup(doc.getGroupId());
@@ -371,7 +376,13 @@ public class EditorToolsForCore {
 
     public static String renderIncludes(String data, boolean addInternationalToEnglishSection, HttpServletRequest request)
     {
-        if (request != null) request.setAttribute("renderingIncludes", true);
+        if (request == null)
+        {
+            return FulltextRequest.render(null, 0,
+                    renderRequest -> renderIncludes(data, addInternationalToEnglishSection, renderRequest));
+        }
+
+        request.setAttribute("renderingIncludes", true);
         String renderedData = null;
         String includeFileName = "/components/_common/fulltext_preview.jsp";
         StringBuilder htmlCode = null;
@@ -380,77 +391,58 @@ public class EditorToolsForCore {
 
         try
         {
-            if (request!=null)
-            {
+            MockHttpServletResponse response = new MockHttpServletResponse() {
+                @Override
+                public String getHeader(String name) {
+                    Collection<String> values = getHeaders(name);
+                    if (values.isEmpty()) return null;
+                    return values.iterator().next();
+                }
 
-                WJResponseWrapper respWrapper = null;
-                MockHttpServletResponse response = new MockHttpServletResponse() {
-                    @Override
-                    public String getHeader(String name) {
-                        Collection<String> values = getHeaders(name);
-                        if (values.isEmpty()) return null;
-                        return values.iterator().next();
-                    }
-
-                    @Override
-                    public Collection<String> getHeaders(String name) {
-                        List<String> values = new ArrayList<>();
-                        for (Map.Entry<String, List<Object>> header : getHeaderMap().entrySet()) {
-                            if (header.getKey().equalsIgnoreCase(name)) {
-                                for (Object value : header.getValue()) {
-                                    if (value != null) values.add(String.valueOf(value));
-                                }
+                @Override
+                public Collection<String> getHeaders(String name) {
+                    List<String> values = new ArrayList<>();
+                    for (Map.Entry<String, List<Object>> header : getHeaderMap().entrySet()) {
+                        if (header.getKey().equalsIgnoreCase(name)) {
+                            for (Object value : header.getValue()) {
+                                if (value != null) values.add(String.valueOf(value));
                             }
                         }
-                        return values;
                     }
-
-                    @Override
-                    public Collection<String> getHeaderNames() {
-                        return new ArrayList<>(getHeaderMap().keySet());
-                    }
-                };
-                respWrapper = new WJResponseWrapper(response, request);
-                // Use the response with header accessors instead of the wrapper's default Stripes mock.
-                respWrapper.setResponse(response);
-                HttpServletRequest renderRequest =
-                        request instanceof MockHttpServletRequest ? wrapForStripes(request) : request;
-
-                if (originalAttributes == null || request instanceof MockHttpServletRequest)
-                {
-                    // Synthetic requests need their own scope even when the caller has a Spring request context.
-                    temporaryAttributes = new ServletRequestAttributes(renderRequest, respWrapper);
-                    RequestContextHolder.setRequestAttributes(temporaryAttributes);
+                    return values;
                 }
 
-                request.setAttribute("fulltext_preview", data);
-
-                RequestDispatcher dispatcher;
-                if (request instanceof MockHttpServletRequest) {
-                    dispatcher = Constants.getServletContext().getRequestDispatcher(includeFileName);
-                } else {
-                    dispatcher = request.getRequestDispatcher(includeFileName);
+                @Override
+                public Collection<String> getHeaderNames() {
+                    return new ArrayList<>(getHeaderMap().keySet());
                 }
-                dispatcher.include(renderRequest, respWrapper);
+            };
+            WJResponseWrapper respWrapper = new WJResponseWrapper(response, request);
+            // Use the response with header accessors instead of the wrapper's default Stripes mock.
+            respWrapper.setResponse(response);
+            HttpServletRequest renderRequest =
+                    request instanceof MockHttpServletRequest ? wrapForStripes(request) : request;
 
-                if (Tools.isEmpty(respWrapper.getRedirectURL()))
-                {
-                    htmlCode = new StringBuilder(respWrapper.getStrWriterAsString());
-                }
-            }
-            else
+            if (originalAttributes == null || request instanceof MockHttpServletRequest)
             {
-                //ak nemame request musime spravit loopback connect
-                Cache c = Cache.getInstance();
-                String CACKE_KEY = "fulltext_preview-"+ Tools.getNow()+"-"+ Password.generatePassword(10);
-                c.setObject(CACKE_KEY, data, 5);
+                // Synthetic requests need their own scope even when the caller has a Spring request context.
+                temporaryAttributes = new ServletRequestAttributes(renderRequest, respWrapper);
+                RequestContextHolder.setRequestAttributes(temporaryAttributes);
+            }
 
-                String downloaded = Tools.downloadUrl(Tools.getBaseHrefLoopback(null)+includeFileName+"?key="+CACKE_KEY);
-                if (Tools.isNotEmpty(downloaded))
-                {
-                    htmlCode = new StringBuilder(downloaded);
-                }
-                c.removeObject(CACKE_KEY);
+            request.setAttribute("fulltext_preview", data);
+
+            RequestDispatcher dispatcher;
+            if (request instanceof MockHttpServletRequest) {
+                dispatcher = Constants.getServletContext().getRequestDispatcher(includeFileName);
+            } else {
+                dispatcher = request.getRequestDispatcher(includeFileName);
+            }
+            dispatcher.include(renderRequest, respWrapper);
+
+            if (Tools.isEmpty(respWrapper.getRedirectURL()))
+            {
+                htmlCode = new StringBuilder(respWrapper.getStrWriterAsString());
             }
 
             if (htmlCode != null && htmlCode.length()>0)
@@ -492,7 +484,7 @@ public class EditorToolsForCore {
 
         //nastala exception, radsej to do FT indexu nedame
         if (renderedData!=null && renderedData.contains("iwcm.tags.WriteTag.writeText")) renderedData = null;
-        if (request != null) request.removeAttribute("renderingIncludes");
+        request.removeAttribute("renderingIncludes");
 
         return renderedData;
     }

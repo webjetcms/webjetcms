@@ -1,15 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 const jquery = require('jquery');
 const moment = require('moment/min/moment-with-locales');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const readAdmin = file => fs.readFileSync(path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js', file), 'utf8')
-    .replace(/^import .+;\r?$/gm, '').replace(/^export /gm, '');
+const readAdmin = file => readAdminSource('src/js/' + file);
 const suggestion = title => [{ doc_id: 42, title, label: '/banner.html' }];
 const emptyPage = { content: [], totalElements: 0, last: true };
 const pageItems = (source, offset = 0) => Array.from({ length: 10 }, (_, index) => {
@@ -83,6 +82,7 @@ function fixture(t, denied = [], options = {}) {
             dispose() {}
         },
         WJ: { translate: (key, params = []) => [key, ...params].join(' '), initTooltip: () => {},
+            htmlToText: label => label,
             getAdminSetting: name => adminSettings.get(name),
             setAdminSetting: (name, value) => adminSettings.set(name, value),
             keepSessionShowLogoffMessage: () => notifications.push('signedOut'),
@@ -99,6 +99,7 @@ function fixture(t, denied = [], options = {}) {
     const dateStart = webjet.indexOf('    function _formatTime(');
     vm.runInContext(`{ ${webjet.slice(dateStart, webjet.indexOf('    function formatDateTimeSeconds(', dateStart))}\nWJ.formatDateTime = formatDateTime; }`, context);
     window.webjetTranslationService = { translate: key => key.endsWith('.documentationExternalNotice.js') ? `${key} {1}`
+        : /\.(conversationTokens|folderReply|sourceField)\.js$/.test(key) ? key + ' {1}'
         : key.endsWith('.resultCount.js') ? `${key} {1}: {2}` : key };
     const translateStart = webjet.indexOf('    function translate(');
     vm.runInContext(`{ ${webjet.slice(translateStart, webjet.indexOf('    function showHelpWindow(', translateStart))}\nWJ.translate = (key, ...params) => translate(key, params); }`, context);
@@ -107,20 +108,22 @@ function fixture(t, denied = [], options = {}) {
     vm.runInContext(`${readAdmin('documentation-links.js')}\nWJ.getDocumentationUrl = getDocumentationUrl;`, context);
     vm.runInContext(`{ ${readAdmin('dashboard/widget-utils.js')}; Object.assign(this, { node, icon, localUrl, containNativeScroll, fetchJson }); }`, context);
     vm.runInContext(readAdmin('admin-menu.js'), context);
+    vm.runInContext(readAdmin('inert-markdown.js'), context);
     vm.runInContext(`{ ${readAdmin('documentation-search.js')}; Object.assign(this, { documentationUrl, documentationMarkdown }); }`, context);
     if (options.aiChat) {
         vm.runInContext(`${readAdmin('select-picker.js')}\nWJ.initSelectPicker = initSelectPicker;`, context);
         const tooltipStart = webjet.indexOf('    function initTooltip(');
         vm.runInContext(`${webjet.slice(tooltipStart, webjet.indexOf('\n    /**', tooltipStart))}\nWJ.initTooltip = initTooltip;`, context);
-        vm.runInContext(readAdmin('ai/chat-history-api.js'), context);
-        vm.runInContext(readAdmin('ai/chat-tooltips.js'), context);
-        vm.runInContext(readAdmin('ai/ai-response-parser.js'), context);
+        vm.runInContext(readAdminSource('src/js/ai/chat-history-api.js', 'src/js/ai/ai-rest-transport.js',
+            'src/js/ai/ai-tool-transport.js', 'src/js/ai/chat-tooltips.js'), context);
+        vm.runInContext(`{ ${readAdmin('ai/chat-references.js')}; this.initChatReferences = initChatReferences; }`, context);
+        vm.runInContext(readAdminSource('src/js/ai/ai-token-usage.js', 'src/js/ai/ai-response-parser.js'), context);
         vm.runInContext(`{ ${readAdmin('ai/html-preview.js')}; Object.assign(this, { HtmlPreview, editorPreviewContext }); }`, context);
         vm.runInContext(`${readAdmin('ai/ai-chat.js')}\nthis.AiChat = AiChat;`, context);
         vm.runInContext(`{ ${readAdmin('ai/ai-chat-host.js')}; Object.assign(this, { AiChatHost }); }`, context);
         if (options.editorChat) {
-            vm.runInContext(readAdmin('../../npm_packages/webjetdatatables/ai/ai-execution-result.js'), context);
-            vm.runInContext(`${readAdmin('../../npm_packages/webjetdatatables/editor-ai.js')}\nthis.EditorAi = EditorAi;`, context);
+            vm.runInContext(readAdminSource('npm_packages/webjetdatatables/ai/ai-execution-result.js'), context);
+            vm.runInContext(`${readAdminSource('npm_packages/webjetdatatables/editor-ai.js')}\nthis.EditorAi = EditorAi;`, context);
         }
     }
     vm.runInContext(`${readAdmin('quick-search.js')}\nthis.QuickSearch = QuickSearch;`, context);
@@ -135,8 +138,9 @@ function fixture(t, denied = [], options = {}) {
     const editorChat = (assistant, inputValue = '<p>Existing page</p>', columnOptions = {}, record = {}) => {
         const values = { data: inputValue, id: record.id };
         const editor = Object.assign(Object.create(context.EditorAi.prototype), {
-            EDITOR: { get: field => values[field], mode: () => record.mode || 'edit', ids: () => record.ids || [values.id],
-                TABLE: record.url ? { DATA: { url: record.url, editorId: 'id' } } : undefined },
+            EDITOR: { get: field => values[field], field: () => undefined, mode: () => record.mode || 'edit', ids: () => record.ids || [values.id],
+                TABLE: record.url ? { DATA: { url: record.url, editorId: 'id',
+                    fields: [{ name: 'data', label: 'Page body' }, { name: 'title', label: 'Title' }] } } : undefined },
             chatConversations: new Map(), chatApplyingFields: new Map(), undoField: null,
             aiUserInterface: { _showLoader() {}, _hideLoader() {}, setCurrentStatus() {} }
         });
@@ -1177,14 +1181,149 @@ async function openChat(f, assistants = chatAssistants) {
     return f.controller.chatPanel.querySelector('.ai-chat-input');
 }
 
+const savedChatAssistants = chatAssistants.map(assistant => ({ ...assistant, persistentChat: true }));
+
+async function chatFixture(t, assistants, options = {}) {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true, ...options });
+    const input = await openChat(f, assistants);
+    return { f, input, host: f.controller.chat };
+}
+
 function typeChat(input, value) {
     input.value = value;
     input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true }));
 }
 
-function sendChat(input) {
+function sendChat(input, prompt) {
+    if (prompt !== undefined) typeChat(input, prompt);
     input.dispatchEvent(new input.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 }
+
+test('Chat $ picker filters authorized references and inserts without sending', async t => {
+    const { f, input } = await chatFixture(t);
+    const win = input.ownerDocument.defaultView;
+    win.HTMLElement.prototype.scrollIntoView = () => {};
+    const key = key => input.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const menu = f.controller.chatPanel.querySelector('.ai-chat-references');
+    const catalog = {
+        skills: [{ name: 'Kontrola stránok (SK)', description: 'Check content' }],
+        tools: [{ name: 'webpages_add', description: '<b>Add page</b>', httpMethod: 'POST' }]
+    };
+    typeChat(input, 'Use $');
+    const request = f.requests.at(-1);
+    assert.equal(request.url.pathname, '/admin/rest/ai/assistant/references/');
+    assert.equal(request.url.searchParams.get('assistantId'), '7');
+    await f.respond(request, catalog);
+    assert.equal(menu.querySelectorAll('[role=group]').length, 2);
+    assert.equal(menu.querySelector('.badge[data-method=POST]').textContent, 'POST');
+    assert.equal(menu.querySelector('[role=option] .ti-tool').dataset.method, 'POST');
+    assert.equal(menu.querySelector('b'), null);
+    const tool = menu.querySelector('[data-method=POST]').closest('[role=option]');
+    assert.equal(tool.hasAttribute('title'), false);
+    tool.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    f.advance(1000);
+    assert.equal(win.document.querySelector('.tooltip-ai'), null);
+    assert.equal(tool.querySelector('small').textContent, '<b>Add page</b>');
+    typeChat(input, 'Use $webpages');
+    assert.equal(menu.querySelectorAll('[role=option]').length, 1);
+    typeChat(input, 'Use $');
+    key('ArrowDown');
+    key('Enter');
+    assert.equal(input.value, 'Use @tool(webpages_add)');
+    assert.equal(menu.hidden, true);
+    typeChat(input, input.value + ' $');
+    const next = f.requests.at(-1);
+    typeChat(input, input.value + 'kontrola stranok');
+    assert.equal(f.requests.at(-1), next);
+    await f.respond(next, catalog);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 1);
+    key('Tab');
+    assert.equal(input.value, 'Use @tool(webpages_add) @skill(Kontrola stránok (SK))');
+    const highlights = f.controller.chatPanel.querySelector('.ai-chat-highlights');
+    assert.equal(highlights.textContent, input.value);
+    assert.deepEqual([...highlights.children].map(span => span.dataset.reference), ['tool', 'skill']);
+    assert.equal(highlights.lastElementChild.textContent, '@skill(Kontrola stránok (SK))');
+    assert.equal(highlights.firstElementChild.dataset.method, 'POST');
+    assert.equal(f.chatRequests.length, 0);
+    sendChat(input);
+    assert.equal(f.chatRequests.length, 1);
+    assert.equal(highlights.textContent, '');
+});
+
+test('Chat reference filters count matches, browse the full category and insert the stable group key', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true });
+    f.controller.root.ownerDocument.defaultView.webjetTranslationService.translate = key =>
+        key.endsWith('.group_count.js') ? 'Tools: {1}' : key;
+    const input = await openChat(f);
+    const menu = f.controller.chatPanel.querySelector('.ai-chat-references');
+    const filter = kind => menu.querySelector('[data-filter="' + kind + '"]');
+    const counts = () => [...menu.querySelectorAll('[data-filter] span')].map(node => Number(node.textContent));
+    const catalog = {
+        skills: [{ name: 'PageBuilder' }],
+        groups: [{ name: 'sk.example.PagesController', description: 'Webové stránky', toolCount: 3 }],
+        tools: ['get', 'add', 'edit'].map(name => ({ name: 'pages_' + name, httpMethod: name === 'get' ? 'GET' : 'POST' }))
+    };
+    typeChat(input, 'Use $');
+    const request = f.requests.at(-1);
+    await f.respond(request, catalog);
+    assert.deepEqual(counts(), [5, 1, 1, 3]);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 4);
+    filter('tool').click();
+    assert.equal(menu.querySelectorAll('[role=option]').length, 3);
+    typeChat(input, 'Use $post');
+    assert.deepEqual(counts(), [2, 0, 0, 2]);
+    assert.equal(menu.querySelectorAll('[role=option]').length, 2);
+    typeChat(input, 'Use $webove');
+    assert.deepEqual(counts(), [1, 0, 1, 0]);
+    assert.equal(menu.querySelector('[role=option]'), null);
+    filter('group').click();
+    assert.equal(filter('group').getAttribute('aria-pressed'), 'true');
+    assert.equal(menu.querySelector('strong').textContent, 'Webové stránky');
+    assert.equal(menu.querySelector('.badge').textContent, 'Tools: 3');
+    assert.equal(f.requests.at(-1), request);
+    menu.querySelector('strong').click();
+    assert.equal(input.value, 'Use @group(sk.example.PagesController)');
+    assert.equal(f.controller.chatPanel.querySelector('[data-reference=group]').textContent, '@group(sk.example.PagesController)');
+    assert.equal(f.chatRequests.length, 0);
+    typeChat(input, '$');
+    await f.respond(f.requests.at(-1), catalog);
+    assert.equal(filter('all').getAttribute('aria-pressed'), 'true');
+});
+
+test('Chat highlights only complete references and preserves literal draft text across tabs', async t => {
+    const { f, input } = await chatFixture(t);
+    const draft = '<b>@skill(Review pages)</b>\n@tool(webpages_add) @skill(incomplete';
+    typeChat(input, draft);
+    const catalog = { tools: [{ name: 'webpages_add', httpMethod: 'POST' }] };
+    await f.respond(f.requests.at(-1), catalog);
+    assert.equal(f.controller.chatPanel.querySelector('[data-reference=tool]').dataset.method, 'POST');
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-references').hidden, true);
+    f.controller.chips.get('all').click();
+    f.controller.chips.get('aiChat').click();
+    await f.respond(f.requests.at(-1), catalog);
+    const highlights = f.controller.chatPanel.querySelector('.ai-chat-highlights');
+    assert.equal(highlights.querySelector('[data-reference=tool]').dataset.method, 'POST');
+    assert.equal(highlights.textContent, draft);
+    assert.equal(highlights.querySelector('b'), null);
+    assert.deepEqual([...highlights.children].map(span => span.textContent), ['@skill(Review pages)', '@tool(webpages_add)']);
+    typeChat(input, '@skill(incomplete');
+    assert.equal(highlights.children.length, 0);
+});
+
+test('Escape dismisses pending chat suggestions and ignores a late response', async t => {
+    const { f, input } = await chatFixture(t);
+    typeChat(input, '$');
+    const request = f.requests.at(-1);
+    input.dispatchEvent(new input.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(request.signal.aborted, true);
+    await f.respond(request, { skills: [{ name: 'Late' }], tools: [] });
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-references').hidden, true);
+    assert.equal(input.value, '$');
+    typeChat(input, 'The price is $15');
+    assert.equal(f.requests.at(-1), request);
+    sendChat(input);
+    assert.equal(f.chatRequests.length, 1);
+});
 
 function selectChatAssistant(host, id) {
     host.select.value = String(id);
@@ -1192,22 +1331,23 @@ function selectChatAssistant(host, id) {
 }
 
 /** Opens a saved conversation through the real history request and response path. */
-async function openSavedChat(f, id, answer) {
+async function openSavedChat(f, id, answer, thread = {}) {
+    const answers = Array.isArray(answer) ? answer : [{ id: id + '-answer', text: answer }];
     const opening = f.controller.chat.openThread(id);
-    await f.respond(f.requests.at(-1), {
-        thread: { id, assistantId: 7, canContinue: true, revision: 1 },
+    const detail = {
+        thread: { id, assistantId: 7, canContinue: true, revision: 1, ...thread },
         messages: [
             { id: `${id}-question`, role: 'user', text: 'Saved question', status: 'complete' },
-            { id: `${id}-answer`, turnId: `${id}-question`, role: 'assistant', text: answer, status: 'complete' }
+            ...answers.map(reply => ({ turnId: id + '-question', role: 'assistant', status: 'complete', ...reply }))
         ]
-    });
+    };
+    await f.respond(f.requests.at(-1), detail);
     await opening;
+    return detail;
 }
 
 test('Chat tooltips keep conversation titles literal and disappear when the chat closes', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { f, input, host } = await chatFixture(t, savedChatAssistants);
     const document = input.ownerDocument;
     const { window } = document.defaultView;
     const hover = element => element.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
@@ -1330,10 +1470,8 @@ test('Chat history ignores stale search responses and distinguishes no matches f
 });
 
 test('Saved chat attachments can be selected, removed and sent without a text prompt', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const chat = f.controller.chat.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
+    const chat = host.chat;
     const file = new File(['Private document'], 'notes.txt', { type: 'text/plain' });
     assert.equal(chat.element.querySelector('.btn-ai-chat-attach').disabled, false);
     chat._addAttachments([file]);
@@ -1360,9 +1498,7 @@ test('Saved chat attachments can be selected, removed and sent without a text pr
 });
 
 test('File drops across the chat host attach once to the active conversation', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { host } = await chatFixture(t, savedChatAssistants);
     const first = host.chat;
     const file = new File(['Document'], 'notes.txt', { type: 'text/plain' });
     const drop = target => {
@@ -1383,10 +1519,8 @@ test('File drops across the chat host attach once to the active conversation', a
 });
 
 test('Saved chat rejects unsupported and excessive attachments without discarding the draft', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const chat = f.controller.chat.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
+    const chat = host.chat;
     typeChat(chat.$input[0], 'Keep this draft');
     chat._addAttachments([new File(['test'], 'script.jsp')]);
     assert.equal(chat.state.attachments.length, 0);
@@ -1399,8 +1533,7 @@ test('Saved chat rejects unsupported and excessive attachments without discardin
 });
 
 test('Dialog window controls restore the default size without interrupting a chat or losing its draft', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
+    const { f, input } = await chatFixture(t);
     const { dialog, root } = f.controller;
     const control = root.querySelector('.md-quick-search__window-control');
     const close = root.querySelector('.md-quick-search__close');
@@ -1411,8 +1544,7 @@ test('Dialog window controls restore the default size without interrupting a cha
     assert.equal(close.getAttribute('aria-label'), 'datatables.modal.close.js');
     assert.equal(close.getAttribute('aria-keyshortcuts'), 'Escape');
     assert.equal(close.hasAttribute('title'), false);
-    typeChat(input, 'First question');
-    sendChat(input);
+    sendChat(input, 'First question');
     typeChat(input, 'An unsent follow-up');
     const chat = f.controller.chat.chat;
     const pending = chat.state.pending;
@@ -1494,23 +1626,104 @@ test('AI Chat requires permission and ordinary searches never load or send a cha
     assert.equal(allowed.chatRequests.length, 0);
 });
 
+test('Chat updates one numbered plan, keeps titles literal and collapses a completed plan', async t => {
+    const { f, input } = await chatFixture(t);
+    input.ownerDocument.defaultView.webjetTranslationService.translate = key =>
+        /plan\.(title|complete)\.js$/.test(key) ? key + ' {1}/{2}' : key;
+    sendChat(input, 'Review pages');
+    const chat = f.controller.chat.chat;
+    const request = f.chatRequests[0];
+    const plan = () => chat.element.querySelector('.ai-chat-plan');
+    assert.equal(plan(), null);
+    const first = { title: '<b>Find pages</b>', status: 'in_progress', current: 0, total: 4 };
+    const second = { title: 'Review titles', status: 'pending' };
+    request.callbacks.onPlan({ steps: [first, second] });
+    const card = plan();
+    assert.equal(card.open, true);
+    assert.equal(card.querySelectorAll('ol > li').length, 2);
+    assert.equal(card.querySelector('b'), null);
+    assert.match(card.querySelector('[aria-current=step]').textContent, /<b>Find pages<\/b> \(0\/4\)/);
+    assert.match(chat.$planProgress.text(), /Find pages/);
+    assert.equal(card.querySelectorAll('.spinner-border').length, 1);
+    assert.ok(card.querySelector('[aria-current=step] .spinner-border'));
+    request.callbacks.onToolActivity('find');
+    request.callbacks.onToolActivity(null, true, true);
+    assert.match(chat.$planProgress.text(), /Find pages/, 'A partial count keeps the current step active.');
+    request.callbacks.onPlan({ steps: [{ ...first, current: 4 }, second] });
+    request.callbacks.onToolActivity('find');
+    request.callbacks.onToolActivity(null, true, true);
+    assert.ok(card.querySelector('li:first-child .ti-circle-check'));
+    assert.ok(card.querySelector('li:nth-child(2) .spinner-border'), 'The loader moves during work between tool calls.');
+    card.open = false;
+    const done = { ...first, status: 'completed', current: 4 };
+    request.callbacks.onPlan({ steps: [done, { ...second, status: 'in_progress' }] });
+    assert.equal(plan(), card);
+    assert.equal(card.open, false, 'A progress update preserves a manual collapse.');
+    assert.match(card.querySelector('summary').textContent, /1\/2$/);
+    assert.match(chat.$planProgress.text(), /Review titles/);
+    card.open = true;
+    request.callbacks.onPlan({ steps: [done, { ...second, status: 'completed' }] });
+    request.resolve({ success: true, response: 'Reviewed' });
+    await tick();
+    assert.equal(card.open, false);
+    assert.match(card.querySelector('summary').textContent, /plan.complete.js 2\/2$/);
+    assert.equal(chat.$planProgress.text(), '');
+    assert.equal(card.querySelector('.spinner-border'), null);
+    card.open = true;
+    chat.refresh();
+    assert.equal(card.open, true);
+});
+
+test('Saved plans retain unfinished steps and retries discard stale progress', async t => {
+    const { f } = await chatFixture(t, [savedChatAssistants[0]]);
+    const plan = { steps: [
+        { title: 'Inspect pages', status: 'in_progress' },
+        { title: 'Review', status: 'waiting' },
+        { title: 'Update', status: 'skipped' }
+    ] };
+    await openSavedChat(f, 'plan-thread', [{ id: 'answer', text: '', status: 'stopped', retryable: true, plan }]);
+    const chat = f.controller.chat.chat;
+    const card = chat.element.querySelector('.ai-chat-plan');
+    assert.equal(card.open, true);
+    assert.equal(card.querySelector('[aria-current=step]'), null);
+    assert.match(card.querySelector('li').textContent, /plan.unfinished.js/);
+    assert.deepEqual([...card.querySelectorAll('li')].map(row => row.dataset.status), ['unfinished', 'waiting', 'skipped']);
+    const retry = chat.send('Saved question', chat.state.messages.at(-1));
+    assert.equal(chat.element.querySelector('.ai-chat-plan'), null);
+    f.chatRequests[0].resolve({ success: true, response: 'Done' });
+    await retry;
+});
+
 test('AI Chat sends no webpage context and completed responses expose only Copy', async t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true });
     f.type('a search term that must not become the chat prompt');
     const input = await openChat(f);
     assert.equal(input.value, '');
-    typeChat(input, 'Write a short announcement');
-    sendChat(input);
+    sendChat(input, 'Write a short announcement');
     assert.equal(f.chatRequests.length, 1);
     assert.deepEqual(JSON.parse(JSON.stringify(f.chatRequests[0].inputData)), {
         inputValue: '', inputValueType: 'text', outputValueType: 'text', userPrompt: 'Write a short announcement'
     });
+    const { callbacks } = f.chatRequests[0];
+    callbacks.onToolActivity('invalid_lookup');
+    callbacks.onToolActivity(null, false);
+    callbacks.onToolActivity('list_records');
+    const activity = f.controller.chatPanel.querySelector('.ai-chat-assistant .ai-chat-tool-activity');
+    assert.equal(activity.querySelector('li').textContent, 'list_records');
+    activity.open = true;
+    callbacks.onToolActivity(null);
+    callbacks.onToolActivity('read_record');
+    assert.deepEqual(Array.from(activity.querySelectorAll('li'), item => item.textContent), ['list_records', 'read_record']);
+    callbacks.onToolActivity(null);
     const reply = '<p>Our announcement</p>';
     f.chatRequests[0].resolve({ success: true, response: reply });
     await tick();
     const message = f.controller.chatPanel.querySelector('.ai-chat-assistant');
-    assert.equal(message.querySelector('details code').textContent, reply);
-    assert.equal(message.querySelector('details').open, true);
+    assert.equal(activity.open, true);
+    assert.equal(activity.querySelectorAll('li').length, 2);
+    const preview = message.querySelector('.ai-chat-html-response');
+    assert.equal(preview.querySelector('code').textContent, reply);
+    assert.equal(preview.open, true);
     assert.equal(message.querySelector('.ai-chat-message-text p'), null, 'Raw HTML must remain inert text.');
     const actions = message.querySelectorAll('.ai-chat-message-actions button');
     assert.equal(actions.length, 1);
@@ -1519,18 +1732,29 @@ test('AI Chat sends no webpage context and completed responses expose only Copy'
 
 test('AI Chat renders streamed Markdown tables and copies the original response while user prompts stay literal', async t => {
     let copied;
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, clipboard: { writeText: async value => { copied = value; } } });
-    const input = await openChat(f);
+    const clipboard = { writeText: async value => { copied = value; } };
+    const { f, input, host } = await chatFixture(t, chatAssistants, { clipboard });
+    const chat = host.chat;
+    const firstTurn = chat.send('First question');
+    f.chatRequests[0].resolve({ success: true, response: 'First answer' });
+    await firstTurn;
+    const history = chat.$history[0];
+    const previous = history.lastElementChild;
     const prompt = '**My question** <img src=x onerror=alert(1)>';
-    typeChat(input, prompt);
-    sendChat(input);
-    const user = f.controller.chatPanel.querySelector('.ai-chat-user .ai-chat-message-text');
+    sendChat(input, prompt);
+    const user = history.lastElementChild.previousElementSibling.querySelector('.ai-chat-message-text');
     assert.equal(user.textContent, prompt);
     assert.equal(user.querySelector('b, img'), null);
-    const request = f.chatRequests[0];
+    const observer = new input.ownerDocument.defaultView.MutationObserver(() => {});
+    observer.observe(previous, { subtree: true, childList: true, attributes: true, characterData: true });
+    Object.defineProperties(history, { clientHeight: { value: 100 }, scrollHeight: { value: 600 } });
+    const request = f.chatRequests[1];
     const header = '## Boxes\n\n| Size | Count |\n| :--- | ---: |';
     request.callbacks.onUpdate(header + '\n| Small |');
-    const answer = f.controller.chatPanel.querySelector('.ai-chat-assistant .ai-chat-message-text');
+    assert.ok(history.scrollTop >= 500);
+    history.scrollTop = 100;
+    history.dispatchEvent(new input.ownerDocument.defaultView.Event('scroll'));
+    const answer = history.lastElementChild.querySelector('.ai-chat-message-text');
     assert.equal(answer.querySelector('h2').textContent, 'Boxes');
     assert.deepEqual([...answer.querySelectorAll('th')].map(cell => cell.textContent), ['Size', 'Count']);
     const reply = header + '\n| **Small** | 28 |\n| Large | 19 |\n\n- Total: `47`';
@@ -1539,9 +1763,21 @@ test('AI Chat renders streamed Markdown tables and copies the original response 
     assert.equal(answer.querySelector('td b').textContent, 'Small');
     assert.equal(answer.querySelector('td.text-end').textContent, '28');
     assert.equal(answer.querySelector('li code').textContent, '47');
+    assert.equal(history.scrollTop, 100);
+    assert.equal(observer.takeRecords().length, 0, 'Later deltas must leave the previous answer untouched.');
+    observer.disconnect();
+    f.controller.modal.hide();
+    request.callbacks.onUpdate(reply + '\nMore while hidden');
+    assert.doesNotMatch(answer.textContent, /More while hidden/);
+    f.controller.open();
+    f.controller.chips.get('aiChat').click();
+    assert.match(answer.textContent, /More while hidden/);
+    assert.equal(history.scrollTop, 100);
+    assert.equal(chat.$stop[0].style.display, '');
     request.resolve({ success: true, response: reply });
     await tick();
-    f.controller.chatPanel.querySelector('.ai-chat-assistant .ai-chat-message-actions button').click();
+    assert.equal(chat.$stop[0].style.display, 'none');
+    history.lastElementChild.querySelector('.ai-chat-message-actions button').click();
     await tick();
     assert.equal(copied, reply);
     f.controller.modal.hide();
@@ -1551,10 +1787,8 @@ test('AI Chat renders streamed Markdown tables and copies the original response 
 });
 
 test('HTML disclosures preserve explanations, literal source, focus and expanded state while streaming', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
-    typeChat(input, 'Create a PageBuilder section');
-    sendChat(input);
+    const { f, input } = await chatFixture(t);
+    sendChat(input, 'Create a PageBuilder section');
     const request = f.chatRequests[0];
     const prefix = '**Návrh stránky**\n\n```html\n';
     request.callbacks.onUpdate(prefix + '<section');
@@ -1581,10 +1815,8 @@ test('HTML disclosures preserve explanations, literal source, focus and expanded
 });
 
 test('AI Chat Markdown strips active content and attributes while preserving safe links and code', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
-    typeChat(input, 'Format this answer');
-    sendChat(input);
+    const { f, input } = await chatFixture(t);
+    sendChat(input, 'Format this answer');
     const reply = 'Formatting examples:\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n'
         + '[Unsafe](javascript:alert(1)) [Obfuscated](java&#x73;cript:alert(1)) '
         + '[Control](java&#x09;script:alert(1)) [Data](data:text/html,danger)\n\n'
@@ -1607,11 +1839,9 @@ test('AI Chat Markdown strips active content and attributes while preserving saf
 });
 
 test('Chat timestamps stay unchanged while streaming and reopening, and a retry dates only the new answer attempt', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
+    const { f, input } = await chatFixture(t);
     const started = Date.now();
-    typeChat(input, 'First question');
-    sendChat(input);
+    sendChat(input, 'First question');
     const chat = f.controller.chat.chat;
     const [question, answer] = chat.state.messages;
     const times = () => [...chat.element.querySelectorAll('time')].map(time => time.dateTime);
@@ -1638,8 +1868,7 @@ test('Chat timestamps stay unchanged while streaming and reopening, and a retry 
 });
 
 test('Saved chat messages retain their server timestamps and use the administration date format', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, language: 'sk' });
-    await openChat(f);
+    const { f } = await chatFixture(t, chatAssistants, { language: 'sk' });
     const questionTime = new Date(2025, 0, 2, 14, 5);
     const answerTime = new Date(2025, 0, 2, 14, 6);
     const opening = f.controller.chat.openThread('saved-thread');
@@ -1659,9 +1888,7 @@ test('Saved chat messages retain their server timestamps and use the administrat
 });
 
 test('Chat files collects all turns, searches filenames and downloads assistant attachments through the protected API', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f);
-    const host = f.controller.chat;
+    const { f, host } = await chatFixture(t);
     const threadId = '15d5965c-cbc8-481a-a18f-82185dd86417';
     const attachment = (id, name) => ({ id, name, size: 12, mediaType: 'text/plain',
         url: `/admin/rest/ai/chat/threads/${threadId}/attachments/${id}` });
@@ -1711,10 +1938,7 @@ test('Chat files collects all turns, searches filenames and downloads assistant 
 });
 
 test('Chat files excludes unsent drafts, downloads local uploads and updates when an assistant returns a file', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    f.controller.chips.get('aiChat').click();
-    await f.respond(f.requests[0], [{ ...chatAssistants[0], persistentChat: true }]);
-    const host = f.controller.chat;
+    const { f, host } = await chatFixture(t, [savedChatAssistants[0]]);
     const chat = host.chat;
     host.toggleFiles(true);
     const file = new File(['Local document'], 'notes.txt', { type: 'text/plain' });
@@ -1778,8 +2002,7 @@ test('Narrow chat panels replace each other and Escape closes files without clos
 });
 
 test('Reopened history fetches numbered downloads and image previews with the required CSRF header', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f);
+    const { f } = await chatFixture(t);
     const threadId = '15d5965c-cbc8-481a-a18f-82185dd86417';
     const attachments = [
         { id: '1.txt', name: 'notes.txt', mediaType: 'text/plain' },
@@ -1825,8 +2048,7 @@ test('Reopened history fetches numbered downloads and image previews with the re
 test('Attachment failures stay in chat without navigating to an access-denied page', async t => {
     for (const status of [401, 403, 404, 200]) {
         await t.test(String(status), async t => {
-            const f = fixture(t, deniedRestPermissions, { aiChat: true });
-            await openChat(f);
+            const { f } = await chatFixture(t);
             const attachment = { name: 'notes.txt', mediaType: 'text/plain',
                 url: '/admin/rest/ai/chat/threads/15d5965c-cbc8-481a-a18f-82185dd86417/attachments/1.txt' };
             const chat = f.controller.chat.chat;
@@ -1847,8 +2069,7 @@ test('Attachment failures stay in chat without navigating to an access-denied pa
 });
 
 test('Chat hides unavailable or invalid dates instead of displaying the current time or an invalid date', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f);
+    const { f } = await chatFixture(t);
     const chat = f.controller.chat.chat;
     chat.state.messages = [undefined, null, '', 'invalid-date'].map(created => ({ role: 'user', text: 'Older question', created }));
     chat.refresh();
@@ -1859,11 +2080,9 @@ test('Chat hides unavailable or invalid dates instead of displaying the current 
     }
 });
 
-test('AI Chat preserves independent conversations and drafts through tabs and reopening', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
-    typeChat(input, 'First question');
-    sendChat(input);
+test('AI Chat locks a started conversation across tabs and unlocks the picker for a new chat', async t => {
+    const { f, input } = await chatFixture(t);
+    sendChat(input, 'First question');
     f.chatRequests[0].resolve({ success: true, response: 'First reply', conversationId: 'first-conversation' });
     await tick();
     typeChat(input, 'First draft');
@@ -1877,25 +2096,25 @@ test('AI Chat preserves independent conversations and drafts through tabs and re
     selector.value = '8';
     selector.dispatchEvent(new input.ownerDocument.defaultView.Event('change', { bubbles: true }));
     let current = f.controller.chatPanel.querySelector('.ai-chat-input');
-    assert.equal($selector.data('selectpicker'), picker, 'Switching conversations must reuse the picker.');
-    assert.match(picker.$button.text(), /Second assistant/);
-    assert.equal(current.value, '');
-    assert.doesNotMatch(f.controller.chatPanel.textContent, /First reply/);
-    typeChat(current, 'Second draft');
-    selector.value = '7';
-    selector.dispatchEvent(new input.ownerDocument.defaultView.Event('change', { bubbles: true }));
-    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-input').value, 'First draft');
-    assert.equal(f.controller.chatPanel.querySelector('select'), selector, 'Switching conversations must retain the live selector.');
+    assert.equal(selector.disabled, true);
+    assert.equal(selector.value, '7');
+    assert.equal(current.value, 'First draft');
     assert.match(f.controller.chatPanel.textContent, /First reply/);
-    assert.match(picker.$button.text(), /First assistant/);
+    assert.match(f.controller.chat.lockedAssistant.textContent, /First assistant/);
+    f.controller.chips.get('admin').click();
+    f.controller.chips.get('aiChat').click();
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-input').value, 'First draft');
+    f.controller.chat.chat.newChat();
+    assert.equal(selector.disabled, false);
+    const newPicker = $selector.data('selectpicker');
     $selector.selectpicker('toggle');
     assert.equal(selector.ownerDocument.querySelectorAll('.bs-container').length, 1);
     const escape = new selector.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    picker.$menuInner[0].dispatchEvent(escape);
+    newPicker.$menuInner[0].dispatchEvent(escape);
     assert.equal(escape.defaultPrevented, true);
     assert.equal(selector.ownerDocument.querySelector('.bs-container'), null, 'Escape must close the picker without closing the chat.');
     assert.equal(f.controller.root.classList.contains('show'), true);
-    assert.equal(selector.ownerDocument.activeElement, picker.$button[0]);
+    assert.equal(selector.ownerDocument.activeElement, newPicker.$button[0]);
     $selector.selectpicker('toggle');
     f.controller.chips.get('admin').click();
     assert.equal($selector.data('selectpicker'), undefined);
@@ -1903,55 +2122,47 @@ test('AI Chat preserves independent conversations and drafts through tabs and re
     f.controller.chips.get('aiChat').click();
     assert.ok($selector.data('selectpicker'));
     assert.equal(f.controller.chatPanel.querySelectorAll('.ai-chat-host__assistant > .bootstrap-select').length, 1);
-    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-input').value, 'First draft');
+    assert.equal(f.controller.chatPanel.querySelector('.ai-chat-input').value, '');
     f.controller.modal.hide();
     f.controller.open();
     f.controller.chips.get('aiChat').click();
     current = f.controller.chatPanel.querySelector('.ai-chat-input');
-    assert.equal(current.value, 'First draft');
+    assert.equal(current.value, '');
     assert.match($selector.data('selectpicker').$button.text(), /First assistant/);
-    sendChat(current);
-    assert.equal(f.chatRequests[1].inputData.conversationId, 'first-conversation');
+    sendChat(current, 'Fresh question');
+    assert.equal(f.chatRequests[1].inputData.conversationId, undefined);
     assert.equal(f.requests.length, 1, 'Returning to chat must reuse the assistant catalogue.');
 });
 
 test('Global chat restores the last selected assistant after reload and keeps it for New chat', async t => {
-    const first = fixture(t, deniedRestPermissions, { aiChat: true });
-    const assistants = chatAssistants.map(assistant => ({ ...assistant, persistentChat: true }));
-    await openChat(first, assistants);
-    selectChatAssistant(first.controller.chat, 8);
-    first.controller.chat.newChatButton.click();
-    assert.equal(first.controller.chat.select.value, '8');
+    const { f: first, host } = await chatFixture(t, savedChatAssistants);
+    selectChatAssistant(host, 8);
+    host.newChatButton.click();
+    assert.equal(host.select.value, '8');
 
-    const reloaded = fixture(t, deniedRestPermissions, { aiChat: true,
-        adminSettings: Object.fromEntries(first.adminSettings) });
-    await openChat(reloaded, assistants);
-    assert.equal(reloaded.controller.chat.select.value, '8', 'Reload must restore the last chosen assistant instead of the first option.');
-    reloaded.controller.chat.newChatButton.click();
-    assert.equal(reloaded.controller.chat.chat.assistant.assistantId, 8);
-    assert.equal(reloaded.chatRequests.length, 0);
+    const { f, host: reloaded } = await chatFixture(t, savedChatAssistants, { adminSettings: Object.fromEntries(first.adminSettings) });
+    assert.equal(reloaded.select.value, '8', 'Reload must restore the last chosen assistant instead of the first option.');
+    reloaded.newChatButton.click();
+    assert.equal(reloaded.chat.assistant.assistantId, 8);
+    assert.equal(f.chatRequests.length, 0);
 });
 
 test('An unavailable saved assistant falls back to the first available global chat assistant', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, adminSettings: { aiChatAssistantId: '999' } });
-    await openChat(f);
-    assert.equal(f.controller.chat.select.value, '7');
-    assert.equal(f.controller.chat.chat.assistant.assistantId, 7);
+    const { host } = await chatFixture(t, chatAssistants, { adminSettings: { aiChatAssistantId: '999' } });
+    assert.equal(host.select.value, '7');
+    assert.equal(host.chat.assistant.assistantId, 7);
 });
 
 test('Field chat keeps its explicit assistant without overwriting the global assistant preference', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true,
+    const { f } = await chatFixture(t, chatAssistants, { editorChat: true,
         adminSettings: { aiChatAssistantId: '8', aiChatHistoryOpen: 'false' } });
-    await openChat(f);
     const field = f.editorChat(chatAssistants[0], '', {}, { url: '/admin/rest/web-pages', id: 42 });
     assert.equal(field.host.select.value, '7');
     assert.equal(f.adminSettings.get('aiChatAssistantId'), '8');
 });
 
 test('Global and field chat hosts share the history preference without sharing assistant catalogues', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true, adminSettings: {} });
-    await openChat(f);
-    const globalHost = f.controller.chat;
+    const { f, host: globalHost } = await chatFixture(t, chatAssistants, { editorChat: true, adminSettings: {} });
     assert.equal(globalHost.historyOpen, true, 'History opens by default when no preference has been saved.');
     globalHost.toggleHistory(false);
     assert.equal(f.adminSettings.get('aiChatHistoryOpen'), 'false');
@@ -1985,8 +2196,9 @@ for (const saved of [false, true]) {
         assert.equal(view.isPending(), true);
         if (saved) {
             selectChatAssistant(conversation.host, assistants[1].assistantId);
-            assert.equal(conversation.chat.isPending(), false);
-            assert.equal(view.isPending(), true, 'Pending work includes the previous assistant after switching.');
+            assert.equal(conversation.host.select.disabled, true);
+            assert.equal(conversation.chat, chat);
+            assert.equal(chat.isPending(), true);
         }
         view.unmount();
         assert.equal(view.element.isConnected, false);
@@ -2005,7 +2217,7 @@ for (const saved of [false, true]) {
 
 test('Saved field chats send their record context and reopen only matching history with insertion actions', async t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-    const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, '<p>Existing page</p>', {},
+    const conversation = f.editorChat(savedChatAssistants[0], '<p>Existing page</p>', {},
         { url: '/admin/rest/web-pages/?groupId=1', id: 42 });
     const { chat, host, editor } = conversation;
     const context = { entityType: '/admin/rest/web-pages', entityId: '42', fieldName: 'data' };
@@ -2060,7 +2272,7 @@ for (const pageBuilder of [false, true]) {
     for (const mode of ['append', 'replace']) {
         test(`Chat ${mode} inserts a reply and undo restores the original content (PageBuilder=${pageBuilder})`, async t => {
             const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-            const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, undefined, {},
+            const conversation = f.editorChat(savedChatAssistants[0], undefined, {},
                 pageBuilder ? { url: '/admin/rest/web-pages/', id: 42 } : {});
             const { editor, values, chat } = conversation;
             const original = values.data;
@@ -2084,26 +2296,40 @@ for (const pageBuilder of [false, true]) {
     }
 }
 
-test('Ordinary PageBuilder generation still edits each region and can undo all regions', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-    const { editor } = f.editorChat(chatAssistants[0]);
-    const regions = ['First region', 'Second region'].map(value => ({
-        value, getData() { return this.value; }, setData(value) { this.value = value; }, getSelection: () => null
-    }));
-    editor.EDITOR.field = () => ({ s: { opts: {
-        wjeditor: { editingMode: 'pageBuilder', getWysiwygEditors: () => regions }
-    } } });
-    editor._executeSingleAction = async (button, column, assistant, input, reuse, update) => {
-        update(input.inputValue + ' edited', true);
-        return { success: true, totalTokens: 3 };
-    };
-    await editor._executeAction(null, { name: 'data', type: 'wysiwyg' }, {
-        ...chatAssistants[0], action: 'generate_text', from: 'data', to: 'data'
+for (const toolsWrite of [false, true]) {
+    test(toolsWrite ? 'A PageBuilder write preset runs once without changing the page'
+        : 'Ordinary PageBuilder generation edits and undoes each region', async t => {
+        const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
+        const { editor, values } = f.editorChat(chatAssistants[0]);
+        const original = ['First region', 'Second region'];
+        const regions = original.map(value => ({
+            value, getData() { return this.value; }, setData(value) { this.value = value; }, getSelection: () => null
+        }));
+        const wjeditor = { editingMode: 'pageBuilder', getWysiwygEditors: () => regions };
+        editor.EDITOR.field = () => ({ s: { opts: { wjeditor } } });
+        const inputs = [];
+        editor.aiRestExecutor = { execute(assistant, input, update) {
+            inputs.push(input.inputValue);
+            update?.(input.inputValue + ' edited', true);
+            return { success: true, totalTokens: 3 };
+        } };
+        editor.aiUserInterface._isCurrentAssistantView = () => true;
+        editor.aiUserInterface.setCurrentStatus = t.mock.fn();
+        const assistant = { ...chatAssistants[0], action: 'generate_text', from: 'data', to: 'data' };
+        const pending = editor._executeAction(null, { name: 'data', type: 'wysiwyg' }, assistant);
+        const runtime = f.requests.find(request => request.url.pathname === '/admin/rest/ai/assistant/runtime/');
+        await f.respond(runtime, { provider: assistant.provider, action: assistant.action, toolsWrite });
+        await pending;
+        assert.deepEqual(inputs, toolsWrite ? [values.data] : original);
+        assert.equal(editor.aiUserInterface.setCurrentStatus.mock.calls.at(-1).arguments.at(-1), 3 * inputs.length);
+        assert.equal(editor.isUndo(), !toolsWrite);
+        if (!toolsWrite) {
+            assert.deepEqual(regions.map(region => region.value), original.map(value => value + ' edited'));
+            editor.undo();
+        }
+        assert.deepEqual(regions.map(region => region.value), original);
     });
-    assert.deepEqual(regions.map(region => region.value), ['First region edited', 'Second region edited']);
-    editor.undo();
-    assert.deepEqual(regions.map(region => region.value), ['First region', 'Second region']);
-});
+}
 
 test('Editor chat identity separates records and fields while retaining each assistant in the same field host', t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
@@ -2141,7 +2367,7 @@ test('Editor chat identity separates records and fields while retaining each ass
 test('Unsaved and multi-record editors never fall back to standalone saved history', t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
     for (const record of [{ id: -1 }, { id: 0 }, { id: 42, mode: 'create' }, { id: 42, ids: [42, 43] }]) {
-        const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true }, '', {},
+        const conversation = f.editorChat(savedChatAssistants[0], '', {},
             { url: '/admin/rest/web-pages', ...record });
         assert.equal(conversation.host, undefined);
         assert.equal(conversation.chat.options.persistent, undefined);
@@ -2149,46 +2375,53 @@ test('Unsaved and multi-record editors never fall back to standalone saved histo
     assert.equal(f.requests.length, 0);
 });
 
-for (const record of [
-    { label: 'saved record', id: 42 },
-    { label: 'new record', id: -1, mode: 'create' },
-    { label: 'multiple records', id: 42, ids: [42, 43] }
+const editorRecords = { saved: { id: 42 }, new: { id: -1, mode: 'create' }, multiple: { id: 42, ids: [42, 43] } };
+for (const [label, from, selection] of [
+    ['empty source', ''], ['null source', null], ['missing source', undefined], ['configured source', 'title'],
+    ['selection without a source', '', 'valid'], ['selection overrides the source', 'title', 'valid'],
+    ['stale selection', '', 'stale'], ['stale selection with a source', 'title', 'stale']
 ]) {
-    for (const scenario of [
-        { label: 'empty source', from: '', expected: '' },
-        { label: 'null source', from: null, expected: '' },
-        { label: 'missing source', from: undefined, expected: '' },
-        { label: 'configured source', from: 'title', expected: 'Source title' },
-        { label: 'selection without a source', from: '', selection: true, expected: '<p>Selected paragraph</p>' },
-        { label: 'selection overrides the source', from: 'title', selection: true, expected: '<p>Selected paragraph</p>' },
-        { label: 'stale selection without a source', from: '', selection: true, stale: true, expected: '' },
-        { label: 'stale selection with a source', from: 'title', selection: true, stale: true, expected: 'Source title' }
-    ]) {
-        test(`Editor chat sends the intended content for ${record.label}: ${scenario.label}`, async t => {
+    for (const [mode, record] of Object.entries(editorRecords)) {
+        test(`Editor chat handles ${label} for ${mode} records`, async t => {
             const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
-            const target = '<p>Unselected introduction</p><p>Selected paragraph</p><p>Unselected ending</p>';
-            const conversation = f.editorChat({ ...chatAssistants[0], persistentChat: true, from: scenario.from }, target, {},
+            const target = '<p>Introduction</p><p>Selected paragraph</p>';
+            const conversation = f.editorChat({ ...savedChatAssistants[0], from }, target, {},
                 { url: '/admin/rest/web-pages', ...record });
-            const { chat, values } = conversation;
-            values.title = 'Source title';
-            if (scenario.selection) {
+            const { chat, values, editor, button, column, aiCol } = conversation;
+            Object.defineProperty(values, 'title', { get() {
+                assert.ok(!selection, 'Selections must bypass the configured source field');
+                return 'Source title';
+            } });
+            if (selection) {
                 const editable = chat.element.ownerDocument.createElement('div');
                 editable.innerHTML = target;
                 chat.element.ownerDocument.body.append(editable);
-                const selected = editable.children[1];
-                conversation.selection = {
+                const selected = editable.lastElementChild;
+                editor._captureChatSelection = () => ({
                     editor: { status: 'ready', getData: () => values.data, editable: () => ({ $: editable }) },
                     ranges: [{ startContainer: { $: selected.firstChild }, endContainer: { $: selected.firstChild } }],
                     value: target, inputValue: selected.outerHTML
-                };
-                if (scenario.stale) values.data = '<p>Changed after selection</p>';
+                });
+                editor.getChatConversation(button, column, aiCol);
+                if (selection === 'stale') values.data = 'Changed';
             }
-
-            const sending = chat.send('Prepare a short paragraph');
-            const request = f.chatRequests[0];
-            assert.equal(request.inputData.inputValue, scenario.expected);
-            assert.equal(request.inputData.userPrompt, 'Prepare a short paragraph');
-            assert.equal(Boolean(request.inputData.persistentChat), record.label === 'saved record');
+            const labelKey = 'components.ai_assistants.chat.';
+            assert.equal(chat.options.getInputLabel(), selection ? labelKey + 'sourceSelection.js' : from ? labelKey + 'sourceField.js Title' : '');
+            const prompt = 'Prepare a short paragraph';
+            typeChat(chat.$input[0], prompt);
+            const sending = chat.send(prompt);
+            if (selection === 'stale') {
+                await sending;
+                assert.equal(f.chatRequests.length, 0);
+                assert.equal(chat.state.notice, labelKey + 'selectionStale.js');
+                assert.equal(chat.state.draft, prompt);
+                return;
+            }
+            const [request] = f.chatRequests;
+            assert.equal(request.inputData.inputValue, selection ? '<p>Selected paragraph</p>' : from ? 'Source title' : '');
+            assert.equal(request.inputData.inputIsSelectedTextInEditor, Boolean(selection));
+            assert.equal(request.inputData.userPrompt, prompt);
+            assert.equal(Boolean(request.inputData.persistentChat), mode === 'saved');
             request.resolve({ success: true, response: 'Suggested paragraph' });
             await sending;
         });
@@ -2245,7 +2478,14 @@ for (const provider of ['openai', 'gemini']) {
 test('Page chat rejects uploads for unsupported providers and image fields', t => {
     const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
     for (const [provider, renderFormat] of [['browser', ''], ['local', ''], ['openai', 'dt-format-image'], ['gemini', 'dt-format-image']]) {
-        const { chat } = f.editorChat({ ...chatAssistants[0], provider }, '/images/photo.png', { renderFormat });
+        const { chat, editor, button, column, aiCol } = f.editorChat({ ...chatAssistants[0], provider }, '/images/photo.png', { renderFormat });
+        if (provider === 'browser') {
+            const selection = { inputValue: 'Selected fragment' };
+            editor._captureChatSelection = () => selection;
+            assert.equal(editor.getChatConversation(button, column, aiCol).selection, selection);
+            assert.equal(chat.options.getInputLabel, undefined);
+            assert.equal(chat.options.getInputData, undefined);
+        }
         assert.equal(chat.element.querySelector('.btn-ai-chat-attach').disabled, true);
         chat._addAttachments([new File(['Document content'], 'notes.txt')]);
         assert.equal(chat.state.attachments.length, 0);
@@ -2289,24 +2529,14 @@ for (const scenario of [
     { label: 'invalid attachment', errorCategory: 'ATTACHMENT_INVALID', retryable: null, canRetry: false },
     { label: 'unsupported operation', errorCategory: 'UNSUPPORTED_OPERATION', retryable: true, canRetry: false },
     { label: 'invalid continuation', errorCategory: 'INVALID_CONTINUATION', retryable: true, canRetry: false },
-    { label: 'stopped response', status: 'stopped', errorCategory: 'CANCELLED', retryable: false, canRetry: true }
+    { label: 'non-retryable stopped response', status: 'stopped', errorCategory: 'CANCELLED', retryable: false, canRetry: false }
 ]) {
     test(`Saved chat restores retry controls for a ${scenario.label}`, async t => {
-        const f = fixture(t, deniedRestPermissions, { aiChat: true });
-        await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-        const host = f.controller.chat;
-        const detail = {
-            thread: { id: 'failed-thread', assistantId: 7, canContinue: true, busy: false, revision: 1 },
-            messages: [
-                { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-                { id: 'answer', turnId: 'question', role: 'assistant', text: '', status: scenario.status || 'error',
-                    errorCategory: scenario.errorCategory || 'UNKNOWN',
-                    retryable: scenario.retryable }
-            ]
-        };
-        const opening = host.openThread(detail.thread.id);
-        await f.respond(f.requests.at(-1), detail);
-        await opening;
+        const { f, host } = await chatFixture(t, savedChatAssistants);
+        const detail = await openSavedChat(f, 'failed-thread', [{
+            id: 'answer', text: '', status: scenario.status || 'error',
+            errorCategory: scenario.errorCategory || 'UNKNOWN', retryable: scenario.retryable
+        }], { busy: false });
         const chat = host.chat;
         const assertRetryControls = () => {
             assert.equal(Boolean(chat.element.querySelector('[data-ai-action="retry"]')), scenario.canRetry);
@@ -2323,9 +2553,8 @@ for (const scenario of [
 
 for (const newerDraft of [false, true]) {
     test(`Reloading rejected delivery ${newerDraft ? 'preserves a newer draft and files' : 'restores the original prompt and files'}`, async t => {
-        const f = fixture(t, deniedRestPermissions, { aiChat: true });
-        await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-        await openSavedChat(f, 'saved-thread', 'Saved answer');
+        const { f } = await chatFixture(t, savedChatAssistants);
+        const detail = await openSavedChat(f, 'saved-thread', 'Saved answer');
         const chat = f.controller.chat.chat;
         const originalFile = new File(['Original attachment'], 'original.txt', { type: 'text/plain' });
         const newerFile = new File(['New attachment'], 'newer.txt', { type: 'text/plain' });
@@ -2338,13 +2567,7 @@ for (const newerDraft of [false, true]) {
             chat._addAttachments([newerFile]);
         }
 
-        await f.respond(f.requests.at(-1), {
-            thread: { id: 'saved-thread', assistantId: 7, canContinue: true, busy: false, revision: 1 },
-            messages: [
-                { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-                { id: 'answer', turnId: 'question', role: 'assistant', text: 'Saved answer', status: 'complete' }
-            ]
-        });
+        await f.respond(f.requests.at(-1), detail);
 
         assert.equal(chat.$input.val(), newerDraft ? 'Newer draft' : 'Rejected question');
         assert.deepEqual(Array.from(chat.state.attachments, attachment => attachment.file), [newerDraft ? newerFile : originalFile]);
@@ -2356,9 +2579,7 @@ for (const newerDraft of [false, true]) {
 }
 
 test('Persistent assistant switching preserves an unsent draft and its original attachment', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { f, input, host } = await chatFixture(t, savedChatAssistants);
     const file = new File(['Private draft attachment'], 'notes.txt', { type: 'text/plain' });
     typeChat(input, 'First unsent draft');
     host.chat._addAttachments([file]);
@@ -2374,14 +2595,14 @@ test('Persistent assistant switching preserves an unsent draft and its original 
     sendChat(host.chat.$input[0]);
     assert.equal(f.chatRequests[0].inputData.userPrompt, 'First unsent draft');
     assert.equal(f.chatRequests[0].inputData.files[0], file);
+    assert.equal(host.select.disabled, true);
+    host.chat.newChat();
     selectChatAssistant(host, 8);
     assert.equal(host.chat.$input.val(), 'Second unsent draft');
 });
 
 test('Persistent New chat starts empty and assistant switching resumes the new draft', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { f, input, host } = await chatFixture(t, savedChatAssistants);
     typeChat(input, 'Previous draft');
     host.chat._addAttachments([new File(['Previous attachment'], 'previous.txt', { type: 'text/plain' })]);
     host.chat.element.querySelector('[data-ai-action="new"]').click();
@@ -2400,10 +2621,8 @@ test('Persistent New chat starts empty and assistant switching resumes the new d
     assert.equal(f.chatRequests[0].inputData.files, undefined);
 });
 
-test('Persistent assistant switching resumes the last selected saved thread even when it was created earlier', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+test('Returning to an earlier saved thread restores its draft and locks its assistant', async t => {
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'older-thread', 'Older saved answer');
     typeChat(host.chat.$input[0], 'Older thread draft');
     await openSavedChat(f, 'newer-thread', 'Newer saved answer');
@@ -2419,27 +2638,18 @@ test('Persistent assistant switching resumes the last selected saved thread even
 });
 
 test('Returning to a busy persistent thread refreshes its completed response and retains the draft', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
-    const opening = host.openThread('busy-thread');
-    const detail = {
-        thread: { id: 'busy-thread', assistantId: 7, canContinue: true, busy: true, revision: 1 },
-        messages: [
-            { id: 'question', role: 'user', text: 'Saved question', status: 'complete' },
-            { id: 'answer', turnId: 'question', role: 'assistant', text: 'Partial answer', status: 'pending' }
-        ]
-    };
-    await f.respond(f.requests.at(-1), detail);
-    await opening;
+    const { f, host } = await chatFixture(t, savedChatAssistants);
+    const detail = await openSavedChat(f, 'busy-thread', [
+        { id: 'answer', text: 'Partial answer', status: 'pending' }
+    ], { busy: true });
     typeChat(host.chat.$input[0], 'Keep this follow-up draft');
     assert.equal(host.chat.$send.prop('disabled'), true);
-    selectChatAssistant(host, 8);
+    await openSavedChat(f, 'other-thread', 'Another answer', { assistantId: 8 });
     const requestsBeforeReturn = f.requests.length;
     f.advance(1500);
     assert.equal(f.requests.length, requestsBeforeReturn, 'An inactive thread does not keep polling.');
 
-    selectChatAssistant(host, 7);
+    await host.openThread('busy-thread');
     assert.equal(f.requests.length, requestsBeforeReturn + 1, 'Returning must refresh the cached busy state.');
     assert.equal(f.requests.at(-1).url.pathname, '/admin/rest/ai/chat/threads/busy-thread');
     await f.respond(f.requests.at(-1), {
@@ -2454,10 +2664,8 @@ test('Returning to a busy persistent thread refreshes its completed response and
 
 for (const [reload, revision] of [['refresh', 1], ['open', 1], ['open', 2]]) {
     test(`A completed turn survives delayed ${reload} history at revision ${revision}`, async t => {
-        const f = fixture(t, deniedRestPermissions, { aiChat: true });
-        await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
+        const { f, host } = await chatFixture(t, savedChatAssistants);
         await openSavedChat(f, 'saved-thread', 'Saved answer');
-        const host = f.controller.chat;
         const chat = host.chat;
         const detail = { thread: { ...chat.threadInfo }, messages: [...chat.state.messages] };
         if (reload === 'open') host.openThread('saved-thread');
@@ -2465,8 +2673,7 @@ for (const [reload, revision] of [['refresh', 1], ['open', 1], ['open', 2]]) {
         const olderRefresh = f.requests.at(-1);
         const requestsBeforeCompletion = f.requests.length;
 
-        typeChat(chat.$input[0], 'Second question');
-        sendChat(chat.$input[0]);
+        sendChat(chat.$input[0], 'Second question');
         const turn = f.chatRequests.at(-1);
         turn.callbacks.onMetadata({ threadId: detail.thread.id, revision: 2,
             messageId: 'second-answer', userMessageId: 'second-question' });
@@ -2499,18 +2706,16 @@ for (const [reload, revision] of [['refresh', 1], ['open', 1], ['open', 2]]) {
 }
 
 test('Opening cached history selects immediately and preserves later assistant selection', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'saved-thread', 'Saved answer');
-    const host = f.controller.chat;
     const saved = host.chat;
-    selectChatAssistant(host, 8);
+    await openSavedChat(f, 'other-thread', 'Other answer', { assistantId: 8 });
     const other = host.chat;
 
     host.openThread('saved-thread');
     const refresh = f.requests.at(-1);
     assert.equal(host.chat, saved);
-    selectChatAssistant(host, 8);
+    await host.openThread('other-thread');
     await f.respond(refresh, {
         thread: saved.threadInfo,
         messages: [{ id: 'answer', role: 'assistant', text: 'Refreshed answer', status: 'complete' }]
@@ -2520,10 +2725,8 @@ test('Opening cached history selects immediately and preserves later assistant s
 });
 
 test('Deleting the active chat keeps a single assistant picker across new chats', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'active-thread', 'Saved answer');
-    const host = f.controller.chat;
     host.element.ownerDocument.defaultView.confirm = () => true;
     const deleting = host.deleteThread(host.chat.threadInfo);
     const request = f.requests.at(-1);
@@ -2543,11 +2746,10 @@ test('Deleting the active chat keeps a single assistant picker across new chats'
 });
 
 test('Persistent assistant switching starts a usable chat after its last selected thread is removed', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'removed-thread', 'Removed saved answer');
     typeChat(host.chat.$input[0], 'Removed thread draft');
+    host.chat.newChat();
     selectChatAssistant(host, 8);
     typeChat(host.chat.$input[0], 'Keep second assistant draft');
     host.removeChat('removed-thread');
@@ -2566,15 +2768,13 @@ test('Persistent assistant switching starts a usable chat after its last selecte
 });
 
 test('Removing an older saved thread preserves the newer selection for the same persistent assistant', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    await openChat(f, chatAssistants.map(assistant => ({ ...assistant, persistentChat: true })));
-    const host = f.controller.chat;
+    const { f, host } = await chatFixture(t, savedChatAssistants);
     await openSavedChat(f, 'older-thread', 'Older saved answer');
     await openSavedChat(f, 'newer-thread', 'Newer saved answer');
     typeChat(host.chat.$input[0], 'Keep newer thread draft');
-    selectChatAssistant(host, 8);
+    await openSavedChat(f, 'another-thread', 'Other answer', { assistantId: 8 });
     host.removeChat('older-thread');
-    selectChatAssistant(host, 7);
+    await host.openThread('newer-thread');
 
     assert.equal(host.chat.$input.val(), 'Keep newer thread draft');
     assert.match(host.chat.element.textContent, /Newer saved answer/);
@@ -2582,21 +2782,12 @@ test('Removing an older saved thread preserves the newer selection for the same 
 });
 
 test('History New chat resets only the selected conversation and returns focus to its composer', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const firstInput = await openChat(f);
-    typeChat(firstInput, 'First question');
-    sendChat(firstInput);
-    f.chatRequests[0].resolve({ success: true, response: 'First reply', conversationId: 'first-conversation' });
-    await tick();
+    const { f, host, input: firstInput } = await chatFixture(t);
     typeChat(firstInput, 'First draft');
-
-    const host = f.controller.chat;
-    host.select.value = '8';
-    host.select.dispatchEvent(new firstInput.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    selectChatAssistant(host, 8);
     const secondInput = host.chat.$input[0];
-    typeChat(secondInput, 'Second question');
-    sendChat(secondInput);
-    f.chatRequests[1].resolve({ success: true, response: 'Second reply', conversationId: 'second-conversation' });
+    sendChat(secondInput, 'Second question');
+    f.chatRequests[0].resolve({ success: true, response: 'Second reply', conversationId: 'second-conversation' });
     await tick();
     typeChat(secondInput, 'Second draft');
     host.toggleHistory(true);
@@ -2607,25 +2798,16 @@ test('History New chat resets only the selected conversation and returns focus t
     assert.equal(secondInput.ownerDocument.activeElement, secondInput);
     assert.ok(host.select.closest('.ai-chat-composer-actions'));
     assert.equal(host.chat.$toolbar.find('select').length, 0);
-    host.select.value = '7';
-    host.select.dispatchEvent(new firstInput.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    selectChatAssistant(host, 7);
     assert.equal(host.chat.$input.val(), 'First draft');
-    assert.match(host.chat.element.textContent, /First reply/);
+    assert.equal(host.select.disabled, false);
 });
 
-test('Composer Stop cancels only the selected assistant and preserves partial replies and drafts', async t => {
-    const f = fixture(t, deniedRestPermissions, { aiChat: true });
-    const input = await openChat(f);
-    typeChat(input, 'First question');
-    sendChat(input);
-    const first = f.chatRequests[0];
-    const selector = f.controller.chatPanel.querySelector('select');
-    selector.value = '8';
-    selector.dispatchEvent(new input.ownerDocument.defaultView.Event('change', { bubbles: true }));
-    const secondInput = f.controller.chatPanel.querySelector('.ai-chat-input');
+test('Composer Stop keeps the assistant locked and preserves partial replies and drafts', async t => {
+    const { f, input: secondInput } = await chatFixture(t);
     typeChat(secondInput, 'Second question');
     f.controller.chatPanel.querySelector('.btn-ai-chat-send').click();
-    const second = f.chatRequests[1];
+    const second = f.chatRequests[0];
     second.callbacks.onUpdate('Partial reply');
     typeChat(secondInput, 'My next question');
     const stop = f.controller.chatPanel.querySelector('.btn-ai-chat-stop');
@@ -2636,7 +2818,7 @@ test('Composer Stop cancels only the selected assistant and preserves partial re
     await tick();
 
     assert.equal(second.cancellations, 1);
-    assert.equal(first.cancellations, 0);
+    assert.equal(f.controller.chat.select.disabled, true);
     assert.match(f.controller.chatPanel.textContent, /Partial reply/);
     assert.doesNotMatch(f.controller.chatPanel.textContent, /Late reply/);
     assert.equal(secondInput.value, 'My next question');
@@ -2646,13 +2828,8 @@ test('Composer Stop cancels only the selected assistant and preserves partial re
     const attachment = f.controller.chatPanel.querySelector('.btn-ai-chat-attach');
     assert.equal(attachment.disabled, true, 'Unsaved chats cannot upload attachments.');
 
-    selector.value = '7';
-    selector.dispatchEvent(new input.ownerDocument.defaultView.Event('change', { bubbles: true }));
-    const firstStop = f.controller.chatPanel.querySelector('.btn-ai-chat-stop');
-    assert.notEqual(firstStop.style.display, 'none');
-    firstStop.click();
-    await tick();
-    assert.equal(first.cancellations, 1);
+    selectChatAssistant(f.controller.chat, 8);
+    assert.equal(f.controller.chat.select.value, '7');
 });
 
 test('Chat assistant loading errors can be retried and an empty catalogue stays usable', async t => {
@@ -2670,4 +2847,90 @@ test('Chat assistant loading errors can be retried and an empty catalogue stays 
     f.controller.chips.get('all').click();
     assert.equal(f.controller.results.hidden, false);
     assert.equal(f.chatRequests.length, 0);
+});
+
+test('The gauge shows only conversation input, output and reported total across live replies', async t => {
+    const { f } = await chatFixture(t);
+    const chat = f.controller.chat.chat;
+    for (const [inputTokens, outputTokens, totalTokens] of [[4, 6, 10], [8, 0, 9]]) {
+        const sending = chat.send('Private prompt');
+        f.chatRequests.at(-1).resolve({ success: true, response: 'Done', totalTokens, tokenBreakdown: { inputTokens, outputTokens } });
+        await sending;
+    }
+    chat.$tokenUsage.trigger('click');
+    const preview = chat.element.ownerDocument.querySelector('.ai-chat-token-preview');
+    assert.deepEqual(Array.from(preview.querySelectorAll('dd'), el => el.textContent), ['12', '6', '19']);
+    assert.deepEqual(Array.from(preview.querySelectorAll('dt'), el => el.textContent.split('.').at(-2)),
+        ['tokenUsageInput', 'tokenUsageOutput', 'tokenUsageTotal']);
+    assert.doesNotMatch(preview.textContent, /Private prompt/);
+});
+
+test('Conversation usage includes hidden retry attempts once and resets with a new chat', async t => {
+    const { f, host } = await chatFixture(t, savedChatAssistants);
+    const detail = await openSavedChat(f, 'usage-thread', [
+        { id: 'failed', status: 'error', totalTokens: 11, tokenBreakdown: { inputTokens: 8, outputTokens: 3 } },
+        { id: 'done', text: 'Reply', totalTokens: 28, tokenBreakdown: { inputTokens: 20, outputTokens: 8 } }
+    ]);
+    host.applyDetail(host.chat, detail);
+    assert.equal(host.chat.state.messages.length, 2);
+    assert.match(host.chat.$tokenUsage.attr('aria-label'), /39$/);
+    host.chat.$tokenUsage.trigger('click');
+    const document = host.select.ownerDocument;
+    const counts = () => Array.from(document.querySelectorAll('.ai-chat-token-preview dd'), value => value.textContent);
+    assert.deepEqual(counts(), ['28', '11', '39']);
+    delete detail.messages[1].tokenBreakdown;
+    host.applyDetail(host.chat, detail);
+    assert.deepEqual(counts().map(text => text.startsWith('—') ? '—' : text), ['—', '—', '39']);
+    host.chat.newChat();
+    assert.match(host.chat.$tokenUsage.attr('aria-label'), /0$/);
+    host.chat.$tokenUsage.trigger('click');
+    assert.deepEqual(counts(), ['0', '0', '0']);
+});
+
+test('A temporary folder selection resumes the original task and upload without sending the draft', async t => {
+    const f = fixture(t, deniedRestPermissions, { aiChat: true, editorChat: true });
+    const { chat, values } = f.editorChat(chatAssistants[0]);
+    const win = chat.element.ownerDocument.defaultView;
+    win.WebjetJsTree = class { destroy() {} };
+    const file = new File(['Source'], 'source.txt', { type: 'text/plain' });
+    chat._addAttachments([file]);
+    const sending = chat.send('Create a page');
+    f.chatRequests[0].resolve({ success: true, response: 'Which folder?', folderRequested: true });
+    await sending;
+
+    values.data = 'Edited after sending';
+    typeChat(chat.$input[0], 'Keep my draft');
+    chat.element.querySelector('.ai-chat-folder-picker .jsTree-wrapper').dispatchEvent(new win.CustomEvent('webjet-jstree-select', { detail: {
+        node: { original: { groupDetails: { groupId: 42 } }, state: { disabled: false } }
+    } }));
+    chat.element.querySelector('.ai-chat-folder-picker .btn-primary').click();
+    const { inputData } = f.chatRequests[1];
+    assert.match(inputData.userPrompt, /^Create a page\s+.*42$/);
+    assert.equal(inputData.files[0], file);
+    assert.equal(inputData.inputValue, '<p>Existing page</p>');
+    assert.equal(chat.$input.val(), 'Keep my draft');
+});
+
+test('A folder selection survives a saved-history refresh and only sends its ID on confirmation', async t => {
+    const { f, input, host } = await chatFixture(t, [savedChatAssistants[0]]);
+    const win = input.ownerDocument.defaultView;
+    win.WebjetJsTree = class { destroy() {} };
+    const detail = await openSavedChat(f, 'folder-thread', [{ id: 'folder', text: 'Which folder?', folderRequested: true }]);
+    const chat = host.chat;
+    const tree = chat.element.querySelector('.ai-chat-folder-picker .jsTree-wrapper');
+    tree.dispatchEvent(new win.CustomEvent('webjet-jstree-select', { detail: {
+        node: { original: { groupDetails: { groupId: 42, fullPath: '/Selected' } }, state: { disabled: false } }
+    } }));
+    typeChat(chat.$input[0], 'Keep my draft');
+    chat._addAttachments([new File(['Private draft'], 'draft.txt', {type:'text/plain'})]);
+    host.applyDetail(chat, detail);
+    assert.equal(chat.element.querySelector('.jsTree-wrapper'), tree);
+    assert.ok(chat.$history[0].lastElementChild.contains(tree));
+    assert.equal(f.chatRequests.length, 0);
+    chat.element.querySelector('.ai-chat-folder-picker .btn-primary').click();
+    assert.match(f.chatRequests[0].inputData.userPrompt, /42$/);
+    assert.equal(f.chatRequests[0].inputData.files, undefined);
+    assert.equal(chat.$input.val(), 'Keep my draft');
+    assert.equal(chat.state.attachments[0].name, 'draft.txt');
+    assert.equal(chat.element.querySelector('.jsTree-wrapper'), null);
 });

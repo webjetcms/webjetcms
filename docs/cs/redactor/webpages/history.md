@@ -2,7 +2,11 @@
 
 V kartě Historie se zobrazují publikované historické verze web stránky a **aktuálně rozpracované (ještě nepublikované) verze**. Při publikování rozpracované verze se z historie smažou dočasné/pracovní verze stránky a v historii se ponechá publikovaná verze.
 
-Plánované verze mají ve sloupci **Bude publikováno** zobrazené datum, kdy daná verze bude/byla publikována. Pokud máte naplánovanou stránku pro publikování a chcete ji zrušit stačí ji smazat. Bez oprávnění k čištění databáze můžete smazat pouze verze plánované pro publikování v budoucnosti. Pokud uložíte novou verzi stránky se stejným datem publikování jako již existující naplánovaná verze, původně naplánované verze se publikování zruší. Takové verze mají datum ve sloupci **Bude publikováno** zobrazeno přeškrtnutým písmem.
+Ve sloupci **Bude publikováno** vidíte termín publikování naplánované verze. Chcete-li publikování zrušit, smažte tuto verzi. Bez oprávnění k čištění databáze můžete smazat pouze verze plánované pro publikování v budoucnosti.
+
+Pokud naplánujete jinou verzi stránky na stejný termín, WebJET zruší původní plán a jeho datum ve sloupci **Bude publikováno** přeškrtne. Při běžném plánování můžete při úpravě naplánované verze zvolit **Uložit pracovní verzi**. Původní plán zůstane v platnosti. Pracovní verze si zachová datum začátku, ale automaticky se nezveřejní.
+
+Při [plánovaném publikování s chráněnými soubory](planned-publishing.md) je volba **Uložit pracovní verzi** během úpravy plánu nedostupná. Chcete-li vytvořit samostatnou pracovní verzi, otevřete aktuální stránku ze seznamu stránek. Původní plán zůstane v platnosti.
 
 S oprávněním **Čištění databáze** můžete přímo v Historii smazat i starší publikované, pracovní nebo zrušené plánované verze. Musíte mít také právo upravovat danou stránku. **Aktuálně publikovanou verzi a verze čekající na schválení nelze smazat.**
 

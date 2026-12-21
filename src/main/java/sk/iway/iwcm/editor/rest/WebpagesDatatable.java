@@ -2,13 +2,16 @@ package sk.iway.iwcm.editor.rest;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -22,12 +25,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.Html2Text;
 import sk.iway.iwcm.Constants;
@@ -39,25 +44,31 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.doc.DocBasic;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
+import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.editor.facade.EditorFacade;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpageReadScope;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.UserDetails;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 
 /**
  * Shared REST handlers for modules using the page editor. Inherited preview handlers
@@ -172,34 +183,49 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public Page<DocDetails> getAllItems(Pageable pageable) {
-        GetAllItemsDocOptions options = getDefaultOptions(pageable, true);
+        return checkListAccess(WebpagesService.getAllItems(getDefaultOptions(pageable, true)));
+    }
 
-        return WebpagesService.getAllItems(options);
+    boolean isWebpageToolRequest() {
+        return AiToolService.isToolRequest(getRequest(), WebpagesRestController.class);
+    }
+
+    List<String> getNonEditablePageFields() {
+        return getNonEditableFields(DocDetails.class, "editorFields.", DocEditorFields.class);
     }
 
     @Override
     public DocDetails editItem(DocDetails entity, long id) {
+        boolean toolRequest = isWebpageToolRequest();
+        if (toolRequest && Tools.isEmpty(entity.getData()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page HTML (data) is required. Load the full page with webpages_get_one before editing.");
 
         DocDetails original = DocDB.getInstance().getDoc(entity.getDocId(), -1, false);
         // EditorFacade saves the submitted entity without the default DataTable merge. Hidden editor fields
         // are omitted from the request, so their defaults (e.g. fieldA = "") would overwrite stored content.
         // Restore hidden/disabled fields using the shared DataTable rules and the version being edited,
         // including history selection and multigroup mapping, rather than always using the published page.
-        List<String> nonEditableProperties = getNonEditableProperties(entity);
         DocDetails one = editorFacade.getExistingDocForEditor((int) id, entity.getHistoryId());
         if (one == null) throwError("datatables.error.recordIsNotEditable");
         cleanSubmittedVirtualPaths(entity);
-        // DocBasic setters ignore empty strings, so restore protected fields directly, including empty values.
-        // Keep the other submitted fields intact: merging them into the stored bean would prevent clearing them.
-        DirectFieldAccessor submittedFields = new DirectFieldAccessor(entity);
-        DirectFieldAccessor storedFields = new DirectFieldAccessor(one);
-        for (String property : nonEditableProperties) {
-            submittedFields.setPropertyValue(property, storedFields.getPropertyValue(property));
+        List<String> fieldsToRestore = getNonEditablePageFields();
+        Map<?, ?> toolRow = toolRequest ? AiToolService.submittedRow(getRequest(), id) : Map.of();
+        if (toolRequest) restoreOmittedToolFields(entity, one, toolRow, fieldsToRestore);
+        restoreNonEditableFields(entity, one, fieldsToRestore);
+
+        // A missing or elapsed start would let the editor publish a scheduled tool edit immediately.
+        if (!toolRow.isEmpty()) {
+            DocEditorFields fields = entity.getEditorFields();
+            if (fields.isRequestPublish() && fields.isPublishAfterStart() && entity.getPublishStart() <= Tools.getNow()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Scheduled publication requires a future publishStart in milliseconds since the Unix epoch.");
+            }
         }
         DocDetails saved = editorFacade.save(entity);
 
-        List<UserDetails> approveByUsers = editorFacade.getApprovers();
-        addInsertEditNotify(false, approveByUsers);
+        // Bulk actions have no submitted row and collect notifications in the DataTable response.
+        if (toolRow.isEmpty()) addInsertEditNotify(false, editorFacade.getApprovers());
+        else setToolEditResult(saved);
 
         if (editorFacade.isForceReload()) setForceReload(true);
 
@@ -212,17 +238,128 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         return saved;
     }
 
-    @Override
-    public DocDetails insertItem(DocDetails entity) {
-        //Cant insert in TRASH group
-        Prop propSystem = Prop.getInstance(Constants.getString("defaultLanguage"));
-        String trashDirName = propSystem.getText("config.trash_dir");
-        if(entity.getEditorFields() != null && entity.getEditorFields().getGroupDetails() != null && entity.getEditorFields().getGroupDetails().getFullPath().startsWith(trashDirName) ) { //starts with so it block insert in trash and child folders
-            addNotify( new NotifyBean(getProp().getText("webpage.insert_into_trash.title"), getProp().getText("webpage.insert_into_trash.text"), NotifyBean.NotifyType.ERROR, 60000) );
-            return null;
+    /** Return only this save's approval notice, never a previous request's thread or submitted notifications. */
+    private void setToolEditResult(DocDetails saved) {
+        var status = WebpagesRestController.CreatedPage.from(saved, editorFacade).publicationStatus();
+        saved.setPublicationStatus(status.name());
+        saved.getEditorFields().setNotify(null);
+        if (status == WebpagesRestController.PublicationStatus.AWAITING_APPROVAL) {
+            NotifyBean notice = approvalNotice(false, editorFacade.getApprovers());
+            // The input schema expects an array when the editor fields are resubmitted.
+            notice.setButtons(List.of());
+            saved.getEditorFields().setNotify(List.of(notice));
+        }
+    }
+
+    /** Keep omitted page settings from the selected revision. Tool actions already operate on a loaded page. */
+    private static void restoreOmittedToolFields(DocDetails entity, DocDetails one, Map<?, ?> body, List<String> fieldsToRestore) {
+        DocEditorFields fields = entity.getEditorFields();
+        if (fields == null) return;
+        if (!(body.get("editorFields") instanceof Map<?, ?> editor)) return;
+
+        DocEditorFields stored = one.getEditorFields();
+        if (!editor.containsKey("publishAfterStart")) fields.setPublishAfterStart(stored.isPublishAfterStart());
+        if (!editor.containsKey("disableAfterEnd")) fields.setDisableAfterEnd(stored.isDisableAfterEnd());
+        if (!editor.containsKey("redactorNote")) fields.setRedactorNote(stored.getRedactorNote());
+        if (fields.isRequestPublish() && !editor.containsKey("groupCopyDetails")) {
+            fields.setGroupCopyDetails(stored.getGroupCopyDetails());
         }
 
+        // DocBasic contains the stored page columns. The editor rebuilds dataAsc from the new HTML.
+        for (var field : DocBasic.class.getDeclaredFields()) {
+            String name = field.getName();
+            if (!field.isAnnotationPresent(Column.class) || "dataAsc".equals(name) || body.containsKey(name)) continue;
+            // publishStartDate, publishEndDate and eventDateDate also accept timestamps without the Date suffix.
+            if (name.endsWith("Date") && body.containsKey(name.substring(0, name.length() - 4))) continue;
+            fieldsToRestore.add(name);
+        }
+    }
+
+    /** Both selections become passwordProtected. Treat locked selections as omitted to retain unresolved IDs. */
+    private void restoreAccessGroups(DocDetails entity, DocDetails one, List<String> protectedFields) {
+        DocEditorFields fields = entity.getEditorFields();
+        boolean permissionsLocked = protectedFields.remove("editorFields.permisions");
+        boolean emailsLocked = protectedFields.remove("editorFields.emails");
+        if (permissionsLocked) fields.setPermisions(null);
+        if (emailsLocked) fields.setEmails(null);
+        if (permissionsLocked || emailsLocked) {
+            // An ID from the locked selection must not be added through the editable one.
+            Integer[] editable = permissionsLocked ? fields.getEmails() : fields.getPermisions();
+            if (editable != null) {
+                for (Integer id : editable) {
+                    if (id == null) continue;
+                    var group = UserGroupsDB.getInstance().getUserGroup(id);
+                    if (group == null || (group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL ? emailsLocked : permissionsLocked))
+                        throwError("editor.user_groups.invalid");
+                }
+            }
+        } else if (entity.getDocId() < 1 || !isWebpageToolRequest()) return;
+
+        if (fields.getPermisions() != null && fields.getEmails() != null) return;
+        DocEditorFields stored = one.getEditorFields();
+        var permissions = new LinkedHashSet<Integer>();
+        var emails = new LinkedHashSet<Integer>();
+        if (stored.getPermisions() != null) permissions.addAll(Arrays.asList(stored.getPermisions()));
+        if (stored.getEmails() != null) emails.addAll(Arrays.asList(stored.getEmails()));
+        // Count explicitly submitted IDs as resolved, but only write back omitted lists.
+        if (fields.getPermisions() != null) permissions.addAll(Arrays.asList(fields.getPermisions()));
+        if (fields.getEmails() != null) emails.addAll(Arrays.asList(fields.getEmails()));
+        // The editor skips unresolved group IDs. Keep them in an omitted list, as for folder edits.
+        for (int id : Tools.getTokensInt(one.getPasswordProtected(), ",")) {
+            if (permissions.contains(id) || emails.contains(id)) continue;
+            if (fields.getPermisions() == null) permissions.add(id);
+            else emails.add(id);
+        }
+        if (fields.getPermisions() == null) fields.setPermisions(permissions.toArray(Integer[]::new));
+        if (fields.getEmails() == null) fields.setEmails(emails.toArray(Integer[]::new));
+    }
+
+    /**
+     * Restores hidden, disabled or omitted page fields, including nested editor paths.
+     *
+     * @param entity submitted page to update
+     * @param defaults matching object from the edited revision or the destination folder's new-page defaults
+     * @param fields names of the fields whose values should come from {@code defaults}
+     */
+    private void restoreNonEditableFields(DocDetails entity, DocDetails defaults, List<String> fields) {
+        var editor = entity.getEditorFields();
+        if (editor != null) {
+            restoreAccessGroups(entity, defaults, fields);
+            // A stored publication flag must never turn a draft request into a publication.
+            if (!editor.isRequestPublish()) fields.remove("editorFields.requestPublish");
+        }
+        // Direct access preserves empty defaults even for setters that ignore empty strings.
+        var target = new DirectFieldAccessor(entity);
+        var source = new DirectFieldAccessor(defaults);
+        for (String name : fields) {
+            if (editor == null && name.startsWith("editorFields.")) continue;
+            target.setPropertyValue(name, source.getPropertyValue(name));
+        }
+    }
+
+    @Override
+    public DocDetails insertItem(DocDetails entity) {
         cleanSubmittedVirtualPaths(entity);
+        boolean toolRequest = isWebpageToolRequest();
+        if (toolRequest) {
+            validateToolCreate(entity); // Checks the persisted folder, including Trash.
+        } else if (entity.getEditorFields() != null && entity.getEditorFields().getGroupDetails() != null) {
+            String trash = Prop.getInstance(Constants.getString("defaultLanguage")).getText("config.trash_dir");
+            if (entity.getEditorFields().getGroupDetails().getFullPath().startsWith(trash)) {
+                addNotify(new NotifyBean(getProp().getText("webpage.insert_into_trash.title"), getProp().getText("webpage.insert_into_trash.text"), NotifyBean.NotifyType.ERROR, 60000));
+                return null;
+            }
+            // Only configured nested fields need folder defaults here. Status icons are display-only.
+            var protectedFields = getNonEditablePageFields();
+            protectedFields.removeIf(name -> !name.startsWith("editorFields.") || "editorFields.statusIcons".equals(name));
+            if (!protectedFields.isEmpty()) {
+                int groupId = entity.getEditorFields().getGroupDetails().getGroupId();
+                var defaults = editorFacade.getDocForEditor(-1, -1, groupId, false);
+                if (defaults == null) throwError("datatables.error.recordIsNotEditable");
+                restoreNonEditableFields(entity, defaults, protectedFields);
+            }
+        }
+
         DocDetails saved = editorFacade.save(entity);
         addNotify(editorFacade.getNotify());
 
@@ -230,12 +367,31 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         //ostatne ako zmena adresara vyvolava reload uz standardne
         if (WebpagesService.isTreeShowPages(getUser())) setForceReload(true);
 
-        List<UserDetails> approveByUsers = editorFacade.getApprovers();
-        addInsertEditNotify(true, approveByUsers);
+        addInsertEditNotify(true, editorFacade.getApprovers());
+        if (toolRequest) addNotifyToEditorFields(saved);
 
         if (RequestBean.getAttribute("forceReloadTree")!=null) setForceReload(true);
 
         return saved;
+    }
+
+    /**
+     * Validates and prepares a webpage submitted by an AI tool before saving it.
+     * Checks the destination and copy folders and restores non-editable defaults from the destination.
+     *
+     * @param entity submitted page to update in place with the validated folder and defaults
+     * @throws ResponseStatusException if a destination is missing or disallowed
+     */
+    private void validateToolCreate(DocDetails entity) {
+        var fields = entity.getEditorFields();
+        if (fields == null || fields.getGroupDetails() == null || fields.getGroupDetails().getGroupId() < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A positive editorFields.groupDetails.groupId is required.");
+        var folder = WebpagesService.requireCreateFolder(getUser(), fields.getGroupDetails().getGroupId());
+        var defaults = editorFacade.getDocForEditor(-1, -1, folder.getGroupId());
+        restoreNonEditableFields(entity, defaults, getNonEditablePageFields());
+        fields.setGroupDetails(folder);
+        if (fields.getGroupCopyDetails() != null)
+            for (var copy : fields.getGroupCopyDetails()) WebpagesService.requireCreateFolder(getUser(), copy.getGroupId());
     }
 
     /**
@@ -274,14 +430,31 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public DocDetails getOneItem(long id) {
-        int groupId = getGroupIdParam();
-        int historyId = Tools.getIntValue(getRequest().getParameter("historyId"), -1);
+        boolean tool = isWebpageToolRequest();
+        String history = getRequest().getParameter("historyId");
+        int groupId;
+        if (tool && id == -1) {
+            // New pages must specify the destination explicitly, without the editor's root fallback.
+            groupId = Tools.getIntValue(getRequest().getParameter(GROUP_ID_PARAM_NAME), 0);
+            if (groupId < 1 || history != null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use id=-1 with a positive groupId and no historyId.");
+            WebpagesService.requireCreateFolder(getUser(), groupId);
+        } else {
+            groupId = getGroupIdParam();
+            if (tool && (id < 1 || id > Integer.MAX_VALUE || groupId < 1 || groupId == Constants.getInt("systemPagesDocsToApprove")))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a page ID and optional historyId.");
+        }
 
         List<NotifyBean> notifyList = new ArrayList<>();
-        DocDetails docToReturn = WebpagesService.getOneItem(id, groupId, historyId, editorFacade, docAtrDefRepository, notifyList, getRequest());
+        DocDetails docToReturn = WebpagesService.getOneItem(id, groupId, Tools.getIntValue(history, -1), editorFacade, docAtrDefRepository, notifyList, getRequest());
+        if (tool && id > 0 && docToReturn == null) throw unavailablePage(id);
         addNotify(notifyList);
 
         return docToReturn;
+    }
+
+    static ResponseStatusException unavailablePage(Long id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Webpage " + id + " is unavailable.");
     }
 
     @Override
@@ -307,7 +480,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     @Override
     protected Specification<DocDetails> getSearchConditions(Map<String, String> properties, Map<String, String> params, DocDetails search) {
         return super.getSearchConditions(properties, params, search)
-            .and(WebpageReadScope.forUser(getUser(), docDetailsRepository));
+            .and(WebpageReadScope.forUser(getUser(), docDetailsRepository, isWebpageToolRequest()));
     }
 
     @Override
@@ -334,23 +507,28 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
             getSearchProperties(params, searchProperties, searchWrapped, null, false);
 
             // Use the base search filters here. WebpagesService adds the read scope when it builds the recent-pages query.
-            Specification<DocDetails> columnsSpecification = super.getSearchConditions(searchProperties, params, search);
-
-            GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
-
-            options.setGroupId(groupId);
-            options.setUserGroupId(Tools.getIntValue(getRequest().getParameter("userGroupId"), -1));
-            options.setPageable(pageable);
-            options.setDocDetailsRepository(docDetailsRepository);
-            options.setDocAtrDefRepository(docAtrDefRepository);
-            options.setColumnsSpecification(columnsSpecification);
-
-            //If second param columnsSpecification is set, method will join columnsSpecification to created specification by method
-            Page<DocDetails> page = WebpagesService.getAllItems(options);
-            return page;
+            GetAllItemsDocOptions options = listOptions(groupId, pageable);
+            options.setColumnsSpecification(super.getSearchConditions(searchProperties, params, search));
+            return checkListAccess(WebpagesService.getAllItems(options));
         }
 
-        return super.findByColumns(params, pageable, search);
+        return checkListAccess(super.findByColumns(params, pageable, search));
+    }
+
+    /**
+     * Checks domain and page permissions for every result in an AI tool's list or search response.
+     *
+     * @param pages paginated webpage results to check
+     * @return the supplied result page
+     * @throws ResponseStatusException if any result in an AI tool request is outside the current domain or inaccessible
+     */
+    private Page<DocDetails> checkListAccess(Page<DocDetails> pages) {
+        if (!isWebpageToolRequest()) return pages;
+        for (DocDetails page : pages) {
+            if (!WebpagesService.isInCurrentDomain(GroupsDB.getInstance().getGroup(page.getGroupId())) || !EditorService.hasPagePermission(getUser(), page))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "List pages within an accessible folder.");
+        }
+        return pages;
     }
 
     /**
@@ -386,7 +564,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     @Override
     public void afterSave(DocDetails entity, DocDetails saved) {
-        setPreviewObject(saved, getRequest());
+        if (!isWebpageToolRequest()) setPreviewObject(saved, getRequest());
     }
 
     /**
@@ -409,14 +587,21 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
             return true;
         } else if("recoverDoc".equals(action)) {
-            editorFacade.recoverWebpageFromTrash(entity);
-
+            boolean recovered = editorFacade.recoverWebpageFromTrash(entity);
             addNotify(editorFacade.getNotify());
-
-            return true;
+            editorFacade.clearNotify();
+            if (recovered) setForceReload(true);
+            return recovered;
         }
 
         return false;
+    }
+
+    @Override
+    protected DatatableResponse<DocDetails> actionResponse(String action, DatatableResponse<DocDetails> response,
+            List<Long> successfulIds, List<Long> failedIds) {
+        if ("recoverDoc".equals(action)) return new RecoveryResponse<>(successfulIds, failedIds);
+        return response;
     }
 
 
@@ -448,23 +633,21 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (originalId!=null && entity.getDocId()>0) editorFacade.duplicateMedia(originalId.intValue(), entity.getDocId());
     }
 
+    private NotifyBean approvalNotice(boolean isInsert, List<UserDetails> approveByUsers) {
+        String key = isInsert ? "editor.approveRequestInsert" : "editor.approveRequestGet";
+        String names = String.join(", ", approveByUsers.stream().map(UserDetails::getFullName).toList());
+        return new NotifyBean(getProp().getText("editor.approve.notifyTitle"), getProp().getText(key) + ": " + names,
+                NotifyBean.NotifyType.INFO, 60000);
+    }
+
     /**
      * Show notification to user if action need to be appoved by approver by sending email ( + approver full name).
      * @param isInsert - true if its insert, false if its edit (change notify text)
      * @param approveByUsers - list of users that one of them need approve this action
      */
     protected void addInsertEditNotify(boolean isInsert, List<UserDetails> approveByUsers) {
-        String needApproveText = isInsert ? "editor.approveRequestInsert" : "editor.approveRequestGet";
-
         if(approveByUsers != null && approveByUsers.isEmpty()==false) {
-            StringBuilder userNames = new StringBuilder();
-            for (UserDetails approveUser : approveByUsers) {
-                if (userNames.length()>0) userNames.append(", ");
-                userNames.append(approveUser.getFullName());
-            }
-
-            NotifyBean notify = new NotifyBean(getProp().getText("editor.approve.notifyTitle"), getProp().getText(needApproveText)+": "+userNames.toString(), NotifyBean.NotifyType.INFO, 60000);
-            addNotify(notify);
+            addNotify(approvalNotice(isInsert, approveByUsers));
         } else {
             if (editorFacade.isPageSavedAsWorkVersion()) {
                 NotifyBean notify = new NotifyBean(getProp().getText("text.info"), getProp().getText("editor.pageSaved"), NotifyBean.NotifyType.INFO, 15000);
@@ -514,27 +697,29 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
      * @return
      */
     public GetAllItemsDocOptions getDefaultOptions(Pageable pageable, boolean checkPerms) {
-        GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
-
         int groupId = getGroupIdParam();
-        getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(groupId));
+        GetAllItemsDocOptions options = listOptions(groupId, pageable);
+        if (!isWebpageToolRequest()) {
+            getRequest().getSession().setAttribute(Constants.SESSION_GROUP_ID, String.valueOf(groupId));
+        }
+        options.setTempId(Tools.getIntValue(getRequest().getParameter("tempId"), -1));
+        options.setRecursiveSubfolders("true".equals(getRequest().getParameter("recursive")));
 
+        if (checkPerms && groupId != Constants.getInt("systemPagesRecentPages")
+                && !GroupsDB.isGroupEditable(getUser(), groupId) && !GroupsDB.isGroupViewable(getUser(), groupId)) {
+            throwError("components.jstree.access_denied__group");
+        }
+        return options;
+    }
+
+    private GetAllItemsDocOptions listOptions(int groupId, Pageable pageable) {
+        GetAllItemsDocOptions options = new GetAllItemsDocOptions(getRequest());
+        options.setCurrentDomainOnly(isWebpageToolRequest());
         options.setGroupId(groupId);
         options.setUserGroupId(Tools.getIntValue(getRequest().getParameter("userGroupId"), -1));
         options.setPageable(pageable);
-
         options.setDocDetailsRepository(docDetailsRepository);
         options.setDocAtrDefRepository(docAtrDefRepository);
-
-        options.setTempId(Tools.getIntValue(getRequest().getParameter("tempId"), -1));
-
-        if("true".equals(getRequest().getParameter("recursive"))) options.setRecursiveSubfolders(true);
-
-        if (checkPerms) {
-            if (options.getGroupId()!=Constants.getInt("systemPagesRecentPages") && GroupsDB.isGroupEditable(getUser(), options.getGroupId())==false && GroupsDB.isGroupViewable(getUser(), options.getGroupId())==false) {
-                throwError("components.jstree.access_denied__group");
-            }
-        }
         return options;
     }
 

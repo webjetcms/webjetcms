@@ -2,21 +2,15 @@
 //autogenerovanie tabov a accordionov
 
 $(document).ready(function () {
-    //console.log("pagesupport.js loaded, window=", window.location.href);
+    function refreshWidgets() {
+        pbAutotabs();
+        pbAutoAcoordion();
+        pbAutoMenu();
+    }
 
-    pbAutotabs();
-    pbAutoAcoordion();
-    pbAutoMenu();
-
+    refreshWidgets();
     var events = ["WJ.PageBuilder.loaded", "WJ.PageBuilder.gridChanged", "WJ.PageBuilder.newElementAdded", "WJ.PageBuilder.elementDuplicated", "WJ.PageBuilder.elementMoved", "WJ.PageBuilder.elementRemoved", "WJ.PageBuilder.styleChange"];
-    events.forEach(function (event) {
-        window.addEventListener(event, function (e) {
-            //console.log(event);
-            pbAutotabs();
-            pbAutoAcoordion();
-            pbAutoMenu();
-        });
-    });
+    events.forEach(event => window.addEventListener(event, refreshWidgets));
 
     window.setInterval(function () {
         pbAutotabs();
@@ -26,90 +20,103 @@ $(document).ready(function () {
 
 function pbAutotabs() {
     if ($("body").hasClass("is-view-mode")) return;
-    $("ul.pb-autotabs").each(function (index) {
-        pbGenerateTabs($(this), index);
+    var linkIds = new Set();
+    $("ul.pb-autotabs").each(function () {
+        pbGenerateTabs($(this), linkIds);
     });
 }
 
-function pbGenerateTabs(tabNav, tabNavId) {
-    //console.log("tabNav=", tabNav);
-    tabNav.html("");
+function pbGenerateTabs(tabNav, linkIds) {
+    if (!(linkIds instanceof Set)) linkIds = new Set();
+    var previousLinks = tabNav.find('li > a').map(function () {
+        var oldId = this.id;
+        return { oldId, id: oldId && pbSetWidgetId(this, oldId, linkIds), target: this.getAttribute('href') };
+    }).get();
+    tabNav.empty();
     var tabPanes = tabNav.parent().find(".tab-pane");
-    //console.log("tabPanes=", tabPanes);
     if (tabPanes.length == 0) tabPanes = tabNav.parent().parent().find(".tab-pane");
-    var isOneActive = false;
+    tabPanes.filter(".active").slice(1).removeClass("active show");
     tabPanes.each(function (index) {
-        var title = $(this).attr("title");
-        if (typeof title == "undefined" || title == "" || title == null) {
-            title = $(this).find("div.pb-tab-title h3,div.pb-tab-title p").text();
-        }
-        if (typeof title == "undefined" || title == null || title == "") title = "Tab " + index;
+        var pane = $(this);
+        var oldPaneId = this.id;
+        var title = pane.attr("title") || pane.find("div.pb-tab-title h3,div.pb-tab-title p").text() || "Tab " + index;
+        var preferredId = window.parent.WJ.fixFileName(pane.attr("data-title") || title);
+        var id = pbSetWidgetId(this, preferredId);
+        if (id !== preferredId) pane.attr("data-title", id);
 
-        var id = "autotabs-" + tabNavId + "-" + index;
-        //use existing ID if set, or generate from title
-        var dataTitle = $(this).attr("data-title");
-        if (typeof dataTitle != "undefined" && dataTitle != null && dataTitle != "" ) {
-            id = window.parent.WJ.fixFileName(dataTitle);
-        } else {
-            id = window.parent.WJ.fixFileName(title);
-        }
-        $(this).attr("id", id);
-
-        //console.log("Generating tab id=", id, "title=", title, "dataTitle=", dataTitle);
-
-        var tabHtmlCode = "<li class=\"nav-item";
-        if ($(this).hasClass("active") && isOneActive == false) tabHtmlCode += " active";
-        tabHtmlCode += "\"><a class=\"nav-link";
-        if ($(this).hasClass("active") && isOneActive == false) tabHtmlCode += " active show";
-        tabHtmlCode += "\" data-toggle=\"tab\" data-bs-toggle=\"tab\" role=\"tab\" href=\"#" + id + "\">" + title + "</a></li>";
-
-        if ($(this).hasClass("active")) {
-            if (isOneActive == false) isOneActive = true;
-            else {
-                $(this).removeClass("active");
-                $(this).removeClass("show");
+        var item = $("<li>").addClass("nav-item");
+        var link = $("<a>").addClass("nav-link").attr({
+            "data-toggle": "tab", "data-bs-toggle": "tab", role: "tab", href: "#" + id
+        }).text(title).appendTo(item);
+        var labels = (pane.attr('aria-labelledby') || '').split(/\s+/);
+        var previous = previousLinks.find(anchor => oldPaneId && anchor.target === '#' + oldPaneId)
+            || previousLinks.find(anchor => anchor.oldId && labels.includes(anchor.oldId));
+        if (!previous && (!oldPaneId || previousLinks[index]?.target === '#')) previous = previousLinks[index];
+        if (previous?.id) {
+            // Duplicating only a pane leaves its original navigation link outside the copy.
+            var linkId = previous.id;
+            if (oldPaneId && previous.target?.startsWith('#') && previous.target.length > 1 && previous.target !== '#' + oldPaneId) {
+                linkId = pbSetWidgetId(link[0], linkId, linkIds);
+            }
+            link.attr('id', linkId);
+            if (previous.oldId !== linkId && labels.includes(previous.oldId)) {
+                pane.attr('aria-labelledby', labels.map(label => label === previous.oldId ? linkId : label).join(' '));
             }
         }
 
-        tabNav.append(tabHtmlCode);
-
+        if (pane.hasClass("active")) {
+            item.addClass("active");
+            link.addClass("active show");
+        }
+        tabNav.append(item);
     });
+}
+
+// A previously saved copy can have the same IDs as the original widget.
+function pbSetWidgetId(element, preferred, reserved) {
+    var id = preferred;
+    var suffix = 1;
+    var owner = document.getElementById(id);
+    while ((owner && owner !== element) || reserved?.has(id)) {
+        id = preferred + "-" + suffix++;
+        owner = document.getElementById(id);
+    }
+    if (element && element.id !== id) element.id = id;
+    reserved?.add(id);
+    return id;
 }
 
 function pbAutoAcoordion() {
     $("div.pb-autoaccordion").each(function (index) {
-        var id = $(this).attr("id");
-        if (typeof id == "undefined" || id.indexOf("autoaccordion-") != -1) {
-            id = "autoaccordion-" + index;
-            $(this).attr("id", id);
-        }
-        pbGenerateAccordion(id);
+        var oldId = this.id;
+        var id = pbSetWidgetId(this, oldId || "autoaccordion-" + index);
+        pbGenerateAccordion(id, oldId);
     });
 }
 
-function pbGenerateAccordion(accordionId) {
-    var accordion = $("#" + accordionId);
-    //console.log("accordion=", accordion);
-
-    var cards = accordion.find("div.card, div.md-accordion-item, div.accordion-item");
-    //console.log("cards=", cards);
-    cards.each(function (index) {
+function pbGenerateAccordion(accordionId, oldAccordionId) {
+    var accordion = $(document.getElementById(accordionId));
+    accordion.find("div.card, div.md-accordion-item, div.accordion-item").each(function (index) {
         var card = $(this);
-        //console.log("card=", card);
-        var header = card.find("div.card-header, div.md-accordion-header, div.accordion-header");
-        var id = accordionId + "-" + index;
-        var collapseId = "collapse-" + id;
+        var header = card.find("div.card-header, div.md-accordion-header, div.accordion-header").first();
+        var collapse = card.find("div.collapse").first();
+        var oldHeaderId = header.attr("id");
+        var id = pbSetWidgetId(header[0], oldHeaderId || accordionId + "-" + index);
+        var collapseId = pbSetWidgetId(collapse[0], collapse.attr("id") || "collapse-" + id);
+        header.find(".accordion-button, .accordionLink").attr({
+            "data-target": "#" + collapseId,
+            "data-bs-target": "#" + collapseId,
+            "aria-controls": collapseId
+        });
 
-        header.attr("id", id);
-        var btn = header.find(".accordion-button, .accordionLink");
-        btn.attr("data-target", "#" + collapseId);
-        btn.attr("data-bs-target", "#" + collapseId);
-        btn.attr("aria-controls", "#" + collapseId);
-
-        var collapse = card.find("div.collapse");
-        collapse.attr("id", collapseId);
         collapse.attr("data-parent", "#" + accordionId);
-
+        if (oldAccordionId && oldAccordionId !== accordionId && collapse.attr("data-bs-parent") === "#" + oldAccordionId) {
+            collapse.attr("data-bs-parent", "#" + accordionId);
+        }
+        if (oldHeaderId && oldHeaderId !== id && collapse.attr("aria-labelledby")) {
+            var labels = collapse.attr("aria-labelledby").split(/\s+/);
+            collapse.attr("aria-labelledby", labels.map(label => label === oldHeaderId ? id : label).join(" "));
+        }
     });
 }
 
@@ -174,20 +181,16 @@ function pbAutoMenu() {
         var section = $(this);
         if (section.hasClass("pb-not-automenu")) return;
 
-        var title = section.find(".section-title").first().text();
-        if (typeof title == "undefined" || title == "" || title == null) title = section.find("h1").first().text();
-        if (typeof title == "undefined" || title == "" || title == null) title = section.attr("title");
-
-        //console.log("title=", title + ", section=", section);
-        if (typeof title == "undefined" || title == "" || title == null) {
-            return;
-        }
+        var title = section.find(".section-title").first().text() || section.find("h1").first().text() || section.attr("title");
+        if (!title) return;
         var id = section.attr("id");
-        if (typeof id == "undefined" || id == "" || id == null) {
+        if (!id) {
             id = "section-" + index;
             section.attr("id", id);
         }
-        var li = "<li class=\"nav-item\"><a class=\"nav-link\" href=\"#" + id + "\">" + title + "</a></li>";
+        var li = $("<li>").addClass("nav-item").append(
+            $("<a>").addClass("nav-link").attr("href", "#" + id).text(title)
+        );
         menu.append(li);
     });
 }

@@ -128,6 +128,8 @@ components.formsimple.input.wysiwyg=<div class="form-group"><label for="${id}">$
 components.formsimple.hide.wysiwyg=placeholder
 ```
 
+If the template for a single checkbox or radio uses `value="${value}"` or `value="${valueSanitized}"`, the [multistep form](../multistep-form/README.md) editor requires a **Prefilled value**. Therefore, leave the `value` field available in the `components.formsimple.hide.NAZOV` key. If the value should be hidden from the editor, set it directly in the template, for example `value="true"` as in the terms and conditions agreement.
+
 !>**Warning for multi-step forms:** a custom definition `components.formsimple.input.NAZOV` that contains a native element `<input type="file">` will not work. File uploads are only supported using the `Dropzone` component.
 The following tags can be used in the code, which will be replaced when the form is displayed:
 
@@ -150,6 +152,8 @@ The following tags can be used in the code, which will be replaced when the form
 - ```${counter}``` - ​​sequence number for a repeating record, needed to set the unique ```id``` and ```for``` attributes
 - ```${value-label}``` - ​​text value (label) for a repeating record, if it contains a different value for ```value``` and for ```label``` (e.g. in the ```option``` tag). The user enters possible values ​​as ```label:value```, i.e. as ```Pomaranč:orange,Jablko:apple``` to display the listed options.
 - ```{enumeration-options|ID_CISELNIKA|MENO_VALUE|MENO_LABEL}``` - ​​connection to get a list of ```option``` values ​​from the codebook application. The codebook ID, column name for the value, and column name for the text are specified.
+
+!> If a selection in a multistep form affects the display or requirement of another field, leave `value="${value}"` in the template. For example, when selecting *Slovakia*, the [condition editor](../multistep-form/README.md#how-to-create-condition) stores its value as `SK`. However, with the `value="r-${value}"` template, the browser sends `r-SK` and the **equals** condition will not be met. If you need to send `r-SK`, set this value directly in the **Allowed options** section. In existing conditions, reselect *Slovakia* and save the changes.
 
 ### Fields from form settings
 

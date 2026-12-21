@@ -46,6 +46,12 @@ There is a date filter **From - To** in the top bar of the page. After changing 
 
 Below the summary tabs, graphs are displayed for individual form items that have statistics enabled. For each such item, a separate graph is drawn with the distribution of responses in the selected period.
 
+On the column chart axis, names longer than 30 characters are truncated. When you hover over the column, you'll see the full name and the number of responses. For example, if the **Research and Development** option in the checkbox group has a value of `R&D`, the chart will display `R&D`.
+
+In a group of checkboxes, each selected option is counted once. If one visitor selects the option with the value `A,B` and another selects the separate options `A` and `B`, the graph will add one response for each of the three values. In the response table and in the export, both selections will still appear as `A,B`.
+
+In older responses, commas within values were stored in the same way as commas between options. The chart still counts each part of such a value as a separate option. If you need to check a specific selection, open the answer via **View**. In the standard detail, you can see which boxes the visitor checked.
+
 !>**Warning:** The graph will only be displayed for those form items that have the **Show statistics** option enabled in the [Statistics](./README.md#statistics) tab when editing the item.
 
 Each chart contains a button in the upper right corner.<button class="btn btn-sm btn-outline-secondary chart-more-btn"><span><i class="ti ti-settings"></i></span></button> , which opens a dialog with the **Statistics** tab for configuring the chart. This tab is directly paired with the [Statistics](./README.md#statistics) tab available when editing a form item.

@@ -1,8 +1,40 @@
 # List of changes version 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Development version updated from the main repository.
+
+### Groundbreaking changes
+
+- **Multi-step forms** - if you used HTML entities in the names or values of manually entered options, check the **Allowed options** field on the **Advanced** tab after the upgrade. Instead of `&#44;` or `&euro;`, enter a comma `,` or a character `€` directly. Also check the following display conditions and field obligations. The older notations `&#58;` and `&#124;` remain supported (#466).
+
+### Website creation directly in AI Chat
+
+In [AI Chat](redactor/ai/chat/README.md#tool-calls) you can now **create and edit websites**, schedule their publication, and add folders. The assistant calls WebJET CMS tools and services with your permissions. If you manage the configuration, you can find out and change the value of a configuration variable directly in the chat.
+
+**Before first use**, ask the administrator to [import skills and assistants from GitHub](redactor/ai/github/README.md#first-add-skills-and-assistant). To create pages in the editor, first import the skills `Webpages_Management_1.0` and `PageBuilder_1.0`, then the assistant **DOC-HTML-01 Website Builder**.
+
+In the administration header, open **Search… → AI Chat** and select a site assistant. Simply describe what you need in your own words.
+
+If you want to tell the assistant how to do it, include [skill](redactor/ai/chat/README.md#select-skill-group-or-tool) (*skill*) in the message. Type `If you want to tell the assistant how to do it, include [skill](redactor/ai/chat/README.md#select-skill-group-or-tool) (*skill*) in the message. Type  and part of the name, for example ` $Webpages`, and select `Webpages_Management_1.0` from the menu. You can also select a specific tool or tool group.
+
+![Menu of skills, groups and tools after typing the $ character](redactor/ai/chat/chat-references.png)
+
+For example, add to the message "Create a working version of the WebJET CMS Training page with an invitation for editors. Ask me about the folder before saving." After sending the message, select the folder directly in the chat and click **Use folder**.
+
+![Selecting a folder to save the invitation in AI Chat](redactor/ai/chat/chat-folder.png)
+
+For more complex tasks, the assistant can display a **Task Plan**. You can see which steps they are currently working on and what they have already completed.
+
+![Completed plan with invitation preparation and working version saved](redactor/ai/chat/chat-plan.png)
+
+The assistant will save the invitation as a **draft** without publishing it. Click **Open result** to review it in the editor. You can also request an edit in the same chat, for example, "Add to the invitation that the training starts at 9:00."
+
+![Saved working version with Open result link and additional request to add training time](redactor/ai/chat/chat-tool-calls.png)
+
+In the page editor, click the AI icon and select the **Web Designer (PageBuilder)** assistant. It knows the **PageBuilder block structure**. If you ask it for the opening section of the invitation, it will select a suitable block from your template library and fill in the title and text without changing the layout. You can [preview](redactor/ai/datatables/README.md#chat-mode) (#401) before inserting it into the page.
+
+![Introductory block of the WebJET CMS Training page with a title and short text in PageBuilder](redactor/ai/chat/chat-pagebuilder.png)
 
 ### S3 object storage
 
@@ -25,6 +57,15 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
+- In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
+- After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
+- The proxy checks the format of local rules and the server name for `ProxyBySocket` (#459) when saving.
+- FFmpeg will also process videos and audio files with an en dash or a middle dot in the filename or folder name. For videos shorter than three seconds, it will create a preview from the first frame (#459).
+- File Explorer and bulk upload will report an error if the repository does not write the file (#459).
+- When partially importing proxy rules, the saved port and omitted switches are preserved. The proxy distinguishes neighboring paths as `/shop` and `/shop-help` and preserves the remote application cookie when redirecting within the mapping (#459).
+- File Explorer now checks both the original and target file extensions when replacing a photo for metadata sanitization. ImageMagick now also handles allowed image and folder names with an en dash or a middle dot (#459).
+- Web pages - automatic mirroring of pages and folders requires the available **Mirror** module even with the `structureMirroringConfig` variable filled in. Without the module, the **Show Mirror** option will not appear in the tree settings. To keep mirroring after cloning, the user also needs mirroring rights. [One-time cloning](redactor/apps/clone-structure/README.md) will not run if it would break existing links (#454).
 - Easy form and multi-step forms - supported inline HTML elements in field name and tooltip will retain `data-*` and `aria-*` attributes, links and CSS classes when editing HTML and reopening. Dialog link will remain one control even after highlighting part of text. Multi-line editor will remove extraneous CSS classes when pasting from clipboard. Editing URL in multi-line editor does not change existing `target` and `rel` link attributes (#453).
 - Home screen - the button to log out another administrator in the **Active Logins** window is only visible to a user with the right to manage administrators. Previously, every administrator saw it, the server rejected the action and the window displayed an error (#448).
 - Configuration import saves each XML file to its own folder in `syncExportStorageDir`. The administrator who uploaded the file can confirm the import even after logging in again. Incomplete imports older than 24 hours are removed by the same daily task as for website imports.
@@ -42,6 +83,8 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Safety
 
+- When [activating the installer](install/setup/README.md#activating-setup-mode) WebJET checks the length of the token `WEBJET_SETUP_TOKEN`. If the token exceeds 72 bytes in UTF-8 encoding, an error message will indicate the name of the setting and the allowed limit (#459).
+- **Proxy** – check [directory mappings](redactor/apps/proxy/README.md#check-mappings-before-updating) of type `ProxyByHttpClient4` and `ProxyByHttpClient` before updating. Include the trailing slash in both paths or omit it in both. WebJET will not automatically modify existing entries. When mapping `/local/` → `/remote`, the request to `/local/item` will end with an HTTP 400 (#459).
 - You can manually check the WebJET CMS core with the CodeQL action on GitHub or with the `./ant/codeql.sh` script on macOS. The script saves the results to `build/codeql/` and opens a local HTML report in the browser. [Running the analysis and accessing the results](developer/backend/security.md#static-security-analysis-source-code-sast)
 - When logging in via OAuth2, account and group synchronization details are written at the `DEBUG` level. The account is referred to by the login name in both diagnostics and auditing. [OAuth2 Logging](install/oauth2/oauth2.md#logging)
 - Auditing when changing a configuration variable will omit the original value if it was encrypted or if the administrator encrypts the new value. This also applies when encryption is disabled. [Sensitive data in audit](sysadmin/audit/README.md#sensitive-data-in-audit)
@@ -80,6 +123,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## For the programmer
 
+- Multistep forms – we have fixed the processing of options from the code list whose name contains a colon. For example, with the name `09:00` and the value `AM`, `AM` is sent instead of `00:AM`. The fix also changes the value sent in custom option templates that use `${value}` without `${value-label}`. On the [Bindings](redactor/apps/multistep-form/README.md#binds) tab, you can find the fields whose display or obligation depends on this selection. If the condition contains the original value, select the option again in the **Compared value** field or edit the text and save the change (#460).
 - Public REST services return JSON with the fields `code`, `message` and `correlationId` upon error. You can find the error details in the application log by using the identifier. When updating, modify integrations that expected an empty body, navigation field, or the value `-1` when calculating the booking price. HTTP status codes are preserved. [Public REST API Error Responses](custom-apps/spring/public-services.md#public-rest-api-error-responses)
 - Public core REST services use the `/rest/v1/` path, headless services use `/rest/v1/headless/`. When upgrading, check the reverse proxy and CORS rules for the services you are calling. [Public REST API Versioning](custom-apps/spring/public-services.md#public-rest-api-versioning)
 - [An example of reading submitted forms via API key] has been added to the REST services documentation (custom-apps/spring/api-auth.md#reading-submitted-forms).

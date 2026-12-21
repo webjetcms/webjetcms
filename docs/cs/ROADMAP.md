@@ -91,7 +91,7 @@ filtr bere pouze první hodnotu. Dodělat tedy možnost `IN` pro možnost zadán
 - [x] +Možnost změnit pořadí polí v datatables editoru, kartu ve které se pole nachází, případně i vytvořit novou kartu do které se pole vloží. Tedy konfiguračně upravit hodnoty co se dnes nastavují cea anotace (#366).
 - [x] +Předpřipravené bloky - přidat možnost upravit vybranou webovou stránku v dialogu a vrátit se k rozpracovanému bloku (#430).
 - [ ] +Pokud vytvářím velký ZIP soubor často se přeruší spojení se serverem (pokud tam je např. proxy), zobrazí se chyba ale po nějaké době ZIP vznikne. Buď upravit chybovou zprávu aby uživatel věděl, že se jen přerušilo spojení, nebo ze serveru to spojení nějak udržovat posíláním nějakých status info aby proxy spojení nepřerušila.
-- [ ] +Provádění úkolů z AI četu – redaktor bude moci přímo v četě požádat asistenta, aby například vytvořil pracovní verzi stránky ve vybrané složce. Asistent bude používat přidělené nástroje v rozsahu oprávnění redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
+- [x] +Provádění úloh z AI četu – redaktor může přímo v četě požádat asistenta, aby například vytvořil pracovní verzi stránky ve vybrané složce. Asistent používá přidělené nástroje v rozsahu oprávnění redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 

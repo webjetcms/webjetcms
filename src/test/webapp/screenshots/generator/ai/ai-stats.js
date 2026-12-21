@@ -4,16 +4,18 @@ Before(({ login }) => {
     login('admin');
 });
 
-Scenario('ai-stats screenshots', async ({ I, DT, Document }) => {
+Scenario('ai-stats screenshots', async ({ I, DT, Document, i18n }) => {
     I.amOnPage("/admin/v9/settings/ai-stats/");
 
-    // TODO - az to bude merged, nastavit date range aby boli pekne grafy
+    // This period contains the sample assistant usage shown in the manual.
 
-    I.fillField("input.datetimepicker.min", "01.08.2025 00:00");
-    I.fillField("input.datetimepicker.max", "31.10.2025 23:59");
+    I.fillField("input.datetimepicker.min", i18n.getDate("08/01/2025") + " 00:00");
+    I.fillField("input.datetimepicker.max", i18n.getDate("10/31/2025") + " 23:59");
     I.clickCss("button.dt-filtrujem-created");
     DT.waitForLoader();
 
+    I.waitForElement("#ai-pieChartMostUsed canvas", 15);
+    I.dontSeeElement(".toast-error");
     I.resizeWindow(1920, 1080);
     Document.screenshot("/redactor/ai/stat/all.png");
 
@@ -36,8 +38,8 @@ Scenario('ai-stats screenshots', async ({ I, DT, Document }) => {
     I.scrollTo("#tableDiv_2");
     Document.screenshotElement("#tableDiv_2", "/redactor/ai/stat/datatable_2.png");
 
-    I.fillField("input.datetimepicker.min", "10.10.2025 00:00");
-    I.fillField("input.datetimepicker.max", "15.10.2025 23:59");
+    I.fillField("input.datetimepicker.min", i18n.getDate("10/10/2025") + " 00:00");
+    I.fillField("input.datetimepicker.max", i18n.getDate("10/15/2025") + " 23:59");
     I.clickCss("button.dt-filtrujem-created");
     DT.waitForLoader();
 
