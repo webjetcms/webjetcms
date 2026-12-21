@@ -203,6 +203,10 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 		info.put("url", fsi.getPath());
 		String virtualPath = sk.iway.iwcm.system.elfinder.FsService.getVirtualPath(fsi);
 		info.put("virtualPath", virtualPath);
+		// The editor needs the relative path. Info can be opened on a different administration host.
+		if (fsi.getVolume() instanceof IwcmDocGroupFsVolume pages && virtualPath.startsWith("/")) {
+			info.put("publicUrl", pages.getVirtualPath(fsi, true));
+		}
 
 		//jeeff - webjet URL pre thumb servlet
 		if (fsi.getMimeType().startsWith("image"))

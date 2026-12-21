@@ -1054,22 +1054,43 @@ Scenario('info copies public links for web pages and groups with a default page'
     const dialog = '.elfinder-dialog-info';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3');
     I.waitForVisible('#' + group, 10);
-    const expected = await I.executeScript(hash => new URL(elFinderInstance.file(hash).virtualPath, location.origin).href, page);
+    // The connector must supply a complete URL without relying on the browser's host.
+    const pageUrl = await I.executeScript(hash => {
+        const file = elFinderInstance.file(hash);
+        return file.publicUrl || file.virtualPath;
+    }, page);
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), page);
-    await checkInfoLink(I, expected);
+    await checkInfoLink(I, new URL(pageUrl).href);
     I.assertEqual(await I.executeScript(hash => elFinderInstance.file(hash).url, page), '/doc:59071');
     I.clickCss(dialog + ' .ui-dialog-titlebar-close');
     I.waitForDetached(dialog, 5);
 
-    // Only change the cached group in this browser, leaving the site's default page untouched.
+    // Simulate a public site hosted separately from the administration.
+    I.executeScript(hash => {
+        const file = elFinderInstance.file(hash);
+        file.virtualPath = '/kontakt/';
+        file.publicUrl = 'https://www.autotest.example/kontakt/';
+        elFinderInstance.exec('info', [hash]);
+    }, group);
+    await checkInfoLink(I, 'https://www.autotest.example/kontakt/');
+    I.assertEqual(await I.executeScript(hash => elFinderInstance.file(hash).virtualPath, group), '/kontakt/');
+    I.assertEqual(await I.executeScript(hash => elFinderInstance.file(hash).url, group), '/group:49334');
+    I.clickCss(dialog + ' .ui-dialog-titlebar-close');
+    I.waitForDetached(dialog, 5);
+
+    // Also cover older connectors that only supply virtualPath.
     const external = 'https://autotest.example.org/section/';
-    for (const virtualPath of [external, 'javascript:void(0)', '#nopage', '', 'https://invalid host/', '//autotest.example.org/']) {
+    for (const virtualPath of [external, '/section/', 'javascript:void(0)', '#nopage', '', 'https://invalid host/', '//autotest.example.org/']) {
         I.executeScript(({ hash, virtualPath }) => {
-            elFinderInstance.file(hash).virtualPath = virtualPath;
+            const file = elFinderInstance.file(hash);
+            delete file.publicUrl;
+            file.virtualPath = virtualPath;
             elFinderInstance.exec('info', [hash]);
         }, { hash: group, virtualPath });
         if (virtualPath === external) {
             await checkInfoLink(I, external);
+        } else if (virtualPath === '/section/') {
+            await checkInfoLink(I, await I.executeScript(() => location.origin + '/section/'));
         } else {
             I.waitForVisible(dialog, 10);
             I.dontSeeElementInDOM(dialog + ' .elfinder-info-tb a, ' + dialog + ' .elfinder-copy-button');

@@ -118,7 +118,7 @@ script.
         function publicPageUrl(path) {
             const page = Object.values(finder.files()).find(file =>
                 file.url === path && file.hash.startsWith('iwcm_doc_group_volume_'));
-            const value = page?.virtualPath;
+            const value = page?.publicUrl || page?.virtualPath;
             if (!/^(?:\/(?!\/)|https?:\/\/[^/])/i.test(value) || /[\\\u0000-\u001f]/.test(value)) return null;
             try {
                 const url = new URL(value, location.origin);
