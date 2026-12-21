@@ -194,7 +194,7 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 		if (fsi.isFolder())
 		{
 			info.put("dirs", fsi.hasChildFolder() ? 1 : 0);
-			if (FolderSizeService.supports(fsi.getVolume(), fsi.isRoot()) && !fsi.hasSymbolicLink()) {
+			if (FolderSizeService.supports(fsi.getVolume(), fsi.isRoot()) && !fsi.hasSymbolicLink() && !fsi.isRestrictedMount()) {
 				info.put("wjFolderSize", true);
 			}
 		}

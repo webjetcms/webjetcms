@@ -75,7 +75,9 @@ Priečinok                  |  Súbor
 :-------------------------:|:-------------------------:
 ![](info_folder.png)       |  ![](info_file.png)
 
-Veľkosť priečinka sa po otvorení okna **Získať info** vypočíta na pozadí vrátane súborov v podpriečinkoch, ku ktorým máte prístup. Počas výpočtu sa zobrazuje priebežná veľkosť a počet skontrolovaných priečinkov. Zatvorením okna sa prebiehajúci výpočet zastaví. Pri chybe ho môžete zopakovať tlačidlom **Skúsiť znova**. Výpočet je dostupný pre priečinky súborového systému. Prieskumník vynechá symbolické odkazy, virtuálne korene a položky webových stránok.
+Veľkosť priečinka sa po otvorení okna **Získať info** vypočíta na pozadí vrátane súborov v podpriečinkoch, ku ktorým máte prístup. Počas výpočtu sa zobrazuje priebežná veľkosť a počet skontrolovaných priečinkov. Zatvorením okna sa prebiehajúci výpočet zastaví. Pri chybe ho môžete zopakovať tlačidlom **Skúsiť znova**.
+
+Výpočet je dostupný pre priečinky súborového systému. Ak vidíte názov priečinka, ale nemáte prístup k jeho obsahu, okno **Získať info** jeho veľkosť nezobrazí. Prieskumník vynechá aj symbolické odkazy, virtuálne korene a položky webových stránok.
 
 Tlačidlom **Kopírovať odkaz** skopírujete adresu súboru. Ak sú k dispozícii kontrolné súčty súboru, nájdete ich v rozbaľovacej časti **Technické údaje**.
 

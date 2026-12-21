@@ -160,6 +160,11 @@ public class FsItemEx
 		return _f instanceof IwcmFsItem item && item.getFile().hasSymbolicLink();
 	}
 
+	boolean isRestrictedMount()
+	{
+		return _v instanceof IwcmFsVolume volume && volume.isRestrictedMount(_f);
+	}
+
 	public boolean isLocked(FsItemEx fsi) throws IOException
 	{
 		return _s.getSecurityChecker().isLocked(_s, _f);

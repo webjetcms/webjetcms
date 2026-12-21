@@ -5,8 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
+import cn.bluejoe.elfinder.controller.executors.TreeCommandExecutor;
+import cn.bluejoe.elfinder.service.FsItem;
 import cn.bluejoe.elfinder.service.FsVolume;
 import jakarta.servlet.ServletContext;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +25,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
 
 class IwcmFsVolumeVisibilityTest {
@@ -94,6 +98,36 @@ class IwcmFsVolumeVisibilityTest {
         assertEquals(List.of("public", "public-copy"), children("/"));
         assertEquals(List.of(), children("/images/public-copy"));
         assertEquals(List.of("photo.jpg"), search());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void offersFolderSizeOnlyForAccessibleMounts(boolean fastLoading) throws IOException {
+        String paths = "/images/public,/images/public-copy";
+        config.when(() -> Constants.getBoolean("elfinderUseFastLoading")).thenReturn(fastLoading);
+        config.when(() -> Constants.getString("elfinderLibraryFolders")).thenReturn(paths);
+        config.when(() -> Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders")).thenReturn("/images/public");
+        doReturn(new FsSecurityCheckForAll()).when(service).getSecurityChecker();
+        var executor = new TreeCommandExecutor() {
+            Map<String, Object> info(FsItem item) throws IOException {
+                return getFsItemInfo(new MockHttpServletRequest(), new FsItemEx(item, service));
+            }
+        };
+
+        var volumes = Map.of("iwcm_1", new IwcmLibraryFsVolume("library", "/"),
+                IwcmFsVolume.VOLUME_ID_ACTUAL_PAGE, new IwcmActualPageFsVolume("page", "/", paths));
+        for (var entry : volumes.entrySet()) {
+            var mounted = entry.getValue();
+            doReturn(entry.getKey()).when(service).getVolumeId(mounted);
+            FsItem[] folders = mounted.listChildren(mounted.getRoot());
+            assertEquals(2, folders.length);
+            assertEquals(Boolean.TRUE, executor.info(folders[0]).get("wjFolderSize"));
+            var restricted = executor.info(folders[1]);
+            assertEquals("/images/public-copy", restricted.get("url"));
+            assertEquals(1, restricted.get("read"));
+            assertFalse(restricted.containsKey("wjFolderSize"));
+            assertFalse(executor.info(mounted.fromPath("/images/public-copy")).containsKey("wjFolderSize"));
+        }
     }
 
     @Test

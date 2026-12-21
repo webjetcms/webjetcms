@@ -428,6 +428,12 @@ public class IwcmFsVolume implements FsVolume
 		return onlyWritableFolders() ? visibleEntries(FsService.getCurrentUser()) : ALLOWED_PATH;
 	}
 
+	/** A configured mount can be listed even when its contents are hidden from the current user. */
+	public boolean isRestrictedMount(FsItem folder) {
+		return (this instanceof IwcmLibraryFsVolume || this instanceof IwcmActualPageFsVolume)
+				&& !metadataVisibility().test(asFile(folder));
+	}
+
 	/**
 	 * Captures the current domain's visibility rules for both directory listings and background scans.
 	 * A parent folder can be visible solely to let the user reach a permitted descendant.
