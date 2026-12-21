@@ -17,12 +17,12 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
 
 /**
- * DTO used to pass entity identification data for custom fields lookup.
+ * Identifies the class and optional record whose custom fields apply in the editor.
  *
- * <p>It can be created directly from class name and entity ID, or from an entity-like object.
- * It uses {@code groupId} for {@link GroupDetails} and {@code tempId} for {@link TemplateDetails}.
- * For other classes it looks for an {@link Id} field, then a {@link DataTableColumnType#ID} column.
- * It also reads the optional property configured in {@link CustomFieldsService#BONUS_PARAMS}.</p>
+ * <p>Field definitions belong to the concrete class even when a parent declares
+ * the record ID. A class marked with {@link IsEntity} may have only class-wide
+ * fields. Without an ID property, the lookup keeps {@code -1} and skips the
+ * bean property read.</p>
  */
 public class CustomFieldsSearchDto {
 
@@ -45,6 +45,13 @@ public class CustomFieldsSearchDto {
         else this.entityId = entityId.longValue();
     }
 
+    /**
+     * Builds the lookup from an editor row and reads any extra context configured
+     * in {@link CustomFieldsService#BONUS_PARAMS}. Unsupported objects leave the
+     * lookup invalid so callers can skip custom fields.
+     *
+     * @param object editor row, which may have no persistent ID
+     */
     public CustomFieldsSearchDto(Object object) {
         if(isLikeEntity(object) == false) {
             Logger.warn(CustomFieldsSearchDto.class, "Provided object is not like an entity, cannot extract class name and id. Object class: " + (object != null ? object.getClass().getName() : "null"));
@@ -55,18 +62,15 @@ public class CustomFieldsSearchDto {
         this.className = objectClass.getName();
         this.entityIdColumnName = getIdColumnName(objectClass);
 
-        if(Tools.isEmpty(this.entityIdColumnName)) {
-            Logger.error(CustomFieldsSearchDto.class, "Object of of class " + objectClass.getName() + " do not have ID column.");
-        }
-
-        try {
-            BeanWrapperImpl bw = new BeanWrapperImpl(object);
-            Object extractValue = bw.getPropertyValue(entityIdColumnName);
-            if(extractValue instanceof Number entityIdValue) {
-                this.entityId = entityIdValue.longValue();
+        if (entityIdColumnName != null) {
+            try {
+                Object value = new BeanWrapperImpl(object).getPropertyValue(entityIdColumnName);
+                if (value instanceof Number entityIdValue) {
+                    this.entityId = entityIdValue.longValue();
+                }
+            } catch (Exception ex) {
+                Logger.error(CustomFieldsSearchDto.class, "Could not extract entity id from object of class " + objectClass.getName() + " using ID field '" + entityIdColumnName + "'.", ex);
             }
-        } catch (Exception ex) {
-            Logger.error(CustomFieldsSearchDto.class, "Could not extract entity id from object of class " + objectClass.getName() + " using ID field '" + entityIdColumnName + "'.", ex);
         }
 
         String bonusParamName = CustomFieldsService.BONUS_PARAMS.get(this.className);
