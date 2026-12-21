@@ -169,14 +169,8 @@ export class DatatablesCkEditor {
 	}
 
 	translate(key) {
-		//that.ckEditorObject.lang[ that.myWindow.userLng ].webjetcomponents.forms.form
-		//console.log("translate, key=", key);
-		try {
-			return this.ckEditorObject.lang[ this.myWindow.userLng ].webjetadmin[key];
-		} catch (e) {
-			console.log(e);
-		}
-		return key;
+		// Use CKEditor's resolved language, including its locale aliases and fallback.
+		return this.ckEditorInstance?.lang?.webjetadmin?.[key] ?? key;
 	}
 
 	customizeEditor(options) {
