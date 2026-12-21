@@ -1,8 +1,40 @@
 # Zoznam zmien verzia 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Vývojová verzia aktualizovaná z main repozitára.
+
+### Prelomové zmeny
+
+- **Viackrokové formuláre** – ak ste v názvoch alebo hodnotách ručne zadaných možností používali HTML entity, po aktualizácii skontrolujte pole **Povolené možnosti** na karte **Pokročilé**. Namiesto `&#44;` alebo `&euro;` zadajte priamo čiarku `,` alebo znak `€`. Skontrolujte aj nadväzujúce podmienky zobrazenia a povinnosti polí. Staršie zápisy `&#58;` a `&#124;` zostávajú podporované (#466).
+
+### Tvorba webových stránok priamo v AI Čete
+
+V [AI Čete](redactor/ai/chat/README.md#volania-nástrojov) teraz môžete **vytvárať a upravovať webové stránky**, plánovať ich zverejnenie aj pridávať priečinky. Asistent volá nástroje a služby WebJET CMS s vašimi oprávneniami. Ak spravujete konfiguráciu, môžete priamo v čete zistiť aj zmeniť hodnotu konfiguračnej premennej.
+
+**Pred prvým použitím** požiadajte správcu o [import zručností a asistentov z GitHubu](redactor/ai/github/README.md#prvé-pridanie-zručností-a-asistenta). Na tvorbu stránok v editore najprv importuje zručnosti `Webpages_Management_1.0` a `PageBuilder_1.0`, potom asistenta **DOC-HTML-01 Website Builder**.
+
+V hlavičke administrácie otvorte **Hľadať… → AI Čet** a vyberte asistenta na prácu so stránkami. Stačí vlastnými slovami opísať, čo potrebujete.
+
+Ak chcete asistentovi určiť aj postup, vložte do správy [zručnosť](redactor/ai/chat/README.md#výber-zručnosti-skupiny-alebo-nástroja) (angl. *skill*). Napíšte `$` a časť názvu, napríklad `$Webpages`, a z ponuky vyberte `Webpages_Management_1.0`. Rovnako môžete vybrať konkrétny nástroj alebo skupinu nástrojov.
+
+![Ponuka zručností, skupín a nástrojov po napísaní znaku $](redactor/ai/chat/chat-references.png)
+
+Do správy dopíšte napríklad „Vytvor pracovnú verziu stránky Školenie WebJET CMS s pozvánkou pre redaktorov. Pred uložením sa ma opýtaj na priečinok.“ Po odoslaní správy vyberte priečinok priamo v čete a kliknite na **Použiť priečinok**.
+
+![Výber priečinka na uloženie pozvánky v AI Čete](redactor/ai/chat/chat-folder.png)
+
+Pri zložitejšom zadaní môže asistent zobraziť **Plán úlohy**. Vidíte, na ktorom kroku práve pracuje a čo už dokončil.
+
+![Dokončený plán s prípravou pozvánky a uložením pracovnej verzie](redactor/ai/chat/chat-plan.png)
+
+Asistent uloží pozvánku ako **pracovnú verziu** bez zverejnenia. Kliknite na **Otvoriť výsledok** a skontrolujte ju v editore. O úpravu môžete požiadať aj v tom istom čete, napríklad „Doplň do pozvánky, že školenie sa začína o 9.00.“
+
+![Uložená pracovná verzia s odkazom Otvoriť výsledok a ďalšou požiadavkou na doplnenie času školenia](redactor/ai/chat/chat-tool-calls.png)
+
+V editore stránky kliknite na ikonu AI a vyberte asistenta **Webový dizajnér (PageBuilder)**. Pozná **štruktúru blokov PageBuildera**. Ak ho požiadate o úvodnú sekciu pozvánky, vyberie vhodný blok z knižnice vašej šablóny a doplní nadpis a text bez zmeny rozloženia. Pred vložením do stránky si môžete [pozrieť náhľad](redactor/ai/datatables/README.md#režim-čet) (#401).
+
+![Úvodný blok stránky Školenie WebJET CMS s nadpisom a krátkym textom v PageBuilderi](redactor/ai/chat/chat-pagebuilder.png)
 
 ### Objektové úložisko S3
 
@@ -22,6 +54,15 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Viackrokové formuláre pri odoslaní overujú každú vybranú hodnotu podľa [povolených možností poľa](redactor/apps/multistep-form/README.md), vrátane možností z číselníka a hodnoty v zaškrtávacom poli. Pri neplatnej hodnote môže návštevník opraviť výber priamo v príslušnom kroku (#460).
+- V konvertore [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a vo všetkých poliach [editora Quill](developer/datatables-editor/standard-fields.md#quill) sme povolili atribút `target="_blank"` na otváranie odkazov v novej karte (#462).
+- Po prihlásení do inštalátora sa otvorí formulár aj pri vstupe cez `/admin/`. Ak prvé pripojenie k databáze zlyhá, môžete opraviť údaje a skúsiť to znova bez úpravy súboru `poolman.xml` (#459).
+- Proxy pri ukladaní skontroluje formát lokálnych pravidiel aj názov servera pre `ProxyBySocket` (#459).
+- FFmpeg spracuje aj videá a zvukové súbory s typografickou pomlčkou alebo stredovou bodkou v názve súboru či priečinka. Pri videu kratšom ako tri sekundy vytvorí náhľad z prvej snímky (#459).
+- Prieskumník súborov a hromadné nahrávanie ohlásia chybu, ak úložisko súbor nezapíše (#459).
+- Pri čiastočnom importe proxy pravidiel sa zachová uložený port aj vynechané prepínače. Proxy rozlišuje susedné cesty ako `/shop` a `/shop-help` a pri presmerovaní v rámci mapovania zachová cookie vzdialenej aplikácie (#459).
+- Prieskumník súborov pri nahradení fotografie overí príponu pôvodného aj cieľového názvu pre čistenie metadát. ImageMagick spracuje aj povolené názvy obrázkov a priečinkov s typografickou pomlčkou alebo stredovou bodkou (#459).
+- Web stránky – automatické zrkadlenie stránok a priečinkov vyžaduje dostupný modul **Zrkadlenie** aj pri vyplnenej premennej `structureMirroringConfig`. Bez modulu sa v nastaveniach stromu nezobrazí voľba **Zobraziť zrkadlenie**. Na ponechanie zrkadlenia po klonovaní potrebuje používateľ aj právo na zrkadlenie. [Jednorazové klonovanie](redactor/apps/clone-structure/README.md) sa nespustí, ak by zrušilo existujúce prepojenia (#454).
 - Formulár ľahko a viackrokové formuláre - podporované riadkové HTML elementy v názve poľa a tooltipe si pri úprave HTML a opätovnom otvorení zachovajú atribúty `data-*` a `aria-*`, odkazy aj CSS triedy. Odkaz na dialóg zostane jedným ovládacím prvkom aj po zvýraznení časti textu. Viacriadkový editor pri vložení zo schránky odstráni cudzie CSS triedy. Úprava URL vo viacriadkovom editore nemení existujúce atribúty `target` a `rel` odkazu (#453).
 - Úvodná obrazovka - tlačidlo na odhlásenie iného administrátora v okne **Aktívne prihlásenia** sa zobrazí iba používateľovi s právom na správu administrátorov. Predtým ho videl každý administrátor, server akciu odmietol a okno zobrazilo chybu (#448).
 - Import konfigurácie ukladá každý XML súbor do vlastného priečinka v `syncExportStorageDir`. Správca, ktorý súbor nahral, môže import potvrdiť aj po opätovnom prihlásení. Nedokončené importy staršie ako 24 hodín odstraňuje rovnaká denná úloha ako pri importe webových stránok.
@@ -39,6 +80,8 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Bezpečnosť
 
+- Pri [aktivácii inštalátora](install/setup/README.md#aktivácia-režimu-setup) WebJET skontroluje dĺžku tokenu `WEBJET_SETUP_TOKEN`. Ak token presiahne 72 bajtov v kódovaní UTF-8, chybové hlásenie uvedie názov nastavenia aj povolený limit (#459).
+- **Proxy** – pred aktualizáciou skontrolujte [mapovania adresárov](redactor/apps/proxy/README.md#kontrola-mapovaní-pred-aktualizáciou) typu `ProxyByHttpClient4` aj `ProxyByHttpClient`. Koncovú lomku uveďte na oboch cestách alebo ju na oboch vynechajte. WebJET existujúce záznamy automaticky neupraví. Pri mapovaní `/local/` → `/remote` skončí požiadavka na `/local/item` chybou HTTP 400 (#459).
 - Jadro WebJET CMS môžete ručne skontrolovať akciou CodeQL na GitHube alebo na macOS skriptom `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otvorí lokálny HTML report v prehliadači. [Spustenie analýzy a prístup k výsledkom](developer/backend/security.md#statická-bezpečnostná-analýza-zdrojového-kódu-sast)
 - Pri prihlásení cez OAuth2 sa podrobnosti o účte a synchronizácii skupín zapisujú na úrovni `DEBUG`. Účet sa v diagnostike aj v audite označuje prihlasovacím menom. [Logovanie OAuth2](install/oauth2/oauth2.md#logovanie)
 - Audit pri zmene konfiguračnej premennej vynechá pôvodnú hodnotu, ak bola šifrovaná alebo ak správca šifruje novú hodnotu. Platí to aj pri vypnutí šifrovania. [Citlivé údaje v audite](sysadmin/audit/README.md#citlivé-údaje-v-audite)
@@ -77,6 +120,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Pre programátora
 
+- Viackrokové formuláre – opravili sme spracovanie možností z číselníka, ktorých názov obsahuje dvojbodku. Napríklad pri názve `09:00` a hodnote `AM` sa odosiela `AM` namiesto `00:AM`. Oprava mení odosielanú hodnotu aj vo vlastných šablónach možností, ktoré používajú `${value}` bez `${value-label}`. Na karte [Väzby](redactor/apps/multistep-form/README.md#väzby) nájdete polia, ktorých zobrazenie alebo povinnosť závisí od tohto výberu. Ak podmienka obsahuje pôvodnú hodnotu, v poli **Porovnávaná hodnota** znova vyberte možnosť alebo upravte text a zmenu uložte (#460).
 - Verejné REST služby pri chybe vracajú JSON s poľami `code`, `message` a `correlationId`. Podľa identifikátora nájdete podrobnosti chyby v aplikačnom logu. Pri aktualizácii upravte integrácie, ktoré pri chybe očakávali prázdne telo, pole navigácie alebo samotnú hodnotu `-1` pri výpočte ceny rezervácie. Stavové kódy HTTP sa zachovávajú. [Chybové odpovede verejného REST API](custom-apps/spring/public-services.md#chybové-odpovede-verejného-rest-api)
 - Verejné REST služby jadra používajú cestu `/rest/v1/`, headless služby používajú `/rest/v1/headless/`. Pri aktualizácii skontrolujte pravidlá reverzného proxy a CORS pre služby, ktoré voláte. [Verzovanie verejného REST API](custom-apps/spring/public-services.md#verzovanie-verejného-rest-api)
 - V dokumentácii REST služieb pribudol [príklad čítania odoslaných formulárov cez API kľúč](custom-apps/spring/api-auth.md#čítanie-odoslaných-formulárov).

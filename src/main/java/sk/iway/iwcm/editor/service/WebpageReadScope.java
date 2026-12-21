@@ -28,6 +28,17 @@ import sk.iway.iwcm.system.jpa.JpaTools;
 public final class WebpageReadScope {
     private WebpageReadScope() { }
 
+    /** Intersects the user's read permissions with the current domain when requested. */
+    public static Specification<DocDetails> forUser(Identity user, DocDetailsRepository repository, boolean currentDomainOnly) {
+        Specification<DocDetails> scope = forUser(user, repository);
+        if (!currentDomainOnly) return scope;
+        List<Integer> folders = GroupsDB.getInstance().getGroupsAll().stream()
+            .filter(WebpagesService::isInCurrentDomain)
+            .map(GroupDetails::getGroupId)
+            .toList();
+        return scope.and((root, query, builder) -> JpaTools.in(root.get("groupId"), folders, builder));
+    }
+
     /**
      * Resolves the user's page scope from their effective folder and page permissions.
      * A restricted user can read pages in editable folders and their descendants,

@@ -113,6 +113,7 @@ class RecoverTargetIntegrationTest extends RecoverTargetContract {
     @Override protected void fixture(String change) {
         switch (change) {
             case "missing-page" -> execute("DELETE FROM documents WHERE doc_id=101");
+            case "missing-folder" -> execute("DELETE FROM groups WHERE group_id=44");
             case "no-history" -> execute("DELETE FROM documents_history WHERE doc_id=101");
             case "missing-target" -> execute("DELETE FROM groups WHERE group_id=22");
             case "own-latest" -> execute("DELETE FROM documents_history WHERE history_id=7");

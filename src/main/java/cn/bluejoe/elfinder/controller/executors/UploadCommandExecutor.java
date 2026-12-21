@@ -6,7 +6,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
@@ -24,7 +23,6 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.fileupload2.core.FileItem;
-import org.apache.commons.io.FileUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -51,9 +49,7 @@ import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.elfinder.IwcmFsVolume;
-import sk.iway.iwcm.system.metadata.MetadataCleaner;
 import sk.iway.iwcm.users.UsersDB;
 
 /** Handles elFinder file and chunk uploads, including permission checks and conflict backups. */
@@ -332,7 +328,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 	interface FileWriter
 	{
-		FsItemEx createAndSave(String fileName, InputStream is, long size)
+		FsItemEx createAndSave(String fileName, String originalName, InputStream is, long size)
 				throws IOException;
 	}
 
@@ -368,7 +364,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 		Identity user = sk.iway.iwcm.system.elfinder.FsService.getCurrentUser();
 
 		final List<String> notUploaded = new ArrayList<>();
-		final List<String> metadataFailures = new ArrayList<>();
+		final JSONArray uploadErrors = new JSONArray();
 		final Set<String> rejectedTypes = new LinkedHashSet<>();
 		@SuppressWarnings("unchecked")
 		List<String> notUploadedSession = (List<String>) request.getAttribute("MultipartWrapper.notUploaded");
@@ -411,8 +407,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 				String filepath = entry.getKey();
 				FileItem<?> fi = entry.getValue();
 				String directory = getDirectory(filepath);
-				String fileName = getFilename(filepath);
-				fileName = fixFileNameDirPath(fileName);
+				String fileName = fixFileNameDirPath(getFilename(filepath));
 
 				//wj8 - elfinder - kontrola prav pre typy suborov (#20592)
 				String uploadType = "file";
@@ -450,14 +445,15 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 					/**
 					 * Saves assembled chunks after checking write permissions and upload restrictions.
 					 *
-					 * @param fileName filename reconstructed from the chunk request
+					 * @param fileName destination path reconstructed from the chunk request
+					 * @param originalName original basename of the file that was split
 					 * @param is stream containing the assembled upload
 					 * @param size total upload size in bytes
 					 * @return saved filesystem item, or null if permission or upload checks reject it
 					 * @throws IOException if target resolution or writing fails
 					 */
 					@Override
-					public FsItemEx createAndSave(String fileName, InputStream is, long size)
+					public FsItemEx createAndSave(String fileName, String originalName, InputStream is, long size)
 							throws IOException
 					{
 						if (fileName.startsWith("/")) fileName = fileName.substring(1);
@@ -493,7 +489,7 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 							//newFile.writeStream(is);
 
 							File fileToSave = new File(newFile.getParentFile()+File.separator+fileName);
-							if (!saveUpload(is, fileToSave, size, metadataFailures)) return null;
+							if (!saveUpload(is, fileToSave, size, originalName, uploadErrors, prop)) return null;
 
 							Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "File upload, path="+new IwcmFile(fileToSave).getVirtualPath(), -1, -1);
 
@@ -532,7 +528,8 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 					if (isAllowedForUpload)
 					{
-						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), metadataFailures)) {
+						String originalName = fixFileNameDirPath(getFilename(Tools.getStringValue(fi.getName(), filepath)));
+						if (!saveUpload(fi.getInputStream(), newFile, fi.getSize(), originalName, uploadErrors, prop)) {
 							fi.delete();
 							continue;
 						}
@@ -572,9 +569,6 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 
 					//kvoli chunked uploadu musime zrekonstruovat nanovo
 					newFileIwcm = updatingFile ? new IwcmFile(newFile) : new IwcmFile(Tools.getRealPath(dir.getPath()+directory+"/"+fileName));
-
-					//vycisti metadata
-					if (!newFileIwcm.isS3()) MetadataCleaner.removeMetadata(newFileIwcm);
 
 					//ak je treba, aplikujem vodotlac na obrazky
 					GalleryDB.applyWatermarkOnUpload(newFileIwcm);
@@ -658,44 +652,21 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 			String fileNames = notUploaded.toString();
 			json.put("error", prop.getText("admin.dragdropupload.forbidden", fileNames));
 		}
-		if (rejectedTypes.isEmpty() == false || !metadataFailures.isEmpty()) {
-			JSONArray errors = new JSONArray();
-			rejectedTypes.forEach(name -> errors.put("errUploadFile").put(name).put("errUploadMime"));
-			metadataFailures.forEach(name -> errors.put("errUploadFile").put(name).put(prop.getText("components.elfinder.commands.upload.metadataError")));
-			if (json.has("error")) errors.put("$1").put(json.remove("error"));
-			if (json.has("warning")) errors.put("$1").put(json.remove("warning"));
-			json.put(added.isEmpty() ? "error" : "warning", errors);
+		rejectedTypes.forEach(name -> uploadErrors.put("errUploadFile").put(name).put("errUploadMime"));
+		if (uploadErrors.length() > 0) {
+			if (json.has("error")) uploadErrors.put("$1").put(json.remove("error"));
+			if (json.has("warning")) uploadErrors.put("$1").put(json.remove("warning"));
+			json.put(added.isEmpty() ? "error" : "warning", uploadErrors);
 		}
 	}
 
-	/** Cleans matching S3 uploads locally before publishing the replacement. */
-	private boolean saveUpload(InputStream input, File target, long size, List<String> metadataFailures) {
-		if (Tools.isEmpty(Constants.getString("metadataRemoverCommand")) || !new IwcmFile(target).isS3()
-				|| size < Constants.getLong("metadataRemoveMinFileSize") || !MetadataCleaner.matchesExtension(target.getName())) {
-			IwcmFsDB.writeFiletoDest(input, target, (int)size, true);
+	/** Include the failed file and the cause in the upload response. */
+	private boolean saveUpload(InputStream input, File target, long size, String originalName, JSONArray errors, Prop prop) {
+		var result = FileBrowserTools.saveUploadWithResult(input, new IwcmFile(target), size, originalName);
+		if (result == FileBrowserTools.UploadResult.SAVED) {
 			return true;
 		}
-
-		Path directory = null;
-		try {
-			Path staged;
-			try (input) {
-				directory = Files.createTempDirectory("webjet-metadata-");
-				staged = directory.resolve(target.getName());
-				Files.copy(input, staged);
-			}
-			if (MetadataCleaner.removeMetadata(new IwcmFile(staged.toFile()))) {
-				try (InputStream cleaned = Files.newInputStream(staged)) {
-					IwcmFsDB.writeFiletoDest(cleaned, target, (int)Files.size(staged), false);
-				}
-				return true;
-			}
-		} catch (IOException | UncheckedIOException ex) {
-			Logger.error(ex);
-		} finally {
-			if (directory != null) FileUtils.deleteQuietly(directory.toFile());
-		}
-		metadataFailures.add(target.getName());
+		errors.put("errUploadFile").put(target.getName()).put(prop.getText(result.getErrorKey()));
 		return false;
 	}
 
@@ -795,7 +766,8 @@ public class UploadCommandExecutor extends AbstractJsonCommandExecutor
 						totalSize += parts._parts.get(i)._content.getSize();
 					}
 
-					FsItemEx uploadedFile = fw.createAndSave(fileName, parts.openInputStream(), totalSize);
+					String originalName = fixFileNameDirPath(getFilename(m.group(1)));
+					FsItemEx uploadedFile = fw.createAndSave(fileName, originalName, parts.openInputStream(), totalSize);
 
 					// remove from application context
 					parts.removeFromApplicationContext(request);

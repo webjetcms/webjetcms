@@ -110,6 +110,8 @@ export class BarChartForm {
             chartDivId: config.chartDivId,
             chartData: config.chartData,
             horizontal: config.horizontal == null ? true : config.horizontal,
+            categoryLabelField: config.categoryLabelField,
+            tooltipAriaLabel: config.tooltipAriaLabel,
             colorByValue: config.colorByValue === true,
             colorScheme: config.colorScheme
         });
@@ -154,6 +156,7 @@ export class PieChartForm {
             chartData: config.chartData,
             labelKey: config.labelKey,
             labelTransformationFn: config.labelTransformationFn,
+            tooltipAriaLabel: config.tooltipAriaLabel,
             innerRadius: config.innerRadius == null ? 50 : config.innerRadius,
             leftLegendPosition: config.leftLegendPosition == null ? false : config.leftLegendPosition,
             legendValueText: config.legendValueText,
@@ -200,6 +203,7 @@ export class DoublePieChartForm {
             chartDivId: config.chartDivId,
             chartData: config.chartData,
             labelSeries: config.labelSeries,
+            tooltipAriaLabel: config.tooltipAriaLabel,
             labelKey: config.labelKey,
             colorScheme: config.colorScheme
         });
@@ -340,6 +344,11 @@ const setYellow = [yellow30, yellow40, yellow50, yellow60, yellow70];
  */
 function createChartTooltip(root, settings) {
     const tooltip = am5.Tooltip.new(root, { ...settings, autoTextColor: false });
+    if (settings.labelAriaLabel) {
+        // Avoid mirroring the decoded canvas text via innerHTML on role=tooltip.
+        tooltip.label.setAll({ role: undefined, ignoreFormatting: true });
+        tooltip.set("readerAnnounce", true);
+    }
     const background = tooltip.get("background");
     const updateTextColor = (color) => {
         if (!color) return;
@@ -1178,10 +1187,11 @@ function createBarChartHorizontal(root, chart, chartForm) {
     });
 
     //Trim long category labels on Y axe
+    if (chartForm.categoryLabelField) yRenderer.labels.template.setAll({ populateText: false, ignoreFormatting: true });
     yRenderer.labels.template.adapters.add("text", function(text, target) {
         const dataItem = target._dataItem;
         if(dataItem) {
-            let originalCategory = dataItem?.dataContext[chartForm.yAxeName];
+            let originalCategory = dataItem?.dataContext[chartForm.categoryLabelField ?? chartForm.yAxeName];
             let newCategory = trimLegendText(originalCategory);
             return newCategory;
         }
@@ -1245,10 +1255,11 @@ function createBarChartVertical(root, chart, chartForm) {
     });
 
     //Trim long category labels on X axe
+    if (chartForm.categoryLabelField) xRenderer.labels.template.setAll({ populateText: false, ignoreFormatting: true });
     xRenderer.labels.template.adapters.add("text", function(text, target) {
         const dataItem = target._dataItem;
         if(dataItem) {
-            let originalCategory = dataItem?.dataContext[chartForm.yAxeName];
+            let originalCategory = dataItem?.dataContext[chartForm.categoryLabelField ?? chartForm.yAxeName];
             let newCategory = trimLegendText(originalCategory);
             return newCategory;
         }
@@ -1346,7 +1357,8 @@ async function createBarChart(root, chartForm) {
 
     //Create tooltip
     var tooltip = createChartTooltip(root, {
-        labelText: "{" + chartForm.yAxeName + "}: {" + chartForm.xAxeName + "}"
+        labelAriaLabel: chartForm.tooltipAriaLabel,
+        labelText: "{" + (chartForm.categoryLabelField ?? chartForm.yAxeName) + "}: {" + chartForm.xAxeName + "}"
     })
     tooltip.label.setAll({
         textAlign: "center",
@@ -1482,6 +1494,7 @@ async function createPieChart(root, chartForm) {
 
     //Create and format tooltip
     var tooltip = createChartTooltip(root, {
+        labelAriaLabel: chartForm.tooltipAriaLabel,
         labelText: "{valuePercentTotal.formatNumber('#.#')}% ({" + chartForm.yAxeName + "})"
     });
     series.set("tooltip", tooltip);
@@ -1572,11 +1585,13 @@ async function createDoublePieChart(root, chartForm) {
 
     //Create and format tooltip's
     var tooltip_inner = createChartTooltip(root, {
+        labelAriaLabel: chartForm.tooltipAriaLabel,
         labelText: "{" + chartForm.xAxeName + "}: {valuePercentTotal.formatNumber('#.#')}% ({" + chartForm.yAxeName_inner + "})"
     })
     series_inner.set("tooltip", tooltip_inner);
 
     var tooltip_outer = createChartTooltip(root, {
+        labelAriaLabel: chartForm.tooltipAriaLabel,
         labelText: "{" + chartForm.xAxeName + "}: {valuePercentTotal.formatNumber('#.#')}% ({" + chartForm.yAxeName_outer + "})"
     })
     series_outer.set("tooltip", tooltip_outer);

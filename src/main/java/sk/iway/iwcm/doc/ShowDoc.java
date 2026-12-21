@@ -1214,8 +1214,8 @@ private static String combineCss(String cssStyle)
         }
         else
         {
-            //popup okno si nepamatame...
-            if (!temp.getTempName().startsWith("popup"))
+            // Popups and PDF exports must not change the template for subsequent pages.
+            if (!temp.getTempName().startsWith("popup") && !"true".equals(request.getParameter("isPdfVersion")))
             {
                 Tools.sessionSetAttribute(session, "last_temp_id", temp.getTempId());
             }
@@ -1464,7 +1464,7 @@ private static String combineCss(String cssStyle)
             //test group newPageDocIdTemplate value and replace docDetails object in request
             if (group.getNewPageDocIdTemplate() > 0) {
                 DocDetails newPageDoc = DocDB.getInstance().getDoc(group.getNewPageDocIdTemplate());
-                if (newPageDoc != null) {
+                if (GroupsDB.canUseNewPageTemplate(newPageDoc, UsersDB.getCurrentUser(request))) {
                     request.setAttribute("doc_data_newpage", newPageDoc.getData());
                 }
             }

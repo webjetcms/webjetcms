@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.mockStatic;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -42,7 +43,10 @@ import org.springframework.mock.web.MockServletContext;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.common.ImageTools;
+import sk.iway.iwcm.findexer.FileIndexer;
+import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.gallery.ImageInfo;
+import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
@@ -81,6 +85,23 @@ class AdminUploadImageTest extends BaseWebjetTest {
     void tearDown() {
         Constants.setServletContext(previousContext);
         previousSettings.forEach(Constants::setString);
+    }
+
+    @Test
+    void replacingMp4UpdatesGalleryOriginalWithPreview() throws Exception {
+        Path video = Files.writeString(target("mp4"), "video");
+        Path preview = Files.writeString(target("jpg"), "new preview");
+        Path original = Files.writeString(preview.resolveSibling("o_image.jpg"), "old preview");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(session);
+        try (var videos = mockStatic(VideoConvert.class); var gallery = mockStatic(GalleryDB.class);
+                var indexer = mockStatic(FileIndexer.class)) {
+            videos.when(() -> VideoConvert.isVideoFile("/images/autotest/image.mp4")).thenReturn(true);
+            videos.when(() -> VideoConvert.makeScreenshot(video.toString(), null)).thenReturn(preview.toString());
+            gallery.when(() -> GalleryDB.isGalleryFolder("/images/autotest")).thenReturn(true);
+            new UploadService("/images/autotest/image.mp4", request).process();
+            assertEquals("new preview", Files.readString(original));
+        }
     }
 
     /** Malformed Base64 fails before format-specific processing and must not truncate the destination. */

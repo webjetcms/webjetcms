@@ -40,6 +40,8 @@ class AllowSafeHtmlAttributeConverterWithSaveTest {
             Arguments.of("/<b onclick='alert(1)'>Folder</b><script>alert(1)</script>", "/<b>Folder</b>"),
             Arguments.of("<img src=x onerror=alert(1)>", "<img src=\"x\" />"),
             Arguments.of("<a href='javascript:alert(1)'>Folder</a>", "Folder"),
+            Arguments.of("<a href='/folder' target='_BLANK' rel='opener'>Folder</a>",
+                "<a href=\"/folder\" target=\"_blank\" rel=\"noopener noreferrer\">Folder</a>"),
             Arguments.of("<span data-name='folder' aria-label='Folder'>Folder</span>", "<span data-name=\"folder\" aria-label=\"Folder\">Folder</span>"),
             Arguments.of("A &amp; B &lt; C", "A &amp; B &lt; C"),
             Arguments.of("*|b|*Folder*||b|*", "*|b|*Folder*||b|*")

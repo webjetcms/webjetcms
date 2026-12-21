@@ -123,7 +123,7 @@ The following types of icons and colors can be displayed in the folder and page 
 -<i class="ti ti-folder" role="presentation"></i> empty folder icon = not displayed in the menu
 -<i class="ti ti-map-pin" role="presentation"></i> the page is displayed in the menu
 -<i class="ti ti-map-pin-off" role="presentation"></i> the page is not displayed in the menu
--<i class="ti ti-folder-x" role="presentation"></i> you do not have rights to edit/delete the folder, you will not see any list of websites in this folder (even if the folder actually contains websites). It is used in the case when you have rights allowed only for one of the subfolders.
+-<i class="ti ti-folder-x" role="presentation"></i> You can see the folder in the tree, but you cannot edit or delete it. You can only see pages directly in it that the administrator has explicitly assigned to you. If you enable the **Show pages from subfolders** option, you will also see pages from subfolders to which you have access.
 -<i class="ti ti-exclamation-circle" style="color: #E00028;" role="presentation"></i> multiple mirrored folders in the same language. Appears when **Show Mirroring** is enabled.
 -<i class="ti ti-alert-triangle" style="color: #fabd00;" role="presentation"></i> mirrored folders have different nesting depths. Appears when **Show mirroring** is enabled.
 -<i class="ti ti-lock" role="presentation"></i> lock = only available to logged in visitors

@@ -277,6 +277,7 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.dontSee("Email - povinné pole");
 
     I.say("Hide Meno");
+        I.fillField("#f1-meno-1", "Autotest");
         I.clickCss("input#f1-radiogroup-1-0[value='valA']");
         waitForInvisible(I, "#f1-meno-1", 5);
 
@@ -337,6 +338,22 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         waitForVisible(I, "input#f1-telefon-1", 5);
         // Empty optional values are valid; use a non-empty value that fails the phone regex.
         I.fillField("input#f1-telefon-1", "invalid");
+
+    I.say("Restore hidden fields after Next and Back, then validate the restored phone number");
+        I.clickCss("#f1-radiogroup-2-2");
+        waitForInvisible(I, "#f1-telefon-1", 5);
+        I.clickCss("[data-multistep-back-step]");
+        I.waitForText("This is step one.", 10);
+        I.clickCss("#f1-radiogroup-1-2");
+        waitForVisible(I, "#f1-meno-1", 5);
+        I.seeInField("#f1-meno-1", "Autotest");
+        I.clickCss("#f1-radiogroup-1-0");
+        waitForInvisible(I, "#f1-meno-1", 5);
+        I.clickCss("button[type='submit']");
+        I.waitForText("This is step two.", 10);
+        I.clickCss("#f1-radiogroup-2-1");
+        waitForVisible(I, "#f1-telefon-1", 5);
+        I.seeInField("#f1-telefon-1", "invalid");
         submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.dontSee("Adresa - povinné pole");
@@ -404,7 +421,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
         <span>[X]</span> <label for="checkboxgroup-1-2">lietadlo</label>
         </div>
         </div><div>
-        <label for="email-1">Email</label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
+        <label for="email-1">Email<span>&nbsp;*</span></label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
         </div><div>
         <label>Pohlavie</label>
         </div>

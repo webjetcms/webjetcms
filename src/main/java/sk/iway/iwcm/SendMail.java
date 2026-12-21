@@ -708,10 +708,6 @@ public class SendMail
 
 					//inline attachment
 					String downloadUrl = url;
-					if (url.indexOf("http")==-1)
-					{
-						downloadUrl = baseHref + url;
-					}
 					downloadUrl = Tools.natUrl(downloadUrl);
 					u = new URL(downloadUrl);
 
@@ -792,6 +788,7 @@ public class SendMail
 						downloadUrl = Tools.natUrl(downloadUrl);
 						u = new URL(downloadUrl);
 
+						// codeql[java/ssrf] With serverBeyoundProxy=true, baseHref relies on a trusted proxy as the only entry point. It must overwrite X-Forwarded-Host with a validated site host.
 						uds = new URLDataSource(u);
 						at = new MimeBodyPart();
 						at.setDataHandler(new DataHandler(uds));

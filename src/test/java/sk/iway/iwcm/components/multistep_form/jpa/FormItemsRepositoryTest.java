@@ -46,6 +46,16 @@ class FormItemsRepositoryTest extends BaseWebjetTest {
         if (factory != null) factory.destroy();
     }
 
+    /** Labels and hints retain the same link targets after a database round trip. */
+    @Test
+    void preservesBlankTargetInLabelAndHint() {
+        String links = "<a href='/terms' target='_blank' rel='opener' onclick='alert(1)'>Terms</a> "
+            + "<a href='/help'>Help</a>";
+        String expected = "<a href=\"/terms\" target=\"_blank\" rel=\"noopener noreferrer\">Terms</a> "
+            + "<a href=\"/help\">Help</a>";
+        verifyStoredHtml(links, expected, new String[][] {{links, expected}});
+    }
+
     /** Persists large HTML, sanitizes an update, and clears the hint through the repository. */
     @Test
     void preservesLargeMultilineHintAfterInsertAndUpdate() {
@@ -55,12 +65,17 @@ class FormItemsRepositoryTest extends BaseWebjetTest {
             {"<p onclick=\"alert(1)\"><strong>Safe hint</strong><script>alert(1)</script></p>", "<p><strong>Safe hint</strong></p>"},
             {null, null}
         };
+        verifyStoredHtml(null, null, cases);
+    }
+
+    private void verifyStoredHtml(String label, String expectedLabel, String[][] hintCases) {
         EntityManager manager = factory.getObject().createEntityManager();
         try {
             manager.getTransaction().begin();
             FormItemsRepository repository = new JpaRepositoryFactory(manager).getRepository(FormItemsRepository.class);
             FormItemEntity item = new FormItemEntity();
-            item.setFormName("autotest-hint-" + UUID.randomUUID());
+            item.setFormName("autotest-html-" + UUID.randomUUID());
+            item.setLabel(label);
             item.setFieldType("text");
             item.setPlaceholder("");
             item.setItemFormId("name-1");
@@ -75,12 +90,13 @@ class FormItemsRepositoryTest extends BaseWebjetTest {
             item.setShowUnanswered(false);
             item.setCompareInsensitive(false);
 
-            for (String[] testCase : cases) {
+            for (String[] testCase : hintCases) {
                 item.setHint(testCase[0]);
                 repository.saveAndFlush(item);
                 manager.clear();
                 factory.getObject().getCache().evict(FormItemEntity.class, item.getId());
                 item = repository.findById(item.getId()).orElseThrow();
+                assertEquals(expectedLabel, item.getLabel());
                 assertEquals(testCase[1], item.getHint());
             }
         } finally {

@@ -67,6 +67,33 @@ If you are using the `pug` format, check/add the condition in the `build-pug.js`
   )
 ```
 
+## Creating a page from blocks via REST API
+
+An external client with website rights and access to the target page or folder can use the same library as Website Builder. Use the [API key](../../custom-apps/spring/api-auth.md) to log in.
+
+For an existing page, send `docId`, for a new page `groupId` of the target folder. For a page move in progress, send it `docId` and the new `groupId`. WebJET will verify access to both the original page and the target folder and use the default template of the target folder. You can specify the selected template with the `tempId` parameter. If the target folder enforces its own template, WebJET will use its library and file paths. Use the same context for subsequent calls.
+
+1. Load `GET /admin/rest/page-builder-library/list?groupId=25`. The `blocks` field contains the ID, group, name, type, tags and preview address of the available sections. Select the blocks suitable for the assignment according to them. You can filter the list with the `search` parameter. If `hasMore` is set to `true`, increase the `page` parameter by one. The first page is numbered 0.
+2. Load `GET /admin/rest/page-builder-library/describe?groupId=25&ids=…`. Use the ID from the first step. For multiple selections, repeat the `ids` parameter for each ID. For each block, you will get its `id` and the list `slots`. In each item, there is a text field identifier `id`, a section order `section` and a column order `column` starting from 1, an element name `element` and its original `text`.
+3. Prepare the sections with a request `POST /admin/rest/page-builder-library/prepare?groupId=25` with a content type of `application/json`. Send the blocks in the order they should appear on the page and the new values as plain text. In the example, replace both identifiers with the values from the previous responses.
+
+```json
+{
+  "blocks": [
+    {
+      "id": "<id z blocks>",
+      "texts": {
+        "<id zo slots>": "Školenie a podpora"
+      }
+    }
+  ]
+}
+```
+
+The response contains a field `html` with prepared sections. The tool will only fill in the values in the marked text fields in the columns. The original text of the omitted fields, block structure, images, links and applications remain in the section. Use this fragment directly for preview. When creating or editing a page, insert the result into the field `data` of the regular REST operation of the website. If you selected a template via `tempId` during preparation, send the same `tempId` in the body of the request to save the page. When inserting a section into an existing page, first load its current content and fill in the fragment in the desired place.
+
+Preparing a block and saving a page are two separate operations. The block preparation service applies the text field restriction. The server reads the set grid selectors. If the template changes the column rules only in the browser via `pbCustomSettings`, verify the usable text fields in the response `describe` and the result in the editor. Insert the block with automatic navigation `ul.pb-automenu` in the editor. Navigation items are built from sections of the entire page, including its original content. When writing custom HTML directly to `data`, the editor's JavaScript is not run. Normal permissions, content processing, and page approval apply when saving. [Page Builder block conventions](settings.md#convention-css-class-with-ninja-page-builder-support)
+
 ## Setting column widths
 
 The editor allows you to set column widths according to the selected device. In the toolbar next to the editor type switch, there is an option to set the device size (width).

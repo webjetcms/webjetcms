@@ -177,8 +177,9 @@ export class AiUserInterface {
             }
         });
 
-        // Clear previous content
-        contentContainer.empty();
+        // Clear the previous assistant, including an open image name conflict.
+        $("#toast-ai-name-selection").off("click.aiImageName").hide();
+        contentContainer.empty().show();
 
         // Use jQuery to build content
         let currentGroup = null;
@@ -188,19 +189,12 @@ export class AiUserInterface {
             let aiCol = column.ai[i];
             //console.log("aiCol=", aiCol);
 
-            //check value in input, if empty remove if there is no userPromptEnabled
-            let hasInput = false;
-            if (aiCol.action === "live_chat" || (true === aiCol.userPromptEnabled && "edit_image" !== aiCol.action)) hasInput = true;
-            else {
-                let inputFieldName = aiCol.from;
-                if (inputFieldName == null || inputFieldName === "") inputFieldName = aiCol.to;
-                let inputValue = this.EDITOR.get(inputFieldName);
-                if (inputValue != null && inputValue !== "") hasInput = true;
-                else {
-                    //console.log("inputFieldName=", inputFieldName, "inputValue=", inputValue, "asistent=", aiCol.description, "aiCol=", aiCol);
-                }
+            const acceptsEmptyInput = aiCol.hasInstructionContext || aiCol.action === "live_chat" ||
+                (aiCol.userPromptEnabled === true && aiCol.action !== "edit_image");
+            if (!acceptsEmptyInput) {
+                const value = this.EDITOR.get(aiCol.from || aiCol.to);
+                if (value == null || value === "") continue;
             }
-            if (hasInput === false) continue;
 
             currentGroup = aiCol.groupName;
             if (currentGroup !== null && currentGroup !== "" && currentGroup !== lastGroup) {
@@ -404,11 +398,12 @@ export class AiUserInterface {
         this.setCurrentStatus("components.ai_assistants.unknownError.js", false, ...params);
     }
 
-    setExplanatoryText(text) {
+    setExplanatoryText(text, plainText = false) {
         if (!this.isActive() || this.currentChat != null) return;
         if (typeof text != "undefined" && text != null) {
             let explanatoryTextContainer = $("#toast-container-ai").find(".explanatory-text-container");
-            explanatoryTextContainer.html(WJ.parseMarkdown(text));
+            if (plainText) explanatoryTextContainer.text(text);
+            else explanatoryTextContainer.html(WJ.parseMarkdown(text));
             explanatoryTextContainer.show();
         } else {
             this.hideExplanatoryText();
@@ -715,12 +710,13 @@ export class AiUserInterface {
             <div class='image-info' style='display: none;'>
                 <div class='mb-3'>
                     <label for='generated-image-name' style='color: black;'>${WJ.translate("components.ai_assistants.temp_file_storage.file_name.js")}</label>
-                    <input id='generated-image-name' type='text' class='form-control' value='${imageName}'>
+                    <input id='generated-image-name' type='text' class='form-control'>
                 </div>
                 <div class='mb-3'>
-                    <label for='editorAppimageLocation' style='color: black;'>${WJ.translate("components.ai_assistants.temp_file_storage.file_dir.js")}</label>
+                    <label for='imageLocation' style='color: black;'>${WJ.translate("components.ai_assistants.temp_file_storage.file_dir.js")}</label>
                     <div class="col-auto" data-toggle="tooltip">
-                        <input type="text" class="webjet-dte-jstree" id="imageLocation"/>
+                        <input type="text" class="webjet-dte-jstree" id="imageLocation" hidden/>
+                        <div class="webjet-component" id="editorAppimageLocation"></div>
                     </div>
                 </div>
             </div>
@@ -728,50 +724,15 @@ export class AiUserInterface {
         `;
         contentContainer.html(html);
 
-        $("div.image-info").find("input.webjet-dte-jstree").each(async function() {
-            var $element = $(this);
-
-            //console.log("html=", $element[0].outerHTML, "val=", $element.val(), "text=", $element.data("text"));
-
-            var id = $element.attr("id");
-            var htmlCode = $('<div class="webjet-component" id="editorApp'+id+'"></div>');
-            htmlCode.insertAfter($element);
-
-            function fixNullData(data, click) {
-                //console.log("fixNullData, data=", data, "click=", click);
-                //ak to je pole neriesime, ponechame bezo zmeny
-                if (click.indexOf("-array")!=-1) return data;
-                //ak to nie je pole, musime nafejkovat jeden objekt aby sa pole aspon zobrazilo (a dala sa zmenit hodnota)
-                if (data.length==0) {
-                    let emptyItem = {
-                        fullPath: ""
-                    }
-                    emptyItem.id = -1;
-
-                    return [emptyItem];
-                }
-                return data;
-            }
-
-            let conf = {
-                jsonData: [{
-                    virtualPath: imageUrl,
-                    id: "",
-                    type: "DIR"
-                }],
-                className: "dt-tree-dir-simple",
-                _id: id
-            };
-            const component = createWebjetDteJsTree({
-                inputElement: $element[0],
-                dataTable: { DATA: {} },
-                mode: conf.className,
-                value: fixNullData(conf.jsonData, conf.className)
-            });
-            $element.parent().find("div.webjet-component")[0].appendChild(component);
-            $element.data("webjetComponent", component);
-            $element.hide();
+        contentContainer.find('#generated-image-name').val(imageName);
+        const input = contentContainer.find('#imageLocation')[0];
+        const component = createWebjetDteJsTree({
+            inputElement: input,
+            mode: "dt-tree-dir-simple",
+            value: [{ virtualPath: imageUrl, id: "", type: "DIR" }]
         });
+        contentContainer.find('#editorAppimageLocation').append(component);
+        $(input).data("webjetComponent", component);
 
         let previewDiv = contentContainer.find('.ai-image-preview-div');
 
@@ -809,90 +770,45 @@ export class AiUserInterface {
         if (images.length>0) this._selectImage(images[0]);
     }
 
-    _chooseNameAndSaveImage(generatedImageName, button, toField) {
-        let self = this;
-        let imageName = $("#generated-image-name").val();
-        let imageLocation = $("#editorAppimageLocation").find("input").val();
+    async _chooseNameAndSaveImage(generatedImageName, button, toField) {
+        const $content = $("#toast-container-ai-content");
+        const $choices = $("#toast-ai-name-selection");
+        const imageName = $content.find("#generated-image-name").val();
+        const fileLocation = $content.find("#editorAppimageLocation input").val();
+        const revision = this.viewRevision;
+        const assistant = this.activeAssistant;
+        $content.hide();
 
-        //Hide part to select image
-        $("#toast-container-ai-content").hide();
-
-        $.ajax({
-            type: "GET",
-            url: "/admin/rest/ai/assistant/check-name-location/",
-            data: {
-                "fileLocation": imageLocation,
-                "currentName": imageName,
-                "generatedName": generatedImageName
-            },
-            success: function(res)
-            {
-                if (res && res.error) {
-                    self.setCurrentStatus("components.ai_assistants.saveFile.unknownError.js", false, res.error);
-                    $("#toast-container-ai-content").show();
-                    return;
-                }
-
-                let currentNameExist = false;
-                let generatedNameExist = false;
-                let arr = JSON.parse(res.response);
-
-                for(let i = 0; i < arr.length; i++) {
-                    if(imageName === arr[i].name) {
-                        currentNameExist = arr[i].doExist;
-                    }
-
-                    if(generatedImageName === arr[i].name) {
-                        generatedNameExist = arr[i].doExist;
-                    }
-                }
-
-                if(currentNameExist === true) {
-                    //Current name exist, we must show options too user
-                    $("#toast-ai-name-selection").css({ display: "grid" });
-
-                    let buttonRewrite = $("#toast-ai-name-selection").find("#rewrite");
-                    let buttonBack = $("#toast-ai-name-selection").find("#back");
-
-                    buttonRewrite.on("click", () => {
-                        self._saveAndSetImage(button, toField, imageName, imageLocation);
-                        $("#toast-ai-name-selection").hide();
-                        $("#toast-container-ai-content").show();
-                        return;
-                    });
-
-                    buttonBack.on("click", () => {
-                        $("#toast-ai-name-selection").hide();
-                        $("#toast-container-ai-content").show();
-                        return;
-                    });
-
-                    let buttonRename = $("#toast-ai-name-selection").find("#rename");
-                    if(generatedNameExist === false) {
-                        buttonRename.show();
-                        buttonRename.text(WJ.translate("components.ai_assistants.saveFile.rename.js", generatedImageName));
-
-                        // Back button action: hide the name selection panel and show original content again
-                        buttonRename.on("click", () => {
-                            self._saveAndSetImage(button, toField, generatedImageName, imageLocation);
-                            $("#toast-ai-name-selection").hide();
-                            $("#toast-container-ai-content").show();
-                            return;
-                        });
-                    } else {
-                        buttonRename.hide();
-                    }
-                } else {
-                    self._saveAndSetImage(button, toField, imageName, imageLocation);
-                    $("#toast-ai-name-selection").hide();
-                    $("#toast-container-ai-content").show();
-                    return;
-                }
-            },
-            error: function(xhr, ajaxOptions, thrownError) {
-                self.setCurrentStatus("components.ai_assistants.saveFile.unknownError.js", false, res.error);
-                $("#toast-container-ai-content").show();
+        let existing;
+        try {
+            const response = await $.getJSON("/admin/rest/ai/assistant/check-name-location/", {
+                fileLocation, currentName: imageName, generatedName: generatedImageName
+            });
+            if (response.error) throw new Error(response.error);
+            existing = JSON.parse(response.response).filter(entry => entry.doExist).map(entry => entry.name);
+        } catch (error) {
+            if (this._isCurrentAssistantView(assistant, revision)) {
+                const detail = error.responseJSON?.error || error.message || error.statusText || String(error.status ?? error);
+                this.setCurrentStatus("components.ai_assistants.saveFile.unknownError.js", false, detail);
+                $content.show();
             }
+            return;
+        }
+        if (!this._isCurrentAssistantView(assistant, revision)) return;
+        if (!existing.includes(imageName)) {
+            $content.show();
+            this._saveAndSetImage(button, toField, imageName, fileLocation);
+            return;
+        }
+
+        $choices.find("#rename").toggle(!existing.includes(generatedImageName))
+            .text(WJ.translate("components.ai_assistants.saveFile.rename.js", generatedImageName));
+        $choices.css("display", "grid").off("click.aiImageName").one("click.aiImageName", "button", event => {
+            $choices.hide();
+            $content.show();
+            const choice = event.currentTarget.id;
+            if (choice === "back") return;
+            this._saveAndSetImage(button, toField, choice === "rename" ? generatedImageName : imageName, fileLocation);
         });
     }
 

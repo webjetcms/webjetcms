@@ -831,7 +831,7 @@ public class ApproveService {
 				if(count != null && count == 1) {
 					// It was create action - update DOC
 					DocDetails defaultDoc = DocDB.getInstance().getDoc(dto.getDefaultDocId());
-					if(defaultDoc != null) {
+					if(defaultDoc != null && defaultDoc.getGroupId() == dto.getGroupId()) {
 						defaultDoc.setAvailable(true);
 						DocDB.saveDoc(defaultDoc);
 					}
