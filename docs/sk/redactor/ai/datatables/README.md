@@ -16,9 +16,13 @@ Kliknutím na asistenta sa spustí jeho vykonanie. Ak má povolené postupné na
 
 ![](textarea-waiting.png)
 
-Po úspešnom dokončení sa výsledný text automaticky vloží do poľa. V okne sa zobrazí potvrdenie a informácia o spotrebe tokenov. Ak výsledok nevyhovuje, pomocou tlačidla <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušiť zmenu</button> vrátite pôvodnú hodnotu.
+Pri bežnom generovaní textu sa výsledok po dokončení automaticky vloží do poľa. V okne sa zobrazí potvrdenie a informácia o spotrebe tokenov. Ak výsledok nevyhovuje, pomocou tlačidla <button class="btn btn-outline-secondary btn-ai-undo" type="button"><i class="ti ti-arrow-back"></i> Zrušiť zmenu</button> vrátite pôvodnú hodnotu.
 
 ![](textarea-done.png)
+
+### Asistent so zápisovým nástrojom
+
+Ak má textový asistent priradený [nástroj na zápis](../settings/README.md#karta---inštrukcie), môže napríklad vytvoriť stránku z označeného textu. Odpoveď sa zobrazí v okne asistenta a obsah poľa sa zachová. Pri zápise uvidíte názov nástroja, výsledok a podľa odpovede aj ID záznamu. Ak je výsledok neistý, pred ďalším spustením skontrolujte záznam v príslušnej tabuľke. Hlásenie **Nevykonali sa žiadne zmeny.** znamená, že asistent pri spracovaní požiadavky nevykonal zápis.
 
 ### Vstup od používateľa
 
@@ -60,19 +64,19 @@ Ak pole obsahuje obrázok, spustí sa spracovanie a zobrazí sa indikácia prieb
 
 Po dokončení sa zobrazí potvrdenie, informácia o spotrebe tokenov a náhľad výsledku. Pomocou tlačidla <a target="_blank" class="zoom-in"><i class="ti ti-zoom-in"></i></a> si môžete obrázok otvoriť v plnej veľkosti na novej karte.
 
-Obrázok sa neukladá automaticky. Najprv vyplňte alebo upravte polia **Názov obrázka** a **Umiestnenie**. Hodnoty sa vyplnia podľa pôvodného obrázka, ale môžete ich zmeniť. Pole **Umiestnenie** umožňuje výber priečinka cez stromovú štruktúru.
+Po výbere obrázka skontrolujte **Názov obrázka** a **Umiestnenie**. Pri úprave vlastného obrázka sa polia predvyplnia podľa pôvodného súboru. V strome môžete vybrať iný priečinok, do ktorého máte právo zapisovať. Ukladať môžete do `/images`, `/files`, `/shared` a ich podpriečinkov.
 
 Na uloženie stlačte **Uložiť obrázok**.
 
 ![](image-done.png)
 
-Ak ste názov ani umiestnenie nezmenili alebo kombinácia už existuje, zobrazí sa dialóg s možnosťami:
+WebJET v cieľovom priečinku skontroluje zadaný aj navrhnutý názov v tvare, v akom by ho uložil. Pri porovnaní vynechá príponu a nerozlišuje veľké a malé písmená. Napríklad pri existujúcom súbore `Foto.jpg` si názov `foto.png` vyžiada potvrdenie. Pri konflikte máte tieto možnosti.
 
-- **Prepísať súbor** – pôvodný súbor sa nahradí novým
-- **Premenovať súbor** – systém ponúkne odporúčaný (AI generovaný) nový názov
-- **Zrušiť uloženie** – návrat späť bez uloženia
+- **Prepísať súbor** uloží obrázok pod zadaným názvom.
+- **Premenovať súbor na** uloží obrázok pod navrhnutým názvom. Táto možnosť sa zobrazí, ak je navrhnutý názov voľný.
+- **Zrušiť** vás vráti k výberu. Môžete zmeniť obrázok, názov aj priečinok a znova kliknúť na **Uložiť obrázok**.
 
-Pri voľbe **Prepísať súbor** alebo **Premenovať súbor** sa obrázok v poli okamžite aktualizuje.
+Ak kontrola názvu zlyhá, zostanete pri výbere obrázka a zobrazí sa chyba. Po úspešnom uložení sa do poľa vloží cesta k uloženému obrázku.
 
 ![](image-name-select.png)
 
@@ -139,7 +143,7 @@ Po kliknutí sa otvorí okno so všetkými dostupnými asistentmi pre dané pole
 
 ![](page_builder-assistants.png)
 
-Kliknutím na asistenta sa spustí jeho vykonanie. Každý blok sa považuje za samostatný text/obsah a spracováva sa samostatne. Okno bude postupne aktualizovať stav, koľko blokov z celkového počtu už bolo spracovaných.
+Kliknutím na asistenta sa spustí jeho vykonanie. Pri bežnej úprave textu sa každý blok spracuje samostatne. Asistent so zápisovým nástrojom sa spustí raz pre celý výber alebo obsah zdrojového poľa. Okno bude postupne aktualizovať stav, koľko blokov z celkového počtu už bolo spracovaných.
 
 ![](page_builder-loading.png)
 
@@ -167,7 +171,9 @@ Po odoslaní správy asistent pripraví HTML bloky. Keď odpoveď dokončí, na 
 
 ![Návrh stránky salónu s prepínačmi zariadení a tlačidlami na vloženie blokov](pb-chat-preview.png)
 
-Keď vám návrh vyhovuje, kliknite pod odpoveďou na **Nahradiť obsah**. Až týmto krokom vložíte navrhnuté bloky do stránky. Ak chcete pôvodné bloky ponechať a nové pripojiť na koniec, použite **Pridať**. Tlačidlom **Minimalizovať čet** (mínus vpravo hore) minimalizujete okno četu do malej ikony vpravo dole a môžete pokračovať v práci priamo v stránke.
+Keď vám návrh celej stránky vyhovuje, kliknite pod odpoveďou na **Nahradiť obsah**. Ak požiadate o pridanie sekcie na koniec stránky alebo polohu neuvediete, Website Builder vráti iba nové bloky. Tlačidlom **Pridať** ich pripojíte na koniec. Pri zadaní „Vlož sekciu s cenníkom pred kontakt“ obsahuje návrh aj pôvodné sekcie vrátane rozpracovaných zmien. Skontrolujte ich poradie v náhľade a kliknite na **Nahradiť obsah**. Asistent pod návrhom uvedie, ktoré tlačidlo máte použiť.
+
+Tlačidlom **Minimalizovať čet** (mínus vpravo hore) minimalizujete okno četu do malej ikony vpravo dole a môžete pokračovať v práci priamo v stránke.
 
 ![Stránka salónu vytvorená z PDF a ikona minimalizovaného četu](pb-chat-success.png)
 
@@ -195,8 +201,10 @@ Po kliknutí sa otvorí okno so všetkými dostupnými asistentmi, s ktorými sa
 
 ## Prázdne pole
 
-Asistenti používajú často ako vstupnú hodnotu obsah daného poľa, ak je pole prázdne, nezobrazia sa. Napríklad Preložiť do angličtiny nemá zmysel zobraziť, ak je pole prázdne. Môže nastať situácia, že pre prázdne pole nie je dostupný žiaden asistent, vtedy sa zobrazí chybová správa. Do poľa je potrebné najskôr zadať text, až potom zobraziť asistentov.
+Pri prázdnom poli môžete otvoriť **Čet** alebo spustiť textového asistenta, ktorému podklady poskytne vaša požiadavka, priradená zručnosť alebo dostupný nástroj. Asistenti, ktorí potrebujú existujúci obsah, sa zobrazia až po jeho doplnení. Napríklad asistent na preklad potrebuje text a asistent na úpravu obrázka potrebuje obrázok.
 
 Nie vždy sa ale používa rovnaké pole pre vstupnú hodnotu. Napríklad v editácii webovej stránky je asistent na generovanie Názvu webovej stránky z jej textu. Ak text web stránky je zatiaľ prázdny nemusí sa táto možnosť zobraziť.
 
-![](no-assistants-available.png)
+![Upozornenie pri prázdnom poli s názvom skupiny](no-assistants-available.png)
+
+*Ak všetci asistenti pre toto pole potrebujú vstupný text, WebJET zobrazí toto upozornenie. Po zadaní textu znova otvorte ponuku asistentov.*

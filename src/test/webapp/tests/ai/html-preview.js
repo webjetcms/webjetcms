@@ -10,14 +10,24 @@ const reply = '```html\n<section class="autotest-preview-marker"><h1>HTML previe
     + '<iframe src="/admin/"></iframe><a href="/admin/" target="_top">Link autotest</a>'
     + '</section>\n```';
 
+const runtimeRoute = '**/admin/rest/ai/assistant/runtime/?assistantId=-100';
+const historyRoute = '**/admin/rest/ai/chat/threads?*';
+const replyRoute = '**/admin/rest/ai/assistant/response/';
+
 Before(({ login }) => login('admin'));
+After(async ({ I }) => {
+    for (const route of [runtimeRoute, historyRoute, replyRoute]) await I.stopMockingRoute(route);
+});
 
 /** Uses a field launcher whose assistant targets the real page editor without saving any test data. */
 function openChat(I, DTE, pageBuilder = false) {
-    I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({
+    I.mockRoute(runtimeRoute, route => route.fulfill({
+        json: { provider: 'gemini', action: 'live_chat' }
+    }));
+    I.mockRoute(historyRoute, route => route.fulfill({
         status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], hasMore: false })
     }));
-    I.mockRoute('**/admin/rest/ai/assistant/response/', route => route.fulfill({
+    I.mockRoute(replyRoute, route => route.fulfill({
         status: 200, contentType: 'application/json', body: JSON.stringify({ response: route.request().postDataJSON().userPrompt.startsWith('Revise')
             ? reply.replace('HTML preview autotest', 'Revised preview autotest') : reply, totalTokens: 7 })
     }));

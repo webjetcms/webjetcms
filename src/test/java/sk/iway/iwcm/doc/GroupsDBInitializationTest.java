@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -13,6 +15,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
@@ -20,6 +23,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.Collections;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.servlet.ServletContext;
@@ -35,10 +40,13 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 
 /**
@@ -209,6 +217,44 @@ class GroupsDBInitializationTest
 			DocDB docDB = DocDB.getInstance(forceRefresh);
 			assertSame(createdDocuments.constructed().get(0), docDB);
 			verify(publication).checkWebpagesToPublish(docDB);
+		}
+	}
+
+	/**
+	 * A query from the publication queue during PostPersist can flush the same INSERT twice.
+	 * Audit must keep the link and cached tag names, using IDs for uncached tags.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void auditingNewPageDoesNotStartScheduledPublication(boolean withTags)
+	{
+		DocPublishService publication = mock(DocPublishService.class);
+		DocDB documents = mock(DocDB.class);
+		prepareDocDB(documents, publication);
+		context.setAttribute(Constants.A_DOC_DB, documents);
+		when(documents.getDocLink(42, "", null)).thenReturn("/en/home.html");
+		DocDetails page = new DocDetails();
+		page.setDocId(42);
+		page.setTitle("Home");
+		page.setFullPath("/en/Home");
+		try (var init = mockStatic(InitServlet.class); var audit = mockStatic(Adminlog.class)) {
+			init.when(InitServlet::isSpringInitialized).thenReturn(true);
+			PerexGroupBean tag = new PerexGroupBean();
+			tag.setPerexGroupId(5);
+			tag.setPerexGroupName("News");
+			if (withTags) {
+				page.setPerexGroups(new Integer[] {5, 6});
+				ReflectionTestUtils.setField(documents, "perexGroupsByDomainIdMap", Map.of(CloudToolsForCore.getDomainId(), List.of(tag)));
+			}
+
+			new AuditEntityListener().postPersist(page);
+
+			verifyNoInteractions(publication);
+			audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_SAVEDOC), argThat((String message) ->
+				message.contains("doc_id: 42") && message.contains("docLink: /en/home.html")
+				&& (!withTags || message.contains("perex_group: " + tag.getPerexGroupNameId() + ",6"))), eq(42), eq(-1)));
+			assertSame(documents, DocDB.getInstance());
+			verify(publication).checkWebpagesToPublish(documents);
 		}
 	}
 

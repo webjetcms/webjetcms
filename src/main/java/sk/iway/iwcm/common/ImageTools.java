@@ -24,6 +24,7 @@ import javax.imageio.ImageWriter;
 import javax.imageio.plugins.jpeg.JPEGImageWriteParam;
 import javax.imageio.stream.ImageOutputStream;
 
+import org.apache.commons.io.FileUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -34,7 +35,6 @@ import com.luciad.imageio.webp.CompressionType;
 import com.luciad.imageio.webp.WebPImageWriterSpi;
 import com.luciad.imageio.webp.WebPWriteParam;
 
-import sk.iway.Password;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
@@ -178,12 +178,16 @@ public class ImageTools
 			iwparam = writeParam;
 		}
 
-		try (IwcmOutputStream out = new IwcmOutputStream(outputFile);
-			 ImageOutputStream ios = ImageIO.createImageOutputStream(out))
+		try (IwcmOutputStream out = new IwcmOutputStream(outputFile))
 		{
-			writer.setOutput(ios);
-			writer.write(null, new IIOImage(image, null, null), iwparam);
-			ios.flush();
+			try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+				writer.setOutput(ios);
+				writer.write(null, new IIOImage(image, null, null), iwparam);
+				ios.flush();
+			} catch (Exception ex) {
+				try { out.abort(); } catch (IOException cleanup) { ex.addSuppressed(cleanup); }
+				throw ex;
+			}
 			return 0;
 		}
 		catch (Exception ex)
@@ -212,7 +216,7 @@ public class ImageTools
 			temporaryImage = Files.createTempFile("webjet-imagemagick-pixels-", ".png");
 			if (!ImageIO.write(image, "png", temporaryImage.toFile())) return 2;
 			// The destination may have a temporary suffix, so select AVIF explicitly.
-			return executeImageMagick(new IwcmFile(temporaryImage.toFile()), outputFile, List.of("from", "to"), "avif");
+			return executeImageMagick(new IwcmFile(temporaryImage.toFile()), outputFile, List.of("from", "to"), "avif", null);
 		} catch (Exception ex) {
 			Logger.error(ex);
 			return 2;
@@ -516,8 +520,8 @@ public class ImageTools
 	}
 
 	/**
-	 * Processes an image through ImageMagick and copies the staged output to local or database storage.
-	 * Database input is first copied to disk.
+	 * Processes an image through ImageMagick and copies the staged output to local, database or S3 storage.
+	 * Remote input is first copied to disk.
 	 * @param from source image
 	 * @param to destination image; may be the source
 	 * @param args arguments with from/to placeholders; the supplied list is not modified
@@ -525,93 +529,77 @@ public class ImageTools
 	 *         failure, or -1 on another execution/I/O failure
 	 */
 	public static int executeImageMagick(IwcmFile from, IwcmFile to, List<String> args) {
-		return executeImageMagick(from, to, args, FileTools.getFileExtension(to.getName()));
+		return executeImageMagick(from, to, args, FileTools.getFileExtension(to.getName()), null);
 	}
 
-	/** Uses an explicit output format when encoding pixels into a destination with a different suffix. */
-	private static int executeImageMagick(IwcmFile from, IwcmFile to, List<String> args, String outputFormat) {
-		boolean avif = "avif".equalsIgnoreCase(outputFormat);
-		args = new ArrayList<>(args);
-		//args can contains placeholders for from and to file paths because of IwcmFSDB storage, so we need to find out where they are
-		int fromIndex = args.indexOf("from");
-		int toIndex = args.indexOf("to");
-
-		boolean fromDB = IwcmFsDB.useDBStorage(from.getVirtualPath());
-		// AVIF pixel encoding starts with a local PNG, even when the destination is stored in DB.
-		if (fromDB || IwcmFsDB.useDBStorage(to.getVirtualPath()))
-		{
-			String temporaryFrom = null;
-			String temporaryTo = null;
-			try
-			{
-				temporaryFrom = fromDB ? IwcmFsDB.getTempFilePath(getTempFilePath(from.getPath())) : from.getAbsolutePath();
-				temporaryTo = IwcmFsDB.getTempFilePath(getTempFilePath(to.getPath()));
-
-				//write DB input to disk; the PNG intermediate is already a local file
-				if (fromDB) IwcmFsDB.writeFileToDisk(new File(from.getAbsolutePath()), new File(temporaryFrom), true);
-
-				if (fromIndex != -1) args.set(fromIndex, temporaryFrom);
-				if (toIndex != -1) args.set(toIndex, temporaryTo);
-
-				int result = executeImageMagickCommand(args, outputFormat);
-				if (result == 0)
-				{
-					// IwcmFile selects the destination storage, including local PNG -> DB AVIF conversion.
-					return FileTools.copyFile(new IwcmFile(temporaryTo), to) ? 0 : 2;
-				}
-				return result;
-			}
-			catch (IOException e)
-			{
-				sk.iway.iwcm.Logger.error(e);
-			}
-			finally
-			{
-				if (fromDB) deleteImageMagickTemporaryFile(temporaryFrom);
-				deleteImageMagickTemporaryFile(temporaryTo);
-			}
-		}
-		else
-		{
-			//usualy from and to is same file, we need temp to file and then replace to with this temp file
-			IwcmFile toTemp = new IwcmFile(getTempFilePath(to.getAbsolutePath()));
-			try
-			{
-				if (!toTemp.getParentFile().exists() && !toTemp.getParentFile().mkdirs()) return 2;
-				if (fromIndex != -1) args.set(fromIndex, from.getAbsolutePath());
-				if (toIndex != -1) args.set(toIndex, toTemp.getAbsolutePath());
-				int result = executeImageMagickCommand(args, outputFormat);
-				if (result == 0)
-				{
-					if (!FileTools.copyFile(toTemp, to)) return 2;
-					return 0;
-				}
-				return result;
-			}
-			finally
-			{
-				deleteImageMagickTemporaryFile(toTemp.getAbsolutePath());
-			}
-		}
-		return avif ? 2 : -1;
+	/** Resolves the watermark operand through the same storage and filename checks as the image. */
+	public static int executeImageMagickWatermark(IwcmFile image, IwcmFile watermark, List<String> args) {
+		return executeImageMagick(image, image, args, FileTools.getFileExtension(image.getName()), watermark);
 	}
 
 	/**
-	 * Returns temporary file path for given path. If path is /path/to/file.jpg, temp file path will be /path/to/file.tmp-timestamp-random.jpg
-	 * @param path
-	 * @return
+	 * Runs ImageMagick with local staging files and an explicit output format.
+	 * Remote input is downloaded first, and completed output is copied to the destination backend.
+	 *
+	 * @param from source image
+	 * @param to destination image, which may also be the source
+	 * @param args command arguments with from/to placeholders; the supplied list is not modified
+	 * @param outputFormat encoding format, independent of the destination suffix
+	 * @param watermark optional CMS file for the watermark operand
+	 * @return 0 on success, 2 for staging/save or AVIF failures, 3 for other native processing failures,
+	 *         or -1 for another execution or I/O failure
 	 */
-	private static String getTempFilePath(String path) {
-		int dotIndex = path.lastIndexOf('.');
-		String append = ".tmp-" + System.currentTimeMillis() + "-" + Password.generatePassword(5);
-		if (dotIndex != -1)
-		{
-			return path.substring(0, dotIndex) + append + path.substring(dotIndex);
+	private static int executeImageMagick(IwcmFile from, IwcmFile to, List<String> args, String outputFormat, IwcmFile watermark) {
+		Path directory = null;
+		try {
+			FileTools.validateAbsoluteFilePath(to.getAbsolutePath());
+			directory = Files.createTempDirectory("webjet-image-");
+			Path output = imageWorkingPath(directory, "result", outputFormat);
+			Path input = prepareImageInput(from, directory, "source");
+			Path overlay = null;
+			if (watermark != null) {
+				overlay = prepareImageInput(watermark, directory, "watermark");
+			}
+			// Keep the usual process directory for installations with relative custom ImageMagick options.
+			Path workingDirectory = null;
+			if (FileTools.requiresCommandPathStaging(directory.toString())) {
+				workingDirectory = directory;
+			}
+			int result = executeImageMagickCommand(args, outputFormat, input, output, overlay, workingDirectory);
+			if (result != 0) {
+				return result;
+			}
+			if (!Files.isRegularFile(output) || Files.size(output) == 0 || !FileTools.copyFile(new IwcmFile(output.toFile()), to)) {
+				return 2;
+			}
+			return 0;
+		} catch (IOException | IllegalArgumentException e) {
+			Logger.error(e);
+			return 2;
+		} finally {
+			if (directory != null) {
+				FileUtils.deleteQuietly(directory.toFile());
+			}
 		}
-		else
-		{
-			return path + append;
+	}
+
+	private static Path prepareImageInput(IwcmFile file, Path directory, String name) throws IOException {
+		String path = file.getAbsolutePath();
+		if (!FileTools.requiresCommandPathStaging(path) && !file.isRemote()) {
+			return Path.of(path);
 		}
+		Path staged = imageWorkingPath(directory, name, FileTools.getFileExtension(file.getName()));
+		if (!FileTools.copyToTempFile(file, staged)) {
+			throw new IOException("Unable to stage image for ImageMagick");
+		}
+		return staged;
+	}
+
+	private static Path imageWorkingPath(Path directory, String name, String extension) throws IOException {
+		if (!extension.matches("[a-zA-Z0-9]*")) {
+			throw new IOException("Invalid temporary image extension");
+		}
+		return directory.resolve(name + "." + extension);
 	}
 
 	private static boolean isAvif(String name) {
@@ -637,25 +625,62 @@ public class ImageTools
 	}
 
 	/**
-	 * Prepares and runs ImageMagick with stdout and stderr inherited from the server process.
-	 * @param args input, operations and output paths
-	 * @param outputFormat requested output format; AVIF uses a 60-second timeout
-	 * @return 0 on success, 2 on an AVIF failure, 3 for another nonzero exit code, or -1 on another execution failure
+	 * Checks a literal local file path before ImageMagick format prefixes or frame selectors are added.
+	 * @param path absolute path to the input, output or watermark file
+	 * @throws IllegalArgumentException if the path contains ImageMagick syntax or parent references
 	 */
-	private static int executeImageMagickCommand(List<String> args, String outputFormat)
+	public static void validateImageMagickPath(String path)
 	{
-		args.add(0, getImageMagickCommand());
+		FileTools.validateCommandPath(path);
+	}
+
+	/** Only generated names are passed relative to the private working directory. */
+	private static String imageArgument(Path file, Path workingDirectory) {
+		if (file.getParent().equals(workingDirectory)) {
+			return file.getFileName().toString();
+		}
+		validateImageMagickPath(file.toString());
+		return file.toString();
+	}
+
+	private static int executeImageMagickCommand(List<String> operations, String outputFormat, Path input, Path output, Path watermark, Path workingDirectory)
+	{
 		boolean avif = "avif".equalsIgnoreCase(outputFormat);
 		Process process = null;
 		try
 		{
+			List<String> args = new ArrayList<>(operations.size() + 1);
+			args.add(getImageMagickCommand());
+			for (String operation : operations)
+			{
+				if ("from".equals(operation))
+				{
+					args.add(imageArgument(input, workingDirectory));
+				}
+				else if ("to".equals(operation))
+				{
+					args.add(imageArgument(output, workingDirectory));
+				}
+				else if ("watermark".equals(operation) && watermark != null)
+				{
+					args.add(imageArgument(watermark, workingDirectory));
+				}
+				else
+				{
+					args.add(operation);
+				}
+			}
+
 			// Use AVIF output settings even when the input is the lossless PNG from writeImage().
 			addImageMagickCustomParams(args, avif ? "avif" : null);
 			if (avif) addAvifImageMagickParams(args);
 
 			Logger.debug(ImageTools.class, "LONGCMD:\n" + String.join(" ", args));
-			process = new ProcessBuilder(args)
-				.redirectOutput(ProcessBuilder.Redirect.INHERIT)
+			ProcessBuilder builder = new ProcessBuilder(args);
+			if (workingDirectory != null) {
+				builder.directory(workingDirectory.toFile());
+			}
+			process = builder.redirectOutput(ProcessBuilder.Redirect.INHERIT)
 				.redirectError(ProcessBuilder.Redirect.INHERIT)
 				.start();
 			if (avif) {
@@ -991,21 +1016,41 @@ public class ImageTools
 	}
 
 	/**
-	 * Skonvertuje fotku do RGB ak je v CMYK, ak je konverzia povolena.
+	 * Converts a CMYK image to RGB when conversion, ImageMagick and color profiles are configured.
+	 * S3 images are processed through a temporary local copy and written back only after a successful conversion.
 	 *
-	 * @param filePath
+	 * @param filePath physical path used to resolve the image and its storage backend
+	 * @return true if the converted image was saved, false if conversion was skipped or failed
 	 */
-	public static void convertCmykToRgb(String filePath)
+	public static boolean convertCmykToRgb(String filePath)
 	{
 		if (Constants.getBoolean("galleryConvertCmykToRgb") == false)
-			return;
+			return false;
 
+		IwcmFile source = new IwcmFile(filePath);
+		if (source.isS3()) {
+			java.nio.file.Path temporary = null;
+			try {
+				temporary = java.nio.file.Files.createTempFile("webjet-cmyk-", "." + FileTools.getFileExtension(source.getName()));
+				if (!FileTools.copyToTempFile(source, temporary)) return false;
+				if (!convertCmykToRgb(temporary.toString(), false)) return false;
+				return FileTools.copyFile(Files.newInputStream(temporary), source);
+			} catch (IOException ex) { Logger.error(ex); }
+			finally { if (temporary != null) deleteImageMagickTemporaryFile(temporary.toString()); }
+			return false;
+		}
+		return convertCmykToRgb(filePath, IwcmFsDB.useDBStorage(source.getVirtualPath()));
+	}
+
+	private static boolean convertCmykToRgb(String filePath, boolean databaseFile)
+	{
 		String imageMagickDir = getImageMagicDir();
 		boolean isCmyk = false;
 		boolean identifyExist = false;
 		boolean convertExists = false;
 		String identifyFile = getIdentifyRuntimeFile();
 		String runtimeFile = getMogrifyRuntimeFile();
+		Path databaseCopy = null;
 
 		try
 		{
@@ -1027,35 +1072,38 @@ public class ImageTools
 			if (Tools.isNotEmpty(imageMagickDir) && convertExists && identifyExist && Tools.isNotEmpty(Constants.getString("galleryConvertCmykToRgbInputProfilePath")) && Tools.isNotEmpty(Constants.getString("galleryConvertCmykToRgbOutputProfilePath")))
 			{
 				Logger.debug(ImageTools.class, "executing image magick: " + imageMagickDir + File.separatorChar + identifyFile);
-				Runtime rt = Runtime.getRuntime();
 
 				String[] args = new String[3];
 				args[0] = imageMagickDir + File.separatorChar + identifyFile;
 				args[1] = "-verbose";
 				args[2] = filePath;
+				if (databaseFile)
+				{
+					databaseCopy = Files.createTempFile("webjet-cmyk-", "." + FileTools.getFileExtension(new File(filePath).getName()));
+					if (!FileTools.copyToTempFile(new IwcmFile(filePath), databaseCopy)) return false;
+					args[2] = databaseCopy.toString();
+				}
 
-				Process proc = rt.exec(args);
+				Process proc = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.INHERIT).start();
 				InputStream stderr = proc.getInputStream();//getErrorStream();
 				BufferedReader br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
 				String line = null;
 				while ((line = br.readLine()) != null)
 				{
-					if (line.indexOf("CMYK")>-1)
+					if ("Colorspace: CMYK".equalsIgnoreCase(line.trim()))
 					{
 						isCmyk = true;
-						break;
 					}
 				}
 				br.close();
 
 				//ak uploadovany obrazok je v CMYKu, skonvertujeme ho...
-				if (isCmyk)
+				if (proc.waitFor() == 0 && isCmyk)
 				{
 					args = new String[11];
 
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(filePath)))
+					if (databaseFile)
 					{
-						IwcmFsDB.writeFileToDisk(new File(filePath),new File(IwcmFsDB.getTempFilePath(filePath)));
 						args[0] = imageMagickDir + File.separatorChar + runtimeFile;
 						args[1] = "-profile";
 						args[2] = Constants.getString("galleryConvertCmykToRgbInputProfilePath");
@@ -1066,7 +1114,7 @@ public class ImageTools
 						args[7] = "sRGB";
 						args[8] = "-quality";
 						args[9] = "85";
-						args[10] = IwcmFsDB.getTempFilePath(filePath);
+						args[10] = databaseCopy.toString();
 					}
 					else
 					{
@@ -1089,7 +1137,7 @@ public class ImageTools
 						params.append(' ').append(args[i]);
 					}
 					Logger.debug(ImageTools.class, "LONGCMD:\n" + params);
-					proc = rt.exec(args);
+					proc = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.INHERIT).start();
 					stderr = proc.getInputStream();
 					br = new BufferedReader(new InputStreamReader(stderr, Constants.FILE_ENCODING));
 					while ((line = br.readLine()) != null)
@@ -1098,20 +1146,31 @@ public class ImageTools
 					}
 					br.close();
 					int exitValue = proc.waitFor();
-					if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(filePath)))
-					{
-						IwcmFsDB.writeFileToDB(new File(IwcmFsDB.getTempFilePath(IwcmFsDB.getVirtualPath(filePath))), new File(IwcmFsDB.getVirtualPath(filePath)));
-						new File(IwcmFsDB.getTempFilePath(IwcmFsDB.getVirtualPath(filePath))).delete();
-					}
 					Logger.debug(ImageTools.class, "ExitValue: " + exitValue);
+					if (exitValue != 0) return false;
+					if (databaseFile)
+					{
+						return IwcmFsDB.copyFileToDB(databaseCopy.toFile(), new File(filePath));
+					}
+					return true;
 				}
 			}
 
+		}
+		catch (InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			sk.iway.iwcm.Logger.error(ex);
 		}
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
 		}
+		finally
+		{
+			if (databaseCopy != null) deleteImageMagickTemporaryFile(databaseCopy.toString());
+		}
+		return false;
 	}
 
 	/**

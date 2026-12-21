@@ -1,6 +1,16 @@
 # Nastavenie
 
-Tento dokument popisuje správu a konfiguráciu AI asistentov vo WebJET CMS. V sekcii **AI asistenti** môžete vytvárať a upravovať jednotlivých asistentov, pričom každý záznam predstavuje konkrétny typ akcie s vybraným poskytovateľom AI služieb. Nastavenia umožňujú určiť, kde (v ktorej tabuľke) a pre ktoré pole alebo polia bude daný asistent dostupný, čiže bude vykonávať nastavenú akciu.
+V sekcii **AI nástroje** nastavíte asistentov, ich spoločné postupy a prístup k operáciám WebJET CMS:
+
+| Položka menu | Čo v nej nastavíte alebo zistíte | Príklad |
+| --- | --- | --- |
+| **Asistenti** | Poskytovateľa, model, inštrukcie a polia, pri ktorých sa asistent ponúkne. | Asistent pripraví obsah stránky podľa zadania v čete. |
+| **[Nástroje](../tools/README.md)** | Prehľad dostupných operácií, ich argumentov a odpovedí. | `webpages_add` uloží novú stránku do vybraného priečinka. |
+| **[Zručnosti](../skills/README.md)** | Opakovane použiteľný postup, ktorý priradíte jednému alebo viacerým asistentom. | Postup tvorby pracovnej verzie stránky. |
+
+Zručnosť opisuje **ako postupovať**, nástroj vykonáva **konkrétnu operáciu**. Asistent môže používať oboje podľa odkazov vo svojich inštrukciách a oprávnení prihláseného používateľa. Samotné vytvorenie zručnosti ju ešte nepriradí asistentovi.
+
+Hotových asistentov môžete [importovať alebo aktualizovať z GitHubu](../github/README.md). Na ich správu potrebujete oprávnenie **AI nástroje**. Nastavenia a import platia pre aktuálne zvolenú doménu.
 
 Stĺpec **Stav** v zozname asistentov zobrazuje možné stavy:
 
@@ -87,11 +97,48 @@ Táto karta slúži na výber poskytovateľa AI služieb, ktorý bude použitý 
 
 ![](datatable-provider-tab.png)
 
+<a id="karta---inštrukcie"></a>
+
 ### Karta - Inštrukcie
 
 Na karte **Inštrukcie** vidíte celé aktuálne znenie promptu asistenta. S oprávnením na správu AI asistentov (`cmp_ai_tools`) ho môžete upraviť a uložiť priamo v administrácii. Príklady nájdete v kapitole [Písanie inštrukcií](../instructions/README.md).
 
 WebJET CMS neuchováva samostatné verzie inštrukcií, ktoré by ste mohli vybrať a obnoviť. Predchádzajúce znenie môžete prečítať v audite, ak ho audit pri zmene zaznamenal celé. [Audit inštrukcií a odpovedí](#audit-inštrukcií-a-odpovedí)
+
+Panel s odkazmi je dostupný pri akciách **Vygenerovať text** a **Čet**, ak ich podporuje vybraný poskytovateľ. Pri poskytovateľovi **Prehliadač**, lokálnom preklade a lokálnych embeddingoch sa odkazy nespracúvajú. Umiestnite kurzor do inštrukcií na miesto, kam chcete vložiť odkaz. Panel **Odkazy** sa otvorí na karte **Nástroje**. V poli **Vyhľadať skupinu** môžete vybrať skupinu podľa názvu a jej nástroje filtrovať podľa HTTP metódy.
+
+Ak v **čete** nepriradíte asistentovi konkrétne nástroje, skupiny ani zručnosti, môže použiť všetky nástroje dostupné prihlásenému používateľovi vrátane nástrojov na zápis. Platí to aj pre staršie inštrukcie s odkazom na `ai_tools_preview`, ak ostatné odkazy slúžia iba na prezeranie katalógov a načítanie definícií alebo zručností.
+
+Pri požiadavke na vytvorenie stránky si napríklad cez `ai_tools_preview` vyhľadá nástroj `webpages_add` a cez `ai_tools_details` načíta jeho parametre. Ak má používateľ oprávnenie `cmp_ai_tools`, asistent môže cez `ai_skill_preview` vyhľadať aj postup v aktuálnej doméne a načítať ho cez `ai_tools_load_skill`.
+
+Ak chcete asistenta obmedziť na vybrané operácie, priraďte mu konkrétny nástroj, skupinu alebo zručnosť. WebJET potom povolí len priradené operácie, na ktoré má používateľ oprávnenie. Odkazy vyhodnocuje pri každej požiadavke aj pri existujúcich asistentoch a asistentoch importovaných z GitHubu.
+
+V texte inštrukcií majú odkazy na zručnosti fialové pozadie a odkazy na skupiny svetložlté. Farba nástroja zodpovedá štítku jeho HTTP metódy v paneli **Odkazy** (zelená pre `GET`, modrá pre `POST`, červená pre `DELETE`). Zvýraznia sa aj pri ručnom písaní po zadaní uzatváracej zátvorky.
+
+- Kliknutím na názov nástroja vložíte napríklad `@tool(configuration_get_autocomplete_detail)`.
+- Tlačidlom **Vložiť skupinu** vložíte napríklad `@group(configuration)`. Asistent pri spustení sprístupní nástroje, ktoré do skupiny práve patria a na ktoré má používateľ oprávnenie.
+
+![Priradenie nástrojov cez panel Odkazy v inštrukciách asistenta](assistant-tools.png)
+
+Na karte **Zručnosti** môžete zručnosť vyhľadať podľa názvu alebo opisu. Kliknutím na riadok vložíte odkaz, napríklad `@skill(Kontrola konfigurácie)`. Po návrate na kartu **Nástroje** zostane vybraná skupina aj HTTP metóda. Postup vytvorenia nájdete v časti [Zručnosti](../skills/README.md).
+
+![Vyhľadanie a priradenie zručnosti asistentovi](assistant-skills.png)
+
+Pri zmene poskytovateľa na **Prehliadač** odstráňte z inštrukcií všetky odkazy `@skill(...)`, `@tool(...)` a `@group(...)`, aby sa asistent dal uložiť. V starších asistentoch s týmto poskytovateľom sa odkazy pri spustení ignorujú.
+
+Ak chcete nástroj alebo zručnosť odobrať, vymažte odkazy, ktoré ich priraďujú, a kliknite na **Uložiť**. Po odstránení posledného priradenia môže asistent v čete opäť použiť všetky nástroje dostupné používateľovi. Tlačidlom **Zrušiť** ponecháte pôvodné priradenia.
+
+Ak na tú istú zručnosť odkážete viackrát, v zozname priradených zručností sa objaví iba raz. Aj nástroj, na ktorý odkážete priamo, cez skupinu alebo cez viacero zručností, sa v zozname dostupných nástrojov objaví iba raz.
+
+Pri ručnom priradení dostane asistent na začiatku stručný zoznam pridelených nástrojov s názvom a krátkym opisom. Pri načítaní zručnosti dostane aj vstupné schémy povolených nástrojov, ktoré zručnosť uvádza cez `@tool(...)`. Chýbajúce vstupné schémy, napríklad pre nástroje priradené iba cez `@group(...)`, si vyžiada nástrojom `ai_tools_details`. Výstupnú schému dostane iba s parametrom `includeOutputSchema=true`. Tento nástroj sa sprístupní automaticky; do inštrukcií ho nemusíte pridávať. Viacero súvisiacich definícií môže načítať jedným volaním.
+
+Ak chcete zdieľať postup vytvárania stránok, vytvorte napríklad zručnosť **Webpages Management**, vložte do nej `@tool(webpages_add)` a priraďte ju asistentovi. Po výbere cieľového priečinka môže asistent rovno zavolať nástroj, napríklad s argumentmi `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET načíta šablónu a predvolené nastavenia priečinka. Povinný je názov stránky `title`. Vynechané `data` zachová predvolený obsah a pre názov v menu `navbar` sa použije názov stránky. Stránka sa uloží ako pracovná verzia. Ak používateľ požiada o zverejnenie, asistent nastaví `publish` na `true` a WebJET použije bežný postup publikovania alebo schvaľovania. ID stránky a prípadné ID verzie nájdete v odpovedi po uložení.
+
+V čete s uchovávaním konverzácie používa WebJET pre OpenAI natívne volania funkcií, ak ich zvolený model podporuje. Pri natívnom volaní dostane asistent vstupnú schému nástroja uvedeného priamo v inštrukciách cez `@tool(...)` už v prvom kroku, pokiaľ má používateľ oprávnenie nástroj použiť. WebJET po načítaní zručnosti alebo definície ponúkne modelu aktuálnu schému nástroja vo všetkých ďalších krokoch tej istej otázky. Pri novej otázke sa výber začína znova.
+
+Gemini pri nových otázkach používa textový protokol WebJETu. Pri tomto protokole môže asistent opätovne použiť definíciu, ktorú už má v kontexte a ktorej verzia sa nezmenila. Samostatné požiadavky bez histórie opätovne posielajú výsledky predchádzajúcich krokov.
+
+Ak chcete sprístupniť `ai_tools_preview` aj pri ručnom priradení iných nástrojov, vložte `@group(ai)` alebo `@tool(ai_tools_preview)`. V takom prípade katalóg aj detaily obsahujú iba priradené nástroje povolené prihlásenému používateľovi. Na stránke **AI nástroje → Nástroje** naďalej vidíte všetky operácie dostupné podľa svojich oprávnení. Načítanie definície nepridáva oprávnenia na vykonanie operácie.
 
 ![](datatable-instructions-tab.png)
 
@@ -101,7 +148,7 @@ Na tejto karte nájdete rozšírené možnosti konfigurácie asistenta, ktoré u
 
 - **Zachovať HTML kód** – ak je zapnuté, HTML značky zo zdrojového poľa sa neodstránia a odošlú sa poskytovateľovi tak, ako sú. Zapnite iba v prípade, že model potrebuje pracovať so štruktúrovaným HTML (napr. analýza alebo úprava obsahu). Inak ponechajte vypnuté kvôli čistejšiemu vstupu.
 - **Využiť postupné načítanie** – odpoveď sa bude zobrazovať po častiach (streamovanie) namiesto jedného bloku. Vhodné pri dlhších generovaných textoch, aby mal používateľ okamžitú spätnú väzbu. Funguje iba pre textové výstupy.
-- **Zapnúť dočasný čet** – vypne ukladanie rozhovoru do histórie AI Četu. Zobrazené správy zostávajú iba na aktuálnej stránke administrácie a prílohy nie sú dostupné. Pre uloženú históriu na karte AI Čet túto voľbu vypnite a použite podporovaný model OpenAI alebo Gemini. Nastavenie nenahrádza pravidlá spracovania a uchovávania údajov u poskytovateľa.
+- **Zapnúť dočasný čet** – vypne ukladanie rozhovoru do histórie AI Četu. Zobrazené správy zostávajú iba na aktuálnej stránke administrácie. V rýchlom vyhľadávaní sú prílohy dostupné iba v ukladanom čete. Pri poli alebo v editore stránky podporujú OpenAI a Gemini prílohy aj v dočasnom čete. Pre uloženú históriu na karte AI Čet túto voľbu vypnite a použite podporovaný model OpenAI alebo Gemini. Nastavenie nenahrádza pravidlá spracovania a uchovávania údajov u poskytovateľa.
 - **Požadovať vstup od používateľa** – pred spustením asistenta musí používateľ zadať vlastný vstup (napr. zadanie témy, doplňujúcej inštrukcie alebo kľúčových slov). Ak je vypnuté, asistent beží bez dodatočného vstupu.
 - **Popis požiadavky** – krátka nápoveda zobrazovaná pri poli na zadanie vstupu (uľahčuje používateľovi pochopiť, čo má napísať). Môže byť zadaný aj prekladový kľúč; jeho vyhodnotená hodnota sa zobrazí v poli pod ním.
 
@@ -191,29 +238,32 @@ Server kontroluje oprávnenie na použitie asistenta (`cmp_ai_button`) a na spr�
 
 ## Audit inštrukcií a odpovedí
 
-V časti **Audit → Vyhľadávanie** vyberte typ záznamu **AI**. Pri úprave asistenta nájdete podľa jeho ID záznam `UPDATE` s používateľom a časom zmeny. Rozsah uloženého textu nastavíte v časti [Nastavenia → Konfigurácia](../../../admin/setup/configuration/README.md).
+V časti **Audit → Vyhľadávanie** pod typom **AI** nájdete záznamy serverových volaní aj históriu nastavení asistenta. V zázname konkrétneho volania sú poskytovateľ, nastavený model a voliteľne aj finálny prompt. Uloženú konfiguráciu asistenta v danom čase môžete zostaviť z histórie zmien podľa jeho ID.
 
-| Čo chcete dohľadať | Konfiguračná premenná | Predvolený limit |
+| Čo chcete dohľadať | Nastavenie pre úplný text | Predvolené správanie |
 | --- | --- | --- |
-| Pôvodné a nové znenie uložených inštrukcií (pole `instructions`) | `auditMaxChangeLength` | 100 znakov pre každú hodnotu zvlášť. Nastavenie platí aj pre ostatné auditované databázové entity. |
-| Text úspešného volania asistenta na serveri | `ai_auditMaxLength` | 1 000 znakov spolu pre voliteľne zaznamenaný finálny prompt, vstup, zadanie používateľa a odpoveď AI vrátane označení týchto častí. Dlhý prompt alebo vstup môže vyčerpať limit ešte pred odpoveďou. |
+| Inštrukcie hlavnej požiadavky po dosadení makier (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Zápis finálneho promptu je vypnutý. |
+| Finálny prompt, vstup, zadanie používateľa a odpoveď pri úspešnom textovom volaní | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1 000 znakov spolu vrátane označení častí. Dlhý vstup môže vyčerpať limit ešte pred odpoveďou. Pri nulovej alebo zápornej hodnote sa uložia iba údaje o volaní a spotrebe tokenov. |
+| Pôvodná a nová hodnota poľa pri zmene nastavení asistenta vrátane šablóny `instructions` | `auditMaxChangeLength=0` | Limit 100 znakov pre každú hodnotu zvlášť. Ak sa hodnoty líšia až za skrátenou časťou, pole sa v zázname o zmene neobjaví. Toto nastavenie platí aj pre ostatné auditované databázové entity. |
+| Celý opis udalosti pri zápise do databázy | `adminlogDescriptionMaxLength=0` | Limit 60 000 znakov pre opis udalosti. Aj po vypnutí limitu musí mať stĺpec `description` kapacitu na celý záznam. |
 
-Ak potrebujete dohľadať celé pôvodné aj nové znenie promptu, nastavte **`auditMaxChangeLength=0`** ešte pred úpravou asistenta. WebJET potom porovná obe hodnoty v plnej dĺžke. Pri kladnom limite porovnáva už skrátené hodnoty. Ak sa líšia až za uloženým začiatkom textu, pole `instructions` sa medzi zmenenými poľami nezobrazí.
-
-Ak chcete pri úspešných volaniach evidovať iba údaje o volaní a spotrebe tokenov, nastavte **`ai_auditMaxLength=0`**. Rovnako funguje každá záporná hodnota. Ak potrebujete celý text vstupu, zadania a odpovede, nastavte **`ai_auditMaxLength=2147483647`**.
+Nastavenia zmeňte ešte pred vytvorením alebo úpravou asistenta a pred volaním, ktoré chcete dohľadať. Zvýšenie limitov spätne nedoplní skrátené ani vynechané údaje. [Nastavenia → Konfigurácia](../../../admin/setup/configuration/README.md) · [Dĺžka opisu udalosti v databázovom audite](../../../sysadmin/audit/README.md#dĺžka-opisu-udalosti)
 
 Pri chybe poskytovateľa má v diagnostickom zázname s poľom `Full response` každá z položiek pre vstup, zadanie a chybovú odpoveď samostatný limit. Použije sa vyššia z hodnôt `ai_auditMaxLength` a `1000`. Aj pri nulovom limite teda môže chybový záznam obsahovať časť vstupu alebo odpovede poskytovateľa.
 
-Pri zápise do databázy sa na celý opis udalosti vrátane všetkých polí vzťahuje aj `adminlogDescriptionMaxLength` (predvolene `60000`). Pri dlhších promptoch alebo odpovediach overte kapacitu stĺpca a tento limit zvýšte alebo nastavte na `0`. Zmeny limitov sa prejavia pri nových záznamoch. [Dĺžka opisu udalosti v databázovom audite](../../../sysadmin/audit/README.md#dĺžka-opisu-udalosti)
-
 ### Ako dohľadať prompt pre konkrétnu odpoveď
 
-V časti **Nastavenia → Konfigurácia** nastavte **`ai_auditFinalPrompt=true`** a kladnú hodnotu `ai_auditMaxLength`. Predvolená hodnota `ai_auditFinalPrompt` je `false`. Pri ďalšom volaní serverového asistenta WebJET do auditu pridá inštrukcie hlavnej požiadavky v znení, ktoré odovzdal knižnici `webjet-ai`. V texte už uvidíte dosadené hodnoty makier aj pokyny, ktoré WebJET doplnil napríklad pri úprave vybraného HTML. Ochranné pravidlá a formát požiadavky pre konkrétneho poskytovateľa dopĺňa knižnica až potom. [Náhrada výrazov v inštrukciách](../instructions/README.md#náhrada-výrazov)
+1. V časti **Audit → Vyhľadávanie** vyberte typ **AI**. Podľa času, používateľa a obsahu odpovede vyhľadajte záznam volania. Pri uloženom čete môžete v poli **Opis** vyhľadať aj `Thread ID` a `Message ID`.
+2. V opise nájdete `Assistant ID`, poskytovateľa (`Provider`) a identifikátor modelu nastavený v asistentovi (`Model`), ak sú vyplnené. Ak poskytovateľ používa pre model priebežne aktualizovaný alias, samotný identifikátor nestačí na rozlíšenie jeho interných verzií.
+3. Ak bol pri volaní zapnutý `ai_auditFinalPrompt` a limit obsahu bol kladný, v položke **`Final prompt`** nájdete inštrukcie hlavnej požiadavky v znení, ktoré WebJET odovzdal knižnici `webjet-ai`. Vidíte v nich dosadené hodnoty makier a pokyny doplnené napríklad pri úprave vybraného HTML, pokiaľ sa zmestili do limitu. Ochranné pravidlá a formát požiadavky pre poskytovateľa dopĺňa knižnica až potom. Pri úspešnom textovom volaní nasleduje `Input value`, prípadné zadanie `User prompt` a odpoveď `AI response`. [Náhrada výrazov v inštrukciách](../instructions/README.md#náhrada-výrazov)
 
-1. V časti **Audit → Vyhľadávanie** vyberte typ **AI** a otvorte záznam volania. V poli **Opis** nájdete `Assistant ID` a pri zapnutom zápise aj **`Final prompt`**. Pri úspešnom textovom volaní nasleduje pôvodný vstup (`Input value`), voliteľné zadanie používateľa (`User prompt`) a odpoveď (`AI response`). Pri uloženom čete záznam obsahuje aj `Thread ID` a `Message ID`.
-2. Ak potrebujete celé znenie, nastavte pred volaním `ai_auditMaxLength=2147483647` a overte, že sa opis zmestí do databázového auditu. Pri chybe poskytovateľa môže byť prompt v chybovom zázname, ak ho WebJET už pripravil. Operácie bez textových inštrukcií a AI v prehliadači túto položku nevytvárajú.
+Pri chybe poskytovateľa môže byť finálny prompt v chybovom zázname, ak ho WebJET už pripravil. Pri operáciách bez textových inštrukcií a pri AI v prehliadači položka `Final prompt` nevzniká.
 
-Ak bol zápis finálneho promptu pri volaní vypnutý, môžete dohľadať **vtedy nastavenú šablónu**. Zadajte `Assistant ID` do filtra **Entity ID** a vyhľadajte poslednú zmenu poľa `instructions` pred volaním. V zázname `UPDATE` je vtedajšie znenie napravo od `->`. Ak sa inštrukcie od vytvorenia nezmenili, nájdete ich v zázname `CREATE`. Predchádzajúce znenie nájdete aj naľavo od `->` v prvej nasledujúcej zmene tohto poľa. Úplnosť šablóny závisí od limitov auditu v čase zmeny. Ak ju správca zmenil počas volania, samotný čas dokončenia neurčuje, ktorú šablónu WebJET použil.
+### Ako dohľadať vtedajšie nastavenia asistenta
+
+Zadajte `Assistant ID` zo záznamu volania do filtra **Entity ID** pri type **AI**. Záznam `CREATE` obsahuje počiatočné hodnoty. V záznamoch `UPDATE` nájdete zmenené polia, používateľa a čas úpravy. Pre každé hľadané pole, napríklad `instructions`, `model` alebo `use_streaming`, vyhľadajte jeho poslednú zmenu pred volaním. Napravo od `->` je hodnota po zmene. Predchádzajúcu hodnotu nájdete aj naľavo od `->` pri najbližšej nasledujúcej zmene daného poľa.
+
+Záznam volania neobsahuje samostatné číslo revízie inštrukcií ani kópiu všetkých nastavení. Presné znenie uloženej šablóny a hodnoty ostatných polí možno určiť, ak sa príslušné záznamy zachovali v plnej dĺžke a polia neboli v audite skryté. Ak správca upravil asistenta počas spracovania požiadavky, samotný čas dokončenia nestačí na jednoznačné priradenie celej konfigurácie. Model a zaznamenaný finálny prompt vtedy overte priamo v zázname volania.
 
 ## Nastavenie četového asistenta
 
@@ -232,7 +282,7 @@ V ponuke sa zobrazí názov modelu (`{model}`). Asistenti majú zapnuté postupn
 
 Vlastného četového asistenta nastavíte takto:
 
-1. V **Nastavenia → AI asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
+1. V **AI nástroje → Asistenti** vytvorte alebo upravte asistenta a zapnite **Povoliť používanie**.
 2. Na karte **Akcia** vyberte **Typ požiadavky → Čet**.
 3. Pre zobrazenie v rýchlom vyhľadávaní pridajte do **Cieľového poľa** hodnotu `top-search-field`. Ďalšie cieľové polia oddeľte čiarkou. Napríklad pre entitu `sk.iway.iwcm.doc.DocDetails` a cieľ `title,top-search-field` bude asistent dostupný pri názve stránky aj v rýchlom vyhľadávaní. Ak má byť dostupný iba v rýchlom vyhľadávaní, stačí nastaviť **Použiť pre Entitu** na `CHAT_SEARCH`.
 4. Na karte **Poskytovateľ** vyberte nakonfigurovaného poskytovateľa a model podporujúci požadovaný spôsob práce.
@@ -303,12 +353,12 @@ Dostupné sú tri samostatné typy poskytovateľov:
 - **Lokálny prekladový model** - používa model `facebook/m2m100_418M` na preklad čistého textu. Nepodporuje HTML kód, `INCLUDE` príkazy, štruktúrovaný vstup ani doplňujúci vstup používateľa.
 - **Lokálny embeddingový model** - používa model `intfloat/multilingual-e5-base` na [sémantické indexovanie a vyhľadávanie](../../apps/semantic-search/README.md). Model generuje vektory s `768` dimenziami.
 
-Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pre WebJET CMS. Najskôr je potrebné vo vašom `build.gradle` súbore pridať závislosť a task na vytvorenie súborov (verziu `com.webjetcms:webjet-ai-local` nastavte zhodnú s verziou vo WebJET CMS):
+Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pre WebJET CMS. V súbore `build.gradle` pridajte závislosť a úlohu na vytvorenie balíkov. Pre `com.webjetcms:webjet-ai-local` použite hodnotu premennej `webjetAiVersion` z príslušnej verzie WebJET CMS.
 
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.0.4"
+	implementation "com.webjetcms:webjet-ai-local:2.2.1"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')

@@ -1229,8 +1229,10 @@ private static String combineCss(String cssStyle)
         }
         else
         {
-            //popup okno si nepamatame...
-            if (!temp.getTempName().startsWith("popup") && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request))
+            // Popups, PDF exports and heat-map previews must not change the template for subsequent pages.
+            if (!temp.getTempName().startsWith("popup")
+                    && !HeatMapTrackingService.isPreview(request)
+                    && !"true".equals(request.getParameter("isPdfVersion")))
             {
                 Tools.sessionSetAttribute(session, "last_temp_id", temp.getTempId());
             }
@@ -1479,7 +1481,7 @@ private static String combineCss(String cssStyle)
             //test group newPageDocIdTemplate value and replace docDetails object in request
             if (group.getNewPageDocIdTemplate() > 0) {
                 DocDetails newPageDoc = DocDB.getInstance().getDoc(group.getNewPageDocIdTemplate());
-                if (newPageDoc != null) {
+                if (GroupsDB.canUseNewPageTemplate(newPageDoc, UsersDB.getCurrentUser(request))) {
                     request.setAttribute("doc_data_newpage", newPageDoc.getData());
                 }
             }

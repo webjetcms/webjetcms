@@ -39,6 +39,7 @@ import sk.iway.iwcm.system.datatable.OptionDto;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.system.stripes.CSRF;
+import sk.iway.iwcm.tags.CombineTag;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
@@ -124,8 +125,9 @@ public class MultistepFormApp extends WebjetComponentAbstract {
             }
         }
 
-        model.addAttribute("stepPath", "/rest/multistep-form/get-step");
+        model.addAttribute("stepPath", "/rest/v1/multistep-form/get-step");
         model.addAttribute("formName", formName);
+        model.addAttribute("assetVersion", CombineTag.getVersion());
         model.addAttribute("cssTemplatePath", getValidCssTemplatePath(cssTemplate));
 
         Logger.debug(MultistepFormApp.class, "Generating CSRF token for multistep form, formName= " + formName + " actual datetime is : " + Tools.getNow());

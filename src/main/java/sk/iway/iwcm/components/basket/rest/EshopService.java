@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
 import java.io.Serializable;
 
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanWrapperImpl;
@@ -21,6 +24,7 @@ import org.springframework.web.util.WebUtils;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.IwcmRequest;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.PkeyGenerator;
@@ -49,6 +53,7 @@ import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.WJResponseWrapper;
 
 @Service
 public class EshopService {
@@ -460,6 +465,57 @@ public class EshopService {
 		biir.updateInvoiceId(invoiceId, browserId, CloudToolsForCore.getDomainId());
 	}
 
+	/**
+	 * Renders the order detail for checkout and status notifications in the order's language.
+	 * Returns null if the order is unavailable in the current domain or rendering fails.
+	 */
+	public String renderInvoiceEmail(HttpServletRequest request, int invoiceId) {
+		if (request == null || invoiceId < 1) {
+			return null;
+		}
+		BasketInvoiceEntity invoice = bir.findFirstByIdAndDomainId(Long.valueOf(invoiceId), CloudToolsForCore.getDomainId()).orElse(null);
+		if (invoice == null) {
+			return null;
+		}
+		String auth = invoice.getAuthorizationToken();
+		if (Tools.isEmpty(auth)) {
+			return null;
+		}
+
+		String language = invoice.resolveEmailLanguage();
+		IwcmRequest emailRequest = new IwcmRequest(request);
+		emailRequest.setLocale(Locale.forLanguageTag(PageLng.getUserLngIso(language)));
+		emailRequest.setParameter("invoiceId", Integer.toString(invoiceId));
+		emailRequest.setParameter("auth", auth);
+		emailRequest.setParameter("language", language);
+
+		// The JSPs share request attributes with the checkout page or the admin editor.
+		Map<String, Object> previous = new HashMap<>();
+		try {
+			for (String name : List.of("invoice", "basketItems", "basketInvoicePayments", "PageLng")) {
+				previous.put(name, request.getAttribute(name));
+				request.removeAttribute(name);
+			}
+			emailRequest.setAttribute("PageLng", language);
+			String template = WriteTagToolsForCore.getCustomPage("/components/basket/invoice_email.jsp", emailRequest);
+			RequestDispatcher dispatcher = emailRequest.getRequestDispatcher(template);
+			if (dispatcher == null) {
+				return null;
+			}
+			WJResponseWrapper response = new WJResponseWrapper(null, emailRequest);
+			dispatcher.include(emailRequest, response);
+			if (response.getStatus() != HttpServletResponse.SC_OK || response.getRedirectURL() != null || response.containsHeader("Location")) {
+				return null;
+			}
+			return response.getOutputOfStreamAsString();
+		} catch (Exception e) {
+			Logger.error(EshopService.class, e);
+			return null;
+		} finally {
+			previous.forEach(request::setAttribute);
+		}
+	}
+
 	public boolean sendInvoiceEmail(HttpServletRequest request, int invoiceId, String fromEmail, String toEmail, String subject)
 	{
 		return sendInvoiceEmail(request, invoiceId, fromEmail, toEmail, subject, null);
@@ -469,9 +525,7 @@ public class EshopService {
 	{
 		boolean sendOK = false;
 
-		String compUrl = WriteTagToolsForCore.getCustomPage("/components/basket/invoice_email.jsp", request);
-
-		String data = Tools.downloadUrl(Tools.getBaseHrefLoopback(request) + compUrl + "?invoiceId=" + invoiceId + "&auth="+BasketInvoiceEntity.getAuthorizationToken(invoiceId));
+		String data = renderInvoiceEmail(request, invoiceId);
 
 		String senderName = null;
 

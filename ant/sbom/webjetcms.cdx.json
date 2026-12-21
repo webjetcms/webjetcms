@@ -1,10 +1,10 @@
 {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "serialNumber": "urn:uuid:a7b73e86-4380-4a06-8a6a-0eba75dda453",
+    "serialNumber": "urn:uuid:4eb31ec9-11cc-4437-86d6-f4d3ec7cbcfb",
     "version": 1,
     "metadata": {
-        "timestamp": "2026-11-30T13:28:55.256918Z",
+        "timestamp": "2026-12-14T14:18:27.461468939Z",
         "tools": {
             "components": [
                 {
@@ -102,14 +102,18 @@
         },
         "component": {
             "type": "application",
-            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "bom-ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
             "group": "com.webjetcms",
             "name": "webjetcms",
-            "version": "2026.40-jakarta",
+            "version": "2026.0-jakarta-SNAPSHOT",
             "description": "WebJET CMS Gradle distribution and administration npm dependency inventory. Includes container-provided APIs; excludes vendored code, postinstall changes, build tools and deployment infrastructure.",
-            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "purl": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
             "modified": false,
             "externalReferences": [
+                {
+                    "type": "build-system",
+                    "url": "https://gitlab.in.iway.sk/webjet/webjetcms-github-deploy/-/jobs/110001"
+                },
                 {
                     "type": "vcs",
                     "url": "https://github.com/webjetcms/webjetcms.git"
@@ -119,7 +123,7 @@
         "properties": [
             {
                 "name": "webjet:releaseVersion",
-                "value": "2026.40-jakarta"
+                "value": "2026.0-jakarta-SNAPSHOT"
             },
             {
                 "name": "webjet:sbom:scope",
@@ -323,6 +327,74 @@
                 {
                     "type": "vcs",
                     "url": "https://git.corp.adobe.com/coretech/xmp-java/tree/mvncentral/core"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.carrotsearch.thirdparty/simple-xml-safe@2.7.1?type=jar",
+            "publisher": "Carrot Search s.c.",
+            "group": "com.carrotsearch.thirdparty",
+            "name": "simple-xml-safe",
+            "version": "2.7.1",
+            "description": "A fork of Niall Gallagher's simple-xml library with web-safe defaults",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "150936ed745f2c207db42931d7d5839b"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "045fda5ac6087bc82a209d8cdb73f8d0dbdcfc7b"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "4506e4bb57d41481936f0ac684468ca4b2cc9e002ca8466ee19e23228d455957"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "d13c25a9c4b7ce07e6b096e37591b37e415332d3e1adcb65c753238f1c3d968a98293223a720101b0af0d76c4bd9f8a0d487de9b0122172187b59e923877592a"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "ed6f680d21c9fc1cd9606dc0dfcbbbed7baa71d41c51654b32159fef896d8806"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "d35d823731ce1d4bd9dbfca093f59ab91346b2b7f901c43c5aabe36fdc6ad5e1af130129da75dc9d731c3d9597e53afe888efefd752891b4f09f3eb2a8a6a5f5"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "a96086b4fe29a470978638f14d5508daa1f1f2a629de4cc424964e8c05a7d0d6960650b5536aee098fda03c6b5a8acae"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "3975d435b3f32c32dfdebc88625c7226d5052275269f4b0533f0d2cca05fd7d91c9a7ca58eb9559a6f4855166d3fd4bc"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.carrotsearch.thirdparty/simple-xml-safe@2.7.1?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "website",
+                    "url": "https://www.carrotsearch.com"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/dweiss/simplexml"
                 }
             ],
             "properties": [
@@ -1563,42 +1635,42 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0?type=jar",
+            "bom-ref": "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
             "group": "com.google.errorprone",
             "name": "error_prone_annotations",
-            "version": "2.41.0",
+            "version": "2.50.0",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "75e3b25da8b8a2136463c4674f5e49bf"
+                    "content": "1ded1848cfd4f5167e00824faf9c4d3b"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "4381275efdef6ddfae38f002c31e84cd001c97f0"
+                    "content": "74ba43e49ab1184d41634af2ef0047e82c4064b0"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc"
+                    "content": "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "e2eb4bf9f36f95a4d4c5ea344db5cd90a456e63bef8e52932b8f6f4ecfdd59cb2f6c2ce9e67b0070c82177e42885688b95afef591b16001f789b378f18afdf30"
+                    "content": "f867b1a1fbc057fcfc37c2fa86082f5965ad6a1c45373eac6cfa6ec058cedbf7b348ab4f3d4fea2d4d105ecc401c14f24d9b16f344507e126a221d50532cb8b2"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "2ca1a59f4fdc37a3c83501542c63842fa4fe40c06f69a59a2a072e4af442a16a"
+                    "content": "5447d9786f79d7dc20e8f75ac93f3a05181f3707faf6e91696dd326cdd5f5754"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "6d1f419996b15e5a2bd9b268d166046e38fe9cc6c58fe56aaacbe71b95e3db8c8fe1d226e7f549ea227956feaf3087706bdfa79930fe432298bba9ec06c26a90"
+                    "content": "b51065218c88f5ce0b94e6607dee42d6c01aeb69a87b6e1c656dd406f2196cc999150ce87f56fbeeecbed7e1e354ed285589fa560012e9fb5858a97dc17d2129"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "43700b378624aa37197ef03a6b5ea40b5fbb6c0aa667eadf810ad36f0707dffaf3ea23471f2553327c3f5644cc875ee7"
+                    "content": "2986b161379c30e9805f3bcff197d7861b8c0690a021e2d7464707e57028b1953d24eefd1a36722f3c04665190b3cb48"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "8bf3293cf4b72c9a999948f8812190636ef3b0c35bab8dbf9a54c263eeab2a3b3d0774fdcab52c6d114551ff74a8aea2"
+                    "content": "597fe452ff7e21149da3c537b61d8e1b17df792f67bcd80fbccd6647acca571a94fa8bbcf4840826a37814bb2ef0249a"
                 }
             ],
             "licenses": [
@@ -1608,8 +1680,246 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0?type=jar",
+            "purl": "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
             "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.google.guava/failureaccess@1.0.3?type=jar",
+            "group": "com.google.guava",
+            "name": "failureaccess",
+            "version": "1.0.3",
+            "description": "Contains com.google.common.util.concurrent.internal.InternalFutureFailureAccess and InternalFutures. Most users will never need to use this artifact. Its classes are conceptually a part of Guava, but they're in this separate artifact so that Android libraries can use them without pulling in all of Guava (just as they can use ListenableFuture by depending on the listenablefuture artifact).",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "29a782e90f6b37218b18bb880d2a8f4a"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "aeaffd00d57023a2c947393ed251f0354f0985fc"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "72be228e7805da5623e42bf024ded7d9147023c66b22f4dbd04ac6898201af46ee82e1f92ea51eb0595f1b49151c4b8ecb862653d4906c17609c42544ee97abf"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "08a77b528a72ca412b36e4004692705ebfd75cfb4897c88632d367d08a34b09f"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "7cba6c266babbe8272f029eea6e2cbddadee96eb1a16916a6eb2441a55837867ce717385d4388735fd83f2f6555931077c0ebda011a1ee9a37ac38c8c0c43a65"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "9dd1a2a08efda311604992d3e7cee64873bc8c64de3b423b1b3a3dcc1f7f0810bb03901fbfe39a5f835accb0646f4ad8"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "ffd67766c165ee77e96824e06de2c19864a6e61f785b2085eb825f308f173d71f2555559d90d910f33f3367378ace0e3"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.google.guava/failureaccess@1.0.3?type=jar",
+            "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.google.guava/guava@33.7.2-jre?type=jar",
+            "group": "com.google.guava",
+            "name": "guava",
+            "version": "33.7.2-jre",
+            "description": "Guava is a suite of core and expanded libraries that include utility classes, Google's collections, I/O classes, and much more.",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "b07f61705f717d9ae7946c7fdb1efd7a"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "e70def5b06cfb109ea050de99870e79c8ce80dbc"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "bd663dc02f2293a552d82829518435b8cfcd77b7c73eeb638aef93918ef7613ad2a869003b09d1afb4446fa74308041daa7a6aea85c1bedb17db1f5f0c2c5c0b"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "adee2b0b99a4777a1fb04eb1a26d6b44aa47457c850dbf43d743d17801615c18"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "5bff0e702aaa6bfbf3fdd8fb963b6242d5dbecd8b7601afc0bfe158314887352d48c79c4ef9e256a0510474ac39493c59ca277bd1989a04705a723c6045fe4b7"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "7c1d8db6504620e2feb70d56e4bffb479e5ba292c1d911da060cb66f2ac3d4050c718a72e6cfd6c82a36fd840c499942"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "13dcb7e8318a75368b33e1abc3a5b9b674bed950d6cfe1e7ca8be8f42f642816e69ae5d39d5ddbe998fe2c9acbf6ee28"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.google.guava/guava@33.7.2-jre?type=jar",
+            "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava?type=jar",
+            "group": "com.google.guava",
+            "name": "listenablefuture",
+            "version": "9999.0-empty-to-avoid-conflict-with-guava",
+            "description": "An empty artifact that Guava depends on to signal that it is providing ListenableFuture -- but is also available in a second \"version\" that contains com.google.common.util.concurrent.ListenableFuture class, without any other Guava classes. The idea is: - If users want only ListenableFuture, they depend on listenablefuture-1.0. - If users want all of Guava, they depend on guava, which, as of Guava 27.0, depends on listenablefuture-9999.0-empty-to-avoid-conflict-with-guava. The 9999.0-... version number is enough for some build systems (notably, Gradle) to select that empty artifact over the \"real\" listenablefuture-1.0 -- avoiding a conflict with the copy of ListenableFuture in guava itself. If users are using an older version of Guava or a build system other than Gradle, they may see class conflicts. If so, they can solve them by manually excluding the listenablefuture artifact or manually forcing their build systems to use 9999.0-....",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "d094c22570d65e132c19cea5d352e381"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "b421526c5f297295adef1c886e5246c39d4ac629"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "c5987a979174cbacae2e78b319f080420cc71bcdbcf7893745731eeb93c23ed13bff8d4599441f373f3a246023d33df03e882de3015ee932a74a774afdd0782f"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "1f0a8b1177773b3a8ace839df5eed63cbf56b24a38714898a6e4ed065c42559f"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "6b495ecc2a18b17365cb08d124a0da47f04bcdde81927b5245edf3edd8e498c3c3fb92ce6a4127f660bac851bb1d3e4510e5c20d03be47ce99dc296d360db285"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "caff9b74079f95832ca7f6029346b34b606051cc8c5a4389fac263511d277ada0c55f28b0d43011055b268c6eb7184d5"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "e939f08df0545847ea0d3e4b04a114b08499ad069ba8ec9461d1779f87a56e0c37273630a0f4c14e78c348d3ac7eb97f"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava?type=jar",
+            "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.google.j2objc/j2objc-annotations@3.1?type=jar",
+            "group": "com.google.j2objc",
+            "name": "j2objc-annotations",
+            "version": "3.1",
+            "description": "A set of annotations that provide additional information to the J2ObjC translator to modify the result of translation.",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "abe8bd3abff622b9a8b15c3a737aa741"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "a892ca9507839bbdb900d64310ac98256cab992f"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "34ee5aad57b0b507e89c897306f73043f80fa0eb02b453e54d9052feb0808a0d2ed835d888946211921d2bf733780b19ff636479ce19b9f48814ba6008733ce1"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "3d4d3b8bfd2ad13351a53610aa4bf1c5a69d2bde4272c281003120ed9bcddb8c"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "0a574b379a3f8022f0b88252c87d0e6b6cfa434fdb981efd1b24387025a962d7ac4e90161e8bd048df142bf52f4fc41e4a0c1d45e4eeb872c5954aad552988e9"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "7b760a346a586d6a3fa4477807e2f02f091e61898fc9a6ff449e43c55b6465fbbc17720663183c84c41d4d8814085e51"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "a2166c1c08f947c0e60aa7c9167602942e7bac37ba45863d34c0132a1f352e7807a382588d350b93bdbbbbe315a3573f"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.google.j2objc/j2objc-annotations@3.1?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "distribution",
+                    "url": "https://oss.sonatype.org/service/local/staging/deploy/maven2/"
+                },
+                {
+                    "type": "vcs",
+                    "url": "http://github.com/google/j2objc"
+                }
+            ],
             "properties": [
                 {
                     "name": "cdx:maven:package:test",
@@ -2240,6 +2550,190 @@
             ],
             "purl": "pkg:maven/com.pd4ml/pd4ml@4.0.21?type=jar",
             "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.squareup.okhttp3/okhttp-jvm@5.5.1?type=jar",
+            "group": "com.squareup.okhttp3",
+            "name": "okhttp-jvm",
+            "version": "5.5.1",
+            "description": "Square\u2019s meticulous HTTP client for Java and Kotlin.",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "d34672bd0b04a600c37fc4173b982d67"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "1df922f9db18f897722b7e566c21bcaf0a73d484"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "4039527bd1f2e40b66e20b0e52c689cf56074b938ea02678141495f5160f1047"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "155bc9f40c3667ccb4be16f93ba5ed92b1cf8b76688e12bd553fa71945a64fe250674a53a6555c07ace949b46278b9acb6c9b38db3bf135d8a538858dd628901"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "696fb05376f082d3b03a4925a748b5d1e0491cf8ff4dc47050ad05912916407e"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "eec5f403f195ac6f045e598cfef4e564d7f482ae08b626dbc56dc9de0ff7f314edd1310b912e77f94b359a2f077e45194cb065d2e8e1c9b0ab16b9b2ff260fba"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "00a63aaadb0d1d3a420e78ddd918ebbd6c8a3aa9f8577e0ddcbf9b3ccd7ebf5490b5d37474d6ff844c539c3a53280ec9"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "67085a986c31cd155a22a591bfe7c422d540e073c2caded17218571f4648b4407ba953caeec87e94573df218f652d62b"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.squareup.okhttp3/okhttp-jvm@5.5.1?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/lysine-dev/okhttp"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.squareup.okhttp3/okhttp@5.5.1?type=pom",
+            "group": "com.squareup.okhttp3",
+            "name": "okhttp",
+            "version": "5.5.1",
+            "description": "Square\u2019s meticulous HTTP client for Java and Kotlin.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.squareup.okhttp3/okhttp@5.5.1?type=pom",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/lysine-dev/okhttp"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.squareup.okio/okio-jvm@3.18.1?type=jar",
+            "group": "com.squareup.okio",
+            "name": "okio-jvm",
+            "version": "3.18.1",
+            "description": "A modern I/O library for Android, Java, and Kotlin Multiplatform.",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "582df8b383508e316081006d1fbd73d9"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "a3a8128bb3a0157d23ecc18c17e8330d9c0ac96c"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "b97b640557a650d15411f2be29aef558c4e422a83653cb18ba494311dbed18be"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "a4b9db7bc68876aefbbd57e1e232aadcd9666fffb1ead59f7a9f4dfcc22f2f90a50b29524380548d08dd040379b5dad4737513ed4a78d6f5fc99ae1b5665ef1f"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "d884e246b47b314a0e2b67287223aaea1798b4c19065acb78b8bf8ba7724ad5d"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "e1e27fe4a7fe21aefc092d541ac745bad3c28f77482ed52a818a98f371a276c37d4617f71e64ef4f0354f2b7fee82fbc5642a00e6d2d5414f3043c90eaa46ba7"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "155fcef96eaaa87db8ce1e4cb19d9997e956d1d072fec1e69ccfc11ff6bd8d5bd242acb6b9567dad67a6675a39db6337"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "85cee2efa2df46ebc75ef24d56f732409dae15702b8a15cd4ab614f8e86627d6b52b3496a774015a9383088842f1cb63"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.squareup.okio/okio-jvm@3.18.1?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/lysine-dev/okio/"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/com.squareup.okio/okio@3.18.1?type=pom",
+            "group": "com.squareup.okio",
+            "name": "okio",
+            "version": "3.18.1",
+            "description": "A modern I/O library for Android, Java, and Kotlin Multiplatform.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/com.squareup.okio/okio@3.18.1?type=pom",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/lysine-dev/okio/"
+                }
+            ],
             "properties": [
                 {
                     "name": "cdx:maven:package:test",
@@ -2964,43 +3458,43 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+            "bom-ref": "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
             "group": "commons-io",
             "name": "commons-io",
-            "version": "2.19.0",
+            "version": "2.20.0",
             "description": "The Apache Commons IO library contains utility classes, stream implementations, file filters, file comparators, endian transformation classes, and much more.",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "3d1fd45f9d2a247c1d05ab1e98c07160"
+                    "content": "94e7e6b9b5fe82388687b584d3571081"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "1f8d4a99ba72b77aa69101175efc79b0c7dcdd7e"
+                    "content": "36f3474daec2849c149e877614e7f979b2082cd2"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "824268919b4b62f9f40f08c54381de5993b078f58667e332d17348ae019d72b9"
+                    "content": "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "98ad3cb92c31b51461c44d06c223a425c3ee8254ad3ddfdc3724e7d14444d2eeac3b054f70be5d4500268f712c1f08779fd5e4360437b4a883c406c0dc3a2c7c"
+                    "content": "fea08e150473673b0608eaee3ae1cb4e73834039db80d3b758710d6baf3a5840a0878a4eb64739ae9bb21ccc7148c8520fe873616a3f6d5cdb4305deabdd015c"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "b9994550c1fe3140f52b9e2e663f2a4ad1ccc6ca4f19fd3626bfc689ae2f4a6d"
+                    "content": "a8d044d3a4a069d0f20d24112b6427a3a6f02a925b31b932721d1f545ff32cec"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "e0f4331c5e19afe2d23470066d6d870ac16fdb9b5892cc79d84cfc987d486e28912e9caa3f77fdf1a5de88ae3f8b2e439a5d5ecbf042dcf7c7bca8c89f3d5f92"
+                    "content": "3417bf811d7e5fc1e71b8540f3379751434ea8540c421ff2c8bb5f5ce34401cd0ad8a829b65aa55e055c57141181762c4827099352c2bba453e48ad2df67526a"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "b3a8950070de2372be3c05444c203a13e0727bd5ef8c446b7c731dce37d3622509b93a7ffedac2a81b707b73c73bc8d1"
+                    "content": "22db5e18e3512ed44474e75a124a052d5a1a6f35ce458f6a201a5ccc9510c57c10c117dba80ac6ce91745cf2b51e63f2"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "9243e8e5354232583e1a269592a4f19e4ee4dc681cf942c10a146be1e4036bcd71bd3f59df78f1916e20c03d7d9bcfd0"
+                    "content": "a70700d24df3c276ff387c359e0e940b834e413b72a49917de9a82615836eca8cca1bee1ed71790606c795da795e9151"
                 }
             ],
             "licenses": [
@@ -3011,9 +3505,13 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+            "purl": "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
             "modified": false,
             "externalReferences": [
+                {
+                    "type": "build-system",
+                    "url": "https://github.com/apache/commons-io/actions"
+                },
                 {
                     "type": "issue-tracker",
                     "url": "https://issues.apache.org/jira/browse/IO"
@@ -3387,6 +3885,69 @@
             ],
             "purl": "pkg:maven/io.micrometer/micrometer-observation@1.17.3?type=jar",
             "modified": false,
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/io.minio/minio@9.0.4?type=jar",
+            "group": "io.minio",
+            "name": "minio",
+            "version": "9.0.4",
+            "description": "MinIO Java SDK for Amazon S3 Compatible Cloud Storage",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "112d587b90e17cb75b2f626eca433d9c"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "b648f80cc9397a5e307b0928d0e32ecf33a26d8c"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "2512f63b9a6b2a0d5165dadaff8e1e2d6b50509dee484db7fea83232b2a91b3f"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "09d487fb41e4a24389fc0636463c7e0fec4c62342433e0b9bfea86cb2e4cd9d0514416cf56209cb0ff21c16b32d566881dc78e78097324c30edfeb8612c3b301"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "ae5c29b1adfb57d85551ef77a17ca03d4d47bc970b64ab2e2b82018386157ac7"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "a06ed5e920e82df228474f4eb75a70f97255e13b75852ba994f2989055988eb36a62002bc93402fa82dbd3a7e6583b67ca2fa0bcf1d803afefba5b513fa7b76e"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "7c72d16a9f9d13130adb46ae60de208a42c50de7b5ba49874e226a1423afdf39ccfeb802b2a129de20026f36bcf8ad67"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "224080dcbe3d8085a4f16f7711c5c0e97be4a3609d5f635764cdf377c82b48dbd1c80d96fbf2380b44f5fc323432e915"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/io.minio/minio@9.0.4?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "http://github.com/minio/minio-java"
+                }
+            ],
             "properties": [
                 {
                     "name": "cdx:maven:package:test",
@@ -5102,43 +5663,43 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
+            "bom-ref": "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
             "group": "org.apache.commons",
             "name": "commons-compress",
-            "version": "1.27.1",
+            "version": "1.28.0",
             "description": "Apache Commons Compress defines an API for working with compression and archive formats. These include bzip2, gzip, pack200, LZMA, XZ, Snappy, traditional Unix Compress, DEFLATE, DEFLATE64, LZ4, Brotli, Zstandard and ar, cpio, jar, tar, zip, dump, 7z, arj.",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "1db4bd87b0082044c6e7a6af0b977a3e"
+                    "content": "f33efe616d561f8281ef7bf9f2576ad0"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "a19151084758e2fbb6b41eddaa88e7b8ff4e6599"
+                    "content": "e482f2c7a88dac3c497e96aa420b6a769f59c8d7"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "293d80f54b536b74095dcd7ea3cf0a29bbfc3402519281332495f4420d370d16"
+                    "content": "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "5e1fcf9f552ab86beceef6743609e97d700dcbaa5b5ee58858e765c1238cd4dbca2852e1eb415bc2a09dad478d31197ddf09b2ba148dd30be8c9ecd565775226"
+                    "content": "f1f140f4f40ab3cf3265919db9dbb95a631a29aa784e305f291de4e68876bb711d9217d62d7937cddddd393982decdf71a608b4b3ab7f4e6375cf28af2893d7f"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "39b8fb032df8934793dddf257ec49d0d7cd16a75e45bea716a21aa0278901621"
+                    "content": "4420e0b462b5dcc45077e95e012a82a5ae17659e5abe8a685fa086dab6995298"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "40f6d1a9074546b05b42b3841c95b23e21df6f3e2bbe8bbe2905e9676ae51da768df315819cdffaa4f703ea3aec7aeb89f8f3b07c82ea2df3a936d425d606634"
+                    "content": "23e37d13c8ee6c7369e407c29d1f9ee1bb44eca9f09a6f9742f6b4cf3d38dd7a0509fe0142536cd8087b68a76e71d819105af2c23f2aeed08acc58eb93cf7e61"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "307707c885a45c1725e940b9e42d75871d47442fcc31ec9d8fa56af2e1a2372eed178ebf86c61b5a577465a2674c0f1f"
+                    "content": "afe6a8fc8e7486c4ecce95276bb1467763d7ff7d941c7bcff8661bbbd4bff442fd0899ff7a11bc540cda86818ee4a8f0"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "b87d7b7f6f0db51fcfb4bf0adf31795dc0083564dcc524df345fbbe3546c8357b61ebef793654003a5bcc2e7368bc3a4"
+                    "content": "6afb636ad0805e522913cfd91c8293c485b7f4eff5e45dd3a17a716c3f4b8ab8969e9c00927559a5fb762cba1fdb3d3f"
                 }
             ],
             "licenses": [
@@ -5149,9 +5710,13 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
+            "purl": "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
             "modified": false,
             "externalReferences": [
+                {
+                    "type": "build-system",
+                    "url": "https://github.com/apache/commons-compress/actions"
+                },
                 {
                     "type": "issue-tracker",
                     "url": "https://issues.apache.org/jira/browse/COMPRESS"
@@ -7024,6 +7589,74 @@
                 {
                     "type": "vcs",
                     "url": "https://github.com/attoparser/attoparser"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
+            "group": "org.bouncycastle",
+            "name": "bcprov-jdk18on",
+            "version": "1.86",
+            "description": "The Bouncy Castle Crypto package is a Java implementation of cryptographic algorithms. This jar contains the JCA/JCE provider and low-level API for the BC Java version 1.86 for Java 1.8 and later.",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "be1401108af4f440b82b47194c72506b"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "830c8467bed8e4c1148262386b09fc42aedcf262"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "4502851281929ef645316ae96ad7d6db6a54d11ce024a66bec654c2eef62b80f174b67a2a15de86b2698f33b696459e21ecfec4a846350f4297394e9a331c43b"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "0719f22928c6193425cb53e335dae9bf103c49425276aad6833f8e7131b615e1"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "a77e4e6333032744f390c63a0a48c366bc1e0bcd4b5755f4ba18549be761af8ebe37e6fd2c7bec0f0c85fd235150fb7d4c57f3518b500dbd079749646ed3654f"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "57247c80abb35a29f4f4e0b6d21fd842635a37be2275bb2759e5a10095a9864ee30310fe4b630e22ff786f325fb9d8d6"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "202f0933e870819363c1f189f5afe122ea5308994d2b8b5ce737fd5fd80880339eec4bb99579145b505728fda75a353e"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "name": "Bouncy Castle Licence",
+                        "url": "https://www.bouncycastle.org/licence.html"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "issue-tracker",
+                    "url": "https://github.com/bcgit/bc-java/issues"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/bcgit/bc-java"
                 }
             ],
             "properties": [
@@ -10252,6 +10885,75 @@
                 {
                     "type": "vcs",
                     "url": "https://github.com/unbescape/unbescape"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "cdx:maven:package:test",
+                    "value": "false"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:maven/org.xerial.snappy/snappy-java@1.1.10.12?type=jar",
+            "publisher": "xerial.org",
+            "group": "org.xerial.snappy",
+            "name": "snappy-java",
+            "version": "1.1.10.12",
+            "description": "snappy-java: A fast compression/decompression library",
+            "hashes": [
+                {
+                    "alg": "MD5",
+                    "content": "07c0e1c2d203cc4ebd1b0a12458b7b9f"
+                },
+                {
+                    "alg": "SHA-1",
+                    "content": "c97fdfd953df72ae08be22384a1581ce665c2694"
+                },
+                {
+                    "alg": "SHA-256",
+                    "content": "1c03ce77b3f2e926c25a952612e372404d80bc88c6c8052bede964804fabd732"
+                },
+                {
+                    "alg": "SHA-512",
+                    "content": "5d73255ab430f91d189b45bad30b91000ca4a666ab9be14cdc75264b3bfdc62d328117b2305cd19abbb8216546174565fd2c9910ca3e7e9dec02f88403c2904a"
+                },
+                {
+                    "alg": "SHA3-256",
+                    "content": "6721510ae1dd10a055db3601f4303d801c9a34dcc4aeaaf0e5e7555ae3719ff2"
+                },
+                {
+                    "alg": "SHA3-512",
+                    "content": "b5fcbcc4e38d6f91aca52428072569a54c3fc4bf6e923483374014708520121f7e06401bfaf1db0567c539f2434d233dd68dbc85d6e293c6b361f81b1bf4a1c4"
+                },
+                {
+                    "alg": "SHA-384",
+                    "content": "b14fed12419d70907c7e5de46b45f54e2121291890ecad747d8db8a62a241cb2c576cabe6c073456ed408e4ba9dffd7d"
+                },
+                {
+                    "alg": "SHA3-384",
+                    "content": "f07bef08296c13f60522be9d592a95d6373259f8a47a24050fd959aaaee81be48ae786f2fbe5db35969b17974c135e31"
+                }
+            ],
+            "licenses": [
+                {
+                    "license": {
+                        "id": "Apache-2.0",
+                        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+                    }
+                }
+            ],
+            "purl": "pkg:maven/org.xerial.snappy/snappy-java@1.1.10.12?type=jar",
+            "modified": false,
+            "externalReferences": [
+                {
+                    "type": "website",
+                    "url": "https://github.com/xerial/snappy-java"
+                },
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/xerial/snappy-java"
                 }
             ],
             "properties": [
@@ -29570,6 +30272,12 @@
             ]
         },
         {
+            "ref": "pkg:maven/com.carrotsearch.thirdparty/simple-xml-safe@2.7.1?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
             "ref": "pkg:maven/com.drewnoakes/metadata-extractor@2.19.0?type=jar",
             "dependsOn": [
                 "pkg:maven/com.adobe.xmp/xmpcore@6.1.11?type=jar"
@@ -29661,7 +30369,7 @@
         {
             "ref": "pkg:maven/com.github.hazendaz/displaytag@3.2.0?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/commons-beanutils/commons-beanutils@1.11.0?type=jar",
                 "pkg:maven/org.apache.commons/commons-text@1.14.0?type=jar",
                 "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
@@ -29706,7 +30414,7 @@
         {
             "ref": "pkg:maven/com.google.code.gson/gson@2.13.2?type=jar",
             "dependsOn": [
-                "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0?type=jar"
+                "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
             ]
         },
         {
@@ -29715,11 +30423,39 @@
                 "pkg:maven/com.google.code.findbugs/jsr305@3.0.2?type=jar",
                 "pkg:maven/com.google.protobuf/protobuf-java@4.33.0?type=jar",
                 "pkg:maven/com.google.code.gson/gson@2.13.2?type=jar",
-                "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0?type=jar"
+                "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
             ]
         },
         {
-            "ref": "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0?type=jar",
+            "ref": "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.google.guava/failureaccess@1.0.3?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.google.guava/guava@33.7.2-jre?type=jar",
+            "dependsOn": [
+                "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava?type=jar",
+                "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
+                "pkg:maven/com.google.guava/failureaccess@1.0.3?type=jar",
+                "pkg:maven/com.google.j2objc/j2objc-annotations@3.1?type=jar",
+                "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.google.j2objc/j2objc-annotations@3.1?type=jar",
             "dependsOn": [
                 
             ]
@@ -29790,6 +30526,31 @@
             ]
         },
         {
+            "ref": "pkg:maven/com.squareup.okhttp3/okhttp-jvm@5.5.1?type=jar",
+            "dependsOn": [
+                "pkg:maven/com.squareup.okio/okio@3.18.1?type=pom",
+                "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.0?type=jar"
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.squareup.okhttp3/okhttp@5.5.1?type=pom",
+            "dependsOn": [
+                "pkg:maven/com.squareup.okhttp3/okhttp-jvm@5.5.1?type=jar"
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.squareup.okio/okio-jvm@3.18.1?type=jar",
+            "dependsOn": [
+                "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.0?type=jar"
+            ]
+        },
+        {
+            "ref": "pkg:maven/com.squareup.okio/okio@3.18.1?type=pom",
+            "dependsOn": [
+                "pkg:maven/com.squareup.okio/okio-jvm@3.18.1?type=jar"
+            ]
+        },
+        {
             "ref": "pkg:maven/com.sun.xml.bind/jaxb-core@4.0.5?type=jar",
             "dependsOn": [
                 "pkg:maven/jakarta.xml.bind/jakarta.xml.bind-api@4.0.2?type=jar",
@@ -29826,56 +30587,32 @@
             ]
         },
         {
-            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A",
+            "ref": "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A",
             "dependsOn": [
-                "pkg:maven/commons-beanutils/commons-beanutils@1.11.0?type=jar",
                 "pkg:maven/io.github.duckasteroid.cdb/sg-cdb-library@1.0.3?type=jar",
-                "pkg:maven/org.springframework.data/spring-data-commons@4.0.9?type=jar",
-                "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
-                "pkg:maven/com.google.crypto.tink/tink@1.22.0?type=jar",
                 "pkg:maven/net.sourceforge.jexcelapi/jxl@2.6.10?type=jar",
-                "pkg:maven/org.apache.poi/poi-scratchpad@5.4.1?type=jar",
                 "pkg:maven/org.springframework.data/spring-data-jpa@4.0.9?type=jar",
                 "pkg:maven/org.springframework.security/spring-security-config@7.1.3?type=jar",
-                "pkg:maven/com.drewnoakes/metadata-extractor@2.19.0?type=jar",
-                "pkg:maven/org.springframework.security/spring-security-oauth2-core@7.1.3?type=jar",
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
                 "pkg:maven/org.mapstruct/mapstruct@1.6.1?type=jar",
-                "pkg:maven/jakarta.annotation/jakarta.annotation-api@2.1.1?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-spellchecker@3.6.2?type=jar",
-                "pkg:maven/com.zaxxer/HikariCP@6.3.0?type=jar",
-                "pkg:maven/io.swagger.core.v3/swagger-annotations-jakarta@2.2.30?type=jar",
-                "pkg:maven/org.apache.lucene/lucene-analyzers@3.6.2?type=jar",
                 "pkg:maven/io.swagger.core.v3/swagger-models-jakarta@2.2.30?type=jar",
+                "pkg:maven/org.apache.lucene/lucene-analyzers@3.6.2?type=jar",
                 "pkg:maven/org.aspectj/aspectjrt@1.9.25.1?type=jar",
-                "pkg:maven/com.github.usefulness/webp-imageio@0.11.0?type=jar",
                 "pkg:maven/org.apache.velocity.tools/velocity-tools-generic@3.1?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-core@3.6.2?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-highlighter@3.6.2?type=jar",
-                "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.22.4?type=jar",
                 "pkg:maven/commons-codec/commons-codec@1.23.0?type=jar",
-                "pkg:maven/org.apache.logging.log4j/log4j-to-slf4j@2.26.1?type=jar",
-                "pkg:maven/com.google.code.gson/gson@2.13.2?type=jar",
                 "pkg:maven/org.eclipse.angus/angus-mail@2.0.5?type=jar",
-                "pkg:maven/org.jsoup/jsoup@1.23.2?type=jar",
                 "pkg:maven/org.springframework/spring-aop@7.0.11?type=jar",
-                "pkg:maven/org.apache.httpcomponents/httpmime@4.5.14?type=jar",
                 "pkg:maven/org.springframework.security/spring-security-webauthn@7.1.3?type=jar",
-                "pkg:maven/com.github.ua-parser/uap-java@1.6.1?type=jar",
                 "pkg:maven/org.apache.httpcomponents/httpclient@4.5.14?type=jar",
                 "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.22?type=jar",
-                "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
                 "pkg:maven/com.fasterxml.jackson/jackson-bom@2.22.4?type=pom",
-                "pkg:maven/net.sf.trove4j/trove4j@2.1.0?type=jar",
-                "pkg:maven/com.pd4ml/pd4ml@4.0.21?type=jar",
                 "pkg:maven/net.sourceforge.stripes/stripes@1.6.0-JakartaEE10?type=jar",
-                "pkg:maven/jakarta.servlet/jakarta.servlet-api@6.1.0?type=jar",
                 "pkg:maven/org.springframework/spring-context-support@7.0.11?type=jar",
                 "pkg:maven/org.hibernate.validator/hibernate-validator@9.0.2.Final?type=jar",
-                "pkg:maven/com.oracle.database.jdbc/ojdbc8@19.8.0.0?type=jar",
                 "pkg:maven/org.springframework/spring-test@7.0.11?type=jar",
                 "pkg:maven/jakarta.servlet.jsp.jstl/jakarta.servlet.jsp.jstl-api@3.0.2?type=jar",
-                "pkg:maven/jakarta.servlet.jsp/jakarta.servlet.jsp-api@4.0.0?type=jar",
                 "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jsr310@2.22.4?type=jar",
                 "pkg:maven/org.apache.commons/commons-fileupload2-jakarta-servlet6@2.0.0-M4?type=jar",
                 "pkg:maven/org.glassfish.web/jakarta.servlet.jsp.jstl@3.0.1?type=jar",
@@ -29884,46 +30621,71 @@
                 "pkg:maven/org.apache.poi/poi-ooxml@5.4.1?type=jar",
                 "pkg:maven/cz.gopay/gp-java-api-v3-apache-http-client@3.10.0?type=jar",
                 "pkg:maven/sk.iway/wjjcaptcha@1.0-SNAPSHOT?type=jar",
-                "pkg:maven/org.springframework/spring-orm@7.0.11?type=jar",
                 "pkg:maven/org.apache.commons/commons-text@1.14.0?type=jar",
-                "pkg:maven/org.apache.pdfbox/pdfbox@3.0.8?type=jar",
                 "pkg:maven/ch.qos.logback/logback-core@1.6.5?type=jar",
                 "pkg:maven/net.sourceforge.jtds/jtds@1.3.1?type=jar",
                 "pkg:maven/org.apache.velocity/velocity-engine-core@2.4.1?type=jar",
-                "pkg:maven/com.googlecode.owasp-java-html-sanitizer/owasp-java-html-sanitizer@20260102.1?type=jar",
-                "pkg:maven/jakarta.el/jakarta.el-api@6.0.0?type=jar",
                 "pkg:maven/net.minidev/json-smart@2.6.1?type=jar",
                 "pkg:maven/org.springframework.security/spring-security-oauth2-jose@7.1.3?type=jar",
                 "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.11?type=jar",
-                "pkg:maven/commons-chain/commons-chain@1.2?type=jar",
-                "pkg:maven/org.slf4j/jcl-over-slf4j@2.0.18?type=jar",
                 "pkg:maven/jakarta.websocket/jakarta.websocket-api@2.1.0?type=jar",
+                "pkg:maven/org.slf4j/jcl-over-slf4j@2.0.18?type=jar",
                 "pkg:maven/ch.qos.logback/logback-classic@1.6.5?type=jar",
                 "pkg:maven/com.webjetcms/webjet-ai@2.1.2?type=jar",
                 "pkg:maven/sk.iway/wjcron4j@2.2.5-SNAPSHOT?type=jar",
-                "pkg:maven/org.apache.lucene/lucene-memory@3.6.2?type=jar",
-                "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
-                "pkg:maven/jakarta.validation/jakarta.validation-api@3.1.1?type=jar",
                 "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
                 "pkg:maven/tools.jackson/jackson-bom@3.2.4?type=pom",
                 "pkg:maven/org.springframework.security/spring-security-web@7.1.3?type=jar",
                 "pkg:maven/org.springframework/spring-tx@7.0.11?type=jar",
+                "pkg:maven/org.slf4j/log4j-over-slf4j@2.0.18?type=jar",
+                "pkg:maven/org.apache.commons/commons-lang3@3.19.0?type=jar",
+                "pkg:maven/io.swagger.core.v3/swagger-jaxrs2-jakarta@2.2.30?type=jar",
+                "pkg:maven/cz.gopay/gp-java-api-v3-common@3.10.0?type=jar",
+                "pkg:maven/tools.jackson.core/jackson-databind@3.2.4?type=jar",
+                "pkg:maven/org.springframework.security/spring-security-oauth2-client@7.1.3?type=jar",
+                "pkg:maven/org.htmlunit/neko-htmlunit@4.5.0?type=jar",
+                "pkg:maven/commons-beanutils/commons-beanutils@1.11.0?type=jar",
+                "pkg:maven/org.springframework.data/spring-data-commons@4.0.9?type=jar",
+                "pkg:maven/org.thymeleaf/thymeleaf-spring6@3.1.7.RELEASE?type=jar",
+                "pkg:maven/com.google.crypto.tink/tink@1.22.0?type=jar",
+                "pkg:maven/org.apache.poi/poi-scratchpad@5.4.1?type=jar",
+                "pkg:maven/com.drewnoakes/metadata-extractor@2.19.0?type=jar",
+                "pkg:maven/org.springframework.security/spring-security-oauth2-core@7.1.3?type=jar",
+                "pkg:maven/jakarta.annotation/jakarta.annotation-api@2.1.1?type=jar",
+                "pkg:maven/io.minio/minio@9.0.4?type=jar",
+                "pkg:maven/io.swagger.core.v3/swagger-annotations-jakarta@2.2.30?type=jar",
+                "pkg:maven/com.zaxxer/HikariCP@6.3.0?type=jar",
+                "pkg:maven/com.github.usefulness/webp-imageio@0.11.0?type=jar",
+                "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.22.4?type=jar",
+                "pkg:maven/org.apache.logging.log4j/log4j-to-slf4j@2.26.1?type=jar",
+                "pkg:maven/com.google.code.gson/gson@2.13.2?type=jar",
+                "pkg:maven/org.jsoup/jsoup@1.23.2?type=jar",
+                "pkg:maven/org.apache.httpcomponents/httpmime@4.5.14?type=jar",
+                "pkg:maven/com.github.ua-parser/uap-java@1.6.1?type=jar",
+                "pkg:maven/net.sf.trove4j/trove4j@2.1.0?type=jar",
+                "pkg:maven/com.pd4ml/pd4ml@4.0.21?type=jar",
+                "pkg:maven/jakarta.servlet/jakarta.servlet-api@6.1.0?type=jar",
+                "pkg:maven/com.oracle.database.jdbc/ojdbc8@19.8.0.0?type=jar",
+                "pkg:maven/jakarta.servlet.jsp/jakarta.servlet.jsp-api@4.0.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
+                "pkg:maven/org.springframework/spring-orm@7.0.11?type=jar",
+                "pkg:maven/org.apache.pdfbox/pdfbox@3.0.8?type=jar",
+                "pkg:maven/com.googlecode.owasp-java-html-sanitizer/owasp-java-html-sanitizer@20260102.1?type=jar",
+                "pkg:maven/jakarta.el/jakarta.el-api@6.0.0?type=jar",
+                "pkg:maven/commons-chain/commons-chain@1.2?type=jar",
+                "pkg:maven/org.apache.lucene/lucene-memory@3.6.2?type=jar",
+                "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
+                "pkg:maven/jakarta.validation/jakarta.validation-api@3.1.1?type=jar",
                 "pkg:maven/org.json/json@20260719?type=jar",
                 "pkg:maven/org.freemarker/freemarker@2.3.35?type=jar",
-                "pkg:maven/org.slf4j/log4j-over-slf4j@2.0.18?type=jar",
                 "pkg:maven/org.springframework/spring-beans@7.0.11?type=jar",
                 "pkg:maven/org.eclipse.persistence/eclipselink@5.0.0-B13?type=jar",
                 "pkg:maven/org.postgresql/postgresql@42.7.15?type=jar",
                 "pkg:maven/com.github.hazendaz/displaytag@3.2.0?type=jar",
-                "pkg:maven/org.apache.commons/commons-lang3@3.19.0?type=jar",
-                "pkg:maven/io.swagger.core.v3/swagger-jaxrs2-jakarta@2.2.30?type=jar",
-                "pkg:maven/cz.gopay/gp-java-api-v3-common@3.10.0?type=jar",
                 "pkg:maven/org.apache.httpcomponents/fluent-hc@4.5.14?type=jar",
-                "pkg:maven/tools.jackson.core/jackson-databind@3.2.4?type=jar",
                 "pkg:maven/org.springframework/spring-webmvc@7.0.11?type=jar",
                 "pkg:maven/com.sun.xml.bind/jaxb-impl@4.0.5?type=jar",
-                "pkg:maven/org.springframework.security/spring-security-oauth2-client@7.1.3?type=jar",
-                "pkg:maven/org.htmlunit/neko-htmlunit@4.5.0?type=jar",
+                "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
                 "webjet-space@1.0.0"
             ]
         },
@@ -29964,7 +30726,7 @@
             ]
         },
         {
-            "ref": "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+            "ref": "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
             "dependsOn": [
                 
             ]
@@ -30008,6 +30770,21 @@
             "dependsOn": [
                 "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
                 "pkg:maven/io.micrometer/micrometer-commons@1.17.3?type=jar"
+            ]
+        },
+        {
+            "ref": "pkg:maven/io.minio/minio@9.0.4?type=jar",
+            "dependsOn": [
+                "pkg:maven/com.carrotsearch.thirdparty/simple-xml-safe@2.7.1?type=jar",
+                "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
+                "pkg:maven/org.xerial.snappy/snappy-java@1.1.10.12?type=jar",
+                "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.22.4?type=jar",
+                "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.22?type=jar",
+                "pkg:maven/com.google.guava/guava@33.7.2-jre?type=jar",
+                "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
+                "pkg:maven/commons-codec/commons-codec@1.23.0?type=jar",
+                "pkg:maven/com.squareup.okhttp3/okhttp@5.5.1?type=pom",
+                "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.22.4?type=jar"
             ]
         },
         {
@@ -30187,9 +30964,9 @@
             ]
         },
         {
-            "ref": "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
+            "ref": "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/commons-codec/commons-codec@1.23.0?type=jar",
                 "pkg:maven/org.apache.commons/commons-lang3@3.19.0?type=jar"
             ]
@@ -30203,13 +30980,13 @@
         {
             "ref": "pkg:maven/org.apache.commons/commons-fileupload2-core@2.0.0-M4?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar"
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar"
             ]
         },
         {
             "ref": "pkg:maven/org.apache.commons/commons-fileupload2-jakarta-servlet6@2.0.0-M4?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/org.apache.commons/commons-fileupload2-core@2.0.0-M4?type=jar"
             ]
         },
@@ -30337,11 +31114,11 @@
         {
             "ref": "pkg:maven/org.apache.poi/poi-ooxml@5.4.1?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
                 "pkg:maven/org.apache.commons/commons-collections4@4.4?type=jar",
                 "pkg:maven/com.github.virtuald/curvesapi@1.08?type=jar",
-                "pkg:maven/org.apache.commons/commons-compress@1.27.1?type=jar",
+                "pkg:maven/org.apache.commons/commons-compress@1.28.0?type=jar",
                 "pkg:maven/org.apache.xmlbeans/xmlbeans@5.3.0?type=jar",
                 "pkg:maven/org.apache.logging.log4j/log4j-api@2.26.1?type=jar",
                 "pkg:maven/org.apache.poi/poi-ooxml-lite@5.4.1?type=jar"
@@ -30350,7 +31127,7 @@
         {
             "ref": "pkg:maven/org.apache.poi/poi-scratchpad@5.4.1?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/org.apache.commons/commons-math3@3.6.1?type=jar",
                 "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
                 "pkg:maven/commons-codec/commons-codec@1.23.0?type=jar",
@@ -30360,7 +31137,7 @@
         {
             "ref": "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
             "dependsOn": [
-                "pkg:maven/commons-io/commons-io@2.19.0?type=jar",
+                "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
                 "pkg:maven/org.apache.commons/commons-math3@3.6.1?type=jar",
                 "pkg:maven/org.apache.commons/commons-collections4@4.4?type=jar",
                 "pkg:maven/com.zaxxer/SparseBitSet@1.3?type=jar",
@@ -30400,6 +31177,12 @@
         },
         {
             "ref": "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
+            "ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
             "dependsOn": [
                 
             ]
@@ -30752,6 +31535,12 @@
         },
         {
             "ref": "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
+            "dependsOn": [
+                
+            ]
+        },
+        {
+            "ref": "pkg:maven/org.xerial.snappy/snappy-java@1.1.10.12?type=jar",
             "dependsOn": [
                 
             ]
@@ -33881,7 +34670,7 @@
         {
             "aggregate": "incomplete",
             "assemblies": [
-                "pkg:maven/com.webjetcms/webjetcms@2026.40-jakarta?project_path=%3A"
+                "pkg:maven/com.webjetcms/webjetcms@2026.0-jakarta-SNAPSHOT?project_path=%3A"
             ]
         }
     ]

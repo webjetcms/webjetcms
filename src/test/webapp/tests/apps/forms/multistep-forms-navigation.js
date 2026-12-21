@@ -25,7 +25,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
     const submissions = [];
     const instances = new Map();
     const asArray = value => value == null ? [] : (Array.isArray(value) ? value : [value]);
-    const firstStep = `<form action="/rest/multistep-form/save-form?step-id=1">
+    const firstStep = `<form action="/rest/v1/multistep-form/save-form?step-id=1">
         <div class="form-group"><label><input id="f1-subscribe" name="f1-subscribe" type="checkbox" value="yes">Subscribe</label></div>
         <div class="form-group">
             <label><input id="f1-departments-0" name="f1-departments" type="checkbox" value="Sales, Europe">Sales, Europe</label>
@@ -33,8 +33,13 @@ async function openForm(I, terminalError = false, threeSteps = false) {
         </div>
         <button type="submit">Next</button>
     </form>`;
-    const secondStep = `<form action="/rest/multistep-form/save-form?step-id=2">
+    const secondStep = `<form action="/rest/v1/multistep-form/save-form?step-id=2">
         <div class="form-group"><label for="f1-details">Details</label><input id="f1-details" name="f1-details"><div class="cs-error-f1-details"></div></div>
+        <div data-mf-heading="f1-confirm"><div class="form-group mt-3">
+            <label class="first-time">Confirmation<span data-mf-mark><span class="text-danger requirement-mark">&nbsp;*</span></span></label>
+        </div></div>
+        <div class="form-check"><input class="required form-check-input" id="f1-confirm-yes" name="f1-confirm" type="checkbox" value="Yes">
+            <label for="f1-confirm-yes" class="form-check-label">Yes</label></div>
         <button type="button" data-multistep-back-step="1">Back</button>
         ${threeSteps ? `<div class="form-group"><input id="f1-clear" value="autotest default"></div>
         <div class="form-group">
@@ -45,7 +50,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
             <label><input type="radio" id="f1-radio-empty" name="f1-radio" value="">No option selected</label></div>` : ''}
         <button type="submit">${threeSteps ? 'Next' : 'Submit'}</button>
     </form>`;
-    const thirdStep = `<form action="/rest/multistep-form/save-form?step-id=3">
+    const thirdStep = `<form action="/rest/v1/multistep-form/save-form?step-id=3">
         <div class="form-group"><input id="f1-email"><div class="cs-error-f1-email"></div></div>
         <div class="form-group"><textarea id="f1-comment"></textarea></div>
         <button type="button" data-multistep-back-step="2">Back</button>
@@ -72,26 +77,34 @@ async function openForm(I, terminalError = false, threeSteps = false) {
         if (!instances.has(token)) instances.set(token, { saved: {}, drafts: {} });
         const { saved, drafts } = instances.get(token);
         const stepId = url.searchParams.get('step-id');
-        if (url.pathname === '/rest/multistep-form/save-draft') {
+        if (url.pathname === '/rest/v1/multistep-form/save-draft') {
             drafts[stepId] = route.request().postDataJSON();
             return route.fulfill({ json: { success: true } });
         }
-        if (url.pathname === '/rest/multistep-form/get-step') {
+        if (url.pathname === '/rest/v1/multistep-form/get-step') {
             const isFirstStep = url.searchParams.get('step-id') === '1';
             const subscribed = (saved[1]?.subscribe || []).length > 0;
             const conditions = [{ fieldId: 'subscribe', operator: 'empty', value: '' }];
             return route.fulfill({ json: {
                 html: isFirstStep ? firstStep : (stepId === '3' ? thirdStep : secondStep),
                 domIdPrefix: 'f1-',
+                lastStep: stepId === (threeSteps ? '3' : '2'),
                 savedValues: saved[stepId] || {},
                 draftValues: drafts[stepId] || {},
-                visibilityConditions: stepId !== '2' ? {} : { details: { conditions, hidden: subscribed } },
-                requirementConditions: stepId !== '2' ? {} : { details: { conditions, required: !subscribed } }
+                visibilityConditions: stepId !== '2' ? {} : {
+                    details: { conditions, hidden: subscribed },
+                    confirm: { conditions, hidden: subscribed },
+                    clear: { conditions: [{ fieldId: 'radio', operator: 'not_equals', value: 'one' }] }
+                },
+                requirementConditions: stepId !== '2' ? {} : {
+                    details: { conditions, required: !subscribed },
+                    confirm: { conditions: [{ fieldId: 'departments', operator: 'not_empty' }] }
+                }
             } });
         }
-        if (url.pathname === '/rest/multistep-form/save-form') {
-            const values = route.request().postDataJSON();
-            submissions.push({ stepId, values });
+        if (url.pathname === '/rest/v1/multistep-form/save-form') {
+            const { draftValues, ...values } = route.request().postDataJSON();
+            submissions.push({ stepId, values, draftValues });
             if (stepId === '1') {
                 saved[1] = { subscribe: asArray(values.subscribe), departments: asArray(values.departments) };
                 return route.fulfill({ json: { 'form-name': formName, 'step-id': 2 } });
@@ -111,6 +124,7 @@ async function openForm(I, terminalError = false, threeSteps = false) {
                 if (stepId === '2' && (saved[1]?.subscribe || []).length > 0) delete confirmed.details;
                 Object.assign(drafts[stepId], confirmed);
             }
+            if (draftValues) drafts[stepId] = { ...drafts[stepId], ...draftValues };
             return route.fulfill({ json: { 'form-name': formName, 'step-id': threeSteps && stepId === '2' ? 3 : -1 } });
         }
         return route.abort();
@@ -138,6 +152,31 @@ Scenario('Re-evaluate later conditions after clearing a previous checkbox', asyn
     I.waitForText('Saved autotest form');
 });
 
+Scenario('Restore a standalone checkbox heading after changing earlier answers', async ({ I }) => {
+    const heading = '[data-mf-heading="f1-confirm"]';
+    await openForm(I);
+    I.checkOption('#f1-departments-1');
+    I.click('Next');
+    I.waitForVisible(heading + ' .requirement-mark');
+    I.dontSeeElement('label[for="f1-confirm-yes"] .requirement-mark');
+    I.click('Yes');
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.checkOption('#f1-subscribe');
+    I.click('Next');
+    I.waitForVisible('[data-multistep-back-step]');
+    I.waitForInvisible('#f1-confirm-yes');
+    I.dontSeeElement(heading);
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.uncheckOption('#f1-subscribe');
+    I.uncheckOption('#f1-departments-1');
+    I.click('Next');
+    I.waitForVisible(heading);
+    I.dontSeeElement(heading + ' .requirement-mark');
+    I.seeCheckboxIsChecked('#f1-confirm-yes');
+});
+
 Scenario('Restore multiple selections containing commas', async ({ I }) => {
     await openForm(I);
     I.checkOption('#f1-departments-0');
@@ -150,10 +189,40 @@ Scenario('Restore multiple selections containing commas', async ({ I }) => {
     I.seeCheckboxIsChecked('#f1-departments-1');
 });
 
+for (const [withDraft, edit] of [[false, 'autotest first'], [true, 'autotest edited'], [true, '']]) {
+    Scenario(`Restore a hidden edit on return: "${edit}" (previous draft: ${withDraft})`, async ({ I }) => {
+        const submissions = await openForm(I, false, true);
+        I.click('Next');
+        I.waitForVisible('#f1-clear');
+        I.fillField('#f1-details', 'autotest visible');
+        if (withDraft) {
+            I.fillField('#f1-clear', 'autotest original');
+            I.click('Back');
+            I.waitForVisible('#f1-subscribe');
+            I.click('Next');
+            I.waitForVisible('#f1-clear');
+            I.seeInField('#f1-clear', 'autotest original');
+        }
+        I.fillField('#f1-clear', edit);
+        I.checkOption('#f1-radio-0');
+        I.waitForInvisible('#f1-clear');
+        I.click('Next');
+        await I.waitForVisible('#f1-email');
+        const submission = submissions.at(-1);
+        I.assertFalse(Object.hasOwn(submission.values, 'clear'));
+        I.assertDeepEqual(submission.draftValues, { clear: edit });
+        I.click('Back');
+        I.waitForVisible('#f1-radio-1');
+        I.checkOption('#f1-radio-1');
+        I.waitForVisible('#f1-clear');
+        I.assertEqual(await I.grabValueFrom('#f1-clear'), edit);
+    });
+}
+
 Scenario('Skip draft saving for Next and final Submit', async ({ I }) => {
     await openForm(I);
     let draftRequests = 0;
-    await I.mockRoute('**/rest/multistep-form/save-draft?*', route => {
+    await I.mockRoute('**/rest/v1/multistep-form/save-draft?*', route => {
         draftRequests++;
         return route.abort();
     });
@@ -163,6 +232,24 @@ Scenario('Skip draft saving for Next and final Submit', async ({ I }) => {
     await I.click('Submit');
     await I.waitForText('Saved autotest form');
     await I.assertEqual(draftRequests, 0);
+});
+
+Scenario('Exclude hidden drafts from the final request', async ({ I }) => {
+    const submissions = await openForm(I);
+    I.click('Next');
+    I.waitForVisible('#f1-details');
+    I.fillField('#f1-details', 'autotest private');
+    I.click('Back');
+    I.waitForVisible('#f1-subscribe');
+    I.checkOption('#f1-subscribe');
+    I.click('Next');
+    I.waitForVisible('[data-multistep-back-step]');
+    I.waitForInvisible('#f1-details');
+    I.click('Submit');
+    await I.waitForText('Saved autotest form');
+    const submission = submissions.at(-1);
+    I.assertFalse(Object.hasOwn(submission.values, 'details'));
+    I.assertEqual(submission.draftValues, undefined);
 });
 
 Scenario('Remove step submission after a terminal verification error', async ({ I }) => {
@@ -215,7 +302,7 @@ Scenario('Keep navigation blocked through CAPTCHA, submission and the next step 
     await I.click('Next');
     await I.waitForVisible('[data-multistep-back-step]');
     await I.fillField('#f1-details', 'autotest details');
-    await I.mockRoute('**/rest/multistep-form/save-form?*', route => route.fulfill({ json: { 'form-name': formName, 'step-id': 1 } }));
+    await I.mockRoute('**/rest/v1/multistep-form/save-form?*', route => route.fulfill({ json: { 'form-name': formName, 'step-id': 1 } }));
     await pauseRequests(I);
     await I.executeScript(() => {
         document.querySelector('form').insertAdjacentHTML('beforeend', '<input type="hidden" name="g-recaptcha-response" data-type="V3">');
@@ -252,7 +339,7 @@ for (const [action, endpoint] of [['Back', 'get-step'], ['Submit', 'save-form'],
         await I.fillField('#f1-details', 'autotest details');
         await I.executeScript(() => document.querySelector('form').insertAdjacentHTML('beforeend', '<button type="submit" disabled>Disabled autotest action</button>'));
         let requestFailed = false;
-        await I.mockRoute(`**/rest/multistep-form/${endpoint}?*`, route => {
+        await I.mockRoute(`**/rest/v1/multistep-form/${endpoint}?*`, route => {
             if (requestFailed) return route.fallback();
             requestFailed = true;
             return route.fulfill({ status: 500, json: { err_msg: 'autotest temporary error' } });
@@ -390,7 +477,7 @@ Scenario('Keep input and allow retry after a draft network failure', async ({ I 
     await I.waitForVisible('#f1-details');
     await I.fillField('#f1-details', 'autotest network retry');
     let requestFailed = false;
-    await I.mockRoute('**/rest/multistep-form/save-draft?*', route => {
+    await I.mockRoute('**/rest/v1/multistep-form/save-draft?*', route => {
         if (requestFailed) return route.fallback();
         requestFailed = true;
         return route.abort();

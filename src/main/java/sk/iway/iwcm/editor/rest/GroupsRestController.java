@@ -1,24 +1,34 @@
 package sk.iway.iwcm.editor.rest;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
+import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.persistence.Transient;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -32,6 +42,15 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FilePathTools;
+import sk.iway.iwcm.components.ai.tools.AiTool;
+import sk.iway.iwcm.components.ai.tools.AiToolCallFilter;
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+import sk.iway.iwcm.components.ai.tools.AiToolEndpoint;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.ai.tools.AiToolResultLink;
+import sk.iway.iwcm.components.ai.tools.AiToolEndpoint.Query;
+import sk.iway.iwcm.components.structuremirroring.GroupMirroringServiceV9;
+import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyRepository;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -46,6 +65,7 @@ import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteMirrorsService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
+import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -54,6 +74,7 @@ import sk.iway.iwcm.system.ConfDetails;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
+import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
@@ -70,10 +91,28 @@ import sk.iway.iwcm.users.UsersDB;
  * Rest controlle pre dtatabulku v administracii web stranky #44836
  */
 @RestController
-@Datatable
+@Datatable(clientSidePaging = true)
 @RequestMapping(value = "/admin/rest/groups")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
+@AiTool(description = "components.ai.tools.groups.context", exclude = {"findByColumns", "getSum", "rowReorder"})
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?groupid={id}", idField = "groupId",
+    excludeSubmittedIds = true, permission = "menuWebpages")
+@AiToolEndpoint(method = "getAll", query = {
+    @Query(name = "groupId", description = "Parent folder to list. For template or user-group searches, supply it to search direct children or omit it to search all accessible folders."),
+    @Query(name = "userGroupId", description = "List folders restricted to this user group."),
+    @Query(name = "tempId", description = "List folders using this template.")
+})
+@AiToolEndpoint(method = "getOne", query = {
+    @Query(name = "groupId", description = "Parent folder when loading defaults with id=-1."),
+    @Query(name = "schedulerId", description = "Scheduled version of the selected existing folder.")
+})
+@AiToolEndpoint(method = "add", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
+@AiToolEndpoint(method = "edit", requiredBody = {"editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId"})
 public class GroupsRestController extends DatatableRestControllerV2<GroupDetails, Long> {
+
+    // The route, derived values and GroupEditorField.toGroupDetails supply these independently of folder settings.
+    private static final Set<String> NON_SETTING_FIELDS = Set.of("groupId", "navbar", "fullPath", "editorFields",
+            "parentGroupId", "defaultDocId", "logonPageDocId", "passwordProtected");
 
     private final GroupSchedulerDtoRepository groupSchedulerDtoRepository;
     private TranslationKeyRepository translationKeyRepository;
@@ -90,6 +129,12 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         this.deleteMirrorsService = deleteMirrorsService;
     }
 
+    /** Checks a folder ID without loading its editor fields. */
+    @GetMapping("/exists/{id}")
+    public boolean exists(@PathVariable("id") int id) {
+        return WebpagesService.isExistingGroupEditable(getUser(), id);
+    }
+
     /**
      * Previews additional mirrored folders affected by deleting the selected folders, without deleting data.
      * Called by {@code bindDeleteMirrors} when the folder delete confirmation opens, before submission is enabled.
@@ -97,6 +142,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
      * @param ids IDs of the folders selected for deletion
      * @return unique additional mirrors with accessible paths and a flag indicating any inaccessible mirrors
      */
+    @AiToolDescription(readOnly = true)
     @PostMapping("/deletion-preview")
     public DeleteMirrorsResult getDeletionPreview(@RequestParam("ids") List<Integer> ids) {
         return deleteMirrorsService.getGroupMirrors(ids, getUser());
@@ -104,51 +150,45 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public Page<GroupDetails> getAllItems(Pageable pageable) {
-
-        int userGroupId = Tools.getIntValue(getRequest().getParameter("userGroupId"), -1);
-        int tempId = Tools.getIntValue(getRequest().getParameter("tempId"), -1);
-        int groupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
-
-        if(userGroupId != -1) {
-            //chceme vratit adresare podla zadaneho ID skupiny pouzivatelov, pouziva sa na zoznam adresarov s danou skupinou
-            DatatablePageImpl<GroupDetails> page = getAllItemsByUserGroupId(groupId, getRequest(), userGroupId);
+        HttpServletRequest request = getRequest();
+        int userGroupId = Tools.getIntValue(request.getParameter("userGroupId"), -1);
+        int tempId = Tools.getIntValue(request.getParameter("tempId"), -1);
+        int groupId = Tools.getIntValue(request.getParameter("groupId"), 0);
+        if (userGroupId == -1 && tempId == -1) {
+            DatatablePageImpl<GroupDetails> page = getAllItems(groupId, request);
+            if (page == null) return new DatatablePageImpl<>(List.of());
+            processFromEntity(page, ProcessItemAction.GETALL);
             return page;
         }
 
-        if(tempId != -1) {
-            //Return Groups that are using this template (by template id)
-            DatatablePageImpl<GroupDetails> page = getAllItemsByTempId(groupId, getRequest(), tempId);
-            return page;
-        }
-
-        DatatablePageImpl<GroupDetails> page = getAllItems(groupId, getRequest());
-
-        processFromEntity(page, ProcessItemAction.GETALL);
-
-        if (page == null) {
-            //throwError("admin.editor_dir.dontHavePermsForThisDir");
-            page = new DatatablePageImpl<>(new ArrayList<>());
-        }
-
-        return page;
+        // The editor gives userGroupId precedence. Tools can combine both filters and specify a parent.
+        var results = userGroupId != -1 ? getAllItemsByUserGroupId(groupId, request, userGroupId)
+                : getAllItemsByTempId(groupId, request, tempId);
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return results;
+        Identity user = getUser();
+        boolean parentSpecified = request.getParameter("groupId") != null;
+        return new DatatablePageImpl<>(results.stream()
+                .filter(folder -> !parentSpecified || folder.getParentGroupId() == groupId)
+                .filter(folder -> tempId == -1 || folder.getTempId() == tempId)
+                .filter(WebpagesService::isInCurrentDomain)
+                .filter(folder -> GroupsDB.isGroupEditable(user, folder.getGroupId()))
+                .toList());
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByUserGroupId(int groupId, HttpServletRequest request, int userGroupId) {
-        Identity user = UsersDB.getCurrentUser(request);
-        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
-        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
-
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByPasswordProtected(userGroupId), user));
-        return page;
+        return searchGroups(groupId, request, service -> service.getGroupsByPasswordProtected(userGroupId));
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItemsByTempId(int groupId, HttpServletRequest request, int tempId) {
-        Identity user = UsersDB.getCurrentUser(request);
-        if (user == null) return new DatatablePageImpl<>(new ArrayList<>());
-        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
+        return searchGroups(groupId, request, service -> service.getGroupsByTemplateId(tempId));
+    }
 
-        DatatablePageImpl<GroupDetails> page = new DatatablePageImpl<>(GroupsTreeService.filterByPerms(ws.getGroupsByTemplateId(tempId), user));
-        return page;
+    private static DatatablePageImpl<GroupDetails> searchGroups(int groupId, HttpServletRequest request,
+            Function<WebpagesService, List<GroupDetails>> search) {
+        Identity user = UsersDB.getCurrentUser(request);
+        if (user == null) return new DatatablePageImpl<>(List.of());
+        WebpagesService ws = new WebpagesService(groupId, user, Prop.getInstance(request), request);
+        return new DatatablePageImpl<>(GroupsTreeService.filterByPerms(search.apply(ws), user));
     }
 
     public static DatatablePageImpl<GroupDetails> getAllItems(int groupId, HttpServletRequest request) {
@@ -205,25 +245,22 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             // Get groupID from new group is made (it's parentGroupId)
             int parentGroupId = Tools.getIntValue(getRequest().getParameter("groupId"), 0);
 
-            if (GroupsDB.isGroupEditable(user, parentGroupId)==false) return null;
+            if (GroupsDB.isGroupEditable(user, parentGroupId)==false)
+                throwError("admin.editor_dir.dontHavePermsForThisDir");
+            if (parentGroupId > 0 && groupsDB.getGroup(parentGroupId) == null)
+                throwError("java.GroupsTreeRestController.move.group_not_found", String.valueOf(parentGroupId));
 
             group = groupsDB.getNewGroupDetails("", parentGroupId);
-            if (id<1) {
-                if (Constants.getBoolean("multiDomainEnabled")) {
-                    group.setDomainName(DocDB.getDomain(getRequest()));
-                } else {
-                    group.setDomainName(""); //inak by tu bolo www..sk
-                }
-            }
-
+            group.setDomainName(Constants.getBoolean("multiDomainEnabled") ? DocDB.getDomain(getRequest()) : "");
+        } else if (schedulerId > 0) {
+            // A scheduler ID identifies a version independently of the folder ID in the URL.
+            group = groupSchedulerDtoRepository.findById((long) schedulerId)
+                    .filter(version -> version.getGroupId() != null && version.getGroupId().longValue() == id)
+                    .map(GroupSchedulerDtoMapper.INSTANCE::groupSchedulerDtoToGroup).orElse(null);
+            if (group == null) throwError("datatables.error.recordIsNotEditable");
         } else {
-            if(schedulerId > 0) {
-                Optional<GroupSchedulerDto> dto = groupSchedulerDtoRepository.findById((long) schedulerId);
-                if (dto.isPresent()) group = GroupSchedulerDtoMapper.INSTANCE.groupSchedulerDtoToGroup( dto.get() );
-            } else {
-                // Edit exist group
-                group = groupsDB.getGroup((int) id);
-            }
+            group = groupsDB.getGroup((int) id);
+            if (group == null) throwError("java.GroupsTreeRestController.move.group_not_found", String.valueOf(id));
         }
         GroupEditorField gef = new GroupEditorField();
         group = gef.fromGroupDetails(group);
@@ -241,6 +278,40 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     }
 
     @Override
+    protected void prepareEntityForCreate(GroupDetails entity) {
+        super.prepareEntityForCreate(entity);
+        prepareToolFolderId(getRequest(), entity, null);
+    }
+
+    @Override
+    protected void prepareEntityIdForUpdate(GroupDetails entity, long id) {
+        super.prepareEntityIdForUpdate(entity, id);
+        prepareToolFolderId(getRequest(), entity, id);
+    }
+
+    /** GroupDetails has no JPA identifier. A null target means a new folder. */
+    private static void prepareToolFolderId(HttpServletRequest request, GroupDetails entity, Long id) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        if (id == null) {
+            if (entity.getGroupId() > 0) throw new InvalidFolderToolInput("Omit groupId when creating a folder.");
+            return;
+        }
+        if (id <= 0 || id > Integer.MAX_VALUE) {
+            throw new InvalidFolderToolInput("The target groupId must be a positive 32-bit integer.");
+        }
+        if (entity.getGroupId() > 0 && entity.getGroupId() != id) {
+            throw new InvalidFolderToolInput("groupId must match the target folder ID.");
+        }
+        int groupId = id.intValue();
+        // A parent or mirror may already have deleted this row during the same batch.
+        if (!DeleteRequestContext.isDeleted(GroupDetails.class, groupId)
+                && !WebpagesService.isExistingGroupEditable(UsersDB.getCurrentUser(request), groupId)) {
+            throw InvalidFolderToolInput.unavailable(groupId);
+        }
+        entity.setGroupId(groupId);
+    }
+
+    @Override
     public void beforeSave(GroupDetails entity) {
         if (InitServlet.isTypeCloud() && "cloud".equals(Constants.getInstallName()) && CloudToolsForCore.isControllerDomain()==false) {
             //force current domain for WebJET Cloud
@@ -251,14 +322,27 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
     @Override
     public void beforeDuplicate(GroupDetails entity) {
+        entity.setSyncId(0);
         entity.setDefaultDocId(-1);
         entity.getEditorFields().getDefaultDocDetails().setDocId(0);
     }
 
     @Override
     public GroupDetails editItem(GroupDetails entity, long id) { //NOSONAR
-        entity.getEditorFields().toGroupDetails(entity);
+        validateToolEditorFields(getRequest(), entity, null);
+        boolean toolRequest = AiToolService.isToolRequest(getRequest(), GroupsRestController.class);
+        // A tool may resubmit editor fields from an earlier response.
+        if (toolRequest) entity.getEditorFields().setNotify(null);
         GroupsDB groupsDB = GroupsDB.getInstance();
+        GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
+        if (entity.getGroupId() > 0 && toolRequest) {
+            // The folder may have disappeared since validation. Never fall back to a new folder for an edit.
+            if (groupDetails == null) throw InvalidFolderToolInput.unavailable(entity.getGroupId());
+            restoreOmittedToolFields(entity, groupDetails, id);
+        }
+        // insertItem delegates here with id 0, even when the submitted folder has a source ID.
+        validatePublicationPlan(entity.getEditorFields(), id > 0 && groupDetails != null, null, null);
+        entity.getEditorFields().toGroupDetails(entity);
         Identity user = getUser();
         List<String> errors = new ArrayList<>();
         if (!this.canModifyThisGroup(entity, user, "editDir", errors)) {
@@ -266,12 +350,16 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             return entity;
         }
 
+        // Check the proposed parent chain before saving, including for direct REST calls that skip Editor validation.
+        // Reject missing ancestors, cycles, and moves into the folder itself or any of its descendants.
+        String parentError = getParentHierarchyError(groupsDB, entity.getGroupId(), entity.getParentGroupId());
+        if (parentError != null) throwConstraintViolation(parentError);
+
         if (entity.getSortPriority() == -1) {
             //calculate new sort priority
             entity.setSortPriority(groupsDB.getDefaultSortPriority(entity.getParentGroupId()));
         }
 
-        GroupDetails groupDetails = groupsDB.getGroup(entity.getGroupId());
         GroupDetails oldGroupDetails = null;
         try {
             if (groupDetails != null) {
@@ -284,16 +372,42 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             groupDetails = new GroupDetails();
         }
 
+        // With neither checkbox selected, only the edited folder's stored domain changes.
+        // "Change domain redirects" also applies the domain to its subtree and migrates domain settings.
+        // "All folders" includes all language roots on the old domain. The redirects choice stays independent.
+        boolean changeDomainSettings = entity.getEditorFields().isForceDomainNameChange();
+        // Creating a folder or assigning its first domain leaves no previous domain to migrate.
+        boolean namedDomainChanged = oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())
+            && Tools.isNotEmpty(entity.getDomainName()) && !oldGroupDetails.getDomainName().equalsIgnoreCase(entity.getDomainName());
+        Set<Integer> allDomainGroupIds = Set.of();
+        if (namedDomainChanged && entity.getEditorFields().isRenameAllDomainGroups() && Constants.getBoolean("multiDomainEnabled")
+                && !InitServlet.isTypeCloud() && oldGroupDetails.getParentGroupId() == 0 && entity.getParentGroupId() == 0) {
+            allDomainGroupIds = getDomainGroupsToRename(groupsDB, oldGroupDetails.getDomainName(), user);
+        }
+        boolean renameAll = !allDomainGroupIds.isEmpty();
+
+        // Renaming a root can change the domain inherited by System even with both checkboxes off.
         String systemGroupIds = null;
-        if (entity.getEditorFields().isForceDomainNameChange()) {
-            //we must read system group here before DB update and domain name change in requestBean
-            if (Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
-                GroupDetails system = groupsDB.getLocalSystemGroup();
-                if (system != null && Tools.isNotEmpty(system.getDomainName()) && oldGroupDetails != null && system.getDomainName().equalsIgnoreCase(oldGroupDetails.getDomainName())) {
-                    //read systemGroupIds for later use
-                    systemGroupIds = groupsDB.getSubgroupsIds(system.getGroupId());
+        if (namedDomainChanged && (entity.getParentGroupId() == 0 || changeDomainSettings)
+                && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
+            GroupDetails sourceSystem = groupsDB.getLocalSystemGroup(oldGroupDetails.getDomainName());
+            if (sourceSystem != null) {
+                GroupDetails targetSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
+                if (targetSystem != null && targetSystem.getGroupId() != sourceSystem.getGroupId()) {
+                    // An explicit nested domain stays in place unless we also update the subtree.
+                    boolean followsParent = sourceSystem.getParentGroupId() == entity.getGroupId()
+                        && (changeDomainSettings || !Constants.getBoolean("multiDomainEnableNested") || Tools.isEmpty(sourceSystem.getDomainName()));
+                    if (renameAll || followsParent || sourceSystem.getGroupId() == entity.getGroupId()) {
+                        throwError("groupedit.domainSystemConflict");
+                    }
+                } else if (changeDomainSettings && !renameAll && sourceSystem.getParentGroupId() == 0) {
+                    // A top-level System needs a separate update. Nested folders follow their language root.
+                    systemGroupIds = groupsDB.getSubgroupsIds(sourceSystem.getGroupId());
                 }
             }
+        }
+
+        if (changeDomainSettings) {
             if (oldGroupDetails != null && entity.getGroupName().equals(oldGroupDetails.getDomainName())) {
                 //if group name is same as domain name, we also update group name to reflect new domain name
                 entity.setGroupName(entity.getDomainName());
@@ -327,6 +441,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         boolean isEdit = entity.getGroupId() > 0;
+        // Only mirroring assigns sync IDs. A tool may send a copied or stale editor record.
+        if (toolRequest) entity.setSyncId(isEdit ? groupDetails.getSyncId() : 0);
+
         boolean needApproval = false;
 
         // If its create, we need use parent group id
@@ -343,11 +460,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
         }
 
-        boolean isScheduledForPublication = false;
-        if (entity.getEditorFields().isPublishPlan() && isEdit && entity.getEditorFields().getPublishDate() != null
-                && entity.getEditorFields().getPublishDate().getTime() > Tools.getNow()) {
-            isScheduledForPublication = true;
-
+        // A requested plan must never fall through to a live save if its date expires.
+        boolean isScheduledForPublication = entity.getEditorFields().isPublishPlan();
+        if (isScheduledForPublication) {
             if(needApproval) {
                 throwError("Cant schedule for publication when approval is needed.");
                 return entity;
@@ -358,6 +473,27 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 groupDetails = (GroupDetails) groupDetails.clone();
             } catch (CloneNotSupportedException e) {
                 Logger.error(GroupsRestController.class, e);
+            }
+        }
+
+        if (renameAll && (needApproval || isScheduledForPublication)) {
+            // Scheduled and pending edits store one folder and cannot replay a domain-wide rename.
+            throwError("groupedit.domainRenameImmediate");
+        }
+
+        // External /images and /files follow the domain name even when redirects stay unchanged.
+        // Check for a collision before updating the cached folder or saving it to the database.
+        IwcmFile oldDir = null;
+        IwcmFile newDir = null;
+        boolean moveStaticFiles = false;
+        if ((changeDomainSettings || renameAll) && namedDomainChanged
+                && Constants.getBoolean("enableStaticFilesExternalDir") && FilePathTools.isExternalDirs()) {
+            oldDir = new IwcmFile(FilePathTools.getDomainBaseFolder(oldGroupDetails.getDomainName()));
+            newDir = new IwcmFile(FilePathTools.getDomainBaseFolder(entity.getDomainName()));
+            // Adding or removing "www." can leave both domains in the same directory.
+            moveStaticFiles = !oldDir.getAbsolutePath().equals(newDir.getAbsolutePath()) && oldDir.exists();
+            if (renameAll && moveStaticFiles && newDir.exists()) {
+                throwError("java.GalleryTreeRestController.directory_already_exists", newDir.getName());
             }
         }
 
@@ -372,27 +508,18 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             return entity;
         }
 
+        boolean autoCreatePages = Constants.getBoolean("groupCreateBlankWebpageAfterCreate") && !user.isDisabledItem("addPage");
+        boolean createBlankPage = !isEdit && groupDetails.getDefaultDocId() < 1 && autoCreatePages;
         boolean deferAfterSave = isEdit && !needApproval && entity.getEditorFields().appliesToSubgroups();
-        if (needApproval) {
-
-            if(isEdit == false) {
-                // CREATE
-
-                // Save as hidden until approval
-                groupDetails.setInternal(true);
-                boolean saved = groupsDB.save(groupDetails);
-                if (!saved) {
-                    throwError("datatables.error.system.js");
-                    return entity;
-                }
-
-                // If we gonna add createEmptyWebPage, we DONT WANT to ask for doc permission - only group permission
-                EditorFacade.setSkipApproving(groupDetails.getGroupId());
-            } else {
-                // NEED approve BUT its edit so do not save entity
+        if (!isEdit) {
+            if (needApproval) groupDetails.setInternal(true);
+            // The pending approval or the assignment of the new default page writes the first history entry.
+            boolean saveHistoryNow = !needApproval && !createBlankPage;
+            if (!groupsDB.setGroup(groupDetails, true, saveHistoryNow)) {
+                throwError("datatables.error.system.js");
+                return entity;
             }
-        } else {
-            // NORMAL SAVE
+        } else if (!needApproval) {
             if (deferAfterSave) new WebjetEvent<>(groupDetails, WebjetEventType.ON_START).publishEvent();
             boolean saved;
             if (deferAfterSave && entity.getEditorFields().isForceInternalToSubgroups()) {
@@ -409,16 +536,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
         entity.setGroupId(groupDetails.getGroupId());
 
-        boolean docsRefresh = false;
-        boolean refreshGroupsDB = false;
-        // ak editujem musim checknut subpriecinky
-
         int createdEmptyWebPageDocId = -1;
-        if (!isEdit) {
-            if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate")) {
-                DocDetails docDetails = editorFacade.createEmptyWebPage(groupDetails, null);
-                if(docDetails != null) createdEmptyWebPageDocId = docDetails.getDocId();
-            }
+        if (createBlankPage) {
+            if (needApproval) EditorFacade.setSkipApproving(groupDetails.getGroupId());
+            DocDetails docDetails = editorFacade.createEmptyWebPage(groupDetails, null);
+            if (docDetails != null) createdEmptyWebPageDocId = docDetails.getDocId();
         }
 
         if (needApproval) {
@@ -426,18 +548,41 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(groupDetails, false, user);
             pendingDto.setGroupId(groupDetails.getGroupId());
             if(createdEmptyWebPageDocId != -1) pendingDto.setDefaultDocId(createdEmptyWebPageDocId);
-            pendingDto.setInternal( entity.isInternal() ); // copy from entity because in group can chnage it for sake of approval
+            // Keep the requested visibility for approval even when the new folder is temporarily hidden.
+            pendingDto.setInternal(entity.isInternal());
             pendingDto = groupSchedulerDtoRepository.save(pendingDto);
 
             approveService.sendGroupApproveRequestEmail(pendingDto, oldGroupDetails, null);
-            addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody(isEdit ? "approve.group.notification.text" : "approve.group.new.notification.text"), NotifyBean.NotifyType.INFO, 5000));
+            var notice = new NotifyBean(getProp().getText("approve.group.notification.title"),
+                    approveService.getApproverNotifBody(isEdit ? "approve.group.notification.text" : "approve.group.new.notification.text"),
+                    NotifyBean.NotifyType.INFO, 5000);
+            addNotify(notice);
 
-            if(isEdit == true) {
-                // Retun original groups until approval is done
-                return oldGroupDetails;
+            if (toolRequest && !AiToolService.isEditorToolRequest(getRequest())) {
+                // Direct writes return just the row. Its editor fields can be shared with a cached folder.
+                GroupDetails result = isEdit ? oldGroupDetails : entity;
+                var fields = new GroupEditorField();
+                if (result.getEditorFields() != null) NullAwareBeanUtils.copyProperties(result.getEditorFields(), fields);
+                // The tool input schema requires an array if a later request echoes the notice.
+                notice.setButtons(List.of());
+                fields.setNotify(List.of(notice));
+                result.setEditorFields(fields);
+                if (!isEdit) result.setInternal(groupDetails.isInternal());
             }
+            if (isEdit) return oldGroupDetails;
         }
 
+        if (createdEmptyWebPageDocId > 0) {
+            // The folder cache can share the submitted editor fields. Replace the page selector only on the returned row.
+            entity.setDefaultDocIdNoNavbar(createdEmptyWebPageDocId);
+            var fields = new GroupEditorField();
+            NullAwareBeanUtils.copyProperties(entity.getEditorFields(), fields);
+            fields.setDefaultDocDetails(WebpagesService.getBasicDoc(createdEmptyWebPageDocId));
+            entity.setEditorFields(fields);
+        }
+
+        boolean docsRefresh = false;
+        boolean refreshGroupsDB = false;
         int groupId = entity.getGroupId();
         try {
             if (entity.getEditorFields().isForceLngToSubFolders()) {
@@ -520,75 +665,61 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
         int parGroupId = entity.getParentGroupId();
         boolean domainRenamed = false;
-        if ((parGroupId < 1 || Constants.getBoolean("multiDomainEnableNested")) && Tools.isNotEmpty(entity.getDomainName()) && entity.getEditorFields().isForceDomainNameChange())
+        if ((parGroupId < 1 || Constants.getBoolean("multiDomainEnableNested")) && Tools.isNotEmpty(entity.getDomainName()) && (changeDomainSettings || renameAll))
         {
             if(parGroupId < 1) {
                 docsRefresh = true;
             }
 
-            String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
             domainRenamed = true;
             forceReloadNewDomainName = true;
 
-            Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
-
-            if (InitServlet.isTypeCloud() && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())) {
-                //in multiweb rename domain in all root groups
+            if (renameAll) {
+                // Update only explicit matches. Children inherit the rename and nested domains keep their own names.
+                Adminlog.add(Adminlog.TYPE_GROUP, "Rename domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
+                new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE LOWER(domain_name)=? AND " + DB.getInCondition("group_id", allDomainGroupIds),
+                    entity.getDomainName(), oldGroupDetails.getDomainName());
+            } else if (InitServlet.isTypeCloud() && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName())) {
+                // MultiWeb always renames the entire domain.
+                Adminlog.add(Adminlog.TYPE_GROUP, "Rename MultiWeb domain from " + oldGroupDetails.getDomainName() + " to " + entity.getDomainName(), entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE domain_name=?", entity.getDomainName(), oldGroupDetails.getDomainName());
             } else {
-                //updatni groups
+                // A single-branch rename also includes a top-level System if the target has none.
+                String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
+                Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", groupIds),entity.getDomainName());
 
                 if (systemGroupIds!=null) {
                     Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to system subgroups: " + systemGroupIds, -1, -1);
 
-                    //updatni groups
                     new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", systemGroupIds), entity.getDomainName());
                 }
             }
 
-            //aktualizuj presmerovania
-            if (oldGroupDetails!=null && Tools.isNotEmpty(oldGroupDetails.getDomainName()) && !entity.getDomainName().equals(oldGroupDetails.getDomainName()))
+            // Only the redirects checkbox migrates redirects, dictionary entries and domain-prefixed settings.
+            if (changeDomainSettings && namedDomainChanged)
             {
                 new SimpleQuery().execute("UPDATE url_redirect SET domain_name=? WHERE domain_name=?",entity.getDomainName(), oldGroupDetails.getDomainName());
-                //toto sa vykona pri zmene domeny, treba spravit update aj tooltipov
                 new SimpleQuery().execute("UPDATE dictionary SET domain=? WHERE domain=?",entity.getDomainName(),oldGroupDetails.getDomainName());
             }
 
-            if (Constants.getBoolean("enableStaticFilesExternalDir") && Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir")) && oldGroupDetails != null && Tools.isNotEmpty(oldGroupDetails.getDomainName()) && Tools.isNotEmpty(entity.getDomainName()))
-            {
-                //premenuj adresar s domenovymi subormi (statickymi)
-                IwcmFile oldDir = new IwcmFile(FilePathTools.getDomainBaseFolder(oldGroupDetails.getDomainName()));
-                if (oldDir.exists()) {
-                    IwcmFile newDir = new IwcmFile(FilePathTools.getDomainBaseFolder(entity.getDomainName()));
-
-                    if (!oldDir.getAbsolutePath().equals(newDir.getAbsolutePath()))
-                    {
-                        Adminlog.add(Adminlog.TYPE_GROUP, "Changed domain, old domain: '"+oldGroupDetails.getDomainName()+"', new domain: '"+entity.getDomainName()+"', files from "+oldDir.getAbsolutePath()+" to "+newDir.getAbsolutePath(), 0, 0);
-
-                        //toto mozno nezbehne, kedze je to v roznych adresaroch, bude potrebne spravit move
-                        boolean renamed = oldDir.renameTo(newDir);
-                        if (!renamed) {
-                            boolean created = newDir.mkdirs();
-                            if (!created) {
-                                Logger.debug(GroupsRestController.class, "Can't create direcotry "+newDir.getAbsolutePath());
-                            }
-
-                            try {
-                                FileTools.copyDirectory(oldDir, newDir);
-                                FileTools.deleteDirTree(oldDir);
-                            } catch (Exception e) {
-                                Logger.error(GroupsRestController.class, e);
-                            }
-                        }
+            if (moveStaticFiles) {
+                Adminlog.add(Adminlog.TYPE_GROUP, "Changed domain, old domain: '"+oldGroupDetails.getDomainName()+"', new domain: '"+entity.getDomainName()+"', files from "+oldDir.getAbsolutePath()+" to "+newDir.getAbsolutePath(), 0, 0);
+                // Across filesystems, keep the source until every file has been copied.
+                if (!oldDir.renameTo(newDir)) {
+                    // A bulk rename must not merge into a directory created during the save.
+                    if ((!renameAll || newDir.mkdirs()) && FileTools.copyTree(oldDir, newDir)) {
+                        FileTools.deleteDirTree(oldDir);
+                    } else {
+                        addNotify(new NotifyBean(getProp().getText("java.GroupsTreeRestController.move.renamed_failed"), newDir.getName(), NotifyBean.NotifyType.ERROR));
                     }
                 }
             }
 
-            //mame zmeny v domene, je najlepsie refreshnut celu GroupsDB
+            // Reload after the SQL updates so the System lookup below sees the renamed folders.
             groupsDB = GroupsDB.getInstance(true);
 
-            if (Constants.isConstantsAliasSearch() && oldGroupDetails != null) {
+            if (changeDomainSettings && namedDomainChanged && Constants.isConstantsAliasSearch()) {
                 //premenovat konf. premenne s domenovym prefixom
                 List<ConfDetails> confList = ConfDB.getConfig(oldGroupDetails.getDomainName());
                 for (ConfDetails conf : confList) {
@@ -618,10 +749,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
 
         boolean restoreControllerDomain = false;
-        //toto sa deje len ak nie je zmena domeny, lebo to inak zblble a vytvori duplicitne (vidi este stary rb.getDomainName())
-        //ak sa jedna o korenovy adresar a je zapnuty local system group a este neexistuje System adresar, tak ho vytvor
+        // Reuse an existing System even when it lives under a language root. Create one only for a domain without it.
         if (entity.getParentGroupId()<1 && Tools.isNotEmpty(entity.getDomainName()) && Constants.getBoolean("templatesUseDomainLocalSystemFolder")) {
-            GroupDetails localSystem = groupsDB.getLocalSystemGroup();
+            GroupDetails localSystem = groupsDB.getLocalSystemGroup(entity.getDomainName());
             if (localSystem == null) {
                 localSystem = new GroupDetails();
                 localSystem.setGroupName("System");
@@ -634,12 +764,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 localSystem.setSortPriority(1000);
                 localSystem.setMenuType(GroupDetails.MENU_TYPE_HIDDEN);
                 localSystem.setLoggedMenuType(-1);
-                groupsDB.save(localSystem);
+                groupsDB.setGroup(localSystem, true, !autoCreatePages);
                 groupsDB = GroupsDB.getInstance(true);
 
                 DocDetails localSystemDoc = null;
-                if (Constants.getBoolean("groupCreateBlankWebpageAfterCreate"))
-                {
+                if (autoCreatePages) {
                     localSystemDoc = editorFacade.createEmptyWebPage(localSystem, null);
                 }
 
@@ -665,9 +794,9 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                     subgroup.setSortPriority(sortPriority);
                     subgroup.setMenuType(GroupDetails.MENU_TYPE_HIDDEN);
                     subgroup.setLoggedMenuType(-1);
-                    //ako hlavnu nastav System priecinok, pretoze hlavicky/paticky stranky maju zvycajne ine meno
+                    // The shared System page stays the default when the header, footer or menu page is added.
                     if (localSystemDoc != null) subgroup.setDefaultDocId(localSystemDoc.getDocId());
-                    groupsDB.save(subgroup);
+                    groupsDB.setGroup(subgroup, true, true);
 
                     if (localSystemDoc != null) {
                         DocDetails webpage = editorFacade.createEmptyWebPage(subgroup, prop.getText(key+".pagetitle"));
@@ -725,8 +854,7 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
                 entity = entityReload;
             }
 
-            //novo vytvorena domena, potrebujeme vyvolat reload stranky
-            //fejkneme to cez atribut forceDomainNameChange, na ktory uz pocuvame v pug subore
+            // In the response this flag tells the editor to reload, even when only "all folders" was selected.
             entity.getEditorFields().setForceDomainNameChange(true);
             setForceReload(true);
         }
@@ -741,8 +869,55 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         return entity;
     }
 
+    /** Checks access and approval before any of the affected folders are saved. */
+    private Set<Integer> getDomainGroupsToRename(GroupsDB groupsDB, String oldDomain, Identity user) {
+        if (user.isDisabledItem("multiDomain")) throwError("admin.editor_dir.dontHavePermsForThisDir");
+        Set<Integer> ids = new HashSet<>();
+        for (GroupDetails group : groupsDB.getGroupsAll()) {
+            int id = group.getGroupId();
+            // Inherited domains change with their parent even when the folder's own row is unchanged.
+            if (!oldDomain.equals(group.getDomainName()) && !oldDomain.equals(groupsDB.getDomain(id))) continue;
+            // System follows the domain rename. The user ID restriction applies only to direct edits in canModifyThisGroup.
+            if (!GroupsDB.isGroupEditable(user, id)) throwError("admin.editor_dir.dontHavePermsForThisDir");
+            ids.add(id);
+        }
+
+        // Descendants inherit approval unless the folder has its own assignment.
+        Set<Integer> checkApproval = new HashSet<>(new SimpleQuery().forListInteger(
+            "SELECT DISTINCT group_id FROM groups_approve WHERE " + DB.getInCondition("group_id", ids)));
+        for (int id : ids) {
+            if (!ids.contains(groupsDB.getGroup(id).getParentGroupId())) checkApproval.add(id);
+        }
+        for (int id : checkApproval) {
+            approveService.loadApproveTables(id);
+            if (approveService.needApprove() && !approveService.isSelfApproved()) throwError("groupedit.domainRenameImmediate");
+        }
+
+        // Without nested domains, a pending child edit takes its named parent's domain when it is saved.
+        String checkParent = Constants.getBoolean("multiDomainEnableNested") ? "" :
+            " AND NOT EXISTS (SELECT 1 FROM groups p WHERE p.group_id=s.parent_group_id AND NULLIF(p.domain_name, '') IS NOT NULL)";
+        int pendingGroupId = new SimpleQuery().forInt("SELECT MIN(s.group_id) FROM groups_scheduler s WHERE LOWER(s.domain_name)=? AND "
+            + DB.getInCondition("s.group_id", ids) + checkParent
+            + " AND ((s.when_to_publish IS NOT NULL AND s.date_published IS NULL) OR (s.awaiting_approve IS NOT NULL AND s.is_delete=?))", oldDomain, false);
+        if (pendingGroupId > 0) throwError("groupedit.domainRenamePending", String.valueOf(pendingGroupId));
+        return ids;
+    }
+
     @Override
     public void validateEditor(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target, Identity user, Errors errors, Long id, GroupDetails entity) {
+        try {
+            validateFolderRow(request, target, user, errors, id, entity);
+        } catch (InvalidFolderToolInput ex) {
+            // Only binder validation runs before the first save. A later row can fail after earlier writes.
+            ex.rejectedBeforeBatch = true;
+            throw ex;
+        }
+    }
+
+    private void validateFolderRow(HttpServletRequest request, DatatableRequest<Long, GroupDetails> target,
+            Identity user, Errors errors, Long id, GroupDetails entity) {
+        // Check the entire batch before writing. A positive create key identifies the source of a duplicate.
+        prepareToolFolderId(request, entity, target.isInsert() && id <= 0 ? null : id);
 
         if (InitServlet.isTypeCloud() && "cloud".equals(Constants.getInstallName()) && CloudToolsForCore.isControllerDomain()==false) {
             //force current domain for WebJET Cloud
@@ -775,74 +950,229 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
 		}
 
-        if ("remove".equals(target.getAction())) return;
-
-        if (entity.getEditorFields()!=null && entity.getEditorFields().getParentGroupDetails()!=null) {
-            if (GroupsDB.isGroupEditable(user, entity.getEditorFields().getParentGroupDetails().getGroupId())==false) {
-                errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance().getText("user.rights.no_folder_rights"));
-            }
+        if ("remove".equals(target.getAction())) {
+            // Validate every selected folder before the editor starts processing the batch.
+            checkToolDeletion(request, entity.getGroupId());
+            return;
         }
 
-        int groupId = entity.getGroupId();
-        int newParentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
+        validateToolEditorFields(request, entity, id);
+        // A duplicate has a positive source ID but still uses the create action.
+        validatePublicationPlan(entity.getEditorFields(), target.isUpdate() && id > 0, id, errors);
+        int parentGroupId = entity.getEditorFields().getParentGroupDetails().getGroupId();
+        if (!GroupsDB.isGroupEditable(user, parentGroupId)) {
+            errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance().getText("user.rights.no_folder_rights"));
+            return;
+        }
 
-        //Chcek if is parentGroup ID valid
-        if(groupId == newParentGroupId) {
-            //ParentGroup can't be same group as requesting group
-            errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText("editor.parent_group_error_same_folder"));
-        } else {
-            int failsafe = 0;
-            while(failsafe++<50) {
-                GroupDetails tmpParent = groupsDB.getGroup(newParentGroupId);
-                if(tmpParent != null) {
-                    if(groupId == tmpParent.getGroupId()) {
-                        //ParentGroup can't be child group of requesting group
-                        errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText("editor.parent_group_error_child_folder"));
-                        break;
-                    } else {
-                        newParentGroupId = tmpParent.getParentGroupId();
-                    }
-                } else {
-                    break;
+        String parentError = getParentHierarchyError(groupsDB, entity.getGroupId(), parentGroupId);
+        if (parentError != null) {
+            errors.rejectValue("errorField.editorFields.parentGroupDetails", "403", Prop.getInstance(request).getText(parentError));
+        }
+    }
+
+    /** Validate every Editor row before the first write and recheck direct or delayed saves. */
+    private void validatePublicationPlan(GroupEditorField fields, boolean edit, Long rowId, Errors errors) {
+        if (!fields.isPublishPlan()) return;
+        if (edit && fields.getPublishDate() != null && fields.getPublishDate().getTime() > Tools.getNow()) return;
+
+        String field = edit ? "editorFields.publishDate" : "editorFields.publishPlan";
+        if (AiToolService.isToolRequest(getRequest(), GroupsRestController.class)) {
+            String path = rowId == null ? field : "data." + rowId + "." + field;
+            throw new InvalidFolderToolInput(path + (edit
+                    ? " must be a future date in milliseconds since the Unix epoch or ISO 8601 format."
+                    : " is only supported when editing an existing folder."));
+        }
+
+        String key = edit ? "groupedit.scheduler.futureDate" : "groupedit.scheduler.editOnly";
+        if (errors == null) throwConstraintViolation(key);
+        else errors.rejectValue("errorField." + field, "400", getProp().getText(key));
+    }
+
+    /** Preserve settings that a partial tool edit would otherwise overwrite with Java defaults. */
+    private void restoreOmittedToolFields(GroupDetails entity, GroupDetails stored, long id) {
+        Map<?, ?> row = AiToolService.submittedRow(getRequest(), id);
+        // GroupDetails uses JDBC. Read the cached fields directly since getUrlDirName can change the URL and priority.
+        var source = new DirectFieldAccessor(stored);
+        var target = new DirectFieldAccessor(entity);
+        for (var field : GroupDetails.class.getDeclaredFields()) {
+            String name = field.getName();
+            if (Modifier.isStatic(field.getModifiers()) || field.isAnnotationPresent(Transient.class)
+                    || NON_SETTING_FIELDS.contains(name) || row.containsKey(name)) continue;
+            // beforeSave can force the current Cloud domain.
+            if ("domainName".equals(name) && entity.getDomainName() != null) continue;
+            target.setPropertyValue(name, source.getPropertyValue(name));
+        }
+
+        // Derive an empty URL on a separate object so language names cannot reset this folder's priority.
+        // Only an explicit URL reset should use the new navigation label.
+        if (Tools.isEmpty((String) target.getPropertyValue("urlDirName"))) {
+            var urlSource = new GroupDetails();
+            urlSource.setNavbarName(row.containsKey("urlDirName") ? entity.getNavbarName() : stored.getNavbarName());
+            if (Tools.isNotEmpty(urlSource.getNavbarName())) entity.setUrlDirName(urlSource.getUrlDirName());
+        }
+
+        restoreOmittedAccessGroups(entity.getEditorFields(), stored);
+    }
+
+    /** Both conversions rebuild passwordProtected. Only an explicit empty list clears a selection. */
+    private static void restoreOmittedAccessGroups(GroupEditorField fields, GroupDetails stored) {
+        if (Tools.isEmpty(stored.getPasswordProtected()) || (fields.getPermisions() != null && fields.getEmails() != null)) return;
+
+        // An unresolved ID may already be included in the submitted selection.
+        Set<Integer> seen = new HashSet<>();
+        if (fields.getPermisions() != null) seen.addAll(Arrays.asList(fields.getPermisions()));
+        if (fields.getEmails() != null) seen.addAll(Arrays.asList(fields.getEmails()));
+        UserGroupsDB userGroups = UserGroupsDB.getInstance();
+        List<Integer> permissions = new ArrayList<>();
+        List<Integer> emails = new ArrayList<>();
+        for (int groupId : Tools.getTokensInt(stored.getPasswordProtected(), ",")) {
+            if (!seen.add(groupId)) continue;
+            UserGroupDetails group = userGroups.getUserGroup(groupId);
+            // Keep unresolved IDs in the omitted list so a partial edit cannot make a protected folder public.
+            boolean email = group == null ? fields.getPermisions() != null : group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL;
+            if (email) emails.add(groupId);
+            else permissions.add(groupId);
+        }
+        if (fields.getPermisions() == null) fields.setPermisions(permissions.toArray(Integer[]::new));
+        if (fields.getEmails() == null) fields.setEmails(emails.toArray(Integer[]::new));
+    }
+
+    /** Check every tool row before the batch starts and direct writes before conversion. */
+    private static void validateToolEditorFields(HttpServletRequest request, GroupDetails entity, Long rowId) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        GroupEditorField fields = entity.getEditorFields();
+        if (fields == null) throw InvalidFolderToolInput.missing("editorFields");
+        if (fields.getParentGroupDetails() == null) throw InvalidFolderToolInput.missing("editorFields.parentGroupDetails");
+        if (fields.getDefaultDocDetails() == null) throw InvalidFolderToolInput.missing("editorFields.defaultDocDetails");
+        // Direct writes require these IDs in their schema. Batch rows must distinguish an omitted ID from zero.
+        if (rowId != null) {
+            for (String path : List.of("editorFields.parentGroupDetails.groupId", "editorFields.defaultDocDetails.docId")) {
+                if (!AiToolService.hasSubmittedField(request, rowId, path)) {
+                    throw InvalidFolderToolInput.missing("data." + rowId + "." + path);
+                }
+            }
+        }
+        if (fields.isUseDefaultLogonPage()) return;
+        if (fields.getLogonPage() == null) throw InvalidFolderToolInput.missing("editorFields.logonPage");
+
+        // The editor already checked the original row key before insert or duplication reset the ID.
+        if (rowId == null && AiToolService.isEditorToolRequest(request)) return;
+        String path = "editorFields.logonPage.docId";
+        if (!AiToolService.hasSubmittedField(request, rowId == null ? entity.getGroupId() : rowId, path)) {
+            throw InvalidFolderToolInput.missing(rowId == null ? path : "data." + rowId + "." + path);
+        }
+    }
+
+    private static class InvalidFolderToolInput extends IllegalArgumentException {
+        private boolean rejectedBeforeBatch;
+
+        InvalidFolderToolInput(String message) {
+            super(message);
+        }
+
+        static InvalidFolderToolInput missing(String field) {
+            return new InvalidFolderToolInput(field + " is required. Load the complete folder with groups_get_one.");
+        }
+
+        static InvalidFolderToolInput unavailable(int groupId) {
+            return new InvalidFolderToolInput("Folder with groupId " + groupId + " does not exist or is not editable.");
+        }
+    }
+
+    /** Keep tool input errors out of the DataTable handler that returns HTTP 200. */
+    @ExceptionHandler(InvalidFolderToolInput.class)
+    public ResponseEntity<Map<String, String>> invalidFolderToolInput(InvalidFolderToolInput ex, HttpServletResponse response) {
+        if (ex.rejectedBeforeBatch) AiToolCallFilter.markInvalidArguments(response);
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    private static class PermanentFolderDeletion extends RuntimeException {}
+
+    /** Keep this conflict separate from correctable argument errors and ordinary DataTable responses. */
+    @ExceptionHandler(PermanentFolderDeletion.class)
+    public ResponseEntity<Map<String, String>> permanentFolderDeletion() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", getProp().getText("editor.aiTrashOnly")));
+    }
+
+    private static void checkToolDeletion(HttpServletRequest request, int groupId) {
+        if (!AiToolService.isToolRequest(request, GroupsRestController.class)) return;
+        GroupsDB groups = GroupsDB.getInstance();
+        requireTrashDestination(groups, groupId);
+        if (!MirroringService.isEnabled(groupId)) return;
+        GroupDetails stored = groups.getGroup(groupId);
+        if (stored == null || "Nový podadresár".equals(stored.getGroupName())
+                || Prop.getInstance(request).getText("editor.dir.new_dir").equals(stored.getGroupName())) return;
+        int syncId = stored.getSyncId() > 0 ? stored.getSyncId() : GroupMirroringServiceV9.getSyncId(groupId);
+        if (syncId > 1) {
+            for (GroupDetails mirror : GroupMirroringServiceV9.getGroupsBySyncId(syncId, groupId)) {
+                if (!DeleteRequestContext.isDeleted(GroupDetails.class, mirror.getGroupId())) {
+                    requireTrashDestination(groups, mirror.getGroupId());
                 }
             }
         }
     }
 
+    private static void requireTrashDestination(GroupsDB groups, int groupId) {
+        GroupDetails trash = GroupsService.groupTrashDestination(groups, groupId);
+        if (trash == null || trash.getGroupId() < 1) throw new PermanentFolderDeletion();
+    }
+
+    private static String getParentHierarchyError(GroupsDB groupsDB, int groupId, int parentGroupId) {
+        if (parentGroupId == 0) return null;
+        if (parentGroupId < 0) return "editor.parent_group_error_missing";
+        if (parentGroupId == groupId) return "editor.parent_group_error_same_folder";
+
+        Set<Integer> visited = new HashSet<>();
+        int ancestorId = parentGroupId;
+        while (ancestorId > 0) {
+            if (ancestorId == groupId) return "editor.parent_group_error_child_folder";
+            if (!visited.add(ancestorId)) return "editor.parent_group_error_cycle";
+
+            GroupDetails ancestor = groupsDB.getGroup(ancestorId);
+            if (ancestor == null) return "editor.parent_group_error_missing";
+            ancestorId = ancestor.getParentGroupId();
+        }
+        return null;
+    }
+
     @Override
     public boolean deleteItem(GroupDetails entity, long id) {
-        if (getUser().isDisabledItem("deleteDir")) {
+        Identity user = getUser();
+        if (user.isDisabledItem("deleteDir")) {
             throwError("admin.delete.deleteDirDisabled.error");
             return false;
         }
+        if (entity == null || id < 1 || entity.getGroupId() != id) return false;
+        int groupId = entity.getGroupId();
+
         // A previous selected folder may already have deleted this folder through mirroring or as a descendant.
         // Treat this row as completed instead of validating its new Trash location or deleting it again.
-        if (DeleteRequestContext.isDeleted(GroupDetails.class, (int) id)) return true;
+        if (DeleteRequestContext.isDeleted(GroupDetails.class, groupId)) return true;
+
+        // A delete row may omit the parent or contain a stale one. Only an edit can request a move.
+        GroupDetails currentGroup = GroupsDB.getInstance().getGroup(groupId);
+        if (currentGroup == null) return false;
 
         List<String> errors = new ArrayList<>();
-        if (!this.canModifyThisGroup(entity, getUser(), "editDir", errors)) {
+        if (!canModifyThisGroup(currentGroup, user, "editDir", errors)) {
             throwError(errors);
             return false;
         }
-        if (entity==null) return false;
 
-        // Check if folder delete needs approval (approvers configured on the parent group)
-        GroupDetails currentGroup = GroupsDB.getInstance().getGroup(entity.getGroupId());
-        if (currentGroup != null) {
-            approveService.loadApproveTables(currentGroup.getGroupId());
-            if (approveService.needApprove() && approveService.isSelfApproved() == false) {
-                // Create a pending approval record for delete
-                GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(currentGroup, true, getUser());
-                pendingDto = groupSchedulerDtoRepository.save(pendingDto);
+        checkToolDeletion(getRequest(), groupId);
+        approveService.loadApproveTables(groupId);
+        if (approveService.needApprove() && !approveService.isSelfApproved()) {
+            GroupSchedulerDto pendingDto = buildPendingGroupSchedulerDto(currentGroup, true, user);
+            pendingDto = groupSchedulerDtoRepository.save(pendingDto);
 
-                approveService.sendGroupApproveDelRequestEmail(pendingDto, pendingDto.getId());
+            approveService.sendGroupApproveDelRequestEmail(pendingDto, pendingDto.getId());
 
-                addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody("approve.group.delete.notification.text"), NotifyBean.NotifyType.INFO, 5000));
-                return true;
-            }
+            addNotify(new NotifyBean(getProp().getText("approve.group.notification.title"), approveService.getApproverNotifBody("approve.group.delete.notification.text"), NotifyBean.NotifyType.INFO, 5000));
+            return true;
         }
 
-        return GroupsDB.deleteGroup(entity.getGroupId(), getRequest());
+        return GroupsDB.deleteGroup(groupId, getRequest());
     }
 
     private boolean canModifyThisGroup(GroupDetails groupDetails, Identity user, String editPermName, List<String> errors) {
@@ -895,24 +1225,17 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             }
         }
 
-        if (canModify==true && isSystemFolderManipulation(groupDetails.getGroupId())) {
-            // len administrator s user_id = 1 moze editovat systemove adresare
-            if (user.getUserId() != 1) {
-                errors.add(getProp().getText("grouptree.this_folder_cant_be_changed", groupDetails.getGroupName()));
-                canModify = false;
-            }
+        if (canModify && isSystemFolderProtected(groupDetails.getGroupId(), user, GroupsDB.getInstance().getLocalSystemGroup())) {
+            errors.add(getProp().getText("grouptree.this_folder_cant_be_changed", groupDetails.getGroupName()));
+            canModify = false;
         }
         return canModify;
     }
 
-    private boolean isSystemFolderManipulation(int groupId) {
-        List<String> forbiddenGroups = Arrays.asList("/system");
-        String pathToGroup = DB.internationalToEnglish(GroupsDB.getInstance().getGroupNamePath(groupId).toLowerCase());
-        if (forbiddenGroups.contains(pathToGroup)) return true;
-        int localSystemGroup = GroupsDB.getInstance().getLocalSystemGroupId();
-        if (localSystemGroup>0 && groupId == localSystemGroup) return true;
-
-        return false;
+    private boolean isSystemFolderProtected(int groupId, Identity user, GroupDetails localSystem) {
+        if (user.getUserId() == 1) return false;
+        if (localSystem != null && groupId == localSystem.getGroupId()) return true;
+        return "/system".equals(DB.internationalToEnglish(GroupsDB.getInstance().getGroupNamePath(groupId).toLowerCase()));
     }
 
     /**
@@ -922,10 +1245,8 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
      */
     private void scheduleFutureUpdate(GroupDetails group, Identity user)
     {
+        validatePublicationPlan(group.getEditorFields(), true, null, null);
         Date date = group.getEditorFields().getPublishDate();
-        if (date.before(new Date())) {
-            return;
-        }
 
         int userId = -1;
         if(user != null) {
@@ -990,13 +1311,20 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
     @Override
     public boolean processAction(GroupDetails entity, String action) {
         if ("recoverGroup".equals(action) && entity != null) {
-            boolean status = editorFacade.recoverGroupFromTrash(entity, getUser());
+            boolean recovered = editorFacade.recoverGroupFromTrash(entity, getUser());
             addNotify(editorFacade.getNotify());
-            //we must clear it to prevent duplicate notifications on multiple groups recovery
-            setForceReload(status);
-            return true;
+            editorFacade.clearNotify();
+            if (recovered) setForceReload(true);
+            return recovered;
         }
         return false;
+    }
+
+    @Override
+    protected DatatableResponse<GroupDetails> actionResponse(String action, DatatableResponse<GroupDetails> response,
+            List<Long> successfulIds, List<Long> failedIds) {
+        if ("recoverGroup".equals(action)) return new RecoveryResponse<>(successfulIds, failedIds);
+        return response;
     }
 
     @Override

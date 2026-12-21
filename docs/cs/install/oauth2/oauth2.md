@@ -10,11 +10,15 @@ Při přihlášení přes OAuth2 ověří identitu uživatele externí poskytova
 
 ## Firemní SSO a přihlášení lokálním heslem
 
-**Zapnutí OAuth2 ponechá přihlášení jménem a heslem ve WebJET CMS aktivní.** Nastavení `oauth2_clientsIncludeAdmin=keycloak` určuje, kterého poskytovatele administrace akceptuje při přihlášení přes OAuth2. Nastavení `oauth2_adminLogonAutoRedirect` přesměruje uživatele z přihlašovací stránky administrace na poskytovatele. Ani jedno nastavení nezakáže ověření lokálního hesla na serveru.
+Pokud zaměstnanci a zákazníci používají různé systémy správy identit (IAM), každý zaregistrujte jako samostatného poskytovatele v `oauth2_clients`. V `oauth2_clientsIncludeAdmin` určete, přes které poskytovatele se mohou přihlásit administrátoři. V `oauth2_clientsIncludeUser` vyberte poskytovatele, jejichž přihlašovací stránka nabídne zákazníkům. [Příklad oddělení zaměstnanců a zákazníků v Keycloaku](#interní-a-zákaznický-realm-v-keycloaku)
+
+**Zapnutí OAuth2 ponechá přihlášení lokálním heslem aktivní.** Platí to i při automatickém přesměrování z přihlašovací stránky administrace přes `oauth2_adminLogonAutoRedirect`.
 
 Lokální profil je potřebný iu firemního SSO. Pokud WebJET CMS najde profil se stejným e-mailem, použije jej a ponechá mu dosavadní heslo. Vytváří-li nový profil, vygeneruje mu náhodné 32znakové heslo. Firemní heslo se z Keycloaku do WebJET CMS nepřenáší. Standardní obnova hesla ve WebJET CMS umožňuje uživateli nastavit si lokální heslo i po zapnutí OAuth2.
 
-Pokud firemní politika povoluje **pouze přihlášení přes SSO**, ve standardní konfiguraci OAuth2 k tomu není přepínač. Zákaz lokálního přihlášení je třeba vynutit v konkrétním nasazení, například vlastním serverovým filtrem, který odmítne přihlášení heslem v administraci i v zákaznické zóně. Obnovu hesla v takovém nasazení povolte pouze u poskytovatele identity.
+Pokud firemní politika povoluje **pouze přihlášení přes SSO**, v současné verzi je třeba lokální přihlášení zakázat projektovou úpravou. Například vlastní serverový filtr může odmítnout přihlášení lokálním heslem v administraci i v zákaznické zóně. Obnovu hesla v takovém nasazení povolte pouze u poskytovatele identity.
+
+Pro obě zóny je v [plánu vývoje pro rok 2027](../../ROADMAP.md#2027) společný přepínač. Po jeho implementaci bude moci správce vynutit výhradní přihlášení přes firemní OAuth2 přímo v konfiguraci CMS. I v tomto režimu bude WebJET potřebovat lokální uživatelský profil pro evidenci skupin a oprávnění.
 
 Pro služby REST vypněte HTTP Basic odstraněním hodnoty `basic` ze seznamu `springSecurityAllowedAuths`. Pokud politika také vylučuje přístup přes API klíč, odstraňte také hodnotu `api-token`. Přihlášení lokálním přístupovým klíčem vypnete nastavením `password_passKeyEnabled=false`. Po změně nastavení restartujte aplikační server.
 

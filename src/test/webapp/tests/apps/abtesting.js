@@ -23,7 +23,7 @@ Scenario('vytvorenie stranok @singlethread', async ({I, DT, DTE}) => {
     I.waitForText('Záznamy 1 až 1 z 1', 10);
 
     //povol zobrazenie
-    I.click(pageTitle);
+    I.click(pageTitle, '#datatableInit tbody');
     DTE.waitForEditor();
     I.clickCss("#pills-dt-datatableInit-basic-tab");
     I.click(locate('.custom-control.form-switch').withChild('#DTE_Field_available_0').find('.form-check-label'));
@@ -42,7 +42,8 @@ Scenario('vytvorenie stranok @singlethread', async ({I, DT, DTE}) => {
 
     I.waitForText('Záznamy 1 až 1 z 1', 10);
 
-    I.click(pageTitle);
+    // The tree also contains the original page. Clicking it applies an ID filter.
+    I.click(pageTitle, '#datatableInit tbody');
     DTE.waitForEditor();
 
     await DTE.fillCkeditor("<p>This is an autotest</p><p>"+bvariantText+"</p>");

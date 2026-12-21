@@ -1,5 +1,78 @@
 let autocompleteAssetsPromise;
 
+/** A custom heading can itself contain a label for the checkbox. */
+function choiceLabel(input, heading) {
+    return Array.from(input.labels || []).find(label => !heading?.contains(label)) || input.parentElement;
+}
+
+function placeChoiceMark(mark, input, heading) {
+    const label = choiceLabel(input, heading);
+    if (mark.parentElement !== label) label.appendChild(mark);
+}
+
+function isChoiceInput(input) {
+    return input.type === 'checkbox' || input.type === 'radio';
+}
+
+/** A named choice belongs to its group even when its individual ID matches another field's name. */
+function findFieldElements(root, domId) {
+    const key = CSS.escape(domId);
+    const candidates = root.querySelectorAll(`[name="${key}"], [id="${key}"]`);
+    return Array.from(candidates).filter(input => !isChoiceInput(input) || (input.name || input.id) === domId);
+}
+
+/** Group choices within one step and move shared headings' required marks to the individual options. */
+function initChoiceGroups(root) {
+    const groups = [];
+    const checkboxesByHeading = new Map();
+    for (const element of root.querySelectorAll('[data-mf-heading]')) {
+        const domId = element.dataset.mfHeading;
+        const inputs = findFieldElements(root, domId).filter(isChoiceInput);
+        const heading = element.tagName === 'TEMPLATE' ? null : element;
+        const mark = (heading || element.content).querySelector('[data-mf-mark]');
+        if (!inputs.length || !mark) continue;
+
+        const group = { domId, heading, inputs, mark };
+        groups.push(group);
+        const label = heading?.dataset.mfCheckboxLabel;
+        const checkbox = label && inputs.find(input => input.type === 'checkbox');
+        if (!checkbox) continue;
+
+        group.checkbox = checkbox;
+        // The plain label omits links. Ignore inline formatting and attribute order when comparing them.
+        const links = Array.from(heading.querySelectorAll('a'), link => {
+            const attributes = link.getAttributeNames().sort().map(attr => [attr, link.getAttribute(attr)]);
+            return [link.textContent, attributes];
+        });
+        const key = JSON.stringify([label, links]);
+        if (!checkboxesByHeading.has(key)) checkboxesByHeading.set(key, []);
+        checkboxesByHeading.get(key).push(group);
+    }
+
+    const sharedHeadings = Array.from(checkboxesByHeading.values()).filter(peers => peers.length > 1);
+    for (const peers of sharedHeadings) {
+        for (const group of peers) {
+            group.checkboxPeers = peers;
+            placeChoiceMark(group.mark, group.checkbox, group.heading);
+        }
+    }
+    return { groups, sharedHeadings };
+}
+
+/** The read-only step preview uses the required state rendered by the server. */
+export function initPreviewChoiceMarks(root) {
+    const { groups, sharedHeadings } = initChoiceGroups(root);
+    for (const { heading, inputs, mark } of groups) {
+        if (heading || mark.hidden) continue;
+        const firstVisible = inputs.find(input => choiceLabel(input).getClientRects().length > 0);
+        if (firstVisible) placeChoiceMark(mark, firstVisible);
+    }
+    for (const peers of sharedHeadings) {
+        const first = peers.find(group => choiceLabel(group.checkbox, group.heading).getClientRects().length > 0);
+        for (const group of peers) group.heading.hidden = group !== first;
+    }
+}
+
 /**
  * Details emitted with the `WJ.multistepForm.stepShown` window event.
  *
@@ -63,6 +136,7 @@ export class MultistepForm {
 
         // Store submitted field values from previous steps for cross-step visibility conditions
         this.submittedValues = {};
+        this.trimFieldIds = new Set();
 
         // Maps logical form item IDs used by metadata/data to instance-specific DOM IDs.
         this.domIdPrefix = '';
@@ -71,12 +145,14 @@ export class MultistepForm {
         this._isNavigating = false;
         this._fieldValidationRequests = new Map();
         this._invalidFields = new Set();
+        this._fieldErrorDetails = new Map();
 
-        // Centralized map: element -> array of conditions (parsed once from data-visibility-condition attributes)
+        // Map each wrapper to its logical field ID and visibility conditions.
         this.visibilityConditions = new Map();
+        this.choiceGroups = new Map();
 
-        // Centralized map: element -> array of conditions for conditional requirement
-        this.requirementConditions = new Map();
+        // One update per logical field, even when several radios have their own rules.
+        this.requirementUpdates = new Map();
 
         //console.log('MultistepForm initialized with options: ', options);
 
@@ -162,7 +238,7 @@ export class MultistepForm {
             return;
         }
         this._cancelFieldValidation();
-        const url = `/rest/multistep-form/get-step?form-name=${encodeURIComponent(formName)}&step-id=${encodeURIComponent(stepId)}&language=${encodeURIComponent(this.language || '')}`;
+        const url = `/rest/v1/multistep-form/get-step?form-name=${encodeURIComponent(formName)}&step-id=${encodeURIComponent(stepId)}&language=${encodeURIComponent(this.language || '')}`;
         try {
             const r = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json', "X-CSRF-Token": this.csrf } });
             if (!r.ok) {
@@ -177,6 +253,8 @@ export class MultistepForm {
             const json = await r.json();
             const html = json.html || '';
             this.domIdPrefix = typeof json.domIdPrefix === 'string' ? json.domIdPrefix : '';
+            this.lastStep = json.lastStep;
+            this.trimFieldIds = new Set(json.trimFieldIds || []);
             const visibilityConditions = json.visibilityConditions || {};
             const requirementConditions = json.requirementConditions || {};
             const savedValues = json.savedValues || {};
@@ -228,6 +306,7 @@ export class MultistepForm {
 
             // Initialize conditional field visibility from server-provided map
             this._initConditionalVisibility(visibilityConditions);
+            this._initChoiceHeadings();
 
             // Initialize conditional field requirement from server-provided map
             this._initConditionalRequirement(requirementConditions);
@@ -236,7 +315,7 @@ export class MultistepForm {
             this.formName = formName;
             this.stepId = stepId;
             this._hasShownStep = true;
-            if (form && json.validateOnBlur === true) this._initFieldValidation(form);
+            if (form) this._initFieldValidation(form, json.validateOnBlur === true);
             if (holder) this._dispatchStepShown(holder, form, isInitialStep);
 
             if (scrollToForm && form) this._focusStep(form);
@@ -263,6 +342,11 @@ export class MultistepForm {
      */
     _disposeStep(holder) {
         this._cancelFieldValidation();
+        this._invalidFields.clear();
+        this._fieldErrorDetails.clear();
+        this.visibilityConditions.clear();
+        this.choiceGroups.clear();
+        this.requirementUpdates.clear();
         formTooltip.dispose(holder);
         holder.querySelectorAll('.wjdropzone').forEach(element => {
             const dropzone = element.dropzone;
@@ -309,21 +393,24 @@ export class MultistepForm {
 
         Object.entries(savedValues).forEach(([fieldId, rawValue]) => {
             const matchingControls = controls.filter(control => {
-                const grouped = control.type === 'checkbox' || control.type === 'radio';
-                const domKey = grouped ? (control.name || control.id) : (control.id || control.name);
+                const domKey = isChoiceInput(control) ? (control.name || control.id) : (control.id || control.name);
                 return domKey && this._toLogicalFieldId(domKey) === fieldId;
             });
 
-            const groupedControls = matchingControls.filter(control => control.type === 'checkbox' || control.type === 'radio');
+            const groupedControls = matchingControls.filter(isChoiceInput);
             if (groupedControls.length > 0) {
                 const selectedValues = this._getSavedGroupValues(rawValue, groupedControls);
                 groupedControls.forEach(control => { control.checked = selectedValues.includes(control.value); });
                 return;
             }
 
-            const value = rawValue == null ? '' : String(rawValue);
             matchingControls.forEach(control => {
-                if (control.type !== 'file') control.value = value;
+                if (control.type === 'select-multiple' && Array.isArray(rawValue)) {
+                    const selectedValues = new Set(rawValue);
+                    for (const option of control.options) option.selected = selectedValues.has(option.value);
+                } else if (control.type !== 'file') {
+                    control.value = rawValue == null ? '' : String(rawValue);
+                }
             });
         });
 
@@ -418,6 +505,15 @@ export class MultistepForm {
                 },
                 delay: 800,
                 minLength: Number.isNaN(minLength) ? 1 : minLength,
+                select: (event, ui) => {
+                    if (event.isDefaultPrevented() || !this.wrapper.contains(input)) return;
+                    // jQuery UI assigns the value silently. Notify dependent conditions of the actual choice.
+                    const fieldId = this._controlFieldId(input);
+                    input.value = ui.item.value;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (!this._isControlUnavailable(input) && this._hasValue(input.value)) this._resolveFieldError(fieldId, 'suggestion');
+                    return false;
+                },
                 open: () => $input.autocomplete('widget').outerWidth($input.outerWidth()),
                 position: { my: 'left top+2', at: 'left bottom', collision: 'flipfit' }
             });
@@ -458,17 +554,20 @@ export class MultistepForm {
     }
 
     /**
-     * Enable blur validation for text inputs and plain textareas in the current step.
+     * Resolve missing choices locally, independently of optional text validation.
      * @param {HTMLFormElement} form - Currently rendered step form.
+     * @param {boolean} validateOnBlur - Enable server checks for text controls.
      */
-    _initFieldValidation(form) {
-        const cancelFieldValidation = event => {
-            const fieldId = this._toLogicalFieldId(event.target.id || event.target.name);
-            this._fieldValidationRequests.get(fieldId)?.abort();
-            this._fieldValidationRequests.delete(fieldId);
-        };
-        form.addEventListener('input', cancelFieldValidation);
-        form.addEventListener('change', cancelFieldValidation);
+    _initFieldValidation(form, validateOnBlur) {
+        form.addEventListener('change', event => {
+            const input = event.target;
+            const fieldId = this._controlFieldId(input);
+            this._cancelFieldValidation(fieldId);
+            if (!input.matches('select, input[type="checkbox"], input[type="radio"]') || this._isControlUnavailable(input)) return;
+            this._resolveSelectionError(fieldId, input.selectedOptions);
+        });
+        if (!validateOnBlur) return;
+        form.addEventListener('input', event => this._cancelFieldValidation(this._controlFieldId(event.target)));
         form.addEventListener('focusout', event => {
             const input = event.target;
             if (!input.matches('input, textarea') || input.matches(':disabled') || input.readOnly) return;
@@ -481,7 +580,12 @@ export class MultistepForm {
     }
 
     /** Cancel requests whose values or step context are no longer current. */
-    _cancelFieldValidation() {
+    _cancelFieldValidation(fieldId) {
+        if (fieldId !== undefined) {
+            this._fieldValidationRequests.get(fieldId)?.abort();
+            this._fieldValidationRequests.delete(fieldId);
+            return;
+        }
         this._fieldValidationRequests.forEach(controller => controller.abort());
         this._fieldValidationRequests.clear();
     }
@@ -497,11 +601,11 @@ export class MultistepForm {
         const fieldId = this._toLogicalFieldId(input.id || input.name);
         if (!fieldId) return;
 
-        this._fieldValidationRequests.get(fieldId)?.abort();
+        this._cancelFieldValidation(fieldId);
         const controller = new AbortController();
         this._fieldValidationRequests.set(fieldId, controller);
         const value = input.value;
-        const url = new URL('/rest/multistep-form/validate-field', window.location.origin);
+        const url = new URL('/rest/v1/multistep-form/validate-field', window.location.origin);
         url.searchParams.set('form-name', this.formName);
         url.searchParams.set('step-id', this.stepId);
         url.searchParams.set('field-id', fieldId);
@@ -523,7 +627,7 @@ export class MultistepForm {
             if (controller.signal.aborted || this._isNavigating || !this.wrapper.contains(form)) return;
             if (value !== input.value || !form.contains(input)) return;
             if (response.ok && result.fieldErrors) {
-                this._showFieldError(fieldId, result.fieldErrors[fieldId] || '');
+                this._showFieldError(fieldId, result.fieldErrors[fieldId] || '', result.fieldErrorDetails?.[fieldId]);
             } else if (response.status === 400 && result.err_msg) {
                 this._showFieldError(fieldId, result.err_msg);
             }
@@ -546,29 +650,77 @@ export class MultistepForm {
         });
     }
 
+    /** A restored radio must meet the same conditions as a direct selection. */
+    _resolveSelectionError(fieldId, choices) {
+        if (!this._fieldErrorDetails.has(fieldId)) return;
+        const filled = Array.from(choices || this._getFieldElements(fieldId)).some(option => (option.selected || option.checked)
+            && !option.closest('[hidden]') && !this._isControlUnavailable(option) && this._hasValue(option.value));
+        if (filled) this._resolveFieldError(fieldId, 'selection');
+    }
+
+    /** A local choice proves presence. Only a fresh autocomplete suggestion confirms membership. */
+    _resolveFieldError(fieldId, reason) {
+        const detail = this._fieldErrorDetails.get(fieldId);
+        if (!detail) return;
+        if (detail.type === 'invalidOption' && reason === 'suggestion') {
+            this._showFieldError(fieldId, '');
+        } else if (reason === 'optional' && ['required', 'format'].includes(detail.type) && !this._hasValue(this._getFieldValue(fieldId))) {
+            // The server skips format rules for empty optional fields.
+            this._showFieldError(fieldId, '');
+        } else if (detail.type === 'required') {
+            this._showFieldError(fieldId, detail.remaining || '', { type: 'format' });
+        }
+    }
+
     /**
      * Render or clear field errors and update the associated controls' accessible state.
      * @param {string} fieldId - Logical field identifier.
      * @param {string} errorMessage - Localized messages separated by newlines, or empty to clear.
+     * @param {{type: string, remaining?: string}} [detail] - Server reason and any independent format errors.
      */
-    _showFieldError(fieldId, errorMessage) {
+    _showFieldError(fieldId, errorMessage, detail) {
+        const inputs = this._getFieldElements(fieldId);
+        const group = this.choiceGroups.get(inputs[0]);
+        if (group && group.lastVisibleIndex < 0) errorMessage = '';
+        if (errorMessage && detail) this._fieldErrorDetails.set(fieldId, detail);
+        else this._fieldErrorDetails.delete(fieldId);
         const containers = this.wrapper.getElementsByClassName('cs-error-' + this._toDomFieldId(fieldId));
-        const errorId = containers[0]?.id;
-        this._getFieldElements(fieldId).forEach(input => {
-            if (errorId) {
-                const descriptions = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
-                descriptions.add(errorId);
-                input.setAttribute('aria-describedby', [...descriptions].join(' '));
-            }
+        if (group) this._placeRadioError(group, errorMessage ? containers : null);
+        inputs.forEach(input => {
+            if (!group && containers[0]) this._replaceDescription(input, containers[0].id);
             input.setAttribute('aria-invalid', errorMessage ? 'true' : 'false');
             if (errorMessage) this._invalidFields.add(input);
             else this._invalidFields.delete(input);
         });
         for (const container of containers) {
+            if (group && container !== group.activeError) continue;
             container.innerHTML = errorMessage
                 ? `<ul class="mf-error-list">${String(errorMessage).split('\n').map(message => `<li>${message}</li>`).join('')}</ul>`
                 : '';
         }
+    }
+
+    /** Replace one description, preserving the field's other hints, headings and errors. */
+    _replaceDescription(input, descriptionId, previousId) {
+        const descriptions = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+        descriptions.delete(previousId);
+        if (descriptionId) descriptions.add(descriptionId);
+        if (descriptions.size) input.setAttribute('aria-describedby', [...descriptions].join(' '));
+        else input.removeAttribute('aria-describedby');
+    }
+
+    /** Standalone radios have one error slot per option. A custom template may share a single slot. */
+    _placeRadioError(group, containers) {
+        const previous = group.activeError;
+        const index = containers?.length === 1 ? 0 : group.lastVisibleIndex;
+        const target = containers?.[index];
+        if (previous === target) return;
+        if (previous) {
+            if (target) target.replaceChildren(...previous.childNodes);
+            else previous.replaceChildren();
+        }
+        group.inputs.forEach(input => this._replaceDescription(input, target?.id, previous?.id));
+        group.activeError = target;
     }
 
     /** Focus and reveal the first visible error in this form's document order after submission. */
@@ -586,8 +738,8 @@ export class MultistepForm {
     /**
      * Collect step values, synchronizing rich text and retaining empty draft selections.
      * @param {HTMLFormElement} form - Current step form.
-     * @param {boolean} [includeHidden=false] - Include hidden fields for draft preservation.
-     * @returns {{result: Object<string, string|string[]>, stepFieldIds: Set<string>}} Values and all current-step identifiers.
+     * @param {boolean} [includeHidden=false] - Preserve hidden fields and disabled choices in drafts.
+     * @returns {{result: Object<string, string|string[]>, draftValues: Object<string, string|string[]>, stepFieldIds: Set<string>}} Answers (or a full Back draft), hidden edits and all current-step identifiers.
      */
     _collectStepValues(form, includeHidden = false) {
         form.querySelectorAll('textarea.formsimple-wysiwyg').forEach(area => {
@@ -595,39 +747,48 @@ export class MultistepForm {
             if (editor && !editor.sourceMode()) editor.updateTextArea();
         });
         const result = {};
+        const draftValues = {};
         const stepFieldIds = new Set();
         form.querySelectorAll('input, textarea, select').forEach(el => {
             if (el.type === 'file' || el.classList.contains('uploadedObjectsInfo')) return;
-            if (includeHidden && (el.matches('.captcha, [name="wjcaptcha"], [name="wjcaptcha1"], [name="g-recaptcha-response"]') || el.closest('.form-group-captcha, .g-recaptcha'))) return;
+            const conditional = el.closest('.mf-visibility-animated');
+            const draft = includeHidden || (conditional !== null && this._isFieldHidden(conditional));
+            if (draft && (el.matches('.captcha, [name="wjcaptcha"], [name="wjcaptcha1"], [name="g-recaptcha-response"]') || el.closest('.form-group-captcha, .g-recaptcha'))) return;
 
             // Checkbox/radio options of a group share one name but have unique ids
             // (id="${id}-${value}"), so collect them by name to keep grouped values
             // together. Other fields are matched by id after the NAME->ID change, with
             // a name fallback for id-less elements (e.g. the multiupload dropzone inputs).
-            const isGrouped = el.type === 'checkbox' || el.type === 'radio';
-            const isCaptchaResponse = el.name === 'g-recaptcha-response';
-            const domKey = isGrouped || isCaptchaResponse ? (el.name || el.id) : (el.id || el.name);
-            if (!domKey) return;
-            const key = this._toLogicalFieldId(domKey);
+            const isGrouped = isChoiceInput(el);
+            const key = this._controlFieldId(el);
+            if (!key) return;
             stepFieldIds.add(key);
-            // Skip fields hidden by visibility conditions
-            if (!includeHidden && this._isFieldHidden(el.closest('.form-group') || el.parentElement)) return;
-            if (el.type === 'checkbox' || el.type === 'radio') {
-                if (includeHidden && !Object.hasOwn(result, key)) result[key] = [];
+            if (!draft && this._isControlUnavailable(el)) return;
+            const values = draft && !includeHidden ? draftValues : result;
+            if (el.type === 'select-multiple') {
+                values[key] = this._getMultiSelectValues(el, draft);
+                return;
+            }
+            if (isGrouped) {
+                if (draft && !Object.hasOwn(values, key)) values[key] = [];
                 if (!el.checked) return;
             }
-            const value = el.value;
-            if (Object.hasOwn(result, key)) {
-                if (Array.isArray(result[key])) {
-                    result[key].push(value);
+            const value = draft ? el.value : this._trimFieldValue(key, el.value);
+            if (Object.hasOwn(values, key)) {
+                if (Array.isArray(values[key])) {
+                    values[key].push(value);
                 } else {
-                    result[key] = [result[key], value];
+                    values[key] = [values[key], value];
                 }
             } else {
-                result[key] = value;
+                values[key] = value;
             }
         });
-        return { result, stepFieldIds };
+        // A visible radio selection takes precedence over hidden siblings with the same name.
+        for (const key of Object.keys(draftValues)) {
+            if (Object.hasOwn(result, key)) delete draftValues[key];
+        }
+        return { result, draftValues, stepFieldIds };
     }
 
     /**
@@ -636,7 +797,7 @@ export class MultistepForm {
      * @returns {Promise<boolean>} Whether the draft was saved and navigation may continue.
      */
     async _saveStepDraft(form) {
-        const url = new URL('/rest/multistep-form/save-draft', window.location.origin);
+        const url = new URL('/rest/v1/multistep-form/save-draft', window.location.origin);
         url.searchParams.set('form-name', this.formName);
         url.searchParams.set('step-id', this.stepId);
         url.searchParams.set('language', this.language || '');
@@ -681,7 +842,9 @@ export class MultistepForm {
 
         const url = new URL(form.getAttribute('action'), window.location.origin);
         url.searchParams.set('language', this.language || '');
-        const { result, stepFieldIds } = this._collectStepValues(form);
+        const { result, draftValues, stepFieldIds } = this._collectStepValues(form);
+        // Only a server that identifies a non-final step needs the hidden edits for a later return.
+        const sendDraft = this.lastStep === false && Object.keys(draftValues).length > 0;
 
         try {
             const resp = await fetch(url.toString(), {
@@ -692,13 +855,18 @@ export class MultistepForm {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-Token': this.csrf
                 },
-                body: JSON.stringify(result)
+                body: JSON.stringify(sendDraft ? { ...result, draftValues } : result)
             });
 
             const text = await resp.text();
             let parsed;
             try { parsed = JSON.parse(text); } catch (_) { parsed = { raw: text }; }
 
+            if (parsed.errorStepId && String(parsed.errorStepId) !== String(this.stepId)) {
+                if (!await this._saveStepDraft(form)) return;
+                await this.loadStep(this.formName, parsed.errorStepId);
+                if (String(this.stepId) !== String(parsed.errorStepId)) return;
+            }
             if (resp.ok === true) {
                 if (!parsed.fieldErrors || Object.keys(parsed.fieldErrors).length === 0) {
                     // Replace this step's cache, including fields cleared or hidden after going back.
@@ -764,8 +932,13 @@ export class MultistepForm {
      * Hide and clear any field/global error messages in the UI.
      */
     hideErrors() {
+        this._fieldErrorDetails.clear();
         this.wrapper.querySelectorAll('div.cs-error').forEach(container => { container.textContent = ''; });
-        this._invalidFields.forEach(input => { input.setAttribute('aria-invalid', 'false'); });
+        this._invalidFields.forEach(input => {
+            const group = this.choiceGroups.get(input);
+            if (group?.activeError) this._placeRadioError(group, null);
+            input.setAttribute('aria-invalid', 'false');
+        });
         this._invalidFields.clear();
         const danger = this.wrapper.querySelector('div.alert.alert-danger');
         if (danger) {
@@ -773,6 +946,12 @@ export class MultistepForm {
             if (ul) ul.innerHTML = '';
             danger.style.display = 'none';
         }
+    }
+
+    /** Grouped options have a shared name and distinct DOM IDs. */
+    _controlFieldId(control) {
+        const useName = isChoiceInput(control) || control.name === 'g-recaptcha-response';
+        return this._toLogicalFieldId(useName ? (control.name || control.id) : (control.id || control.name));
     }
 
     /**
@@ -798,39 +977,123 @@ export class MultistepForm {
     /**
      * Find DOM elements belonging to a logical form item ID.
      * @param {string} logicalId - Unprefixed form item identifier.
-     * @returns {NodeListOf<Element>} Matching form controls.
+     * @returns {Element[]} Matching form controls.
      */
     _getFieldElements(logicalId) {
-        const domId = this._toDomFieldId(logicalId);
-        return this.wrapper.querySelectorAll(`[name="${domId}"], [id="${domId}"]`);
+        return findFieldElements(this.wrapper, this._toDomFieldId(logicalId));
+    }
+
+    /** Link standalone options by their submitted key, including radios separated by other fields or columns. */
+    _initChoiceHeadings() {
+        const { groups, sharedHeadings } = initChoiceGroups(this.wrapper);
+        for (const group of groups) {
+            const { heading, inputs, mark } = group;
+            group.defaultRequired = !mark.hidden;
+            group.requirements = new Array(inputs.length);
+            if (heading) {
+                heading.id = `mf-heading-${group.domId}`;
+                heading.classList.add('mf-visibility-animated');
+                if (group.checkboxPeers) group.descriptionId = heading.id;
+            }
+            inputs.forEach(input => {
+                this.choiceGroups.set(this._controlWrapper(input), group);
+                if (input.type === 'radio') this.choiceGroups.set(input, group);
+                if (heading) {
+                    const hint = input.getAttribute('aria-describedby') || '';
+                    input.setAttribute('aria-describedby', `${heading.id} ${hint}`.trim());
+                }
+            });
+            this._syncChoiceGroup(group, false);
+        }
+        for (const peers of sharedHeadings) this._syncCheckboxHeadings(peers);
+    }
+
+    /** Checkboxes with matching text and links share the first visible heading but keep their own required marks. */
+    _syncCheckboxHeadings(peers) {
+        const first = peers.find(group => !this._isFieldHidden(this._controlWrapper(group.checkbox)));
+        const descriptionId = first?.heading.id;
+        for (const group of peers) {
+            this._setFieldVisibility(group.heading, group === first, false);
+            if (group.descriptionId !== descriptionId) {
+                group.inputs.forEach(input => this._replaceDescription(input, descriptionId, group.descriptionId));
+                group.descriptionId = descriptionId;
+            }
+        }
+    }
+
+    /** Keep the marker on the heading or first visible option and the error on the last visible one. */
+    _syncChoiceGroup(group, animate) {
+        const { inputs, heading, mark } = group;
+        // Evaluate all visible options together before releasing a shared error.
+        const visible = inputs.map(input => !this._isFieldHidden(this._controlWrapper(input)));
+        const groupRequired = visible.some((isVisible, index) => {
+            if (!isVisible) return false;
+            const conditions = group.requirements[index];
+            return conditions ? this._conditionsMet(conditions) : group.defaultRequired;
+        });
+        if (!mark.hidden && !groupRequired) this._releaseRequirement(inputs[0]);
+        mark.hidden = !groupRequired;
+
+        const firstVisible = inputs[visible.indexOf(true)];
+        group.lastVisibleIndex = visible.lastIndexOf(true);
+        inputs.forEach((input, index) => {
+            const required = groupRequired && visible[index];
+            if (required) input.dataset.requirementRequired = 'true';
+            else delete input.dataset.requirementRequired;
+            if (input.type === 'checkbox' || input.hasAttribute('aria-required')) {
+                input.setAttribute('aria-required', String(required));
+            }
+        });
+
+        if (group.activeError && firstVisible) {
+            this._placeRadioError(group, this.wrapper.getElementsByClassName('cs-error-' + group.domId));
+        }
+        if (group.checkboxPeers) return;
+        if (heading) {
+            this._setFieldVisibility(heading, Boolean(firstVisible), animate);
+        } else if (firstVisible) {
+            placeChoiceMark(mark, firstVisible);
+        }
     }
 
     /**
      * Resolve a field wrapper (.form-group) by itemFormId.
      * Supports standard inputs as well as label-only rows rendered without inputs.
-     * @param {string} itemFormId - Form item identifier.
+     * @param {string} target - Form item identifier, optionally followed by the individual radio's :index.
      * @returns {HTMLElement|null} Matched field wrapper or null.
      */
-    _resolveFieldWrapper(itemFormId) {
-        if (!itemFormId) return null;
+    _resolveFieldWrapper(target) {
+        if (!target) return null;
 
-        const domId = this._toDomFieldId(itemFormId);
-        const input = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (input) return input.closest('.form-group') || input.parentElement;
+        const [itemFormId, radioIndex] = target.split(':');
+        const controls = this._getFieldElements(itemFormId);
+        if (radioIndex !== undefined) {
+            const radio = controls.filter(input => input.type === 'radio')[radioIndex];
+            return radio ? radio.closest('.form-check, .form-group') || radio.parentElement : null;
+        }
+        if (controls.length) return this._controlWrapper(controls[0]);
 
-        const label = this.wrapper.querySelector(`label[for="${domId}"]`);
+        const label = this.wrapper.querySelector(`label[for="${CSS.escape(this._toDomFieldId(itemFormId))}"]`);
         if (label) return label.closest('.form-group') || label.parentElement;
 
         return null;
     }
 
+    /** Observe same-step answers used by either kind of condition. */
+    _onConditionChange(fieldId, update) {
+        this._getFieldElements(fieldId).forEach(el => {
+            const eventType = isChoiceInput(el) ? 'change' : 'input';
+            el.addEventListener(eventType, update);
+            if (el.matches('select, input[data-ac-url]')) el.addEventListener('change', update);
+        });
+    }
+
     /**
      * Initialize conditional visibility for fields in the current step.
-     * Uses the server-provided visibilityConditions map (itemFormId -> {conditions, hidden})
-     * instead of parsing from DOM attributes.
+     * Individual radio targets include the option index within their shared field name.
      * Attaches change listeners to referenced fields on the same step.
      * Conditions are evaluated in order using the preceding condition's AND/OR join operator.
-     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by logical field ID.
+     * @param {Object<string, {conditions: MultistepFormCondition[], hidden: boolean}>} visibilityConditionsMap - Conditions and initial hidden state keyed by target.
      */
     _initConditionalVisibility(visibilityConditionsMap) {
         // Clear conditions from any previous step
@@ -838,7 +1101,8 @@ export class MultistepForm {
 
         if (!visibilityConditionsMap || Object.keys(visibilityConditionsMap).length === 0) return;
 
-        // For each entry, find the target wrapper element via the field's name/id
+        // One change may hide one option and reveal another in the same group.
+        const dependents = new Map();
         for (const [itemFormId, entry] of Object.entries(visibilityConditionsMap)) {
             const conditions = entry.conditions;
             if (!Array.isArray(conditions) || conditions.length === 0) continue;
@@ -854,128 +1118,102 @@ export class MultistepForm {
                 this._setFieldVisibility(field, false, false);
             }
 
-            this.visibilityConditions.set(field, conditions);
-        }
-
-        // Attach listeners and evaluate initial state from the centralized map
-        this.visibilityConditions.forEach((conditions, field) => {
-            conditions.forEach(cond => {
-                const fieldId = cond.fieldId;
+            this.visibilityConditions.set(field, { fieldId: itemFormId.split(':')[0], conditions });
+            conditions.forEach(({ fieldId }) => {
                 if (!fieldId) return;
-
-                // Find the referenced input/select/textarea on the current step
-                const referencedElements = this._getFieldElements(fieldId);
-
-                referencedElements.forEach(el => {
-                    const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
-                    el.addEventListener(eventType, () => this._evaluateConditions(field, conditions));
-                    // Also listen to 'change' for select elements
-                    if (el.tagName === 'SELECT') {
-                        el.addEventListener('change', () => this._evaluateConditions(field, conditions));
-                    }
-                });
+                if (!dependents.has(fieldId)) dependents.set(fieldId, new Set());
+                dependents.get(fieldId).add(field);
             });
+        }
+        dependents.forEach((fields, fieldId) => this._onConditionChange(fieldId, () => this._updateVisibility(fields)));
+        this._updateVisibility(this.visibilityConditions.keys());
+    }
 
-            // Evaluate conditions initially
-            this._evaluateConditions(field, conditions);
-        });
+    /** Reconcile group errors only after all options affected by the same input have settled. */
+    _updateVisibility(fields) {
+        const changed = new Map();
+        for (const field of fields) this._evaluateConditions(field, changed);
+        for (const [fieldId, field] of changed) {
+            const group = this.choiceGroups.get(field);
+            if (group) {
+                this._syncChoiceGroup(group, true);
+                if (group.checkboxPeers) this._syncCheckboxHeadings(group.checkboxPeers);
+                // Revealing a checked radio does not fire a change event on it.
+                if (group.inputs[0].type === 'radio') this._resolveSelectionError(fieldId, group.inputs);
+            }
+            if (!this._isFieldHidden(field)) continue;
+            const controls = this._getFieldElements(fieldId);
+            if (controls.every(control => this._isFieldHidden(this._controlWrapper(control)))) {
+                this._cancelFieldValidation(fieldId);
+                if (controls.some(control => this._invalidFields.has(control))) this._showFieldError(fieldId, '');
+            }
+        }
+        if (changed.size) this.requirementUpdates.forEach(update => update());
     }
 
     /**
      * Evaluate all conditions for a conditional field and show/hide it.
      * @param {HTMLElement} field - The field wrapper element controlled by the conditions.
-     * @param {MultistepFormCondition[]} conditions - Ordered comparisons joined by the preceding condition's AND/OR operator.
+     * @param {Map<string, HTMLElement>} changed - One changed wrapper per logical field.
+     * @param {Set<HTMLElement>} [active] - Wrappers already being evaluated in this dependency chain.
      */
-    _evaluateConditions(field, conditions) {
-        let combinedResult = null;
-        let prevJoinOperator = 'AND';
-
-        for (const cond of conditions) {
-            const fieldId = cond.fieldId;
-            const operator = cond.operator || 'equals';
-            const requiredValue = cond.value || '';
-            const caseInsensitive = cond.caseInsensitive === true;
-            if (!fieldId) continue;
-
-            // Get the current value of the referenced field
-            const currentValue = this._getFieldValue(fieldId);
-            const met = this._evaluateOperator(operator, currentValue, requiredValue, caseInsensitive);
-
-            if (combinedResult === null) {
-                combinedResult = met;
-            } else if (prevJoinOperator === 'OR') {
-                // Use joinOperator from the PREVIOUS condition (postfix operator)
-                combinedResult = combinedResult || met;
-            } else {
-                combinedResult = combinedResult && met;
-            }
-            prevJoinOperator = cond.joinOperator || 'AND';
-        }
-
-        const allMet = combinedResult == null ? true : combinedResult;
-
+    _evaluateConditions(field, changed, active = new Set()) {
+        const { fieldId: targetId, conditions } = this.visibilityConditions.get(field);
+        const allMet = this._conditionsMet(conditions);
+        const wasVisible = !this._isFieldHidden(field);
         this._setFieldVisibility(field, allMet, true);
 
-        // Re-evaluate requirement conditions since visibility may affect them
-        this.requirementConditions.forEach((reqConds, reqField) => {
-            this._evaluateRequirementConditions(reqField, reqConds);
-        });
+        // Visibility can change the effective answer without firing an input or change event.
+        if (wasVisible !== allMet) {
+            changed.set(targetId, field);
+            active.add(field);
+            this.visibilityConditions.forEach(({ conditions: rules }, target) => {
+                if (!active.has(target) && rules.some(rule => rule.fieldId === targetId)) {
+                    this._evaluateConditions(target, changed, active);
+                }
+            });
+            active.delete(field);
+        }
     }
 
     /**
      * Initialize conditional requirement for fields in the current step.
-     * Uses the server-provided requirementConditions map (itemFormId -> {conditions, required}).
-     * @param {Object<string, {conditions: MultistepFormCondition[], required: boolean}>} requirementConditionsMap - Conditions and initial required state keyed by logical field ID.
+     * @param {Object<string, {conditions: MultistepFormCondition[], required: boolean}>} requirementConditionsMap - Rules keyed by field ID or field ID:index for individual radios.
      */
     _initConditionalRequirement(requirementConditionsMap) {
-        // Clear conditions from any previous step
-        this.requirementConditions.clear();
-
-        if (!requirementConditionsMap || Object.keys(requirementConditionsMap).length === 0) return;
-
-        for (const [itemFormId, entry] of Object.entries(requirementConditionsMap)) {
-            const conditions = entry.conditions;
+        for (const [target, { conditions }] of Object.entries(requirementConditionsMap)) {
             if (!Array.isArray(conditions) || conditions.length === 0) continue;
 
+            const [itemFormId, index] = target.split(':');
             const field = this._resolveFieldWrapper(itemFormId);
             if (!field) continue;
 
-            // Apply server-side requirement state for cross-step conditions
-            if (entry.required) {
-                this._setFieldRequired(field, true);
+            const group = this.choiceGroups.get(field);
+            if (group) {
+                // Checkboxes and older step responses have one rule for the whole field.
+                if (index === undefined) group.requirements.fill(conditions);
+                else group.requirements[index] = conditions;
             }
 
-            this.requirementConditions.set(field, conditions);
+            if (!this.requirementUpdates.has(itemFormId)) {
+                this.requirementUpdates.set(itemFormId, group
+                    ? () => this._syncChoiceGroup(group, false)
+                    : () => this._setFieldRequired(field, this._conditionsMet(conditions)));
+            }
+            const update = this.requirementUpdates.get(itemFormId);
+            for (const { fieldId } of conditions) {
+                if (fieldId) this._onConditionChange(fieldId, update);
+            }
         }
-
-        // Attach listeners and evaluate initial state
-        this.requirementConditions.forEach((conditions, field) => {
-            conditions.forEach(cond => {
-                const fieldId = cond.fieldId;
-                if (!fieldId) return;
-
-                const referencedElements = this._getFieldElements(fieldId);
-
-                referencedElements.forEach(el => {
-                    const eventType = (el.type === 'checkbox' || el.type === 'radio') ? 'change' : 'input';
-                    el.addEventListener(eventType, () => this._evaluateRequirementConditions(field, conditions));
-                    if (el.tagName === 'SELECT') {
-                        el.addEventListener('change', () => this._evaluateRequirementConditions(field, conditions));
-                    }
-                });
-            });
-
-            // Evaluate conditions initially
-            this._evaluateRequirementConditions(field, conditions);
-        });
+        this.requirementUpdates.forEach(update => update());
     }
 
     /**
-     * Evaluate all requirement conditions for a field and toggle its required state.
-     * @param {HTMLElement} field - The field wrapper element.
+     * Evaluate visibility and requirement rules in the same order as the server.
      * @param {MultistepFormCondition[]} conditions - Ordered comparisons joined by the preceding condition's AND/OR operator.
+     * @returns {boolean} Whether the combined condition is met.
      */
-    _evaluateRequirementConditions(field, conditions) {
+    _conditionsMet(conditions) {
         let combinedResult = null;
         let prevJoinOperator = 'AND';
 
@@ -1000,14 +1238,7 @@ export class MultistepForm {
             prevJoinOperator = cond.joinOperator || 'AND';
         }
 
-        let allMet = combinedResult == null ? true : combinedResult;
-
-        // If field is hidden by visibility conditions, don't make it required
-        if (this._isFieldHidden(field)) {
-            allMet = false;
-        }
-
-        this._setFieldRequired(field, allMet);
+        return combinedResult ?? true;
     }
 
     /**
@@ -1024,6 +1255,12 @@ export class MultistepForm {
         const shouldAnimate = animate && this._prefersReducedMotion() === false;
         const currentlyHidden = this._isFieldHidden(field);
         const fieldColumn = field.parentElement?.classList.contains('col') ? field.parentElement : null;
+        const hideColumn = () => {
+            // The first option may share its column with a still-visible heading.
+            if (fieldColumn && Array.from(fieldColumn.children).every(child => child.tagName === 'TEMPLATE' || this._isFieldHidden(child))) {
+                fieldColumn.classList.add('mf-field-column-hidden');
+            }
+        };
 
         // Avoid replaying animations when visibility state has not changed.
         if (visible && !currentlyHidden) {
@@ -1031,7 +1268,7 @@ export class MultistepForm {
             return;
         }
         if (!visible && currentlyHidden) {
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             return;
         }
 
@@ -1079,7 +1316,7 @@ export class MultistepForm {
             field.classList.remove('mf-hide', 'mf-enter');
             field.classList.add('mf-collapsed');
             field.style.maxHeight = '0px';
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             return;
         }
 
@@ -1097,7 +1334,7 @@ export class MultistepForm {
             field.classList.remove('mf-hide');
             field.classList.add('mf-hidden');
             field.style.maxHeight = '0px';
-            fieldColumn?.classList.add('mf-field-column-hidden');
+            hideColumn();
             if (field._visibilityTimeoutId) {
                 window.clearTimeout(field._visibilityTimeoutId);
                 field._visibilityTimeoutId = null;
@@ -1107,6 +1344,25 @@ export class MultistepForm {
         field._visibilityTimeoutId = window.setTimeout(finishHide, transitionDurationMs);
     }
 
+    /** A radio option can have its own visibility wrapper inside the group. */
+    _controlWrapper(control) {
+        return control.closest('.mf-visibility-animated, .form-group') || control.parentElement;
+    }
+
+    /** Submission and conditions ignore hidden controls and disabled selections. */
+    _isControlUnavailable(control) {
+        if (control.matches(':disabled')) return true;
+        if (control.type === 'select-one' && control.selectedOptions[0]?.matches(':disabled')) return true;
+        return this._isFieldHidden(this._controlWrapper(control));
+    }
+
+    /** Drafts retain selected options even when the option or its optgroup is disabled. */
+    _getMultiSelectValues(select, includeDisabled = false) {
+        return Array.from(select.selectedOptions)
+            .filter(option => includeDisabled || !option.matches(':disabled'))
+            .map(option => option.value);
+    }
+
     /**
      * Determine whether a field should be treated as hidden.
      * @param {HTMLElement|null} field - The field wrapper element, if present.
@@ -1114,7 +1370,17 @@ export class MultistepForm {
      */
     _isFieldHidden(field) {
         if (!field) return true;
-        return field.style.display === 'none' || field.classList.contains('mf-hide') || field.classList.contains('mf-collapsed');
+        return field.style.display === 'none' || field.classList.contains('mf-hide')
+            || (field.classList.contains('mf-collapsed') && !field.classList.contains('mf-enter'));
+    }
+
+    /** Clear obsolete validation only when the entire field becomes optional. */
+    _releaseRequirement(control) {
+        const fieldId = this._controlFieldId(control);
+        if (!this._hasValue(this._getFieldValue(fieldId))) {
+            this._cancelFieldValidation(fieldId);
+        }
+        this._resolveFieldError(fieldId, 'optional');
     }
 
     /**
@@ -1124,6 +1390,8 @@ export class MultistepForm {
      */
     _setFieldRequired(field, required) {
         const inputs = field.querySelectorAll('input, select, textarea');
+        if (!required && inputs[0]?.dataset.requirementRequired === 'true') this._releaseRequirement(inputs[0]);
+        if (this._isFieldHidden(field)) required = false;
         const label = field.querySelector('label');
 
         inputs.forEach(input => {
@@ -1191,6 +1459,26 @@ export class MultistepForm {
         }
     }
 
+    /** Match Java String.trim(), which removes only characters up to U+0020. */
+    _trimFieldValue(fieldId, value) {
+        if (!this.trimFieldIds.has(fieldId)) return value;
+        let start = 0;
+        let end = value.length;
+        while (start < end && value.charCodeAt(start) <= 32) start++;
+        while (end > start && value.charCodeAt(end - 1) <= 32) end--;
+        return value.slice(start, end);
+    }
+
+    /** Java Character.isWhitespace includes control separators and excludes non-breaking spaces. */
+    _hasValue(value) {
+        return /[^\p{Separator}\t-\r\u001C-\u001F]|[\u00A0\u2007\u202F]/u.test(value ?? '');
+    }
+
+    /** Skip blank choices just as MultistepFormsService.asArray does for conditions. */
+    _joinConditionValues(values) {
+        return values.filter(value => this._hasValue(value)).join(',');
+    }
+
     /**
      * Get the current value of a form field by its name/id.
      * Handles radio buttons, checkboxes, and standard inputs.
@@ -1198,33 +1486,31 @@ export class MultistepForm {
      * @returns {string} The current value of the field.
      */
     _getFieldValue(fieldId) {
-        const domId = this._toDomFieldId(fieldId);
-
-        // Check radio buttons first (radios share name, IDs are unique per option)
-        const radios = this.wrapper.querySelectorAll(`input[type="radio"][name="${domId}"]`);
+        const controls = this._getFieldElements(fieldId);
+        const radios = controls.filter(input => input.type === 'radio');
         if (radios.length > 0) {
             for (const radio of radios) {
-                if (radio.checked) return radio.value;
+                if (radio.checked && !this._isControlUnavailable(radio)) return radio.value;
             }
             return '';
         }
 
-        // Check checkboxes (checkboxes share name, IDs are unique per option)
-        const checkboxes = this.wrapper.querySelectorAll(`input[type="checkbox"][name="${domId}"]`);
+        const checkboxes = controls.filter(input => input.type === 'checkbox');
         if (checkboxes.length > 0) {
-            const checked = [];
-            checkboxes.forEach(cb => { if (cb.checked) checked.push(cb.value); });
-            return checked.join(',');
+            const checked = checkboxes.filter(input => input.checked && !this._isControlUnavailable(input));
+            return this._joinConditionValues(checked.map(input => input.value));
         }
 
         // Standard input/select/textarea
-        const el = this.wrapper.querySelector(`[name="${domId}"], [id="${domId}"]`);
-        if (el) return el.value || '';
+        const el = controls[0];
+        if (el && this._isControlUnavailable(el)) return '';
+        if (el?.type === 'select-multiple') return this._joinConditionValues(this._getMultiSelectValues(el));
+        if (el) return this._trimFieldValue(fieldId, el.value || '');
 
         // Fallback to stored values from previous steps
         if (Object.hasOwn(this.submittedValues, fieldId)) {
             const val = this.submittedValues[fieldId];
-            return Array.isArray(val) ? val.join(',') : (val || '');
+            return Array.isArray(val) ? this._joinConditionValues(val) : (val || '');
         }
         return '';
     }
@@ -1284,7 +1570,7 @@ export class MultistepForm {
         const fieldErrors = response.fieldErrors || {};
         if (fieldErrors && Object.keys(fieldErrors).length > 0) {
             for (const [fieldName, errorMsg] of Object.entries(fieldErrors)) {
-                this._showFieldError(fieldName, errorMsg);
+                this._showFieldError(fieldName, errorMsg, response.fieldErrorDetails?.[fieldName]);
             }
             this._focusFirstError();
             return;

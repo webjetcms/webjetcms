@@ -7,10 +7,12 @@
   - [Prerequisites and versions](/install/versions.md)
   - [Setting up a new installation](/install/setup/README.md)
   - [Run in containers](/install/containers.md)
+  - [Run in Azure](/install/azure.md)
   - [Setting the license number](/install/license/README.md)
 - Configuration
   - [Basic configuration](/install/config/README.md)
   - [External Configuration](/install/external-configuration.md)
+  - [S3 storage](/install/s3-storage.md)
   - [Spam protection](/install/config/spam-protection.md)
   - [DB with read rights](/install/config/ro-user.md)
   - Authorization

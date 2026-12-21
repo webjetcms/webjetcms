@@ -18,7 +18,7 @@ import sk.iway.iwcm.components.basket.support.MethodDto;
 @RestController
 public class DeliveryMethodsController {
 
-    @GetMapping(value = "/rest/apps/eshop/modeOfTransports", produces = "application/json")
+    @GetMapping(value = {"/rest/v1/apps/eshop/modeOfTransports", "/rest/apps/eshop/modeOfTransports"}, produces = "application/json")
     public List<MethodDto> getDeliveryMethodsDtos(@RequestParam("country" )String country, HttpServletRequest request) {
         List<MethodDto> methods = EshopService.getInstance().getModeOfTransports(request, country);
         if (PriceRoundingService.isEnabled()) {

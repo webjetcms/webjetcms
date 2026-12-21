@@ -377,6 +377,14 @@ public class BasketInvoiceEntity extends ActiveRecordRepository implements Seria
 	// @jakarta.persistence.Convert(converter = AllowHtmlAttributeConverter.class)
 	// private String htmlCode;
 
+	/** Older orders may have no language recorded at checkout. */
+	public String resolveEmailLanguage() {
+		if (Tools.isEmpty(userLng)) {
+			return Constants.getString("defaultLanguage");
+		}
+		return userLng;
+	}
+
 	/**
 	 * Vypocita autorizacny token k objednavke. Ako autorizacny token
 	 * sa vezme retazec "INV"+id objednavky+Constants.getInstallName()

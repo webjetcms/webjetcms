@@ -1,6 +1,16 @@
 # Setting
 
-This document describes the management and configuration of AI assistants in WebJET CMS. In the **AI assistants** section, you can create and edit individual assistants, with each entry representing a specific type of action with a selected AI service provider. The settings allow you to specify where (in which table) and for which field or fields the given assistant will be available, i.e. it will perform the set action.
+In the **AI Tools** section, you will set up assistants, their common procedures, and access to WebJET CMS operations:
+
+| Menu item | What you will set or find out in it | Example |
+| --- | --- | --- |
+| **Assistants** | The provider, model, instructions, and fields where the assistant will be offered. | The assistant will prepare the page content according to the input in the chat. |
+| **[Tools](../tools/README.md) ** | Overview of available operations, their arguments and responses. | `webpages_add` saves a new page to the selected folder. |
+| **[Skills](../skills/README.md) ** | A reusable procedure that you assign to one or more assistants. | The process of creating a working version of the page. |
+
+A skill describes ** how to do something**, a tool performs **a specific operation**. The assistant can use both according to the links in its instructions and the permissions of the logged-in user. Creating a skill alone does not assign it to the assistant.
+
+You can [import or update ready-made assistants from GitHub](../github/README.md). You need the **AI Tools** permission to manage them. The settings and import apply to the currently selected domain.
 
 The **Status** column in the assistant list shows the possible states:
 
@@ -87,11 +97,48 @@ This tab is used to select the AI ​​service provider that will be used to pr
 
 ![](datatable-provider-tab.png)
 
+<a id="karta---inštrukcie"></a>
+
 ### Card - Instructions
 
 On the **Instructions** tab, you can see the full current text of the assistant prompt. With the permission to manage AI assistants (`cmp_ai_tools`), you can edit it and save it directly in the administration. You can find examples in the chapter [Writing instructions](../instructions/README.md).
 
 WebJET CMS does not store separate versions of instructions that you can select and restore. You can read the previous version in the audit if the audit recorded it in full when the change was made. [Audit of instructions and responses](#audit-of-instructions-and-responses)
+
+The links panel is available for the **Generate Text** and **Chat** actions, if supported by the selected provider. Links are not processed for the **Browser** provider, local translation, and local embeddings. Place the cursor in the instructions where you want to insert a link. The **Links** panel opens on the **Tools** tab. In the **Search Group** field, you can select a group by name and filter its tools by HTTP method.
+
+If you do not assign specific tools, groups, or skills to the assistant in **chat**, it can use all tools available to the logged-in user, including writing tools. This also applies to older instructions that reference `ai_tools_preview`, if the other links are only for browsing catalogs and loading definitions or skills.
+
+For example, when requesting to create a page, it searches for the tool `ai_tools_preview` and loads its parameters via `ai_tools_details`. If the user has permission `cmp_ai_tools`, the assistant can also search for a procedure in the current domain via `ai_skill_preview` and load it via `ai_tools_load_skill`.
+
+To limit an assistant to selected operations, assign it a specific tool, group, or skill. WebJET then allows only the assigned operations that the user has permission to perform. It evaluates references on every request, even for existing assistants and assistants imported from GitHub.
+
+In the instruction text, links to skills have a purple background and links to groups have a light yellow background. The tool color corresponds to its HTTP method label in the **References** panel (green for `GET`, blue for `POST`, red for `DELETE`). They will also be highlighted when hand-writing after entering a closing parenthesis.
+
+- Click on the tool name to insert, for example, `@tool(configuration_get_autocomplete_detail)`.
+- Use the **Insert group** button to insert, for example, `@group(configuration)`. When launched, the assistant will make available the tools that currently belong to the group and to which the user has authorization.
+
+![Assign tools via the Links panel in the assistant instructions](assistant-tools.png)
+
+On the **Skills** tab, you can search for a skill by name or description. Click on the line to insert a link, for example `@skill(Kontrola konfigurácie)`. When you return to the **Tools** tab, the group and HTTP method will remain selected. For instructions on how to create one, see [Skills](../skills/README.md).
+
+![Find and assign a skill to an assistant](assistant-skills.png)
+
+When changing the provider to **Browser**, remove all references to `@skill(...)`, `@tool(...)`, and `@group(...)` from the instructions so that the assistant can be saved. In older assistants with this provider, the references are ignored at launch.
+
+To remove a tool or skill, delete the links that assign it and click **Save**. After removing the last assignment, the assistant can use all tools available to the user in the chat again. Click **Cancel** to keep the original assignments.
+
+If you reference the same skill multiple times, it will only appear once in the list of assigned skills. A tool that you reference directly, through a group, or across multiple skills will also only appear once in the list of available tools.
+
+When manually assigned, the assistant initially receives a brief list of assigned tools with a name and a short description. When loading a skill, it also receives the input schemes of the allowed tools, which the skill lists via `@tool(...)`. Missing input schemes, for example for tools assigned only via `@group(...)`, are requested by the tool `ai_tools_details`. It receives the output scheme only with the parameter `includeOutputSchema=true`. This tool is made available automatically; you do not need to add it to the instructions. It can load multiple related definitions with a single call.
+
+To share the page creation process, for example, create a **Webpages Management** skill, put `@tool(webpages_add)` in it, and assign it to the assistant. After selecting the target folder, the assistant can directly call the tool, for example with arguments `{"groupId":25,"body":{"title":"O nás","data":"<p>Náš tím</p>"}}`. WebJET loads the template and default folder settings. The page name `title` is required. Omitting `data` will keep the default content and the page name will be used for the name in the menu `navbar`. The page is saved as a working version. If the user requests to publish, the assistant sets `publish` to `true` and WebJET uses the normal publishing or approval process. The page ID and any version IDs can be found in the response after saving.
+
+In a chat with conversation retention, WebJET for OpenAI uses native function calls if the selected model supports them. With a native call, the assistant receives the input schema of the tool specified directly in the instructions via `@tool(...)` already in the first step, if the user has permission to use the tool. After loading a skill or definition, WebJET offers the model the current schema of the tool in all subsequent steps of the same question. For a new question, the selection starts again.
+
+Gemini uses the WebJET text protocol for new queries. With this protocol, the assistant can reuse a definition that it already has in context and whose version has not changed. Single requests without history resend the results of previous steps.
+
+If you want to make `ai_tools_preview` available even when manually assigning other tools, enter `@group(ai)` or `@tool(ai_tools_preview)`. In this case, the catalog and details only contain assigned tools authorized for the logged-in user. On the **AI Tools → Tools** page, you still see all operations available according to your permissions. Loading a definition does not add permissions to perform the operation.
 
 ![](datatable-instructions-tab.png)
 
@@ -101,7 +148,7 @@ This tab provides advanced configuration options for the Assistant, allowing you
 
 - **Preserve HTML code** - if enabled, HTML tags from the source field will not be stripped and will be sent to the provider as is. Enable only if the model needs to work with structured HTML (e.g. parsing or editing content). Otherwise, leave disabled for cleaner input.
 - **Use progressive loading** – the answer will be displayed in parts (streaming) instead of in one block. Suitable for longer generated texts so that the user has immediate feedback. Works only for text outputs.
-- **Enable temporary chat** – disables saving the conversation to the AI ​​Chat history. Displayed messages remain only on the current administration page and attachments are not available. For saved history on the AI ​​Chat tab, disable this option and use a supported OpenAI or Gemini model. The setting does not replace the provider's data processing and retention policies.
+- **Enable temporary chat** – disables saving the conversation to the AI Chat history. The displayed messages remain only on the current administration page. In quick search, attachments are only available in the saved chat. In the field or in the page editor, OpenAI and Gemini also support attachments in the temporary chat. For saved history on the AI Chat tab, disable this option and use the supported OpenAI or Gemini model. The setting does not replace the data processing and retention policies of the provider.
 - **Require user input** – Before running the assistant, the user must provide their own input (e.g., entering a topic, additional instructions, or keywords). If disabled, the assistant runs without additional input.
 - **Request Description** – a short hint displayed next to the input field (makes it easier for the user to understand what to type). A translation key can also be entered; its evaluated value will be displayed in the field below it.
 
@@ -191,29 +238,32 @@ The server checks the permission to use the assistant (`cmp_ai_button`) and to m
 
 ## Audit of instructions and responses
 
-In the **Audit → Search** section, select the **AI** record type. When editing an assistant, you will find the `UPDATE` record by its ID with the user and the time of modification. You can set the scope of the saved text in the [Settings → Configuration] section (../../../admin/setup/configuration/README.md).
+In the **Audit → Search** section, under the type **AI**, you can find server call records and assistant settings history. The record of a specific call includes the provider, the set model, and optionally the final prompt. You can compile the saved assistant configuration at a given time from the change history by its ID.
 
-| What do you want to search for? | Configuration variable | Default limit |
+| What do you want to search for? | Full text settings | Default behavior |
 | --- | --- | --- |
-| Original and new text of saved instructions (field `instructions`) | `auditMaxChangeLength` | 100 characters for each value separately. The setting also applies to other audited database entities. |
-| Text of successful call to the assistant on the server | `ai_auditMaxLength` | 1000 characters total for the optional recorded final prompt, input, user input, and AI response, including labels for these parts. A long prompt or input may exhaust the limit before the response. |
+| Main prompt instructions after macros are inserted (`Final prompt`) | `ai_auditFinalPrompt=true` | `false`. Final prompt writing is disabled. |
+| Final prompt, input, user input, and response on successful text call | `ai_auditMaxLength=2147483647` (`Integer.MAX_VALUE`) | 1000 characters total including section labels. Long input may exhaust the limit before a response is received. If set to zero or negative, only call and token usage data is stored. |
+| Original and new field value when changing assistant settings including `instructions` template | `auditMaxChangeLength=0` | Limit of 100 characters for each value separately. If the values ​​differ beyond the truncated part, the field will not appear in the change log. This setting also applies to other audited database entities. |
+| Full description of the event when writing to the database | `adminlogDescriptionMaxLength=0` | Limit of 60,000 characters for event descriptions. Even after disabling the limit, the `description` column must have capacity for the entire record. |
 
-If you need to find both the original and new text of the prompt, set **`auditMaxChangeLength=0`** before editing the assistant. WebJET will then compare both values ​​in full length. If the limit is positive, it will compare the shortened values. If they differ only after the saved beginning of the text, the field `instructions` will not be displayed among the changed fields.
-
-If you want to record only call and token consumption data for successful calls, set **`ai_auditMaxLength=0`**. Any negative value works the same way. If you need the full text of the input, assignment, and response, set **`ai_auditMaxLength=2147483647`**.
+Change the settings before creating or editing an assistant and before making the call you want to trace. Increasing the limits will not restore truncated or omitted data. [Settings → Configuration](../../../admin/setup/configuration/README.md) · [Event description length in database audit](../../../sysadmin/audit/README.md#event-description-length)
 
 For a provider error, each of the input, assignment, and error response items in a diagnostic record with the `Full response` field has a separate limit. The higher of `ai_auditMaxLength` and `1000` is used. Therefore, even with a zero limit, the error record may contain part of the provider input or response.
 
-When writing to the database, the entire event description, including all fields, is also covered by `adminlogDescriptionMaxLength` (default `60000`). For longer prompts or responses, verify the column capacity and increase this limit or set it to `0`. Changes to the limits will be reflected in new records. [Event description length in database audit](../../../sysadmin/audit/README.md#event-description-length)
-
 ### How to find a prompt for a specific answer
 
-In the **Settings → Configuration** section, set **`ai_auditFinalPrompt=true`** and a positive value for `ai_auditMaxLength`. The default value for `ai_auditFinalPrompt` is `false`. The next time you call the WebJET server assistant, it will add the main request instructions to the audit in the text that it passed to the `webjet-ai` library. In the text, you will already see the substituted macro values ​​and instructions that WebJET added, for example, when editing the selected HTML. The library will add the protection rules and request format for a specific provider only later. [Expression substitution in instructions](../instructions/README.md#expression-substitution)
+1. In **Audit → Search**, select the type **AI**. Search the call record by time, user, and response content. For a saved chat, you can also search for `Thread ID` and `Message ID` in the **Description** field.
+2. In the description, you will find `Assistant ID`, the provider (`Provider`), and the model identifier set in the assistant (`Model`), if filled in. If the provider uses a continuously updated alias for the model, the identifier alone is not enough to distinguish its internal versions.
+3. If `ai_auditFinalPrompt` was enabled during the call and the content limit was positive, in the item **`Final prompt`** you will find the instructions of the main request in the wording that WebJET passed to the library `webjet-ai`. You can see the substituted macro values ​​and instructions added, for example, when editing the selected HTML, if they fit within the limit. The library only adds the protection rules and the request format for the provider later. In the case of a successful text call, `Input value` follows, possibly entering `User prompt` and the response `AI response`. [Expression substitution in instructions](../instructions/README.md#expression-substitution)
 
-1. In **Audit → Search**, select the type **AI** and open the call record. In the **Description** field, you will find `Assistant ID` and, if logging is enabled, **`Final prompt`**. For a successful text call, the original input (`Input value`), optional user input (`User prompt`) and response (`AI response`) follow. For a saved chat, the record also contains `Thread ID` and `Message ID`.
-2. If you need the full text, set `ai_auditMaxLength=2147483647` before calling and verify that the description fits in the database audit. In the case of a provider error, the prompt may be in the error log if WebJET has already prepared it. Operations without text instructions and AI in the browser do not create this entry.
+In the case of a provider error, the final prompt may be in the error log if WebJET has already prepared it. In operations without text instructions and in AI in the browser, the `Final prompt` item is not generated.
 
-If the final prompt was disabled when you called, you can look up the **template that was set at that time**. Enter `Assistant ID` in the **Entity ID** filter and look for the last change to the field `instructions` before the call. The `UPDATE` record has the current text to the right of `->`. If the instructions have not changed since they were created, you can find them in the `CREATE` record. You can also find the previous text to the left of `->` in the first subsequent change to this field. The completeness of the template depends on the audit limits at the time of the change. If the administrator changed it during the call, the completion time alone does not determine which WebJET template was used.
+### How to find your current Assistant settings
+
+Enter `Assistant ID` from the call record into the **Entity ID** filter for the **AI** type. The `CREATE` record contains the initial values. The `UPDATE` records contain the changed fields, user, and modification time. For each field you are looking for, such as `instructions`, `model`, or `use_streaming`, find its last change before the call. To the right of `->` is the value after the change. You can also find the previous value to the left of `->` at the next subsequent change of that field.
+
+The call record does not contain a separate instruction revision number or a copy of all settings. The exact wording of the saved template and the values ​​of other fields can be determined if the relevant records were preserved in full length and the fields were not hidden in the audit. If the administrator modified the assistant during the processing of the request, the completion time alone is not sufficient to uniquely assign the entire configuration. In this case, verify the model and the recorded final prompt directly in the call record.
 
 ## Chat Assistant Settings
 
@@ -232,7 +282,7 @@ The menu displays the model name (`{model}`). Assistants have response loading a
 
 To set up your own chat assistant:
 
-1. In **Settings → AI Assistants**, create or edit an assistant and turn on **Allow use**.
+1. In **AI Tools → Assistants**, create or edit an assistant and turn on **Allow use**.
 2. On the **Action** tab, select **Request Type → Chat**.
 3. To display in quick search, add the value `top-search-field` to the **Target Field**. Separate additional target fields with a comma. For example, for an entity `sk.iway.iwcm.doc.DocDetails` and a target `title,top-search-field`, the assistant will be available in the page title and in quick search. If it should be available only in quick search, just set **Use for Entity** to `CHAT_SEARCH`.
 4. On the **Provider** tab, select the configured provider and model supporting the desired way of working.
@@ -303,12 +353,12 @@ There are three separate types of providers available:
 - **Local translation model** - uses the `facebook/m2m100_418M` model for plain text translation. It does not support HTML code, `INCLUDE` commands, structured input, or additional user input.
 - **Local Embedding Model** - uses the `intfloat/multilingual-e5-base` model for [semantic indexing and search](../../apps/semantic-search/README.md). The model generates vectors with `768` dimensions.
 
-Model packages in ZIP format must be prepared and approved in advance for WebJET CMS. First, you need to add a dependency and a task to create the files in your `build.gradle` file (set the `com.webjetcms:webjet-ai-local` version to match the version in WebJET CMS):
+Model packages in ZIP format must be prepared and approved in advance for WebJET CMS. In the `build.gradle` file, add the dependency and task to create the packages. For `com.webjetcms:webjet-ai-local`, use the value of the `webjetAiVersion` variable from the appropriate WebJET CMS version.
 
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.0.4"
+	implementation "com.webjetcms:webjet-ai-local:2.2.1"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')

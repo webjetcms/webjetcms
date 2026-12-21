@@ -16,7 +16,7 @@ Rozsah **Vše** zobrazuje nejvýše tři výsledky z každé oblasti. Klepnutím
 - **Administrace** – odkazy na dostupné položky menu včetně jejich karet.
 - **Uživatelé** – hledání podle jména, příjmení, celého jména, emailu nebo přihlašovacího jména.
 - **Textové klíče** – hledání klíčů a jejich překladů.
-- **Dokumentace** – sémantické vyhledávání s ukázkami z dokumentace přímo v dialogu. Pokud služba vrátí i AI odpověď, zobrazí se nad výsledky a můžete ji rozbalit. Nadpisy, seznamy a další Markdown formátování zůstanou čitelné. Klepnutím na výsledek otevřete příslušnou stránku dokumentace v nové kartě.
+- **Dokumentace** – sémantické vyhledávání s ukázkami z dokumentace přímo v dialogu. Pokud služba vrátí i AI odpověď, zobrazí se nad výsledky a můžete ji rozbalit. Ukázky i odpověď zachovávají nadpisy, seznamy, tabulky a bloky kódu. Odkaz na soubor `.md` v příručce otevře v nové kartě naformátovanou stránku v příslušném jazyce. Pokud odkaz obsahuje i nadpis, otevře se přímo daná část.
 
 Na úvodní stránce se předvolí **Vše**. Při otevření z podporované sekce se předvolí její rozsah. Změna rozsahu platí do zavření dialogu. V poli jej přepnete také pomocí **Alt+šipka vlevo/vpravo**. **Tab** a **Shift+Tab** přesouvají fokus mezi ovládacími prvky, šipky nahoru/dolů vybírají výsledek a **Enter** jej otevře.
 
@@ -44,13 +44,13 @@ Podrobný postup, rozdíl mezi ukládanými a dočasnými rozhovory, podporovan�
 
 ### Nastavení vyhledávání v dokumentaci
 
-V **Nastavení → Konfigurace** nastavte proměnnou `adminDocumentationSearchUrl` na platnou celou URL vyhledávací služby včetně cesty. Výchozí hodnota je `https://docs.webjetcms.sk/rest/rag/markdown/search`. Při změně domény nebo cesty stačí upravit tuto proměnnou a obnovit administraci.
+V **Nastavení → Konfigurace** nastavte proměnnou `adminDocumentationSearchUrl` na platnou celou URL vyhledávací služby včetně cesty. Výchozí hodnota je `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. Při změně domény nebo cesty stačí upravit tuto proměnnou a obnovit administraci.
 
 Prázdná hodnota `adminDocumentationSearchUrl` vypne vyhledávání v dokumentaci a skryje jeho kartu i tlačítko ve výsledcích.
 
 Proměnná `adminDocumentationAlwaysSearch` má výchozí hodnotu `false`. Nastavení `true` zapne automatické vyhledávání v rozmezí **Vše** a **Dokumentace** po dvou sekundové pauze při alespoň 8 znacích po odstranění okrajových mezer. Enter v těchto rozmezích vyhledá i kratší neprázdný výraz. Zapněte jej pouze v nasazení, kde dokumentační služba může přijímat interní dotazy, například na schváleném vlastním serveru. Prázdná URL vypne dokumentaci i při hodnotě `true`. Po změně konfigurace obnovte administraci.
 
-Proměnná `adminDocumentationSearchUrl` zároveň určuje server pro odkazy v menu **Nápověda**, `WJ.showHelpWindow` a changelog. Z URL se pro tyto odkazy použije pouze protokol, doména a port; cesta vyhledávací služby se ignoruje. Například `https://manual.example:8443/rest/rag/markdown/search` otevře dokumentaci na `https://manual.example:8443/latest/sk/`. Dokumentace je dostupná slovensky, česky a anglicky; pro ostatní jazyky administrace se otevře anglická verze.
+Proměnná `adminDocumentationSearchUrl` zároveň určuje server pro odkazy v menu **Nápověda**, `WJ.showHelpWindow` a changelog. Z URL se pro tyto odkazy použije pouze protokol, doména a port; cesta vyhledávací služby se ignoruje. Například `https://manual.example:8443/rest/v1/rag/markdown/search` otevře dokumentaci na `https://manual.example:8443/latest/sk/`. Dokumentace je dostupná slovensky, česky a anglicky; pro ostatní jazyky administrace se otevře anglická verze.
 
 Administrace doplní parametr `query` s hledaným výrazem a podle jazyka rozhraní odešle `language` a `directory`:
 
@@ -66,7 +66,7 @@ Na serveru dokumentace nastavte `restAllowedIpAddresses-MarkdownSearchRestContro
 
 Pokud dokumentace běží na jiné doméně, její server musí povolit CORS. Nastavení patří **na server dokumentace**. Pro administraci otevřenou na `http://iwcm.interway.sk` nastavte:
 
-- `accessControlAllowOriginUrls` musí obsahovat `/rest/rag/markdown/search`. Výchozí seznam `/rest/,/private/rest/,/admin/rest/` již tuto cestu pokrývá, zachovejte ostatní potřebné cesty.
+- `accessControlAllowOriginUrls` musí obsahovat `/rest/v1/rag/markdown/search`. Výchozí seznam `/rest/,/private/rest/,/admin/rest/` již tuto cestu pokrývá, zachovejte ostatní potřebné cesty.
 - `accessControlAllowOriginValue` nastavte na potřebnou doménu nebo `*`. Jedná se o adresu administrace, ne dokumentace. Při jiném protokolu nebo portu použijte přesnou hodnotu z hlavičky `Origin` požadavku.
 - `accessControlAllowMethods` musí povolovat `GET`, výchozí hodnota jej obsahuje.
 - Pokud používáte omezení `accessControlAllowedOrigins`, přidejte do něj stejný origin administrace.

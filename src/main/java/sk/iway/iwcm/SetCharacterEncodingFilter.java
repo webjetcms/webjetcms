@@ -17,6 +17,7 @@ import sk.iway.iwcm.components.proxy.ProxyDB;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.showdoc.StyleToHeadHelper;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.rest.PublicRestError;
 import sk.iway.iwcm.system.WJResponseWrapper;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.monitoring.ExecutionTimeMonitor;
@@ -463,6 +464,10 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 	      //toto bypasne pathFilter
 			if (PathFilter.bypassPath(path, request))
 			{
+				if (request.getAttribute(PathFilter.AI_TOOL_ENTRY_PATH) != null) {
+					response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+					return;
+				}
 				Logger.debug(SetCharacterEncodingFilter.class, "PathFilter.bypass: " + path);
 				request.setAttribute("PathFilter.bypass", "true");
 				chain.doFilter(request, response);
@@ -477,6 +482,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 			catch (NullPointerException npe)
 			{
 				//nastala chyba pripojenia do DB
+				if (PublicRestError.isPublicRequest(request)) PublicRestError.recordException(request, npe);
    				printDbErrorMessage(pathNoContext, request, response);
    			return;
 			}
@@ -531,6 +537,10 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 			ProxyBean proxy = proxyDB.getProxy(pathNoContext);
 			if (proxy != null)
 			{
+				if (request.getAttribute(PathFilter.AI_TOOL_ENTRY_PATH) != null) {
+					response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+					return;
+				}
 				Logger.debug(SetCharacterEncodingFilter.class, "Forwarding to proxy: "+proxy.getRemoteServer());
 
 				Proxy.service(proxy, request, response);
@@ -566,6 +576,7 @@ public class SetCharacterEncodingFilter extends OncePerRequestFilter
 
 	         wrapper.setCharacterEncoding(currentEncoding);
 
+	         request.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
 	         chain.doFilter(request, wrapper);
 
 	         //ExportDelegate.writeExport((HttpServletResponse) servletResponse, servletRequest, wrapper);

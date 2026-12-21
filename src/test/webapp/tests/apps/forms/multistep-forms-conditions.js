@@ -271,12 +271,13 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.clickCss("input#f1-radiogroup-1-2[value='valC']"); // show field
         waitForVisible(I, "#f1-meno-1", 5);
 
-    I.clickCss("button[type='submit']");
+    submitForValidation(I);
         I.see("Meno - povinné pole");
         I.see("Poznamka - povinné pole");
         I.dontSee("Email - povinné pole");
 
     I.say("Hide Meno");
+        I.fillField("#f1-meno-1", "Autotest");
         I.clickCss("input#f1-radiogroup-1-0[value='valA']");
         waitForInvisible(I, "#f1-meno-1", 5);
 
@@ -286,7 +287,7 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.clickCss("#f1-pohlavie-false-ine");
         waitForVisible(I, "label[for='f1-email-1'] span.requirement-mark", 5);
 
-    I.clickCss("button[type='submit']");
+    submitForValidation(I);
         I.dontSee("Meno - povinné pole"); // this is hidden so no more required
         I.see("Poznamka - povinné pole"); // this is allways required (not through condition)
         I.see("Email - povinné pole");    // this is required through condition and now condition is met so it is required
@@ -337,24 +338,40 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         waitForVisible(I, "input#f1-telefon-1", 5);
         // Empty optional values are valid; use a non-empty value that fails the phone regex.
         I.fillField("input#f1-telefon-1", "invalid");
+
+    I.say("Restore hidden fields after Next and Back, then validate the restored phone number");
+        I.clickCss("#f1-radiogroup-2-2");
+        waitForInvisible(I, "#f1-telefon-1", 5);
+        I.clickCss("[data-multistep-back-step]");
+        I.waitForText("This is step one.", 10);
+        I.clickCss("#f1-radiogroup-1-2");
+        waitForVisible(I, "#f1-meno-1", 5);
+        I.seeInField("#f1-meno-1", "Autotest");
+        I.clickCss("#f1-radiogroup-1-0");
+        waitForInvisible(I, "#f1-meno-1", 5);
         I.clickCss("button[type='submit']");
+        I.waitForText("This is step two.", 10);
+        I.clickCss("#f1-radiogroup-2-1");
+        waitForVisible(I, "#f1-telefon-1", 5);
+        I.seeInField("#f1-telefon-1", "invalid");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.dontSee("Adresa - povinné pole");
 
         I.fillField("input#f1-menopriezvisko-1", "Tester_1");
         waitForVisible(I, "input#f1-adresa-1", 5);
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.dontSee("Adresa - povinné pole");
 
         I.fillField("input#f1-menopriezvisko-1", "Tester_2");
         waitForVisible(I, "input#f1-adresa-1", 5);
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Hodnota (invalid) pre pole Telefónne číslo je neplatná", 5);
         I.waitForText("Adresa - povinné pole", 5);
 
         I.fillField("input#f1-telefon-1", "0123456789");
-        I.clickCss("button[type='submit']");
+        submitForValidation(I);
         I.waitForText("Adresa - povinné pole", 5);
         I.dontSee("Hodnota (invalid) pre pole Telefónne číslo je neplatná");
 
@@ -365,6 +382,13 @@ Scenario('TETS CONDITIONS in form', async ({ I, DT, DTE, TempMail }) => {
         I.waitForText("Formulár bol úspešne odoslaný", 10, ".multistep-form-app .alert-success");
 });
 
+function submitForValidation(I) {
+    // The previous error stays visible until the response moves focus to the first invalid field.
+    const submit = ".multistep-form-app button[type='submit']";
+    I.clickCss(submit);
+    I.waitForEnabled(submit, 10);
+}
+
 Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
     await TempMail.login(baseAdminMail);
     await TempMail.openLatestEmail();
@@ -372,7 +396,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
     I.say("Check admin email with filled answers email CANNOT contain hidden fields by condition");
 
     const expectedHtml = `
-        <form action="/rest/multistep-form/save-form?form-name=multistep_condition_test&amp;step-id=-1" method="post" name="formMailForm-multistep_condition_test"><div><div><p>This is step one.</p></div><div>
+        <form action="/rest/v1/multistep-form/save-form?form-name=multistep_condition_test&amp;step-id=-1" method="post" name="formMailForm-multistep_condition_test"><div><div><p>This is step one.</p></div><div>
         <label for="radiogroup-1">Radiogroup</label>
         <div>
         <span>[X]</span> <label for="radiogroup-1-0">valA</label>
@@ -397,7 +421,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
         <span>[X]</span> <label for="checkboxgroup-1-2">lietadlo</label>
         </div>
         </div><div>
-        <label for="email-1">Email</label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
+        <label for="email-1">Email<span>&nbsp;*</span></label> <span>${baseUserMail}${TempMail.getTempMailDomain()}</span>
         </div><div>
         <label>Pohlavie</label>
         </div>

@@ -1,19 +1,67 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const readAdminSource = require('./admin-source');
 const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
 
-const source = fs.readFileSync(path.resolve(__dirname,
-    '../../../main/webapp/admin/v9/npm_packages/webjetdatatables/editor-ai.js'), 'utf8')
-    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+const EditorAi = vm.runInNewContext(readAdminSource('npm_packages/webjetdatatables/editor-ai.js') + '\nEditorAi', {
+    URL, window: { location: { href: 'https://localhost/admin/' } }
+});
+
+function pageEditor() {
+    const ai = Object.create(EditorAi.prototype);
+    const values = { tempId: '23', 'editorFields.groupDetails': { groupId: 7 } };
+    ai.EDITOR = {
+        TABLE: { DATA: { url: '/admin/rest/web-pages' } }, currentJson: { groupId: 2, tempId: 4 },
+        mode: () => 'create', ids: () => ['42'], fields: () => Object.keys(values), get: key => values[key],
+        field: () => ({ s: { opts: { wjeditor: { editingMode: 'pageBuilder' } } } })
+    };
+    return { ai, values };
+}
+
+test('PageBuilder reads the live fields and falls back to saved page values', () => {
+    const { ai, values } = pageEditor();
+    const context = () => ({ ...ai._getWebpageEditor('data') });
+    const created = { groupId: 7, docId: null, tempId: 23, pageBuilder: true, selectedInColumn: null };
+    assert.deepEqual(context(), created);
+    ai.EDITOR.mode = () => 'edit';
+    values.tempId = '9';
+    assert.deepEqual(context(), { ...created, docId: 42, tempId: 9 });
+    delete ai.EDITOR.fields;
+    assert.deepEqual(context(), { ...created, docId: 42, groupId: 2, tempId: 4 });
+    assert.equal(ai._getWebpageEditor('title'), undefined);
+});
+
+test('PageBuilder accepts a selection only within one editable column of a tab pane', t => {
+    const { ai } = pageEditor();
+    const { window } = new JSDOM(`<div class="pb-not-editable"><div class="tab-pane">
+        <div class="column"><h3>Heading</h3><span class="pb-not-editable">Protected</span><p>Body</p></div>
+        <div class="column"><h4>Another column</h4></div><b>Outside</b></div></div>`, { url: 'https://localhost/', runScripts: 'outside-only' });
+    t.after(() => window.close());
+    window.CKEDITOR_BASEPATH = '/ckeditor/';
+    window.eval(readAdminSource('../skins/webjet8/ckeditor/dist/ckeditor.js'));
+    window.pageBuilder = { tagc: { column_content: '.column', not_editable_element: '.pb-not-editable' } };
+    const ck = window.CKEDITOR;
+    const editor = { editable: () => ck.document.findOne('.tab-pane') };
+    function range(from, to = from) {
+        const selection = new ck.dom.range(editor.editable());
+        selection.setStartAt(ck.document.findOne(from), ck.POSITION_AFTER_START);
+        selection.setEndAt(ck.document.findOne(to), ck.POSITION_BEFORE_END);
+        return selection;
+    }
+    const inColumn = (...ranges) => ai._getWebpageEditor('data', { editor, ranges }).selectedInColumn;
+    assert.equal(inColumn(range('h3')), true);
+    assert.equal(inColumn(range('span')), false, 'protected text');
+    assert.equal(inColumn(range('h3', 'p')), false, 'protected content between endpoints');
+    assert.equal(inColumn(range('b')), false, 'outside a column');
+    assert.equal(inColumn(range('p', 'h4')), false, 'across columns');
+    assert.equal(inColumn(range('p'), range('h4')), false, 'ranges in separate columns');
+});
 
 for (const persistent of [false, true]) {
     test(`sending and retrying an HTML selection preserves its mode and original prompt (saved=${persistent})`, async () => {
         const sent = [];
-        const chatSource = fs.readFileSync(path.resolve(__dirname,
-            '../../../main/webapp/admin/v9/src/js/ai/ai-chat.js'), 'utf8')
-            .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+        const chatSource = readAdminSource('src/js/ai/ai-token-usage.js', 'src/js/ai/ai-chat.js');
         const AiChat = vm.runInNewContext(chatSource + '\nAiChat', {
             chatRequestId: () => 'request-id',
             AiChatTransport: class {
@@ -27,42 +75,37 @@ for (const persistent of [false, true]) {
         const chat = Object.create(AiChat.prototype);
         chat.state = chat._initialState();
         chat.assistant = { assistantId: 1 };
-        let inputIsSelectedTextInEditor = true;
-        chat.options = { persistent,
-            context: { entityType: '/admin/rest/web-pages', entityId: '42', fieldName: 'data' },
-            getInputData: () => ({ inputIsSelectedTextInEditor, inputValue: 'Selected text' }) };
+        let selection = { inputIsSelectedTextInEditor: true, webpageEditor: { docId: 42, tempId: 4 } };
+        chat.options = { persistent, getInputData: () => ({ inputValue: 'Selected text', ...selection }),
+            context: { entityType: '/admin/rest/web-pages', entityId: '42', fieldName: 'data' } };
         chat._changed = () => {};
         const prompt = 'Daj na hlavné výrazy tučné písmo.';
         await chat.send(prompt);
-        assert.equal(sent[0].inputIsSelectedTextInEditor, true);
-        assert.equal(sent[0].userPrompt, prompt);
-        inputIsSelectedTextInEditor = false;
+        selection = { inputIsSelectedTextInEditor: false, webpageEditor: { docId: 42, tempId: 8 } };
         await chat.send(prompt, chat.state.messages.at(-1));
-        assert.equal(sent[1].inputIsSelectedTextInEditor, true, 'Retry must use the original selection mode');
         await chat.send('Create a page');
-        assert.equal(sent[2].inputIsSelectedTextInEditor, false, 'A new turn must use the current selection mode');
+        assert.deepEqual(sent.map(input => [input.userPrompt, input.inputIsSelectedTextInEditor, input.webpageEditor.tempId]),
+            [[prompt, true, 4], [prompt, true, 4], ['Create a page', false, 8]]);
+
+        chat.options.getInputData = () => { throw new Error('Reselect text'); };
+        chat.state.draft = 'Shorten the paragraph';
+        await chat.send(chat.state.draft);
+        assert.equal(sent.length, 3);
+        assert.equal(chat.state.draft, 'Shorten the paragraph');
+        assert.equal(chat.state.notice, 'Reselect text');
+
+        if (persistent) {
+            chat.restoreHistory({
+                thread: { id: 'thread', revision: 1, canContinue: true },
+                messages: [
+                    { id: 'question', role: 'user', text: prompt },
+                    { id: 'answer', turnId: 'question', role: 'assistant', status: 'stopped' }
+                ]
+            });
+            await chat.send(prompt, chat.state.messages.at(-1));
+            assert.equal(sent.length, 4, 'Retrying a saved message must not read the current editor selection');
+            assert.equal(sent[3].retryMessageId, 'answer');
+            assert.equal(chat.state.draft, 'Shorten the paragraph');
+        }
     });
 }
-
-test('a valid editor selection is identified as an HTML fragment, independently of PageBuilder wrappers', () => {
-    const EditorAi = vm.runInNewContext(source + '\nEditorAi', {
-        AiChat: class { constructor(options) { this.options = options; } }
-    });
-    const integration = Object.create(EditorAi.prototype);
-    integration.chatConversations = new Map();
-    integration.EDITOR = { get: () => '<article class="custom-layout">Whole page</article>' };
-    integration._getChatContext = () => null;
-    integration._getColumnType = () => 'text';
-    const selection = { inputValue: 'Intenzívny šesťhodinový kurz v&nbsp;marketingu.' };
-    integration._captureChatSelection = () => selection;
-    let valid = true;
-    integration._isChatSelectionValid = value => value === selection && valid;
-    const chat = integration.getChatConversation(null, { name: 'data', type: 'wysiwyg' },
-        { assistantId: 1, action: 'live_chat', from: 'data', to: 'data' }).chat;
-
-    assert.equal(chat.options.getInputData().inputValue, selection.inputValue);
-    assert.equal(chat.options.getInputData().inputIsSelectedTextInEditor, true);
-    valid = false;
-    assert.equal(chat.options.getInputData().inputIsSelectedTextInEditor, false);
-    assert.equal(chat.options.getInputData().inputValue, integration.EDITOR.get());
-});

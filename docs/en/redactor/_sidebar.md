@@ -44,6 +44,9 @@
   - [AI Chat](/redactor/ai/chat/README.md)
   - [Settings](/redactor/ai/settings/README.md)
   - [Writing instructions](/redactor/ai/instructions/README.md)
+  - [Tools](/redactor/ai/tools/README.md)
+  - [Skills](/redactor/ai/skills/README.md)
+  - [Import from GitHub](/redactor/ai/github/README.md)
   - [Statistics](/redactor/ai/stat/README.md)
 - Applications
   - AB testing

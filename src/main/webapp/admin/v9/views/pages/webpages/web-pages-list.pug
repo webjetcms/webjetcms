@@ -219,6 +219,7 @@ block content
                         idAutoOpener: false,
                         customFieldsUpdateColumns: true,
                         customFieldsUpdateColumnsPreserveVisibility: true,
+                        onActionResult: window.WebPagesDatatable.onRecoveryResult,
                         onEdit: function(TABLE, row, dataAfterFetch, dataBeforeFetch) {
                             //console.log("onEdit, TABLE=", TABLE, "row=", row, "id=", row[0].id);
 
@@ -293,6 +294,7 @@ block content
                         id: 'groups-datatable',
                         url: groupsInitialUrl,
                         initialData: groupsInitialJson,
+                        onActionResult: window.WebPagesDatatable.onRecoveryResult,
                         serverSide: false,
                         columns: groupColumns,
                         tabs: groupsTabs,
@@ -513,6 +515,15 @@ block content
                                 } else {
                                     groupsDatatable.EDITOR.field("domainName").show();
                                     groupsDatatable.EDITOR.field("editorFields.forceDomainNameChange").show();
+                                }
+                                const editor = groupsDatatable.EDITOR;
+                                const original = editor.currentJson;
+                                const renameAll = editor.field("editorFields.renameAllDomainGroups");
+                                if (parentGroupId == 0 && editor.mode() === "edit" && original?.parentGroupId == 0 && original.domainName &&
+                                        [(${layout.getConstantBoolean('multiDomainEnabled') && !layout.isTypeCloud()})]) {
+                                    renameAll.show();
+                                } else {
+                                    renameAll.val(false).hide();
                                 }
                             } catch (e) {}
                         }, 700);

@@ -38,11 +38,14 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsEntity;
 import sk.iway.iwcm.components.form_settings.jpa.FormSettingsRepository;
 import sk.iway.iwcm.components.forms.FormsEntity;
+import sk.iway.iwcm.components.multistep_form.jpa.ConditionType;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemEntity;
+import sk.iway.iwcm.components.multistep_form.jpa.FormItemsConditionEntity;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemsConditionsRepository;
+import sk.iway.iwcm.components.multistep_form.jpa.OperatorType;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -286,7 +289,7 @@ class FormHtmlHandlerTest {
             FormHtmlHandler handler = new FormHtmlHandler("contact", 1, request);
             org.jsoup.nodes.Document page = Jsoup.parseBodyFragment(handler.getFormStepHtml(2L, request));
             assertEquals("A & B", page.selectFirst("form").attr("data-title"));
-            assertEquals("/rest/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
+            assertEquals("/rest/v1/multistep-form/save-form?form-name=contact&step-id=2", page.selectFirst("form").attr("action"));
             assertEquals("A & B", page.selectFirst("section").attr("data-title"));
             assertEquals("A & B", page.selectFirst(".row").attr("data-title"));
             assertEquals("A & B", page.selectFirst("i").text());
@@ -312,6 +315,24 @@ class FormHtmlHandlerTest {
             assertTrue(email.select("input").isEmpty());
             assertTrue(email.text().contains("Alice"));
             email.select("b").forEach(element -> assertEquals("${formActionSrc}|${submitButtonText}|${settings.subject}", element.text()));
+            assertTrue(handler.getFormPdfVersion().contains("Alice"));
+
+            // A hidden name must disappear from both renderings even if a draft still exists.
+            field.setId(12L);
+            FormItemsConditionEntity showName = new FormItemsConditionEntity();
+            showName.setItemFormId("delivery");
+            showName.setOperator(OperatorType.EQUALS);
+            showName.setValue("courier");
+            when(conditions.findAllByFormItemIdAndConditionTypeAndDomainIdOrderBySortPriorityAsc(12L, ConditionType.VISIBILITY, 7))
+                .thenReturn(List.of(showName));
+            request.getSession().setAttribute(MultistepFormsService.getSessionKey("contact", request) + "-draft-2", "{\"name-1\":\"Private name\"}");
+            handler.setFormHtml(form, Map.of("name-1", "", "delivery", "pickup"), request, 10);
+            for (String html : List.of(handler.getFormHtmlBeforeCss(), handler.getFormPdfVersion())) {
+                assertTrue(html.contains("Heading"));
+                assertFalse(html.contains("Private name"));
+                assertFalse(html.contains("Alice"));
+                assertFalse(html.contains("Hint autotest"));
+            }
             verify(settingsRepository).findByFormNameAndDomainId("contact", 7);
         }
     }

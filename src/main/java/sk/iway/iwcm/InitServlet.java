@@ -35,6 +35,7 @@ import sk.iway.iwcm.io.FileCache;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.JarPackaging;
+import sk.iway.iwcm.io.s3.S3Path;
 import sk.iway.iwcm.system.ConfDB;
 import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.system.Modules;
@@ -99,6 +100,11 @@ public class InitServlet extends HttpServlet
 		if (isSpringInitialized()) {
 
 			UpdateDatabase.updateWithSpringInitialized();
+			try {
+				S3Path.initializeDirectories();
+			} catch (RuntimeException ex) {
+				Logger.error(InitServlet.class, "Cannot initialize configured S3 directories", ex);
+			}
 			clusterRefresher = new ClusterRefresher();
 			setWebjetInitialized();
 
@@ -193,7 +199,7 @@ public class InitServlet extends HttpServlet
 			{
 				Logger.println(InitServlet.class,"   Database connection: [FAILED]");
 				Logger.println(InitServlet.class,"ERROR: Server halted (Database connection failed).");
-				Logger.println(InitServlet.class,"Open http://localhost/wjerrorpages/setup/setup to setup WebJET");
+				Logger.println(InitServlet.class,"For a new installation, restart with WEBJET_SETUP_ENABLED=true and a configured WEBJET_SETUP_TOKEN.");
 				return false;
 			}
 
@@ -536,7 +542,7 @@ public class InitServlet extends HttpServlet
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
 					Logger.println(InitServlet.class,"ERROR: Server not configured.");
-					Logger.println(InitServlet.class,"Open http://localhost/wjerrorpages/setup/setup to setup WebJET");
+					Logger.println(InitServlet.class,"For a new installation, restart with WEBJET_SETUP_ENABLED=true and a configured WEBJET_SETUP_TOKEN.");
 					return false;
 				} else {
 					sk.iway.iwcm.Logger.error(ex);
@@ -1167,6 +1173,10 @@ public class InitServlet extends HttpServlet
 					if(prop.getKey()==null)
 						continue;
 					name = prop.getKey().toString();
+					// Installation credentials must never be copied into runtime configuration.
+					if ("webjet.setup.token".equals(name)) {
+						continue;
+					}
 
 					if(prop.getValue()==null)
 						value=null;

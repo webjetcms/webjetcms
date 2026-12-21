@@ -39,7 +39,7 @@ import sk.iway.iwcm.users.UserGroupsDB;
 
 /** Exercises the headless HTTP access rules with in-memory page and folder fixtures. */
 class HeadlessPageAccessTest {
-    private static final String API = "/rest/headless/v1";
+    private static final String API = "/rest/v1/headless";
     private static final String RENDERED_BODY = "<p>Vykreslený obsah</p>";
     private final DocDB documents = mock(DocDB.class);
     private final GroupsDB folders = mock(GroupsDB.class);

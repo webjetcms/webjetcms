@@ -17,11 +17,24 @@ Vysvětlení použitých piktogramů:
 - [ ] Refaktorovat kód na `Modulith` architekturu, umožní lépe oddělit jednotlivé sekce/moduly.
 - [ ] Analyzovat používání JS funkce `eval` v `ajax_form_send.js.jsp`.
 - [ ] Odstranit starou `PathFilter.getCustomPath()`.
-- [ ] Doplnit možnost nastavit API endpoint pro AI integrace (OpenAI, Gemini...), nyní jsou natvrdo v AI knihovně.
-- [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit uživatelům přihlášení výhradně přes firemního poskytovatele OAuth2, například Keycloak.
+- [ ] Doplnit v CMS nastavení základní URL API zvlášť pro OpenAI, Gemini a OpenRouter.
+- [ ] Přidat podporu protokolu MCP (Model Context Protocol) pro propojení WebJET CMS s externími nástroji umělé inteligence.
+- [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit výhradně firemní SSO přes OAuth2 iv nasazeních, kde zaměstnanci a zákazníci používají různé poskytovatele identity.
+
+## SEO a GEO – možnosti
+
+Zvažujeme rozšíření [nástrojů pro vyhledávače](redactor/apps/seo/README.md) o podporu viditelnosti webu ve výsledcích vyhledávání (SEO) i v odpovědích AI služeb (GEO).
+
+- **SEO a GEO asistent v editoru stránky.** Asistent by porovnal otázky z Google Search Console s obsahem stránky. Pokud se například lidé ptají na lhůtu vyřízení žádosti, mohl by ve schválených podkladech vyhledat lhůtu, ukázat redaktorovi její zdroj a navrhnout větu k doplnění. Pokud údaj v podkladech chybí, upozornil by na něj redaktora.
+- **Schválená fakta o značce, produktu nebo službě.** Produktový tým by při každém údaji evidoval schválený zdroj, trh a dobu platnosti. Pokud by například text kampaně sliboval víkendovou podporu u všech variant služby, asistent by označil větu a ukázal redaktorovi pasáž, podle které podpora platí pouze pro vybranou variantu. O úpravě textu by rozhodl redaktor před publikováním.
+- **Návrhy interních odkazů při psaní.** Asistent by v rozepsaném článku označil konkrétní slova a navrhl, na kterou stránku produktu, návod nebo formulář by mohly odkazovat. Redaktor by si mohl vyhledat i publikované stránky, na které dosud nevede odkaz z žádné jiné stránky webu.
+- **Od otázky návštěvníka ke správnému formuláři.** Pokud by se ve vyhledávání na webu opakovala otázka „Kde mohu doplnit přílohu k odeslané žádosti?“, asistent by redaktorovi navrhl, na kterou stránku doplnit krátkou odpověď a přímý odkaz na příslušný formulář. Po zveřejnění by redaktor mohl sledovat, kolik návštěvníků po takovém vyhledání přešlo na formulář.
+- **Veřejné stránky i ve formátu Markdown.** Na stejné URL by si AI nástroj mohl hlavičkou `Accept: text/markdown` vyžádat hlavní obsah publikované stránky včetně nadpisů, tabulek a odkazů. Redaktor by například upravil ceník jen jednou a po publikování by nové ceny byly dostupné v HTML i v Markdownu.
+- **Citace a návštěvy z AI služeb.** Marketing by při stránce viděl počet citací, které vykazují dostupné zdroje, například Bing Webmaster Tools. Ve statistice webu by mohl sledovat, kolik návštěv přišlo přes rozpoznané odkazy z AI služeb a kolik z těchto návštěv vedlo například k odeslání poptávky, pokud web tento cíl měří.
 
 ## 2026
 
+- [x] Zavést [verzování veřejného REST API](custom-apps/spring/public-services.md#verzování-veřejného-rest-api) pod `/rest/v1/` (#458).
 - [x] Sémantické vyhledávání - využít AI ke zlepšení vyhledávání pomocí `RAG` (#211).
 - [x] AI - možnost použít malé lokální modely běžící přímo na CPU, minimálně pro Sémantické vyhledávání (#58561).
 - [x] `Headless` CMS - připravit REST rozhraní pro použití WebJET CMS v `headless` módu (#58597) (#258).
@@ -78,6 +91,7 @@ filtr bere pouze první hodnotu. Dodělat tedy možnost `IN` pro možnost zadán
 - [x] +Možnost změnit pořadí polí v datatables editoru, kartu ve které se pole nachází, případně i vytvořit novou kartu do které se pole vloží. Tedy konfiguračně upravit hodnoty co se dnes nastavují cea anotace (#366).
 - [x] +Předpřipravené bloky - přidat možnost upravit vybranou webovou stránku v dialogu a vrátit se k rozpracovanému bloku (#430).
 - [ ] +Pokud vytvářím velký ZIP soubor často se přeruší spojení se serverem (pokud tam je např. proxy), zobrazí se chyba ale po nějaké době ZIP vznikne. Buď upravit chybovou zprávu aby uživatel věděl, že se jen přerušilo spojení, nebo ze serveru to spojení nějak udržovat posíláním nějakých status info aby proxy spojení nepřerušila.
+- [x] +Provádění úloh z AI četu – redaktor může přímo v četě požádat asistenta, aby například vytvořil pracovní verzi stránky ve vybrané složce. Asistent používá přidělené nástroje v rozsahu oprávnění redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 
@@ -175,7 +189,7 @@ filtr bere pouze první hodnotu. Dodělat tedy možnost `IN` pro možnost zadán
 - [x] +Galerie - přidat možnost změnit velikost obrázku.
 - [ ] ~~+Formuláře - přidat možnost volat Java třídu pro validaci formuláře.~~
 - [x] +Indexování souborů - doplnit do Perex-Začátek publikování datum poslední změny souboru (#57177).
-- [x] +Překladové klíče - do REST služby `/rest/properties/` přidat možnost filtrovat klíče podle konf. proměnné, aby nebylo možné veřejně získat všechny klíče z WebJET CMS (#57202).
+- [x] +Překladové klíče - do REST služby `/rest/v1/properties/` přidat možnost filtrovat klíče podle konf. proměnné, aby nebylo možné veřejně získat všechny klíče z WebJET CMS (#57202).
 - [x] +Web stránky - auditovat úspěšné časové publikování web stránky, možnost poslat notifikaci autorovi web stránky (#57173).
 - [x] +Zobrazovat informaci o platnosti licence 2 měsíce před jejím expirací na úvodní obrazovce (#57169).
 - [ ] ~~+Značky - filtrovat podle aktuální domény aby to bylo stejné jako v jiných částech.~~

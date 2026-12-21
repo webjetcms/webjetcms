@@ -16,7 +16,7 @@ The **All** range shows up to three results from each area. Clicking the **All**
 - **Administration** – links to available menu items including their tabs.
 - **Users** – search by first name, last name, full name, email or login name.
 - **Text keys** – search for keys and their translations.
-- **Documentation** – semantic search with documentation previews right in the dialog. If the service also returns an AI answer, it will be displayed above the results and you can expand it. Headings, lists, and other Markdown formatting will remain readable. Clicking on a result will open the corresponding documentation page in a new tab.
+- **Documentation** – semantic search with documentation samples directly in the dialog. If the service also returns an AI answer, it will be displayed above the results and you can expand it. Both the samples and the answer preserve headings, lists, tables, and code blocks. A link to the `.md` file in the manual will open a formatted page in the corresponding language in a new tab. If the link also contains a heading, the given section will be opened directly.
 
 **All** is selected by default on the initial page. When opening from a supported section, its scope is selected by default. The scope change is valid until the dialog is closed. You can also switch it in a field using **Alt+left/right arrow**. **Tab** and **Shift+Tab** move the focus between controls, the up/down arrows select the result, and **Enter** opens it.
 
@@ -44,13 +44,13 @@ For detailed instructions, the difference between saved and temporary chats, sup
 
 ### Setting up documentation search
 
-In **Settings → Configuration**, set the variable `adminDocumentationSearchUrl` to a valid full URL of the search service, including the path. The default value is `https://docs.webjetcms.sk/rest/rag/markdown/search`. When changing the domain or path, just edit this variable and refresh the administration.
+In **Settings → Configuration**, set the variable `adminDocumentationSearchUrl` to a valid full URL of the search service, including the path. The default value is `https://docs.webjetcms.sk/rest/v1/rag/markdown/search`. When changing the domain or path, just edit this variable and refresh the administration.
 
 The empty value `adminDocumentationSearchUrl` disables documentation search and hides its tab and button in the results.
 
 The `adminDocumentationAlwaysSearch` variable has a default value of `false`. Setting `true` turns on automatic searching in the **All** and **Documentation** ranges after a two-second pause at least 8 characters after removing trailing spaces. Enter will also search for a shorter non-empty expression in these ranges. Turn it on only in deployments where the documentation service can accept internal queries, such as on an approved custom server. An empty URL turns off documentation even with a value of `true`. After changing the configuration, refresh the administration.
 
-The `adminDocumentationSearchUrl` variable also specifies the server for links in the **Help**, `WJ.showHelpWindow` and changelog menus. From the URL, only the protocol, domain and port are used for these links; the search service path is ignored. For example, `https://manual.example:8443/rest/rag/markdown/search` opens the documentation at `https://manual.example:8443/latest/sk/`. The documentation is available in Slovak, Czech and English; for other administration languages, the English version opens.
+The `adminDocumentationSearchUrl` variable also specifies the server for links in the **Help**, `WJ.showHelpWindow` and changelog menus. From the URL, only the protocol, domain and port are used for these links; the search service path is ignored. For example, `https://manual.example:8443/rest/v1/rag/markdown/search` opens the documentation at `https://manual.example:8443/latest/sk/`. The documentation is available in Slovak, Czech and English; for other administration languages, the English version opens.
 
 The administration will complete the parameter `query` with the search term and send `language` and `directory` depending on the interface language:
 
@@ -66,7 +66,7 @@ On the documentation server, set `restAllowedIpAddresses-MarkdownSearchRestContr
 
 If the documentation runs on a different domain, its server must enable CORS. The setting belongs **to the documentation server**. For the administration opened on `http://iwcm.interway.sk`, set:
 
-- `accessControlAllowOriginUrls` must contain `/rest/rag/markdown/search`. The default list `/rest/,/private/rest/,/admin/rest/` already covers this path, keep the other necessary paths.
+- `accessControlAllowOriginUrls` must contain `/rest/v1/rag/markdown/search`. The default list `/rest/,/private/rest/,/admin/rest/` already covers this path, keep the other necessary paths.
 - Set `accessControlAllowOriginValue` to the required domain or `*`. This is the administration address, not the documentation address. For a different protocol or port, use the exact value from the `Origin` request header.
 - `accessControlAllowMethods` must enable `GET`, the default value includes it.
 - If you are using the `accessControlAllowedOrigins` restriction, add the same administration origin to it.

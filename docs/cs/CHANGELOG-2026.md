@@ -1,15 +1,68 @@
 # Seznam změn verze 2026
 
-## 2026.0-SNAPSHOT
+## 2026-SNAPSHOT
 
 > Vývojová verze aktualizovaná z main repozitáře.
+
+### Průlomové změny
+
+- **Vícekrokové formuláře** – pokud jste v názvech nebo hodnotách ručně zadaných možností používali HTML entity, po aktualizaci zkontrolujte pole **Povolené možnosti** na kartě **Pokročilé**. Namísto `&#44;` nebo `&euro;` zadejte přímo čárku `,` nebo znak `€`. Zkontrolujte také navazující podmínky zobrazení a povinnosti polí. Starší zápisy `&#58;` a `&#124;` zůstávají podporovány (#466).
+
+### Tvorba webových stránek přímo v AI Čete
+
+V [AI Čete](redactor/ai/chat/README.md#volání-nástrojů) nyní můžete **vytvářet a upravovat webové stránky**, plánovat jejich zveřejnění i přidávat složky. Asistent volá nástroje a služby WebJET CMS s vašimi oprávněními. Pokud spravujete konfiguraci, můžete přímo v četě zjistit i změnit hodnotu konfigurační proměnné.
+
+**Před prvním použitím** požádejte správce o [import dovedností a asistentů z GitHubu](redactor/ai/github/README.md#první-přidání-dovedností-a-asistenta). Pro tvorbu stránek v editoru nejprve importuje dovednosti `Webpages_Management_1.0` a `PageBuilder_1.0`, poté asistenta **DOC-HTML-01 Website Builder**.
+
+V hlavičce administrace otevřete **Hledat… → AI Čet** a vyberte asistenta pro práci se stránkami. Stačí vlastními slovy popsat, co potřebujete.
+
+Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište `Chcete-li asistentovi určit i postup, vložte do zprávy [dovednost](redactor/ai/chat/README.md#výběr-dovednosti-skupiny-nebo-nástroje) (angl. *skill*). Napište  a část názvu, například ` $Webpages`, az nabídky vyberte `Webpages_Management_1.0`. Můžete také vybrat konkrétní nástroj nebo skupinu nástrojů.
+
+![Nabídka dovedností, skupin a nástrojů po napsání znaku $](redactor/ai/chat/chat-references.png)
+
+Do zprávy dopište například "Vytvoř pracovní verzi stránky Školení WebJET CMS s pozvánkou pro redaktory. Před uložením se mě zeptej na složku." Po odeslání zprávy vyberte složku přímo v četě a klikněte na **Použít složku**.
+
+![Výběr složky pro uložení pozvánky v AI Četě](redactor/ai/chat/chat-folder.png)
+
+Při složitějším zadání může asistent zobrazit **Plán úlohy**. Vidíte, na kterém kroku právě pracuje a co už dokončil.
+
+![Dokončený plán s přípravou pozvánky a uložením pracovní verze](redactor/ai/chat/chat-plan.png)
+
+Asistent uloží pozvánku jako **pracovní verzi** bez zveřejnění. Klepněte na **Otevřít výsledek** a zkontrolujte ji v editoru. O úpravu můžete požádat i ve stejném četě, například „Doplň do pozvánky, že školení začíná v 9.00.“
+
+![Uložená pracovní verze s odkazem Otevřít výsledek a dalším požadavkem na doplnění času školení](redactor/ai/chat/chat-tool-calls.png)
+
+V editoru stránky klikněte na ikonu AI a vyberte asistenta **Webový designér (PageBuilder)**. Zná **strukturu bloků PageBuildera**. Pokud jej požádáte o úvodní sekci pozvánky, vybere vhodný blok z knihovny vaší šablony a doplní nadpis a text bez změny rozložení. Před vložením do stránky si můžete [viz náhled](redactor/ai/datatables/README.md#režim-čet) (#401).
+
+![Úvodní blok stránky Školení WebJET CMS s nadpisem a krátkým textem v PageBuilderu](redactor/ai/chat/chat-pagebuilder.png)
+
+### Objektové úložiště S3
+
+Při novém nasazení WebJET CMS můžete obrázky a dokumenty z vybraných složek ukládat do **objektového úložiště s rozhraním S3**. V **klastru** tak všechny **aplikační servery přistupují ke stejným souborům**. Když přidáte další server nebo nahradíte kontejner novou verzí, nahrané soubory jsou dostupné i bez kopírování na jeho lokální disk.
+
+Redaktoři nadále pracují v Průzkumníku a Galerii. Mohou nahrávat velké soubory po částech, aktualizovat je, pracovat s historií verzí a při kolizi názvů zálohovat původní soubor. WebJET i při uložení v S3 vytváří náhledy, přidává do obrázků vodoznak, konvertuje videa a podporuje plánované publikování chráněných souborů.
+
+Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vytvoří v připraveném `bucket` chybějící složky. K místnímu vyzkoušení je k dispozici kontejner se SeaweedFS. [Nastavení S3 úložiště](install/s3-storage.md) (#58886).
 
 ### Sémantické vyhledávání
 
 - Pokud používáte **Microsoft SQL Server 2025 (17.x)** nebo novější, vektory pro sémantické a hybridní vyhledávání i odpovědi RAG můžete ukládat přímo do hlavní databáze WebJET CMS. [Databázové požadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze)
 
+### Webové stránky
+
+- Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
+
 ## Oprava chyb
 
+- Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
+- V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
+- Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
+- Proxy při ukládání zkontroluje formát lokálních pravidel i název serveru pro `ProxyBySocket` (#459).
+- FFmpeg zpracuje také videa a zvukové soubory s typografickou pomlčkou nebo středovou tečkou v názvu souboru či složky. U videa kratšího než tři sekundy vytvoří náhled z prvního snímku (#459).
+- Průzkumník souborů a hromadné nahrávání ohlásí chybu, pokud úložiště soubor nezapíše (#459).
+- Při částečném importu proxy pravidel se zachová uložený port i vynechané přepínače. Proxy rozlišuje sousední cesty jako `/shop` a `/shop-help` a při přesměrování v rámci mapování zachová cookie vzdálené aplikace (#459).
+- Průzkumník souborů při nahrazení fotografie ověří příponu původního i cílového názvu pro čištění metadat. ImageMagick také zpracuje povolené názvy obrázků a složek s typografickou pomlčkou nebo středovou tečkou (#459).
+- Web stránky – automatické zrcadlení stránek a složek vyžaduje dostupný modul **Zrcadlení** i při vyplněné proměnné `structureMirroringConfig`. Bez modulu se v nastaveních stromu nezobrazí volba **Zobrazit zrcadlení**. K ponechání zrcadlení po klonování potřebuje uživatel i právo na zrcadlení. [Jednorázové klonování](redactor/apps/clone-structure/README.md) se nespustí, pokud by zrušilo stávající propojení (#454).
 - Formulář snadno a vícekrokové formuláře - podporované řádkové HTML elementy v názvu pole a tooltipu si při úpravě HTML a opětovném otevření zachovají atributy `data-*` a `aria-*`, odkazy i CSS třídy. Odkaz na dialog zůstane jedním ovládacím prvkem i po zvýraznění části textu. Víceřádkový editor při vložení ze schránky odstraní cizí CSS třídy. Úprava URL ve víceřádkovém editoru nemění existující atributy `target` a `rel` odkazu (#453).
 - Úvodní obrazovka - tlačítko pro odhlášení jiného administrátora v okně **Aktivní přihlášení** se zobrazí pouze uživateli s právem na správu administrátorů. Dříve ho viděl každý administrátor, server akci odmítl a okno zobrazilo chybu (#448).
 - Import konfigurace ukládá každý XML soubor do vlastní složky v `syncExportStorageDir`. Správce, který soubor nahrál, může import potvrdit i po opětovném přihlášení. Nedokončené importy starší 24 hodin odstraňuje stejný denní úkol jako při importu webových stránek.
@@ -27,10 +80,13 @@
 
 ## Bezpečnost
 
+- Při [aktivaci instalátoru](install/setup/README.md#aktivace-režimu-setup) WebJET zkontroluje délku tokenu `WEBJET_SETUP_TOKEN`. Pokud token přesáhne 72 bajtů v kódování UTF-8, chybová zpráva uvede název nastavení i povolený limit (#459).
+- **Proxy** – před aktualizací zkontrolujte [mapování adresářů](redactor/apps/proxy/README.md#kontrola-mapování-před-aktualizací) typu `ProxyByHttpClient4` i `ProxyByHttpClient`. Koncový lomítko uveďte na obou cestách nebo jej na obou vynechejte. WebJET stávající záznamy automaticky neupraví. Při mapování `/local/` → `/remote` skončí požadavek na `/local/item` chybou HTTP 400 (#459).
+- Jádro WebJET CMS můžete ručně zkontrolovat akcí CodeQL na GitHube nebo na macOS skriptem `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otevře lokální HTML report v prohlížeči. [Spuštění analýzy a přístup k výsledkům](developer/backend/security.md#statická-bezpečnostní-analýza-zdrojového-kódu-sast)
 - Při přihlášení přes OAuth2 se podrobnosti o účtu a synchronizaci skupin zapisují na úrovni `DEBUG`. Účet se v diagnostice iv auditu označuje přihlašovacím jménem. [Logování OAuth2](install/oauth2/oauth2.md#logování)
 - Audit při změně konfigurační proměnné vynechá původní hodnotu, pokud byla šifrována nebo pokud správce šifruje novou hodnotu. Platí to i při vypnutí šifrování. [Citlivé údaje v auditu](sysadmin/audit/README.md#citlivé-údaje-v-audite)
 - Parametry `_logLevel`, `_writePerfStat` a `_disableCache` vyžadují povolenou IP adresu a důvěryhodnou hlavičku `Referer` při zapnuté kontrole `xsrfReferers`. [Použití parametrů ladění](sysadmin/pentests/README.md#ladící-url-parametry) (#445).
-- Kalendář událostí - vypnutí modulu `cmp_calendar` vypne i jeho veřejné REST služby. Číselník `/rest/events-calendar/types` při zapnutém modulu vrací pouze ID a název typů dostupných na dané doméně (#444).
+- Kalendář událostí - vypnutí modulu `cmp_calendar` vypne i jeho veřejné REST služby. Číselník `/rest/v1/events-calendar/types` při zapnutém modulu vrací pouze ID a název typů dostupných na dané doméně (#444).
 - Parametr `v` v adresách CSS a JavaScript souborů používá devítimístnou číselnou verzi. Restart serveru nebo vymazání cache obnoví verzi bez zveřejnění času startu (#444).
 - Ladicí URL parametry jsou ve výchozím nastavení vypnuty. Pro jejich použití povolte zdrojovou IP adresu pracoviště v nové proměnné `serverDebugEnableIPs`. Přístup k monitorovacím stránkám nadále řídí `serverMonitoringEnableIPs`. [Přehled parametrů](sysadmin/pentests/README.md#ladící-url-parametry) (#444).
 - Formulář pro obnovu hesla v administraci odesílá žádost přes POST. Pro známý i neznámý účet zobrazí stejné potvrzení i při nastavení `formLoginProtect=false` (#442).
@@ -64,6 +120,9 @@
 
 ## Pro programátora
 
+- Vícekrokové formuláře – opravili jsme zpracování možností z číselníku, jejichž název obsahuje dvojtečku. Například při názvu `09:00` a hodnotě `AM` se odesílá `AM` místo `00:AM`. Oprava mění odesílanou hodnotu i ve vlastních šablonách možností, které používají `${value}` bez `${value-label}`. Na kartě [Vazby](redactor/apps/multistep-form/README.md#vazby) naleznete pole, jejichž zobrazení nebo povinnost závisí na tomto výběru. Pokud podmínka obsahuje původní hodnotu, v poli **Srovnávaná hodnota** znovu vyberte možnost nebo upravte text a změnu uložte (#460).
+- Veřejné REST služby při chybě vracejí JSON s poli `code`, `message` a `correlationId`. Podle identifikátoru naleznete podrobnosti chyby v aplikačním logu. Při aktualizaci upravte integrace, které při chybě očekávaly prázdné tělo, pole navigace nebo samotnou hodnotu `-1` při výpočtu ceny rezervace. Stavové kódy HTTP se zachovávají. [Chybové odpovědi veřejného REST API](custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
+- Veřejné REST služby jádra používají cestu `/rest/v1/`, headless služby používají `/rest/v1/headless/`. Při aktualizaci zkontrolujte pravidla reverzního proxy a CORS pro služby, které voláte. [Verzování veřejného REST API](custom-apps/spring/public-services.md#verzování-veřejného-rest-api)
 - V dokumentaci REST služeb přibyl [příklad čtení odeslaných formulářů přes API klíč](custom-apps/spring/api-auth.md#čtení-odeslaných-formulářů).
 - Pokud vlastní rozšíření používalo metody `ReservationManager.acceptReservation`, `getHashValue` nebo `sendApprovalStatusChangedEmail`, nahraďte toto volání odkazem na `ReservationService.getAdminReservationPath(id)`. Vrátí cestu k rezervaci v administraci, kde schvalovatel rozhodne a WebJET odešle výsledek žadateli (#442).
 - **Otázky a odpovědi** – při aktualizaci na `2026.0-SNAPSHOT` upravte vlastní formuláře modulu (#443).

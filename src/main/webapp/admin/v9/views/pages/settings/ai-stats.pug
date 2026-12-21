@@ -7,12 +7,6 @@ block content
         var aiStatDataTable;
         var topUsersDataTable;
 
-        let pieChartMostUsed;
-        let pieChartMostTokens;
-        let lineChartDaysUsage;
-        let lineChartDaysTokens;
-        let barChartTop10Users;
-
         WJ.breadcrumb({
             id: 'ai-stats',
             tabs: [
@@ -23,7 +17,8 @@ block content
         window.domReady.add(function () {
 
             var columns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.stat.jpa.AiStatEntity')})];
-            var url = "/admin/rest/ai/stat/";
+            const url = "/admin/rest/ai/stat/";
+            const hideButtons = "create,remove,edit,duplicate,celledit,import";
 
             $("#pills-dateRange-tab").html("");
             $("div#aiStatDataTable_extfilter").appendTo("#pills-dateRange-tab");
@@ -33,6 +28,7 @@ block content
                 columns: columns,
                 serverSide: true,
                 id: "aiStatDataTable",
+                hideButtons,
                 autoHeight: false,
                 summary: {
                     mode: "visible",
@@ -41,142 +37,84 @@ block content
                 }
             });
 
-            aiStatDataTable.hideButton("create");
-            aiStatDataTable.hideButton("remove");
-            aiStatDataTable.hideButton("edit");
-            aiStatDataTable.hideButton("duplicate");
-            aiStatDataTable.hideButton("celledit");
-            aiStatDataTable.hideButton("import");
-
-
-            let topUsersColumns = [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.stat.dto.TokenUsersDTO')})]
-            let order = [];
-            order.push([1, 'desc']);
             topUsersDataTable = WJ.DataTable({
                 url:  WJ.urlAddParam(url + "tokenUsers", "created", ChartTools.getDateRangeWithName("created", 30)),
-                columns: topUsersColumns,
+                columns: [(${layout.getDataTableColumns('sk.iway.iwcm.components.ai.stat.dto.TokenUsersDTO')})],
                 serverSide: false,
                 id: "topUsersDataTable",
-                order: order,
+                hideButtons,
+                order: [ [1, "desc"] ],
                 autoHeight: false
             });
 
-            topUsersDataTable.hideButton("create");
-            topUsersDataTable.hideButton("remove");
-            topUsersDataTable.hideButton("edit");
-            topUsersDataTable.hideButton("duplicate");
-            topUsersDataTable.hideButton("celledit");
-            topUsersDataTable.hideButton("import");
+            const chartsReady = window.initAmcharts();
+            const pieOptions = { yAxeName: "value", xAxeName: "label", chartData: [], labelTransformationFn: simplifyLabel };
+            const lineOptions = { xAxeName: "dayDate", dateType: ChartTools.DateType.Days, chartData: [], legendTransformationFn: simplifyLabel };
+            const mostUsed = new ChartTools.PieChartForm({ ...pieOptions,
+                chartTitle: '[[\#{components.ai_assistants.stats.pieChartMostUsed}]]', chartDivId: "ai-pieChartMostUsed" });
+            const mostTokens = new ChartTools.PieChartForm({ ...pieOptions,
+                chartTitle: '[[\#{components.ai_assistants.stats.pieChartMostTokens}]]', chartDivId: "ai-pieChartMostTokens" });
+            const daysUsage = new ChartTools.LineChartForm({ ...lineOptions, yAxeNames: ChartTools.getLineChartYAxeNameObjs(["usage"], [undefined]),
+                chartTitle: '[[\#{components.ai_assistants.stats.lineChartDaysUsage}]]', chartDivId: "ai-lineChartDaysUsage" });
+            const daysTokens = new ChartTools.LineChartForm({ ...lineOptions, yAxeNames: ChartTools.getLineChartYAxeNameObjs(["tokens"], [undefined]),
+                chartTitle: '[[\#{components.ai_assistants.stats.lineChartDaysTokens}]]', chartDivId: "ai-lineChartDaysTokens" });
+            const topUsers = new ChartTools.BarChartForm({ yAxeName: "label", xAxeName: "value", chartData: [],
+                chartTitle: '[[\#{components.ai_assistants.stats.top_token_users}]]', chartDivId: "ai-barChartTop10Users" });
 
-            //Create and set amcharts
-            createAmcharts();
-
-            //Onchange events - update amcharts
+            let latestRefresh = 0;
+            refreshCharts();
             $("#aiStatDataTable_extfilter").on("click", "button.filtrujem", function() {
-
-                if($(this).hasClass("dt-filtrujem-created")) {
-                    // When date created changed, update also topUsersDataTable
+                if ($(this).hasClass("dt-filtrujem-created")) {
                     topUsersDataTable.setAjaxUrl(WJ.urlUpdateParam(topUsersDataTable.getAjaxUrl(), "created", ChartTools.getDateRangeWithName("created", 30)));
-                    //reload table values
                     topUsersDataTable.ajax.reload();
                 }
-
-                getDataAndUpdateAmcharts();
+                refreshCharts();
             });
 
             function simplifyLabel(value) {
-                if(value == undefined || value == null) return "-";
-                let valueArr = value.split(" ");
-                if(valueArr.length == 0) return "";
-                else if(valueArr.length == 1) return valueArr[0];
-                return valueArr[0] + " " + valueArr[ valueArr.length - 1 ];
+                if (value == null) return "-";
+                const words = value.split(" ");
+                return words.length === 1 ? value : words[0] + " " + words[words.length - 1];
             }
 
-            async function createAmcharts() {
-                window.initAmcharts().then(module => {
-
-                    $.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
-                        lineChartDaysUsage = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["usage"], [undefined]), "dayDate", '[[\#{components.ai_assistants.stats.lineChartDaysUsage}]]', "ai-lineChartDaysUsage", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days, simplifyLabel);
-                        ChartTools.createAmchart(lineChartDaysUsage);
-
-                        lineChartDaysTokens = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["tokens"], [undefined]), "dayDate", '[[\#{components.ai_assistants.stats.lineChartDaysTokens}]]', "ai-lineChartDaysTokens", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Days, simplifyLabel);
-                        ChartTools.createAmchart(lineChartDaysTokens);
-                    }});
-
-                    $.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
-                        pieChartMostUsed = new ChartTools.PieChartForm("value", "label", '[[\#{components.ai_assistants.stats.pieChartMostUsed}]]', "ai-pieChartMostUsed", result, null, simplifyLabel);
-                        ChartTools.createAmchart(pieChartMostUsed);
-                    }});
-
-                    $.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
-                        pieChartMostTokens = new ChartTools.PieChartForm("value", "label", '[[\#{components.ai_assistants.stats.pieChartMostTokens}]]', "ai-pieChartMostTokens", result, null, simplifyLabel);
-                        ChartTools.createAmchart(pieChartMostTokens);
-                    }});
-
-                    $.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
-                        barChartTop10Users = new ChartTools.BarChartForm("label", "value", '[[\#{components.ai_assistants.stats.top_token_users}]]', "ai-barChartTop10Users", result);
-                        ChartTools.createAmchart(barChartTop10Users);
-
-                        //After last load data
-                        WJ.hideLoader();
-                    }});
-                });
+            function draw(chart, data) {
+                chart.chartData = data;
+                return chart.chart ? ChartTools.updateChart(chart) : ChartTools.createAmchart(chart);
             }
 
-            function getGraphUrl(chartDivId) {
-                //
-                let chartUrl = null;
-
-                let dateValue = ChartTools.getDateRangeWithName("created", 30);
-                let providerValue = $(".dt-extfilter-assistantProvider").find("select").val();
-                let actionValue = $(".dt-extfilter-assistantAction").find("select").val();
-                let groupNameValue = $(".dt-extfilter-assistantGroupName").find("select").val();
-
-                if(chartDivId == "pieChartMostUsed") {
-                    chartUrl = url + "pieChartMostUsed";
-                } else if(chartDivId == "pieChartMostTokens") {
-                    chartUrl = url + "pieChartMostTokens";
-                } else if(chartDivId == "lineCharts") {
-                    chartUrl =  url + "lineCharts";
+            async function refreshCharts() {
+                const refresh = ++latestRefresh;
+                const created = ChartTools.getDateRangeWithName("created", 30);
+                const filters = {
+                    created,
+                    provider: $(".dt-extfilter-assistantProvider select").val() || "",
+                    action: $(".dt-extfilter-assistantAction select").val() || "",
+                    groupName: $(".dt-extfilter-assistantGroupName select").val() || ""
+                };
+                async function load(endpoint, params, render) {
+                    const data = await $.getJSON(url + endpoint, params);
+                    if (refresh === latestRefresh) return render(data);
                 }
 
-                if(chartUrl == null) return null;
-
-                chartUrl += "?created=" + dateValue;
-                chartUrl += "&provider=" + providerValue;
-                chartUrl += "&action=" + actionValue;
-                chartUrl += "&groupName=" + groupNameValue;
-
-                return chartUrl;
-            }
-
-            async function getDataAndUpdateAmcharts() {
                 WJ.showLoader();
-
-                await $.ajax({url: getGraphUrl("pieChartMostUsed"), success: function(result) {
-                    pieChartMostUsed.chartData = result;
-                    ChartTools.updateChart(pieChartMostUsed);
-                }});
-
-                await $.ajax({url: getGraphUrl("pieChartMostTokens"), success: function(result) {
-                    pieChartMostTokens.chartData = result;
-                    ChartTools.updateChart(pieChartMostTokens);
-                }});
-
-                await $.ajax({url: url + "barChartTop10Users?created=" + ChartTools.getDateRangeWithName("created", 30), success: function(result) {
-                    barChartTop10Users.chartData = result;
-                    ChartTools.updateChart(barChartTop10Users);
-                }});
-
-                await $.ajax({url: getGraphUrl("lineCharts"), success: function(result) {
-                    lineChartDaysUsage.chartData = ChartTools.convertDataForLineChart(result);
-                    ChartTools.updateChart(lineChartDaysUsage);
-
-                    lineChartDaysTokens.chartData = ChartTools.convertDataForLineChart(result);
-                    ChartTools.updateChart(lineChartDaysTokens);
-                }});
-
-                WJ.hideLoader();
+                try {
+                    await chartsReady;
+                    const results = await Promise.allSettled([
+                        load("pieChartMostUsed", filters, data => draw(mostUsed, data)),
+                        load("pieChartMostTokens", filters, data => draw(mostTokens, data)),
+                        load("barChartTop10Users", { created }, data => draw(topUsers, data)),
+                        load("lineCharts", filters, data => {
+                            const days = ChartTools.convertDataForLineChart(data);
+                            return Promise.all([draw(daysUsage, days), draw(daysTokens, days)]);
+                        })
+                    ]);
+                    const failed = results.find(result => result.status === "rejected");
+                    if (failed) throw failed.reason;
+                } catch {
+                    if (refresh === latestRefresh) WJ.notifyError('[[\#{datatable.error.unknown}]]');
+                } finally {
+                    if (refresh === latestRefresh) WJ.hideLoader();
+                }
             }
         });
 

@@ -49,12 +49,15 @@ class RecoverTargetTest extends RecoverTargetContract {
             .max(Comparator.comparing(GroupSchedulerDto::getSaveDate)).orElse(null));
         queries = mockConstruction(SimpleQuery.class, withSettings().defaultAnswer(call -> {
             String name = call.getMethod().getName();
-            if (!List.of("execute", "forListInteger").contains(name)) return RETURNS_DEFAULTS.answer(call);
+            if (!List.of("execute", "executeWithUpdateCount", "forListInteger").contains(name)) return RETURNS_DEFAULTS.answer(call);
             String statement = call.getArgument(0); sql.add(statement);
             if (name.equals("forListInteger")) return List.of(301,302,303);
             if (statement.startsWith("UPDATE groups SET parent_group_id=")) {
                 Object[] args = (Object[]) call.getRawArguments()[1];
-                groupStore.get((Integer) args[1]).setParentGroupId((Integer) args[0]);
+                GroupDetails group = groupStore.get((Integer) args[1]);
+                if (group == null) return 0;
+                group.setParentGroupId((Integer) args[0]);
+                return 1;
             } else if (statement.startsWith("UPDATE documents SET available=")) {
                 var ids = Pattern.compile("\\d+").matcher(statement.substring(statement.indexOf("WHERE")));
                 while (ids.find()) {
@@ -77,6 +80,7 @@ class RecoverTargetTest extends RecoverTargetContract {
     @Override protected void fixture(String change) {
         switch (change) {
             case "missing-page" -> pageStore.remove(101);
+            case "missing-folder" -> groupStore.remove(44);
             case "no-history" -> historyStore.values().removeIf(row -> row.getDocId() == 101);
             case "missing-target" -> groupStore.remove(22);
             case "own-latest" -> historyStore.remove(7L);

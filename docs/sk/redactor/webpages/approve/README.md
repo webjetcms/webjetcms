@@ -81,10 +81,10 @@ Ak je pre daný adresár nastavený schvaľovateľ, zmeny v adresári sa nepreja
 
 ### Vytvorenie priečinka
 
-Pri vytváraní nového adresára sa priečinok vytvorí ako **Nedostupný** (interný) a čaká na schválenie. Ak je nastavená možnosť generovania predvolenej stránky, vytvorená stránka sa pred-nastaví s vypnutým zobrazením. Odosiela sa **iba** žiadosť o schválenie vytvorenia adresára - stránka sa schváli alebo zamietne spolu s adresárom.
+Nový priečinok je až do schválenia **nedostupný** (interný). WebJET odošle jednu žiadosť o schválenie priečinka aj vtedy, keď autor nemá právo **Pridať stránku**. Ak WebJET pri vytváraní [priečinka](../group.md) automaticky vytvorí hlavnú stránku, skryje ju a zahrnie do tej istej žiadosti.
 
-Po **schválení** sa priečinok automaticky nastaví ako dostupný a predvolená stránka sa nastaví ako zobrazená.
-Po **zamietnutí** sa priečinok ani stránka nevymažú, iba zostanú nedostupné/skryté.
+Po **schválení** sa použije zvolená dostupnosť priečinka a automaticky vytvorená hlavná stránka sa zobrazí.
+Po **zamietnutí** zostane priečinok interný a automaticky vytvorená stránka skrytá.
 
 ### Úprava priečinka
 

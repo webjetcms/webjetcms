@@ -1,7 +1,6 @@
 package sk.iway.iwcm.editor;
 
 import java.io.File;
-import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -19,18 +18,12 @@ import java.util.StringTokenizer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-
-import net.sourceforge.stripes.mock.MockHttpServletRequest;
-import net.sourceforge.stripes.mock.MockHttpSession;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
-import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -38,6 +31,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.EditorToolsForCore;
+import sk.iway.iwcm.common.FulltextRequest;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.AtrBean;
 import sk.iway.iwcm.doc.AtrDB;
@@ -49,7 +43,6 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.HistoryDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
-import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.service.GroupsService;
@@ -160,8 +153,8 @@ public class EditorDB
 				//-1 je cisty dokument
 				if (doc_id < -1)
 				{
-					doc = docDB.getDoc(-doc_id, -1, false);
-					doc.setDocId(-1);
+					DocDetails template = docDB.getDoc(-doc_id, -1, false);
+					if (GroupsDB.canUseNewPageTemplate(template, UsersDB.getCurrentUser(request))) doc = template;
 				}
 				doc_id = -1;
 			}
@@ -1061,12 +1054,6 @@ public class EditorDB
 			}
 			else
 			{
-				//premenovanie Groupy ak je stranka defaultna pre Grupu.
-				if(GroupsService.canSyncTitle(my_form.getDocId(), my_form.getGroupId()))
-				{
-					DocDB.changeGroupTitle(my_form.getGroupId(), my_form.getDocId(), my_form.getTitle());
-				}
-
 				//Logger.println(this,"UKLADAM: requestPublish="+requestPublish+" publicable="+my_form.isPublicable());
 
 				if (my_form.isPublicable())
@@ -1091,6 +1078,11 @@ public class EditorDB
 
 				if (requestPublish)
 				{
+					if (GroupsService.canSyncTitle(my_form.getDocId(), my_form.getGroupId()))
+					{
+						DocDB.changeGroupTitle(my_form.getGroupId(), my_form.getDocId(), my_form.getTitle());
+					}
+
 					dt.diff("preparing update data");
 
 					sql = "UPDATE documents SET title=?, data=?, data_asc=?, external_link=?, navbar=?, date_created=?, " +
@@ -2545,53 +2537,14 @@ public class EditorDB
 			return getDataAsc(data, ef, isLucene, originalBean.getRequest());
 		}
 
-		String virtualPath = "/LuceneFulltextSearch";
-		if (ef != null && Tools.isNotEmpty(ef.getVirtualPath())) virtualPath = ef.getVirtualPath();
-		MockHttpServletRequest request = new MockHttpServletRequest("", virtualPath) {
-			@Override
-			public boolean isAsyncSupported() { return false; }
-
-			@Override
-			public boolean isAsyncStarted() { return false; }
-		};
-		request.setMethod("GET");
-		request.setSession(new MockHttpSession(Constants.getServletContext()));
-		request.setAttribute("path_filter_orig_path", virtualPath);
-		String serverName = "";
-		if (ef != null && ef.getGroupId() > 0)
+		String virtualPath = null;
+		int groupId = 0;
+		if (ef != null)
 		{
-			GroupDetails group = GroupsDB.getInstance().getGroup(ef.getGroupId());
-			if (group != null && Tools.isNotEmpty(group.getDomainName())) serverName = group.getDomainName();
+			virtualPath = ef.getVirtualPath();
+			groupId = ef.getGroupId();
 		}
-		if (Tools.isEmpty(serverName))
-		{
-			String configuredServerName = Constants.getString("httpServerName");
-			if (Tools.isNotEmpty(configuredServerName))
-			{
-				String url = configuredServerName.trim();
-				if (url.contains("://") == false) url = "http://" + url;
-				try
-				{
-					String configuredHost = URI.create(url).getHost();
-					if (Tools.isNotEmpty(configuredHost)) serverName = configuredHost;
-				}
-				catch (IllegalArgumentException ex)
-				{
-					Logger.debug(EditorDB.class, "Invalid httpServerName configuration: " + configuredServerName, ex);
-				}
-			}
-		}
-		request.setServerName(serverName);
-		SecurityContext originalSecurityContext = SecurityContextHolder.getContext();
-		SecurityContextHolder.setContext(SecurityContextHolder.createEmptyContext());
-		try (SetCharacterEncodingFilter.IsolatedDataContext context = SetCharacterEncodingFilter.openIsolatedDataContext(request))
-		{
-			return getDataAsc(data, ef, isLucene, request);
-		}
-		finally
-		{
-			SecurityContextHolder.setContext(originalSecurityContext);
-		}
+		return FulltextRequest.render(virtualPath, groupId, request -> getDataAsc(data, ef, isLucene, request));
 	}
 
     /**
@@ -2609,22 +2562,7 @@ public class EditorDB
 
 	public static String renderIncludes(DocDetails doc, boolean addInternationalToEnglishSection, HttpServletRequest request)
 	{
-		GroupsDB groupsDB = GroupsDB.getInstance();
-		TemplateDetails temp = TemplatesDB.getInstance().getTemplate(doc.getTempId());
-		GroupDetails group = groupsDB.getGroup(doc.getGroupId());
-		if (temp != null && group != null)
-		{
-			String lng = Tools.isNotEmpty(group.getLng()) ? group.getLng() : Tools.isNotEmpty(temp.getLng()) ? temp.getLng() : "";
-			PageLng.setUserLng(request, null, lng);
-
-			ShowDoc.setRequestData(doc, group, DocDB.getInstance(), groupsDB, request);
-			ShowDoc.setRequestData(group, groupsDB, request);
-			ShowDoc.setRequestData(temp, request);
-		}
-
-		String data = doc.getData();
-
-		return renderIncludes(data, addInternationalToEnglishSection, request);
+		return EditorToolsForCore.renderIncludes(doc, addInternationalToEnglishSection, request);
 	}
 
 	public static String renderIncludes(String data, boolean addInternationalToEnglishSection, HttpServletRequest request)
