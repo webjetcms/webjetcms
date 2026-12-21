@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,20 +18,28 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.HistoryMatch;
+import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.PreviewSelection;
 import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.VersionPeriod;
 import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.ReportRange;
 import sk.iway.iwcm.test.BaseWebjetTest;
+import sk.iway.iwcm.users.UserGroupDetails;
+import sk.iway.iwcm.users.UserGroupsDB;
 
 /** Verifies historical heat-map selection across publication and approval transitions. */
 class HeatMapHistoryServiceTest extends BaseWebjetTest {
@@ -226,6 +235,161 @@ class HeatMapHistoryServiceTest extends BaseWebjetTest {
             verify(service).loadHistory(42, 500);
         } finally {
             HeatMapHistoryService.historyDeleted(42);
+        }
+    }
+
+    /** The revision, live master and requested copy can each have different access groups. */
+    @Nested
+    class PreviewAccess {
+        private final DocDB docs = mock(DocDB.class);
+        private final GroupsDB groups = mock(GroupsDB.class);
+        private final Identity user = mock(Identity.class);
+        private final DocDetails current = new DocDetails();
+        private final DocDetails revision = new DocDetails();
+        private final DocDetails master = new DocDetails();
+        private final GroupDetails originalFolder = new GroupDetails();
+
+        PreviewAccess() {
+            when(user.isAdmin()).thenReturn(true);
+            current.setDocId(DOC_ID);
+            current.setGroupId(5);
+            current.setAvailable(true);
+            master.setDocId(42);
+            master.setGroupId(10);
+            revision.setDocId(42);
+            revision.setGroupId(20);
+            revision.setAvailable(true);
+            when(groups.getGroup(5)).thenReturn(new GroupDetails());
+            when(groups.getGroup(10)).thenReturn(new GroupDetails());
+            when(groups.getGroup(20)).thenReturn(originalFolder);
+            when(docs.getDoc(-1, 7, false)).thenReturn(revision);
+            when(docs.getDoc(42, -1, false)).thenReturn(master);
+            when(docs.getDoc(DOC_ID, -1, false)).thenReturn(current);
+        }
+
+        private PreviewSelection resolve(boolean checkGroups) {
+            HeatMapAccess access = mock(HeatMapAccess.class);
+            DocHistoryRepository repository = mock(DocHistoryRepository.class);
+            HeatMapHistoryService service = spy(new HeatMapHistoryService(repository, access));
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.getSession().setAttribute(Constants.USER_KEY, user);
+            when(access.requireDocument(request, DOC_ID)).thenReturn(current);
+            when(access.dateRange("period")).thenReturn(new Date[] { new Date(0), new Date(500) });
+            DocHistory history = published(7, 100);
+            history.setDocId(revision.getDocId());
+            doReturn(List.of(history)).when(service).loadHistory(history.getDocId(), 500);
+            when(repository.findById(7L)).thenReturn(Optional.of(history));
+            UserGroupsDB userGroups = mock(UserGroupsDB.class);
+            UserGroupDetails employees = mock(UserGroupDetails.class);
+            when(employees.getUserGroupType()).thenReturn(UserGroupDetails.TYPE_PERMS);
+            when(userGroups.getUserGroup(99)).thenReturn(employees);
+
+            try (MockedStatic<Constants> constants = mockStatic(Constants.class);
+                    MockedStatic<MultigroupMappingDB> mappings = mockStatic(MultigroupMappingDB.class);
+                    MockedStatic<GroupsDB> folders = mockStatic(GroupsDB.class);
+                    MockedStatic<UserGroupsDB> permissions = mockStatic(UserGroupsDB.class);
+                    MockedStatic<DocDB> lookup = mockStatic(DocDB.class, call -> switch (call.getMethod().getName()) {
+                        case "getInstance" -> docs;
+                        case "canAccess" -> call.callRealMethod();
+                        default -> throw new AssertionError(call.getMethod());
+                    })) {
+                constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(checkGroups);
+                mappings.when(() -> MultigroupMappingDB.getMasterDocId(DOC_ID, true)).thenReturn(history.getDocId());
+                folders.when(GroupsDB::getInstance).thenReturn(groups);
+                permissions.when(UserGroupsDB::getInstance).thenReturn(userGroups);
+                return service.resolve(request, DOC_ID, "period", null);
+            }
+        }
+
+        private void assertDenied() {
+            PreviewSelection selection = resolve(true);
+            assertEquals("unavailable", selection.source());
+            assertNull(selection.document());
+            verify(docs, never()).getDoc(DOC_ID, -1, false);
+        }
+
+        /** The public copy must not replace the protected folder before authorization. */
+        @Test
+        void deniesInheritedRevisionProtection() {
+            originalFolder.setPasswordProtected("99");
+            assertDenied();
+            assertEquals(20, revision.getGroupId());
+        }
+
+        /** An explicit restriction on the revision applies even in a public folder. */
+        @Test
+        void deniesProtectedRevision() {
+            revision.setPasswordProtected("99");
+            assertDenied();
+        }
+
+        /** The current master can have stricter permissions than its published history. */
+        @Test
+        void deniesProtectedMaster() {
+            master.setPasswordProtected("99");
+            assertDenied();
+        }
+
+        /** The requested copy's own restrictions also apply to shared content. */
+        @Test
+        void deniesProtectedCopy() {
+            current.setPasswordProtected("99");
+            assertDenied();
+        }
+
+        /** A new restriction on a single page also covers its older public revision. */
+        @Test
+        void deniesNewlyProtectedPage() {
+            revision.setDocId(DOC_ID);
+            current.setPasswordProtected("99");
+            assertDenied();
+        }
+
+        /** An unresolved historical folder must not be interpreted as public. */
+        @Test
+        void deniesMissingRevisionFolder() {
+            when(groups.getGroup(20)).thenReturn(null);
+            assertDenied();
+        }
+
+        /** A broken mapping cannot grant access to the master history. */
+        @Test
+        void deniesMissingMaster() {
+            when(docs.getDoc(42, -1, false)).thenReturn(null);
+            assertDenied();
+        }
+
+        /** A missing master folder leaves its inherited access groups unknown. */
+        @Test
+        void deniesMissingMasterFolder() {
+            when(groups.getGroup(10)).thenReturn(null);
+            assertDenied();
+        }
+
+        /** A public page is already the live source of its own history. */
+        @Test
+        void allowsPublicPageWithoutReloadingIt() {
+            revision.setDocId(DOC_ID);
+            assertSame(revision, resolve(true).document());
+            verify(docs, never()).getDoc(DOC_ID, -1, false);
+        }
+
+        /** A member can preview the revision in the requested copy's folder. */
+        @Test
+        void allowsMember() {
+            originalFolder.setPasswordProtected("99");
+            master.setPasswordProtected("99");
+            when(user.getUserGroupsIds()).thenReturn("99");
+            assertSame(revision, resolve(true).document());
+            assertEquals(5, revision.getGroupId());
+        }
+
+        /** The default administrator policy needs no additional master lookup. */
+        @Test
+        void skipsMasterLookupWhenChecksAreDisabled() {
+            originalFolder.setPasswordProtected("99");
+            assertSame(revision, resolve(false).document());
+            verify(docs, never()).getDoc(42, -1, false);
         }
     }
 

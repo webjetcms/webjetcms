@@ -19,17 +19,20 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.doc.DocBasic;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.DocumentPublishEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Resolves published content revisions and their validity within a heat-map reporting period.
@@ -137,6 +140,10 @@ public class HeatMapHistoryService {
             if (version != null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             return currentFallback(docId, match.versions(), clicks);
         }
+        if (!canPreviewHistory(request, current, document)) {
+            return new PreviewSelection(history.getHistoryId(), effectiveFrom(history), "unavailable",
+                    false, match.versions(), clicks, null);
+        }
         if (historyDocId != docId) {
             // Shared content retains the requested page's routing and folder context.
             document.setDocId(docId);
@@ -152,6 +159,20 @@ public class HeatMapHistoryService {
         }
         return new PreviewSelection(history.getHistoryId(), effectiveFrom(history), "history",
                 false, match.versions(), clicks, document);
+    }
+
+    /** Check inherited access groups before replacing the revision's original folder with the copy's folder. */
+    private static boolean canPreviewHistory(HttpServletRequest request, DocDetails current, DocDetails revision) {
+        if (!Constants.getBoolean("adminCheckUserGroups")) return true;
+
+        Identity user = UsersDB.getCurrentUser(request);
+        GroupsDB groups = GroupsDB.getInstance();
+        if (user == null || groups.getGroup(revision.getGroupId()) == null
+                || !DocDB.canAccess(current, user, true) || !DocDB.canAccess(revision, user, true)) return false;
+        if (revision.getDocId() == current.getDocId()) return true;
+
+        DocDetails master = DocDB.getInstance().getDoc(revision.getDocId(), -1, false);
+        return master != null && groups.getGroup(master.getGroupId()) != null && DocDB.canAccess(master, user, true);
     }
 
     /** Resolves a version filter for click queries after the caller has authorized the document. */
