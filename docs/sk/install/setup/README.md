@@ -7,7 +7,7 @@ Pri novej inštalácii WebJET CMS môžete prázdnu databázu naplniť cez inšt
 - funkčný WebJET (nakonfigurovaný Tomcat, web aplikácia)
 - prístup na DB server s právami pre zriadenie novej DB schémy (alebo už zriadená DB schéma)
 
-!>**Upozornenie:** ak zriaďujete novú inštaláciu použite ako základ repozitár [basecms](https://github.com/webjetcms/basecms) nie repozitár [webjetcms](https://github.com/webjetcms/webjetcms). Rozdiel je v tom, že `basemcs` je základný projekt použitia WebJET CMS s možnosťou vlastného [dizajnu web stránok](../../frontend/README.md) a programovania [zákazníckych aplikácií](../../custom-apps/README.md). Repozitár `webjetcms` je určený pre programátora jadra WebJET CMS a vyžaduje [zložitejšie nastavenie](../../developer/install/README.md).
+Pre novú inštaláciu s vlastným [dizajnom webových stránok](../../frontend/README.md), [zákazníckymi aplikáciami](../../custom-apps/README.md) a nasadením do Tomcatu použite [basecms](https://github.com/webjetcms/basecms). Ak chcete WebJET lokálne vyskúšať v projekte zo Spring Initializr, použite [Spring Boot starter](../spring-boot-starter.md). Pri ňom sa `poolman.xml` môže vytvoriť až po vyplnení formulára. Repozitár [webjetcms](https://github.com/webjetcms/webjetcms) je určený pre [vývoj jadra](../../developer/install/README.md).
 
 ## Základné požiadavky na server
 

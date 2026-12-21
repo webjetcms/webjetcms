@@ -1624,3 +1624,6 @@ tasks.withType(JavaCompile) {
     //needed for Spring
     options.compilerArgs += ['-parameters']
 }
+
+// Keep starter classes and Spring discovery metadata out of the regular CMS distribution.
+apply from: 'gradle/starter.gradle'

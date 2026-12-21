@@ -24,7 +24,8 @@ odtiaľ sa prenesie aj do `build.properties` pre zobrazenie verzie v administrá
 - ```expandwar``` - spustí ```setup``` a rozbalí vygenerovaný ```WAR``` archív do adresára ```build/updatezip/WebContent```
 - ```define-artifact-properties``` - definuje vlastnosti pre generovanie artifaktov; verzia vygenerovaného artifaktu sa nastavuje vo vlastnosti ```artifact.version```
 - ```makejars``` - pripraví JAR archívy s triedami, zdrojovými súbormi, JavaDoc dokumentáciou a obsahom adresárov ```/admin``` a ```/components```
-- ```makepom``` - vygeneruje a overí ```POM``` súbor Gradle úlohou ```verifyGeneratedPom```. Konkrétne verzie priamych závislostí zapisuje Gradle cez ```versionMapping```; WebJET následne nastaví kontrakt pre externý Tomcat, upraví legacy rozsah a odstráni historické interné závislosti.
+- `starterRepository` - pripraví lokálny repozitár pre [Spring Boot starter](../../install/spring-boot-starter.md) a jadro bez podpisovania a odosielania artefaktov
+- `makepom` - úlohou `prepareStarterPublication` zostaví starter a cez `verifyGeneratedPom` overí POM jadra. Konkrétne verzie priamych závislostí zapisuje Gradle cez ```versionMapping```; WebJET následne nastaví kontrakt pre externý Tomcat, upraví legacy rozsah a odstráni historické interné závislosti.
 - ```sbom``` - vygeneruje [spoločný CycloneDX SBOM](sbom.md) Java a npm závislostí s verziou z ```artifact.version``` a uloží ho do ```ant/sbom/webjetcms.cdx.json```, bez zostavenia distribúcie
 - ```finalwar``` - vytvorí štruktúru ```build/updatezip/finalwar``` a archív ```build/updatezip/webjetcms.war``` s aplikáciami zabalenými ako JAR súbory
 - ```createUpdateZip``` - vytvorí ```build/updatezip/artifacts/archive.zip``` pre aktualizáciu starej rozbalenej inštalácie bez JAR balenia
@@ -38,6 +39,23 @@ Spring Boot Gradle plugin vytvára [executable a plain archív](https://docs.spr
 Maven/JAR publikácia a plain WAR sú určené pre zákaznícke projekty nasadené do externého Tomcat. Embedded Tomcat slúži iba pre lokálny `bootRun` a executable WAR. Ant úloha `setup` preto volá štandardnú Gradle úlohu `war`, ktorá vytvorí plain WAR.
 
 Pri priamom spustení Ant úlohy je potrebné najskôr aktivovať verziu Node.js definovanú v koreňovom súbore `.nvmrc` príkazmi `nvm install` a `nvm use`. Skript `ant/deploy.sh` tieto príkazy vykoná automaticky.
+
+## Lokálne overenie Spring Boot startera
+
+V koreňovom priečinku projektu `webjetcms` spustite nasledujúce príkazy.
+
+```sh
+ant -f ant/build.xml starterRepository
+./gradlew -p src/test/starter test
+```
+
+Prvý príkaz zostaví `webjetcms-plain.war` a pripraví rovnaké štyri binárne JAR súbory ako pri publikovaní. Gradle skript `gradle/starter.gradle` pridá samostatný artefakt `com.webjetcms:webjetcms-spring-boot-starter` s rovnakou verziou ako jadro. Obsahuje automatickú konfiguráciu zo `src/starter` a súbor `META-INF/persistence-webjet.xml`. Do jeho POM sa prenesú verzie vstavaného Tomcatu a Jaspera z overeného POM jadra. Závislosť na `PD4ML` sa vylúči na každej zo štyroch ciest k jadru.
+
+Druhý príkaz spustí samostatný projekt zo `src/test/starter`. Ten načíta oba moduly z `build/starter-repository` a ostatné knižnice z Maven Central. Overí tak aj vygenerovaný POM, načítanie konfigurácie bez úpravy triedy `DemoApplication` a prvú HTTP požiadavku bez databázy.
+
+Ak máte aktuálny produkčný build administrácie a meníte len Javu, môžete použiť `ant -f ant/build.xml -Dstarter.gradle.args="-x npmbuild" starterRepository`. V susednom projekte `basecms` skontrolujte oba WAR archívy príkazom `./gradlew -PwebjetRepo=../webjetcms/build/starter-repository verifyBootWar`.
+
+Pri vydaní vznikne v `build/starter` aj JAR so zdrojovými súbormi a Javadoc. Cieľ `deployGithub` publikuje starter samostatne po jadre. Cieľ `deployMavenCentral` pridá oba podpísané artefakty do jedného publikačného ZIP súboru.
 
 ## Správa verzií Java závislostí
 
@@ -213,7 +231,9 @@ Balík `sk.iway.aceintegration.socialmedia` sa na docs server nasadzuje v archí
 
 ## Použitie v klientských projektoch
 
-V klientských projektoch stačí nastaviť príslušnú verziu v build.gradle:
+Pre nový projekt postupujte podľa [návodu na použitie startera](../../install/spring-boot-starter.md). Pri [migrácii zákazníckeho WAR projektu](../../install/versions.md#zmeny-pri-prechode-na-spring-boot) zachovajte oddelenie knižníc externého Tomcatu.
+
+Nasledujúca ukážka priamej závislosti na jadre sa týka starších projektov bez startera.
 
 ```gradle
 ext {

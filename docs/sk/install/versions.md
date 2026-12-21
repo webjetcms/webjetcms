@@ -2,7 +2,7 @@
 
 Aktuálna verzia WebJET CMS vyžaduje `Java 17` a `Tomcat 11`. Posledný rad WebJET CMS pre Tomcat 9 je `2026.0` s balíkmi `javax`.
 
-Základný projekt vo formáte gradle nájdete na [githube webjetcms/basecms](https://github.com/webjetcms/basecms).
+Pre nový projekt zo Spring Initializr môžete vyskúšať [Spring Boot starter](spring-boot-starter.md). Na nasadenie WAR do externého Tomcatu použite [referenčný projekt basecms](https://github.com/webjetcms/basecms).
 
 V gradle projektoch stačí zadať verziu v build.gradle:
 
@@ -87,7 +87,7 @@ Platí teda, že `YEAR.0.x` je **najstabilnejšia** z pohľadu zmien a `YEAR.0-S
 
 Prechod zo samostatnej konfigurácie Spring Framework 7 na Spring Boot 4 mení spúšťanie aplikácie, správu závislostí a vytváranie WAR archívov. Nestačí preto zmeniť iba `webjetVersion`. Postup vychádza z [migračného pull requestu basecms](https://github.com/webjetcms/basecms/pull/2/files); súbory na skopírovanie nájdete vo vetve [release/webjet-2026-boot](https://github.com/webjetcms/basecms/tree/release/webjet-2026-boot).
 
-Predpokladom je projekt, ktorý už používa Jakarta verziu so Spring 7. Java zostáva vo verzii 17 alebo novšej. Referenčný projekt používa Spring Boot `4.1.1`, Gradle `8.14` a Tomcat `11.0.25`. Ak prechádzate zo staršej verzie s `javax` balíkmi, najskôr vykonajte aj [prechod na Jakarta verziu](#zmeny-pri-prechode-na-jakarta-verziu).
+Predpokladom je projekt, ktorý už používa Jakarta verziu so Spring 7. Java zostáva vo verzii 17 alebo novšej. Referenčný projekt používa Spring Boot `4.1.2`, Gradle `8.14` a Tomcat `11.0.25`. Ak prechádzate zo staršej verzie s `javax` balíkmi, najskôr vykonajte aj [prechod na Jakarta verziu](#zmeny-pri-prechode-na-jakarta-verziu).
 
 ### Gradle a závislosti
 
@@ -107,7 +107,7 @@ V `build.gradle` odstráňte plugin `org.gretty`, celý blok `gretty { ... }` aj
 plugins {
     id 'java'
     id 'war'
-    id 'org.springframework.boot' version '4.1.1'
+    id 'org.springframework.boot' version '4.1.2'
     id 'io.freefair.lombok' version '8.14'
 }
 
@@ -151,10 +151,8 @@ dependencies {
         }
     }
 
-    implementation("com.webjetcms:webjetcms:${webjetVersion}")
-    implementation("com.webjetcms:webjetcms:${webjetVersion}:admin")
-    implementation("com.webjetcms:webjetcms:${webjetVersion}:components")
-    implementation("com.webjetcms:webjetcms:${webjetVersion}:libs")
+    implementation "com.webjetcms:webjetcms-spring-boot-starter:${webjetVersion}"
+    implementation 'com.pd4ml:pd4ml:4.0.21'
 
     providedCompile 'jakarta.servlet:jakarta.servlet-api'
     providedCompile 'jakarta.servlet.jsp:jakarta.servlet.jsp-api:4.0.0'
@@ -166,15 +164,17 @@ dependencies {
 }
 ```
 
+Táto ukážka spája nastavenia z `build.gradle` a `gradle/war.gradle`. Starter nahrádza štyri deklarácie závislosti `webjetcms` vrátane klasifikátorov `admin`, `components` a `libs`. Pre vývojovú verziu si najskôr pripravte [lokálny repozitár](spring-boot-starter.md#lokálny-repozitár). Pri staršej verzii bez startera ponechajte pôvodné štyri závislosti aj súbor `META-INF/persistence-webjet.xml`. Závislosť `PD4ML` v ukážke zachováva export PDF v projekte `basecms`. Vyžaduje repozitár `https://pd4ml.tech/maven2/`.
+
 Pôvodné samostatné testovacie závislosti na Spring, JUnit BOM, JUnit Jupiter, Hamcrest, Mockito a testovacej implementácii Jakarta EL nahraďte uvedeným `spring-boot-starter-test` a JUnit launcherom. Vlastné knižnice potrebné pre zákaznícke testy zachovajte. Ponechajte aj nastavenie kompilátora `options.compilerArgs += ['-parameters']`.
 
-Pre oba repozitáre nastavte prihlasovacie údaje s prístupom na čítanie balíkov cez `GPR_USER` a `GPR_API_KEY`, prípadne `gpr.user` a `gpr.api-key` v lokálnom `gradle.properties`.
+Ak používate repozitáre GitHub Packages, nastavte prihlasovacie údaje s prístupom na čítanie balíkov cez `GPR_USER` a `GPR_API_KEY`, prípadne `gpr.user` a `gpr.api-key` v lokálnom `gradle.properties`.
 
-Z [referenčného build.gradle](https://github.com/webjetcms/basecms/blob/release/webjet-2026-boot/build.gradle) prevezmite aj tieto časti:
+Pri preberaní [referenčného build.gradle](https://github.com/webjetcms/basecms/blob/release/webjet-2026-boot/build.gradle) skopírujte aj súbory z priečinka `gradle/`, na ktoré odkazujú príkazy `apply from`. Repozitáre sú v `repositories.gradle`, lokálne spúšťanie v `dev.gradle` a balenie do WAR v `war.gradle`. Ak migrujete vlastný build po častiach, zapracujte nasledujúce nastavenia.
 
 - `bootRun`, výpočet `worktreeId`, úlohu `generateCertificate` a väzbu `bootRun.dependsOn generateCertificate`. Zabezpečujú lokálne spustenie, ladenie na porte `5005`, výber databázového spojenia a vytvorenie vývojového HTTPS certifikátu. V `jvmArgs` upravte zákaznícke hodnoty, najmä `webjet.smtpServer` a prípadné ďalšie `webjet.*` nastavenia.
 - Spoločné nastavenie WAR archívov cez `tasks.withType(org.gradle.api.tasks.bundling.War).configureEach { ... }` namiesto pôvodného bloku `war { ... }`. Tak sa pravidlá balenia použijú na `war` aj `bootWar`. Zachovajte vlastné pravidlá projektu a vylúčenie lokálnych `poolman-*.xml`; pravidlá určené na vyradenie ukážkových súborov basecms neprenášajte na zákaznícke súbory.
-- Blok `processResources` s vylúčením `certificates/https-keystore.p12`. Vývojový certifikát sa generuje do `build/certificates` a nepatrí do distribučného archívu.
+- Blok `processResources` s vylúčením `certificates/https-keystore.p12`. Pri použití startera vylúčte aj pôvodnú kópiu `META-INF/persistence-webjet.xml`, ktorú už obsahuje starter. Vývojový certifikát sa generuje do `build/certificates` a nepatrí do distribučného archívu.
 - Úlohu `verifyBootWar`, ktorá vytvorí a skontroluje oba WAR archívy vrátane WebJET knižníc, konfigurácie logovania a oddelenia knižníc `Tomcat`.
 
 Pri balení tiež zmeňte vylúčenie `**/logback-*.xml` na `**/logback-local*.xml`, ako je opísané nižšie. Ak používate úlohy `prepareDataForPublicWar`, `explodeWar` alebo vlastné nasadzovacie skripty, upravte ich tak, aby pracovali s výstupom úlohy `war`. V Gradle získate jeho cestu cez:

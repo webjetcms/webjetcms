@@ -42,6 +42,8 @@
         <property name="artifact.group" value="com.webjetcms" />
         <property name="artifact.name" value="webjetcms" />
         <property name="artifact.version" value="2026.0-boot-SNAPSHOT" />
+        <property name="starter.name" value="${artifact.name}-spring-boot-starter"/>
+        <property name="starter.base" value="build/starter/${starter.name}-${artifact.version}"/>
         <property name="artifact.type" value="jar" />
         <property name="artifact.dir" value="${root}/artifacts" />
         <property name="artifact.pom" value="${artifact.dir}/${artifact.name}-${artifact.version}.pom" />
@@ -53,13 +55,12 @@
         <echo message="Artifact dir: ${artifact.dir}"/>
         <echo message="Artifact pom: ${artifact.pom}"/>
 
-        <!-- list ${root}/../../src/main/webapp/WEB-INF/build.properties to confirm version update -->
+        <!-- Show the version even before the output folder exists. -->
         <echo message="-----------------------------------------------"/>
         <echo message="VERIFY major.number, minor.number, patch.number"/>
         <echo message="-----------------------------------------------"/>
-        <exec executable="cat">
-            <arg value="${root}/../../src/main/webapp/WEB-INF/build.properties"/>
-        </exec>
+        <loadfile property="build.version.info" srcFile="src/main/webapp/WEB-INF/build.properties"/>
+        <echo message="${build.version.info}"/>
         <echo message="-----------------------------------------------"/>
     </target>
 
@@ -120,7 +121,9 @@
         </exec>
     </target>
 
-    <target name="expandwar" depends="setup,copyNodeModules" description="Expands war archive">
+    <target name="expandwar" depends="setup,copyNodeModules,unpackWar" description="Expands war archive"/>
+
+    <target name="unpackWar">
         <delete dir="${root}"/>
 
         <unzip src="${plainwar}" dest="${outdir}">
@@ -173,7 +176,7 @@
 
     </target>
 
-    <target name="makejars" depends="define-artifact-properties,expandwar" description="prepare all jar files">
+    <target name="binaryJars" depends="define-artifact-properties,unpackWar">
         <delete file="${artifact.dir}/${artifact.name}-${artifact.version}.jar" />
         <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}.jar" defaultexcludes="true">
             <fileset dir="${root}/WebContent/WEB-INF/classes">
@@ -219,33 +222,6 @@
             </zipfileset>
         </jar>
 
-        <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-sources.jar" />
-        <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}-sources.jar" defaultexcludes="true">
-            <fileset dir="${root}/../../build/generated/sources/delombok/java/main">
-                <include name="com/**"/>
-                <include name="cn/**"/>
-                <include name="cvu/**"/>
-                <include name="it/**"/>
-                <include name="mp4/**"/>
-                <include name="net/**"/>
-                <include name="org/**"/>
-                <include name="sk/*"/>
-                <include name="sk/updater/**"/>
-                <include name="sk/iway/*.class"/>
-                <include name="sk/iway/iwcm/**"/>
-                <include name="sk/iway/cloud/**"/>
-                <include name="sk/iway/css/**"/>
-                <include name="sk/iway/displaytag/**"/>
-                <include name="sk/iway/helpdesk/formatter/**"/>
-                <include name="sk/iway/helpdesk/upload/**"/>
-                <include name="sk/iway/mobileapp/**"/>
-                <include name="sk/iway/spirit/**"/>
-                <include name="sk/iway/tags/**"/>
-                <include name="sk/iway/upload/**"/>
-                <include name="sk/iway/webjet/**"/>
-            </fileset>
-        </jar>
-
         <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-admin.jar" />
         <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}-admin.jar" defaultexcludes="true">
             <zipfileset dir="${root}/WebContent/" prefix="META-INF/resources/">
@@ -275,13 +251,6 @@
             </zipfileset>
         </jar>
 
-        <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-javadoc.jar" />
-        <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}-javadoc.jar" defaultexcludes="true">
-            <zipfileset dir="${root}/../../docs/javadoc">
-                <include name="**/*"/>
-            </zipfileset>
-        </jar>
-
         <!-- merge all wj*.jar into one libs.jar file -->
         <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-libs.jar" />
         <delete dir="${root}/libs"/>
@@ -305,6 +274,70 @@
             </zipfileset>
         </jar>
 
+    </target>
+
+    <target name="makejars" depends="define-artifact-properties,expandwar,binaryJars" description="prepare all jar files">
+        <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-sources.jar" />
+        <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}-sources.jar" defaultexcludes="true">
+            <fileset dir="${root}/../../build/generated/sources/delombok/java/main">
+                <include name="com/**"/>
+                <include name="cn/**"/>
+                <include name="cvu/**"/>
+                <include name="it/**"/>
+                <include name="mp4/**"/>
+                <include name="net/**"/>
+                <include name="org/**"/>
+                <include name="sk/*"/>
+                <include name="sk/updater/**"/>
+                <include name="sk/iway/*.class"/>
+                <include name="sk/iway/iwcm/**"/>
+                <include name="sk/iway/cloud/**"/>
+                <include name="sk/iway/css/**"/>
+                <include name="sk/iway/displaytag/**"/>
+                <include name="sk/iway/helpdesk/formatter/**"/>
+                <include name="sk/iway/helpdesk/upload/**"/>
+                <include name="sk/iway/mobileapp/**"/>
+                <include name="sk/iway/spirit/**"/>
+                <include name="sk/iway/tags/**"/>
+                <include name="sk/iway/upload/**"/>
+                <include name="sk/iway/webjet/**"/>
+            </fileset>
+        </jar>
+
+        <delete file="${artifact.dir}/${artifact.name}-${artifact.version}-javadoc.jar" />
+        <jar compress="${compress}" jarfile="${artifact.dir}/${artifact.name}-${artifact.version}-javadoc.jar" defaultexcludes="true">
+            <zipfileset dir="${root}/../../docs/javadoc">
+                <include name="**/*"/>
+            </zipfileset>
+        </jar>
+    </target>
+
+    <!-- Local consumer tests reuse the normal WAR and classifiers without clean, signing or deployment. -->
+    <target name="starterRepository" depends="define-artifact-properties" description="Build a local Maven repository for Spring Initializr and basecms">
+        <property name="starter.gradle.args" value=""/>
+        <condition property="starter.gradle" value="cmd" else="./gradlew"><os family="windows"/></condition>
+        <condition property="starter.prefix" value="/c gradlew.bat" else=""><os family="windows"/></condition>
+        <exec executable="${starter.gradle}" failonerror="true">
+            <arg line="${starter.prefix}"/>
+            <arg value="war"/>
+            <arg value="prepareStarterPublication"/>
+            <arg value="-Dwjgroup=${artifact.group}"/>
+            <arg value="-Dwjname=${artifact.name}"/>
+            <arg value="-Dwjversion=${artifact.version}"/>
+            <arg line="${starter.gradle.args}"/>
+        </exec>
+        <antcall target="binaryJars" inheritall="false">
+            <param name="root" value="build/starter-local"/>
+            <param name="compress" value="true"/>
+        </antcall>
+        <property name="repo" value="build/starter-repository/com/webjetcms"/>
+        <copy todir="${repo}/${artifact.name}/${artifact.version}" overwrite="true">
+            <fileset dir="build/starter-local/artifacts" includes="*.jar"/>
+            <file file="${artifact.pom}"/>
+        </copy>
+        <copy todir="${repo}/${starter.name}/${artifact.version}" overwrite="true">
+            <fileset dir="build/starter" includes="${starter.name}-${artifact.version}.pom,${starter.name}-${artifact.version}.jar"/>
+        </copy>
     </target>
 
     <target name="finalwar" depends="define-artifact-properties,makejars" description="Prepare expanded war version for update directly from WebJET CMS">
@@ -391,7 +424,7 @@
     <target name="makepom" depends="define-artifact-properties,makejars" description="create POM file for deployment">
 
         <exec executable="./gradlew" failonerror="true">
-            <arg value="verifyGeneratedPom"/>
+            <arg value="prepareStarterPublication"/>
             <arg value="-Dwjgroup=${artifact.group}"/>
             <arg value="-Dwjname=${artifact.name}"/>
             <arg value="-Dwjversion=${artifact.version}"/>
@@ -419,7 +452,7 @@
         <delete file="${artifact.dir}/archive.zip"/>
 
         <!-- skopiruj logback.xml do buildu -->
-        <copy file="${root}/../../src/main/resources/logback.xml" todir="${outdir}WEB-INF/classes"/>
+        <copy file="${root}/../../src/main/resources/logback-spring.xml" todir="${outdir}WEB-INF/classes"/>
 
         <zip destfile="${artifact.dir}/archive.zip">
             <zipfileset dir="${outdir}" prefix="">
@@ -453,7 +486,7 @@
         <delete file="${artifact.dir}/archive-jar.zip"/>
 
         <!-- skopiruj logback.xml do buildu -->
-        <copy file="${root}/../../src/main/resources/logback.xml" todir="${outdir}WEB-INF/classes"/>
+        <copy file="${root}/../../src/main/resources/logback-spring.xml" todir="${outdir}WEB-INF/classes"/>
 
         <zip destfile="${artifact.dir}/archive-jar.zip">
             <zipfileset dir="${outdir}WEB-INF/lib" prefix="WEB-INF/lib">
@@ -525,6 +558,23 @@
             <arg value="-Dfiles=${artifact.dir}/${artifact.name}-${artifact.version}-admin.jar,${artifact.dir}/${artifact.name}-${artifact.version}-components.jar,${artifact.dir}/${artifact.name}-${artifact.version}-javadoc.jar,${artifact.dir}/${artifact.name}-${artifact.version}-sources.jar,${artifact.dir}/${artifact.name}-${artifact.version}-libs.jar,${artifact.dir}/${artifact.name}-${artifact.version}-cyclonedx.json"/>
             <arg value="-Dclassifiers=admin,components,javadoc,sources,libs,cyclonedx"/>
             <arg value="-Dtypes=jar,jar,jar,jar,jar,json"/>
+            <arg value="-Dusername=${env.GITHUB_USERNAME}"/>
+            <arg value="-Dpassword=${env.GITHUB_TOKEN}"/>
+        </exec>
+
+        <exec executable="mvn" failonerror="true">
+            <arg value="gpg:sign-and-deploy-file"/>
+            <arg value="-Daether.connector.basic.parallelPut=false"/>
+            <arg value="-Dgpg.keyname=0x36F2327F"/>
+            <arg value="-Dgpg.useagent=true"/>
+            <arg value="-Dgpg.options=--pinentry-mode loopback"/>
+            <arg value="-Durl=${github-repository-url}"/>
+            <arg value="-DrepositoryId=${github-server-id}"/>
+            <arg value="-DpomFile=${starter.base}.pom"/>
+            <arg value="-Dfile=${starter.base}.jar"/>
+            <arg value="-Dfiles=${starter.base}-javadoc.jar,${starter.base}-sources.jar"/>
+            <arg value="-Dclassifiers=javadoc,sources"/>
+            <arg value="-Dtypes=jar,jar"/>
             <arg value="-Dusername=${env.GITHUB_USERNAME}"/>
             <arg value="-Dpassword=${env.GITHUB_TOKEN}"/>
         </exec>
@@ -608,24 +658,41 @@
         <antcall target="generateSignatureImpl">
             <param name="signExt" value="-cyclonedx.json"/>
         </antcall>
+        <antcall target="generateSignatureImpl">
+            <param name="signBase" value="${starter.base}"/>
+            <param name="signExt" value=".jar"/>
+        </antcall>
+        <antcall target="generateSignatureImpl">
+            <param name="signBase" value="${starter.base}"/>
+            <param name="signExt" value=".pom"/>
+        </antcall>
+        <antcall target="generateSignatureImpl">
+            <param name="signBase" value="${starter.base}"/>
+            <param name="signExt" value="-sources.jar"/>
+        </antcall>
+        <antcall target="generateSignatureImpl">
+            <param name="signBase" value="${starter.base}"/>
+            <param name="signExt" value="-javadoc.jar"/>
+        </antcall>
     </target>
 
     <target name="generateSignatureImpl" description="Generate asc, md5 and sha1 signatures">
-        <echo message="-> Generate signature for: ${artifact.dir}/${artifact.name}-${artifact.version}${signExt}"/>
-        <exec executable="sh" output="${artifact.dir}/${artifact.name}-${artifact.version}${signExt}.sha1" failonerror="true">
+        <property name="signBase" value="${artifact.dir}/${artifact.name}-${artifact.version}"/>
+        <echo message="-> Generate signature for: ${signBase}${signExt}"/>
+        <exec executable="sh" output="${signBase}${signExt}.sha1" failonerror="true">
             <arg value="-c"/>
-            <arg value="shasum -a 1 ${artifact.dir}/${artifact.name}-${artifact.version}${signExt} | awk '{print $1}'"/>
+            <arg value="shasum -a 1 ${signBase}${signExt} | awk '{print $1}'"/>
         </exec>
-        <exec executable="sh" output="${artifact.dir}/${artifact.name}-${artifact.version}${signExt}.md5" failonerror="true">
+        <exec executable="sh" output="${signBase}${signExt}.md5" failonerror="true">
             <arg value="-c"/>
-            <arg value="md5 -q ${artifact.dir}/${artifact.name}-${artifact.version}${signExt}"/>
+            <arg value="md5 -q ${signBase}${signExt}"/>
         </exec>
         <exec executable="gpg" failonerror="true">
             <arg value="-ab"/>
             <arg value="--yes"/>
             <arg value="--local-user"/>
             <arg value="0x36F2327F"/>
-            <arg value="${artifact.dir}/${artifact.name}-${artifact.version}${signExt}"/>
+            <arg value="${signBase}${signExt}"/>
         </exec>
     </target>
 
@@ -641,6 +708,12 @@
                 <include name="*.asc"/>
                 <include name="*.pom"/>
             </zipfileset>
+            <zipfileset dir="build/starter" prefix="com/webjetcms/${starter.name}/${artifact.version}">
+                <include name="${starter.name}-${artifact.version}.jar*"/>
+                <include name="${starter.name}-${artifact.version}.pom*"/>
+                <include name="${starter.name}-${artifact.version}-sources.jar*"/>
+                <include name="${starter.name}-${artifact.version}-javadoc.jar*"/>
+            </zipfileset>
         </zip>
 
         <exec executable="bash" outputproperty="auth.header">
@@ -648,10 +721,12 @@
             <arg value='printf "${MAVENCENTRAL_USERNAME}:${MAVENCENTRAL_PASSWORD}" | base64 | tr -d "\n"'/>
         </exec>
 
-        <exec executable="curl">
+        <exec executable="curl" failonerror="true">
+            <arg value="--fail"/>
+            <arg value="--silent"/>
+            <arg value="--show-error"/>
             <arg value="--request"/>
             <arg value="POST"/>
-            <arg value="--verbose"/>
             <arg value="--header"/>
             <arg value="Authorization: Bearer ${auth.header}"/>
             <arg value="--form"/>

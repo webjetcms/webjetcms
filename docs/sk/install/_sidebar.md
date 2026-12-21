@@ -5,6 +5,7 @@
 - Inštalácia
   - [Architektúra WebJET CMS](/install/architecture.md)
   - [Predpoklady a verzie](/install/versions.md)
+  - [Spring Boot starter](/install/spring-boot-starter.md)
   - [Zriadenie novej inštalácie](/install/setup/README.md)
   - [Spustenie v kontajneroch](/install/containers.md)
   - [Spustenie v Azure](/install/azure.md)

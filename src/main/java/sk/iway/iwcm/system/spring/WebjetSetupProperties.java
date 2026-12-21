@@ -14,7 +14,7 @@ public final class WebjetSetupProperties {
     private WebjetSetupProperties() {
     }
 
-    static boolean isEnabled(Environment environment) {
+    public static boolean isEnabled(Environment environment) {
         return environment.getProperty(ENABLED_PROPERTY, Boolean.class, false);
     }
 

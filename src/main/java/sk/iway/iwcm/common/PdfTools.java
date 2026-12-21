@@ -154,6 +154,11 @@ public class PdfTools {
     //ing formulare sa generuju 2x zasebou v case mensom ako 1s
     public static void renderHtmlCode(String data, OutputStream output, HttpServletRequest request, Pd4mlOptions options, boolean useSpamProtection) throws IOException
     {
+        // The Spring Boot starter can run without the optional PD4ML repository.
+        if (!org.springframework.util.ClassUtils.isPresent("org.zefer.pd4ml.PD4ML", PdfTools.class.getClassLoader())) {
+            throw new IOException("PDF export requires the optional com.pd4ml:pd4ml dependency");
+        }
+
         Prop prop = Prop.getInstance(PageLng.getUserLng(request));
 
         String editorDomainName = null;

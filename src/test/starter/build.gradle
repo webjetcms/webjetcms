@@ -1,0 +1,41 @@
+// Independent Spring Initializr consumer. No project dependency or WebJET build plugins.
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+def antBuild = new XmlParser().parse(file('../../../ant/build.xml'))
+def webjetVersion = antBuild.target.property.find { it.@name == 'artifact.version' }.@value
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri('../../../build/starter-repository') } }
+        filter {
+            includeModule 'com.webjetcms', 'webjetcms'
+            includeModule 'com.webjetcms', 'webjetcms-spring-boot-starter'
+        }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter'
+    implementation "com.webjetcms:webjetcms-spring-boot-starter:${webjetVersion}"
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Never use a developer's document root or inherited WebJET settings in the fixture.
+    environment = environment.findAll { key, value -> !key.toUpperCase().startsWith('WEBJET') }
+    workingDir = layout.buildDirectory.dir('test-app').get().asFile
+    doFirst { workingDir.mkdirs() }
+}

@@ -20,7 +20,7 @@ import org.springframework.web.context.ConfigurableWebApplicationContext;
 
 import sk.iway.iwcm.Logger;
 
-class WebjetBootstrapApplicationContextInitializer
+public class WebjetBootstrapApplicationContextInitializer
         implements ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
 
     private static final String PROPERTY_SOURCE_NAME = "webjetBootstrap";
@@ -30,8 +30,13 @@ class WebjetBootstrapApplicationContextInitializer
     private final WebjetBootstrapModeDetector modeDetector;
     private final WebjetInitializationActions initializationActions;
 
-    WebjetBootstrapApplicationContextInitializer() {
+    public WebjetBootstrapApplicationContextInitializer() {
         this(null, new WebjetBootstrapModeDetector(), new WebjetInitializationActions());
+    }
+
+    /** The standalone launcher registers its own bootstrap state before the starter runs. */
+    public static boolean isRegistered(ConfigurableApplicationContext context) {
+        return context.getBeanFactory().containsSingleton(WebjetBootstrapState.BEAN_NAME);
     }
 
     WebjetBootstrapApplicationContextInitializer(WebjetBootstrapModeDetector modeDetector,

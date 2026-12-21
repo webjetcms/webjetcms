@@ -1,0 +1,103 @@
+// The same coordinates are supplied by ant/build.xml for snapshots, releases and local tests.
+def cmsName = System.getProperty('wjname', 'webjetcms')
+def cmsVersion = System.getProperty('wjversion', 'unknown')
+def starterName = "${cmsName}-spring-boot-starter"
+def cmsPom = layout.buildDirectory.file("updatezip/artifacts/${cmsName}-${cmsVersion}.pom")
+def starterDir = layout.buildDirectory.dir('starter')
+def starterPom = starterDir.map { it.file("${starterName}-${cmsVersion}.pom") }
+
+sourceSets {
+    starter {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + configurations.providedRuntime
+    }
+}
+
+// The launcher adapter has no aspects. Keep weaving on the existing CMS and test source sets.
+tasks.named('compileStarterJava') {
+    ajc.enabled = false
+}
+
+tasks.register('starterJar', Jar) {
+    archiveBaseName = starterName
+    archiveVersion = cmsVersion
+    destinationDirectory = starterDir
+    from sourceSets.starter.output
+    from('src/main/resources') { include 'META-INF/persistence-webjet.xml' }
+}
+
+tasks.register('starterSourcesJar', Jar) {
+    archiveBaseName = starterName
+    archiveVersion = cmsVersion
+    archiveClassifier = 'sources'
+    destinationDirectory = starterDir
+    from sourceSets.starter.allSource
+}
+
+tasks.register('starterJavadoc', Javadoc) {
+    source = sourceSets.starter.allJava
+    classpath = sourceSets.starter.compileClasspath
+    destinationDir = layout.buildDirectory.dir('docs/starter').get().asFile
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('starterJavadocJar', Jar) {
+    archiveBaseName = starterName
+    archiveVersion = cmsVersion
+    archiveClassifier = 'javadoc'
+    destinationDirectory = starterDir
+    from tasks.named('starterJavadoc')
+}
+
+// Reuse the release metadata and the exact provided runtime versions from the verified CMS POM.
+// Maven classifiers all share that POM, so each path needs the optional PDF exclusion.
+tasks.register('writeStarterPom') {
+    dependsOn tasks.named('verifyGeneratedPom')
+    inputs.file(cmsPom)
+    outputs.file(starterPom)
+    doLast {
+        Node pom = new XmlParser().parse(cmsPom.get().asFile)
+        String group = pom.groupId.text()
+        if (!group || pom.artifactId.text() != cmsName || pom.version.text() != cmsVersion || cmsVersion == 'unknown') {
+            throw new GradleException('Pass -Dwjgroup, -Dwjname and -Dwjversion or run the Ant starterRepository target')
+        }
+        pom.artifactId[0].value = starterName
+        pom.name[0].value = 'WebJET CMS Spring Boot Starter'
+        Node dependencies = pom.dependencies[0]
+        def runtime = ['spring-boot-starter-tomcat-runtime', 'tomcat-embed-jasper'].collect { name ->
+            Node entry = dependencies.dependency.find { it.artifactId.text() == name && it.scope.text() == 'provided' }
+            if (!entry) throw new GradleException("Missing provided dependency ${name} in the CMS POM")
+            [entry.groupId.text(), name, entry.version.text()]
+        }
+        dependencies.children().clear()
+        def addDependency = { String groupId, String name, String version, String scope, String classifier,
+                              String excludedGroup, String excludedName ->
+            Node entry = dependencies.appendNode('dependency')
+            entry.appendNode('groupId', groupId)
+            entry.appendNode('artifactId', name)
+            entry.appendNode('version', version)
+            if (classifier) entry.appendNode('classifier', classifier)
+            entry.appendNode('scope', scope)
+            Node exclusion = entry.appendNode('exclusions').appendNode('exclusion')
+            exclusion.appendNode('groupId', excludedGroup)
+            exclusion.appendNode('artifactId', excludedName)
+        }
+        ['', 'admin', 'components', 'libs'].each { classifier ->
+            addDependency(group, cmsName, cmsVersion, 'compile', classifier, 'com.pd4ml', 'pd4ml')
+        }
+        runtime.each { groupId, name, version ->
+            addDependency(groupId, name, version, 'runtime', null, 'org.apache.tomcat', 'tomcat-annotations-api')
+        }
+        starterPom.get().asFile.withPrintWriter('UTF-8') { writer ->
+            writer.println('<?xml version="1.0" encoding="UTF-8"?>')
+            def printer = new XmlNodePrinter(writer)
+            printer.preserveWhitespace = true
+            printer.print(pom)
+        }
+    }
+}
+
+tasks.register('prepareStarterPublication') {
+    group = 'publishing'
+    description = 'Builds the Spring Boot starter alongside the legacy WebJET artifacts'
+    dependsOn 'starterJar', 'starterSourcesJar', 'starterJavadocJar', 'writeStarterPom'
+}

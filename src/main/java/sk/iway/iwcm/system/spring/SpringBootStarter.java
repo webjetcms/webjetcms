@@ -56,15 +56,7 @@ import sk.iway.iwcm.system.context.ContextFilter;
     // Security auto-configuration is managed by SpringSecurityConf
     SecurityAutoConfiguration.class
 })
-@Import({
-    SpringAppInitializer.class,
-    WebjetEmbeddedTomcatConfiguration.class,
-    SetupApplicationConfiguration.class,
-    LicenseRecoveryApplicationConfiguration.class,
-    ProductionApplicationConfiguration.class,
-    SpringBootStarter.ProductionServletInfrastructureConfiguration.class,
-    SpringBootStarter.ProductionServletConfiguration.class
-})
+@Import(WebjetApplicationConfiguration.class)
 public class SpringBootStarter extends SpringBootServletInitializer {
 
     private static final org.apache.commons.logging.Log BOOTSTRAP_LOG =

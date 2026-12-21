@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebJET CMS · First start</title>
+  <style>
+    body { margin: 0; background: #f3f6f9; color: #172f46; font: 1.08rem/1.6 system-ui, sans-serif }
+    main { margin: 10vh auto; max-width: 39rem; padding: 2rem }
+    strong { color: #12604f; font-size: .88rem; letter-spacing: .06rem }
+    h1 { line-height: 1.15; font-size: clamp(2rem,7vw,3rem); margin: .7rem 0 1.6rem }
+    code { overflow-wrap: anywhere; background: #e4ecf1; padding: .12em .25em }
+    li { margin: .7rem 0 }
+  </style>
+</head>
+<body>
+  <main>
+    <strong>WebJET CMS · Spring Boot</strong>
+    <h1>Connect your database</h1>
+    <p>Spring Boot loaded the WebJET starter. The installer is disabled.</p>
+    <h2>New installation</h2>
+    <ol>
+      <li>Stop the application and set <code>WEBJET_SETUP_ENABLED=true</code>.</li>
+      <li>Set <code>WEBJET_SETUP_TOKEN</code> to a random password of at least 16 characters.</li>
+      <li>Restart and open <code>/wjerrorpages/setup/setup</code>. Sign in as <code>setup</code> with your token.</li>
+      <li>After installation, remove both variables and restart.</li>
+    </ol>
+    <h2>Existing installation</h2>
+    <p>Set <code>webjetDbname</code> to the absolute path of your Poolman XML file and restart.</p>
+  </main>
+</body>
+</html>
