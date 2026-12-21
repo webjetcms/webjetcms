@@ -33,7 +33,9 @@ Expand **Show details** to see the affected element’s preview HTML and an expl
 
 After you change the content or settings, the panel marks the results as out of date. Click **Check again** to refresh them. If the check fails, the panel reports the failure. Close it with the close button, click **Review** again, or press Escape while focus is in the panel.
 
-The check runs in the browser on the current page preview. It does not crawl the site, test link destinations, inspect `robots.txt` or the sitemap, or measure performance. The preview loads the usual template and app resources. No page text is sent to an external SEO or WCAG service. Check states that require interaction, such as an open menu, separately.
+The browser checks the HTML that the server generates from the template, page content and embedded apps. The automated review disables the page’s JavaScript. Check content added by scripts and interactive states such as an open menu separately.
+
+The review covers only the current page. It does not test link destinations, inspect `robots.txt` or the sitemap, or measure performance. No page text is sent to an external SEO or WCAG service.
 
 ## Basic tab
 

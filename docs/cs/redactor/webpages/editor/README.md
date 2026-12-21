@@ -33,7 +33,9 @@ V části **Zobrazit podrobnosti** najdete HTML kód dotčeného prvku z náhled
 
 Po změně obsahu nebo nastavení vás panel upozorní, že výsledky již nejsou aktuální. Klikněte na **Zkontrolovat znovu**. Pokud kontrola selže, panel nezobrazí úspěšný výsledek. Zavřete ho křížkem, opětovným kliknutím na **Kontrola** nebo klávesou Escape, pokud je fokus uvnitř panelu.
 
-Kontrola probíhá v prohlížeči nad náhledem aktuální stránky. Neprochází celý web, neověřuje dostupnost cílů odkazů, soubor `robots.txt`, mapu webu ani výkon stránky. Náhled načítá běžné zdroje šablony a aplikací. Text stránky se neodesílá externí službě pro SEO ani WCAG. Stavy, které vzniknou až po interakci, například otevřenou nabídku, ověřte samostatně.
+Kontrola v prohlížeči vyhodnocuje HTML, které server vygeneroval ze šablony, obsahu stránky a vložených aplikací. Během kontroly se JavaScript stránky nespouští. Obsah doplněný skripty a stavy po interakci, například otevřenou nabídku, ověřte samostatně.
+
+Kontrola se týká pouze aktuální stránky. Neověřuje dostupnost cílů odkazů, soubor `robots.txt`, mapu webu ani výkon stránky. Text stránky se neodesílá externí službě pro SEO ani WCAG.
 
 ## Karta základní
 

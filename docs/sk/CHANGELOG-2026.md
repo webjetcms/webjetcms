@@ -19,7 +19,9 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 ### Webové stránky
 
 - Doménu teraz môžete [premenovať vo všetkých priečinkoch naraz](redactor/webpages/editor/README.md#premenovanie-domény). Ak napríklad koreňové priečinky `SK`, `CZ` a `EN` používajú rovnakú doménu, stačí v jednom z nich zadať novú doménu a zapnúť voľbu **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. WebJET zachová priečinok `System` aj s obsahom a presunie externý adresár so statickými súbormi. Zmenu presmerovaní a nastavení domény si môžete zvoliť samostatne (#455).
-- V [dialógu na vloženie aplikácie](redactor/webpages/working-in-editor/README.md#vloženie-aplikácie) si môžete vybrať aplikáciu podľa ukážky alebo kategórie a z vybranej karty priamo otvoriť jej nastavenia. Cez prekladové kľúče nastavíte [kategórie, ich obsah a najviac dve aplikácie s veľkou kartou](custom-apps/appstore/README.md#kategórie-aplikácií) pre každú kategóriu.
+- Editor stránok - nový panel [Kontrola prístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-prístupnosti-a-seo) vyhodnocuje neuložený náhľad stránky. Zobrazuje zistené problémy, odporúčania a ukážku výsledku vyhľadávania s URL podľa aktuálne zvoleného priečinka a nastavení adresy (#58890) (#429).
+- Editor stránok má jednotné ikony, panely nástrojov, ponuky a dialógové okná. V úzkom okne sa nástroje zalomia do ďalších riadkov (#429).
+- V [dialógu na vloženie aplikácie](redactor/webpages/working-in-editor/README.md#vloženie-aplikácie) si môžete vybrať aplikáciu podľa ukážky alebo kategórie a z vybranej karty priamo otvoriť jej nastavenia. Cez prekladové kľúče nastavíte [kategórie, ich obsah a najviac dve aplikácie s veľkou kartou](custom-apps/appstore/README.md#kategórie-aplikácií) pre každú kategóriu (#429).
 
 ## Oprava chýb
 
@@ -152,9 +154,6 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 Sledovanie zariadení sa dá vypnúť nastavením konfiguračnej premennej `adminNewDeviceDetectionEnabled` na false. Pri prihlásení sa aj zisťuje [približná poloha](admin/setup/configuration/dashboard.md#orientačná-poloha-prihlásenia) podľa IP adresy, vypnúť sa dá nastavením `adminLoginLocationApiKey` na hodnotu `DISABLED`.
 
 ### Webové stránky
-
-- Editor stránok - nový panel [Kontrola prístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-prístupnosti-a-seo) vyhodnocuje neuložený náhľad stránky. Zobrazuje zistené problémy, odporúčania a ukážku výsledku vyhľadávania s URL podľa aktuálne zvoleného priečinka a nastavení adresy (#58890).
-- Editor stránok - zjednotený vzhľad ikon, panelov nástrojov, ponúk a dialógových okien textového editora. Pri zapnutom Grid Editore zostávajú dostupné ovládacie prvky rozloženia a prepínanie zariadení (#58890).
 
 - Editor stránok - nová ponuka [Štýly](redactor/webpages/working-in-editor/README.md#práca-so-štýlmi-a-formátovanie-textu). Zobrazuje aktívne štýly s možnosťou ich odobratia a umožňuje vybrať upravovaný odsek, stĺpec či celú sekciu. Pre správnu funkčnosť je potrebné mať správne nastavené [CSS selektory](frontend/page-builder/blocks.md#selektory-štruktúry) a vytvorené [doplnkové komentáre](frontend/examples/template-bare/README.md#vyhľadávanie-a-skupiny-štýlov) v CSS súbore web stránky. (#356).
 

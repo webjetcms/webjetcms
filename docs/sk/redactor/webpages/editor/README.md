@@ -33,7 +33,9 @@ V časti **Zobraziť podrobnosti** je HTML kód dotknutého prvku z náhľadu a 
 
 Po úprave obsahu alebo nastavení panel upozorní na neaktuálne výsledky. Použite **Skontrolovať znova**. Ak kontrola zlyhá, panel nezobrazí úspešný výsledok. Panel zavriete krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape, keď je fokus v paneli.
 
-Kontrola pracuje v prehliadači nad náhľadom aktuálnej stránky. Nekontroluje celý web, dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Náhľad načítava bežné zdroje šablóny a aplikácií; text sa neposiela externej SEO alebo WCAG službe. Dynamické stavy po interakcii, napríklad otvorené menu, overte samostatne.
+Kontrola v prehliadači vyhodnocuje HTML, ktoré server vygeneroval zo šablóny, obsahu stránky a vložených aplikácií. Počas kontroly sa JavaScript stránky nespúšťa. Obsah doplnený skriptmi a stavy po interakcii, napríklad otvorené menu, overte samostatne.
+
+Kontrola sa týka iba aktuálnej stránky. Neoveruje dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Text stránky sa neposiela externej službe na kontrolu SEO alebo WCAG.
 
 ## Karta základné
 

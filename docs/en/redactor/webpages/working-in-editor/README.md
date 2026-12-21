@@ -35,7 +35,7 @@ If you want the text not to wrap after typing a space, you can insert a **fixed 
 
 Click <button type="button" class="editor-button editor-button--large editor-button--paste" disabled aria-label="Paste"><i class="ti ti-clipboard-text" aria-hidden="true"></i></button> **Paste** on the toolbar or press `Ctrl+V`. The pasted text retains its original formatting, which may differ from the page style.
 
-**Paste unformatted text** from the toolbar using the <button type="button" class="editor-button" disabled aria-label="Paste as plain text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button> icon. You can also use the shortcut for pasting without formatting provided by your browser. Its appearance depends on the browser and operating system, for example ```CTRL + t``` or ```CTRL + SHIFT + v```
+**Paste unformatted text** from the toolbar using the <button type="button" class="editor-button" disabled aria-label="Paste as plain text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button> icon. You can also use the shortcut for pasting without formatting provided by your browser. Its appearance depends on the browser and operating system, for example `Ctrl+Shift+V`.
 This method of inserting text inserts text without any formatting, so it is most suitable for inserting regular text.
 
 **Pasting text from ```Word``` / ```Excel``` file** from the toolbar using the <button type="button" class="editor-button" disabled aria-label="Paste from Word"><i class="ti ti-file-word" aria-hidden="true"></i></button> icon.

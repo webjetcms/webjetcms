@@ -35,7 +35,7 @@ Pokud chcete, aby se text po napsání mezery nezalomil, můžete kromě normál
 
 Na panelu nástrojů klikněte na <button type="button" class="editor-button editor-button--large editor-button--paste" disabled aria-label="Vložit"><i class="ti ti-clipboard-text" aria-hidden="true"></i></button> **Vložit** nebo stiskněte `Ctrl+V`. Vložený text si zachová původní formátování, které se může lišit od stylu stránky.
 
-**Vložení neformátovaného textu** z panelu nástrojů pomocí ikony <button type="button" class="editor-button" disabled aria-label="Vložit jako čistý text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button>. Můžete použít také zkratku pro vložení bez formátování, kterou poskytuje váš prohlížeč. Její podoba závisí na prohlížeči a operačním systému, například ```CTRL + t``` či ```CTRL + SHIFT + v```
+**Vložení neformátovaného textu** z panelu nástrojů pomocí ikony <button type="button" class="editor-button" disabled aria-label="Vložit jako čistý text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button>. Můžete použít také zkratku pro vložení bez formátování, kterou poskytuje váš prohlížeč. Její podoba závisí na prohlížeči a operačním systému, například `Ctrl+Shift+V`.
 Tento způsob vkládání textu vám text vloží bez jakéhokoli formátování, pro vkládání běžného textu je proto nejvhodnější.
 
 **Vložení textu z ```Word``` / ```Excel``` souboru** z panelu nástrojů pomocí ikony <button type="button" class="editor-button" disabled aria-label="Vložit z Wordu"><i class="ti ti-file-word" aria-hidden="true"></i></button>.

@@ -35,7 +35,7 @@ Pokiaľ chcete, aby sa text po napísaní medzery nezalomil, môžete okrem norm
 
 Na paneli nástrojov kliknite na <button type="button" class="editor-button editor-button--large editor-button--paste" disabled aria-label="Vložiť"><i class="ti ti-clipboard-text" aria-hidden="true"></i></button> **Vložiť** alebo stlačte `Ctrl+V`. Vložený text si zachová pôvodné formátovanie, ktoré sa môže líšiť od štýlu stránky.
 
-**Vloženie neformátovaného textu** z panelu nástrojov pomocou ikony <button type="button" class="editor-button" disabled aria-label="Vložiť ako čistý text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button>. Môžete použiť aj skratku pre vloženie bez formátovania, ktorú poskytuje váš prehliadač. Jej podoba závisí od prehliadača a operačného systému, napríklad ```CTRL + t``` či ```CTRL + SHIFT + v```
+**Vloženie neformátovaného textu** z panelu nástrojov pomocou ikony <button type="button" class="editor-button" disabled aria-label="Vložiť ako čistý text"><i class="ti ti-clipboard-typography" aria-hidden="true"></i></button>. Môžete použiť aj skratku pre vloženie bez formátovania, ktorú poskytuje váš prehliadač. Jej podoba závisí od prehliadača a operačného systému, napríklad `Ctrl+Shift+V`.
 Tento spôsob vkladania textu vám text vloží bez akéhokoľvek formátovania, pre vkladanie bežného textu je preto najvhodnejší.
 
 **Vloženie textu z ```Word``` / ```Excel``` súboru** z panelu nástrojov pomocou ikony <button type="button" class="editor-button" disabled aria-label="Vložiť z Wordu"><i class="ti ti-file-word" aria-hidden="true"></i></button>.
