@@ -149,9 +149,18 @@ private String editorUrl(AppBean app, String query) {
 					boolean copper = cover.startsWith("/components/basket/screenshot-1");
 					boolean block = cover.startsWith("/components/content-block/screenshot-1");
 					Category category = selectedCategory == null ? memberships.get(app.getCategoryItemKey()).get(0) : selectedCategory;
-					String captionKey = copper ? "shop" : block ? "block" : CAPTION_KEYS.get(app.getCategoryItemKey());
+					String captionKey = CAPTION_KEYS.get(app.getCategoryItemKey());
+					String posterClass = "";
+					if (copper) {
+						posterClass = " copper";
+						captionKey = "shop";
+					} else if (block) {
+						captionKey = "block";
+					} else if (!cover.isEmpty() && !PHOTO_APPS.contains(app.getCategoryItemKey())) {
+						posterClass = " framed-preview";
+					}
 				%>
-				<div class="promoApp<%=copper ? " copper" : !cover.isEmpty() && !PHOTO_APPS.contains(app.getCategoryItemKey()) ? " framed-preview" : ""%>" id="promo-<%=appKey(app)%>">
+				<div class="promoApp<%=posterClass%>" id="promo-<%=appKey(app)%>">
 					<button type="button" class="app-choice" aria-controls="app-detail-<%=appsList.indexOf(app)%>">
 						<% if (!cover.isEmpty()) { %>
 						<span class="cover-art<%=block ? " block-photo" : ""%>"><img src="<%=ResponseUtils.filter(cover)%>" alt=""></span>
@@ -162,7 +171,7 @@ private String editorUrl(AppBean app, String query) {
 							<% if (!app.isFree()) { %><span class="poster-caption"><%=app.getPriceEur()%> €</span><% } %>
 						</span>
 					</button>
-					<a href="<%=editorUrl(app, editorQuery)%>" class="buy" aria-label="<%=ResponseUtils.filter(prop.getText("components.cloud.apps.insertToYourSite")+" – "+prop.getText(app.getNameKey()))%>"><i class="ti ti-plus" aria-hidden="true"></i><span><iwcm:text key="components.appstore.insert"/></span></a>
+					<a href="<%=editorUrl(app, editorQuery)%>" class="buy" aria-label="<%=attributeText(prop, "components.appstore.insert")%> – <%=attributeText(prop, app.getNameKey())%>"><i class="ti ti-plus" aria-hidden="true"></i><span><iwcm:text key="components.appstore.insert"/></span></a>
 				</div>
 				<% } %>
 			</section>
