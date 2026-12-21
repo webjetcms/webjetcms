@@ -10,6 +10,22 @@ const Editor = vm.runInNewContext(fs.readFileSync(filename, 'utf8')
     .replace(/^import .* from .*;$/gm, '')
     .replace('export class DatatablesCkEditor', 'class DatatablesCkEditor') + '\nDatatablesCkEditor;', { console });
 
+test('Font Awesome ships every advertised locale and an English fallback for other editors', () => {
+    const plugin = path.resolve(__dirname, '../../../main/webapp/admin/skins/webjet8/ckeditor/dist/plugins/fontawesome');
+    let languages;
+    const translations = {};
+    const CKEDITOR = { plugins: {
+        add(name, definition) { languages = definition.lang.split(','); },
+        setLang(name, language, labels) { translations[language] = labels; }
+    } };
+    vm.runInNewContext(fs.readFileSync(path.join(plugin, 'plugin.js'), 'utf8'), { CKEDITOR });
+    for (const language of languages) {
+        vm.runInNewContext(fs.readFileSync(path.join(plugin, 'lang', language + '.js'), 'utf8'), { CKEDITOR });
+        assert.ok(translations[language].insert, language);
+    }
+    assert.ok(languages.includes('en'));
+});
+
 test('A new page write waits for the previous iframe restoration and its own dataReady', async () => {
     const ck = new EventEmitter();
     ck.status = 'recreating';

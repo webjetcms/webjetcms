@@ -1,4 +1,4 @@
-Feature('webpages.editor');
+Feature('webpages.editor').tag('@singlethread');
 
 const fs = require("fs");
 const path = require("path");
@@ -93,9 +93,6 @@ Scenario('Page Builder toolbar in the phone preview', ({ I, DTE, Document }) => 
 Scenario('working-in-editor', ({ I, Document, DTE, i18n }) => {
     // Remove the Pixabay image left by a previous run, including another language.
     fs.rmSync(pixabayImagePath, { force: true });
-
-    Document.setConfigValue("ckeditor_svgIcon_path", "");
-    Document.setConfigValue('editorFontAwesomeCssPath', "");
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=100605");
     DTE.waitForEditor();
@@ -253,7 +250,8 @@ Scenario('Special character dialog', ({ I, DTE, Document }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=100605");
     DTE.waitForEditor();
     DTE.waitForCkeditor();
-    I.clickCss("#cke_data .cke_button__specialchar");
+    // Font Awesome and SVG can replace the toolbar button while the dialog remains available.
+    I.executeScript(() => CKEDITOR.instances.data.execCommand("specialchar"));
     I.waitForVisible(".cke_dialog_container .cke_specialchar");
     Document.screenshotElement(".cke_dialog_container .cke_dialog:visible", "/redactor/webpages/working-in-editor/specialchar_dialog.png");
 }).tag('@editor-docs');
@@ -372,16 +370,9 @@ Scenario('App catalog in a narrow window', async ({ I, Document }) => {
 }).tag('@editor-docs');
 
 let clearFontAwesomePath = false;
-After(({ Document }) => {
-    if (clearFontAwesomePath) {
-        Document.setConfigValue("editorFontAwesomeCssPath", "", true);
-        clearFontAwesomePath = false;
-    }
-});
 
 Scenario('fontawesome', async ({ I, DTE, Document }) => {
     const url = "/admin/v9/webpages/web-pages-list/?docid=21";
-    const button = "a.cke_button__fontawesome";
     I.amOnPage(url);
     DTE.waitForEditor();
     DTE.waitForCkeditor();
@@ -394,10 +385,16 @@ Scenario('fontawesome', async ({ I, DTE, Document }) => {
         DTE.waitForEditor();
         DTE.waitForCkeditor();
     }
-    I.waitForVisible(button);
-    I.clickCss(button);
+    I.executeScript(() => CKEDITOR.instances.data.execCommand("FontAwesome"));
     I.waitForVisible(".cke_dialog:visible .fontawesomeIconsSelector button:not([hidden])");
     Document.screenshotElement(".cke_dialog:visible", "/frontend/webpages/fontawesome/editor.png");
+}).tag('@editor-docs');
+
+Scenario('Restore Font Awesome configuration after the screenshot', ({ Document }) => {
+    if (clearFontAwesomePath) {
+        Document.setConfigValue("editorFontAwesomeCssPath", "", true);
+        clearFontAwesomePath = false;
+    }
 }).tag('@editor-docs');
 
 Scenario('editor-btn-dialog', ({ I, DTE, Document }) => {

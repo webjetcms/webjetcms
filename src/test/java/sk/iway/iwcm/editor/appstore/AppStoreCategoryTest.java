@@ -1,6 +1,7 @@
 package sk.iway.iwcm.editor.appstore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -21,6 +22,7 @@ import sk.iway.iwcm.editor.appstore.AppManager.Category;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 
+/** Tests how the app picker selects categories, featured apps and previews for the current domain. */
 class AppStoreCategoryTest {
 
     private static final String PREFIX = "components.appstore.category.";
@@ -37,6 +39,7 @@ class AppStoreCategoryTest {
         return new Category(id, "apps", Integer.MAX_VALUE, members, List.of(featured));
     }
 
+    /** Categories may overlap, but each features only its first two distinct visible choices in configured order. */
     @Test
     void sortsOverlappingCategoriesAndFeaturesOnlyVisibleMembersInConfiguredOrder() {
         var visible = apps("gallery", "video", "calendar", "calendar", "map", "");
@@ -58,6 +61,7 @@ class AppStoreCategoryTest {
         assertTrue(AppManager.resolveCategories(definitions, List.of()).isEmpty());
     }
 
+    /** Changing or disabling a category moves unassigned apps to Other, even with invalid or reserved settings. */
     @Test
     void updatesMembershipAndIgnoresInvalidOrReservedSettings() {
         var visible = apps("first", "second");
@@ -79,6 +83,7 @@ class AppStoreCategoryTest {
         }
     }
 
+    /** A shared module key still grants category membership but cannot identify a unique featured app. */
     @Test
     void duplicateModuleKeysKeepMembershipButCannotBeFeatured() {
         var visible = apps("legacy", "legacy", "gallery", "video");
@@ -94,6 +99,7 @@ class AppStoreCategoryTest {
         }
     }
 
+    /** Domain overrides can inherit membership from another language without leaking into a different domain. */
     @Test
     void appliesOnlyTheCurrentDomainsCategoryOverridesAcrossLanguages() {
         var sk = mock(Prop.class);
@@ -129,6 +135,21 @@ class AppStoreCategoryTest {
         }
     }
 
+    /** A configured domain list accepts case differences and rejects partial or missing hostnames. */
+    @Test
+    void matchesWholeDomainsBeforeIncludingAppsInThePicker() {
+        AppBean app = new AppBean("sk");
+        assertTrue(app.isAllowedForDomain("example.org"));
+        app.setDomainName("catalog.example.com, Shop.Example.org");
+        assertTrue(app.isAllowedForDomain("catalog.example.com"));
+        assertTrue(app.isAllowedForDomain("shop.example.org"));
+        assertFalse(app.isAllowedForDomain("example.org"));
+        assertFalse(app.isAllowedForDomain("shop.example"));
+        assertFalse(app.isAllowedForDomain(null));
+        assertFalse(app.isAllowedForDomain(""));
+    }
+
+    /** The picker receives an empty gallery when the app has no artwork. */
     @Test
     void appWithoutArtworkHasNoPreview() {
         assertTrue(new AppBean("sk").getGalleryImages().isEmpty());

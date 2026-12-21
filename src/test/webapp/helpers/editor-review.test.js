@@ -10,7 +10,7 @@ const axeRoot = path.resolve(sourceRoot, '../../node_modules/axe-core');
 const axeLocaleTemplate = require(path.join(axeRoot, 'locales/_template.json'));
 const read = file => fs.readFileSync(path.join(sourceRoot, file), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const previewResponse = { ok: true, virtualPath: '/page/', domainName: 'public.test' };
+const previewResponse = { ok: true, reviewId: 'snapshot-id', virtualPath: '/page/', domainName: 'public.test' };
 const until = async predicate => {
     const deadline = Date.now() + 1000;
     while (!predicate()) {
@@ -41,17 +41,17 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const context = vm.createContext({ window, document: window.document, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer,
         URL, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
         clearInterval: window.clearInterval, ResizeObserver: class { observe() {} disconnect() {} },
-        loadAxeForTest: async () => ({ default: '/* engine boundary */' }),
+        loadAxeForTest: async () => ({ default: frameWindow => frameWindow.axe }),
         loadAxeLocaleForTest: async language => ({ default: require(path.join(sourceRoot, `pages/web-pages-list/review-locales/${language}.json`)) }),
         WJ: { translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
     });
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, words, phraseCount}); }`, context);
     const source = read('pages/web-pages-list/editor-review.js').replace(/^import .*$/gm, '').replace(/^export /gm, '')
-        .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-source'\)/, 'loadAxeForTest()')
+        .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-engine'\)/, 'loadAxeForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe-(sk|cs)" \*\/ '\.\/review-locales\/\1\.json'\)/g,
             (match, language) => `loadAxeLocaleForTest('${language}')`);
-    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, reviewSnapshot, markReviewSource, reviewAxeLocale, WCAG_TAGS}); }`, context);
+    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, previewHtml, reviewSnapshot, markReviewSource, reviewAxeLocale, WCAG_TAGS}); }`, context);
     const review = new context.EditorReview({ EDITOR: editor, DATA: { id: 'pages', url: '/admin/rest/web-pages' }, hasPermission: () => true });
     review.mount();
     const engine = { configure() {}, run: async () => ({ violations: [], incomplete: [], passes: [] }) };
@@ -63,6 +63,25 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const analyze = options => context.analyzeSeo(preview.window.document, { pageUrl: 'https://public.test/page/', ...options });
     return { ...context, editor, review, requests, preview: preview.window.document, analyze, intervals, engine };
 }
+
+test('Review resolves relative assets from the page directory and respects explicit template bases', t => {
+    const f = fixture(t);
+    const html = '<!doctype html><html><head lang="en"><link rel="stylesheet" href="css/page.css"></head></html>';
+    const page = 'https://public.test/news/article.html';
+    const result = new f.DOMParser().parseFromString(f.previewHtml(html, page), 'text/html');
+    assert.equal(result.querySelector('link').href, 'https://cms.test/news/css/page.css');
+    const explicit = html.replace('<link', '<base href="/site/"><link');
+    assert.equal(f.previewHtml(explicit, page), explicit);
+});
+
+test('Review stays hidden in shared editors without preview permission', t => {
+    const f = fixture(t);
+    f.review.dispose();
+    f.WJ.hasPermission = permission => permission !== 'menuWebpages';
+    f.review.bindEvents();
+    f.window.dispatchEvent(new f.window.CustomEvent('WJ.DTE.opened', { detail: { id: 'pages', action: 'edit' } }));
+    assert.equal(f.document.querySelector('.wj-editor-review-toggle'), null);
+});
 
 test('Slovak and Czech diagnostics cover every enabled WCAG check and retain measurement placeholders', async t => {
     const f = fixture(t);
@@ -121,8 +140,10 @@ test('The actual axe engine renders translated contrast data, alternative fixes 
     ]) {
         const preview = new JSDOM('<!doctype html><html lang="sk"><head><title>Test</title></head><body><p>Footer</p><img src="photo.png"></body></html>', { runScripts: 'outside-only' });
         t.after(() => preview.window.close());
-        preview.window.eval(fs.readFileSync(path.join(axeRoot, 'axe.min.js'), 'utf8'));
-        const axe = preview.window.axe;
+        const loader = require(path.resolve(sourceRoot, '../dev/review-axe-loader.js'));
+        const createAxe = preview.window.eval(loader(fs.readFileSync(path.join(axeRoot, 'axe.min.js'), 'utf8'))
+            .replace('export default ', '') + '\ncreateAxe');
+        const axe = createAxe(preview.window);
         const locale = await f.reviewAxeLocale(language);
         if (locale) axe.configure({ locale });
         let incomplete = false;
@@ -265,6 +286,7 @@ test('A complete review posts only preview/header requests and does not change e
     const html = f.editor.get('data');
     const run = f.review.run(); await tick();
     assert.equal(f.requests[0].options.url, '/admin/rest/web-pages/preview/');
+    assert.equal(f.requests[0].options.headers['X-WebJET-Review'], 'true');
     assert.match(JSON.parse(f.requests[0].options.data).data, /data-wj-review-node/);
     f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
     assert.equal(f.requests[1].options.url, '/admin/rest/web-pages/http-headers');
@@ -336,13 +358,24 @@ test('Edits invalidate results; SEO uses the resolved URL and domain instead of 
     f.editor.currentJson.editorFields.groupDetails = { groupId: 88, domainName: 'old.test' };
     f.preview.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="https://syndicator.test/article/">');
     const run = f.review.run(); await tick();
-    f.requests[0].deferred.resolve({ ok: true, virtualPath: '/moved/renamed.html', domainName: 'moved.test' });
+    f.requests[0].deferred.resolve({ ...previewResponse, virtualPath: '/moved/renamed.html', domainName: 'moved.test' });
     await until(() => f.requests.length === 2);
     f.editor.set('title', 'Changed during scan');
     f.requests[1].deferred.resolve({}); await run;
     assert.equal(f.review.stale, true);
     assert.match(f.review.status.textContent, /stale/);
     assert.equal(f.review.results.querySelector('.wj-editor-review__url').textContent, 'https://moved.test/moved/renamed.html');
+});
+
+test('Review displays the public path for a wildcard route without exposing domain placeholders', async t => {
+    const f = fixture(t);
+    f.window.adminSearchContext = { currentDomain: 'public.test' };
+    f.editor.currentJson.editorFields.groupDetails = { domainName: 'unknown' };
+    const run = f.review.run(); await tick();
+    f.requests[0].deferred.resolve({ ...previewResponse, virtualPath: '/news//archive/*', domainName: 'default' });
+    await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({}); await run;
+    assert.equal(f.review.results.querySelector('.wj-editor-review__url').textContent, 'https://public.test/news/archive/');
 });
 
 test('Changes invalidate results; a failed refresh cannot leave previous findings marked current', async t => {

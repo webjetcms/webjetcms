@@ -133,11 +133,12 @@ Scenario('Choose a category in a narrow app insert dialog', ({ I }) => {
     I.seeElement('#promo-components-calendar-title');
     I.clickCss('#components-map-title');
     I.clickCss('.app:visible .button-back');
-    I.seeInField('.mobile-view', 'events');
+    I.seeElementInDOM('.mobile-view option[value="events"]:checked');
     I.seeElement('#components-map-title:focus');
     I.fillField('#search', 'Video');
-    I.seeInField('.mobile-view', 'search');
+    I.seeElementInDOM('.mobile-view option[disabled]:checked');
     I.selectOption('.mobile-view', 'Podujatia');
+    I.seeElementInDOM('.mobile-view option[value="events"]:checked');
     I.seeElement('#promo-components-calendar-title');
 });
 

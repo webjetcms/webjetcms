@@ -45,12 +45,13 @@ import org.springframework.mock.web.MockServletContext;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.components.form_settings.rest.FormSettingsService;
 import sk.iway.iwcm.editor.appstore.AppBean;
 import sk.iway.iwcm.editor.appstore.AppManager;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
-/** Exercises the administration asset and permission checks through the compiled JSPs. */
+/** Tests asset delivery, access checks and escaping of picker labels and form values in compiled JSPs. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdminCombineJspTest extends BaseWebjetTest {
     private static final String COMBINE = "/admin/scripts/combine.jsp";
@@ -172,6 +173,8 @@ class AdminCombineJspTest extends BaseWebjetTest {
         when(prop.getText(anyString())).thenReturn(label);
         when(prop.getText(anyString(), anyBoolean(), anyBoolean())).thenReturn(label);
         when(prop.getText("components.search.search")).thenReturn("Search &quot;apps&quot; &amp; more");
+        when(prop.getText("components.appstore.insert")).thenReturn("Insert");
+        when(prop.getText("app.title")).thenReturn("News &amp; events");
         when(prop.getText(anyString(), isNull(), isNull(), isNull())).thenAnswer(call -> prop.getText((String) call.getArgument(0)));
         AppBean app = new AppBean("sk");
         app.setItemKey("cmp_content-block");
@@ -183,7 +186,7 @@ class AdminCombineJspTest extends BaseWebjetTest {
             props.when(() -> Prop.getInstance(any(ServletContext.class), nullable(String.class), anyBoolean())).thenReturn(prop);
             apps.when(() -> AppManager.getAppsList(any(HttpServletRequest.class), eq(true))).thenReturn(visible);
             apps.when(() -> AppManager.getCategories(visible)).thenReturn(List.of(
-                new AppManager.Category("media", "photo", 1, Set.of("cmp_content-block"), List.of("cmp_content-block"))));
+                new AppManager.Category("search", "photo", 1, Set.of("cmp_content-block"), List.of("cmp_content-block"))));
             var response = render("/admin/appstore/appstore.jsp", Map.of(), admin);
             var html = Jsoup.parse(response.getContentAsString());
             assertEquals(label, html.select(".catalog").attr("data-results-label"));
@@ -192,6 +195,29 @@ class AdminCombineJspTest extends BaseWebjetTest {
             }
             assertEquals("Search \"apps\" & more", html.select("#search").attr("placeholder"));
             assertEquals(html.select("#search").attr("placeholder"), html.select("#search").attr("aria-label"));
+            assertEquals("Insert – News & events", html.select(".promoApp .buy").attr("aria-label"));
+            assertEquals(1, html.select(".mobile-view option[value=search]").size());
+            assertEquals("", html.select(".mobile-view option[disabled]").attr("value"));
+        }
+    }
+
+    /** Loading a saved form must preserve quoted text and literal entities for the next save. */
+    @Test
+    void preservesFormSettingsInDialogInputs() throws Exception {
+        Identity admin = mock(Identity.class);
+        when(admin.isValid()).thenReturn(true);
+        when(admin.isAdmin()).thenReturn(true);
+        when(admin.isEnabledItem(anyString())).thenReturn(true);
+        Map<String, String> fields = Map.of(
+            "recipients", "editor@example.test",
+            "subject", "Request for \"Guide\" & <news> &amp;",
+            "messageAsAttachFileName", "\"Guide\".html"
+        );
+        try (var settings = mockStatic(FormSettingsService.class)) {
+            settings.when(() -> FormSettingsService.load("dialog")).thenReturn(fields);
+            var response = render("/components/form/admin_form_attributes.jsp", Map.of("formname", "dialog"), admin);
+            var html = Jsoup.parse(response.getContentAsString());
+            fields.forEach((key, value) -> assertEquals(value, html.select("input[name=attribute_" + key + "]").val()));
         }
     }
 
