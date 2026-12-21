@@ -20,12 +20,11 @@ public class MonitoringManager {
 
 	private static final String DIAGNOSTIC_REFERER_ATTRIBUTE = MonitoringManager.class.getName() + ".trustedDiagnosticReferer";
 
-	//Refences
-	private MonitoringAggregator monitoringAggregator;
+	private final MonitoringAggregator monitoringAggregator;
 
 	/**
 	 * Aggregates the supplied page of samples using an interval determined by the length of the date range.
-	 * Aggregation can update the node names and timestamps of the supplied entities.
+	 * Aggregation builds separate chart values and leaves the recorded samples unchanged.
 	 *
 	 * @param data monitoring samples for the requested period
 	 * @param fromDate start of the requested period
