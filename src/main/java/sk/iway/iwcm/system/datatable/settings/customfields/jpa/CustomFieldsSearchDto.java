@@ -10,6 +10,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.system.adminlog.AuditEntityListener;
 import sk.iway.iwcm.system.annotations.IsEntity;
 import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
@@ -110,17 +111,27 @@ public class CustomFieldsSearchDto {
                getIdColumnName(clazz) != null;
     }
 
+    /**
+     * Resolves the bean property used for record-specific overrides. Folders and
+     * templates use their legacy keys. For other rows, a persisted {@link Id}
+     * on either the class or its direct parent takes precedence over a
+     * {@link DataTableColumnType#ID} column used by the editor.
+     *
+     * @param entityClass concrete class of the editor row
+     * @return ID property name, or {@code null} if only class-wide lookup is available
+     */
     private String getIdColumnName(Class<?> entityClass) {
         if(GroupDetails.class.isAssignableFrom(entityClass)) return "groupId";
         if(TemplateDetails.class.isAssignableFrom(entityClass)) return "tempId";
 
-        for (Field field : entityClass.getDeclaredFields()) {
+        Field[] fields = AuditEntityListener.getDeclaredFieldsTwoLevels(entityClass);
+        for (Field field : fields) {
             if (field.isAnnotationPresent(Id.class)) {
                 return field.getName();
             }
         }
 
-        for (Field field : entityClass.getDeclaredFields()) {
+        for (Field field : fields) {
             DataTableColumn dataTableColumn = field.getAnnotation(DataTableColumn.class);
             if(dataTableColumn == null) continue;
 
