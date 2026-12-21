@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 
+/** Stores page revisions and resolves their approval, publication and recovery state. */
 @Repository
 public interface DocHistoryRepository extends JpaRepository<DocHistory, Long>, JpaSpecificationExecutor<DocHistory> {
 
@@ -104,15 +105,23 @@ public interface DocHistoryRepository extends JpaRepository<DocHistory, Long>, J
     @Query(value = "SELECT group_id FROM documents_history WHERE history_id=?", nativeQuery=true)
     public Optional<Integer> findGroupIdById(Long id);
 
+    /** A historical page location for resolving upload folders without loading revision content. */
     interface PageGroup {
         Integer getDocId();
         Integer getGroupId();
     }
 
-    /** Latest recoverable versions of pages in Trash, with the published version last for each page. */
+    /**
+     * Finds the folders used before pages moved to Trash, excluding deletion requests and rejected revisions.
+     * Media cleanup keeps the last row per page, so the published location takes precedence over a newer draft.
+     *
+     * @param trashIds Trash root IDs across domains
+     * @return locations in ascending history ID order within each priority, with published locations last
+     */
     @Query("SELECT h.docId AS docId, h.groupId AS groupId FROM DocHistory h WHERE h.id IN "
         + "(SELECT MAX(v.id) FROM DocHistory v WHERE v.docId IN (SELECT d.id FROM DocDetails d WHERE d.groupId IN :trashIds) "
-        + "AND v.groupId NOT IN :trashIds AND (v.isDelete IS NULL OR v.isDelete = false) GROUP BY v.docId, v.actual) "
+        + "AND v.groupId NOT IN :trashIds AND (v.isDelete IS NULL OR v.isDelete = false) "
+        + "AND (v.disapprovedBy IS NULL OR v.disapprovedBy <= 0) GROUP BY v.docId, v.actual) "
         + "ORDER BY CASE WHEN h.actual = true THEN 1 ELSE 0 END, h.id")
     List<PageGroup> findGroupsBeforeTrash(@Param("trashIds") Set<Integer> trashIds);
 
