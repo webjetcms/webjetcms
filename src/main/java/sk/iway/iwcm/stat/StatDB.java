@@ -537,13 +537,19 @@ public class StatDB extends DB
 	 */
 	public static void add(HttpSession session, HttpServletRequest request, HttpServletResponse response, int docId)
 	{
-		if (sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)
-                || StatisticsMode.forDocument(docId) == StatisticsMode.OFF) return;
+		if (sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)) return;
 
 		//nezalogujeme pri odoslani emailu
 		String dmail = request.getHeader("dmail");
 		if (dmail != null || "none".equals(Constants.getString("statMode")))
 		{
+			return;
+		}
+
+		// Keep the source of the next view without recording a view or changing its timestamp.
+		if (StatisticsMode.forDocument(docId) == StatisticsMode.OFF)
+		{
+			Tools.sessionSetAttribute(session, "stat_last_doc_id", docId);
 			return;
 		}
 
@@ -564,18 +570,11 @@ public class StatDB extends DB
 			year--;
 		}
 
-		int lastDocId = -1;
+		// An unmeasured landing page can precede the first measured view.
+		int lastDocId = Tools.sessionGetAttribute(session, "stat_last_doc_id") instanceof Integer id ? id : -1;
 		if (Tools.sessionGetAttribute(session, "stat_last_time") == null)
 		{
 			Tools.sessionSetAttribute(session, "serverName", DBPool.getDBName(request));
-		}
-		else
-		{
-			try
-			{
-				lastDocId = ((Integer) Tools.sessionGetAttribute(session, "stat_last_doc_id")).intValue();
-			}
-			catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
 		}
 
 		BrowserDetector browser = BrowserDetector.getInstance(request);
