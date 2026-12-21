@@ -96,7 +96,10 @@ export class EditorReview {
         this.keyphrases = new Map();
     }
 
+    /** Attach the sidebar only when the user can preview pages and edit the current content. */
     bindEvents() {
+        // The shared page editor also runs in modules whose users cannot open PreviewController.
+        if (!WJ.hasPermission('menuWebpages')) return;
         window.addEventListener('WJ.DTE.opened', event => {
             if (event.detail.id === this.table.DATA.id && ['edit', 'create'].includes(event.detail.action) &&
                 this.table.hasPermission(event.detail.action) && this.editor.fields().includes('data')) this.mount();

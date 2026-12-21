@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAccess;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
@@ -33,6 +35,15 @@ public class PreviewController {
         DocDetails doc = (DocDetails)request.getSession().getAttribute("ShowdocAction.showDocData");
         if (doc == null) {
             return "forward:/404.jsp";
+        }
+
+        // The last editor opened in this session may belong to a different domain.
+        RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
+        if (rb != null) {
+            String domain = GroupsDB.getInstance().getDomain(doc.getGroupId());
+            if (Tools.isNotEmpty(domain)) rb.setDomain(domain);
+            rb.setDocId(doc.getDocId());
+            rb.setUrl(doc.getVirtualPath());
         }
 
         // Session serialization omits the transient editor fields, in redis it's null
@@ -74,12 +85,6 @@ public class PreviewController {
         request.setAttribute("xssTestDisabled", "true");
         request.setAttribute("ShowdocAction.showDocData", doc);
         request.setAttribute("path_filter_orig_path", doc.getVirtualPath());
-
-        RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-        if (rb != null) {
-            rb.setDocId(doc.getDocId());
-            rb.setUrl(doc.getVirtualPath());
-        }
 
         return "forward:/showdoc.do";
     }
