@@ -696,10 +696,19 @@ script.
             stat.attr('title', stat.text());
         });
 
+        // elFinder clears the field without firing searchend while the first request is pending.
+        function cancelPendingSearch() {
+            if (finder.searchStatus.state === 1) finder.trigger('searchend');
+        }
+
+        input.on('keydown', function(event) {
+            if (event.key === 'Escape') cancelPendingSearch();
+        }).on('input', function() {
+            if (!this.value && finder.searchStatus.state !== 0) finder.trigger('searchend');
+        });
+
         input.siblings('.ui-icon-close').attr({ role: 'button', tabindex: 0, 'aria-label': clear.text() })
-            .on('mousedown', function() {
-                if (finder.searchStatus.state === 1) finder.trigger('searchend');
-            })
+            .on('mousedown', cancelPendingSearch)
             .on('keydown', function(event) {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();

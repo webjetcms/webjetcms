@@ -390,6 +390,9 @@ Scenario('search files', ({I}) => {
     I.dontSee("atributy-stranky", "div.elfinder-cwd-wrapper");
     I.dontSeeElement("#iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E");
 
+    I.clearField('input[name="wjsearch"]');
+    I.waitForText('atributy-stranky', 10, '.elfinder-cwd-wrapper');
+    I.dontSeeElement(locate('.elfinder-cwd-filename').withTextEquals('monitor.jpg'));
 })
 
 Scenario('recover from an empty folder search', async ({ I }) => {
@@ -416,7 +419,15 @@ Scenario('recover from an empty folder search', async ({ I }) => {
     I.seeInField(input, '');
 });
 
-Data([{ searchAgain: false }, { searchAgain: true }, { searchAgain: true, fail: true }])
+Data([
+    { via: 'empty' },
+    { via: 'empty', searchAgain: true },
+    { via: 'empty', searchAgain: true, fail: true },
+    { via: 'Escape' },
+    { via: 'Escape', fail: true },
+    { via: 'input' },
+    { via: 'close' }
+])
 .Scenario('clearing a pending subfolder search ignores its late response', async ({ I, current }) => {
     let release;
     const pending = new Promise(resolve => { release = resolve; });
@@ -432,15 +443,26 @@ Data([{ searchAgain: false }, { searchAgain: true }, { searchAgain: true, fail: 
     I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
     const input = '.elfinder-button-search input[name="wjsearch"]';
     I.fillField(input, 'monitor.jpg');
-    I.pressKey('Enter');
-    I.waitForVisible('.elfinder-search-empty', 10);
-    I.clickCss('.elfinder-search-empty [data-action="subfolders"]');
+    if (current.via === 'empty') {
+        I.pressKey('Enter');
+        I.waitForVisible('.elfinder-search-empty', 10);
+        I.clickCss('.elfinder-search-empty [data-action="subfolders"]');
+    } else {
+        // Start the first search directly, before elFinder has any previous results.
+        I.clickCss('label[for=elfinder-finderSearchFromCwdRecursive]');
+    }
+    // The toolbar looks the same before and during the pending request.
     await I.waitForFunction(() => elFinderInstance.searchStatus.state === 1, [], 5);
-    I.clickCss('.elfinder-search-empty [data-action="clear"]');
+    if (current.via === 'Escape') I.pressKey('Escape');
+    else if (current.via === 'input') I.clearField(input);
+    else if (current.via === 'close') I.clickCss('.elfinder-button-search .ui-icon-close');
+    else I.clickCss('.elfinder-search-empty [data-action="clear"]');
     I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
     I.seeInField(input, '');
-    I.pressKey('Tab');
-    I.dontSeeElement('.elfinder-cwd-wrapper:focus');
+    if (current.via === 'empty') {
+        I.pressKey('Tab');
+        I.dontSeeElement('.elfinder-cwd-wrapper:focus');
+    }
     const result = locate('.elfinder-cwd-filename').withTextEquals('monitor.jpg');
     if (current.searchAgain) {
         I.fillField(input, 'monitor');
