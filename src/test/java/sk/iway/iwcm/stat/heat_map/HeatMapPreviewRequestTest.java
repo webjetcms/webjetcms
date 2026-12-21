@@ -1,13 +1,19 @@
 package sk.iway.iwcm.stat.heat_map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.List;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -21,6 +27,32 @@ import sk.iway.iwcm.users.UsersDB;
 
 /** Verifies normalized preview parameters and separate requests initiated by preview JavaScript. */
 class HeatMapPreviewRequestTest {
+
+    /** A nested JSP receives its own query parameters, never the values supplied on the preview URL. */
+    @Test
+    void exposesOnlyTheCurrentIncludeParametersAndSelectedDocument() {
+        MockHttpServletRequest original = new MockHttpServletRequest();
+        original.addParameter("qID", "999");
+        original.addParameter("showResults", "true");
+        HeatMapPreviewRequest preview = new HeatMapPreviewRequest(original, 48204);
+        assertNull(preview.getParameter("qID"));
+
+        original.setDispatcherType(DispatcherType.INCLUDE);
+        original.setAttribute(RequestDispatcher.INCLUDE_QUERY_STRING, "qID=1&docid=42&label=prv%C3%A1+vo%C4%BEba&label=A%26B");
+        assertEquals("1", preview.getParameter("qID"));
+        assertArrayEquals(new String[] { "1" }, preview.getParameterValues("qID"));
+        assertEquals("48204", preview.getParameter("docid"));
+        assertEquals("docid=48204", preview.getQueryString());
+        assertArrayEquals(new String[] { "prvá voľba", "A&B" }, preview.getParameterMap().get("label"));
+        assertNull(preview.getParameter("showResults"));
+        assertEquals(List.of("docid", "qID", "label"), Collections.list(preview.getParameterNames()));
+
+        original.setAttribute(RequestDispatcher.INCLUDE_QUERY_STRING, "qID=2");
+        assertEquals("2", preview.getParameter("qID"));
+        assertNull(preview.getParameter("label"));
+        original.removeAttribute(RequestDispatcher.INCLUDE_QUERY_STRING);
+        assertEquals(List.of("docid"), Collections.list(preview.getParameterNames()));
+    }
 
     /** A preview uses the standard domain selected in the administration session. */
     @Test

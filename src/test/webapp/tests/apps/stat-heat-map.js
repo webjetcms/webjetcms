@@ -102,21 +102,33 @@ Scenario("enforces statistics permission", ({ DT }) => {
     DT.checkPerms("cmp_stat", listUrl, "heatMapDataTable");
 });
 
+/** Open the real page in the preview iframe independently of recorded clicks. */
+function openLivePreview(I, docId) {
+    mockMap(I, {livePreview: true});
+    I.executeScript(url => window.location.assign(url), "/apps/stat/admin/heat-map-details/?docId=" + docId);
+    I.waitForVisible("#heatMapViewport", 20);
+    I.switchTo("#heatMapFrame");
+    I.seeElementInDOM(`meta[name="webjet-heatmap-preview"][content="${docId}"]`);
+    I.dontSeeElementInDOM("#wj-heatmap-tracker");
+}
+
 Scenario("renders the News JSP in the heat map preview", async ({ I }) => {
     const articles = "article.ly-content section.md-news-subpage h3 a";
     I.amOnPage("/zo-sveta-financii/");
     I.seeElement(articles);
     const titles = await I.grabTextFromAll(articles);
 
-    // Keep the real preview independent of recorded clicks on this page.
-    mockMap(I, {livePreview: true});
-    I.executeScript(url => window.location.assign(url), "/apps/stat/admin/heat-map-details/?docId=10");
-    I.waitForVisible("#heatMapViewport", 20);
-    I.switchTo("#heatMapFrame");
-    I.seeElementInDOM('meta[name="webjet-heatmap-preview"][content="10"]');
-    I.dontSeeElementInDOM("#wj-heatmap-tracker");
+    openLivePreview(I, 10);
     I.seeElement(articles);
     I.assertDeepEqual(await I.grabTextFromAll(articles), titles);
+    I.switchTo();
+});
+
+Scenario("loads the inquiry in the heat map preview", ({ I }) => {
+    openLivePreview(I, 48204);
+    I.see("AKO SA VÁM PÁČI WEBJET", "#resultsDiv-1");
+    I.see("Je super", "#resultsDiv-1");
+    I.see("Neviem, nepoznám", "#resultsDiv-1");
     I.switchTo();
 });
 
