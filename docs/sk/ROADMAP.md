@@ -222,7 +222,7 @@ filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadan
 - [ ] ~~Pridať možnosť autorizácie cez `OAuth2`, možnosť použiť `mock` server https://github.com/navikt/mock-oauth2-server alebo https://github.com/patientsknowbest/fake-oauth2-server (#56665).~~
 - [ ] ~~Autorizácia cez ```SAML``` - integrovať knižnicu [Spring SAML](https://spring.io/projects/spring-security-saml) pre možnosť autentifikácie voči ```ADFS/SAML``` serveru.~~
 - [x] Web stránky - pridať možnosť obnovenia zmazaného priečinka tak, aby sa korektne nastavil web stránkam atribút `available` (#55937).
-- [ ] Prieskumník - upraviť do nového dizajnu, aktualizovať JS kód elfinder (#55849).
+- [x] Prieskumník - upraviť do nového dizajnu, aktualizovať JS kód elFinder (#420).
 - [x] Web stránky - pri vytváraní odkazov v dialógovom okne zapamätať posledný adresár a pri pridaní ďalšieho odkazu ho rovno použiť (#54953-29).
 - [x] Kalendár udalostí - ak sa zadá udalosť v októbri na november kedy dochádza k posunu času zobrazuje sa s o hodinu posunutým časom (#56857).
 - [ ] upraviť posielanie správ medzi administrátormi z vyskakovacieho okna na lepšie používateľské rozhranie.

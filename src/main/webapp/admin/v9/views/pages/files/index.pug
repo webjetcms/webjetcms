@@ -18,7 +18,6 @@ block content
 
     script.
         window.helpLink = "/redactor/files/fbrowser/README";
-        let editor = null;
         var elFinderInstance;
         var filesRespository;
 
@@ -36,37 +35,30 @@ block content
         ];
 
         let files = [
-            'wjeditswitch', 'wjfileopen', 'wjfileupdate',
+            'quicklook', 'wjfileopen', 'download',
             '|',
-            'quicklook',
-            '|',
-            'download',
+            'wjeditswitch', 'wjfileupdate', 'rename',
             '|',
             'copy', 'cut', 'paste', 'duplicate',
-            '|',
-            'rm',
-            '|',
-            'rename',
-            '|',
             'archive', 'extract',
             '|',
-            'info', 'wjfileprops', 'wjdirprops'
+            'info', 'wjfileprops', 'wjdirprops',
+            '|', 'rm'
         ];
 
         let toolbar = [
-            ['back', 'up', 'forward'],
-            ['paste', 'cut', 'copy'],
-            ['upload', 'mkdir', 'reload'],
-            ['view', 'sort'], ['wjsearch'],
-            ['download'],
-            ['quicklook', 'info'],
-            ['wjeditswitch', 'duplicate', 'rm', 'rename'],
-            ['extract', 'archive']
+            ['upload', 'mkdir'],
+            ['cut', 'copy', 'paste'],
+            ['quicklook', 'info', 'download'],
+            ['rename', 'wjeditswitch', 'duplicate'],
+            ['archive', 'extract'],
+            ['rm'],
+            ['reload', 'view', 'sort'], ['wjsearch']
         ];
 
         if(elfinderMetadataEnabled === true) {
             commands.push('wjmetadata');
-            files.push('wjmetadata');
+            files.splice(files.indexOf('wjdirprops') + 1, 0, 'wjmetadata');
         }
 
         function initializeElfinder()
@@ -114,12 +106,13 @@ block content
                             file1.mime == "text/html" && file2.mime == "text/html") {
                             sort = file1.sort_priority - file2.sort_priority;
                         }
-                        if (sort == 0) {
-                            return file1.name.toLowerCase().localeCompare(file2.name.toLowerCase());
-                        }
+                        return sort || file1.name.toLowerCase().localeCompare(file2.name.toLowerCase());
                     }
                 },
                 handlers: {
+                    i18load: function(event, finder) {
+                        finder.i18[finder.lang].messages.sortsort_priority = "[[${#strings.unCapitalize(#messages.msg('components.gallery.sort.priority'))}]]";
+                    },
                     dblclick: function(event, elfinderInstance)
                     {
                         event.preventDefault();
@@ -149,37 +142,7 @@ block content
                 },
                 commandsOptions: {
                     wjedit: {
-                        editors: [{
-                                mimes: ['text/plain', 'text/html', 'text/jsp', 'text/javascript', 'text/css', 'text/xml', 'text/x-js', 'text/markdown'],
-                                load: function(textarea) {
-                                    var ta = $(textarea),
-                                        taBase = ta.parent(),
-                                        dialog = taBase.parent();
-                                    editor = CodeMirror.fromTextArea(textarea, {
-                                        lineNumbers: true,
-                                        styleActiveLine: true,
-                                        matchBrackets: true,
-                                        extraKeys: {
-                                            "F11": function(cm) {
-                                                cm.setOption("fullScreen", !cm.getOption("fullScreen"));
-                                            },
-                                            "Esc": function(cm) {
-                                            if (cm.getOption("fullScreen")) cm.setOption("fullScreen", false);
-                                            },
-                                            "Alt-F": "findPersistent"
-                                        },
-                                        mode: "application/x-ejs",
-                                        theme: "eclipse"
-                                    });
-                                    resizeElfinderDialog(textarea);
-                                },
-                                close: function(textarea, instance) {
-                                },
-                                save: function(textarea, editorX) {
-                                    textarea.value = editor.getValue();
-                                }
-                            }
-                        ]
+                        editors: [elfinderTextEditor]
                     },
                     paste: {
                         moveConfirm: [(${layout.getConstant('elfinderMoveConfirm')})]
@@ -190,9 +153,6 @@ block content
                     toolbar: toolbar,
                     navdock: {
                         disabled: true
-                    },
-                    tree: {
-                        subTreeMax: 5000
                     }
                 }
             }).elfinder('instance');

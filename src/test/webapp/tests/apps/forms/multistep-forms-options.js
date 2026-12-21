@@ -23,7 +23,10 @@ Scenario('Release the conditional email error while keeping the required note', 
     I.seeAttributesOnElements(note, { 'aria-invalid': 'true' });
 });
 
-function openFirstStep(I) {
+function openFirstStepInNewTab(I) {
+    // CodeceptJS 3.6 leaves requestfinished listeners on the page after stopRecordingTraffic().
+    // Keep each visit isolated so a single save is counted once even with restart: 'session'.
+    I.openNewTab();
     I.amOnPage('/apps/multistep-formular/for-screenshots.html');
     I.waitForVisible(form + ' #f1-meno-1');
     I.fillField('#f1-meno-1', 'AutotestForOptions');
@@ -36,7 +39,7 @@ function openFirstStep(I) {
 }
 
 Scenario('Reject HTML-inserted options and accept either individual radio in the Pohlavie group', async ({ I }) => {
-    openFirstStep(I);
+    openFirstStepInNewTab(I);
     const fields = ['checkboxgroup-1', 'radiogroup-1', 'pohlavie-false'];
     await I.executeScript(({ form, fields }) => {
         for (const field of fields) {
@@ -73,6 +76,7 @@ Scenario('Reject HTML-inserted options and accept either individual radio in the
     I.selectOption('#f1-select-1', 'Autotest');
     await submitAndCheckFieldErrors(I, form, ['select-1']);
     I.stopRecordingTraffic();
+    I.closeCurrentTab();
 });
 
 const items = '#formItemsDataTable';
@@ -191,7 +195,7 @@ function goToNextStepAndBack(I) {
 
 Scenario('Validate and restore manual options with literal pipes', async ({ I }) => {
     I.assertTrue(Boolean(pipeField && autocompleteId), 'Run the editor scenarios first');
-    openFirstStep(I);
+    openFirstStepInNewTab(I);
     I.checkOption('#f1-radiogroup-1-1');
     I.checkOption('#f1-pohlavie-false-muz');
     const select = form + ' #f1-' + pipeField;
@@ -215,6 +219,7 @@ Scenario('Validate and restore manual options with literal pipes', async ({ I })
         I.assertEqual(await I.grabValueFrom(select), value);
         if (value === 'KE|2') I.waitForValue(autocomplete, 'KE|2', 5);
     }
+    I.closeCurrentTab();
 });
 
 async function rejectFragments(I, select, fieldId, dependent, fragments) {
@@ -259,7 +264,7 @@ let timeLabel, detailsLabel;
 
 async function checkTimesOnWebsite(I, id, details) {
     // Start a fresh visit after each configuration change. Only navigate to the next step and back.
-    openFirstStep(I);
+    openFirstStepInNewTab(I);
     I.checkOption('#f1-radiogroup-1-1');
     I.checkOption('#f1-pohlavie-false-muz');
     const select = form + ' #' + id;
@@ -279,6 +284,7 @@ async function checkTimesOnWebsite(I, id, details) {
         I.seeTextEquals(label, select + ' option:checked');
         if (details && value === '14:00') I.waitForVisible(details);
     }
+    I.closeCurrentTab();
 }
 
 Scenario('Preserve manual options with colons after creation and two unchanged saves', async ({ I, DT, DTE, login }) => {

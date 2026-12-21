@@ -14,6 +14,7 @@ import sk.iway.iwcm.admin.DocumentationTools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.system.datatable.DataTableColumnsFactory;
 import sk.iway.iwcm.system.stripes.CSRF;
+import sk.iway.iwcm.tags.CombineTag;
 
 /**
  * LayoutBean - drzi atributy pre model
@@ -52,6 +53,11 @@ public class LayoutBean {
 
     public String getProductVersion() {
         return InitServlet.getActualVersion();
+    }
+
+    /** Returns the same cache version for admin assets as for public pages. */
+    public long getAssetVersion() {
+        return CombineTag.getVersion();
     }
 
     public String getProductServer() {

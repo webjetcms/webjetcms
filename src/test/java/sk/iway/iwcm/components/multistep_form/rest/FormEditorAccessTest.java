@@ -47,6 +47,7 @@ import sk.iway.iwcm.components.multistep_form.jpa.FormItemsConditionsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormItemsRepository;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
 import sk.iway.iwcm.components.multistep_form.jpa.FormStepsRepository;
+import sk.iway.iwcm.tags.CombineTag;
 
 /** Checks the form editor view and its administration endpoints with the same form permission. */
 class FormEditorAccessTest {
@@ -74,6 +75,7 @@ class FormEditorAccessTest {
                     new ThymeleafEvaluationContext(spring, null));
             var layout = mock(LayoutBean.class, RETURNS_DEEP_STUBS);
             when(layout.getUser()).thenReturn(editor);
+            when(layout.getAssetVersion()).thenCallRealMethod();
             context.setVariable("layout", layout);
             SpringTemplateEngine engine = new SpringTemplateEngine();
             engine.setTemplateEngineMessageSource(spring);
@@ -83,6 +85,7 @@ class FormEditorAccessTest {
             assertEquals(allowed, document.getElementById("formStepsDataTable") != null);
             assertEquals(allowed, document.getElementById("formItemsDataTable") != null);
             assertEquals(allowed, document.selectFirst(".stepPreviewWrapper") != null);
+            assertTrue(html.contains("/apps/form/mvc/multistep-form.js?v=" + CombineTag.getVersion() + "\""));
             assertTrue(html.contains("WJ.notifyError(\"Permission denied\", \"Check your page permissions.\""));
 
             String statsHtml = engine.process("src/main/webapp/apps/form/admin/form-stats.html", context);

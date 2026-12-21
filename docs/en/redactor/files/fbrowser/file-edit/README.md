@@ -1,17 +1,21 @@
 # Editing files
 
-Since editing files in the [Explorer](../../fbrowser/README.md) application has multiple states, we will cover it in this separate section.
+The way to edit a file in [Explorer](../../fbrowser/README.md) depends on its type and location. Select the file and use **Edit** on the **Tools** tab or in the context menu.
 
-When editing text files like `.text .json .properties`, a dialog box is brought up, similar to **Preview**. The difference is that this dialog box can be open for multiple files at the same time and allows editing of the file itself.
+Each text file, such as `.txt`, `.json`, or `.properties`, opens in a separate editor window. You can edit multiple files at once. You can enlarge the window by dragging the edge or maximize it with the button in its title bar. The editor will resize to fit the window.
+
+To continue editing after saving, click **Save**. The **Save & Close** button saves your changes and closes the file window.
 
 ![](edit_file.png)
 
-Image editing varies depending on the file location.
+When editing an HTML item from the **Websites** branch, the editor for that page opens in a new browser tab.
 
-If the image path **contains** the `/gallery` part, it means that it is an image from the gallery. In this case, the [gallery] application (../../../../redactor/apps/gallery/README.md) will open in a new browser window, where the editor for the given image will automatically open.
+When it comes to images, their placement is crucial.
+
+If the image is in the `gallery` folder or its subfolders, the [Gallery] application (../../../../redactor/apps/gallery/README.md) will open in a new browser tab with the editor for the selected image.
 
 ![](edit_image_gallery.png)
 
-If the image path **does not** contain the `/gallery` part, a dialog box with an image editor will open, which is the same as the [gallery] application editor (../../../../redactor/apps/gallery/README.md). 
+For images outside the `gallery` folder, a separate window with an image editor will open. It uses the same editor as the [gallery] application (../../../../redactor/apps/gallery/README.md).
 
 ![](edit_image_tui.png)
