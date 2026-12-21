@@ -6,7 +6,7 @@ Mapa kliknutí ukazuje, na ktoré časti stránky návštevníci klikajú. Otvor
 
 ## Zapnutie merania
 
-V šablóne alebo skupine šablón vyberte **Štatistika + mapa kliknutí**. Skript sa vloží automaticky. **Štatistika** meria iba návštevnosť, **Vypnuté** zastaví meranie a **Zdediť nastavenie** použije nadradenú úroveň. Šablóna má prednosť pred skupinou šablón.
+V šablóne alebo skupine šablón vyberte **Štatistika + mapa kliknutí**. Skript sa vloží automaticky. **Štatistika** meria iba návštevnosť, **Vypnuté** zastaví meranie a **Zdediť nastavenie** použije nadradenú úroveň. Šablóna má prednosť pred skupinou šablón. Zadajte aj hodnotu do CSS selektor kontajnera mapy kliknutí, môžete viac selektorov oddeliť čiarkou, napríklad `section div.container,article div.container`.
 
 ![Zapnutie mapy kliknutí v šablóne Article_heatmap](heat-map-tracking.png)
 

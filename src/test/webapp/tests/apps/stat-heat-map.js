@@ -102,6 +102,17 @@ Scenario("enforces statistics permission", ({ DT }) => {
     DT.checkPerms("cmp_stat", listUrl, "heatMapDataTable");
 });
 
+Scenario("renders the News JSP in the heat map preview", async ({ I }) => {
+    const articles = "article.ly-content section.md-news-subpage h3 a";
+    I.amOnPage("/zo-sveta-financii/");
+    I.seeElement(articles);
+    const titles = await I.grabTextFromAll(articles);
+
+    I.amOnPage("/admin/rest/stat/heat-map/html/preview?docId=10&dateRange=daterange%3A1788213600000&previewRevision=3");
+    I.seeElementInDOM('meta[name="webjet-heatmap-preview"][content="10"]');
+    I.assertDeepEqual(await I.grabTextFromAll(articles), titles);
+});
+
 Scenario("shows hotspot totals and toggles the responsive sidebar", ({ I }) => {
     mockMap(I, {});
     I.resizeWindow(1440, 1000);

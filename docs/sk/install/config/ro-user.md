@@ -212,7 +212,7 @@ GRANT INSERT, UPDATE ON webjetcms_web.stat_searchengine TO 'webjetcms_web_ro'@'%
 GRANT INSERT, UPDATE ON webjetcms_web.stat_userlogon TO 'webjetcms_web_ro'@'%';
 
 SET SESSION group_concat_max_len = 1048576;
-SET @sql := (SELECT GROUP_CONCAT(CONCAT('GRANT INSERT, UPDATE, DELETE ON `', table_schema, '`.`', table_name, '` TO "webjetcms_web_ro"@"%"') SEPARATOR '|') FROM information_schema.tables WHERE table_schema = 'webjetcms_web' AND (table_name LIKE 'stat_error%' OR table_name LIKE 'stat_from%' OR table_name LIKE 'stat_views%'));
+SET @sql := (SELECT GROUP_CONCAT(CONCAT('GRANT INSERT, UPDATE, DELETE ON `', table_schema, '`.`', table_name, '` TO "webjetcms_web_ro"@"%"') SEPARATOR '|') FROM information_schema.tables WHERE table_schema = 'webjetcms_web' AND (table_name LIKE 'stat_error%' OR table_name LIKE 'stat_from%' OR table_name LIKE 'stat_views%' OR table_name LIKE 'stat_clicks%'));
 SET @proc_stmt := CONCAT('CREATE OR REPLACE PROCEDURE webjetcms_web.tmp_stat_grant() BEGIN ', REPLACE(@sql, '|', CHAR(59, 32)), CHAR(59, 32), ' END');
 EXECUTE IMMEDIATE @proc_stmt;
 CALL webjetcms_web.tmp_stat_grant();
