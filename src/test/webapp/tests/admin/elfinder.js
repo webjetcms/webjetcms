@@ -395,6 +395,11 @@ Scenario('search files', ({I}) => {
     I.dontSeeElement(locate('.elfinder-cwd-filename').withTextEquals('monitor.jpg'));
 })
 
+function checkFooterStat(I, selector, text) {
+    I.seeTextEquals(text, selector);
+    I.seeElement(`${selector}:is([title=${JSON.stringify(text)}], [data-bs-original-title=${JSON.stringify(text)}])`);
+}
+
 Scenario('recover from an empty folder search', async ({ I }) => {
     const input = '.elfinder-button-search input[name="wjsearch"]';
     const empty = '.elfinder-search-empty';
@@ -408,8 +413,14 @@ Scenario('recover from an empty folder search', async ({ I }) => {
     I.see(await I.executeScript(() => elFinderInstance.formatSize(0)), total);
     I.focus(empty + ' [data-action="subfolders"]');
     I.pressKey('Enter');
-    I.waitForVisible('#iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3kvbW9uaXRvcnkvYXBwbGUtNWsvbW9uaXRvci5qcGc_E', 15);
-    I.see(await I.executeScript(() => elFinderInstance.formatSize(19822)), total);
+    const monitor = '#iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3kvbW9uaXRvcnkvYXBwbGUtNWsvbW9uaXRvci5qcGc_E';
+    const selection = '.elfinder-statusbar .elfinder-stat-selected';
+    I.waitForVisible(monitor, 15);
+    const bytes = await I.executeScript(() => elFinderInstance.formatSize(19822));
+    I.see(bytes, total);
+    I.clickCss(monitor + ' .elfinder-cwd-icon');
+    const parent = await I.grabTextFrom(selection + ' a');
+    checkFooterStat(I, selection, parent + '/monitor.jpg, ' + bytes);
     I.fillField(input, 'autotest-missing-search-result');
     I.pressKey('Enter');
     I.waitForVisible(empty, 10);
@@ -506,13 +517,10 @@ Scenario('a failed file search returns to the current folder and shows its error
 Scenario('search webpages', async ({ I }) => {
     const input = '.elfinder-button-search input[name="wjsearch"]';
     const stat = '.elfinder-statusbar > .elfinder-stat-size';
+    const selection = '.elfinder-statusbar .elfinder-stat-selected';
     const items = '.elfinder-cwd-wrapper .elfinder-cwd-file';
     const attributes = '#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0';
-    const checkItemCount = (count) => {
-        const text = 'Položky: ' + count;
-        I.seeTextEquals(text, stat);
-        I.seeElement(`${stat}:is([title="${text}"], [data-bs-original-title="${text}"])`);
-    };
+    const checkItemCount = count => checkFooterStat(I, stat, 'Položky: ' + count);
 
     // Web pages / Aplikácie
     I.amOnPage("/admin/elFinder/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3");
@@ -521,6 +529,8 @@ Scenario('search webpages', async ({ I }) => {
     // elFinder renders large folders in batches, so the DOM contains only part of the listing.
     const total = await I.executeScript(() => Object.keys(elFinderInstance.files(elFinderInstance.cwd().hash)).length);
     checkItemCount(total);
+    I.clickCss(attributes + ' .elfinder-cwd-icon');
+    checkFooterStat(I, selection, 'Atribúty stránky');
 
     I.say("Searching in current directory");
     I.fillField(input, 'galer');
@@ -541,6 +551,15 @@ Scenario('search webpages', async ({ I }) => {
     I.dontSee("Atribúty stránky", "div.elfinder-cwd-wrapper");
     I.dontSeeElement(attributes);
     checkItemCount(await I.grabNumberOfVisibleElements(items));
+
+    const galleryPage = 'iwcm_doc_group_volume_L2RvYzo1OTA3MQ_E_E';
+    I.clickCss('#' + galleryPage + ' .elfinder-cwd-icon');
+    const parent = await I.grabTextFrom(selection + ' a[data-hash="' + galleryPage + '"]');
+    const name = await I.executeScript(hash => elFinderInstance.file(hash).name, galleryPage);
+    checkFooterStat(I, selection, parent + '/' + name);
+    I.click('#iwcm_doc_group_volume_L2RvYzo0NTkyNg_E_E .elfinder-cwd-icon', null, { modifiers: ['ControlOrMeta'] });
+    const selected = await I.executeScript(() => elFinderInstance.i18n('selected'));
+    checkFooterStat(I, selection, selected + ': 2');
 
     I.fillField(input, 'autotest-missing-search-result');
     I.pressKey('Enter');

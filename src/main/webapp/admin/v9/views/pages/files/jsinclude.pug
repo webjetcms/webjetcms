@@ -687,26 +687,6 @@ script.
                 });
             });
         });
-        function updateFolderStat(event) {
-            const stat = finder.getUI('stat');
-            const volumeId = finder.file(finder.root())?.volumeid;
-            // These volumes use size for page ordering or archive IDs.
-            if (volumeId === 'iwcm_doc_group_volume' || volumeId === 'iwcm_archiv_volume') {
-                const count = event?.data.length ?? Object.keys(finder.files(finder.cwd().hash)).length;
-                const text = finder.i18n('items') + ': ' + count;
-                stat.text(text).attr('title', text);
-                return;
-            }
-
-            // elFinder otherwise shows the size of the original directory even for zero results.
-            if (!event || finder.searchStatus.state !== 2) return;
-            const bytes = event.data.reduce((sum, hash) => sum + (Number(finder.file(hash)?.size) || 0), 0);
-            stat.children('.elfinder-stat-size').text(finder.i18n('sum') + ': ' + finder.formatSize(bytes));
-            stat.attr('title', stat.text());
-        }
-        finder.bind('cwdhasheschange', updateFolderStat);
-        updateFolderStat();
-
         // elFinder clears the field without firing searchend while the first request is pending.
         function cancelPendingSearch() {
             if (finder.searchStatus.state === 1) finder.trigger('searchend');
@@ -728,6 +708,52 @@ script.
                     pane.trigger('focus');
                 }
             });
+    }
+
+    function initElfinderStatusBar(finder) {
+        const stat = finder.getUI('stat');
+        const selection = finder.getUI('statusbar').children('.elfinder-stat-selected');
+
+        function usesSizeAsMetadata(hash) {
+            const volumeId = finder.file(finder.root(hash))?.volumeid;
+            // These volumes use size for page ordering or archive IDs.
+            return volumeId === 'iwcm_doc_group_volume' || volumeId === 'iwcm_archiv_volume';
+        }
+
+        function updateFolderStat(event) {
+            if (usesSizeAsMetadata()) {
+                const count = event?.data.length ?? Object.keys(finder.files(finder.cwd().hash)).length;
+                const text = finder.i18n('items') + ': ' + count;
+                stat.text(text).attr('title', text);
+                return;
+            }
+
+            // elFinder otherwise shows the size of the original directory even for zero results.
+            if (!event || finder.searchStatus.state !== 2) return;
+            const bytes = event.data.reduce((sum, hash) => sum + (Number(finder.file(hash)?.size) || 0), 0);
+            stat.children('.elfinder-stat-size').text(finder.i18n('sum') + ': ' + finder.formatSize(bytes));
+            stat.attr('title', stat.text());
+        }
+
+        function updateSelectionStat() {
+            const files = finder.selectedFiles();
+            if (!files.some(file => usesSizeAsMetadata(file.hash))) return;
+            if (files.length === 1) {
+                const file = files[0];
+                // Keep elFinder's link to the parent folder when selecting a search result.
+                const parentLink = selection.children('a').detach();
+                selection.text(file.i18 || file.name);
+                if (parentLink.length) selection.prepend(parentLink, '/');
+            } else {
+                selection.text(finder.i18n('selected') + ': ' + files.length);
+            }
+            selection.attr('title', selection.text());
+        }
+
+        finder.bind('cwdhasheschange', updateFolderStat);
+        finder.bind('select', updateSelectionStat);
+        updateFolderStat();
+        updateSelectionStat();
     }
 
     /** Adds an upload prompt for empty folders while respecting volume and folder permissions. */
@@ -793,6 +819,7 @@ script.
         });
 
         initElfinderFolderSearch(elFinderInstance);
+        initElfinderStatusBar(elFinderInstance);
         initElfinderTreeSearch(elFinderInstance);
         initElfinderEmptyFolder(elFinderInstance);
         // Keep Tab and button activation out of elFinder's document-wide file shortcuts.
