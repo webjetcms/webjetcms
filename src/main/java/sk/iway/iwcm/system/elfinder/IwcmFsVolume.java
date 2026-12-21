@@ -436,10 +436,29 @@ public class IwcmFsVolume implements FsVolume
 	 * @return a filter that rejects every entry if the identity is missing
 	 */
 	Predicate<IwcmFile> visibleEntries(Identity user) {
+		return visibleEntries(user, false);
+	}
+
+	/**
+	 * Selects the Explorer visibility rules for directory contents or the mounts of a virtual root.
+	 * When both the user's writable folders and {@code fbrowserDefaultWritableFolders} are empty,
+	 * {@code defaultDisableUpload=false} permits uploads to unassigned folders. Using that write
+	 * permission for listings would expose files the restricted Explorer previously hid.
+	 * The check uses the original settings because parsing folder roots strips an explicit {@code *}.
+	 *
+	 * @param user identity requesting the listing or scan
+	 * @param listingMounts true when listing the folders configured under a virtual root
+	 * @return a filter for visible entries that rejects every entry if the identity is missing
+	 */
+	private Predicate<IwcmFile> visibleEntries(Identity user, boolean listingMounts) {
 		if (user == null) return file -> false;
 		if (!onlyWritableFolders()) return ALLOWED_PATH;
+		String alwaysShowFolders = Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders");
+		if (Tools.isEmpty(user.getWritableFolders()) && Tools.isEmpty(Constants.getStringExecuteMacro("fbrowserDefaultWritableFolders"))) {
+			return alwaysShownEntries(alwaysShowFolders, listingMounts);
+		}
 		List<String> writable = DirTreeRestController.getWritableFolderRoots(user, true);
-		List<String> alwaysShown = DirTreeRestController.getFolderRoots(Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders"));
+		List<String> alwaysShown = DirTreeRestController.getFolderRoots(alwaysShowFolders);
 		return ALLOWED_PATH.and(file -> {
 			if (file.isDirectory()) {
 				return DirTreeRestController.isFolderVisible(user, file.getVirtualPath(), writable, alwaysShown);
@@ -450,13 +469,38 @@ public class IwcmFsVolume implements FsVolume
 	}
 
 	/**
-	 * Applies the listing rules to the configured children of a virtual root.
+	 * Builds the restricted listing from existing {@code fbrowserAlwaysShowFolders} paths.
+	 * Ancestor directories are visible so users can reach an exception. Files are visible only
+	 * within an exception. A missing exception therefore leaves no empty navigation branch.
+	 *
+	 * @param configuredFolders newline-separated exception paths after configuration macro expansion
+	 * @param listingMounts true to also show the names of configured mount directories, even if their contents are hidden
+	 * @return a filter for entries visible when no user or default writable folders are configured
+	 */
+	private static Predicate<IwcmFile> alwaysShownEntries(String configuredFolders, boolean listingMounts) {
+		List<String> existingRoots = new ArrayList<>();
+		for (String path : Tools.getTokens(configuredFolders, "\n")) {
+			if (path.isEmpty()) continue;
+			IwcmFile root = IwcmFile.fromVirtualPath(path);
+			if (root.exists()) existingRoots.add(root.getVirtualPath());
+		}
+		if (!listingMounts && existingRoots.isEmpty()) return file -> false;
+		return ALLOWED_PATH.and(file -> {
+			boolean directory = file.isDirectory();
+			if (listingMounts && directory) return true;
+			return DirTreeRestController.isPathInFolderRoots(file.getVirtualPath(), existingRoots, directory);
+		});
+	}
+
+	/**
+	 * Lists the configured folders under the Library or current-page virtual root.
+	 * Opening a listed folder applies the ordinary content filter in {@link #listChildren(FsItem)}.
 	 *
 	 * @param paths virtual paths mounted under the root
 	 * @return existing entries visible to the current user, in configuration order
 	 */
 	protected FsItem[] listMountedFolders(String[] paths) {
-		Predicate<IwcmFile> visible = visibleEntries(FsService.getCurrentUser());
+		Predicate<IwcmFile> visible = visibleEntries(FsService.getCurrentUser(), true);
 		List<FsItem> folders = new ArrayList<>();
 		for (String path : paths) {
 			IwcmFile folder = IwcmFile.fromVirtualPath(path);
