@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.stat.StatNewDB;
 
 /** Upgrades existing monthly click tables while preserving their legacy identifiers and inserts. */
 public final class HeatMapSchema {
@@ -130,31 +131,9 @@ public final class HeatMapSchema {
      * @throws SQLException if schema or table metadata cannot be read
      */
     static List<YearMonth> existingMonths(Connection connection) throws SQLException {
-        String sql = switch (Constants.DB_TYPE) {
-            case Constants.DB_PGSQL -> "SELECT c.relname AS table_name FROM pg_catalog.pg_class c"
-                    + " WHERE c.relname LIKE 'stat_clicks_%' AND c.relkind IN ('r', 'p')"
-                    + " AND pg_catalog.pg_table_is_visible(c.oid)";
-            case Constants.DB_MSSQL -> "SELECT t.name AS table_name FROM sys.tables t"
-                    + " WHERE t.name LIKE 'stat_clicks_%' AND t.object_id = OBJECT_ID(QUOTENAME(t.name), N'U')";
-            default -> null;
-        };
-        if (sql != null) {
-            try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
-                return readMonths(rows);
-            }
-        }
-        DatabaseMetaData metadata = connection.getMetaData();
-        String schema = Constants.DB_TYPE == Constants.DB_MYSQL ? null : connection.getSchema();
-        String pattern = metadata.storesUpperCaseIdentifiers() ? "STAT_CLICKS_%" : "stat_clicks_%";
-        try (ResultSet rows = metadata.getTables(connection.getCatalog(), schema, pattern, new String[] {"TABLE"})) {
-            return readMonths(rows);
-        }
-    }
-
-    private static List<YearMonth> readMonths(ResultSet rows) throws SQLException {
         List<YearMonth> months = new ArrayList<>();
-        while (rows.next()) {
-            Matcher name = MONTHLY_TABLE.matcher(rows.getString("TABLE_NAME"));
+        for (String table : StatNewDB.existingPartitionTables(connection, HeatMapStorage.TABLE_NAME)) {
+            Matcher name = MONTHLY_TABLE.matcher(table);
             if (name.matches()) months.add(YearMonth.of(Integer.parseInt(name.group(1)), Integer.parseInt(name.group(2))));
         }
         months.sort(null);

@@ -428,7 +428,7 @@ public class DataDeletingManager
 	{
 		int numberDelRows = 0;
 
-		String[] suffixes = StatNewDB.getTableSuffix(namePartitioningTable, startDate.getTime(), endDate.getTime());
+		String[] suffixes = StatNewDB.getExistingTableSuffixes(namePartitioningTable, startDate.getTime(), endDate.getTime());
 		for (int i = 0; i < suffixes.length; i++){
 			numberDelRows += DataDeletingManager.deleteData(namePartitioningTable + suffixes[i], startDate, endDate, false,-1, optimizeTable);
 		}
@@ -461,7 +461,7 @@ public class DataDeletingManager
 	public static int checkTablePartitioning(String namePartitioningTable, Date startDate, Date endDate)
 	{
 		int numberToDelRows = 0;
-		String[] suffixes = StatNewDB.getTableSuffix(namePartitioningTable, startDate.getTime(), endDate.getTime());
+		String[] suffixes = StatNewDB.getExistingTableSuffixes(namePartitioningTable, startDate.getTime(), endDate.getTime());
 		for (int i = 0; i < suffixes.length; i++)
 			numberToDelRows += DataDeletingManager.checkData(namePartitioningTable + suffixes[i], startDate, endDate, false, -1);
 

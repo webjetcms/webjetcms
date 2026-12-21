@@ -1,6 +1,7 @@
 package sk.iway.iwcm.stat;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,10 +14,13 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.TreeMap;
 
@@ -146,6 +150,61 @@ public class StatNewDB
 		return suffixArray;
 	}
 
+	/** Limits cleanup to visible partitions while retaining the base table for pre-partition data. */
+	public static String[] getExistingTableSuffixes(String tableName, long dateFrom, long dateTo)
+	{
+		String[] suffixes = getTableSuffix(tableName, dateFrom, dateTo);
+		if (suffixes.length == 0 || (suffixes.length == 1 && suffixes[0].isEmpty())) return suffixes;
+
+		try (Connection connection = DBPool.getConnection())
+		{
+			Set<String> tables = existingPartitionTables(connection, tableName);
+			return Arrays.stream(suffixes)
+				.filter(suffix -> suffix.isEmpty() || tables.contains(tableName + suffix))
+				.toArray(String[]::new);
+		}
+		catch (SQLException e)
+		{
+			throw new IllegalStateException("Cannot list partitions for " + tableName, e);
+		}
+	}
+
+	/** Lists candidate tables visible without a schema qualifier in one lookup per statistics table. */
+	public static Set<String> existingPartitionTables(Connection connection, String tableName) throws SQLException
+	{
+		String pattern = tableName + "_%";
+		String sql = switch (Constants.DB_TYPE) {
+			case Constants.DB_PGSQL -> "SELECT c.relname AS table_name FROM pg_catalog.pg_class c"
+					+ " WHERE c.relname LIKE ? AND c.relkind IN ('r', 'p')"
+					+ " AND pg_catalog.pg_table_is_visible(c.oid)";
+			case Constants.DB_MSSQL -> "SELECT t.name AS table_name FROM sys.tables t"
+					+ " WHERE t.name LIKE ? AND t.object_id = OBJECT_ID(QUOTENAME(t.name), N'U')";
+			default -> null;
+		};
+		if (sql != null)
+		{
+			try (PreparedStatement statement = connection.prepareStatement(sql))
+			{
+				statement.setString(1, pattern);
+				try (ResultSet rows = statement.executeQuery()) {
+					return readTableNames(rows);
+				}
+			}
+		}
+		DatabaseMetaData metadata = connection.getMetaData();
+		String schema = Constants.DB_TYPE == Constants.DB_MYSQL ? null : connection.getSchema();
+		if (metadata.storesUpperCaseIdentifiers()) pattern = pattern.toUpperCase(Locale.ROOT);
+		try (ResultSet rows = metadata.getTables(connection.getCatalog(), schema, pattern, new String[] {"TABLE"})) {
+			return readTableNames(rows);
+		}
+	}
+
+	private static Set<String> readTableNames(ResultSet rows) throws SQLException
+	{
+		Set<String> names = new HashSet<>();
+		while (rows.next()) names.add(rows.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+		return names;
+	}
 
 	public static String getTableSuffix(String tableName)
 	{
