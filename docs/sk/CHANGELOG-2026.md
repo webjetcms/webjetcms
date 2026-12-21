@@ -22,7 +22,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ### Voliteľné polia
 
-- Voliteľné polia - na karte [Závislé od](frontend/datatables/custom-fields-settings.md#karta-závislé-od) môžete obmedziť nastavenie podľa skupiny šablón a názvu inštalácie. Pri závislosti od `TemplateDetails` môžete namiesto ID závislej entity vybrať skupinu šablón a použiť jedno nastavenie pre všetky šablóny v skupine. Názov inštalácie je dostupný pre všetky entity. Všetky vyplnené podmienky sa musia splniť súčasne. Aj pri závislosti od šablóny sa kontroluje zadané ID entity (#58898).
+- Na karte [Závislé od](frontend/datatables/custom-fields-settings.md#karta-závislé-od) môžete obmedziť nastavenie podľa skupiny šablón a názvu inštalácie. Pri závislosti od `TemplateDetails` môžete namiesto ID šablóny vybrať skupinu a použiť jedno nastavenie pre všetky šablóny v skupine. Názov inštalácie je dostupný pre všetky entity. Všetky vyplnené podmienky sa musia splniť súčasne. Pred aktualizáciou [skontrolujte existujúce pravidlá](frontend/datatables/custom-fields-settings.md#priorita-nastavení) s neúplnou závislosťou alebo vyplneným ID stránky (#58898, #451).
 
 ## Oprava chýb
 

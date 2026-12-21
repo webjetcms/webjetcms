@@ -26,7 +26,6 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntit
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearchDto;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeBean;
-import sk.iway.iwcm.components.enumerations.model.EnumerationTypeRepository;
 import sk.iway.iwcm.components.enumerations.rest.EnumerationService;
 import sk.iway.iwcm.editor.FieldType;
 import sk.iway.iwcm.i18n.Prop;
@@ -79,7 +78,6 @@ public final class JsonEditorValidator {
         BeanWrapperImpl bean = new BeanWrapperImpl(entity);
         Map<Character, CustomFieldsEntity> configuredFields = null;
         EnumerationTypeBean enumerationType = null;
-        boolean enumerationTypeLoaded = false;
         Prop typeProp = Prop.getInstance(Constants.getString("defaultLanguage"));
         for (char alphabet = 'A'; alphabet <= 'Z'; alphabet++) {
             String name = "field" + alphabet;
@@ -91,12 +89,9 @@ public final class JsonEditorValidator {
             String type = CustomFieldsService.getConfiguredFieldType(configuredField, labelKey, typeProp);
             if (FieldType.asFieldType(type) == FieldType.JSONEDITOR) {
                 if (entity instanceof EnumerationDataBean) {
-                    if (enumerationTypeLoaded == false) {
-                        EnumerationTypeRepository repository = Tools.getSpringBean("enumerationTypeRepository", EnumerationTypeRepository.class);
-                        if (repository == null) throw new IllegalStateException("Cannot resolve the enumeration custom-field context");
-                        EnumerationTypeBean parent = repository.getNonHiddenByEnumId(context.getEntityId().intValue(), false);
-                        if (parent != null) enumerationType = parent;
-                        enumerationTypeLoaded = true;
+                    if (enumerationType == null) {
+                        enumerationType = CustomFieldsService.getEnumerationType(context);
+                        if (enumerationType == null) return Map.of();
                     }
                     if (Tools.isEmpty(EnumerationService.getStringFieldName(enumerationType, alphabet))) continue;
                 }

@@ -139,8 +139,15 @@ public class CustomFieldsService {
         int domainId = DomainIdScopeResolver.resolve(main.getClassName());
 
         String installName = CustomFieldsEntity.normalizeInstallName(Constants.getInstallName());
-        TemplateDetails template = getTemplate(main, bonus);
-        Long templatesGroupId = template == null ? null : template.getTemplatesGroupId();
+        Long templatesGroupId = null;
+        if (bonus != null && TemplateDetails.class.getName().equals(bonus.getClassName())) {
+            // Use one template for both the ID and group, even when the caller overrides the page template.
+            Long templateId = bonus.getEntityId();
+            TemplateDetails template = hasId(templateId) && templateId <= Integer.MAX_VALUE
+                ? TemplatesDB.getInstance().getTemplate(templateId.intValue()) : null;
+            if (template == null) bonus = null;
+            else templatesGroupId = template.getTemplatesGroupId();
+        }
         Map<Character, CustomFieldsEntity> effective = new LinkedHashMap<>();
         for (CustomFieldsEntity field : customFieldsRepository.findAllCandidates(main.getClassName(), main.getEntityId(), domainId)) {
             if (field.getCharacterAlphabet() == null || matchesRestrictions(field, main, bonus, templatesGroupId, installName) == false) continue;
@@ -396,11 +403,23 @@ public class CustomFieldsService {
         for(CustomFieldsEntity customField : getCustomFields(main, bonus)) {
             if (customField == null || Tools.isTrue(customField.getRequired()) == false || Tools.isEmpty(customField.getAlphabet())) continue;
             if ("none".equalsIgnoreCase(customField.getType())) continue;
-            if (EnumerationDataBean.class.getName().equals(customField.getClassName()) && Tools.isEmpty(customField.getLabel())) continue;
-
             requiredAlphabets.add(customField.getAlphabet().charAt(0));
         }
+        if (!requiredAlphabets.isEmpty() && EnumerationDataBean.class.getName().equals(main.getClassName())) {
+            // A global or installation-specific rule cannot determine which strings the selected type exposes.
+            EnumerationTypeBean parent = getEnumerationType(main);
+            requiredAlphabets.removeIf(alphabet -> Tools.isEmpty(EnumerationService.getStringFieldName(parent, alphabet)));
+        }
         return new ArrayList<>(requiredAlphabets);
+    }
+
+    /** Resolves the selected type for required-field and JSON validation. */
+    static EnumerationTypeBean getEnumerationType(CustomFieldsSearchDto context) {
+        Long typeId = context.getEntityId();
+        if (!hasId(typeId) || typeId > Integer.MAX_VALUE) return null;
+        EnumerationTypeRepository repository = Tools.getSpringBean("enumerationTypeRepository", EnumerationTypeRepository.class);
+        if (repository == null) throw new IllegalStateException("Cannot resolve the enumeration custom-field context");
+        return repository.getNonHiddenByEnumId(typeId.intValue(), false);
     }
 
     /* PRIVATE STATIC METHODS */
@@ -435,26 +454,16 @@ public class CustomFieldsService {
     /**
      * Tries to derive a bonus lookup context from the main DTO.
      *
-     * <p>Currently supports document details by resolving the template from {@code tempId}.</p>
+     * <p>Currently supports document details by reading {@code tempId}.</p>
      *
      * @param main main custom fields lookup context
      * @return derived bonus lookup context, or {@code null} when not applicable
      */
     private static CustomFieldsSearchDto tryGetBonus(CustomFieldsSearchDto main) {
-        TemplateDetails template = getTemplate(main, null);
-        if (template == null) return null;
-        return new CustomFieldsSearchDto(TemplateDetails.class.getName(), template.getTempId());
-    }
-
-    /** Resolves a page template, including callers that supply an explicit template bonus context. */
-    private static TemplateDetails getTemplate(CustomFieldsSearchDto main, CustomFieldsSearchDto bonus) {
-        long templateId = 0;
-        if ("sk.iway.iwcm.doc.DocDetails".equals(main.getClassName()) && main.getBonusParam() instanceof Number value) templateId = value.longValue();
-        else if (bonus != null && TemplateDetails.class.getName().equals(bonus.getClassName()) && hasId(bonus.getEntityId())) {
-            templateId = bonus.getEntityId();
+        if ("sk.iway.iwcm.doc.DocDetails".equals(main.getClassName()) && main.getBonusParam() instanceof Number value) {
+            return new CustomFieldsSearchDto(TemplateDetails.class.getName(), value.longValue());
         }
-        if (templateId < 1 || templateId > Integer.MAX_VALUE) return null;
-        return TemplatesDB.getInstance().getTemplate((int) templateId);
+        return null;
     }
 
     private static boolean matchesRestrictions(CustomFieldsEntity field, CustomFieldsSearchDto main,
@@ -577,7 +586,6 @@ public class CustomFieldsService {
             && Tools.isEmpty(stored.getBonusClassName())
             && (stored.getBonusEntityId() == null || stored.getBonusEntityId() == 0)
             && (stored.getTemplatesGroupId() == null || stored.getTemplatesGroupId() == 0)
-            && Tools.isEmpty(stored.getInstallName())
             && Objects.equals(alphabet, stored.getAlphabet());
         if (editingExistingField) return true;
 

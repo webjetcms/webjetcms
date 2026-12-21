@@ -6,6 +6,8 @@ Typ, povinnosť a možnosti voliteľného poľa nastavíte na tejto karte. Na pr
 
 Existujúci záznam upravíte v dialógu **Upraviť**. Obmedzenie zrušíte vyprázdnením príslušného poľa. Pri číselnom ID môžete zadať aj `0`.
 
+Pri aktualizácii záznamov importom sa vynechané stĺpce a prázdne obmedzenia zachovajú. Ak chcete zrušiť číselné obmedzenie, zadajte do príslušného stĺpca `0`. Názov inštalácie a triedu závislej entity môžete vymazať v dialógu **Upraviť**.
+
 Vo videu uvidíte, ako pre konkrétnu webovú stránku nastavíte povinné pole **Typ služby** s nápovedou a ako redaktor vyberie jednu z možností z číselníka.
 
 <div class="video-container">
@@ -138,6 +140,8 @@ Prázdne hodnoty neobmedzujú použitie nastavenia. Pri číselných ID má rovn
 
 Pri závislosti od `TemplateDetails` sú **ID závislej entity** a **Skupina šablón** alternatívy: vyplňte najviac jednu z týchto hodnôt. Po vyplnení jednej sa druhá zablokuje; vymazaním hodnoty sa opäť sprístupní. Pri zmene závislej entity na inú triedu sa skupina šablón skryje a vymaže. **ID entity** na karte Základné zostáva samostatnou voliteľnou podmienkou a môžete ho kombinovať s oboma alternatívami. **Názov inštalácie** je tiež dostupný pre obe alternatívy a pre všetky entity.
 
+Editor stránky načíta voliteľné polia pri otvorení. Ak počas úpravy zmeníte šablónu, pri ukladaní už platia povinné polia novej šablóny. Pri prechode medzi šablónami preto ponechajte takéto polia viditeľné aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
+
 Napríklad nastavte **Závislé od entity** na `sk.iway.iwcm.doc.TemplateDetails`, vyberte **Skupinu šablón** `Firemný web` a nechajte **ID závislej entity** prázdne. Nastavenie sa použije pre stránky so všetkými šablónami z tejto skupiny, bez vytvárania samostatného záznamu pre každú šablónu. Ak vyplníte aj **Názov inštalácie** `firma`, nastavenie sa použije len v tejto inštalácii. Pre jedinú šablónu namiesto skupiny vyplňte jej **ID závislej entity**, napríklad `6`.
 
 ![](custom-fields-settings-editor-bonus.png)
@@ -149,14 +153,18 @@ Najprv sa vyberú záznamy, ktoré spĺňajú všetky podmienky. Ak ich pre rovn
 1. **Globálne nastavenie** bez obmedzení.
 2. **Názov inštalácie**.
 3. **ID entity**.
-4. **Skupina šablón**.
-5. **Závislá entita (šablóna)**.
+4. **Závislosť od šablóny** bez určenia skupiny alebo ID.
+5. **Skupina šablón**.
+6. **Konkrétna šablóna** podľa ID závislej entity.
 
 Pri kombinovaných pravidlách sa porovnávajú vyplnené obmedzenia v poradí **ID závislej entity → Závislé od entity → Skupina šablón → ID entity → Názov inštalácie**. Prvé odlišné obmedzenie rozhodne v prospech záznamu, ktorý ho má vyplnené. Nastavenie pre konkrétnu šablónu tak naďalej prepisuje nastavenie pre konkrétnu stránku. Pri rovnakej šablóne vyhrá pravidlo s ďalším zodpovedajúcim obmedzením.
 
 **Zmena oproti staršiemu správaniu:** pri pravidle závislom od šablóny sa kontroluje aj vyplnené **ID entity**. Takéto pravidlo sa už nepoužije pre všetky stránky s danou šablónou.
 
-Pred aktualizáciou skontrolujte pravidlá so závislosťou od `TemplateDetails`, v ktorých sú **ID entity** aj **ID závislej entity** prázdne alebo majú hodnotu `0`. Predtým sa takéto pravidlo neuplatňovalo. Po aktualizácii platí pre všetky stránky s dostupnou šablónou. Ak nastavuje pole ako povinné, redaktor ho musí pred uložením stránky vyplniť.
+Pred aktualizáciou skontrolujte aj pravidlá, v ktorých je vyplnená len časť závislosti.
+
+- Pri závislosti od `TemplateDetails` bez **ID závislej entity** sa pravidlo predtým neuplatňovalo. Po aktualizácii platí pre všetky stránky s dostupnou šablónou, prípadne len pre stránku uvedenú v poli **ID entity**. Ak nastavuje pole ako povinné, redaktor ho musí pred uložením stránky vyplniť.
+- Ak je vyplnené len **ID závislej entity**, predtým sa ignorovalo. Teraz sa musí zhodovať s ID závislej entity. Ak má byť pravidlo nezávislé od šablóny, vymažte toto ID.
 
 ## Validácia
 

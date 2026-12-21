@@ -1,6 +1,8 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.jpa;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -67,7 +69,7 @@ public class CustomFieldsEntity {
     private String alphabet;
 
     @Column(name = "entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off", alwaysCopyProperties = false)
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.entity_id", tab = "basic", className = "ai-off")
     private Long entityId;
 
     @Column(name="type")
@@ -101,7 +103,7 @@ public class CustomFieldsEntity {
     private String bonusClassName;
 
     @Column(name = "bonus_entity_id")
-    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off", alwaysCopyProperties = false)
+    @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off")
     private Long bonusEntityId;
 
     @Column(name = "templates_group_id")
@@ -129,14 +131,10 @@ public class CustomFieldsEntity {
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.textWarningLength", tab = "basic", hidden = true, className = "ai-off specific-field")
     private Integer textWarningLength;
 
-    // A partial edit omits the setter call, while clearing a length calls it with null.
+    // Jackson calls the setter for a cleared number but skips it for an omitted property.
     @JsonIgnore
-    @Setter(AccessLevel.NONE)
-    private transient boolean textMaxLengthSubmitted;
-
-    @JsonIgnore
-    @Setter(AccessLevel.NONE)
-    private transient boolean textWarningLengthSubmitted;
+    @Getter(AccessLevel.NONE)
+    private final transient Set<String> submittedNumbers = new HashSet<>();
 
     // I need to store it somewhere, now, only text supports it but in future maybe other fields will also use custom warning text
     @Column(name="warning_text")
@@ -173,17 +171,31 @@ public class CustomFieldsEntity {
     private String enumeration;
 
     public void setAlphabet(String alphabet) {
-        this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase();
+        this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase(Locale.ROOT);
+    }
+
+    public void setEntityId(Long entityId) {
+        this.entityId = entityId;
+        submittedNumbers.add("entityId");
+    }
+
+    public void setBonusEntityId(Long bonusEntityId) {
+        this.bonusEntityId = bonusEntityId;
+        submittedNumbers.add("bonusEntityId");
     }
 
     public void setTextMaxLength(Integer textMaxLength) {
         this.textMaxLength = textMaxLength;
-        textMaxLengthSubmitted = true;
+        submittedNumbers.add("textMaxLength");
     }
 
     public void setTextWarningLength(Integer textWarningLength) {
         this.textWarningLength = textWarningLength;
-        textWarningLengthSubmitted = true;
+        submittedNumbers.add("textWarningLength");
+    }
+
+    public boolean wasNumberSubmitted(String name) {
+        return submittedNumbers.contains(name);
     }
 
     public Character getCharacterAlphabet() {

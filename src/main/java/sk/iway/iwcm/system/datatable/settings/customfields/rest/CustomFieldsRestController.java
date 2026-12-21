@@ -1,6 +1,7 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -10,6 +11,7 @@ import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.Errors;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.template_groups.TemplateGroupsService;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
@@ -41,6 +44,10 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
 
     private static final List<String> RESTRICTION_FIELDS = List.of("entityId", "bonusClassName", "bonusEntityId", "templatesGroupId", "installName");
     private static final Set<String> KEEP_WHEN_BLANK = Set.of("className", "alphabet", "type", "optionsSource");
+    private static final List<String> NUMBER_FIELDS = List.of("entityId", "bonusEntityId", "textMaxLength", "textWarningLength");
+
+    private record RuleKey(String className, String alphabet, Long entityId, String bonusClassName, Long bonusEntityId,
+            Long templatesGroupId, String installName) {}
 
     public final CustomFieldsRepository customFieldsRepository;
     public final CustomFieldsService customFieldsService;
@@ -73,15 +80,14 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
     public void validateEditor(HttpServletRequest request, DatatableRequest<Long, CustomFieldsEntity> target, Identity user, Errors errors, Long id, CustomFieldsEntity entity) {
         if (errors.hasErrors() || (!target.isInsert() && !target.isUpdate())) return;
 
-        if (target.isUpdate() && !isImporting()) {
+        // Spreadsheet positions need not be record IDs. Validate the complete row at the write boundary.
+        if (isImporting()) return;
+        if (target.isUpdate()) {
             entity = mergeForValidation(id, entity);
         }
         if (!customFieldsService.validateSpecificClass(entity, target.getAction(), errors, id, getProp())) return;
-
-        // Import row IDs may be spreadsheet positions. Validate restrictions after merging.
-        if (isImporting()) return;
-
         entity.normalizeRestrictions();
+        validateInstallationDomain(entity);
         String dependencyError = CustomFieldsService.getDependencyError(entity);
         if (dependencyError != null) {
             String message = getProp().getText(dependencyError);
@@ -90,7 +96,7 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             return;
         }
 
-        if (hasDuplicate(entity, target.isUpdate() ? id : -1L)) {
+        if (isDuplicateInBatch(request, target, entity) || hasDuplicate(entity, target.isUpdate() ? id : -1L)) {
             String message = getProp().getText("settings.custom-fields.duplicity-err");
             errors.rejectValue("errorField.className", null, message); //NOSONAR
             errors.rejectValue("errorField.alphabet", null, message); //NOSONAR
@@ -98,11 +104,26 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
         }
     }
 
+    /** Check the final keys of all selected rows before the editor starts saving them one at a time. */
+    @SuppressWarnings("unchecked")
+    private boolean isDuplicateInBatch(HttpServletRequest request, DatatableRequest<Long, CustomFieldsEntity> target, CustomFieldsEntity entity) {
+        if (target.getData() == null || target.getData().size() < 2) return false;
+        String attribute = RuleKey.class.getName();
+        Set<RuleKey> keys = (Set<RuleKey>) request.getAttribute(attribute);
+        if (keys == null) {
+            keys = new HashSet<>();
+            request.setAttribute(attribute, keys);
+        }
+        return !keys.add(new RuleKey(entity.getClassName(), entity.getAlphabet(), entity.getEntityId(),
+            entity.getBonusClassName(), entity.getBonusEntityId(), entity.getTemplatesGroupId(), entity.getInstallName()));
+    }
+
     /** Applies the normal edit rules to a copy, keeping both the stored row and the partial request intact. */
     private CustomFieldsEntity mergeForValidation(Long id, CustomFieldsEntity submitted) {
         CustomFieldsEntity merged = new CustomFieldsEntity();
-        customFieldsRepository.findFirstByIdAndDomainId(id, getDomainId())
-            .ifPresent(stored -> BeanUtils.copyProperties(stored, merged));
+        var stored = customFieldsRepository.findFirstByIdAndDomainId(id, getDomainId());
+        if (stored.isEmpty()) throwError("datatables.error.recordIsNotEditable");
+        BeanUtils.copyProperties(stored.orElseThrow(), merged);
         super.copyEntityIntoOriginal(submitted, merged);
         return merged;
     }
@@ -156,8 +177,9 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
     protected List<String> getNonEditableProperties(CustomFieldsEntity entity) {
         List<String> ignored = super.getNonEditableProperties(entity);
         ignored.add("domainId");
-        if (!entity.isTextMaxLengthSubmitted()) ignored.add("textMaxLength");
-        if (!entity.isTextWarningLengthSubmitted()) ignored.add("textWarningLength");
+        for (String name : NUMBER_FIELDS) {
+            if (!entity.wasNumberSubmitted(name)) ignored.add(name);
+        }
         // The folder picker submits a placeholder with ID -1 when it is empty.
         if (entity.getDocInGroup() != null && entity.getDocInGroup().getGroupId() < 1) ignored.add("docInGroup");
         boolean importing = isImporting();
@@ -168,7 +190,7 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             String name = property.getName();
             Object value = submitted.getPropertyValue(name);
             boolean keepBlank = KEEP_WHEN_BLANK.contains(name) || (importing && RESTRICTION_FIELDS.contains(name));
-            if ((keepBlank && value instanceof String text && text.isBlank())
+            if ((keepBlank && (value == null || value instanceof String text && text.isBlank()))
                     || (importedColumns != null && !importedColumns.contains(name))) {
                 ignored.add(name);
             }
@@ -195,18 +217,31 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
     /** Validates complete restrictions after an update merge or before insertion. */
     private void validateRestrictions(CustomFieldsEntity entity, Long excludedId) {
         entity.normalizeRestrictions();
+        if (Tools.isEmpty(entity.getClassName()) || Tools.isEmpty(entity.getAlphabet()) || Tools.isEmpty(entity.getType())) {
+            throwError("datatables.field.required.error.js");
+        }
+        if (EnumerationDataBean.class.getName().equals(entity.getClassName())) {
+            var target = new DatatableRequest<Long, CustomFieldsEntity>();
+            target.setErrorField(entity);
+            var errors = new BeanPropertyBindingResult(target, "datatableRequest");
+            String action = excludedId != null && excludedId > 0 ? "edit" : "create";
+            if (!customFieldsService.validateSpecificClass(entity, action, errors, excludedId, getProp())) {
+                throw new IllegalArgumentException(errors.getAllErrors().get(0).getDefaultMessage());
+            }
+        }
         String dependencyError = CustomFieldsService.getDependencyError(entity);
         if (dependencyError != null) throwError(dependencyError);
-        if (Tools.isEmpty(entity.getInstallName())) return;
+        validateInstallationDomain(entity);
+        if (hasDuplicate(entity, excludedId)) throwError("settings.custom-fields.duplicity-err");
+    }
 
-        if (DomainIdScopeResolver.isCommon(entity.getClassName())) {
+    private void validateInstallationDomain(CustomFieldsEntity entity) {
+        if (Tools.isNotEmpty(entity.getInstallName()) && DomainIdScopeResolver.isCommon(entity.getClassName())) {
             int commonDomainId = DomainIdScopeResolver.getCommonDomainId();
-            if (!Objects.equals(entity.getDomainId(), commonDomainId) || getDomainId() != commonDomainId) {
+            if (getDomainId() != commonDomainId || (entity.getDomainId() != null && !Objects.equals(entity.getDomainId(), commonDomainId))) {
                 throwError("settings.custom-fields.installName.commonDomain", String.valueOf(commonDomainId));
             }
         }
-        // Imports and direct saves can encounter mixed-case names written by an earlier build.
-        if (hasDuplicate(entity, excludedId)) throwError("settings.custom-fields.duplicity-err");
     }
 
     private boolean hasDuplicate(CustomFieldsEntity entity, Long excludedId) {
@@ -218,9 +253,10 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
 
     @Override
     public CustomFieldsEntity processToEntity(CustomFieldsEntity entity, ProcessItemAction action) {
+        // findItemBy converts a copy of the partial import before looking up the stored row.
+        if (isImporting() && action == ProcessItemAction.EDIT && Tools.isEmpty(entity.getType())) return entity;
         customFieldsService.synchronizeSpecificClassFields(entity);
-        entity = CustomFieldsService.toEntity(entity);
-        return entity;
+        return CustomFieldsService.toEntity(entity);
     }
 
 }

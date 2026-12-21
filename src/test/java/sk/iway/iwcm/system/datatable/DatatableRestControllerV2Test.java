@@ -39,6 +39,7 @@ import sk.iway.iwcm.test.TestRequest;
 import sk.iway.spring.SpringApplication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -443,6 +444,65 @@ class DatatableRestControllerV2Test extends BaseWebjetTest {
         assertNull(second.getNumberValue());
         assertEquals(new Date(1000), first.getDateValue());
         assertEquals(new Date(1000), second.getDateValue());
+    }
+
+    @Test
+    void testImportReportsSkippedRowsAfterFailedAndSuccessfulLookups() {
+        @SuppressWarnings("unchecked")
+        JpaRepository<AssignedIdTestEntity, Long> repository = mock(JpaRepository.class);
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        DatatableRestControllerV2<AssignedIdTestEntity, Long> importer = new DatatableRestControllerV2<>(repository) {
+            @Override
+            public List<AssignedIdTestEntity> findItemBy(String propertyName, AssignedIdTestEntity entity) {
+                return List.of(entity);
+            }
+
+            @Override
+            public AssignedIdTestEntity getOneItem(long id) {
+                if (id == 12L) throw new IllegalStateException("Lookup failed");
+                return new AssignedIdTestEntity(id);
+            }
+
+            @Override
+            protected void copyEntityIntoOriginal(AssignedIdTestEntity entity, AssignedIdTestEntity original) {
+                if (original.getRecordId() == 11L) throw new IllegalArgumentException("Invalid row");
+            }
+        };
+        TestRequest request = new TestRequest("", "/admin/rest/items/editor");
+        importer.setRequest(request);
+        DatatableRequest<Long, AssignedIdTestEntity> batch = new DatatableRequest<>();
+        batch.setAction("edit");
+        batch.setImportMode("update");
+        batch.setUpdateByColumn("id");
+        batch.setSkipWrongData(true);
+        batch.setDztotalchunkcount(1);
+        batch.setData(new LinkedHashMap<>());
+        for (long id = 11L; id <= 13L; id++) batch.getData().put(id, new AssignedIdTestEntity(id));
+        try {
+            importer.initBinder(request, new WebDataBinder(batch));
+            DatatableResponse<AssignedIdTestEntity> response = importer.handleEditor(request, batch).getBody();
+            assertEquals(13L, response.getData().get(0).getRecordId());
+            var prop = sk.iway.iwcm.i18n.Prop.getInstance();
+            assertEquals(prop.getText("datatable.error.importRow", "1", "Invalid row") + "<br> <br>"
+                    + prop.getText("datatable.error.importRow", "2", "Lookup failed") + "<br> <br>",
+                    response.getNotify().get(0).getText());
+            assertEquals(3, DatatableRestControllerV2.getLastImportedRow());
+        } finally {
+            controller.getOne(-1L);
+        }
+    }
+
+    @Test
+    void testDirectEditDoesNotInheritImportColumnsOnReusedThread() {
+        try {
+            editImportedFields(createMergeTestEntity(), Set.of("textNumberValue"));
+            TestRequest request = new TestRequest("", "/admin/rest/null-merge/edit/1");
+            controller.initBinder(request, new WebDataBinder(new NullMergeTestEntity()));
+            assertFalse(controller.isImporting());
+            assertNull(DatatableRestControllerV2.getImportedColumns());
+        } finally {
+            controller.getOne(-1L);
+        }
     }
 
     @Test

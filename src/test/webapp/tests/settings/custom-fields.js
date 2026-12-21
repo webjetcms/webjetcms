@@ -825,7 +825,7 @@ function addCustomFieldSetting(I, DTE, className, alphabet, entityId, isRequired
         I.fillField("#DTE_Field_bonusClassName", bonusClassName);
         I.fillField("#DTE_Field_bonusEntityId", bonusEntityId);
 
-        if (Document != null) Document.screenshot(screenshotsPath + "custom-fields-settings-editor-bonus.png");
+        if (Document != null && I.getConfLng() !== 'sk') Document.screenshot(screenshotsPath + "custom-fields-settings-editor-bonus.png");
 
         I.clickCss("#pills-dt-customFieldsDataTable-basic-tab");
     }

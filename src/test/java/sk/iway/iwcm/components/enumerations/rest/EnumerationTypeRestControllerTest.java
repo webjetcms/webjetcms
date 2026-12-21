@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -28,6 +29,8 @@ import org.mockito.MockedStatic;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
@@ -82,7 +85,10 @@ class EnumerationTypeRestControllerTest {
         when(repository.getHiddenByEnumTypeId((int) ENUMERATION_TYPE_ID)).thenReturn(wasHidden);
         when(repository.save(type)).thenReturn(type);
 
-        controller.editItem(type, ENUMERATION_TYPE_ID);
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
+            controller.editItem(type, ENUMERATION_TYPE_ID);
+        }
 
         verify(dataRepository, times(expectedUpdates)).deleteAllEnumDataByEnumTypeId((int) ENUMERATION_TYPE_ID, hidden);
         verifyNoMoreInteractions(dataRepository);
@@ -173,6 +179,7 @@ class EnumerationTypeRestControllerTest {
             Boolean.FALSE,
             null
         );
+        sourceL.setInstallName("shop");
         CustomFieldsEntity bonusField = createSourceField(
             80L,
             originalEnumerationTypeId,
@@ -200,6 +207,7 @@ class EnumerationTypeRestControllerTest {
             List<CustomFieldsEntity> duplicatedFields = fieldsCaptor.getValue();
 
             assertEquals(2, duplicatedFields.size());
+            assertEquals("shop", getFieldByAlphabet(duplicatedFields, "L").getInstallName());
             assertCopiedField(
                 sourceA,
                 getFieldByAlphabet(duplicatedFields, "A"),

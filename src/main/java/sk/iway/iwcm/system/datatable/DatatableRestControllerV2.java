@@ -204,14 +204,24 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		List<NotifyBean> notify = getThreadData().getNotify();
 		boolean isImporting = isImporting();
 		Set<String> importedColumns = getImportedColumns();
+		Integer importedRow = getLastImportedRow();
+		TreeMap<Integer, String> importErrors = getThreadData().getInvalidImportedRowsErrors();
 
-		//toto nam zabezpeci aby sa nam nestratili udaje, ktore nemame v editore
-		T one = getOne(id);
+		// getOne clears the thread state. A failed lookup must still be reported against its spreadsheet row.
+		T one;
+		try {
+			one = getOne(id);
+		} finally {
+			setImporting(isImporting);
+			setImportedColumns(importedColumns);
+			if (isImporting) {
+				setLastImportedRow(importedRow);
+				getThreadData().setInvalidImportedRowsErrors(importErrors);
+			}
+		}
 
 		if (isForceReload()) setForceReload(forceReload);
 		if (notify!=null) addNotify(notify);
-		setImporting(isImporting);
-		setImportedColumns(importedColumns);
 
 		copyEntityIntoOriginal(entity, one);
 
@@ -1077,6 +1087,9 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 					bindingResult.addError(new ObjectError("global", Prop.getInstance(request).getText("datatable.error.fieldErrorMessage")));
 				}
 			}
+		} else if (requestURI.contains("/edit/") && isImporting()) {
+			// A direct edit can reuse the servlet thread of an earlier spreadsheet import.
+			threadData.remove();
 		}
 	}
 

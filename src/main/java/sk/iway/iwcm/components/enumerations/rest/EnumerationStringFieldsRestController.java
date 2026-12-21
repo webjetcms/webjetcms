@@ -182,7 +182,7 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
         boolean duplicate = "create".equals(action) && existingId > 0;
         if ("edit".equals(action) && existingId > 0 && existingId.equals(id) == false) duplicate = true;
         if (duplicate) {
-            errors.rejectValue("errorField.alphabet", null, getProp().getText("settings.custom-fields.duplicity-err")); //NOSONAR
+            errors.rejectValue("errorField.alphabet", null, getProp().getText("enum_type.string_field_type.duplicate_error")); //NOSONAR
         }
     }
 
@@ -217,6 +217,7 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
 
         if (ProcessItemAction.GETONE.equals(action)) {
             CustomFieldsService.fromEntity(entity);
+            if (entity.getOptionsSource() == null) entity.setOptionsSource("static");
         }
         return entity;
     }

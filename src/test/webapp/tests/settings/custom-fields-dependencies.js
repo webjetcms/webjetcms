@@ -1,4 +1,4 @@
-Feature('settings.custom-fields-dependencies');
+Feature('settings.custom-fields-dependencies @singlethread');
 
 const table = 'customFieldsDataTable';
 const settingsUrl = '/admin/v9/settings/custom-fields/';
@@ -77,9 +77,10 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
     I.dontSeeElement('.DTE_Field_Name_templatesGroupId');
     DTE.fillField('bonusClassName', templateClass);
-    DTE.fillField('bonusEntityId', firstTemplateId);
+    I.fillField('#DTE_Field_bonusEntityId', firstTemplateId);
     I.seeElementInDOM('#DTE_Field_templatesGroupId:disabled');
-    DTE.fillField('bonusEntityId', '');
+    I.fillField('#DTE_Field_bonusEntityId', '');
+    I.seeElementInDOM('#DTE_Field_templatesGroupId:enabled');
     DTE.selectOption('templatesGroupId', groupNames[0]);
     I.seeElementInDOM('#DTE_Field_bonusEntityId:disabled');
     I.seeElementInDOM('#DTE_Field_entityId:enabled');
@@ -90,10 +91,11 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.seeInField('#DTE_Field_templatesGroupId', '0');
     DTE.selectOption('templatesGroupId', groupNames[0]);
     DTE.fillField('installName', '  ' + installName + '  ');
-    Document.screenshotElement('div.DTE_Action_Create', '/frontend/datatables/custom-fields-settings-editor-bonus.png');
-    DTE.save();
-    I.dontSeeElement('.DTE_Form_Error');
+    if (I.getConfLng() === 'sk') Document.screenshotElement('div.DTE_Action_Create', '/frontend/datatables/custom-fields-settings-editor-bonus.png');
+    DTE.save(table, true);
 
+    openSettings(I, DT);
+    I.assertEqual(await countFixtureRows(I, table, 'tooltip'), 1);
     I.clickCss('#customFieldsDataTable tbody td.dt-select-td');
     I.clickCss('#customFieldsDataTable_wrapper button.btn-duplicate');
     DTE.waitForEditor(table);
@@ -111,6 +113,7 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.waitForFile('../../../build/test/' + download, 30);
     DTE.waitForModalClose('datatableExportModal');
     openSettings(I, DT);
+    I.assertEqual(await countFixtureRows(I, table, 'tooltip'), 1);
     DT.deleteAll(table);
     DTE.waitForLoader();
     DT.waitForLoader(table);
@@ -121,6 +124,8 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     I.clickCss('#submit-import');
     DTE.waitForModalClose('datatableImportModal');
     DT.waitForLoader(table);
+
+    await editAndRestoreMixedDependencies(I, DT, DTE);
 
     for (const [entityId, group, templateId, installation, matches] of [
         ['', groupNames[0], '', installName, [true, true, false]],
@@ -135,17 +140,18 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
         I.clickCss('#customFieldsDataTable tbody td.dt-select-td');
         DT.clickEditButton(table);
         DTE.waitForEditor(table);
-        DTE.fillField('entityId', entityId);
+        I.seeInField('#DTE_Field_label', marker + '-edited');
+        I.fillField('#DTE_Field_entityId', entityId);
         I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
         if (!entityId && group) {
             I.seeInField('#DTE_Field_installName', installName.trim().toLowerCase());
             I.see(groupNames[0], '.DTE_Field_Name_templatesGroupId');
         }
         DTE.fillField('bonusClassName', '');
-        DTE.fillField('bonusEntityId', '');
+        I.fillField('#DTE_Field_bonusEntityId', '');
         DTE.fillField('bonusClassName', group || templateId ? templateClass : '');
         if (group) DTE.selectOption('templatesGroupId', group);
-        if (templateId) DTE.fillField('bonusEntityId', templateId);
+        if (templateId) I.fillField('#DTE_Field_bonusEntityId', templateId);
         DTE.fillField('installName', installation);
         DTE.save(table, true);
         for (const [index, pageId] of pageIds.entries()) {
@@ -159,16 +165,16 @@ Scenario('Template group and installation dependencies @screenshot', async ({ I,
     }
 });
 
-Scenario('Cleanup dependency fixtures', async ({ I, DT, DTE }) => {
-    await deleteRows(I, DT, DTE, settingsUrl, 'tooltip', marker, table);
+Scenario('Cleanup dependency fixtures @screenshot', async ({ I, DT, DTE }) => {
+    await deleteRows(I, DT, DTE, settingsUrl, 'tooltip', table);
     I.amOnPage(pagesUrl + '?groupid=0');
     DT.waitForLoader();
     const folder = locate('#SomStromcek a.jstree-anchor').withText('name-autotest-' + marker);
     if (await I.grabNumberOfVisibleElements(folder) > 0) {
         I.deleteFolderStructure(marker);
     }
-    await deleteRows(I, DT, DTE, templatesUrl, 'tempName', marker);
-    await deleteRows(I, DT, DTE, groupsUrl, 'name', marker);
+    await deleteRows(I, DT, DTE, templatesUrl, 'tempName');
+    await deleteRows(I, DT, DTE, groupsUrl, 'name');
 });
 
 function openSettings(I, DT) {
@@ -177,14 +183,52 @@ function openSettings(I, DT) {
     DT.filterEquals('tooltip', marker);
 }
 
-async function deleteRows(I, DT, DTE, url, field, value, tableId = 'datatableInit') {
+async function editAndRestoreMixedDependencies(I, DT, DTE) {
+    openSettings(I, DT);
+    I.assertEqual(await countFixtureRows(I, table, 'tooltip'), 1);
+    DT.clickAddButton(table);
+    DTE.waitForEditor(table);
+    DTE.fillField('className', 'sk.iway.iwcm.doc.DocDetails');
+    DTE.selectOption('alphabet', 'S');
+    DTE.selectOption('type', 'Text');
+    DTE.fillField('label', marker);
+    DTE.fillField('tooltip', marker + '-second');
+    I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
+    DTE.fillField('installName', marker);
+    DTE.save(table, true);
+
+    DT.filterContainsForce('tooltip', marker);
+    I.assertEqual(await countFixtureRows(I, table, 'tooltip'), 2);
+    I.clickCss('#customFieldsDataTable_wrapper div.dt-scroll-headInner button.buttons-select-all');
+    DT.clickEditButton(table);
+    DTE.waitForEditor(table);
+    I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
+    I.clickCss('.DTE_Field_Name_bonusClassName .multi-value');
+    I.fillField('#DTE_Field_bonusClassName', 'sk.iway.iwcm.doc.GroupDetails');
+    I.clickCss('.DTE_Field_Name_bonusClassName .multi-restore');
+    I.waitForVisible('.DTE_Field_Name_bonusClassName .multi-value', 5);
+    I.clickCss('#pills-dt-customFieldsDataTable-basic-tab');
+    DTE.fillField('label', marker + '-edited');
+    DTE.save(table, true);
+}
+
+// Check every row before using select-all for bulk edit or deletion.
+async function countFixtureRows(I, tableId, field) {
+    const values = await I.executeScript(({ tableId, field }) => {
+        return $('#' + tableId).DataTable().rows({ search: 'applied' }).data().toArray().map(row => row[field]);
+    }, { tableId, field });
+    I.assertTrue(values.every(value => value === marker || value?.startsWith(marker + '-')), 'Only test fixtures can be selected');
+    return values.length;
+}
+
+async function deleteRows(I, DT, DTE, url, field, tableId = 'datatableInit') {
     I.amOnPage(url);
     DT.waitForLoader(tableId);
-    DT.filterContains(field, value);
-    if (await I.grabNumberOfVisibleElements('#' + tableId + ' tbody td.dt-select-td') > 0) {
+    DT.filterContainsForce(field, marker);
+    if (await countFixtureRows(I, tableId, field) > 0) {
         DT.deleteAll(tableId);
         DTE.waitForLoader();
         DT.waitForLoader(tableId);
     }
-    I.dontSee(value, '#' + tableId + ' tbody');
+    I.dontSee(marker, '#' + tableId + ' tbody');
 }
