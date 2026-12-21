@@ -138,11 +138,7 @@ public class DatabaseDeleteService {
                         );
                     }
                 } else if (entity.getTypeId()<1) {
-                    if ("documents_history".equals(entity.getTableName())) {
-                        entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, true, -1));
-                    } else {
-                        entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, -1));
-                    }
+                    entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, -1));
                 } else if ("audit".equals(entity.getTableName())) {
                     entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, entity.getTypeId()));
                 }
@@ -173,11 +169,7 @@ public class DatabaseDeleteService {
                     OldDocGroupsRemovingService.deleteOldDocAndGroups(datePair.first, datePair.second, ActionType.GROUPS);
                 }
             } else if (entity.getTypeId()<1) {
-                if ("documents_history".equals(entity.getTableName())) {
-                    DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, true, -1, true);
-                } else {
-                    DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, -1, true);
-                }
+                DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, -1, true);
             } else if ("audit".equals(entity.getTableName())) {
                 DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, entity.getTypeId(), true);
             }

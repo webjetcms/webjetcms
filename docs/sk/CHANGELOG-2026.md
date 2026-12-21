@@ -508,6 +508,7 @@ V jednom WebJET CMS v môžete mať viacero (desiatky) domén a následne mať m
 
 ### Oprava chýb
 
+- [Čistenie databázy](sysadmin/data-deleting/README.md) - pri hromadnom mazaní histórie stránok sa zachovajú aktuálne publikované verzie, naplánované verzie aj verzie čakajúce na schválenie (#320).
 - Štatistika - pri chýbajúcej tabuľke sa v celej sekcii zapisuje stručná chybová správa bez výpisu zásobníka výnimky. Ostatné databázové chyby si zachovávajú podrobný výpis (#318).
 - Webové stránky - po premenovaní alebo presune priečinka možno jeho podpriečinky hneď vyhľadať podľa novej celej cesty (#428).
 - Webové stránky - hromadná zmena vlastností priečinka, napríklad zobrazenia v menu, sa uplatní aj na podpriečinky práve vytvorené na inom uzle clustra (#428).

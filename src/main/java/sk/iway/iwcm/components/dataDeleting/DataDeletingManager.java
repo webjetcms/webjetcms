@@ -72,7 +72,7 @@ public class DataDeletingManager
  	 * @param table 		- 	nazov tabulky, z ktorej chceme data vymazat
  	 * @param startDate 	- 	datum zaciatku, od ktoreho chceme data vymazat
  	 * @param endDate		- 	datum konca, do ktoreho chceme vsetko vymazat
-	 * @param isActual	informacia o tom, ci sa maju vymazat pri tabulke documents_history vymazat aj aktualne podoby stranky (true - vymazu sa, false - nevymazu sa)
+	 * @param isActual retained for compatibility, bulk cleanup always protects current versions
  	 *
  	 * @return -1 ak nastala chyba pri spojeni s databazou, inak pocet vymazanych riadkov
  	 */
@@ -88,7 +88,7 @@ public class DataDeletingManager
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 
-		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "delete", isActual);
+		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "delete");
 
 		try
 		{
@@ -145,8 +145,11 @@ public class DataDeletingManager
 
 			}
 
-			if (sql.indexOf("actual") != -1)
-				ps.setBoolean(psCounter++, isActual);
+			if ("documents_history".equals(table))
+			{
+				ps.setBoolean(psCounter++, false);
+				ps.setBoolean(psCounter++, false);
+			}
 
 			if(sql.indexOf(ConfDB.ADMINLOG_TABLE_NAME)!= -1){
 				//typ adminlogu
@@ -334,11 +337,10 @@ public class DataDeletingManager
 	 * @param startDate	zaciatok obdobia, od ktoreho chceme vymazat udaje
 	 * @param endDate		koniec obdobia, do ktoreho chceme vymazat
 	 * @param type			urcuje aky typ query to je napr. delete alebo select
-	 * @param isActual	informacia o tom, ci sa maju vymazat pri tabulke documents_history vymazat aj aktualne podoby stranky (true - vymazu sa, false - nevymazu sa)
 	 *
 	 * @return Spravny sql dopyt na danu tabulku, ktorym sa vymazu zvolene udaje.
 	 */
-	private static String getSqlQueryForTable(String table, Date startDate, Date endDate, String type, boolean isActual)
+	private static String getSqlQueryForTable(String table, Date startDate, Date endDate, String type)
 	{
 		StringBuilder sql = new StringBuilder();
 
@@ -363,10 +365,11 @@ public class DataDeletingManager
 
 		if ("documents_history".equals(table))
 		{
-			if (isActual)
-				sql.append("WHERE date_created BETWEEN ? AND ?");
-			else
-				sql.append("WHERE date_created BETWEEN ? AND ? AND actual = ?");
+			// A scheduled version may still be waiting for publication after its start date.
+			sql.append("WHERE date_created BETWEEN ? AND ?")
+				.append(" AND (actual IS NULL OR actual = ?)")
+				.append(" AND (publicable IS NULL OR publicable = ?)")
+				.append(" AND (awaiting_approve IS NULL OR awaiting_approve = '')");
 		}
 
 		else if ("emails".equals(table))
@@ -479,7 +482,7 @@ public class DataDeletingManager
  	 */
 	public static int checkData(String table, Date startDate, Date endDate, boolean isActual, int type)
 	{
-		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "select", isActual);
+		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "select");
 
 		/**
 		 * posunutie daneho datumu na koniec dna z polnoci na 23:59:59 daneho dna kvoli jeho zahrnutiu do filtra vymazania
@@ -508,11 +511,9 @@ public class DataDeletingManager
 				return -1;
 		}
 
-		// ak je to pripad kontroly aktualnej podoby stranky v tabulke documents_history
-		if (sql.indexOf("actual") != -1)
+		if ("documents_history".equals(table))
 		{
-			//System.out.println("DEBUG: " + sql + "\t" + new Timestamp(startDate.getTime()) + " - " + new Timestamp(cal.getTime().getTime()) + " -- " + isActual);
-			return query.forInt(sql, new Timestamp(startDate.getTime()), new Timestamp(cal.getTime().getTime()), Boolean.valueOf(isActual));
+			return query.forInt(sql, new Timestamp(startDate.getTime()), new Timestamp(cal.getTime().getTime()), false, false);
 		}
 
 		//ak to nie je pripad, kedy sql statement vysklada funkcia StatDB.getYearTimeSQL(startDate, endDate, true), tak nahrad otazniky
