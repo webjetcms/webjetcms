@@ -8,7 +8,7 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Tools;
 
 /**
- *  AppBean.java
+ * Describes an application and its availability in the editor's application picker.
  *
  *@Title        webjet7
  *@Company      Interway s.r.o. (www.interway.sk)
@@ -163,6 +163,21 @@ public class AppBean
 	public void setDomainName(String domainName)
 	{
 		this.domainName = domainName;
+	}
+
+	/**
+	 * Checks whole domain names so a subdomain entry cannot also enable its parent domain.
+	 *
+	 * @param domain current site domain
+	 * @return true for an unrestricted app or a case-insensitive match in the allowed list
+	 */
+	public boolean isAllowedForDomain(String domain) {
+		if (Tools.isEmpty(domainName)) return true;
+		if (Tools.isEmpty(domain)) return false;
+		for (String allowed : Tools.getTokens(domainName, ",")) {
+			if (allowed.equalsIgnoreCase(domain)) return true;
+		}
+		return false;
 	}
 
 	public String getItemKey()

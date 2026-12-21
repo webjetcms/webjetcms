@@ -1,6 +1,6 @@
 <%@page import="org.apache.commons.text.StringEscapeUtils"%>
 <%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
-<%@page import="sk.iway.iwcm.doc.DocDB"%>
+<%@page import="sk.iway.iwcm.common.CloudToolsForCore"%>
 <%@page import="sk.iway.iwcm.common.DocTools"%>
 <%@page import="sk.iway.iwcm.editor.appstore.AppBean"%>
 <%@page import="sk.iway.iwcm.editor.appstore.AppManager"%>
@@ -68,13 +68,12 @@ private String editorUrl(AppBean app, String query) {
 	String editorQuery = "?docId=" + docId + "&groupId=" + groupId + "&title=" + Tools.URLEncode(title);
 
 	List<String> promoKeys = Arrays.asList(Tools.getTokens(Constants.getString("appstorePromo"), ","));
-	String domain = DocDB.getDomain(request);
-	if (domain != null) domain = domain.toLowerCase();
+	String domain = CloudToolsForCore.getDomainName();
 	List<AppBean> appsList = new ArrayList<>();
 	Map<String, AppBean> appsByKey = new HashMap<>();
 	List<AppBean> featuredApps = new ArrayList<>();
 	for (AppBean app : AppManager.getAppsList(request, true)) {
-		if (Tools.isNotEmpty(app.getDomainName()) && !app.getDomainName().contains(domain)) continue;
+		if (!app.isAllowedForDomain(domain)) continue;
 		if ("components.user.title".equals(app.getNameKey()) || "components.form.title".equals(app.getNameKey())) continue;
 		appsList.add(app);
 		appsByKey.putIfAbsent(app.getCategoryItemKey(), app);
