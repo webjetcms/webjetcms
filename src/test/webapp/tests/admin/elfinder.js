@@ -1012,6 +1012,15 @@ Scenario('home menu lists every accessible root including the current volume', a
     }
 });
 
+function captureClipboard(I) {
+    I.executeScript(() => {
+        window.copiedText = null;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async value => { window.copiedText = value; }
+        } });
+    });
+}
+
 Data([
     { page: 'dialog', folder: 'iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3Q_E', file: 'desert.jpg', path: '/images/gallery/test' },
     { page: 'index', folder: 'iwcm_2_L2ZpbGVzL3Rlc3QtbW92ZS1kaXI_E', file: 'empty.txt', path: '/files/test-move-dir' }
@@ -1019,22 +1028,58 @@ Data([
     const copy = '.elfinder-statusbar .elfinder-copy-button';
     I.amOnPage('/admin/v9/files/' + current.page + '/#elf_' + current.folder);
     I.waitForVisible(getFileSelector(current.file), 15);
-    I.executeScript(() => {
-        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-            writeText: async value => { window.copiedFolderPath = value; }
-        } });
-    });
+    captureClipboard(I);
     I.click(getFileSelector(current.file));
     I.clickCss(copy);
-    I.assertEqual(await I.executeScript(() => window.copiedFolderPath), current.path);
+    I.assertEqual(await I.executeScript(() => window.copiedText), current.path);
 
     I.click(locate('.elfinder-path-dir').first());
     I.waitForVisible('.elfinder-path-cwd:first-child', 10);
     I.clickCss(copy);
-    I.assertEqual(await I.executeScript(() => window.copiedFolderPath), '/');
+    I.assertEqual(await I.executeScript(() => window.copiedText), '/');
 });
 
-Scenario('explorer breadcrumbs and info actions', ({ I }) => {
+async function checkInfoLink(I, expected) {
+    const dialog = '.elfinder-dialog-info';
+    I.waitForVisible(dialog, 10);
+    captureClipboard(I);
+    I.clickCss(dialog + ' button[aria-label="Kopírovať odkaz"]');
+    I.assertEqual(await I.executeScript(() => window.copiedText), expected);
+    I.assertEqual(await I.executeScript(() => document.querySelector('.elfinder-dialog-info .elfinder-info-tb a').href), expected);
+}
+
+Scenario('info copies public links for web pages and groups with a default page', async ({ I }) => {
+    const page = 'iwcm_doc_group_volume_L2RvYzo1OTA3MQ_E_E';
+    const group = 'iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0';
+    const dialog = '.elfinder-dialog-info';
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3');
+    I.waitForVisible('#' + group, 10);
+    const expected = await I.executeScript(hash => new URL(elFinderInstance.file(hash).virtualPath, location.origin).href, page);
+    I.executeScript(hash => elFinderInstance.exec('info', [hash]), page);
+    await checkInfoLink(I, expected);
+    I.assertEqual(await I.executeScript(hash => elFinderInstance.file(hash).url, page), '/doc:59071');
+    I.clickCss(dialog + ' .ui-dialog-titlebar-close');
+    I.waitForDetached(dialog, 5);
+
+    // Only change the cached group in this browser, leaving the site's default page untouched.
+    const external = 'https://autotest.example.org/section/';
+    for (const virtualPath of [external, 'javascript:void(0)', '#nopage', '', 'https://invalid host/', '//autotest.example.org/']) {
+        I.executeScript(({ hash, virtualPath }) => {
+            elFinderInstance.file(hash).virtualPath = virtualPath;
+            elFinderInstance.exec('info', [hash]);
+        }, { hash: group, virtualPath });
+        if (virtualPath === external) {
+            await checkInfoLink(I, external);
+        } else {
+            I.waitForVisible(dialog, 10);
+            I.dontSeeElementInDOM(dialog + ' .elfinder-info-tb a, ' + dialog + ' .elfinder-copy-button');
+        }
+        I.clickCss(dialog + ' .ui-dialog-titlebar-close');
+        I.waitForDetached(dialog, 5);
+    }
+});
+
+Scenario('explorer breadcrumbs and info actions', async ({ I }) => {
     const images = '#iwcm_2_L2ltYWdlcw_E_E .elfinder-cwd-icon';
     const banners = '#iwcm_2_L2ltYWdlcy9iYW5uZXJ5 .elfinder-cwd-icon';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
@@ -1061,8 +1106,7 @@ Scenario('explorer breadcrumbs and info actions', ({ I }) => {
     I.rightClick(image);
     I.see('banner-iwayday.png', '.elfinder-contextmenu-header');
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-info');
-    I.waitForVisible('.elfinder-dialog-info', 10);
-    I.seeElement('.elfinder-dialog-info button[aria-label="Kopírovať odkaz"]');
+    await checkInfoLink(I, new URL('/images/bannery/banner-iwayday.png', await I.grabCurrentUrl()).href);
     I.seeElement('.elfinder-info-technical:not([open])');
     I.click('.elfinder-info-technical summary');
     I.seeElement('.elfinder-info-technical[open] .elfinder-info-hash');

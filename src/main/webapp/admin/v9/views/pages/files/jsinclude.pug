@@ -114,13 +114,37 @@ script.
             $('<summary>').text(finder.i18n('wjTechnicalDetails')).appendTo(details);
             $('<table class="elfinder-info-tb">').append(hashes).appendTo(details);
         }
+        // Resolve this dialog's item without changing the internal URL used by the page editor.
+        function publicPageUrl(path) {
+            const page = Object.values(finder.files()).find(file =>
+                file.url === path && file.hash.startsWith('iwcm_doc_group_volume_'));
+            const value = page?.virtualPath;
+            if (!/^(?:\/(?!\/)|https?:\/\/[^/])/i.test(value) || /[\\\u0000-\u001f]/.test(value)) return null;
+            try {
+                const url = new URL(value, location.origin);
+                // Some browsers encode spaces in the hostname instead of rejecting the URL.
+                if (url.hostname.includes('%') || url.username || url.password) return null;
+                return url.href;
+            } catch {
+                return null;
+            }
+        }
+
         // Observe links that are resolved asynchronously by the connector.
         const addCopyLinks = function() {
             table.find('a[href]').each(function() {
                 const link = $(this);
-                if (!link.siblings('.elfinder-copy-button').length) {
-                    elfinderCopyButton('wjCopyLink', finder, () => this.href).insertAfter(link);
+                if (link.siblings('.elfinder-copy-button').length) return;
+                const path = link.attr('href');
+                if (/^\/(?:doc|group):\d+$/.test(path)) {
+                    const url = publicPageUrl(path);
+                    if (!url) {
+                        link.closest('tr').remove();
+                        return;
+                    }
+                    this.href = url;
                 }
+                elfinderCopyButton('wjCopyLink', finder, () => this.href).insertAfter(link);
             });
         };
         addCopyLinks();
