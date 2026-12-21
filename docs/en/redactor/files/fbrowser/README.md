@@ -104,7 +104,11 @@ To end the search, click the × in the search field or **Clear search** in the e
 
 ## Navigation bar
 
-The current folder path appears on the left side of the footer. Click any parent folder in the path to open it. Click the home icon to choose a starting location. Depending on your permissions, you may see **Media of all sites**, **All files** and **List of web pages**. Click **Copy path** next to the current folder name to copy the full path.
+The current folder path appears on the left side of the footer. Click any parent folder in the path to open it. Click the home icon to choose a starting location. Depending on your permissions, you may see **Media of all sites**, **All files** and **List of web pages**.
+
+Click **Copy path** next to the folder name to copy the current folder’s URL, even if a file is selected. For example, if you open **Media of all sites / Photo gallery / o-spolocnosti**, the button copies `/images/gallery/o-spolocnosti` without the domain.
+
+If a folder under **List of web pages** has no URL of its own, the button copies the path shown in the navigation bar.
 
 In the folder tree on the left, click an arrow to expand or collapse a branch. Click a folder name to display its contents in the main area. You can resize the navigation bar and drag folders to move them.
 

@@ -912,6 +912,28 @@ Scenario('home menu lists every accessible root including the current volume', a
     }
 });
 
+Data([
+    { page: 'dialog', folder: 'iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3Q_E', file: 'desert.jpg', path: '/images/gallery/test' },
+    { page: 'index', folder: 'iwcm_2_L2ZpbGVzL3Rlc3QtbW92ZS1kaXI_E', file: 'empty.txt', path: '/files/test-move-dir' }
+]).Scenario('copy path uses the open folder URL even with a file selected', async ({ I, current }) => {
+    const copy = '.elfinder-statusbar .elfinder-copy-button';
+    I.amOnPage('/admin/v9/files/' + current.page + '/#elf_' + current.folder);
+    I.waitForVisible(getFileSelector(current.file), 15);
+    I.executeScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async value => { window.copiedFolderPath = value; }
+        } });
+    });
+    I.click(getFileSelector(current.file));
+    I.clickCss(copy);
+    I.assertEqual(await I.executeScript(() => window.copiedFolderPath), current.path);
+
+    I.click(locate('.elfinder-path-dir').first());
+    I.waitForVisible('.elfinder-path-cwd:first-child', 10);
+    I.clickCss(copy);
+    I.assertEqual(await I.executeScript(() => window.copiedFolderPath), '/');
+});
+
 Scenario('explorer breadcrumbs and info actions', ({ I }) => {
     const images = '#iwcm_2_L2ltYWdlcw_E_E .elfinder-cwd-icon';
     const banners = '#iwcm_2_L2ltYWdlcy9iYW5uZXJ5 .elfinder-cwd-icon';

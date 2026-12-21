@@ -776,7 +776,12 @@ script.
             }
         });
         if (pathBar.length && !pathBar.find('.elfinder-copy-button').length) {
-            pathBar.append(elfinderCopyButton('wjCopyPath', elFinderInstance, () => elFinderInstance.path(elFinderInstance.cwd().hash, true)));
+            pathBar.append(elfinderCopyButton('wjCopyPath', finder, () => {
+                const folder = finder.cwd();
+                if (folder.virtualPath === '' && finder.isRoot(folder)) return '/';
+                // Web page groups without a default page have no usable URL.
+                return /^(?:\/|https?:\/\/)/i.test(folder.virtualPath) ? folder.virtualPath : finder.path(folder.hash, true);
+            }));
         }
         elFinderInstance.bind('contextmenucreatedone', function(event) {
             if (event.data.type !== 'files' || event.data.targets.length !== 1) return;

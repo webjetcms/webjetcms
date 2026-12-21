@@ -110,7 +110,11 @@ Vyhľadávanie zrušíte tlačidlom s krížikom v poli alebo tlačidlom **Zruš
 
 ## Navigačná lišta
 
-Vľavo v pätičke vidíte cestu k otvorenému priečinku. Kliknutím na názov nadradeného priečinka doň prejdete. Ikona domčeka otvorí ponuku koreňov, napríklad **Médiá všetkých stránok**, **Všetky súbory** a **Webové stránky**, podľa vašich oprávnení. Tlačidlom **Kopírovať cestu** vedľa názvu otvoreného priečinka skopírujete celú cestu.
+Vľavo v pätičke vidíte cestu k otvorenému priečinku. Kliknutím na názov nadradeného priečinka doň prejdete. Ikona domčeka otvorí ponuku koreňov, napríklad **Médiá všetkých stránok**, **Všetky súbory** a **Webové stránky**, podľa vašich oprávnení.
+
+Tlačidlom **Kopírovať cestu** vedľa názvu priečinka skopírujete jeho URL adresu, aj keď máte označený súbor. Ak napríklad otvoríte **Médiá všetkých stránok / Foto galéria / o-spolocnosti**, do schránky sa skopíruje cesta bez domény `/images/gallery/o-spolocnosti`.
+
+Ak priečinok v časti **Webové stránky** nemá vlastnú URL adresu, skopíruje sa cesta z navigačnej lišty.
 
 Vľavo je strom priečinkov. Šípkou pri názve rozbalíte alebo zbalíte podpriečinky; kliknutím na názov otvoríte priečinok na hlavnej ploche.
 

@@ -93,7 +93,11 @@ Vyhledávání souborů zrušíte také kliknutím na křížek ve vyhledávací
 
 ## Navigační lišta
 
-Vlevo v zápatí vidíte cestu k otevřené složce. Kliknutím na název nadřazené složky do ní přejdete. Ikona domečku otevře nabídku kořenových složek, ke kterým máte přístup, například **Média všech stránek**, **Všechny soubory** a **Seznam web stránek**. Tlačítkem **Kopírovat cestu** vedle názvu otevřené složky zkopírujete celou cestu.
+Vlevo v zápatí vidíte cestu k otevřené složce. Kliknutím na název nadřazené složky do ní přejdete. Ikona domečku otevře nabídku kořenových složek, ke kterým máte přístup, například **Média všech stránek**, **Všechny soubory** a **Seznam web stránek**.
+
+Tlačítkem **Kopírovat cestu** vedle názvu složky zkopírujete její URL adresu, i když máte označený soubor. Pokud například otevřete **Média všech stránek / Fotogalerie / o-spolocnosti**, do schránky se zkopíruje cesta bez domény `/images/gallery/o-spolocnosti`.
+
+Pokud složka v části **Seznam web stránek** nemá vlastní URL adresu, zkopíruje se cesta z navigační lišty.
 
 Vlevo je strom složek. Šipkou vedle názvu rozbalíte nebo sbalíte podsložky. Kliknutím na název složky zobrazíte její obsah na hlavní ploše. Šířku navigační lišty můžete změnit a složky ve stromu můžete přesouvat přetažením.
 
