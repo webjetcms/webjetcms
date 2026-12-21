@@ -25,9 +25,9 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 @SuppressWarnings("java:S2166")
 public class AspectException
 {
-	// StatWriteBuffer defers deadlocked rows and rethrows other rollbacks to its audited handler.
+	// batchSave skips duplicate events, defers deadlocks and rethrows other SQL errors to its audited outer handler.
 	@Pointcut("within(sk.iway..*) && !within(sk.iway.iwcm.Constants) && " +
-		"!(withincode(* sk.iway.iwcm.stat.StatWriteBuffer.batchSave(..)) && handler(java.sql.SQLTransactionRollbackException))")
+		"!(withincode(* sk.iway.iwcm.stat.StatWriteBuffer.batchSave(..)) && handler(java.sql.SQLException))")
 	public void scope()
 	{
 	}

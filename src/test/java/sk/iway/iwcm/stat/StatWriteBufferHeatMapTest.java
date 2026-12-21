@@ -1,11 +1,15 @@
 package sk.iway.iwcm.stat;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,6 +18,7 @@ import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLTransactionRollbackException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -21,9 +26,14 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies idempotent event inserts without changing legacy buffer behavior. */
@@ -59,6 +69,56 @@ class StatWriteBufferHeatMapTest extends BaseWebjetTest {
             verify(statement, times(2)).executeUpdate();
             verify(statement).setObject(1, "next");
         } finally {
+            Constants.DB_TYPE = originalType;
+        }
+    }
+
+    /** The woven aspect must audit only the error rethrown to the outer batch handler. */
+    @Test
+    void auditsOnlyUnhandledSqlErrorsInBatch() throws Exception {
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeUpdate())
+                .thenThrow(new SQLException("duplicate event", "23000", 1062))
+                .thenThrow(new SQLTransactionRollbackException("deadlock", "40001", 1213))
+                .thenThrow(new SQLException("insert denied", "42000", 1142));
+        UpdateInsertSqlPair sql = new UpdateInsertSqlPair("INSERT INTO stat_clicks_2026_8 (event_id) VALUES (?)", "_2026_8", true);
+        Object[] deferred = { "deferred" };
+        Object[] failed = { "failed" };
+        var events = new ArrayList<>(List.of(new Object[] { "duplicate" }, deferred, failed));
+
+        // Isolate the retry queue so the deferred row cannot be flushed by another test.
+        int originalType = Constants.DB_TYPE;
+        int originalCount = StatWriteBuffer.size();
+        Object originalBuffer = ReflectionTestUtils.getField(StatWriteBuffer.class, "buffer");
+        Object originalMapping = ReflectionTestUtils.getField(StatWriteBuffer.class, "sqlToTable");
+        Map<UpdateInsertSqlPair, List<Object[]>> retries = new HashMap<>();
+        Cache cache = mock(Cache.class);
+        try (MockedStatic<InitServlet> init = mockStatic(InitServlet.class);
+                MockedStatic<Cache> caches = mockStatic(Cache.class);
+                MockedStatic<DBPool> pool = mockStatic(DBPool.class);
+                MockedStatic<Logger> logger = mockStatic(Logger.class);
+                MockedStatic<Adminlog> audit = mockStatic(Adminlog.class)) {
+            Constants.DB_TYPE = Constants.DB_MYSQL;
+            ReflectionTestUtils.setField(StatWriteBuffer.class, "buffer", retries);
+            ReflectionTestUtils.setField(StatWriteBuffer.class, "sqlToTable", new HashMap<>());
+            init.when(InitServlet::isWebjetInitialized).thenReturn(true);
+            caches.when(Cache::getInstance).thenReturn(cache);
+            pool.when(DBPool::getConnection).thenReturn(connection);
+
+            assertEquals(0, save(sql, events));
+            assertEquals(List.<Object[]>of(deferred), retries.get(sql));
+            assertEquals(List.<Object[]>of(failed), events);
+            assertAll(
+                () -> audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_SQLERROR), contains("duplicate event"), eq(-1), eq(-1)), never()),
+                () -> audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_SQLERROR), contains("deadlock"), eq(-1), eq(-1)), never()),
+                () -> audit.verify(() -> Adminlog.add(eq(Adminlog.TYPE_SQLERROR), contains("insert denied"), eq(-1), eq(-1)))
+            );
+        } finally {
+            ReflectionTestUtils.setField(StatWriteBuffer.class, "buffer", originalBuffer);
+            ReflectionTestUtils.setField(StatWriteBuffer.class, "sqlToTable", originalMapping);
+            ReflectionTestUtils.setField(StatWriteBuffer.class, "pendingCounter", originalCount);
             Constants.DB_TYPE = originalType;
         }
     }
