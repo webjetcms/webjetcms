@@ -111,8 +111,13 @@ export class HeatMapHotspots {
         if (scroll) {
             const view = this.preview.nodes.Frame.contentWindow;
             const offset = this.preview.containerOffset(view);
-            if (offset !== null) view.scrollTo(hotspot.x + offset - view.document.documentElement.clientWidth / 2,
-                hotspot.y - view.document.documentElement.clientHeight / 2);
+            if (offset !== null) {
+                const x = hotspot.x + offset;
+                const viewport = this.preview.nodes.Viewport;
+                view.scrollTo(x - view.document.documentElement.clientWidth / 2,
+                    hotspot.y - view.document.documentElement.clientHeight / 2);
+                viewport.scrollLeft = (x - view.scrollX) * this.preview.scale - viewport.clientWidth / 2;
+            }
         }
         this.update();
         this.preview.scheduleTiles();

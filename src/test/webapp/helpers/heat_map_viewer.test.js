@@ -48,7 +48,7 @@ test("container groups restore their offset at the representative viewport and h
             hotspotRequests.push(url);
             if (hotspotFailure) return route.fulfill({status: 500, body: "autotest error"});
             return route.fulfill({json: {totalClicks: 20, hotspots: [
-                {x1: 440, y1: 280, x2: 560, y2: 400, x: 487, y: 350, clicks: 13},
+                {x1: 980, y1: 280, x2: 1100, y2: 400, x: 1040, y: 350, clicks: 13},
                 {x1: 440, y1: 2240, x2: 560, y2: 2360, x: 487, y: 2300, clicks: 5}
             ]}});
         }
@@ -107,9 +107,14 @@ test("container groups restore their offset at the representative viewport and h
         const marker = page.locator('#heatMapHotspotMarkers button[aria-pressed="true"]');
         assert.equal(Math.round((await marker.boundingBox()).width), 28);
         assert.equal(await frame.evaluate(() => innerWidth), 1369);
+        await page.selectOption("#heatMapScale", "1");
         await page.locator("#heatMapSelectArea").click();
         assert.equal(await page.locator("#heatMapHotspotLayer").isVisible(), false);
         await rows.first().click();
+        const viewport = await page.locator("#heatMapViewport").boundingBox();
+        const box = await page.locator("#heatMapHotspotBox").boundingBox();
+        assert.ok(box.x >= viewport.x && box.x + box.width <= viewport.x + viewport.width,
+            "The rightmost region must be visible at 100% scale");
         assert.equal(await page.locator("#heatMapSelectArea").getAttribute("aria-pressed"), "false");
         await page.locator("#heatMapHotspots").click();
         assert.equal(await page.locator("#heatMapHotspotLayer").isVisible(), false);
