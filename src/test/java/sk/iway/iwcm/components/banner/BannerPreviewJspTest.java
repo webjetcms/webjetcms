@@ -163,11 +163,14 @@ class BannerPreviewJspTest extends BaseWebjetTest {
 
     /** Follow the URL emitted by the JSP in a separate request sharing only the browser session. */
     @ParameterizedTest
-    @CsvSource({"showInIframe,true", "showInIframe,false", "useAjax,true", "useAjax,false"})
-    void loadsEmbeddedBanner(String mode, boolean preview) throws Exception {
+    @CsvSource({"showInIframe,editor", "showInIframe,public", "showInIframe,heatMap",
+            "useAjax,editor", "useAjax,public", "useAjax,heatMap"})
+    void loadsEmbeddedBanner(String mode, String context) throws Exception {
         var parent = request(BANNER);
         parent.setAttribute("includePageParams", PARAMS + "," + mode + "=true");
+        boolean preview = !"public".equals(context);
         if (preview) parent.setAttribute("isPreview", true);
+        if ("heatMap".equals(context)) parent.setAttribute("heatMapPreview", true);
         String html = render(parent).getContentAsString();
         String url;
         if ("showInIframe".equals(mode)) {

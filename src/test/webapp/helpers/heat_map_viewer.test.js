@@ -26,6 +26,9 @@ test("container groups restore their offset at the representative viewport and h
     let sizing = "max-width:1140px;width:100%";
     const tiles = [];
     const hotspotRequests = [];
+    const externalScripts = [];
+    const previewPolicy = "sandbox allow-same-origin allow-scripts; script-src 'self' 'unsafe-inline'";
+    let requireNonce = false;
     let hotspotFailure = false;
     let emptyReport = false;
     await page.route("**/*", async route => {
@@ -49,14 +52,20 @@ test("container groups restore their offset at the representative viewport and h
                 {x1: 440, y1: 2240, x2: 560, y2: 2360, x: 487, y: 2300, clicks: 5}
             ]}});
         }
+        if (url.hostname === "cdn.example") {
+            externalScripts.push(url.href);
+            return route.fulfill({contentType: "text/javascript", body: 'document.getElementById("article").textContent = "External script ran";'});
+        }
+        if (url.pathname === "/templates/page.js") return route.fulfill({contentType: "text/javascript",
+            body: 'document.querySelector("header").classList.add("aos-animate");'});
         if (url.pathname.endsWith("/html/preview")) return route.fulfill({contentType: "text/html",
-            // Exercise the iframe attribute on its own and the response policy on a direct visit.
-            headers: route.request().frame() === page.mainFrame() ? {"Content-Security-Policy": "sandbox allow-same-origin"} : {},
+            headers: {"Content-Security-Policy": requireNonce ? "script-src 'nonce-site', " + previewPolicy : previewPolicy},
             body:
             '<!doctype html><meta name="webjet-heatmap-preview" content="11" data-container-selector="' + templateSelector + '"><style>html{scrollbar-width:none}body{margin:0;background:white}header,nav{top:0;height:64px;background:white}'
-            + 'header{position:fixed;left:20%;width:20%}nav{position:sticky;margin-left:60%;width:20%}#article{' + sizing + ';margin:auto;height:3000px}</style>'
+            + 'header:not(.aos-animate){opacity:0}header{position:fixed;left:20%;width:20%}nav{position:sticky;margin-left:60%;width:20%}#article{' + sizing + ';margin:auto;height:3000px}</style>'
             + '<header></header><nav></nav><div id="article" class="' + (matching ? "container" : "changed") + '">Content</div>'
-            + '<script>document.getElementById("article").textContent = "Script ran";</script>'});
+            + '<script nonce="site" src="/templates/page.js"></script><script nonce="site" src="https://cdn.example/third-party.js"></script>'
+            + '<script>document.getElementById("article").textContent = "Inline script ran";</script>'});
         if (url.pathname.endsWith("/binary/tile")) {
             tiles.push(url);
             return route.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="100%" height="100%" fill="red"/></svg>'});
@@ -72,7 +81,14 @@ test("container groups restore their offset at the representative viewport and h
         "Container 1140 px · Clicks: 20", "Window 1140 px · Clicks: 2"]);
     const frame = page.frames().find(item => item.url().includes("/html/preview"));
     const previewUrl = frame.url();
-    assert.equal(await frame.locator("#article").textContent(), "Content", "Scripts are blocked in the preview iframe");
+    async function checkPreviewScripts(context) {
+        assert.equal(await context.locator("header").evaluate(el => getComputedStyle(el).opacity), "1",
+            "The local template script reveals the header");
+        assert.deepEqual(externalScripts, [], "Third-party scripts must not be fetched");
+        assert.equal(await context.locator("#article").textContent(), requireNonce ? "Content" : "Inline script ran",
+            "Inline scripts run unless the site's own policy requires a nonce");
+    }
+    await checkPreviewScripts(frame);
     assert.equal(await page.locator("#heatMapVersion").isVisible(), false);
     assert.equal(await frame.evaluate(() => innerWidth), 1369);
     assert.equal(await page.locator("#heatMapTiles").evaluate(el => el.style.transform), "translate(114.5px, 0px)");
@@ -162,7 +178,10 @@ test("container groups restore their offset at the representative viewport and h
     await page.locator("#heatMapHotspotStatus").getByText("No clicks", {exact: true}).waitFor();
     assert.equal(await page.locator("#heatMapHotspotList button").count(), 0, "An empty report clears the ranking and loading status");
     await page.goto(previewUrl);
-    assert.equal(await page.locator("#article").textContent(), "Content", "Scripts are blocked on direct preview visits");
+    await checkPreviewScripts(page);
+    requireNonce = true;
+    await page.reload();
+    await checkPreviewScripts(page);
 });
 
 test("returning from a preview restores open and empty date ranges without saved endpoints", () => {

@@ -52,6 +52,8 @@ Clicks are assigned by whole days. Versions published on the same day can theref
 
 Templates, headers, footers, menus, applications and images use current resources. Changes to layout or content height can shift the map relative to the original clicks.
 
+The preview runs inline JavaScript and local JavaScript files when the site's security policy allows them. Files must share the preview's scheme, host and port. The preview blocks third-party scripts, including scripts from a CDN. Components that depend on these scripts may look different.
+
 ## Compare two versions
 
 If the period contains at least two published versions, click **Compare versions**. Select different versions in **Version A** and **Version B**. Previews share width, scale, opacity and map visibility, but scroll independently.

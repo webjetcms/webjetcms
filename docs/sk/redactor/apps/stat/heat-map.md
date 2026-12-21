@@ -94,6 +94,8 @@ Kliknutia sa priraďujú po celých dňoch. Verzie publikované v rovnaký deň 
 
 Šablóna, hlavička, päta, ponuky, aplikácie a obrázky používajú aktuálne zdroje. Zmeny rozloženia či výšky obsahu môžu posunúť mapu oproti pôvodným kliknutiam.
 
+Náhľad spúšťa JavaScript vložený priamo do HTML aj lokálne súbory JavaScriptu, ak ich povoľuje bezpečnostná politika webu. Adresa súboru musí mať rovnaký protokol, hostiteľa a port ako adresa náhľadu. Náhľad blokuje skripty z externých zdrojov vrátane CDN. Komponenty, ktoré ich potrebujú, sa preto môžu zobraziť inak.
+
 ## Porovnanie dvoch verzií
 
 Ak obdobie obsahuje aspoň dve publikované verzie, kliknite na **Porovnať verzie**. V poliach **Verzia A** a **Verzia B** vyberte odlišné verzie.

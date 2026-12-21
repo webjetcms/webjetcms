@@ -43,6 +43,7 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 class ShowDocForwardProcessingTest extends BaseWebjetTest {
 
     private static final String FORWARD_PATH = "/templates/test.jsp";
+    private static final String PREVIEW_CSP = "sandbox allow-same-origin allow-scripts; script-src 'self' 'unsafe-inline'";
 
     private ShowDoc showDoc;
     private Method forwardWithBodyProcessing;
@@ -327,14 +328,15 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
                 + " data-container-selector=\"[data-name=&quot;article&quot;]\"></Head>"));
         assertFalse(html.contains("wj-heatmap-tracker"));
         assertEquals("no-store", response.getHeader("Cache-Control"));
-        assertEquals(List.of("sandbox allow-same-origin"), response.getHeaders("Content-Security-Policy"));
+        assertEquals(List.of(PREVIEW_CSP), response.getHeaders("Content-Security-Policy"));
     }
 
-    /** Direct preview responses enforce the sandbox alongside the site's nonce policy. */
+    /** A site nonce must not exempt third-party scripts from the separate preview policy. */
     @Test
     void testHeatMapPreviewPreservesNoncePolicyAlongsideSandbox() throws Exception {
         Constants.setString("contentSecurityPolicy", "script-src {nonce}");
-        DispatchCapturingRequest request = new DispatchCapturingRequest("<html><head></head><body>Page</body></html>");
+        DispatchCapturingRequest request = new DispatchCapturingRequest(
+                "<html><head><script src=\"/templates/page.js\"></script></head><body>Page</body></html>");
         request.setAttribute("heatMapPreview", Boolean.TRUE);
         MockHttpServletResponse response = new MockHttpServletResponse();
         RequestBean requestBean = new RequestBean();
@@ -343,7 +345,8 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
             context.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(requestBean);
             invoke(request, response);
         }
-        assertEquals(List.of("script-src 'nonce-preview-test'", "sandbox allow-same-origin"),
+        assertTrue(response.getContentAsString().contains("nonce=\"preview-test\""));
+        assertEquals(List.of("script-src 'nonce-preview-test'", PREVIEW_CSP),
                 response.getHeaders("Content-Security-Policy"));
     }
 
@@ -390,7 +393,8 @@ class ShowDocForwardProcessingTest extends BaseWebjetTest {
         String html = response.getContentAsString();
         assertTrue(html.contains("id=\"wj-heatmap-tracker\""));
         assertTrue(html.contains("nonce=\"heatmap-test-nonce\""));
-        assertFalse(response.getHeaders("Content-Security-Policy").contains("sandbox allow-same-origin"));
+        assertEquals(List.of("script-src 'self' 'nonce-heatmap-test-nonce'; style-src 'self' 'nonce-heatmap-test-nonce'"),
+                response.getHeaders("Content-Security-Policy"));
         assertTrue(html.indexOf("wj-heatmap-tracker") < html.indexOf("</body>"));
         assertTrue(request.includeCalled);
     }

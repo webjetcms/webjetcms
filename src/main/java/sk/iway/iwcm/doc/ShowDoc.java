@@ -1867,8 +1867,8 @@ private static String combineCss(String cssStyle)
         }
 
         if (heatMapPreview) {
-            // Apply the sandbox to direct visits too, alongside the site's final CSP (including its nonce).
-            response.addHeader("Content-Security-Policy", "sandbox allow-same-origin");
+            // Allow page initialization but keep third-party scripts blocked even when the site grants a nonce.
+            response.addHeader("Content-Security-Policy", "sandbox allow-same-origin allow-scripts; script-src 'self' 'unsafe-inline'");
         }
 
         if (capturedContent != null) {

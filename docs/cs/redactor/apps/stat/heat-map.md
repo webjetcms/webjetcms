@@ -52,6 +52,8 @@ Kliknutí se přiřazují po celých dnech. Verze publikované ve stejný den pr
 
 Šablona, hlavička, patička, nabídky, aplikace a obrázky používají aktuální zdroje. Změny rozložení či výšky obsahu mohou posunout mapu oproti původním kliknutím.
 
+Náhled spouští JavaScript vložený přímo do HTML i místní soubory JavaScriptu, pokud je povoluje bezpečnostní politika webu. Adresa souboru musí mít stejný protokol, hostitele a port jako adresa náhledu. Náhled blokuje skripty z externích zdrojů včetně CDN. Komponenty, které je potřebují, se proto mohou zobrazit jinak.
+
 ## Porovnání dvou verzí
 
 Pokud období obsahuje alespoň dvě publikované verze, klikněte na **Porovnat verze**. V polích **Verze A** a **Verze B** vyberte odlišné verze. Náhledy sdílejí šířku, měřítko, krytí a viditelnost mapy. Posouvat je můžete samostatně.
