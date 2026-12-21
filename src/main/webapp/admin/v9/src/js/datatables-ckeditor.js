@@ -1994,99 +1994,53 @@ export class DatatablesCkEditor {
 						typeSelectBox.items[3] = [that.translate("printPage"), "button"];
 					}
 
-					var onclickAjax = "return invokeWJAjax('formMailForm', 'ajaxFormResultContainer', 'bSubmit', '/FormMailAjax.action');";
-					var onclickPrint = "window.print();"
-					dialogDefinition.dialog.on('show', function(event)
-					{
-						var element = this.getSelectedElement();
-						if (element != null && element.getAttribute('data-cke-pa-onclick') != null) {
-							var hasOnclick = element.getAttribute('data-cke-pa-onclick').indexOf(onclickAjax) != -1;
-							this.getContentElement("info", "sendAjax").setValue(hasOnclick);
-
-							if (element.getAttribute('data-cke-pa-onclick').indexOf(onclickPrint) != -1)
-							{
-								var infoType = document.getElementById(this.getContentElement("info", "type")._.inputId);
-								setTimeout(function() { infoType.selectedIndex = 3; $(infoType).selectpicker('refresh'); }, 300);
-							}
+					const onclickAjax = "return invokeWJAjax('formMailForm', 'ajaxFormResultContainer', 'bSubmit', '/FormMailAjax.action');";
+					const onclickPrint = "window.print();";
+					// Keep the model while the dialog is open. The inline button fallback is consumed on first read.
+					let button;
+					dialogDefinition.onShow = function() {
+						button = this.getModel(this.getParentEditor());
+						if (button) this.setupContent(button);
+						const onclick = button?.getAttribute('data-cke-pa-onclick')?.trim();
+						this.getContentElement('info', 'sendAjax').setValue(onclick === onclickAjax);
+						const type = this.getContentElement('info', 'type');
+						if (onclick === onclickPrint) {
+							// The print and ordinary button options have the same HTML value.
+							type.getInputElement().$.selectedIndex = 3;
+						} else if (!button) {
+							this.getContentElement('info', 'value').setValue(that.translate('btnSubmit'));
+							type.setValue('submit');
+							this.getContentElement('info', 'name').setValue('bSubmit');
 						}
+					};
 
-						var dialog = dialogDefinition.dialog,
-						nameElement = dialog.getContentElement('info', 'name'),
-				typeElement = dialog.getContentElement('info', 'type'),
-						textElement = dialog.getContentElement('info', 'value');
+					dialogDefinition.onOk = function() {
+						const field = id => this.getContentElement('info', id);
+						const print = field('type').getInputElement().$.selectedIndex === 3;
+						if (print) {
+							if (field('name').getValue() === 'bSubmit') field('name').setValue('bPrint');
+							if (field('value').getValue() === that.translate('btnSubmit')) field('value').setValue(that.translate('printPage'));
+						}
+						const editor = this.getParentEditor();
+						const ck = that.ckEditorObject;
+						const input = button ? ck.htmlParser.fragment.fromHtml(button.getOuterHtml()).children[0] : new ck.htmlParser.element('input');
+						this.commitContent(input);
+						const click = 'data-cke-pa-onclick';
+						if (print) input.attributes[click] = onclickPrint;
+						else if (field('sendAjax').getValue()) input.attributes[click] = onclickAjax;
+						else if ([onclickPrint, onclickAjax].includes(button?.getAttribute(click)?.trim())) delete input.attributes[click];
 
-					if (textElement.getValue() == '') {
-							textElement.setValue(that.translate("btnSubmit"));
-							typeElement.setValue("submit");
-							nameElement.setValue("bSubmit");
-					}
-					});
-
-					dialogDefinition.onOk = that.ckEditorObject.tools.override(dialogDefinition.onOk, function(original) {
-						return function()
-						{
-							var value = this.getContentElement("info", "sendAjax").getValue();
-							var element = this.getSelectedElement();
-
-							var onclick = onclickAjax;
-							var typeSelectedIndex = this.getContentElement("info", "type").getInputElement().$.selectedIndex;
-							if (typeSelectedIndex==3)
-							{
-								onclick = onclickPrint;
-								value = true;
-								if (this.getContentElement('info', 'name').getValue()=="bSubmit") this.getContentElement('info', 'name').setValue("bPrint");
-								if (this.getContentElement('info', 'value').getValue()==that.translate("btnSubmit")) this.getContentElement('info', 'value').setValue(that.translate("printPage"));
-							}
-
-							if (value && element != null)
-							{
-								element.setAttribute('data-cke-pa-onclick', onclick);
-							}
-							else
-							{
-								if (element != null)
-								{
-									var onclickValue = element.getAttribute('data-cke-pa-onclick');
-
-									if (onclickValue != null) {
-										value = $.trim(onclickValue.replace(onclick, ''));
-
-										if (value != "") {
-											element.setAttribute('data-cke-pa-onclick', value);
-										}
-										else {
-											element.removeAttribute('data-cke-pa-onclick');
-										}
-									}
-								}
-							}
-
-							var editor = this.getParentEditor();
-							element = this.button;
-							var isInsertMode = !element;
-
-							var fake = element ? that.ckEditorObject.htmlParser.fragment.fromHtml( element.getOuterHtml() ).children[ 0 ] : new that.ckEditorObject.htmlParser.element( 'input' );
-							this.commitContent( fake );
-
-							var writer = new that.ckEditorObject.htmlParser.basicWriter();
-							fake.writeHtml( writer );
-							var newElement = that.ckEditorObject.dom.element.createFromHtml( writer.getHtml(), editor.document );
-
-							if ( isInsertMode )
-								editor.insertElement( newElement );
-							else {
-								newElement.replace( element );
-								editor.getSelection().selectElement( newElement );
-							}
-
-							if (value && newElement != null)
-							{
-								newElement.setAttribute('data-cke-pa-onclick', onclick);
-							}
-
-							newElement.setAttribute("class", "btn btn-primary")
-						};
-					});
+						const writer = new ck.htmlParser.basicWriter();
+						input.writeHtml(writer);
+						const updated = ck.dom.element.createFromHtml(writer.getHtml(), editor.document);
+						if (button) {
+							updated.replace(button);
+							editor.getSelection().selectElement(updated);
+						} else {
+							updated.setAttribute('class', 'btn btn-primary');
+							editor.insertElement(updated);
+						}
+					};
 				}
 				else if ( dialogName == 'bulletedListStyle')
 				{
