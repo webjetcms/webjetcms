@@ -60,6 +60,12 @@ public class DataDeletingManager
 		//utiltity class
 	}
 
+	/** Only HeatMap tables use day numbers. Banner clicks use full timestamps. */
+	private static boolean isHeatMapTable(String table)
+	{
+		return "stat_clicks".equals(table) || table.startsWith("stat_clicks_");
+	}
+
 	/**
  	 * Vymaze vsetky zaznamy v danom casovom obdobi z tabulky table
  	 *
@@ -111,7 +117,7 @@ public class DataDeletingManager
 			//ak to nie je pripad, kedy sql statement vysklada funkcia StatDB.getYearTimeSQL(startDate, endDate, true), tak nahrad otazniky
 			if (sql.indexOf("week") == -1)
 			{
-				if (table.indexOf("stat_clicks") != -1){
+				if (isHeatMapTable(table)){
 					if(startYear == endYear && startMonth == endMonth){	//ak sa jedna o jeden mesiac a rok
 						//Logger.debug(null, "Jeden mesiac a rok");
 						ps.setInt(psCounter++, startDay);
@@ -386,7 +392,7 @@ public class DataDeletingManager
 			sql.append("WHERE create_date BETWEEN ? AND ? AND log_type = ? ");
 		}
 
-		else if (table.indexOf("stat_clicks") != -1)
+		else if (isHeatMapTable(table))
 			sql.append("WHERE day_of_month BETWEEN ? AND ?");
 		else
 			sql.append(StatDB.getYearTimeSQL(startDate, endDate, true));
@@ -515,7 +521,7 @@ public class DataDeletingManager
 			//System.out.println(sql + "\t" + new Timestamp(startDate.getTime()) + " - " + new Timestamp(cal.getTime().getTime()));
 			try
 			{
-				if (table.indexOf("stat_clicks") != -1){
+				if (isHeatMapTable(table)){
 					if(startYear == endYear && startMonth == endMonth){	//ak sa jedna o jeden mesiac a rok
 						//Logger.debug(null, "Jeden mesiac a rok");
 						return query.forInt(sql, startDay, endDay);
