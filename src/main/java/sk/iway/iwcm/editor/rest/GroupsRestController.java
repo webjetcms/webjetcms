@@ -1113,9 +1113,17 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
         }
     }
 
+    /**
+     * Requires an unambiguous move to Trash for each folder and mirror before an AI tool can request approval
+     * or start deletion. A path match vetoes the tool call even when the folder lies outside the Trash subtree.
+     *
+     * @param groups folder hierarchy for the current domain
+     * @param groupId selected folder or mirror
+     * @throws PermanentFolderDeletion if Trash is unavailable or the folder may already be in Trash
+     */
     private static void requireTrashDestination(GroupsDB groups, int groupId) {
         GroupDetails trash = GroupsService.groupTrashDestination(groups, groupId);
-        if (trash == null || trash.getGroupId() < 1) throw new PermanentFolderDeletion();
+        if (trash == null || trash.getGroupId() < 1 || groups.isInTrash(groupId)) throw new PermanentFolderDeletion();
     }
 
     private static String getParentHierarchyError(GroupsDB groupsDB, int groupId, int parentGroupId) {

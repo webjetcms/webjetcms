@@ -191,11 +191,20 @@ public class GroupsService extends NotifyService {
         return true;
 	}
 
-    /** Returns the destination used by folder deletion, or null when it would permanently remove the subtree. */
+    /**
+     * Resolves the Trash destination by folder ID and ancestry.
+     * A path match alone would permanently delete a live folder such as {@code /System/Trash-archive}
+     * on the first attempt. AI tools separately reject ambiguous paths.
+     *
+     * @param groups folder hierarchy for the current domain
+     * @param groupId folder targeted for deletion
+     * @return the Trash folder, or {@code null} if history is disabled, Trash is missing or the target is already in Trash
+     */
     public static GroupDetails groupTrashDestination(GroupsDB groups, int groupId) {
         if (Constants.getBoolean("editorDisableHistory")) return null;
         GroupDetails trash = groups.getTrashGroup();
-        if (trash == null || trash.getGroupId() == groupId || groups.isInTrash(groupId)) return null;
+        if (trash == null || trash.getGroupId() == groupId) return null;
+        if (groups.getParentGroups(groupId, true).stream().anyMatch(parent -> parent.getGroupId() == trash.getGroupId())) return null;
         return trash;
     }
 

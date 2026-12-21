@@ -2822,14 +2822,18 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Vymazanie adresara
-	 * @param groupId - id adresara
-	 * @param includeParent - urci, ci ma pri vymazani brat aj rodicovsky adresar
-	 * @param permanentlyDelete - nevlozi do kosa, ale priamo vymaze
-	 * @param publishEvents - ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @param withHistory - ak je true, pri trvalom vymazani sa vymaze aj historia stranok (documents_history) a naplanovane zmeny adresarov (groups_scheduler)
-	 * @param refreshDocGroupsDB - ak je true, po vymazani sa refreshne cache v DocDB/GroupsDB
-	 * @return
+	 * Moves a folder to Trash or permanently deletes its subtree.
+	 * Mirror listeners can bypass the REST controller, so AI requests must still have a valid
+	 * Trash destination here. A path that suggests the folder is already in Trash also blocks
+	 * the tool call before any deletion events or writes.
+	 *
+	 * @param groupId folder targeted for deletion
+	 * @param includeParent whether permanent deletion includes the target folder itself
+	 * @param permanentlyDelete whether to bypass Trash
+	 * @param publishEvents whether to notify listeners, disabled for mirrored deletions to prevent recursion
+	 * @param withHistory whether permanent deletion also removes page history and scheduled folder changes
+	 * @param refreshDocGroupsDB whether to refresh the page and folder caches after deletion
+	 * @return true on success, including folders already processed in this request, or false on refusal or failure
 	 */
 	public static boolean deleteGroup(int groupId, boolean includeParent, boolean permanentlyDelete, boolean publishEvents, boolean withHistory, boolean refreshDocGroupsDB)
 	{
@@ -2857,9 +2861,9 @@ public class GroupsDB extends DB
 		{
 			// Mirror listeners call this method without passing the original servlet request.
 			GroupDetails trashGroupDetails = permanentlyDelete ? null : GroupsService.groupTrashDestination(groupsDB, groupId);
-			if ((trashGroupDetails == null || trashGroupDetails.getGroupId() < 1)
-					&& RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-					&& AiToolService.isToolRequest(attributes.getRequest())) return false;
+			if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+					&& AiToolService.isToolRequest(attributes.getRequest())
+					&& (trashGroupDetails == null || trashGroupDetails.getGroupId() < 1 || groupsDB.isInTrash(groupId))) return false;
 
 			if (group!=null && publishEvents) {
 				(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_DELETE)).publishEvent();
