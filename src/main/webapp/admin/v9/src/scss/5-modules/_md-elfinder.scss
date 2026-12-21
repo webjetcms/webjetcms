@@ -99,9 +99,33 @@ html.in-iframe-show-table body.file-archive-picker-dialog .ly-content {
 }
 
 /* STATUS BAR */
-.elfinder-statusbar {
+.elfinder .elfinder-statusbar {
     background-color: $nice-gray !important;
     border-bottom: 1px solid $nice-gray-100 !important;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 10px;
+    font: 14px/20px $admin-font-family;
+
+    > div { font: inherit; }
+    > .elfinder-stat-size { flex: 0 1 auto; text-overflow: ellipsis; }
+    > .elfinder-stat-selected {
+        max-width: 25%;
+        margin: 0;
+        padding-inline-end: 12px;
+        border-inline-end: 1px solid $nice-gray-200;
+        text-overflow: ellipsis;
+        &:empty { display: none; }
+    }
+
+    @media (max-width: $bp-dinosaur) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 0;
+        .elfinder-workzone-path { grid-column: 1 / -1; }
+        > .elfinder-stat-selected { max-width: none; border: 0; padding: 0; text-align: start; }
+        > .elfinder-stat-size { grid-column: 2; }
+    }
 }
 
 /* TOOL BAR */
@@ -1982,16 +2006,16 @@ $elfinder-dialog-footer-height: 58px;
 .elfinder .elfinder-workzone-path {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 15px;
+    flex: 1 0 40%;
+    min-width: 0;
+    gap: 4px;
+    padding: 0;
     border: 0;
-    border-bottom: 1px solid $nice-gray-100;
-    background: white;
-    font: 14px/20px $admin-font-family;
+    background: transparent;
     color: $secondary;
 
     .elfinder-path {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         align-items: center;
         order: 0;
         font: inherit;
@@ -2001,20 +2025,34 @@ $elfinder-dialog-footer-height: 58px;
         padding: 0;
         overflow-x: auto;
         white-space: nowrap;
-        scrollbar-width: thin;
+        scrollbar-width: none;
+        &.is-scrolled:not(:focus-within) { mask-image: linear-gradient(to right, transparent, black 2em); }
 
-        span { float: none; }
+        span { float: none; padding: 2px 3px; }
         .elfinder-path-dir {
             display: inline-block;
-            padding: 3px 4px;
-            color: $primary;
+            flex-shrink: 0;
+            max-width: 100%;
+            color: $primary-hover;
             border-radius: 4px;
             cursor: pointer;
-            &:hover { background: $nice-gray; }
+            // The search results label can precede the root folder.
+            &:nth-child(1 of .elfinder-path-dir) { flex-shrink: 1; min-width: 24px; }
+            &:hover { background: $nice-gray-100; }
             &:focus-visible { outline: 2px solid $primary; outline-offset: -2px; }
         }
         .elfinder-path-cwd { color: $secondary; font-weight: 700; }
-        .elfinder-path-other { padding: 3px; color: $dark-60; }
+        .elfinder-path-other { color: $dark-60; }
+    }
+
+    .elfinder-path-roots, .elfinder-copy-button {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        &:hover { color: $secondary; background: $nice-gray-100; }
     }
 
     .elfinder-path-roots {
@@ -2022,18 +2060,13 @@ $elfinder-dialog-footer-height: 58px;
         align-items: center;
         justify-content: center;
         position: static;
-        flex: 0 0 auto;
         order: -1;
-        width: 24px;
-        height: 30px;
-        padding: 0;
         border-radius: 4px;
         cursor: pointer;
-        &:hover { background: $nice-gray; }
         &:focus-visible { outline: 2px solid $primary; }
         .ti { display: block; font-size: 18px; line-height: 18px; }
     }
-    > .elfinder-copy-button { flex: 0 0 auto; order: 1; }
+    > .elfinder-copy-button { order: 1; }
 }
 
 .elfinder .elfinder-copy-button {

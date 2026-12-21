@@ -1,6 +1,6 @@
 # Průzkumník
 
-V části **Soubory** → **Průzkumník** můžete nahrávat, vyhledávat a spravovat soubory a složky. Pod panelem nástrojů vidíte cestu k otevřené složce. Vlevo je strom složek, vpravo hlavní plocha s obsahem vybrané složky a dole zápatí s údaji o položkách.
+V části **Soubory** → **Průzkumník** můžete nahrávat, vyhledávat a spravovat soubory a složky. Vlevo je strom složek, vpravo hlavní plocha s obsahem vybrané složky. V zápatí vidíte cestu k otevřené složce a údaje o položkách.
 
 ![Průzkumník s otevřenou složkou Fotogalerie](page.png)
 
@@ -93,7 +93,7 @@ Vyhledávání souborů zrušíte také kliknutím na křížek ve vyhledávací
 
 ## Navigační lišta
 
-Pod panelem nástrojů vidíte cestu k otevřené složce. Kliknutím na název nadřazené složky do ní přejdete. Ikona domečku otevře nabídku kořenových složek, ke kterým máte přístup, například **Média všech stránek**, **Všechny soubory** a **Seznam web stránek**. Tlačítkem **Kopírovat cestu** vpravo zkopírujete zobrazenou cestu.
+Vlevo v zápatí vidíte cestu k otevřené složce. Kliknutím na název nadřazené složky do ní přejdete. Ikona domečku otevře nabídku kořenových složek, ke kterým máte přístup, například **Média všech stránek**, **Všechny soubory** a **Seznam web stránek**. Tlačítkem **Kopírovat cestu** vedle názvu otevřené složky zkopírujete celou cestu.
 
 Vlevo je strom složek. Šipkou vedle názvu rozbalíte nebo sbalíte podsložky. Kliknutím na název složky zobrazíte její obsah na hlavní ploše. Šířku navigační lišty můžete změnit a složky ve stromu můžete přesouvat přetažením.
 

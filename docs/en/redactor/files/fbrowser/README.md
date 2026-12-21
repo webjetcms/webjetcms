@@ -3,9 +3,9 @@
 Open **Files** → **Browser** to upload, find and manage files and folders. Explorer has four main areas.
 
 - The toolbar contains file actions and the file search field.
-- The path and folder tree help you navigate.
+- The tree on the left shows how folders are organized.
 - The main area shows the contents of the current folder.
-- The footer shows the item count and size information.
+- The footer shows the current folder path, item count and size information.
 
 ![Explorer showing the Photo gallery folder](page.png)
 
@@ -104,7 +104,7 @@ To end the search, click the × in the search field or **Clear search** in the e
 
 ## Navigation bar
 
-The path below the toolbar shows the current folder. Click any parent folder in the path to open it. Click the home icon to choose a starting location. Depending on your permissions, you may see **Media of all sites**, **All files** and **List of web pages**. Click **Copy path** on the right to copy the displayed path.
+The current folder path appears on the left side of the footer. Click any parent folder in the path to open it. Click the home icon to choose a starting location. Depending on your permissions, you may see **Media of all sites**, **All files** and **List of web pages**. Click **Copy path** next to the current folder name to copy the full path.
 
 In the folder tree on the left, click an arrow to expand or collapse a branch. Click a folder name to display its contents in the main area. You can resize the navigation bar and drag folders to move them.
 

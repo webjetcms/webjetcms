@@ -554,9 +554,9 @@ Scenario('remember last elfinder dir in webpages', ({I, DTE}) => {
     I.waitForText('Foto galéria', 10, ".elfinder-cwd-file");
     I.waitForVisible(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('Foto galéria'), 10);
     I.doubleClick(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('Foto galéria'));
-    I.waitForVisible(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('test'), 20);
-    I.wait(1);
-    I.doubleClick(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('test'));
+    const testFolder = locate('.elfinder-cwd-file.directory .elfinder-cwd-filename').withTextEquals('test');
+    I.waitForVisible(testFolder, 20);
+    I.doubleClick(testFolder);
     I.waitForVisible("#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3QvZGVzZXJ0LmpwZw_E_E", 10); //test/desert.jpg
     I.waitForVisible(locate('.elfinder-cwd-file.ui-corner-all.ui-selectee'), 10);
 
@@ -573,6 +573,8 @@ Scenario('remember last elfinder dir in webpages', ({I, DTE}) => {
     I.waitForLoader(".WJLoaderDiv");
 
     I.waitForElement(locate("div.elfinder-navbar-wrapper span.elfinder-navbar-dir.ui-state-active").withText("test"), 10);
+    I.seeTextEquals('test', '.elfinder-statusbar .elfinder-path-cwd');
+    I.seeElement('.elfinder-statusbar .elfinder-copy-button');
     I.seeElement("#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3Qva29hbGEuanBn"); //koala.jpg
 
     I.switchTo();
@@ -914,7 +916,7 @@ Scenario('explorer breadcrumbs and info actions', ({ I }) => {
     const images = '#iwcm_2_L2ltYWdlcw_E_E .elfinder-cwd-icon';
     const banners = '#iwcm_2_L2ltYWdlcy9iYW5uZXJ5 .elfinder-cwd-icon';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
-    I.waitForVisible('.elfinder-workzone-path .elfinder-copy-button', 10);
+    I.waitForVisible('.elfinder-statusbar .elfinder-copy-button', 10);
     I.focus('.elfinder-path-roots');
     I.pressKey('Tab');
     I.seeElement('.elfinder-path-dir:focus');

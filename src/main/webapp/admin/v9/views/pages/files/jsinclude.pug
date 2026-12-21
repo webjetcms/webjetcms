@@ -758,7 +758,14 @@ script.
         }).on('keydown keypress', 'button, .elfinder-info-technical summary', function(event) {
             if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
         });
-        const pathBar = elFinderInstance.getUI().find('.elfinder-workzone-path');
+        // Move the entire path bar to keep elFinder's root menu and navigation handlers.
+        const pathBar = finder.getUI().find('.elfinder-workzone-path').prependTo(finder.getUI('statusbar'));
+        // A file selection can narrow the path without changing the open folder.
+        const path = finder.getUI('path')[0];
+        path.addEventListener('scroll', () => path.classList.toggle('is-scrolled', path.scrollLeft > 0));
+        finder.bind('uistatchange uiresize search searchend', function() {
+            if (!path.matches(':focus-within')) path.scrollLeft = path.scrollWidth;
+        });
         pathBar.find('.elfinder-path-roots .elfinder-button-icon').attr('class', 'ti ti-home').attr('aria-hidden', 'true');
         pathBar.find('.elfinder-path-roots').attr({ role: 'button', tabindex: 0, 'aria-label': elFinderInstance.i18n('volumeRoots') }).on('keydown', function(event) {
             if (event.key === 'Enter' || event.key === ' ') {

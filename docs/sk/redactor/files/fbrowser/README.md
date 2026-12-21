@@ -5,9 +5,9 @@ Prieskumník slúži na nahrávanie, vyhľadávanie a správu súborov a prieči
 Pozostáva z niekoľkých častí:
 
 - panel nástrojov
-- cesta k otvorenému priečinku a strom priečinkov
+- strom priečinkov
 - hlavná plocha
-- pätička
+- pätička s cestou k otvorenému priečinku a údajmi o položkách
 
 ![](page.png)
 
@@ -110,7 +110,7 @@ Vyhľadávanie zrušíte tlačidlom s krížikom v poli alebo tlačidlom **Zruš
 
 ## Navigačná lišta
 
-Pod panelom nástrojov je cesta k otvorenému priečinku. Kliknutím na jej časť prejdete do nadradeného priečinka. Ikona domčeka otvorí ponuku koreňov, napríklad **Médiá všetkých stránok**, **Všetky súbory** a **Webové stránky**, podľa vašich oprávnení. Tlačidlom **Kopírovať cestu** na pravom okraji skopírujete zobrazenú cestu.
+Vľavo v pätičke vidíte cestu k otvorenému priečinku. Kliknutím na názov nadradeného priečinka doň prejdete. Ikona domčeka otvorí ponuku koreňov, napríklad **Médiá všetkých stránok**, **Všetky súbory** a **Webové stránky**, podľa vašich oprávnení. Tlačidlom **Kopírovať cestu** vedľa názvu otvoreného priečinka skopírujete celú cestu.
 
 Vľavo je strom priečinkov. Šípkou pri názve rozbalíte alebo zbalíte podpriečinky; kliknutím na názov otvoríte priečinok na hlavnej ploche.
 
