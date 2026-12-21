@@ -71,6 +71,8 @@ import sk.iway.iwcm.utils.Pair;
 @Datatable
 public class FormItemsRestController extends DatatableRestControllerV2<FormItemEntity, Long> {
 
+    private static final String MISSING_CHOICE_VALUE = "components.form_items.missing_choice_value";
+
     private final FormItemsRepository formItemsRepository;
     private final RegExpRepository regExpRepository;
     private final MultistepFormsService multistepFormsService;
@@ -187,7 +189,7 @@ public class FormItemsRestController extends DatatableRestControllerV2<FormItemE
     }
 
     /**
-     * Validates form identity, row-view compatibility, and field condition dependencies.
+     * Validates form identity, row-view compatibility, choice values, and field condition dependencies.
      *
      * <p>Chart-statistics edits bypass these form-item checks because they only update
      * reporting options on an existing field.</p>
@@ -218,6 +220,11 @@ public class FormItemsRestController extends DatatableRestControllerV2<FormItemE
         boolean isRowView = Tools.isTrue(formSettingsRepository.isRowView(entity.getFormName(), CloudToolsForCore.getDomainId()) );
         if(isRowView == false && MultistepFormsService.getRowViewItemTypes().contains(entity.getFieldType()))
             throw new IllegalStateException(getProp().getText("components.form_items.formIsNotRowView"));
+
+        if (!target.isDelete() && MultistepFormsService.isMissingChoiceValue(entity, getProp())) {
+            errors.rejectValue("errorField.value", null, getProp().getText(MISSING_CHOICE_VALUE));
+            return;
+        }
 
         if("edit".equals(target.getAction()) && Boolean.TRUE.equals(entity.getAllowSaveWhenCondition()) == false) {
             validateFieldConditionDependencies(entity, false);
@@ -307,6 +314,8 @@ public class FormItemsRestController extends DatatableRestControllerV2<FormItemE
         if(MultistepFormsService.getChartStatInfo(getRequest()) != null) return;
 
         MultistepFormsService.clearUnsupportedItemValues(entity, getRequest());
+        // Direct add/edit requests bypass the DataTable editor validator.
+        if (MultistepFormsService.isMissingChoiceValue(entity, getProp())) throwError(MISSING_CHOICE_VALUE);
 
         if("captcha".equalsIgnoreCase(entity.getFieldType()))
             entity.setRequired(true); //captcha is allways required

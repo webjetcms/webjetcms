@@ -8,7 +8,7 @@ Sekce **Statistika** poskytuje přehled o využívání AI asistentů v systému
 - **Poskytovatel** (např. Prohlížeč, OpenAI, Gemini)
 - **Skupina** (např. Generování, Analýza, Úprava)
 
-Filtry můžete libovolně kombinovat, abyste se zaměřili na konkrétní část využívání. Všechny grafy i tabulka se po změně filtrů okamžitě aktualizují.
+Typ požadavku, poskytovatele a skupinu můžete kombinovat. Tyto filtry se po potvrzení použijí v koláčových a denních grafech i v tabulce volání. Žebříček uživatelů a tabulka jejich celkové spotřeby zohledňují pouze zvolené období.
 
 Více o parametrech naleznete v části [nastavení](../settings/README.md).
 
@@ -28,6 +28,8 @@ Tento graf zobrazuje počet využití jednotlivých AI asistentů v konkrétníc
 
 ## Počet použitých tokenů AI asistenty za jednotlivé dny
 
+Při odpovědi s nástroji se do spotřeby započítají i předchozí volání modelu u téže otázky, například popis přiloženého obrázku nebo oprava neplatných argumentů. Pokud pozdější krok selže, tokeny již spotřebované v dokončených voláních zůstanou zaevidovány. Pokračování započítá jen novou spotřebu.
+
 Tento graf zobrazuje, kolik tokenů (zdrojů) jednotliví AI asistenti spotřebovali během jednotlivých dní v daném období. Spotřeba tokenů nemusí přímo souviset s počtem využití – graf vám však pomůže odhalit asistenty s nadměrnou spotřebou a zvážit optimalizaci jejich instrukcí ke snížení nákladů.
 
 ![](graph-3.png)
@@ -38,9 +40,9 @@ Sekce statistika dále nabízí také tabulku, kde je přehled všech volání a
 
 ![](datatable.png)
 
-## TOP 10 uživatelů nejvyšší spotřebou tokenů
+## TOP 10 uživatelů s nejvyšší spotřebou tokenů
 
-Tento graf zobrazuje deseti uživatelů s nejvyšší spotřebou tokenů v rámci zvoleného období. Umožňuje identifikovat uživatele, kteří nejvíce přispívají k nákladům na využívání AI asistentů, a zvážit možnosti optimalizace jejich používání.
+Graf i tabulka uživatelů sčítají tokeny všech asistentů za zvolené období. Graf zobrazí prvních deset uživatelů podle tohoto součtu. Při stejné spotřebě určuje pořadí v grafu ID uživatele.
 
 ![](graph-4.png)
 

@@ -16,7 +16,7 @@ Rozsah **Všetko** zobrazuje najviac tri výsledky z každej oblasti. Kliknutím
 - **Administrácia** – odkazy na dostupné položky menu vrátane ich kariet.
 - **Používatelia** – hľadanie podľa mena, priezviska, celého mena, emailu alebo prihlasovacieho mena.
 - **Textové kľúče** – hľadanie kľúčov a ich prekladov.
-- **Dokumentácia** – sémantické vyhľadávanie s ukážkami z dokumentácie priamo v dialógu. Ak služba vráti aj AI odpoveď, zobrazí sa nad výsledkami a môžete ju rozbaliť. Nadpisy, zoznamy a ďalšie Markdown formátovanie zostanú čitateľné. Kliknutím na výsledok otvoríte príslušnú stránku dokumentácie v novej karte.
+- **Dokumentácia** – sémantické vyhľadávanie s ukážkami z dokumentácie priamo v dialógu. Ak služba vráti aj AI odpoveď, zobrazí sa nad výsledkami a môžete ju rozbaliť. Ukážky aj odpoveď zachovávajú nadpisy, zoznamy, tabuľky a bloky kódu. Odkaz na súbor `.md` v príručke otvorí v novej karte naformátovanú stránku v príslušnom jazyku. Ak odkaz obsahuje aj nadpis, otvorí sa priamo daná časť.
 
 Na úvodnej stránke sa predvolí **Všetko**. Pri otvorení z podporovanej sekcie sa predvolí jej rozsah. Zmena rozsahu platí do zatvorenia dialógu. V poli ho prepnete aj pomocou **Alt+šípka vľavo/vpravo**. **Tab** a **Shift+Tab** presúvajú fokus medzi ovládacími prvkami, šípky hore/dole vyberajú výsledok a **Enter** ho otvorí.
 

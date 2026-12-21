@@ -1,8 +1,8 @@
 package sk.iway.iwcm.form;
 
-import sk.iway.iwcm.CryptoFactory;
 import sk.iway.iwcm.LabelValueDetails;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.forms.FormsService;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserDetails;
 
@@ -172,7 +172,7 @@ public class FormDetails
 			}
 			if (i<td.length)
 			{
-				td[i] = CryptoFactory.decrypt(text);
+				td[i] = FormsService.decryptFormValue(text);
 			}
 
 			counter++;
@@ -590,6 +590,8 @@ public class FormDetails
 	 */
 	public void setData(String data)
 	{
+		// Legacy text consumers (FormResults, CSV) read this row without decrypting its fields.
+		data = data.replace(FormsService.ESCAPED_CHOICE_COMMA, ",");
 		if (data.contains("<") || data.contains(">"))
 		{
 			//aktualny kod escapuje znaky uz na urovni IwcmRequest objektu, na stare data ktore mozu obsahovat XSS ale radsej pouzijeme toto

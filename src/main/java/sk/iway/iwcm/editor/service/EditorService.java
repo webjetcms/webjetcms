@@ -10,9 +10,12 @@ import java.util.Optional;
 import java.util.StringTokenizer;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.css.CssDto;
@@ -27,6 +30,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -38,6 +42,7 @@ import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
+import sk.iway.iwcm.doc.DocPublishService;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.MultigroupMapping;
@@ -45,6 +50,7 @@ import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
+import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrEntity;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrRepository;
 import sk.iway.iwcm.editor.DocNoteBean;
@@ -53,6 +59,7 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.DocDetailsToDocHistoryMapper;
+import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.util.EditorUtils;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -82,6 +89,7 @@ public class EditorService {
 	private DocDetailsRepository docRepo;
 	private DocHistoryRepository historyRepo;
 	private DocAtrRepository docAtrRepository;
+	private DocAtrDefRepository docAtrDefRepository;
 
 	//service
     @Autowired
@@ -117,13 +125,15 @@ public class EditorService {
 	public static final String DOT_HTML_EXT = ".html";
 
 	@Autowired
-    public EditorService(DocDetailsRepository docRepo, DocHistoryRepository historyRepo, DocAtrRepository docAtrRepository,
+	public EditorService(DocDetailsRepository docRepo, DocHistoryRepository historyRepo,
+			DocAtrRepository docAtrRepository, DocAtrDefRepository docAtrDefRepository,
 			MediaService mediaService, ApproveService approveService, HttpServletRequest request) {
 		this.request = request;
 
 		this.docRepo = docRepo;
 		this.historyRepo = historyRepo;
 		this.docAtrRepository = docAtrRepository;
+		this.docAtrDefRepository = docAtrDefRepository;
 
 		this.mediaService = mediaService;
 		this.approveService = approveService;
@@ -168,6 +178,7 @@ public class EditorService {
             if (history.getApprovedBy()!=null) doc.setHistoryApprovedBy(history.getApprovedBy());
             if (history.getDisapprovedBy()!=null) doc.setHistoryDisapprovedBy(history.getDisapprovedBy());
             if (history.getActual()!=null) doc.setHistoryActual(history.getActual());
+            doc.setHistoryAwaitingApprove(Tools.isNotEmpty(history.getAwaitingApprove()));
         }
 
         if (historyId > -1 && history != null && doc != null) {
@@ -194,6 +205,7 @@ public class EditorService {
 
 		// Authorize the stored page before events or client-supplied changes can have side effects.
 		checkSavePermissions(currentUser, editedDoc);
+		validatePageAttributes(editedDoc);
 
 		//first update savedate and author, check permissions need this
 		editedDoc.setDateCreated(now);
@@ -219,9 +231,21 @@ public class EditorService {
 		//kontrola prav
 		checkPermissions(currentUser, editedDoc, false);
 
-        boolean plannedChange = sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.isPublishAfterStart();
+        // Approval and scheduling can later clear requestPublish. Only an explicit work copy must leave the schedule alone.
+        boolean workCopy = !editedDoc.getEditorFields().isRequestPublish();
+        boolean plannedPublishingEnabled = sk.iway.iwcm.doc.PlannedAccess.enabled();
+        if (workCopy && !plannedPublishingEnabled) {
+            editedDoc.setPublishAfterStart(false);
+            editedDoc.getEditorFields().setPublishAfterStart(false);
+        }
+
+        boolean plannedChange = plannedPublishingEnabled && editedDoc.isPublishAfterStart();
+        if (workCopy && plannedChange) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, prop.getText("planned.workCopyConflict"));
+        }
+
         // Prevent saving the active planned revision with scheduling disabled; cancellation must be explicit.
-        if (sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.getDocId() > 0) {
+        if (plannedPublishingEnabled && editedDoc.getDocId() > 0) {
             Long active = sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(editedDoc.getDocId());
             if (!plannedChange && active != null && active.intValue() == editedDoc.getHistoryId()) {
                 throw new IllegalArgumentException(prop.getText("planned.schedulingRequired"));
@@ -277,6 +301,7 @@ public class EditorService {
 
 		// when creating new folder which is approving, skip redundand approve of the page
 		boolean skipApproving = EditorFacade.isSkipApproving(editedDoc.getGroupId());
+		boolean requiresApproval = false;
 
 		// Load approve hash table data
 		// If current user is approver, set selfApprover = true
@@ -285,7 +310,8 @@ public class EditorService {
 
 			//If approver is needed BUT it's not selfApprove (currentUser isn't approver),
 			//publish is NOT allowed (set publish as false) -> because it's gonna waiting for approve
-			if(approveService.needApprove() && !approveService.isSelfApproved())
+			requiresApproval = approveService.needApprove() && !approveService.isSelfApproved();
+			if (requiresApproval)
 				editedDoc.getEditorFields().setRequestPublish(false);
 		}
 		dt.diff("after requestPublish");
@@ -297,6 +323,14 @@ public class EditorService {
         } else if (editedDoc.getEditorFields().isRequestPublish()) {
             sk.iway.iwcm.doc.PlannedChangesService.rejectPrivateReferences(editedDoc);
         }
+
+		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
+		boolean requestPublish = editedDoc.getEditorFields().isRequestPublish();
+		boolean scheduledPublish = requestPublish && editedDoc.isPublishAfterStart() && editedDoc.getPublishStart() > now;
+		// A new draft keeps its content in documents. A scheduled insert stores only a notice there.
+		if (disableHistory && (requiresApproval || scheduledPublish || (!isNewPage && !requestPublish))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, prop.getText("editor.historyRequired"));
+		}
 
 		DocHistory editedHistory = DocDetailsToDocHistoryMapper.INSTANCE.docDetailsToDocHistory(editedDoc);
         // The mapper copies the source revision's ID via setHistoryId(); clear it so every save inserts a new history record instead of overwriting the source revision.
@@ -325,7 +359,6 @@ public class EditorService {
 		dt.diff("after session set");
 
 		//vypne zapisovanie zaznamov do documents_history tabulky. true - nezapise zaznam do documents_history
-		boolean disableHistory = Constants.getBoolean("editorDisableHistory");
 		if(disableHistory) {
 			Logger.debug(EditorService.class, "Write into documents_history is disabled");
 			historyId = 1;
@@ -334,7 +367,8 @@ public class EditorService {
 		// If history is not disabled
 		if (!disableHistory) {
 			// zisti, ci v historii na ten isty datum a cas nema byt nieco vypublikovane
-			if (!sk.iway.iwcm.doc.PlannedAccess.enabled() && editedDoc.getPublishStartDate() != null && (editedDoc.getPublishStartDate().getTime()+60000)>Tools.getNow()) {
+			if (!workCopy && !plannedPublishingEnabled && editedDoc.getPublishStartDate() != null
+					&& (editedDoc.getPublishStartDate().getTime()+60000)>Tools.getNow()) {
 				Date publishStartDate = editedDoc.getPublishStartDate();
 				// check if there is any other DocHistory with same publishStartDate (+-5 seconds)
 				Date publishStartDateFrom = new Date(publishStartDate.getTime() - 5000L);
@@ -450,23 +484,22 @@ public class EditorService {
 	 * @return
 	 */
 	public DocDetails prepareNewDocForEditor(int docId, GroupDetails group) {
-		//ak je to admin
-		DocDetails editedDoc = null;
-		//-1 je cisty dokument
-		if (docId < -1) {
-			editedDoc = getDoc(-docId, -1);
-			if (editedDoc != null) {
-				editedDoc.setDocId(-1);
-			}
-		}
-
-		if (editedDoc == null) {
-			editedDoc = new DocDetails();
+		int templateId = docId == -1 ? group.getNewPageDocIdTemplate() : -docId;
+		DocDetails template = templateId > 0 ? getDoc(templateId, -1) : null;
+		DocDetails editedDoc = new DocDetails();
+		if (!GroupsDB.canUseNewPageTemplate(template, currentUser)) {
 			editedDoc.setData("<p>&nbsp;</p>");
 			editedDoc.setSearchable(true);
 			editedDoc.setAvailable(Constants.getBoolean("editorNewDocDefaultAvailableChecked"));
 			editedDoc.setShowInMenu(true);
 		} else {
+			// Copy stored defaults without invoking presentation getters or changing the managed template.
+			ReflectionUtils.doWithFields(DocBasic.class, field -> {
+				ReflectionUtils.makeAccessible(field);
+				field.set(editedDoc, field.get(template));
+			}, field -> field.isAnnotationPresent(jakarta.persistence.Column.class)
+					&& !"syncId".equals(field.getName())
+					&& !"syncStatus".equals(field.getName()));
 			editedDoc.setVirtualPath("");
 			editedDoc.setExternalLink("");
 			editedDoc.setEventDateString("");
@@ -549,66 +582,41 @@ public class EditorService {
 	 * @return
 	 */
 	public DocDetails prepareDocForEditor(int docId, int historyId, boolean ignoreMultigroupMapping) {
-		int docIdOriginal = docId;
-
-		//moznost nacitat slave data
-		//int masterId = (request.getAttribute("keepSlave") != null && "true".equals(request.getAttribute("keepSlave"))) ? 0 : MultigroupMappingDB.getMasterDocId(docId);
 		int masterId = MultigroupMappingDB.getMasterDocId(docId);
-        if(masterId > 0) docId = masterId;
+		int sourceId = masterId > 0 ? masterId : docId;
+		DocDetails editedDoc = historyId > 0 ? getDoc(-1, historyId) : getDoc(sourceId, -1);
+		if (editedDoc == null) return null;
 
+		// A history lookup selects its own page. Check its source before substituting the requested ID.
+		if (historyId > 0 && sourceId > 0 && editedDoc.getDocId() != sourceId && editedDoc.getDocId() != docId) {
+			// The editor handles a denied multigroup read like an unavailable page.
+			if (masterId > 0 && !AiToolService.isToolRequest(request, WebpagesRestController.class)) return null;
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+		if (historyId > 0 && masterId > 0) {
+			DocDetails requested = docDB.getDoc(docId, -1, false);
+			DocDetails master = docDB.getDoc(masterId, -1, false);
+			if (requested == null || master == null) return null;
 
-		DocDetails editedDoc = null;
-		if (historyId > 0) {
-			editedDoc = getDoc(-1, historyId);
-		} else {
-			editedDoc = getDoc(docId, -1);
+			// A grant on the slave permits shared content. Access groups still apply to the live source.
+			DocDetails source = editedDoc.getDocId() == docId ? requested : master;
+			if (!hasPagePermission(currentUser, requested) ||
+					(Constants.getBoolean("adminCheckUserGroups") && !DocDB.canAccess(source, currentUser, true))) return null;
 		}
 
-		if (editedDoc == null) {
-			return(null);
-		} else {
-			// A history lookup selects its stored page independently of the requested docId.
-			// For a slave (masterId > 0), the code below replaces that ID with the requested slave ID,
-			// so the caller's later permission check would no longer see the real history source.
-			// Current reads already select the resolved page ID; unmapped histories keep their source ID.
-			if (historyId > 0 && masterId > 0) {
-				// Require live pages and accept only the slave's own history or its stored master's history.
-				DocDetails requested = docDB.getDoc(docIdOriginal, -1, false);
-				DocDetails master = docDB.getDoc(masterId, -1, false);
-				if (requested == null || master == null ||
-						(editedDoc.getDocId() != docIdOriginal && editedDoc.getDocId() != masterId)) return null;
-
-				// Permission on the slave, including an explicit page grant, also permits its shared master content.
-				// Requiring the master's folder permission would break this supported multigroup access.
-				// Still check access-group restrictions on the live content source before enrichment and ID replacement.
-				DocDetails source = editedDoc.getDocId() == docIdOriginal ? requested : master;
-				if (!hasPagePermission(currentUser, requested) ||
-						(Constants.getBoolean("adminCheckUserGroups") && !DocDB.canAccess(source, currentUser, true))) {
-					return null;
-				}
-			}
-			WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
-
-			//ak nacitavam slave clanok a chcem zachovat sort priority, tak NEnacitavam sort priority mastra
-			boolean multiGroupkeepSortPriority = Constants.getBoolean("multiGroupKeepSortPriority");
-			if(multiGroupkeepSortPriority && masterId > 0) {
-				DocDetails slave = docDB.getBasicDocDetails(docIdOriginal, false);
-				if(slave != null) editedDoc.setSortPriority(slave.getSortPriority());
-			}
-		}
-
-		//ak sa nacital slave dokument, nastav povodne ID, aby to v editore korektne nacitalo
+		WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
 		if (masterId > 0) {
-			editedDoc.setDocId(docIdOriginal);
-
-			//keep virtual path
-			DocDetails slave = docDB.getBasicDocDetails(docIdOriginal, false);
-			if (slave != null) editedDoc.setVirtualPath(slave.getVirtualPath());
+			editedDoc.setDocId(docId);
+			DocDetails slave = docDB.getBasicDocDetails(docId, false);
+			if (slave != null) {
+				editedDoc.setVirtualPath(slave.getVirtualPath());
+				if (Constants.getBoolean("multiGroupKeepSortPriority")) editedDoc.setSortPriority(slave.getSortPriority());
+			}
 		}
 
         if (sk.iway.iwcm.doc.PlannedAccess.enabled()) {
             editedDoc.getEditorFields().setPlannedMedia(editedDoc.isPublicable());
-            editedDoc.getEditorFields().setPlannedHistoryId(sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(docId));
+            editedDoc.getEditorFields().setPlannedHistoryId(sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(sourceId));
         }
 		return editedDoc;
 	}
@@ -659,12 +667,6 @@ public class EditorService {
 	 * @param dt
 	 */
 	private void updateWebpage(DocDetails editedDoc, DebugTimer dt) {
-		//premenovanie Groupy ak je stranka defaultna pre Grupu.
-		if((!sk.iway.iwcm.doc.PlannedAccess.enabled() || !editedDoc.isPublishAfterStart()) && GroupsService.canSyncTitle(editedDoc.getDocId(), editedDoc.getGroupId())) {
-			DocDB.changeGroupTitle(editedDoc.getGroupId(), editedDoc.getDocId(), editedDoc.getTitle());
-			forceReload = true;
-		}
-
 		//Request publish could be set as false during loadApproveTables action (when author has no right to do this, and approve is needed)
 		if (editedDoc.getEditorFields().isRequestPublish() == false) {
 			editedDoc.setAvailable(false);
@@ -684,8 +686,14 @@ public class EditorService {
 			}
 		}
 
-		//Unlike insert, update is gonna happen only IF requestPublish = true (sooo user have rights to do that)
-		if (editedDoc.getEditorFields().isRequestPublish()) docSave(editedDoc, false, dt);
+		// Folder changes are public, so wait for the final publication decision.
+		if (editedDoc.getEditorFields().isRequestPublish()) {
+			if (GroupsService.canSyncTitle(editedDoc.getDocId(), editedDoc.getGroupId())) {
+				DocDB.changeGroupTitle(editedDoc.getGroupId(), editedDoc.getDocId(), editedDoc.getTitle());
+				forceReload = true;
+			}
+			docSave(editedDoc, false, dt);
+		}
 	}
 
 	/**
@@ -1267,6 +1275,9 @@ public class EditorService {
 				((original == null || original.getGroupId() != groupId) && !GroupsDB.isGroupEditable(user, groupId))) {
 			throw new RuntimeException(prop.getText("admin.editPage.error"));
 		}
+		if (original != null && original.getGroupId() != groupId && groupsDB.isInTrash(groupId)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a destination outside the Trash.");
+		}
 	}
 
 	/**
@@ -1415,6 +1426,46 @@ public class EditorService {
 		return null;
 	}
 
+	/** The facade has already resolved linked copies to their master. Check all rows before saving the page. */
+	private void validatePageAttributes(DocDetails doc) {
+		if (doc.getEditorFields() == null || Tools.isEmpty(doc.getEditorFields().getAttrs())) return;
+
+		Integer docId = doc.getDocId();
+		Map<Long, DocAtrDefEntity> definitions = new HashMap<>();
+		for (var definition : docAtrDefRepository.findAllByDocId(docId, CloudToolsForCore.getDomainId())) {
+			definitions.put(definition.getId(), definition);
+		}
+
+		for (var attr : doc.getEditorFields().getAttrs()) {
+			if (attr == null) throw invalidPageAttribute();
+			var value = attr.getDocAtrEntityFirst();
+			if (value == null) continue;
+			var definition = definitions.get(attr.getId());
+			if (definition == null) throw invalidPageAttribute();
+			value.setAtrDef(definition);
+
+			if (docId < 1) {
+				// A new page or duplicate must never update the source page's values.
+				value.setId(null);
+				value.setDocId(null);
+				continue;
+			}
+
+			if (value.getDocId() != null && !docId.equals(value.getDocId())) throw invalidPageAttribute();
+			if (value.getId() != null) {
+				var rows = definition.getDocAtrEntities();
+				if (rows == null || rows.stream().noneMatch(row -> docId.equals(row.getDocId()) && value.getId().equals(row.getId())))
+					throw invalidPageAttribute();
+			}
+			value.setDocId(docId);
+		}
+	}
+
+	private ResponseStatusException invalidPageAttribute() {
+		return new ResponseStatusException(HttpStatus.BAD_REQUEST,
+				prop.getText("editor.atributes") + " – " + prop.getText("datatables.error.recordIsNotEditable"));
+	}
+
 	public void saveAttrs(DocDetails doc, List<DocAtrDefEntity> attrs, boolean cleanBeforeSave) {
 		if (doc == null || attrs == null || attrs.size()<1) return;
 
@@ -1456,19 +1507,11 @@ public class EditorService {
 
 		if (Tools.isEmpty(editedDoc.getNavbar())) editedDoc.setNavbar(editedDoc.getTitle());
 
-		if(isInsert) {
-			// Insert new doc entity via DocDeailsRepository
-			docRepo.save(editedDoc);
-			dt.diff("after insert");
-
-			// Set docId into entity (get id from DB)
-			editedDoc.setDocId(docRepo.findMaxIdByGroupIdAndTitle(editedDoc.getGroupId(), editedDoc.getTitle()));
-			dt.diff("after setDocId");
-		} else {
-			//Update webpage via DocDeailsRepository
-			docRepo.save(editedDoc);
-			dt.diff("after update");
-		}
+		// JPA expects a null generated ID on insert. The editor uses -1.
+		if (isInsert) editedDoc.setId(null);
+		DocDetails saved = docRepo.save(editedDoc);
+		if (isInsert) editedDoc.setDocId(saved.getDocId());
+		dt.diff(isInsert ? "after insert" : "after update");
 
 		//aktualizuj pripadne aj tab. perex_group_doc
 		DocDB.udpdatePerexGroupDoc(editedDoc.getDocId(), editedDoc.getPerexGroupIdsString());
@@ -1540,6 +1583,9 @@ public class EditorService {
 
 		//Do update itself
 		updateWebpage(editedDoc, dt);
+		if (editedDoc.getEditorFields().isRequestPublish()) {
+			DocPublishService.syncExistingCopies(docDB, editedDoc.getDocId());
+		}
 
 		//Update docHistory record (no more waiting)
 		historyRepo.save(editedHistory);
@@ -1553,6 +1599,7 @@ public class EditorService {
 
 			renameVirtualPath(editedDoc, dt);
 			refreshCacheObjects(editedDoc, dt);
+			EditorDB.setDefaultDocId(editedDoc.getGroupId(), editedDoc.getDocId());
 			refreshTemplates(editedDoc, dt);
 		}
 
@@ -1639,6 +1686,23 @@ public class EditorService {
         return fileCleanup.finish(currentUser, prop, interrupted);
     }
 
+	/** A null destination means permanent deletion. Tool calls must stop before approval or mirror events. */
+	private GroupDetails pageTrashDestination(int groupId, boolean toolRequest) {
+		GroupDetails trash = Constants.getBoolean("editorDisableHistory") ? null : groupsDB.getTrashGroup();
+		if (trash != null && groupsDB.getParentGroups(groupId, true).stream()
+				.noneMatch(parent -> parent.getGroupId() == trash.getGroupId())) {
+			// A similar URL alone must never trigger permanent deletion in the editor.
+			if (!toolRequest) return trash;
+			if (trash.getGroupId() > 0 && !groupsDB.isInTrash(groupId)) {
+				String path = DB.internationalToEnglish(groupsDB.getURLPath(groupId)).toLowerCase();
+				String trashPath = DB.internationalToEnglish(groupsDB.getURLPath(trash.getGroupId())).toLowerCase();
+				if (!path.startsWith(trashPath)) return trash;
+			}
+		}
+		if (toolRequest) throw new ResponseStatusException(HttpStatus.CONFLICT, prop.getText("editor.aiTrashOnly"));
+		return null;
+	}
+
 	/**
 	 * Delete webpage logic + checkPermissions and check approve posibility.
 	 *
@@ -1665,16 +1729,16 @@ public class EditorService {
 
 		//To check perms and approve for this action
 		checkPermissions(currentUser, docDetails, true);
+		boolean toolRequest = AiToolService.isToolRequest(request);
+		GroupDetails trashGroupDetails = toolRequest ? pageTrashDestination(docDetails.getGroupId(), true) : null;
 		approveService.loadApproveTables(docDetails.getGroupId());
 
 		//Check if user can approve this action
 		if(approveService.needApprove()==false || approveService.isSelfApproved()) {
 			//Doc, do not need approve OR
 			//current user IS self approver, can do delete action
+			if (!toolRequest) trashGroupDetails = pageTrashDestination(docDetails.getGroupId(), false);
 			GroupDetails group = groupsDB.getGroup(docDetails.getGroupId());
-			GroupDetails trashGroupDetails = Constants.getBoolean("editorDisableHistory") ? null : groupsDB.getTrashGroup();
-			boolean permanent = trashGroupDetails == null || groupsDB.getParentGroups(docDetails.getGroupId(), true).stream()
-					.anyMatch(parent -> parent.getGroupId() == trashGroupDetails.getGroupId());
 
 			if (publishEvents) {
 				// Check every mirror before ON_DELETE listeners can delete any member of the mirrored set.
@@ -1684,17 +1748,19 @@ public class EditorService {
 					if (syncId > 1) {
 						for (DocDetails mirror : DocMirroringServiceV9.getDocBySyncId(syncId, delDocId)) {
 							// Completed deletions are no-ops in this request; do not recheck permissions against their Trash location.
-							if (!DeleteRequestContext.isDeleted(DocDetails.class, mirror.getDocId())) checkPermissions(currentUser, mirror, true);
+							if (DeleteRequestContext.isDeleted(DocDetails.class, mirror.getDocId())) continue;
+							checkPermissions(currentUser, mirror, true);
+							if (toolRequest) pageTrashDestination(mirror.getGroupId(), true);
 						}
 					}
 				}
 			}
 
 			// Delete listeners can change mirror and media records needed to identify the page's files.
-			if (permanent) fileCleanup.capture(docDetails, currentUser);
+			if (trashGroupDetails == null) fileCleanup.capture(docDetails, currentUser);
 			if (publishEvents) (new WebjetEvent<DocDetails>(docDetails, WebjetEventType.ON_DELETE)).publishEvent();
 
-			if (permanent) {
+			if (trashGroupDetails == null) {
 				//Permanent DOC delete
 				docRepo.deleteById(Long.valueOf(delDocId));
 
@@ -1889,9 +1955,10 @@ public class EditorService {
 	 * - set groupId from history (latest where actual=1 or latest)
 	 * - set available from history (latest where actual=1 or latest)
 	 * @param recoverDocId
+	 * @return true only after the historical page was restored
 	 */
-	public void recoverWebpageFromTrash(int recoverDocId) {
-		recoverWebpageFromTrash(recoverDocId, true);
+	public boolean recoverWebpageFromTrash(int recoverDocId) {
+		return recoverWebpageFromTrash(recoverDocId, true);
 	}
 
 	/**
@@ -1900,8 +1967,9 @@ public class EditorService {
 	 * - set available from history (latest where actual=1 or latest)
 	 * @param recoverDocId
 	 * @param publishEvents - if true, publish ON_RECOVER and AFTER_RECOVER events, if false, do not publish any events
+	 * @return false if the page is not directly in Trash or its history or destination prevents recovery
 	 */
-    public void recoverWebpageFromTrash(int recoverDocId, boolean publishEvents) {
+    public boolean recoverWebpageFromTrash(int recoverDocId, boolean publishEvents) {
         if(recoverDocId < 1) throw new RuntimeException("recoverDocId is not valid");
 
         //Try get DocDetails object by id, if not present throw error
@@ -1909,6 +1977,10 @@ public class EditorService {
 
         //Check permissions for this action
         checkPermissions(currentUser, docDetailsToRecover, true);
+
+        // Pages inside deleted folders are restored with their folder.
+        GroupDetails trash = groupsDB.getTrashGroup();
+        if (trash == null || docDetailsToRecover.getGroupId() != trash.getGroupId()) return false;
 
         //Find last actual (if possible) history id (so we know where to recover page)
         Integer historyId = historyRepo.findMaxHistoryId(recoverDocId, true)
@@ -1918,7 +1990,7 @@ public class EditorService {
         if(historyId == null) {
             //There is no history
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         DocDetails recoveredDoc = DocDetailsToDocHistoryMapper.INSTANCE.docHistoryToDocDetails(
@@ -1928,13 +2000,15 @@ public class EditorService {
 
         if(recoveredDoc.getGroup() == null) {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_history"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
+
+        if (groupsDB.isInTrash(recoveredDoc.getGroupId())) return false;
 
         // Page-specific access to the trash source does not authorize its historical destination.
         if (!GroupsDB.isGroupEditable(currentUser, recoveredDoc.getGroupId())) {
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         //Check approve permissions for target group
@@ -1942,7 +2016,7 @@ public class EditorService {
         if(approveService.needApprove() == true && approveService.isSelfApproved() == false) {
             //No right
             addNotify(new NotifyBean(notifyTitle, prop.getText("editor.recover.notify.no_right"), NotifyBean.NotifyType.WARNING, 60000));
-            return;
+            return false;
         }
 
         //Publish recover event after successful permission check
@@ -1961,5 +2035,6 @@ public class EditorService {
 
         //Success
         addNotify(new NotifyBean(prop.getText("editor.recover.notify_title.success_page"), prop.getText("editor.recover.notify_body.success_page", recoveredDoc.getTitle(), recoveredDoc.getFullPath()), NotifyBean.NotifyType.SUCCESS, 60000));
+        return true;
     }
 }

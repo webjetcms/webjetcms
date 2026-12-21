@@ -138,8 +138,8 @@ public class UploadService {
                     String image = VideoConvert.makeScreenshot(Tools.getRealPath(virtualPath), null);
                     if (image != null)
                     {
-                        IwcmFile thumb = new IwcmFile(image);
-                        virtualPath = dir + "/" + thumb.getName(); //NOSONAR
+                        uploadedFile = new IwcmFile(image);
+                        virtualPath = dir + "/" + uploadedFile.getName(); //NOSONAR
                         addedUrls.add(virtualPath);
 
 

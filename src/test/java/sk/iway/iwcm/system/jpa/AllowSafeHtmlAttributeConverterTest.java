@@ -25,7 +25,16 @@ class AllowSafeHtmlAttributeConverterTest {
             Arguments.of("<p>This is&lt;a safe&nbsp;paragraph.</p>", "<p>This is&lt;a safe&nbsp;paragraph.</p>"),
             Arguments.of("<p style='color: red' class=\"some-class\" onclick='test();'>This is a safe paragraph <img src='/images/logo.png' align='right'>.</p>", "<p style=\"color:red\" class=\"some-class\">This is a safe paragraph <img src=\"/images/logo.png\" />.</p>"),
             Arguments.of("<script>alert('XSS attack');</script>", ""),
-            Arguments.of("<a href=\"https://example.com\" target='_blank'>Link</a>", "<a href=\"https://example.com\">Link</a>"),
+            Arguments.of(
+                "<a href='https://example.com' target='_blank'>Link</a>",
+                "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">Link</a>"
+            ),
+            Arguments.of(
+                "<a href='/folder' target='_BLANK' rel='opener'>Folder</a>",
+                "<a href=\"/folder\" target=\"_blank\" rel=\"noopener noreferrer\">Folder</a>"
+            ),
+            Arguments.of("<a href='/info' target='other'>Info</a>", "<a href=\"/info\">Info</a>"),
+            Arguments.of("<p target='_blank'>Text</p>", "<p>Text</p>"),
             Arguments.of("<p>A + B</p>", "<p>A + B</p>"),
             Arguments.of("<p>5+3=8</p>", "<p>5+3&#61;8</p>"),
             Arguments.of(

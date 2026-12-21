@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -180,7 +181,7 @@ public class FormConditionsHandler {
 
                 // First check current step data (received JSON), then previous steps from session.
                 String actualValue = currentStepFields == null || currentStepFields.contains(fieldId)
-                    ? received.optString(fieldId, null) : null;
+                    ? getSubmittedConditionValue(received, fieldId) : null;
                 if (actualValue == null) {
                     actualValue = getSessionValue(fieldId, sessionPrefix);
                 }
@@ -252,6 +253,18 @@ public class FormConditionsHandler {
         return rules.toString();
     }
 
+    /** Compare submitted selections in the same comma-separated form used for confirmed answers. */
+    private static String getSubmittedConditionValue(JSONObject received, String fieldId) {
+        if (received.optJSONArray(fieldId) != null) {
+            try {
+                return Tools.join(MultistepFormsService.asArray(fieldId, received), ",");
+            } catch (JSONException ignored) {
+                // Preserve the comparison for malformed input; field validation reports the invalid selection.
+            }
+        }
+        return received.optString(fieldId, null);
+    }
+
     /** Reads a saved answer from the HTTP session, returning an empty string if it is missing. */
     private String getSessionValue(String fieldId, String sessionPrefix) {
         Object value = request.getSession().getAttribute(sessionPrefix + fieldId);
@@ -314,11 +327,10 @@ public class FormConditionsHandler {
 
     /**
      * Builds a map of visibility conditions for all items in a step.
-     * Each entry maps the item's fieldFormId to its conditions array and server-side hide flag.
-     * This separates visibility metadata from HTML rendering.
+     * Individual radios share a field name, so their keys include the zero-based option index.
      *
      * @param stepId ID of the step
-     * @return JSONObject where keys are itemFormId and values are objects with "conditions" array and "hidden" boolean
+     * @return conditions and initial hidden state keyed by itemFormId or itemFormId:index for individual radios
      */
     public final JSONObject getVisibilityConditions(Long stepId) {
         return getConditionalMap(stepId, ConditionType.VISIBILITY, "hidden", false, "visibility");
@@ -326,11 +338,10 @@ public class FormConditionsHandler {
 
     /**
      * Build a JSON map of requirement conditions for the given step.
-     * Structure mirrors getVisibilityConditions: keys are itemFormId, values contain
-     * "conditions" array and "required" boolean (true when cross-step conditions are all met).
+     * Individual radios use the same zero-based option index as visibility conditions.
      *
      * @param stepId ID of the step
-     * @return JSONObject where keys are itemFormId and values are objects with "conditions" array and "required" boolean
+     * @return conditions and initial required state keyed by itemFormId or itemFormId:index for individual radios
      */
     public final JSONObject getRequirementConditions(Long stepId) {
         return getConditionalMap(stepId, ConditionType.REQUIREMENT, "required", true, "requirement");
@@ -359,7 +370,14 @@ public class FormConditionsHandler {
             }
         }
 
+        Map<String, Integer> radioCounts = new HashMap<>();
         for (FormItemEntity stepItem : stepItems) {
+            String target = stepItem.getItemFormId();
+            if ("radio".equals(stepItem.getFieldType())) {
+                // Count every rendered option, including those without a condition.
+                int index = radioCounts.merge(target, 1, Integer::sum) - 1;
+                target += ":" + index;
+            }
             List<FormItemsConditionEntity> conditionsX = conditionsByItemId.get(stepItem.getId());
             if (conditionsX == null || conditionsX.isEmpty()) continue;
 
@@ -423,7 +441,7 @@ public class FormConditionsHandler {
             JSONObject entry = new JSONObject();
             entry.put("conditions", conditions);
             entry.put(resultKey, conditionResult);
-            result.put(stepItem.getItemFormId(), entry);
+            result.put(target, entry);
         }
 
         return result;

@@ -8,7 +8,7 @@ Sekcia **Štatistika** poskytuje prehľad o využívaní AI asistentov v systém
 - **Poskytovateľ** (napr. Prehliadač, OpenAI, Gemini)
 - **Skupina** (napr. Generovanie, Analýza, Úprava)
 
-Filtre môžete ľubovoľne kombinovať, aby ste sa zamerali na konkrétnu časť využívania. Všetky grafy aj tabuľka sa po zmene filtrov okamžite aktualizujú.
+Typ požiadavky, poskytovateľa a skupinu môžete kombinovať. Tieto filtre sa po potvrdení použijú v koláčových a denných grafoch aj v tabuľke volaní. Rebríček používateľov a tabuľka ich celkovej spotreby zohľadňujú iba zvolené obdobie.
 
 Viac o parametroch nájdete v časti [nastavenia](../settings/README.md).
 
@@ -28,6 +28,8 @@ Tento graf zobrazuje počet využití jednotlivých AI asistentov v konkrétnych
 
 ## Počet použitých tokenov AI asistentmi za jednotlivé dni
 
+Pri odpovedi s nástrojmi sa do spotreby započítajú aj predchádzajúce volania modelu pri tej istej otázke, napríklad opis priloženého obrázka alebo oprava neplatných argumentov. Ak neskorší krok zlyhá, tokeny už spotrebované v dokončených volaniach zostanú zaevidované. Pokračovanie započíta len novú spotrebu.
+
 Tento graf zobrazuje, koľko tokenov (zdrojov) jednotliví AI asistenti spotrebovali počas jednotlivých dní v danom období. Spotreba tokenov nemusí priamo súvisieť s počtom využití – graf vám však pomôže odhaliť asistentov s nadmernou spotrebou a zvážiť optimalizáciu ich inštrukcií na zníženie nákladov.
 
 ![](graph-3.png)
@@ -38,9 +40,9 @@ Sekcia štatistika ďalej ponúka aj tabuľku, kde je prehľad všetkých volan�
 
 ![](datatable.png)
 
-## TOP 10 používateľov najvyššou spotrebou tokenov
+## TOP 10 používateľov s najvyššou spotrebou tokenov
 
-Tento graf zobrazuje desiatich používateľov s najvyššou spotrebou tokenov v rámci zvoleného obdobia. Umožňuje identifikovať používateľov, ktorí najviac prispievajú k nákladom na využívanie AI asistentov, a zvážiť možnosti optimalizácie ich používania.
+Graf aj tabuľka používateľov sčítajú tokeny všetkých asistentov za zvolené obdobie. Graf zobrazí prvých desať používateľov podľa tohto súčtu. Pri rovnakej spotrebe určuje poradie v grafe ID používateľa.
 
 ![](graph-4.png)
 

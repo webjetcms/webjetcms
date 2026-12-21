@@ -29,7 +29,7 @@ public interface FormItemsRepository extends DomainIdRepository<FormItemEntity, 
      * @param domainId domain owning the items
      * @return items ordered by ascending sort priority, including layout items and radio options
      */
-    @Query("SELECT fie FROM FormItemEntity fie WHERE fie.stepId = :stepId AND fie.domainId = :domainId ORDER BY fie.sortPriority ASC")
+    @Query("SELECT fie FROM FormItemEntity fie WHERE fie.stepId = :stepId AND fie.domainId = :domainId ORDER BY fie.sortPriority ASC, fie.id ASC")
     List<FormItemEntity> getAllStepItems(@Param("stepId") Long stepId, @Param("domainId") Integer domainId);
 
     /**

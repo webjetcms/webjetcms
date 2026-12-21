@@ -4,6 +4,31 @@
 module.exports = {
     keys() {
         return {
+            // AI documentation examples and catalog checks
+            "Make a timetable from the attached file.": "Vytvoř tabulku programu z přiloženého souboru.",
+            "training-agenda-autotest.csv": "program-skoleni-autotest.csv",
+            "Join us at 9:00 to practice editing pages, working with images and using AI assistants in WebJET CMS.": "Přijďte v 9:00 na školení. Vyzkoušíte si úpravu stránek, práci s obrázky a AI asistenty ve WebJET CMS.",
+            "Saved: {1}. Failed: {2}.": "Uloženo: {1}. Neúspěšné: {2}.",
+            "Import selected": "Importovat vybrané",
+            "Update::catalog": "Aktualizace",
+            "First import the missing skills": "Nejprve importujte chybějící dovednosti",
+            "Help the editor create a web page.\n\n1. Ask for the destination folder.\n2. Prepare the title and content from the request.\n3. Save a draft using @tool(webpages_add).\n4. Report the page ID and save result.\n\nOther page operations: @group(sk.iway.iwcm.editor.rest.WebpagesRestController).": "Pomozte redaktorovi vytvořit webovou stránku.\n\n1. Zeptejte se na cílovou složku.\n2. Připravte název a obsah podle zadání.\n3. Uložte koncept pomocí @tool(webpages_add).\n4. Oznamte ID a výsledek uložení.\n\nDalší operace se stránkami: @group(sk.iway.iwcm.editor.rest.WebpagesRestController).",
+            "Help the editor manage web pages (autotest).\nDraft workflow: @skill({skill})\nAvailable tools: @tool(webpages_add)": "Pomozte redaktorovi spravovat webové stránky (autotest).\nPostup vytvoření konceptu: @skill({skill})\nDostupné nástroje: @tool(webpages_add)",
+            "After saving, report the page ID and publication status.": "Po uložení oznamte ID stránky a stav publikování.",
+            "Updated description": "Aktualizovaný popis",
+            "Web page creation – autotest": "Tvorba webových stránek – autotest",
+            "Training – autotest": "Školení – autotest",
+            "WebJET CMS training – autotest": "Školení WebJET CMS – autotest",
+            "Create a draft in the selected folder.": "Vytvoř koncept ve vybrané složce.",
+            "Select the folder where I should save the draft.": "Vyberte složku, do které mám uložit koncept stránky.",
+            "The draft **WebJET CMS training – autotest** is ready in **/Training – autotest**.": "Koncept stránky **Školení WebJET CMS – autotest** je připraven ve složce **/Školení – autotest**.",
+            "Draft a page called WebJET CMS training – autotest inviting editors to a training session. Ask me for the destination folder before saving.": "Vytvoř koncept stránky Školení WebJET CMS – autotest s pozvánkou na školení pro redaktory. Před uložením se mě zeptej na cílovou složku.",
+            "Add the 9:00 start time to the invitation.": "Doplň do pozvánky, že školení začíná v 9:00.",
+            "The draft": "Koncept stránky",
+            "Select the folder": "Vyberte složku",
+            "Training invitation for editors.": "Pozvánka na školení pro redaktory.",
+            "Prepare the invitation": "Připravit pozvánku",
+            "Save the draft": "Uložit koncept",
             //filebrowser.js
             "Icons view": "Ikony",
             "Tools": "Nástroje",

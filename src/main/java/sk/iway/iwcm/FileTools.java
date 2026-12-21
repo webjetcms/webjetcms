@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -69,6 +70,8 @@ public class FileTools
 		//utility class
 	}
 
+	private static final Pattern COMMAND_PATH = Pattern.compile("(?:[A-Za-z]:)?[\\p{L}\\p{M}\\p{N} /\\\\._()+@#~-]+");
+
 	private static final String[] NOT_ALLOWED_FILE_TYPES = new String[] {
 		//JSP / Jasper engine (Tomcat maps *.jsp and *.jspx by default, others are common custom/legacy mappings or get compiled by Jasper)
 		"jsp", "jspx", "jspf", "jsw", "jsv", "jspa", "jhtml", "tag", "tagx", "tagf",
@@ -85,6 +88,42 @@ public class FileTools
 		//Shell / OS scripts and executables
 		"sh", "exe", "bat", "cmd", "com", "vbs", "wsf", "wsh", "ps1", "ps2", "psm1"
 	};
+
+	/**
+	 * Checks a literal local file argument before adding any tool-specific format or sequence syntax.
+	 * @param path absolute path to the local file
+	 * @throws IllegalArgumentException if the path is relative or contains unsupported characters or parent references
+	 */
+	public static void validateCommandPath(String path)
+	{
+		if (requiresCommandPathStaging(path))
+		{
+			throw new IllegalArgumentException("Invalid command file path");
+		}
+	}
+
+	/** Returns whether a literal file needs a generated name before being passed to a native tool. */
+	public static boolean requiresCommandPathStaging(String path)
+	{
+		validateAbsoluteFilePath(path);
+		return !COMMAND_PATH.matcher(path).matches();
+	}
+
+	/** Validates the original path before reading or publishing a staged file. */
+	public static void validateAbsoluteFilePath(String path)
+	{
+		if (path == null || !new File(path).isAbsolute())
+		{
+			throw new IllegalArgumentException("Expected an absolute file path");
+		}
+		for (Path part : Path.of(path))
+		{
+			if ("..".equals(part.toString()))
+			{
+				throw new IllegalArgumentException("Invalid parent directory in command file path");
+			}
+		}
+	}
 
 	/**
 	 * Copies a file through the CMS storage abstraction, creating missing destination directories.

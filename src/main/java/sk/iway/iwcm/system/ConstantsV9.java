@@ -368,6 +368,8 @@ public class ConstantsV9 {
 		Constants.setBoolean("fileArchivCheckHistoryValid", true, Constants.MOD_FILE_ARCHIV, "Ak je true, historické verzie dokumentov možno stiahnuť iba v rozsahu Platnosť od a Platnosť do. Pri false sa oba dátumy historických verzií ignorujú; viditeľnosť a prístupové oprávnenia sa naďalej kontrolujú.");
 
 		Constants.setBoolean("editorDeleteUnusedPageFilesDefault", true, Constants.MOD_WEBPAGES, "Predvolené zaškrtnutie voľby Zmazať aj nepoužívané súbory stránky pri trvalom zmazaní stránky z Koša. Pri trvalom zmazaní priečinka zapína automatické zmazanie nepoužívaných súborov jeho stránok vrátane stránok v podpriečinkoch.");
+
+		Constants.setString("ai_githubCatalogUrl", "https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main", Constants.MOD_AI_ASSISTANTS, "GitHub Contents API URL of the public catalog used to import AI assistants and skills.");
 	}
 
 	/**

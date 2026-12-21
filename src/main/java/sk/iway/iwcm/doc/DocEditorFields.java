@@ -109,6 +109,8 @@ public class DocEditorFields extends BaseEditorFields {
 
     public boolean isPlannedPublishingEnabled() { return PlannedAccess.enabled(); }
 
+    public boolean isHistoryDisabled() { return Constants.getBoolean("editorDisableHistory"); }
+
     @DataTableColumn(inputType = DataTableColumnType.HIDDEN, hidden = true)
     private boolean plannedMedia = false;
 

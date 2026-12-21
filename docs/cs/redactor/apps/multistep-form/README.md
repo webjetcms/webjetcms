@@ -52,7 +52,9 @@ Web designér může upravit také [HTML kód tlačítka](../formsimple/README.m
 
 Tlačítko **Zpět** zachová rozpracované údaje i bez vyplnění všech povinných polí. Když se do kroku vrátíte, obnoví se texty, výběry i dokončená nahrávání. Zachová se také vymazání hodnoty nebo zrušení výběru. Ověření CAPTCHA je třeba zopakovat. Pokud se data nepodaří uchovat, zůstanete v aktuálním kroku a můžete návrat zkusit znovu.
 
-Při pokračování dopředu se údaje zkontrolují. Hodnoty skrytých polí se uchovají pro případ jejich opětovného zobrazení, ale při odeslání daného kroku se nepoužijí.
+Při přechodu na další krok formulář zkontroluje viditelná pole. Pokud návštěvník některé pole skryje změnou výběru, jeho poslední hodnota zůstane rozpracována i po přechodu na jiný krok a návratu. Platí to už v prvním kroku. Pokud návštěvník před skrytím text vymazal nebo zrušil výběr, pole zůstane prázdné.
+
+Například při dopravě **Kuriér** návštěvník opraví telefonní číslo a poté zvolí **Osobní odběr**. Číslo se skryje. Pokud se z následujícího kroku vrátí a vybere **Kuriér**, uvidí opravené číslo. Pokud dokončí formulář s osobním odběrem, číslo se do odpovědi neuloží a nezobrazí se ani v e-mailu či PDF.
 
 !>**Upozornění:** Používejte tlačítko **Zpět** ve formuláři. Zachování dat je dočasné a neslouží k pokračování po obnovení nebo zavření stránky.
 
@@ -94,19 +96,27 @@ Editor pro přidávání a úpravu položek je speciální tím, že mění svů
 - **Typ pole** - určuje jaký druh vstupu bude položka představovat (např. textové pole, výběr z rozbalovacího seznamu, zaškrtávací políčko atd.). Jednotlivá pole [připravuje designér web sídla](../formsimple/README.md#informace-pro-web-designera) a jsou stejné jako pro aplikaci formulář snadno.
 - **Povinné pole** - zda je položka povinná k vyplnění.
 - **Povolená hodnota** - pro pokročilou validaci vstupu uživatele umíte zvolit libovolný počet regulárních výrazů, které musí být splněny, aby byl vstup platný. Každá možnost používá formát **kód - název**, například **alphabetLowercase - povoleno jen malé znaky**. Název se zobrazuje v jazyce administrace. Podle názvu i kódu můžete vyhledávat. Kód odpovídá sloupci **Kód** v sekci [Regulární výrazy](../form/regexps.md).
-- **Oříznout mezery** - pokud je zvoleno, úvodní a koncové mezery se z hodnoty odstraní ještě před validací a uložením. Nastavení je dostupné pro podporovaná textová pole; nepoužívá se pro výběrová pole a formátované textové pole.
+- **Oříznout mezery** - pokud je zvoleno, úvodní a koncové mezery se z hodnoty odstraní ještě před vyhodnocením podmínek zobrazení a povinnosti polí, validací a uložením. Nastavení je dostupné pro podporovaná textová pole. Nepoužívá se pro výběrová pole a formátované textové pole.
 - **Název pole** - název, který se zobrazí uživateli. Pokud není zadán použije se název shodný s typem pole.
-- **Nápověda** - volitelný víceřádkový formátovaný text, který se ve formuláři zobrazuje za názvem pole. Editor podporuje odstavce, seznamy, odkazy a rozsáhlejší HTML obsah. Pole je dostupné pro všechny typy položek hned za názvem pole a přenáší se i při kopírování položky. Vlastní HTML šablony polí mohou nápovědu vložit značkou `${hint}`.
+- **Podrobnější popis** - volitelná nápověda, která se ve formuláři zobrazuje za názvem pole. Editor podporuje odstavce, seznamy, odkazy a rozsáhlejší HTML obsah. Pole je dostupné pro všechny typy položek hned za názvem pole a přenáší se i při kopírování položky. Vlastní HTML šablony polí mohou nápovědu vložit značkou `${hint}`.
 - **Identifikátor položky ve formuláři** - technický identifikátor se automaticky vytvoří z názvu položky bez HTML značek a doplní se rozlišující příponou tak, aby byl ve formuláři jedinečný. Zobrazuje se až při úpravě uložené položky a nelze jej měnit. Používá se v podmínkách, uložených datech a v [značkách hodnot položek](#značky-hodnot-položek).
 
 Pravidla **Povolená hodnota** se u povinného pole kontrolují i ​​pro prázdnou hodnotu. U nepovinného pole se kontrolují pouze tehdy, když je pole vyplněno. Při odeslání kroku se povinnost určí podle karty **Povinnost**, pokud obsahuje podmínky, jinak podle přepínače **Povinné pole**.
 
-V kartě **Pokročilé** můžete nastavit další volitelné parametry jako:
+Pokud návštěvník při přechodu na další krok zapomene vybrat povinnou možnost, hlášení zmizí hned po výběru. Při automatickém doplňování je třeba vybrat návrh ze seznamu. Hlášení zmizí i tehdy, když se pole skryje nebo prázdné pole přestane být povinné. Pokud však návštěvník zadal e-mail v nesprávném tvaru, upozornění na chybný formát zůstane i při nepovinném poli.
+
+Na kartě **Pokročilé** můžete nastavit i tyto parametry:
 
 - **Krok formuláře** - krok, ke kterému položka patří, můžete tak snadno položku přesunout do jiného kroku.
 - **Pořadí** - určuje pořadí položky v rámci kroku.
-- **Předvyplněná hodnota** - hodnota, která se zobrazí vyplněná v poli, uživatel tak nemusí nastavit hodnotu, pokud je všeobecně známá. Toto pole se zobrazuje pouze pokud se nejedná o položku typu výběrové pole.
+- **Předvyplněná hodnota** - v textovém poli se zobrazí jako počáteční text. U samostatného pole typu **Zaškrtávací pole** nebo **Výběrové pole (radio)** zadejte text možnosti, například *Ano* nebo *Kuriér*. Návštěvník ho uvidí vedle políčka a po označení se tento text odešle. U rádií se stejným názvem zadejte každé možnosti jinou hodnotu.
 - **Povolené možnosti** - u položky typu výběrové pole (select, checkbox skupina, radio skupina, automatické doplňování apod.) můžete manuálně definovat seznam možností. Každá možnost se skládá z textu zobrazeného uživateli a hodnoty odeslané při odeslání formuláře. Možnosti lze přidávat, odebírat a měnit jejich pořadí pomocí `drag & drop`. Přepínačem **Přidat prázdnou možnost** - můžete do výběrového seznamu nebo skupiny výběrových polí vložit na začátek i volbu bez hodnoty. U nového pole je přepínač vypnutý. Pole se zobrazuje pouze pokud není povolena možnost **Použít propojení na číselník**.
+
+Do názvu i hodnoty ručně zadané možnosti můžete přímo napsat dvojtečku `:` i svislou čáru `|`. Zadáte-li název `Ráno 09:30` a hodnotu `AM`, návštěvník uvidí celý název a formulář odešle `AM`. Při názvu `Popoludnie` a hodnotě `14:00` použijte v podmínkách celou hodnotu `14:00`. Název `BA | Centrum` a hodnota `BA|1` v jednom řádku vytvoří jednu možnost.
+
+Při starším zápisu `Morning:09:00` zůstává název `Morning` a hodnota `09:00`. Pokud ve starším formuláři chybí část názvu či hodnoty nebo se možnost rozdělila na více řádků, opravte ji v editoru. Původní obsah obou sloupců nelze spolehlivě obnovit.
+
+Po opravě zkontrolujte i navazující podmínky. Pokud máte ve starších údajích uloženy zápisy `&#58;` nebo `&#124;`, automatické doplňování i podmínky je čtou jako `:` nebo `|`.
 
 ![](form-item-editor-advanced.png)
 
@@ -118,6 +128,18 @@ V kartě **Pokročilé** můžete nastavit další volitelné parametry jako:
 - **Zástupní text** - text, který se zobrazí v poli jako nápověda pro uživatele pokud není pole vyplněno (je prázdné).
 - **Tooltip** - pokud zadáte hodnotu tooltipu, zobrazí se při názvu pole informační bublina.
 - **Vlastní chybová zpráva** - text nebo překladový klíč, který nahradí standardní zprávu při chybě validace dané položky.
+
+Při odeslání kroku WebJET CMS ověří, zda každá vybraná hodnota patří mezi možnosti pole. Platí to i pro možnosti z číselníku a automatické doplňování. Pokud výběr není platný, u pole se zobrazí zpráva **Zadaná hodnota v poli není platná.** Nahradit ji můžete v nastavení **Vlastní chybová zpráva**.
+
+Pokud během vyplňování odstraníte již vybranou možnost, při odeslání formuláře se návštěvník vrátí na příslušný krok a může výběr opravit.
+
+U samostatného zaškrtávacího pole a rádia vyplňte **Předvyplněnou hodnotu** i tehdy, když je výběr nepovinný nebo jeho povinnost závisí na podmínce na kartě **Povinnost**. Samotné mezery nestačí. Pokud má starší položka prázdnou hodnotu, otevřete ji a doplňte hodnotu na kartě **Pokročilé**. Dokud ji nedoplníte, návštěvník nedokáže splnit povinný výběr.
+
+Samostatná rádiová tlačítka se stejným textem v poli **Název pole** a stejným nastavením přepínače **Povinné pole** tvoří jednu skupinu. Formulář zobrazí společný nadpis pouze jednou. Pokud do stejného názvu vložíte odkazy na různé stránky, v nadpisu se zobrazí pouze odkaz z prvního tlačítka.
+
+Pokud má každá možnost vlastní odkaz, vložte jej do pole **Podrobnější popis** příslušné položky. Například pro obě tlačítka zadejte název *Podmínky* bez odkazu. U možnosti *Domácnost* vložte do popisu odkaz na podmínky pro domácnosti a u možnosti *Firma* odkaz na podmínky pro firmy.
+
+U typu **Souhlas s podmínkami** se po zaškrtnutí automaticky odešle `true`. Chcete-li souhlas vyžadovat, stačí zapnout **Povinné pole**.
 
 Chcete-li definovat vlastní položky formulářů, nebo chcete změnit existující, či změnit jaká nastavení jsou dostupná pro jednotlivé typy položek, podívejte se do dokumentace v sekci [Položky formulářů](../formsimple/README.md#informace-pro-web-designera).
 
@@ -192,7 +214,7 @@ Dostupné značky jsou:
 
 Hodnotu již vyplněné položky můžete vložit do **Úvodního textu** následujícího kroku nebo do [stránky s verzí pro email](../form/README.md#karta---nastavení) značkou `!identifikator-polozky!`. Identifikátor se zobrazuje při úpravě uložené položky.
 
-Pokud má například položka identifikátor `emailova-adresa-1`, použijte značku `!emailova-adresa-1!`. Při zobrazení dalšího kroku nebo při vytvoření emailu se značka nahradí odeslanou hodnotou. Pokud položka ještě nebyla vyplněna, nahradí se prázdnou hodnotou.
+Pokud má například položka identifikátor `emailova-adresa-1`, použijte značku `!emailova-adresa-1!`. Při zobrazení dalšího kroku nebo při vytvoření e-mailu se značka nahradí potvrzenou hodnotou. Pokud položka zůstala prázdná nebo byla při potvrzení kroku skryta, místo značky se nevypíše nic.
 
 ### Podmíněné zobrazení/validování položky
 
@@ -257,8 +279,14 @@ Každá podmínka obsahuje tyto parametry:
 - Podmínky se vyhodnocují průběžně během vyplňování kroku.
 - Jsou-li splněny **Podmínky zobrazení**, pole se zobrazí, jinak se skryje.
 - Jsou-li splněny **Podmínky povinnosti**, pole je povinné, jinak je nepovinné.
-- Skryté pole se neodesílá a nevaliduje.
-- Pokud je pole skryto, nikdy nemůže být zároveň povinné.
+- V uložené HTML kopii a ve standardním HTML e-mailu označuje hvězdička pole, která byla povinná při odeslání formuláře. Po návratu na předchozí krok rozhodují poslední potvrzené odpovědi. Skrytá pole se nezobrazí.
+- Pokud je výběr povinný, u nadpisu samostatného zaškrtávacího pole nebo skupiny samostatných rádiových tlačítek se zobrazí jedna hvězdička. Pokud šablona nemá nadpis, hvězdička se zobrazí při první viditelné možnosti. Když podmínky skryjí poslední možnost, skryje se i nadpis.
+- U samostatných rádiových tlačítek se stejným názvem a nastavením přepínače **Povinné pole** se podmínky povinnosti vyhodnocují pro každou možnost zvlášť. Pokud alespoň jedna viditelná možnost vyžaduje výběr, návštěvník musí vybrat jednu z viditelných možností.
+- Pokud návštěvník nevybere povinnou možnost ve skupině samostatných rádiových tlačítek, chybové hlášení se zobrazí jednou pod poslední viditelnou možností. Pokud ji podmínka skryje, hlášení se přesune pod poslední ze zbývajících možností. Když se skryjí všechny možnosti, hlášení zmizí.
+- Pokud se po změně podmínky znovu zobrazí již označená možnost, hlášení o chybějícím výběru zmizí, jakmile je tato možnost dostupná a má neprázdnou hodnotu. Návštěvník ji nemusí označit znovu.
+- Při výběru více možností se jejich hodnoty porovnávají jako jeden text v pořadí odeslání, například `SK,CZ`. Prázdné hodnoty a hodnoty obsahující pouze mezery se vynechají. Pokud návštěvník nic nevybere, platí podmínka **je prázdné**.
+- Skryté pole není povinné a formulář jej nevaliduje. Podmínky zobrazení a povinnosti v tomto i v dalších krocích jej považují za prázdné.
+- Když se pole znovu zobrazí ve stejném kroku nebo po [návratu na krok](#návrat-na-předchozí-krok), obnoví se poslední rozpracovaná hodnota. Při dalším potvrzení kroku ji formulář zkontroluje podle aktuálních pravidel a povolených možností.
 
 #### Důležitá omezení
 

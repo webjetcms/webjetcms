@@ -5,19 +5,32 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import sk.iway.iwcm.Cache;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionEntity;
@@ -26,9 +39,56 @@ import sk.iway.iwcm.components.ai.jpa.AssistantDefinitionRepository;
 import sk.iway.iwcm.components.ai.jpa.SupportedActions;
 import sk.iway.iwcm.components.ai.providers.AiInterface;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.datatable.json.DataTableAi;
 
 class AiServiceTest {
+
+    /** Name checks preserve request order and use the same filename stems as the image save dialog. */
+    @Test
+    void checksBothImageNamesInTheDestination(@TempDir Path webroot) throws Exception {
+        Path directory = Files.createDirectory(webroot.resolve("images"));
+        Files.createFile(directory.resolve("Photo.JPG"));
+        Files.createFile(directory.resolve("cover.v2.png"));
+        AiService service = new AiService(List.of(), null, null);
+        ObjectMapper json = new ObjectMapper();
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getRealPath("/")).thenReturn(webroot.toString());
+            tools.when(() -> Tools.getRealPath("/images")).thenReturn(directory.toString());
+            tools.when(() -> Tools.getRealPath("/images/new")).thenReturn(directory.resolve("new").toString());
+            assertEquals(json.readTree("""
+                [{"name":"photo.extra.png","doExist":false},{"name":"cover.v2.jpeg","doExist":false}]
+                """), json.readTree(service.checkExistance("/images", "photo.extra.png", "cover.v2.jpeg")));
+            assertEquals(json.readTree("""
+                [{"name":"photo.png","doExist":true},{"name":"photo.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "photo.png", "photo.png")));
+            Files.createFile(directory.resolve("photo-extra.png"));
+            assertEquals(json.readTree("""
+                [{"name":"photo.extra.png","doExist":true},{"name":"photo.extra.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "photo.extra.png", "photo.extra.png")));
+            assertEquals(json.readTree("""
+                [{"name":"photo.png","doExist":false},{"name":"cover.jpg","doExist":false}]
+                """), json.readTree(service.checkExistance("/images/new", "photo.png", "cover.jpg")));
+        }
+    }
+
+    @Test
+    void checksImageNamesStoredOnlyInTheDatabase(@TempDir Path webroot) throws Exception {
+        String file = "/images/Photo.JPG";
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS); var storage = mockStatic(IwcmFsDB.class)) {
+            tools.when(() -> Tools.getRealPath(anyString())).thenAnswer(call -> webroot.resolve(call.<String>getArgument(0).substring(1)).toString());
+            storage.when(() -> IwcmFsDB.getVirtualPath(anyString())).thenCallRealMethod();
+            storage.when(() -> IwcmFsDB.useDBStorage(anyString())).thenReturn(true);
+            storage.when(IwcmFsDB::getFatIdTable).thenReturn(Map.of("/images", 1, file, 2));
+            storage.when(IwcmFsDB::getModifiedTable).thenReturn(Map.of("/images", 0L, file, 1L));
+
+            AiService service = new AiService(List.of(), null, null);
+            ObjectMapper json = new ObjectMapper();
+            assertEquals(json.readTree("""
+                [{"name":"unused.png","doExist":false},{"name":"photo.png","doExist":true}]
+                """), json.readTree(service.checkExistance("/images", "unused.png", "photo.png")));
+        }
+    }
 
     @Test
     void backendStructuredInputBypassesHtmlRemoval() {
@@ -135,6 +195,24 @@ class AiServiceTest {
         assistant.setClassName(AiAssistantsService.CHAT_TARGET);
         assistant.setActive(true);
         return assistant;
+    }
+
+    @ParameterizedTest
+    @CsvSource({",append,append replace", "body,edit,append edit replace"})
+    void chatOffersEditingOnlyWithASourceField(String source, String selected, String modes) {
+        var request = new MockHttpServletRequest();
+        var repository = mock(AssistantDefinitionRepository.class);
+        var assistant = chat(1L);
+        assistant.setFieldFrom(source);
+        assistant.setUserPromptEnabled(true);
+        try (var domains = mockStatic(CloudToolsForCore.class); var properties = mockStatic(Prop.class)) {
+            properties.when(() -> Prop.getInstance(request)).thenReturn(mock(Prop.class));
+            when(repository.findByIdAndDomainId(1L, 0)).thenReturn(Optional.of(assistant));
+            var service = new AiService(List.of(), null, null);
+            var controls = Jsoup.parseBodyFragment(service.getBonusHtml(1L, repository, request));
+            assertEquals(List.of(modes.split(" ")), controls.select("input").eachAttr("value"));
+            assertEquals(List.of(selected), controls.select("input[checked]").eachAttr("value"));
+        }
     }
 
     /** Files are allowed only for OpenAI/Gemini text chats, including temporary chats. */

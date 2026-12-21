@@ -3,6 +3,7 @@ package sk.iway.iwcm.components.structuremirroring;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -364,7 +365,7 @@ public class DocMirroringServiceV9 {
    public static List<DocDetails> getDocBySyncId(int syncId, int skipDocId, boolean onlyDeleted)
 	{
       List<DocDetails> filtered = new ArrayList<>();
-      if (syncId<1) return filtered;
+      if (syncId<1 || !MirroringService.hasMapping()) return filtered;
 
       StringBuilder sql = new StringBuilder();
       List<Object> params = new ArrayList<>();
@@ -440,27 +441,26 @@ public class DocMirroringServiceV9 {
     */
    public static List<LabelValueDetails> getOtherLanguages(DocDetails currentDoc) {
       List<LabelValueDetails> languages = new ArrayList<>();
-      if (currentDoc == null) return languages;
+      if (currentDoc == null || !MirroringService.hasMapping()) return languages;
 
       List<DocDetails> syncedDocs = getDocBySyncId(currentDoc.getSyncId(), 0);
       GroupsDB groupsDB = GroupsDB.getInstance();
       DocDB docDB = DocDB.getInstance();
 
-      //najdi root adresar nastavenej konfiguracie pre currentDoc
-      //je to taky, ktoreho parent uz nema nastavene syncId
+      // Check outermost ancestors first, skipping sync IDs left by old mappings.
       List<GroupDetails> parentDirs = groupsDB.getParentGroups(currentDoc.getGroupId(), true);
-      GroupDetails mirroringRootGroup = null;
-      for (GroupDetails parent : parentDirs) {
-         if (parent.getSyncId()>0) mirroringRootGroup = parent;
+      int[] rootIds = null;
+      for (int i = parentDirs.size() - 1; i >= 0; i--) {
+         GroupDetails parent = parentDirs.get(i);
+         if (parent.getSyncId() < 1) continue;
+         rootIds = MirroringService.getRootIds(parent.getGroupId());
+         if (rootIds != null) break;
       }
-
-      //root sa nenasiel, asi sme v inom ako zrkadlenom adresari
-      if (mirroringRootGroup==null) return languages;
+      if (rootIds == null) return languages;
 
       //vygeneruj zoznam prepinaca jazykov podla ROOT adresarov,
       //ak existuje v syncedDocs stranka pre dany adresar, tak sprav odkaz na nu
       //ak neexistuje (je vypnuta) tak sprav odkaz na hlavnu stranku z daneho root adresara
-      int[] rootIds = MirroringService.getRootIds(mirroringRootGroup.getGroupId());
       for (int rootId : rootIds) {
          GroupDetails group = groupsDB.getGroup(rootId);
 
@@ -494,7 +494,7 @@ public class DocMirroringServiceV9 {
 
    public static List<LabelValueDetails> getHrefLang(DocDetails currentDoc, HttpServletRequest request) {
       List<LabelValueDetails> languages = new ArrayList<>();
-      if (currentDoc == null) return languages;
+      if (currentDoc == null || !MirroringService.hasMapping()) return languages;
 
       List<DocDetails> syncedDocs = getDocBySyncId(currentDoc.getSyncId(), 0);
       GroupsDB groupsDB = GroupsDB.getInstance();
@@ -529,16 +529,19 @@ public class DocMirroringServiceV9 {
     * @param request - HttpServletRequest object
     */
    public static void handleMultigroupMapping(DocDetails editedDoc, List<Integer> toDelete, boolean redirect, HttpServletRequest request) {
-      if (editedDoc.getSyncId()<1) return;
+      if (editedDoc.getSyncId()<1 || !MirroringService.hasMapping()) return;
 
       List<DocDetails> syncedMasterDocs = getDocBySyncId(editedDoc.getSyncId(), editedDoc.getDocId());
-      List<Integer> slaveDocIds = MultigroupMappingDB.getSlaveDocIds(editedDoc.getDocId());
-
       GroupsDB groupsDB = GroupsDB.getInstance();
+      DocDB docDB = DocDB.getInstance();
+      List<Integer> slaveDocIds = MultigroupMappingDB.getSlaveDocIds(editedDoc.getDocId()).stream().filter(id -> {
+         DocDetails copy = docDB.getBasicDocDetails(id, false);
+         return copy != null && !groupsDB.isInTrash(copy.getGroupId());
+      }).toList();
 
       for (DocDetails syncedDoc : syncedMasterDocs) {
-         //delete mapping for this syncedDoc
-         MultigroupMappingDB.deleteSlaves(syncedDoc.getDocId());
+         if (groupsDB.isInTrash(syncedDoc.getGroupId())) continue;
+         var obsolete = new HashSet<>(MultigroupMappingDB.getSlaveDocIds(syncedDoc.getDocId()));
 
          GroupDetails syncedDocGroup = groupsDB.getGroup(syncedDoc.getGroupId());
          String syncedLng = GroupMirroringServiceV9.getLanguage(syncedDocGroup);
@@ -549,15 +552,22 @@ public class DocMirroringServiceV9 {
             if (syncId < 1) continue;
             List<DocDetails> syncedSlaveDocs = getDocBySyncId(syncId, slaveDocId);
             for (DocDetails syncedSlaveDoc : syncedSlaveDocs) {
+               if (groupsDB.isInTrash(syncedSlaveDoc.getGroupId())) continue;
                GroupDetails syncedSlaveDocGroup = groupsDB.getGroup(syncedSlaveDoc.getGroupId());
                String syncedSlaveLng = GroupMirroringServiceV9.getLanguage(syncedSlaveDocGroup);
 
                if (syncedSlaveLng.equals(syncedLng)) {
+                  obsolete.remove(syncedSlaveDoc.getDocId());
                   //nasiel som stranku, ktora je v rovnakej jazykovej verzii ako aktualne spracovavana stranka, takze to je ten spravny slave
                   Logger.debug(DocMirroringServiceV9.class, "NASTAVUJEM MAPPING, syncedDoc="+syncedDoc.getDocId()+" slaveDocId="+syncedSlaveDoc.getDocId());
                   MultigroupMappingDB.newMultigroupMapping(syncedSlaveDoc.getDocId(), syncedDoc.getDocId(), redirect);
                }
             }
+         }
+         // A deleted copy keeps its original link for recovery, even when no active mirror matches.
+         for (int id : obsolete) {
+            DocDetails copy = docDB.getBasicDocDetails(id, false);
+            if (copy == null || !groupsDB.isInTrash(copy.getGroupId())) MultigroupMappingDB.deleteSlaveDocFromMapping(id);
          }
       }
 
@@ -566,6 +576,7 @@ public class DocMirroringServiceV9 {
          if (syncId < 1) continue;
          List<DocDetails> syncedDocs = getDocBySyncId(syncId, docId);
          for (DocDetails syncedDoc : syncedDocs) {
+            if (groupsDB.isInTrash(syncedDoc.getGroupId())) continue;
             DocDB.deleteDoc(syncedDoc.getDocId(), request, false);
          }
       }

@@ -80,7 +80,7 @@ public class DataTableColumnsFactory {
 
         if (dto != null) {
             Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(dto);
-            Map<String, FieldsSettingsEntity> settings = getFieldsSettings();
+            Map<String, FieldsSettingsEntity> settings = getFieldsSettings(dto);
             settings.putAll(parentSettings);
 
             //Get from WebjetAppStore annotation commonSettings attribute (true - we want commmon settings tab and fields, false - we don't want common settings tab nor fields)
@@ -122,12 +122,7 @@ public class DataTableColumnsFactory {
                     if ("auto".equals(annotation.prefix())) nestedFieldPrefix = declaredField.getName()+".";
                     else nestedFieldPrefix = annotation.prefix();
 
-                    Map<String, FieldsSettingsEntity> nestedSettings = new HashMap<>();
-                    for (Map.Entry<String, FieldsSettingsEntity> entry : settings.entrySet()) {
-                        if (entry.getKey().startsWith(nestedFieldPrefix)) {
-                            nestedSettings.put(entry.getKey().substring(nestedFieldPrefix.length()), entry.getValue());
-                        }
-                    }
+                    Map<String, FieldsSettingsEntity> nestedSettings = getNestedSettings(settings, nestedFieldPrefix);
                     if (Tools.isNotEmpty(fieldPrefix)) nestedFieldPrefix = fieldPrefix + nestedFieldPrefix;
 
                     String sortPrefix = annotation.sortPrefix();
@@ -180,7 +175,7 @@ public class DataTableColumnsFactory {
      *
      * @return a mutable settings map, empty when no settings or settings service are available
      */
-    private Map<String, FieldsSettingsEntity> getFieldsSettings() {
+    static Map<String, FieldsSettingsEntity> getFieldsSettings(Class<?> dto) {
         Map<String, FieldsSettingsEntity> settings = new HashMap<>();
         FieldsSettingsService service = Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class);
         if (service != null) {
@@ -189,6 +184,14 @@ public class DataTableColumnsFactory {
             }
         }
         return settings;
+    }
+
+    static Map<String, FieldsSettingsEntity> getNestedSettings(Map<String, FieldsSettingsEntity> settings, String prefix) {
+        Map<String, FieldsSettingsEntity> nested = new HashMap<>();
+        settings.forEach((name, setting) -> {
+            if (name.startsWith(prefix)) nested.put(name.substring(prefix.length()), setting);
+        });
+        return nested;
     }
 
     /**
@@ -359,7 +362,7 @@ public class DataTableColumnsFactory {
             }
         } else {
             Field[] declaredFields = AuditEntityListener.getDeclaredFieldsTwoLevels(dto);
-            Map<String, FieldsSettingsEntity> settings = getFieldsSettings();
+            Map<String, FieldsSettingsEntity> settings = getFieldsSettings(dto);
 
             for (Field declaredField : declaredFields) {
                 if (!declaredField.isAnnotationPresent(sk.iway.iwcm.system.datatable.annotations.DataTableColumn.class)) {
