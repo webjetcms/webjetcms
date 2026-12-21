@@ -86,7 +86,7 @@ Seznam domén web stránek ze kterých přišli návštěvníci na vaši web str
 
 > Na jaké URL adresy/stránky vede "někde" odkaz, ale stránka/URL již neexistuje?
 
-Tabulka uvádí, kolik požadavků na jednotlivé URL adresy skončilo v každém týdnu chybou HTTP 404. V rámci zvoleného období můžete výsledky zúžit pomocí filtrů **Rok** a **Týden** v záhlaví tabulky. Chcete-li zobrazit konkrétní týden, zadejte jeho číslo do polí **Od** i **Do**. Pokud zvolené období zahrnuje více let, zadejte požadovaný rok také do obou polí filtru **Rok**.
+Tabulka uvádí počty požadavků s chybou HTTP 404 podle týdne, URL adresy a chybové hlášky. Filtr data zahrnuje každý týden, který alespoň částečně spadá do zvoleného období. V rámci zvoleného období můžete výsledky zúžit pomocí filtrů **Rok** a **Týden** v záhlaví tabulky. Chcete-li zobrazit konkrétní týden, zadejte jeho číslo do polí **Od** i **Do**. Pokud zvolené období zahrnuje více let, zadejte požadovaný rok také do obou polí filtru **Rok**.
 
 Graf a tabulku můžete dále v hlavním horním filtru filtrovat podle URL výrazu (vyhledává se v režimu obsahuje). Můžete tak zúžit zobrazení pouze pro zadaný výraz (např. ```/files/``` nebo ```.pdf``` zobrazí odkazy na chybějící soubory).
 

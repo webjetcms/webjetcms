@@ -1,9 +1,11 @@
 package sk.iway.iwcm.stat;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -16,9 +18,12 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -145,6 +150,46 @@ public class StatNewDB
 		return suffixArray;
 	}
 
+	/** Monthly tables are created on first write. Reports only read the requested months that already exist. */
+	public static String[] getExistingTableSuffixes(String tableName, long dateFrom, long dateTo)
+	{
+		String[] suffixes = getTableSuffix(tableName, dateFrom, dateTo);
+		if (suffixes.length == 0 || (suffixes.length == 1 && suffixes[0].isEmpty())) return suffixes;
+
+		Set<String> available = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		try (Connection connection = DBPool.getConnection())
+		{
+			DatabaseMetaData metadata = connection.getMetaData();
+			String prefix = metadata.storesUpperCaseIdentifiers() ? tableName.toUpperCase(Locale.ROOT) : tableName;
+			String schema = getReportSchema(connection, metadata);
+			try (ResultSet tables = metadata.getTables(connection.getCatalog(), schema, prefix + "%", new String[]{"TABLE"}))
+			{
+				while (tables.next())
+				{
+					// The schema parameter is a pattern, so an underscore can also match another schema.
+					if (schema == null || schema.equals(tables.getString("TABLE_SCHEM")))
+						available.add(tables.getString("TABLE_NAME"));
+				}
+			}
+		}
+		catch (SQLException ex)
+		{
+			throw new IllegalStateException("Cannot read statistics tables for " + tableName, ex);
+		}
+		return Arrays.stream(suffixes).filter(suffix -> available.contains(tableName + suffix)).toArray(String[]::new);
+	}
+
+	private static String getReportSchema(Connection connection, DatabaseMetaData metadata) throws SQLException
+	{
+		if (!metadata.supportsSchemasInDataManipulation()) return null;
+		String driver = metadata.getDriverName();
+		if (driver != null && driver.toLowerCase(Locale.ROOT).contains("jtds")) return null;
+		try {
+			return connection.getSchema();
+		} catch (SQLFeatureNotSupportedException ignored) {
+			return null;
+		}
+	}
 
 	public static String getTableSuffix(String tableName)
 	{

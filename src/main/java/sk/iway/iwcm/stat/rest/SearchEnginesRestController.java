@@ -63,7 +63,7 @@ public class SearchEnginesRestController extends DatatableRestControllerV2<Searc
                 @RequestParam("rootDir") int rootGroupId) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        String rootGroupIdQuery = FilterHeaderDto.groupIdToQuery(rootGroupId);
+        String rootGroupIdQuery = FilterHeaderDto.groupIdToQuery(StatService.getReportingRootGroupId(rootGroupId, getUser()));
         return StatService.getSearchEnginesPieChartData(dateRangeArr[0], dateRangeArr[1], rootGroupIdQuery);
     }
 
@@ -75,11 +75,11 @@ public class SearchEnginesRestController extends DatatableRestControllerV2<Searc
             @RequestParam("rootDir") Integer rootDir,
             @RequestParam("webPage") Integer webPage) {
 
-        return SeoService.getSearchEnginesSelectValues(dayDate, rootDir, webPage);
+        return SeoService.getSearchEnginesSelectValues(dayDate, StatService.getReportingRootGroupId(rootDir, getUser()), webPage);
     }
 
     @RequestMapping(value="/webPageSelect", params={"rootDir"})
     public Map<Integer, String> getWebPageSelectValues(@RequestParam("rootDir") int rootGroupId) {
-        return SeoService.getWebPageSelectValues(rootGroupId, docDetailsRepository);
+        return SeoService.getWebPageSelectValues(StatService.getReportingRootGroupId(rootGroupId, getUser()), docDetailsRepository);
     }
 }

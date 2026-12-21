@@ -141,13 +141,28 @@ Scenario('Restaurant menu date reset and navigation', async ({ I, DT, i18n }) =>
     await testDateInputValue(I, formattedDay());
 });
 
-Scenario('priority logic test', async ({I, DT, DTE}) => {
+Data([
+    { pendingDate: "" },
+    { pendingDate: "28.11.2023" },
+    { pendingDate: "20.11.2023", failedReload: true }
+]).Scenario('priority logic test', async ({ I, DT, DTE, current }) => {
     I.amOnPage("/apps/restaurant-menu/admin/");
 
     DT.setExtfilterDate("27.11.2023");
-    // Clearing the input without searching must keep Create on the displayed day.
-    I.fillField("#menuDataTable_extfilter .dt-filter-from-dayDate", "");
+    // Both unsubmitted and failed searches must leave Create and priority on the displayed day.
+    I.fillField("#menuDataTable_extfilter .dt-filter-from-dayDate", current.pendingDate);
     I.pressKey("Escape");
+    await testDateInputValue(I, current.pendingDate);
+    if (current.failedReload) {
+        const search = "**/admin/rest/restaurant-menu/menu/search/findByColumns*";
+        await I.mockRoute(search, route => route.fulfill({ json: { error: "autotest menu unavailable" } }));
+        I.clickCss("#menuDataTable_extfilter button.dt-filtrujem-dayDate");
+        I.waitForText("autotest menu unavailable", 10, ".toast-message");
+        await I.stopMockingRoute(search);
+        DT.checkTableCell("menuDataTable", 1, 3, "27.11.2023");
+        await testDateInfoInput(I, "48. týždeň - 2023");
+    }
+
     I.click(DT.btn.menu_add_button);
     DTE.waitForEditor("menuDataTable");
     I.pressKey("Escape"); //close date dialog
@@ -224,8 +239,7 @@ Scenario('all menu types test', async ({I}) => {
 });
 
 async function testDateInfoInput(I, value) {
-    let info_box = await I.grabValueFrom("#dateStatus");
-    I.assertEqual(value, info_box);
+    await I.waitForValue("#dateStatus", value, 10);
 }
 
 async function testDateInputValue(I, value) {

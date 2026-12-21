@@ -422,9 +422,9 @@ export class WebPagesDatatable {
                         let row = selectedRows[i];
                         if($("#pills-waiting-tab").hasClass("active")) {
                             //pre schvalovanie mame otocene docId a historyId
-                            window.open("/apps/stat/admin/top-details/?docId="+row.historyId+"&dateRange=");
+                            window.open("/apps/stat/admin/top-details/?docId="+row.historyId);
                         } else {
-                            window.open("/apps/stat/admin/top-details/?docId="+row.docId+"&dateRange=");
+                            window.open("/apps/stat/admin/top-details/?docId="+row.docId);
                         }
                     }
                 },

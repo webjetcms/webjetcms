@@ -4,13 +4,20 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -469,101 +476,136 @@ public class StatTableDB {
 			String countRange, String yearRange, String weekRange, boolean withoutBots)
 	{
 		List<Column> ret = new ArrayList<>();
+		if (from == null || to == null || from.after(to) || max_size <= 0) return ret;
 
-		String whitelistedQuery = "";
-		if(withoutBots)
-			whitelistedQuery = StatNewDB.getWhiteListedUAQuery();
-
-		String[] suffixes = StatNewDB.getTableSuffix("stat_error", from.getTime(), to.getTime());
-		for (int s=(suffixes.length-1); s>=0; s--)
+		List<Object> params = new ArrayList<>();
+		String filter = " WHERE " + getErrorDateCondition(from, to, params);
+		filter += DB.getSqlQueryDatatable("url", url, true, params);
+		filter += DB.getSqlQueryDatatable("query_string", errorText, true, params);
+		filter += DB.getSqlQueryDatatable("year", yearRange, true, params);
+		filter += DB.getSqlQueryDatatable("week", weekRange, true, params);
+		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"))
 		{
+			filter += " AND (domain_id=0 OR domain_id=?) ";
+			params.add(CloudToolsForCore.getDomainId());
+		}
+		if (withoutBots) filter += StatNewDB.getWhiteListedUAQuery();
 
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
+		// Filter the displayed total after combining counters from different browsers.
+		filter += " GROUP BY url, year, week, query_string";
+		String countCondition = DB.getSqlQueryDatatable("SUM(count)", countRange, false, params);
+		if (!countCondition.isEmpty()) filter += " HAVING " + countCondition;
+		filter += " ORDER BY year DESC, week DESC, count DESC, url DESC, query_string DESC";
 
-			String sql = "SELECT DISTINCT year, week, url, query_string, sum(count) as count FROM stat_error"+suffixes[s]+" ";
-			sql += StatDB.getYearTimeSQL(from, to, true);
+		// Even a single selected day can belong to a week recorded in two different months.
+		ZoneId zone = ZoneId.systemDefault();
+		long monday = Instant.ofEpochMilli(from.getTime()).atZone(zone).toLocalDate()
+				.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(zone).toInstant().toEpochMilli();
+		long sunday = Instant.ofEpochMilli(to.getTime()).atZone(zone).toLocalDate()
+				.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).atStartOfDay(zone).toInstant().toEpochMilli();
+		String[] suffixes = StatNewDB.getExistingTableSuffixes("stat_error", monday, sunday);
+		if (suffixes.length == 0) return ret;
 
-			List<Object> params = new ArrayList<>();
-			sql += DB.getSqlQueryDatatable("url", url, true, params);
-			sql += DB.getSqlQueryDatatable("query_string", errorText, true, params);
-			sql += DB.getSqlQueryDatatable("count", countRange, true, params);
-			sql += DB.getSqlQueryDatatable("year", yearRange, true, params);
-			sql += DB.getSqlQueryDatatable("week", weekRange, true, params);
+		// A week may span two monthly tables. Apply the count filter and row limit to the whole week.
+		String source = "stat_error" + suffixes[0];
+		if (suffixes.length > 1)
+		{
+			StringJoiner tables = new StringJoiner(" UNION ALL ", "(", ") errors");
+			for (String suffix : suffixes)
+				tables.add("SELECT year, week, url, query_string, count, browser_ua_id, domain_id FROM stat_error" + suffix);
+			source = tables.toString();
+		}
+		String sql = "SELECT year, week, url, query_string, SUM(count) AS count FROM " + source + filter;
+		Logger.debug(StatTableDB.class, "getErrorPages sql:"+sql);
 
-			if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true)
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
+			DB.getSqlParamsDatatable(params, ps, 1);
+			try (ResultSet rs = ps.executeQuery())
 			{
-				sql += " AND (domain_id=0 OR domain_id="+CloudToolsForCore.getDomainId()+") ";
-			}
-
-			//remove bots
-			sql += whitelistedQuery;
-
-			sql += " GROUP BY url, year, week, query_string ORDER BY year DESC, week DESC, count DESC, url DESC, query_string DESC";
-
-			Logger.debug(StatTableDB.class, "getErrorPages sql:"+sql);
-
-			try
-			{
-				db_conn = DBPool.getConnection();
-				ps = db_conn.prepareStatement(sql);
-
-				int psCounter = 1;
-				psCounter = DB.getSqlParamsDatatable(params, ps, psCounter);
-
-				rs = ps.executeQuery();
-
-				Column col;
-				int count = 0;
-
-				//there can be multiple rows with different browser_ua_id, we need to group them into one column object
-				while (rs.next() && count < max_size)
+				for (int count = 0; count < max_size && rs.next(); count++)
 				{
-					col = new Column();
+					Column col = new Column();
 					col.setIntColumn1(rs.getInt("year"));
 					col.setIntColumn2(rs.getInt("week"));
 					col.setColumn3(DB.getDbString(rs, "url"));
 					col.setColumn4(DB.getDbString(rs, "query_string"));
 					col.setIntColumn5(rs.getInt("count"));
 					ret.add(col);
-					count++;
-				}
-
-				rs.close();
-				ps.close();
-				db_conn.close();
-
-				rs = null;
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				logError(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
 				}
 			}
 		}
+		catch (Exception ex)
+		{
+			logError(ex);
+		}
+		return ret;
+	}
 
-		return (ret);
+	/** Match the calendar year and Monday-based week stored by StatDB.addError, including partial weeks. */
+	private static String getErrorDateCondition(java.util.Date from, java.util.Date to, List<Object> params)
+	{
+		Calendar start = Calendar.getInstance();
+		start.setFirstDayOfWeek(Calendar.MONDAY);
+		start.setTime(from);
+		Calendar end = (Calendar) start.clone();
+		end.setTime(to);
+
+		int firstYear = start.get(Calendar.YEAR);
+		int lastYear = end.get(Calendar.YEAR);
+		int firstDay = start.get(Calendar.DAY_OF_YEAR);
+		int lastDay = end.get(Calendar.DAY_OF_YEAR);
+		if (firstYear == lastYear) return getErrorYearCondition(start, firstDay, lastDay, params);
+
+		// Only the two boundary years need week lists, regardless of the length of the range.
+		String condition = getErrorYearCondition(start, firstDay, start.getActualMaximum(Calendar.DAY_OF_YEAR), params);
+		if (lastYear > firstYear + 1)
+		{
+			condition += " OR year BETWEEN ? AND ?";
+			params.add(firstYear + 1);
+			params.add(lastYear - 1);
+		}
+		return "(" + condition + " OR " + getErrorYearCondition(end, 1, lastDay, params) + ")";
+	}
+
+	private static String getErrorYearCondition(Calendar calendar, int firstDay, int lastDay, List<Object> params)
+	{
+		params.add(calendar.get(Calendar.YEAR));
+		Set<Integer> weeks = new LinkedHashSet<>();
+		for (int day = firstDay; day <= lastDay; day++)
+		{
+			calendar.set(Calendar.DAY_OF_YEAR, day);
+			weeks.add(calendar.get(Calendar.WEEK_OF_YEAR));
+		}
+		return "(year=? AND " + DB.getInCondition("week", weeks, params) + ")";
+	}
+
+	public static List<Column> getSearchEngines(int maxRows, FilterHeaderDto filter)
+	{
+		String conditions = Tools.getStringValue(filter.getRootGroupIdQuery(), "");
+		List<Object> params = new ArrayList<>();
+		if (Tools.isNotEmpty(filter.getSearchEngineName()))
+		{
+			conditions += " AND server = ? ";
+			params.add(filter.getSearchEngineName());
+		}
+		if (filter.getWebPageId() != null && filter.getWebPageId() != -1)
+		{
+			conditions += " AND doc_id = ? ";
+			params.add(filter.getWebPageId());
+		}
+
+		if (filter.getChartType() == ChartType.PIE_DONUT)
+			return getSearchEnginesCount(maxRows, filter.getDateFrom(), filter.getDateTo(), conditions, "", params);
+		return getSearchEnginesQuery(maxRows, filter.getDateFrom(), filter.getDateTo(), conditions, params);
 	}
 
 	public static List<Column> getSearchEnginesQuery(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
+	{
+		return getSearchEnginesQuery(maxRows, from, to, groupIdsQuery, Collections.emptyList());
+	}
+
+	private static List<Column> getSearchEnginesQuery(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery, List<Object> params)
 	{
 		if (groupIdsQuery == null)
 			groupIdsQuery = "";
@@ -571,8 +613,8 @@ public class StatTableDB {
 		Map<String, Number> map = new HashMap<>();
 
 		String[] suffixes;
-		if (from != null && to != null) suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		else suffixes = StatNewDB.getTableSuffix("stat_searchengine", 0, Tools.getNow());
+		if (from != null && to != null) suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", from.getTime(), to.getTime());
+		else suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", 0, Tools.getNow());
 
 		for (int s=0; s<suffixes.length; s++)
 		{
@@ -594,11 +636,13 @@ public class StatTableDB {
 				if (sql.toLowerCase().indexOf("group by")==-1) sql += "GROUP BY s.query";
 
 				ps = db_conn.prepareStatement(sql);
+				int psCount = 1;
 				if (from != null && to != null)
 				{
-					ps.setTimestamp(1, new Timestamp(from.getTime()));
-					ps.setTimestamp(2, new Timestamp(to.getTime()));
+					ps.setTimestamp(psCount++, new Timestamp(from.getTime()));
+					ps.setTimestamp(psCount++, new Timestamp(to.getTime()));
 				}
+				DB.getSqlParamsDatatable(params, ps, psCount);
 				rs = ps.executeQuery();
 				//iteruj cez riadky
 				while (rs.next() )
@@ -683,11 +727,16 @@ public class StatTableDB {
 	 */
 	public static List<Column> getSearchEnginesCount(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery, String seoKeyword)
 	{
+		return getSearchEnginesCount(maxRows, from, to, groupIdsQuery, seoKeyword, Collections.emptyList());
+	}
+
+	private static List<Column> getSearchEnginesCount(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery, String seoKeyword, List<Object> params)
+	{
 		Map<String, Number> map = new HashMap<>();
 
 		String[] suffixes;
-		if (from != null && to != null) suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		else suffixes = StatNewDB.getTableSuffix("stat_searchengine", 0, Tools.getNow());
+		if (from != null && to != null) suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", from.getTime(), to.getTime());
+		else suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", 0, Tools.getNow());
 		for (int s=0; s<suffixes.length; s++)
 		{
 			Connection db_conn = null;
@@ -713,7 +762,7 @@ public class StatTableDB {
 				sql += " ORDER BY total DESC";
 
 				ps = db_conn.prepareStatement(sql);
-				int psCount = 1;
+				int psCount = DB.getSqlParamsDatatable(params, ps, 1);
 				if (from != null && to != null)
 				{
 					ps.setTimestamp(psCount++, new Timestamp(from.getTime()));
@@ -1094,9 +1143,15 @@ public class StatTableDB {
 	 */
 	public static List<Column> getQueries(java.util.Date from, java.util.Date to, String query)
 	{
-		List<Column> ret = new ArrayList<>();
+		return getQueries(from, to, query, -1);
+	}
 
-		String[] suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
+	public static List<Column> getQueries(java.util.Date from, java.util.Date to, String query, int rootGroupId)
+	{
+		List<Column> ret = new ArrayList<>();
+		String groupFilter = FilterHeaderDto.groupIdToQuery(rootGroupId);
+
+		String[] suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", from.getTime(), to.getTime());
 		for (int s=0; s<suffixes.length; s++)
 		{
 			Connection db_conn = null;
@@ -1107,12 +1162,7 @@ public class StatTableDB {
 				db_conn = DBPool.getConnection();
 
 				String sql = "SELECT * FROM stat_searchengine"+suffixes[s]+" s WHERE "+DB.fixAiCiCol("s.query")+" = ?";
-
-
-				sql += " AND search_date >= ? AND search_date <= ? ";
-
-
-				sql += "ORDER BY search_date ASC";
+				sql += " AND search_date >= ? AND search_date <= ? " + groupFilter + " ORDER BY search_date ASC";
 
 				ps = db_conn.prepareStatement(sql);
 				ps.setString(1, DB.fixAiCiValue(query));

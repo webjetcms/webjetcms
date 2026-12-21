@@ -40,29 +40,18 @@
         $("#pills-dateRange-tab").html("");
         $("div#docNewDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
-        let lineChartVariantA;
-        let lineChartVariantB;
-        let lineChartVariantPercentual;
+        const params = new URLSearchParams(window.location.search);
+        const docId = params.get("docId");
+        const chartsReady = window.initAmcharts();
+        const charts = new Map();
+        const yAxeNames = ChartTools.getLineChartYAxeNameObjs(
+            ["visits", "sessions", "uniqueUsers"],
+            ["stat.visits.js", "stat.sessions.js", "stat.unique_users.js"]
+        );
 
-        let docId;
-        let dateRange;
-        //If variant B data length < 1 (or null) then false (we dont show empty B variant graphs and columns)
-        let isBvariantVisible = false;
-        let isBvariantPerVisible = false;
+        $.get(docNewUrl + "doc-title", { docId }, title => $("span.statPageTitle").text(title));
 
-        WJ.showLoader();
-
-        //set docId from url
-        parseUrlParams();
-
-        $.get({
-            url: docNewUrl+"doc-title?docId="+docId,
-            success: function(response) {
-                //console.log("response=", response);
-                $("span.statPageTitle").text(response);
-            }
-        });
-
+        WJ.DataTable.mergeColumns(docNewColumns, { name: "dayDate", filter: false });
         docNewDataTable = WJ.DataTable({
             url: docNewUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -70,12 +59,14 @@
             id: "docNewDataTable",
             idAutoOpener: false,
             autoHeight: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch: ChartTools.getDetailSearchCriteria(ChartTools.getSearchCriteria(), params.get("dateRange")),
             onPreXhr: function(TABLE, e, settings, data) {
-                //console.log('onPreXhr, docId=', docId);
-                data.fixed_dayDate = dateRange;
                 data.fixed_docId = docId;
-                data.fixed_chartType = ChartTools.ChartType.Not_Chart;
+                // The line response includes the table columns plus dayDate for the chart.
+                data.fixed_chartType = ChartTools.ChartType.Line;
+            },
+            onXhr: function(TABLE, e, settings, json) {
+                updateCharts(TABLE, json);
             },
             summary: {
                 mode: "all",
@@ -91,6 +82,13 @@
         docNewDataTable.hideButton("celledit");
         docNewDataTable.hideButton("remove");
 
+        // Only the main table restores the date inputs. Keep all reports on its applied range.
+        let dateRange = ChartTools.getDateRange(null);
+        function setTrafficParams(TABLE, e, settings, data) {
+            data.fixed_dayDate = dateRange;
+            data.fixed_docId = docId;
+        }
+
         incomingDataTable = WJ.DataTable({
             url: incomingUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -99,12 +97,7 @@
             idAutoOpener: false,
             noAll: true,
             autoHeight: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
-            onPreXhr: function(TABLE, e, settings, data) {
-                //console.log('onPreXhr incomming, docId=', docId);
-                data.fixed_dayDate = dateRange;
-                data.fixed_docId = docId;
-            },
+            onPreXhr: setTrafficParams,
             summary: {
                 mode: "all",
                 columns: ["count"],
@@ -127,12 +120,7 @@
             noAll: true,
             idAutoOpener: false,
             autoHeight: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
-            onPreXhr: function(TABLE, e, settings, data) {
-                //console.log('onPreXhr outgoing, docId=', docId);
-                data.fixed_dayDate = dateRange;
-                data.fixed_docId = docId;
-            },
+            onPreXhr: setTrafficParams,
             summary: {
                 mode: "all",
                 columns: ["count"],
@@ -147,239 +135,79 @@
         outgoingDataTable.hideButton("celledit");
         outgoingDataTable.hideButton("remove");
 
-        //Create and set amcharts
-        createAmcharts();
-
-        //Onchange events - update amcharts + tables
-        $("#docNewDataTable_extfilter").on("click", "button.filtrujem", function() {
-            updateTablesAndCharts(true);
-            ChartTools.saveSearchCriteria(docNewDataTable.DATA);
+        $("#docNewDataTable_extfilter").on("click", ".dt-filtrujem-dayDate", function() {
+            dateRange = ChartTools.getDateRange(null);
+            ChartTools.saveDetailSearchCriteria(docNewDataTable.DATA, { docId }, "dateRange");
+            docNewDataTable.ajax.reload();
+            incomingDataTable.ajax.reload();
+            outgoingDataTable.ajax.reload();
         });
 
-        async function createAmcharts() {
+        function renderChart(chartDivId, data, chartTitle = "") {
+            const chartData = ChartTools.convertDataForLineChart(data);
+            let chart = charts.get(chartDivId);
+            if (chart) {
+                chart.chartData = chartData;
+                return ChartTools.updateChart(chart);
+            }
+            chart = new ChartTools.LineChartForm({ yAxeNames, xAxeName: "dayDate", chartTitle, chartDivId, chartData });
+            charts.set(chartDivId, chart);
+            return ChartTools.createAmchart(chart);
+        }
+
+        async function updateCharts(table, json) {
             WJ.showLoader();
+            $("#graphsDiv_2, #graphsDiv_3").hide();
+            const dayDate = ChartTools.getAppliedDateRange(table);
+            const variantUrl = docNewUrl + "b-variant";
+            try {
+                await chartsReady;
+                if (table.DATA.json !== json) return;
 
-            window.initAmcharts().then(module => {
-                $.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
-                    let yAxeNames =
-                        ChartTools.getLineChartYAxeNameObjs(
-                            ["visits", "sessions", "uniqueUsers"],
-                            ["stat.visits.js", "stat.sessions.js", "stat.unique_users.js"]
-                        );
+                // Sorting chart points must not change the order of the table response.
+                const rows = [...json.data];
+                await renderChart("topDetails-lineVariantA", { "": rows });
+                const [variant, adjusted] = await Promise.all([
+                    $.getJSON(variantUrl, { docId, dayDate, percentual: false }),
+                    $.getJSON(variantUrl, { docId, dayDate, percentual: true })
+                ]);
+                if (table.DATA.json !== json) return;
+                if (!Array.isArray(variant) || !Array.isArray(adjusted)) throw new Error("Invalid variant data");
 
-                    lineChartVariantA = new ChartTools.LineChartForm(yAxeNames, "dayDate", '', "topDetails-lineVariantA", convertData(aVariantResult['content'], ""), ChartTools.DateType.Auto);
-                    ChartTools.createAmchart(lineChartVariantA);
-
-                    //B Variant chart data
-                    $.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
-
-                        lineChartVariantB = new ChartTools.LineChartForm(yAxeNames, "dayDate", 'B', "topDetails-lineVariantB", convertData(bVariantResult, ""), ChartTools.DateType.Auto);
-                        ChartTools.createAmchart(lineChartVariantB);
-
-                        //If B variant has no data , hide this graphs
-                        if(bVariantResult == null || bVariantResult.length < 1) {
-                            $("#graphsDiv_2").toggle(false);
-                            //No B varinat data, hide B variant columns
-                            setBVariantColumns(null);
-                        } else {
-                            isBvariantVisible = true;
-                            let bVarinatData = convertData(bVariantResult, "newData").get('newData');
-                            setBVariantColumns(bVarinatData);
-                        }
-
-                        //B Variant chart data - percentual
-                        $.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
-                            //All 3 graphs share same data (just diff values are showed)
-                            let convertedData = convertDataToBvariant(aVariantResult['content'], bVariantPerResult);
-                            lineChartVariantPercentual = new ChartTools.LineChartForm(yAxeNames, "dayDate", '', "topDetails-linePercentual", convertedData, ChartTools.DateType.Auto);
-                            ChartTools.createAmchart(lineChartVariantPercentual);
-
-                            //If B variant percentula has no data , hide this graphs
-                            if(bVariantPerResult == null || bVariantPerResult.length < 1)
-                                $("#graphsDiv_3").toggle(false);
-                            else
-                                isBvariantPerVisible = true;
-
-                            //After load data
-                            WJ.hideLoader();
-                        }});
-                    }});
-                }});
-            });
-        }
-
-        function itemToObject(itemToConvert) {
-            let tmpObject = {};
-
-            tmpObject = {
-                'visits' : itemToConvert['visits'],
-                'sessions' : itemToConvert['sessions'],
-                'uniqueUsers' : itemToConvert['uniqueUsers'],
-                'dayDate' : itemToConvert['dayDate']
-            };
-            return tmpObject;
-        }
-
-        function convertData(dataToConvert, datasetName) {
-            let tmpMapArray = [];
-            let convertedDataMap = new Map();
-
-            //Return empty array if there are no any data to convert
-            if(dataToConvert == undefined || dataToConvert === null) {
-                return [];
-            }
-            //Loop dataToConvert and transform them to array of objects (needed data format for charts !!)
-            for(i = 0; i < dataToConvert.length; i++) {
-                tmpMapArray[tmpMapArray.length] = itemToObject(dataToConvert[i]);
-            }
-
-            //Need too be converted to map (line chart logic requires)
-            convertedDataMap.set(datasetName, tmpMapArray);
-            return convertedDataMap;
-        }
-
-        function convertDataToBvariant(aVariantData, bVariantData) {
-            let tmpMapArrayAvariant = [];
-            let tmpMapArrayBvariant = [];
-            let convertedDataMap = new Map();
-
-            //Loop dataToConvert and transform them to array of objects (needed data format for charts !!)
-            for(i = 0; i < aVariantData.length; i++)
-                tmpMapArrayAvariant[tmpMapArrayAvariant.length] = itemToObject(aVariantData[i]);
-
-            for(i = 0; i < bVariantData.length; i++)
-                tmpMapArrayBvariant[tmpMapArrayBvariant.length] = itemToObject(bVariantData[i]);
-
-            //Need too be converted to map (line chart logic requires)
-            convertedDataMap.set("A variant", tmpMapArrayAvariant);
-            convertedDataMap.set("B variant", tmpMapArrayBvariant);
-            return convertedDataMap;
-        }
-
-        function getGraphUrl(bVariant, percentual) {
-            let tmpDefURL = "/admin/rest/stat/doc-new";
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            if(!bVariant) {
-                tmpDefURL += "/search/findByColumns?";
-                tmpDefURL += "searchDayDate=" + searchDateValue;
-                tmpDefURL += "&docId=" + docId;
-                tmpDefURL += "&chartType=" + ChartTools.ChartType.Line;
-            } else {
-                tmpDefURL += "/b-variant";
-                tmpDefURL += "?docId=" + docId;
-                tmpDefURL += "&dayDate=" + searchDateValue;
-                tmpDefURL += "&percentual=" + percentual;
-            }
-            return tmpDefURL;
-        }
-
-        async function updateTablesAndCharts(isDateChanged) {
-            WJ.showLoader();
-
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            /*  If date is changed, datatable will change url by adding /find/searchByColumns but our url allready contain /all, so its not gonna work together.
-                For this reason we need change whole url. Isnt looking good but its necessary. The reason is becuase this pagse is open from another and
-                we need set params to table url from the start (normaly table url contain url without /all and params).
-            */
-            if(searchDateValue == undefined || searchDateValue == null) {
-                searchDateValue = dateRange;
-                //Update dateRange value docNewUrl
-                docNewDataTable.setAjaxUrl(WJ.urlUpdateParam(docNewUrl, "searchDayDate", searchDateValue));
-                //Add new param
-
-                //Reload table values
-                docNewDataTable.ajax.reload();
-            } else {
-                dateRange = searchDateValue;
-                //Set url from the ground
-                //Reload table values
-                docNewDataTable.ajax.reload();
-            }
-
-            setTimeout(function() {
-                $.ajax({url: getGraphUrl(false, false), success: function(aVariantResult) {
-                    lineChartVariantA.chartData = convertData(aVariantResult['content'], undefined);
-                    ChartTools.updateChart(lineChartVariantA);
-
-                    $.ajax({url: getGraphUrl(true, false), success: function(bVariantResult) {
-                        lineChartVariantB.chartData = convertData(bVariantResult, undefined);
-                        ChartTools.updateChart(lineChartVariantB);
-
-                            //If B variant has no data , hide this graphs
-                            if(bVariantResult == null || bVariantResult.length < 1) {
-                                $("#graphsDiv_2").toggle(false);
-                                //No B varinat data, hide B variant columns
-                                setBVariantColumns(null);
-                            } else {
-                                isBvariantVisible = true;
-                                let bVarinatData = convertData(bVariantResult, "newData").get('newData');
-                                setBVariantColumns(bVarinatData);
-                            }
-
-                        //B Variant chart data - percentual
-                        $.ajax({url: getGraphUrl(true, true), success: function(bVariantPerResult) {
-                            //All 3 graphs share same data (just diff values are showed)
-                            let convertedData = convertDataToBvariant(aVariantResult['content'], bVariantPerResult);
-                            lineChartVariantPercentual.chartData = convertedData;
-                            ChartTools.updateChart(lineChartVariantPercentual);
-
-                            //If B variant percentula has no data , hide this graphs
-                            if(bVariantPerResult == null || bVariantPerResult.length < 1) {
-                                $("#graphsDiv_3").toggle(false);
-                                isBvariantPerVisible = false; }
-                            else {
-                                $("#graphsDiv_3").toggle(true);
-                                isBvariantPerVisible = true; }
-
-                            WJ.hideLoader();
-                        }});
-                    }});
-                }});
-            }, 500);
-
-            //If changed value isnt dateRange do not update this tables (this tables arent affected by stat type change)
-            if(isDateChanged) {
-                setTimeout(function() {
-                    //Reload table values
-                    incomingDataTable.ajax.reload();
-                }, 500);
-
-                setTimeout(function() {
-                    //Reload table values
-                    outgoingDataTable.ajax.reload();
-                }, 500);
+                setVariantColumns(table, variant);
+                $("#graphsDiv_2").toggle(variant.length > 0);
+                $("#graphsDiv_3").toggle(variant.length > 0 && adjusted.length > 0);
+                if (variant.length > 0) {
+                    await renderChart("topDetails-lineVariantB", { "": variant }, "B");
+                    if (adjusted.length > 0) await renderChart("topDetails-linePercentual", { "A variant": rows, "B variant": adjusted });
+                }
+            } catch (error) {
+                if (table.DATA.json !== json) return;
+                setVariantColumns(table, []);
+                $("#graphsDiv_2, #graphsDiv_3").hide();
+                WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
+            } finally {
+                if (table.DATA.json === json) WJ.hideLoader();
             }
         }
 
-        //Set B varinat columns values and visibility
-        function setBVariantColumns(bVArinatData) {
-            if(isBvariantVisible) {
-                docNewDataTable.rows().every( function ( rowIdx, tableLoop, rowLoop ) {
-                    var data = this.data();
-                    if(rowIdx < bVArinatData.length) {
-                        data['visitsVarinatB'] = bVArinatData[rowIdx]['visits'];
-                        data['sessionsVarinatB'] = bVArinatData[rowIdx]['sessions'];
-                        data['uniqueUsersVarinatB'] = bVArinatData[rowIdx]['uniqueUsers'];
-                    } else {
-                        data['visitsVarinatB'] = 0;
-                        data['sessionsVarinatB'] = 0;
-                        data['uniqueUsersVarinatB'] = 0;
-                    }
-                    this.data(data);
-                } );
+        function setVariantColumns(table, variant) {
+            // Either version can have days without visits, so row indexes need not match.
+            const dayKey = row => [row.year, row.month, row.day].join("-");
+            const byDay = new Map(variant.map(row => [dayKey(row), row]));
+            const visible = byDay.size > 0;
+            if (visible) {
+                table.rows().every(function() {
+                    const row = this.data();
+                    const other = byDay.get(dayKey(row));
+                    row.visitsVarinatB = other?.visits ?? 0;
+                    row.sessionsVarinatB = other?.sessions ?? 0;
+                    row.uniqueUsersVarinatB = other?.uniqueUsers ?? 0;
+                    this.data(row);
+                });
             }
-            docNewDataTable.column(9).visible(isBvariantVisible);
-            docNewDataTable.column(10).visible(isBvariantVisible);
-            docNewDataTable.column(11).visible(isBvariantVisible);
-        }
-
-        function parseUrlParams() {
-            const queryString = window.location.search;
-            const urlParams = new URLSearchParams(queryString);
-            docId = urlParams.get('docId');
-            dateRange = urlParams.get('dateRange');
+            table.columns(["visitsVarinatB:name", "sessionsVarinatB:name", "uniqueUsersVarinatB:name"]).visible(visible);
+            if (visible) table.draw(false);
         }
     });
 </script>

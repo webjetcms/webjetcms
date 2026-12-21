@@ -19,6 +19,12 @@ function navigateAndSetDates(I, DT, dateFrom, dateTo) {
     DT.waitForLoader();
 }
 
+async function checkDateFilterCleared(I) {
+    I.dontSeeElement("#dt-filter-labels-link-dayDate");
+    I.assertEqual(await I.grabValueFrom(".dt-extfilter-dayDate .dt-filter-from-dayDate"), "");
+    I.assertEqual(await I.grabValueFrom(".dt-extfilter-dayDate .dt-filter-to-dayDate"), "");
+}
+
 Scenario("visits", async ({ I, DT, Document }) => {
     navigateAndSetDates(I, DT, "01.05.2022", "31.05.2022");
 
@@ -48,6 +54,28 @@ Scenario("visits", async ({ I, DT, Document }) => {
     //change from stat months to hours months
     I.clickCss("#statsDataTable_extfilter button[data-stat-type=hours]");
     DT.checkTableRow("statsDataTable", 1, ["1", "0", "159", "12", "3"]);
+
+    // Returning to Days must drop the stored sort by the now hidden Hour column.
+    I.refreshPage();
+    DT.checkTableCell("statsDataTable", 1, 2, "31.07.2022");
+});
+
+Scenario("Traffic keeps the date filter when clearing a column filter", async ({ I, DT }) => {
+    navigateAndSetDates(I, DT, "01.05.2022", "31.05.2022");
+    DT.checkTableCell("statsDataTable", 1, 2, "31.05.2022");
+    DT.filterContains("from-visits", "3");
+    I.seeElement("#dt-filter-labels-link-dayDate");
+    DT.clearFilter("visits");
+    I.dontSeeElement("#dt-filter-labels-link-visits");
+    I.seeElement("#dt-filter-labels-link-dayDate");
+    DT.checkExtfilterDates("01.05.2022", "31.05.2022");
+
+    // A new request must still use May, even after the local filter is removed.
+    I.clickCss("#statsDataTable_extfilter button[data-stat-type=weeks]");
+    DT.checkTableCell("statsDataTable", 1, 2, "2 022");
+    DT.checkTableCell("statsDataTable", 1, 3, "22");
+    DT.clearFilter("dayDate");
+    await checkDateFilterCleared(I);
 });
 
 Scenario("top", async ({ I, DT, Document }) => {
@@ -59,6 +87,99 @@ Scenario("top", async ({ I, DT, Document }) => {
     await Document.compareScreenshotElement("#top-pieVisits", "stat/autotest-top-pieVisits1.png", null, null, 10);
 
     DT.checkTableRow("topDataTable", 2, ["2", "/Jet portal 4/Úvodná stránka/Úvodná stránka", "260", "92", "1"]);
+});
+
+Scenario("Top page details keep the date cleared after refresh", async ({ I, DT }) => {
+    async function checkReportRequests(dayDate) {
+        const reportUrl = "/admin/rest/stat/doc-new/search/findByColumns";
+        I.waitForVisible("#topDetails-lineVariantA canvas", 20);
+        const report = new URL(await I.grabTrafficUrl(reportUrl));
+        I.assertEqual(report.searchParams.get("chartType"), "line");
+        I.assertDeepEqual(report.searchParams.getAll("searchDayDate"), dayDate ? [dayDate] : []);
+        for (const percentual of ["false", "true"]) {
+            I.seeTraffic({
+                name: "Top page B variant",
+                url: "/admin/rest/stat/doc-new/b-variant",
+                parameters: { percentual, dayDate }
+            });
+        }
+        for (const type of ["incoming", "outgoing"]) {
+            I.seeTraffic({
+                name: type,
+                url: "/admin/rest/stat/doc-new-in-out/search/findByColumns",
+                parameters: { type, dayDate }
+            });
+        }
+    }
+
+    navigateAndSetDates(I, DT, "01.05.2022", "31.05.2022");
+    I.amOnPage("/apps/stat/admin/top/");
+    I.waitForVisible("#topDataTable tbody a", 20);
+    I.fillField("#topDataTable_extfilter .dt-filter-from-dayDate", "10.05.2022");
+    I.pressKey("Escape");
+    I.clickCss("#topDataTable tbody tr:first-child a");
+    I.waitForVisible("#topDetails-lineVariantA canvas", 20);
+    I.waitForInvisible(".webjetAnimatedLoader:visible", 20);
+    DT.checkExtfilterDates("01.05.2022", "31.05.2022");
+    const detailsUrl = await I.grabCurrentUrl();
+    const dateRange = new URL(detailsUrl).searchParams.get("dateRange");
+    I.assertTrue(/^daterange:\d+-\d+$/.test(dateRange));
+
+    DT.clearFilter("dayDate");
+    I.waitForInvisible(".webjetAnimatedLoader:visible", 20);
+    I.assertEqual(new URL(await I.grabCurrentUrl()).searchParams.get("dateRange"), "");
+    I.startRecordingTraffic();
+    I.refreshPage();
+    await checkReportRequests("");
+    await checkDateFilterCleared(I);
+    I.stopRecordingTraffic();
+
+    // A saved link should still restore its own period after the global range was cleared.
+    I.startRecordingTraffic();
+    await I.amOnPageAsync(detailsUrl);
+    I.waitForVisible("#dt-filter-labels-link-dayDate", 20);
+    DT.checkExtfilterDates("01.05.2022", "31.05.2022");
+    await checkReportRequests(dateRange);
+    I.stopRecordingTraffic();
+});
+
+Scenario("Top page details align variant visits by date and restore the charts after reset", async ({ I, DT }) => {
+    const report = "**/admin/rest/stat/doc-new/search/findByColumns*";
+    const variants = "**/admin/rest/stat/doc-new/b-variant*";
+    const content = [1, 2].map(day => ({
+        order: day, year: 2022, month: 5, day, dayDate: Date.UTC(2022, 4, day),
+        visits: 20, sessions: 10, uniqueUsers: 5
+    }));
+    await I.mockRoute(report, route => route.fulfill({ json: { content, totalElements: content.length } }));
+    await I.mockRoute(variants, route => {
+        const range = new URL(route.request().url()).searchParams.get("dayDate");
+        // The B version only received visits on the second day.
+        return route.fulfill({ json: range ? [{ ...content[1], visits: 12 }] : [] });
+    });
+
+    await I.amOnPageAsync("/apps/stat/admin/top-details/?docId=1&dateRange=");
+    I.waitForVisible("#topDetails-lineVariantA canvas", 20);
+    I.waitForInvisible(".webjetAnimatedLoader:visible", 20);
+    I.dontSeeElement("#graphsDiv_2");
+
+    DT.setDates("01.05.2022", "02.05.2022", "#docNewDataTable_extfilter");
+    I.waitForVisible("#topDetails-lineVariantB canvas", 20);
+    I.waitForVisible("#topDetails-linePercentual canvas", 20);
+    I.seeElement("#docNewDataTable_wrapper .dt-scroll-head .dt-th-visitsVarinatB");
+    const visits = await I.executeScript(() => docNewDataTable.rows().data().toArray().map(row => [row.day, row.visitsVarinatB]));
+    I.assertDeepEqual(visits.sort(), [[1, 0], [2, 12]]);
+
+    DT.clearFilter("dayDate");
+    I.waitForInvisible("#graphsDiv_2", 20);
+    I.waitForInvisible(".webjetAnimatedLoader:visible", 20);
+    I.dontSeeElement("#graphsDiv_3");
+    I.dontSeeElement("#docNewDataTable_wrapper .dt-scroll-head .dt-th-visitsVarinatB");
+
+    DT.setDates("01.05.2022", "02.05.2022", "#docNewDataTable_extfilter");
+    I.waitForVisible("#topDetails-lineVariantB canvas", 20);
+    I.waitForVisible("#topDetails-linePercentual canvas", 20);
+    await I.stopMockingRoute(variants);
+    await I.stopMockingRoute(report);
 });
 
 Scenario("country", ({ I, DT }) => {
@@ -94,9 +215,29 @@ Scenario("search-engines", async ({ I, DT, Document }) => {
     await Document.compareScreenshotElement("#searchEngines-barQueries", "stat/autotest-barQueries.png", null, null, 5);
     I.forceClick("interway", "#searchEnginesQueryDataTable tbody");
     DT.waitForLoader();
-    DT.checkExtfilterDates("01.05.2022", "31.05.2022");
+    DT.checkExtfilterDates("01.05.2022 00:00", "31.05.2022 00:00");
     I.seeInField("#searchQuery", "interway");
     DT.checkTableRow("searchEnginesDetailsDataTable", 2, ["2", "25.05.2022 08:33:12", "WebJET", "/Jet portal 4/Jet portal 4 - testovacia stranka", "109-230-50-58.dynamic.orange.sk"]);
+});
+
+Scenario("Changing the search engine applies the edited dates to both tables and the detail link", async ({ I, DT }) => {
+    navigateAndSetDates(I, DT, "01.05.2022", "31.05.2022");
+    I.amOnPage("/apps/stat/admin/search-engines/");
+    DT.checkTableCell("searchEnginesQueryDataTable", 1, 2, "kontakt");
+    I.fillField("#searchEnginesQueryDataTable_extfilter .dt-filter-from-dayDate", "20.05.2022");
+    I.pressKey("Escape");
+    const dayDate = await I.executeScript(() => ChartTools.getDateRange(null));
+    I.startRecordingTraffic();
+    I.clickCss("button[data-id=searchEngineSelect]");
+    I.click(locate("ul.dropdown-menu.show .dropdown-item").withText("WebJET"));
+    DT.waitForLoader();
+    const url = "/admin/rest/stat/search-engines/search/findByColumns";
+    I.seeTraffic({ name: "Queries", url, parameters: { searchDayDate: dayDate, searchEngine: "WebJET" } });
+    I.seeTraffic({ name: "Totals", url, parameters: { searchDayDate: dayDate, chartType: "pie_donut" } });
+    I.stopRecordingTraffic();
+    I.forceClick("interway", "#searchEnginesQueryDataTable tbody");
+    DT.waitForLoader();
+    DT.checkExtfilterDates("20.05.2022 00:00", "31.05.2022 00:00");
 });
 
 Scenario("referer", async ({ I, DT, Document }) => {
@@ -119,29 +260,35 @@ Scenario("error", ({ I, DT }) => {
 
     DT.checkExtfilterDates("01.05.2022", "31.05.2022");
 
-    DT.checkTableRow("errorDataTable", 2, ["2", "2 022", "22", "/templates/aceintegration/jet/assets/fonts/geomanist/geomanist", "referer: http://"+I.getDefaultDomainName()+"/components/_common/combine", "14"]);
+    DT.checkTableRow("errorDataTable", 2, ["2", "2 022", "22", "/templates/aceintegration/jet/assets/fonts/geomanist/geomanist", "/components/_common/combine", "14"]);
+    DT.checkTableCell("errorDataTable", 2, 6, "14");
 
     DT.filterContains("url", "/wp-login.php");
-    DT.checkTableRow("errorDataTable", 1, ["1", "2 022", "22", "/wp-login.php", "", "3"]);
+    // Week 22 spans May and June. Its total includes requests from both monthly tables.
+    DT.checkTableRow("errorDataTable", 1, ["1", "2 022", "22", "/wp-login.php", "", "6"]);
+    DT.checkTableCell("errorDataTable", 1, 6, "6");
 
     DT.filterContains("from-count", "2");
     DT.filterContains("to-count", "10");
 
-    I.waitForText("Záznamy 1 až 5 z 5", 10, ".dt-footer-row");
+    I.waitForText("Záznamy 1 až 6 z 6", 10, ".dt-footer-row");
+    DT.checkTableCell("errorDataTable", 6, 3, "17");
 
     //
     I.say("BUG: Verify that we will load more than 1000 rows");
     DT.setDates("01.10.2023", "31.10.2023", "#errorDataTable_extfilter");
     I.amOnPage("/apps/stat/admin/error/");
-    I.waitForText("Záznamy 1 až 9 z 1,217", 10, ".dt-footer-row");
+    I.waitForText("Záznamy 1 až 9 z 1,825", 10, ".dt-footer-row");
 
-    DT.checkTableRow("errorDataTable", 1, ["1", "2 023", "44", "/", "", "9"]);
+    DT.checkTableRow("errorDataTable", 1, ["1", "2 023", "44", "/", "", "53"]);
+    DT.checkTableCell("errorDataTable", 1, 6, "53");
 
     //
     I.say("goto page 2");
     I.click(locate("li.page-item .page-link").withText("2"));
     DT.waitForLoader();
-    DT.checkTableRow("errorDataTable", 4, ["13", "2 023", "44", "/css/page.css", "referer: http://"+I.getDefaultDomainName()+"/ntlm/logon.do", "2"]);
+    DT.checkTableRow("errorDataTable", 6, ["15", "2 023", "44", "/css/page.css", "/ntlm/logon.do", "5"]);
+    DT.checkTableCell("errorDataTable", 6, 6, "5");
 });
 
 Data([{ dateTo: "" }, { dateTo: "31.05.2022" }]).Scenario("Clear the date filter on error pages", async ({ I, DT, current }) => {
@@ -154,9 +301,7 @@ Data([{ dateTo: "" }, { dateTo: "31.05.2022" }]).Scenario("Clear the date filter
 
     I.startRecordingTraffic();
     DT.clearFilter("dayDate");
-    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-from-dayDate"), "");
-    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-to-dayDate"), "");
-    I.dontSeeElement("#dt-filter-labels-link-dayDate");
+    await checkDateFilterCleared(I);
     const request = new URL(await I.grabTrafficUrl("/admin/rest/stat/error/search/findByColumns"));
     I.assertFalse(request.searchParams.has("searchDayDate"));
     I.assertEqual(request.searchParams.get("searchUrl"), "/wp-login.php");
@@ -164,9 +309,7 @@ Data([{ dateTo: "" }, { dateTo: "31.05.2022" }]).Scenario("Clear the date filter
 
     I.refreshPage();
     DT.waitForLoader();
-    I.dontSeeElement("#dt-filter-labels-link-dayDate");
-    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-from-dayDate"), "");
-    I.assertEqual(await I.grabValueFrom(filter + " .dt-filter-to-dayDate"), "");
+    await checkDateFilterCleared(I);
 });
 
 Scenario("Filter error pages by year and week", async ({ I, DT }) => {

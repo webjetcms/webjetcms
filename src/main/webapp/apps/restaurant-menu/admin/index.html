@@ -35,6 +35,7 @@
         $("#pills-dateRange-tab").html("");
         $("div#menuDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        let appliedDate = moment().startOf("day").toDate();
         WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         menuDataTable = WJ.DataTable({
             url: WJ.urlUpdateParam(url, "menuType", $("#menuType button.active").data("menu-type")),
@@ -43,6 +44,14 @@
             columns: columns,
             id: "menuDataTable",
             onXhr: function( TABLE, e, settings, json, xhr ) {
+                // The menu accepts one timestamp and expands it to a day or week on the server.
+                const day = /^(?:daterange:)?(-?\d+)$/.exec(ChartTools.getAppliedDateRange(TABLE));
+                if (day) {
+                    const date = new Date(Number(day[1]));
+                    if (!Number.isNaN(date.getTime())) appliedDate = date;
+                }
+                setDateInfo(appliedDate);
+
                 //DT is not sortable, it's sorted by days, cathegory and sort priority server side
                 $(".dt-format-selector").removeClass("dt-ordering-asc");
                 setTimeout(()=> {
@@ -56,13 +65,9 @@
             this.setCustomValidity("");
         });
 
-        let appliedDate;
         // Validate and normalize the date before the delegated DataTable handler reads it.
         $("#menuDataTable_extfilter button.dt-filtrujem-dayDate").on("click", function() {
-            const date = validateDateFilter();
-            if (!date) return false;
-            appliedDate = date;
-            setDateInfo(date);
+            if (!validateDateFilter()) return false;
         });
 
         $("#menuType button").on("click", function() {
@@ -108,12 +113,10 @@
                 }
             });
 
-            //Set max priority based on selected meal cathegory + actual date -> do BE request
-            if('create' == actualAction) {
-                const currentDate = validateDateFilter();
-                if (!currentDate) return;
+            // Use the same applied day for the initial priority and subsequent category changes.
+            if (actualAction === "create") {
                 $.ajax({
-                    url: url + "/getMaxPriority?cathegory=" + cathegory + "&dayDate=" + currentDate.getTime(),
+                    url: url + "/getMaxPriority?cathegory=" + cathegory + "&dayDate=" + appliedDate.getTime(),
                     success: function(result) {
                         if(result != undefined && result != null)
                             $("#DTE_Field_priority").val(Number(result));
@@ -123,23 +126,21 @@
         });
 
         menuDataTable.EDITOR.on("preOpen", function(e, mode, action) {
-            if (action === "create" && !validateDateFilter(appliedDate)) return false;
+            if (action === "create" && !validateDateFilter()) return false;
         });
 
-        /**
-         * Disable dayDate input in editor if action is create + put actual date from filter into input
-         */
         menuDataTable.EDITOR.on('open', function (e, mode, action) {
-            //Save actual action
             actualAction = action;
 
-            if(action == "create")
-                $("#DTE_Field_dayDate").val($("#menuDataTable_extfilter .dt-filter-from-dayDate").val());
+            // Pending edits to the filter do not change the displayed menu.
+            if (action === "create") {
+                $("#DTE_Field_dayDate, #menuDataTable_extfilter .dt-filter-from-dayDate").val(WJ.formatDate(appliedDate.getTime()));
+            }
         });
 
         //Set actual date into filter and trigger change
         $("#DTE_Field_editorFields-selectedMealId").ready(function() {
-            setDateFilter(new Date());
+            setDateFilter(appliedDate);
         });
 
         /**
@@ -179,15 +180,14 @@
     }
 
     /**
-     * An empty filter resets to today. Create keeps the applied date until the user searches.
-     * @param {Date} [fallbackDate] Date to restore when the input is empty.
+     * An empty filter resets to today when applied.
      * @returns {Date|null} Local date or null if the typed value is invalid.
      */
-    function validateDateFilter(fallbackDate) {
+    function validateDateFilter() {
         const input = document.querySelector("#menuDataTable_extfilter .dt-filter-from-dayDate");
         const value = input.value.trim();
         // Pad single digits so strict localized parsing also accepts typed dates such as 3.7.2023.
-        const date = value === "" ? moment(fallbackDate).startOf("day") : moment(value.replace(/\b\d\b/g, "0$&"), "L", true);
+        const date = value === "" ? moment().startOf("day") : moment(value.replace(/\b\d\b/g, "0$&"), "L", true);
         input.setCustomValidity(date.isValid() ? "" : "[[#{components.counter.datum_chybny_format}]] " + moment.localeData().longDateFormat("L"));
         if (!input.reportValidity()) return null;
         input.value = date.format("L");

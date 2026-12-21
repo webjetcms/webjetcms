@@ -318,32 +318,12 @@ public class StatService {
     }
 
     public static List<SearchEnginesDTO> getSearchEnginesTableData(FilterHeaderDto filter) {
-        List<Column> columns;
-
-        updateFilter(filter);
-
-        if(filter.getChartType() == ChartType.PIE_DONUT)
-            columns = StatTableDB.getSearchEnginesCount(MAX_ROWS,  filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupIdQuery());
-        else
-            columns = StatTableDB.getSearchEnginesQuery(MAX_ROWS, filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupIdQuery());
-
-        return columnsToItems(columns, filter.getChartType());
+        return columnsToItems(StatTableDB.getSearchEngines(MAX_ROWS, filter), filter.getChartType());
     }
 
     public static List<SearchEnginesDTO> getSearchEnginesPieChartData(Date from, Date to, String rootGroupIdQuery) {
         List<Column> columns = StatTableDB.getSearchEnginesCount(MAX_ROWS, from, to, rootGroupIdQuery);
         return columnsToItems(columns, ChartType.PIE_DONUT);
-    }
-
-    private static FilterHeaderDto updateFilter(FilterHeaderDto filter) {
-        if(!filter.getSearchEngineName().isEmpty())
-            filter.setRootGroupIdQuery(filter.getRootGroupIdQuery() + " AND s.server='" + filter.getSearchEngineName() + "' ");
-
-        if(filter.getWebPageId() != -1)
-            filter.setRootGroupIdQuery(filter.getRootGroupIdQuery() + " AND s.doc_id = '" + filter.getWebPageId() + "' ");
-
-        filter.setRootGroupIdQuery(filter.getRootGroupIdQuery());
-        return filter;
     }
 
     private static List<SearchEnginesDTO> columnsToItems(List<Column> columns, ChartType chartType) {

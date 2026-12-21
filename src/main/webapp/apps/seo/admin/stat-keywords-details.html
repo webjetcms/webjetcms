@@ -33,7 +33,9 @@
         $("div#statKeywordsDetailsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const params = new URLSearchParams(window.location.search);
-        $("#searchQuery").val(params.get("queryName"));
+        const rootDir = params.get("rootDir") || "-1";
+        let queryName = params.get("queryName") || "";
+        $("#searchQuery").val(queryName);
 
         WJ.DataTable.mergeColumns(statKeywordsDetailsColumns, { name: "dayDate", filter: false });
         statKeywordsDetailsDataTable = WJ.DataTable({
@@ -45,25 +47,29 @@
             defaultSearch: ChartTools.getDetailSearchCriteria(ChartTools.getSearchCriteria(), params.get("dayDate"), "L HH:mm"),
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchUrl = $("#searchQuery").val();
+                data.fixed_searchRootDir = rootDir;
+                data.fixed_searchUrl = queryName;
             }
         });
         statKeywordsDetailsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
+        let dayDate = ChartTools.getDateRange(null);
         const chartsReady = window.initAmcharts();
         enginesCountDataTable = WJ.DataTable({
             url: enginesCountUrl,
-            columns: ChartTools.filterColumns(["order", "serverName", "queryCount", "percentage"], enginesCountColumns),
+            columns: ChartTools.filterColumns(["order", "serverName", "accesCount", "percentage"], enginesCountColumns),
             serverSide: false,
             id: "enginesCountDataTable",
             idAutoOpener: false,
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchUrl = $("#searchQuery").val();
-                data.fixed_searchDayDate = ChartTools.getDateRange(null);
+                data.fixed_searchRootDir = rootDir;
+                data.fixed_searchUrl = queryName;
+                data.fixed_searchDayDate = dayDate;
             },
             onXhr: async function(TABLE, e, settings, json) {
                 await chartsReady;
+                if (TABLE.DATA.json !== json) return;
                 if (pieKeywordsEngines) {
                     pieKeywordsEngines.chartData = json.data;
                     await ChartTools.updateChart(pieKeywordsEngines);
@@ -80,7 +86,9 @@
             filter.find(".dt-filtrujem-dayDate").trigger("click");
         });
         filter.on("click", ".dt-filtrujem-dayDate", function() {
-            ChartTools.saveDetailSearchCriteria(statKeywordsDetailsDataTable.DATA, { queryName: $("#searchQuery").val() });
+            queryName = $("#searchQuery").val();
+            dayDate = ChartTools.getDateRange(null);
+            ChartTools.saveDetailSearchCriteria(statKeywordsDetailsDataTable.DATA, { queryName, rootDir });
             statKeywordsDetailsDataTable.ajax.reload();
             enginesCountDataTable.ajax.reload();
         });

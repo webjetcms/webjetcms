@@ -73,6 +73,8 @@ Scenario("admin", async ({ I, DT, Document }) => {
 
     DT.filterContains("name", "ThinkChaos");
     DT.waitForLoader();
+    I.seeElement("#dt-filter-labels-link-dayDate");
+    DT.checkExtfilterDates(dayDateFrom, dayDateTo);
     DT.checkTableRow("botsDataTable", 1, [null, "ThinkChaos", "98", "0,05", "30.07.2021"]);
     I.fillField("#botsDataTable_extfilter .dt-filter-from-dayDate", "25.07.2021");
     I.pressKey("Escape");
@@ -173,6 +175,27 @@ Scenario("management-keywords", ({ I, DT, DTE }) => {
     I.see("Nenašli sa žiadne vyhovujúce záznamy");
 });
 
+Scenario("stat-keywords keeps the displayed period after a failed reload", async ({ I, DT }) => {
+    I.amOnPage("/apps/seo/admin/stat-keywords/");
+    I.waitForVisible("#statKeywords-barKeywords canvas", 20);
+    DT.setDates(dayDateFrom, dayDateTo, "#statKeywordsDataTable_extfilter");
+    DT.checkTableRow("statKeywordsDataTable", 1, ["1", "archiv", "27", "24,11"]);
+
+    // The table and chart share the same response, including when a reset fails.
+    const keywords = "**/admin/rest/seo/stat-keywords/search/findByColumns*";
+    await I.mockRoute(keywords, route => {
+        if (new URL(route.request().url()).searchParams.has("searchDayDate")) return route.continue();
+        return route.fulfill({ json: { error: "autotest keywords unavailable" } });
+    });
+    DT.clearFilter("dayDate");
+    I.waitForText("autotest keywords unavailable", 10, ".toast-message");
+    await I.stopMockingRoute(keywords);
+
+    I.forceClick(locate("#statKeywordsDataTable tbody a").withText("archiv"));
+    I.waitForVisible("#statKeywordsDetailsDataTable_extfilter .dt-filter-from-dayDate", 20);
+    DT.checkExtfilterDates(dayDateFrom + " 00:00", dayDateTo + " 00:00");
+});
+
 Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
     if (Browser.isFirefox) {
         I.resizeWindow(1280, 900);
@@ -186,6 +209,9 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
     navigateAndSetDates(I, DT, "#statKeywordsDataTable_extfilter");
     I.amOnPage("/apps/seo/admin/stat-keywords/");
     DT.waitForLoader();
+    I.waitForVisible("#statKeywords-barKeywords canvas", 20);
+    const bars = await I.executeScript(() => barChartKeywords.chart.series.values[0].data.values);
+    I.assertDeepEqual(bars, await I.executeScript(() => statKeywordsDataTable.DATA.json.data));
     await Document.compareScreenshotElement("#statKeywords-barKeywords", "seo/autotest-barkeywords.png", null, null, 5);
     DT.checkExtfilterDates(dayDateFrom, dayDateTo);
 
@@ -206,6 +232,9 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
     DT.checkTableRow("statKeywordsDataTable", 1, ["3", "archiv", "11", "26,83"]);
 
     // An unapplied edit must not change the period of the selected result.
+    const rootDir = await I.grabValueFrom("#rootDir");
+    I.assertTrue(Number(rootDir) > 0);
+    I.startRecordingTraffic();
     I.fillField("#statKeywordsDataTable_extfilter .dt-filter-from-dayDate", "25.07.2021");
     I.pressKey("Escape");
     I.forceClick(locate("#statKeywordsDataTable td div.datatable-column-width a").withText("archiv"));
@@ -215,6 +244,10 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
     I.seeElement("#enginesCountDataTable");
 
     DT.checkExtfilterDates("10.07.2021 00:00", dayDateTo + " 00:00");
+    I.seeTraffic({ name: "Keyword visits", url: "/admin/rest/stat/search-engines-details/search/findByColumns", parameters: { searchRootDir: rootDir } });
+    I.seeTraffic({ name: "Keyword counts", url: "/admin/rest/seo/stat-keywords-details/search/findByColumns", parameters: { searchRootDir: rootDir } });
+    I.stopRecordingTraffic();
+    DT.checkTableCell("enginesCountDataTable", 1, 4, "11");
 
     DT.checkTableRow("statKeywordsDetailsDataTable", 1, ["1", "10.07.2021 02:26:15", "WebJET", "//??? docId=7047", "msnbot-40-77-167-63.search.msn.com"]);
     DT.checkTableRow("statKeywordsDetailsDataTable", 2, ["2", "11.07.2021 16:48:59", "WebJET", "//??? docId=7047", "msnbot-157-55-39-91.search.msn.com"]);
@@ -228,6 +261,7 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
     DT.checkTableRow("statKeywordsDetailsDataTable", 3, ["3", "14.07.2021 06:33:00", "WebJET", "//??? docId=7047", "msnbot-40-77-167-38.search.msn.com"]);
 
     navigateAndSetDates(I, DT, "#statKeywordsDetailsDataTable_extfilter", false, "27.07.2021 00:00", "27.07.2021 15:00");
+    DT.checkTableCell("enginesCountDataTable", 1, 4, "2");
 
     DT.checkTableRow("statKeywordsDetailsDataTable", 1, ["1", "27.07.2021 09:10:29", "WebJET", "//??? docId=7047", "msnbot-207-46-13-165.search.msn.com"]);
     DT.checkTableRow("statKeywordsDetailsDataTable", 2, ["2", "27.07.2021 14:31:58", "WebJET", "//??? docId=7047", "msnbot-40-77-167-72.search.msn.com"]);

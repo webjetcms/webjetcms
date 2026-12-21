@@ -35,7 +35,6 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
     private static final int MAX_SIZE = 100;
     private static final int PIE_CHART_SIZE = 10;
-    private FilterHeaderDto filter;
 
     @Autowired
     public TopRestController() {
@@ -50,21 +49,21 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
     @Override
     public Page<TopDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
-        DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems());
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
+        DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems(filter));
         return page;
     }
 
     @Override
     public Page<TopDTO> searchItem(Map<String, String> params, Pageable pageable, TopDTO search) {
         //Process received params into FilterHeaderDto
-        filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
-        DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems());
+        DatatablePageImpl<TopDTO> page = new DatatablePageImpl<>(getDataAndConvertIntoPageItems(filter));
         return page;
     }
 
-    private List<TopDTO> getDataAndConvertIntoPageItems() {
+    private List<TopDTO> getDataAndConvertIntoPageItems(FilterHeaderDto filter) {
         List<TopDTO> items = new ArrayList<>();
         if(filter.getChartType() == ChartType.NOT_CHART) {
             return columnsToPageItems(
@@ -91,7 +90,7 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
 
         //Rest of visits values accumulate
         int accVisits = 0;
-        for(int i = PIE_CHART_SIZE; i < columns.size(); i++) {
+        for(int i = PIE_CHART_SIZE - 1; i < columns.size(); i++) {
             Column column = columns.get(i);
             accVisits += column.getIntColumn3();
         }

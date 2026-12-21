@@ -10,19 +10,21 @@ import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.abtesting.ABTesting;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupsTreeScope;
 import sk.iway.iwcm.stat.ChartType;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
@@ -70,7 +72,23 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
         return page;
     }
 
+    /** A fallback folder can be used for a list, but cannot authorize a different page's report. */
+    static DocDetails requireReportingPage(int docId, Identity user) {
+        DocDetails page = DocDB.getInstance().getBasicDocDetails(docId, false);
+        if (docId < 1 || user == null || !canReportPage(page, user)) {
+            throw new AccessDeniedException("No permission to view page statistics");
+        }
+        return page;
+    }
+
+    private static boolean canReportPage(DocDetails page, Identity user) {
+        // Only unrestricted, non-MultiWeb reports can include pages whose folder is no longer known.
+        int groupId = page == null ? -1 : page.getGroupId();
+        return StatService.getReportingRootGroupId(groupId, user) == groupId;
+    }
+
     private List<Column> getAvariantColumns(int docId, FilterHeaderDto filter) {
+        requireReportingPage(docId, getUser());
         return StatNewDB.getPageViews(docId, filter.getDateFrom(), filter.getDateTo());
     }
 
@@ -110,7 +128,13 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
     }
 
     private List<DocNewDTO> getBvariantData(int docId, Boolean returnPercentual, FilterHeaderDto filter) {
-        List<Integer> variantsDocIds = ABTesting.getAllVariantsDocIds(docId);
+        Identity user = getUser();
+        requireReportingPage(docId, user);
+        // Variant lookup searches by path across domains. Check each resulting page separately.
+        List<Integer> variantsDocIds = ABTesting.getAllVariantsDocIds(docId).stream()
+            .filter(id -> canReportPage(DocDB.getInstance().getBasicDocDetails(id, false), user))
+            .toList();
+        if (variantsDocIds.isEmpty()) return List.of();
 
         //Return Variant B data as they are, dont do percentual computation
         if(!returnPercentual.booleanValue()) {
@@ -125,7 +149,6 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
         List<Map<Date, Column>> variantsDates = new ArrayList<>(); //kvoli datam do tabulky
         Map<Date, Column> mainDocs = new HashMap<>();
         TreeSet<Date> dates = new TreeSet<>(); //usporiadany zoznam unikatnych datumov hlavnej stranky a vsetkych variant
-        Map<Date, Column> map = new HashMap<>();
 
         List<Column> aVariantColumns = getAvariantColumns(docId, filter);
         for(Column aVariantColumn : aVariantColumns) {
@@ -134,6 +157,7 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
         }
 
         for(int variantDocId : variantsDocIds) {
+            Map<Date, Column> map = new HashMap<>();
             List<Column> bVariantColumns = StatNewDB.getPageViews(variantDocId, filter.getDateFrom(), filter.getDateTo());
             for(Column bVariantColumn : bVariantColumns) {
                 map.put(getColumnDate(bVariantColumn), bVariantColumn);
@@ -187,7 +211,7 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
         filter.setDateFrom(dateRangeArr[0]);
         filter.setDateTo(dateRangeArr[1]);
         filter.setChartType(ChartType.LINE);
-        List<DocNewDTO> bVariantChartData = getBvariantData(Integer.valueOf(docId), percentual, filter);
+        List<DocNewDTO> bVariantChartData = getBvariantData(Tools.getIntValue(docId, -1), percentual, filter);
         return bVariantChartData;
     }
 
@@ -195,8 +219,7 @@ public class DocNewRestController extends DatatableRestControllerV2<DocNewDTO, L
     @ResponseBody
     public String getDocTitle(@RequestParam("docId") int docId) {
 
-        DocDB docDB = DocDB.getInstance();
-        DocDetails doc = docDB.getBasicDocDetails(docId, false);
+        DocDetails doc = requireReportingPage(docId, getUser());
         if (doc != null) return doc.getTitle();
         else return "Page "+docId;
 

@@ -5,8 +5,6 @@
 </script>
 <script>
     var botsDetailsDataTable;
-    var botId;
-    var lineChartVisits;
 
     WJ.breadcrumb({
         id: "botsDetails",
@@ -38,16 +36,15 @@
         $("div#botsDetailsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const params = new URLSearchParams(window.location.search);
-        botId = params.get("botId");
+        const botId = params.get("botId");
         const defaultSearch = await ChartTools.initReportingFilter(params.get("rootDir"));
 
-        $.get({
-            url: url + "/botTitle?botId=" + botId,
-            success: function(response) {
-                //console.log("response=", response);
-                $("span.seoPageTitle").text(response);
-            }
-        });
+        WJ.hideLoader();
+        $.get(url + "/botTitle", { botId }, title => $("span.seoPageTitle").text(title));
+        const updateChart = ChartTools.createLineChartLoader(url + "/lineChartData", [{
+            field: "viewCount", label: "admin.dashboard.visits.js",
+            title: '[[#{seo.admin.bots_visits_chart_title}]]', id: "botsDetails-lineVisits"
+        }]);
 
         WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         botsDetailsDataTable = WJ.DataTable({
@@ -61,51 +58,21 @@
                 data.fixed_botId = botId;
                 data.fixed_searchRootDir = $('#rootDir').val();
             },
+            onXhr: function(TABLE) {
+                const rootDir = TABLE.DATA.urlLatestParams.find(param => param.name === "searchRootDir").value;
+                updateChart({ botId, rootDir, dayDate: ChartTools.getAppliedDateRange(TABLE) });
+            }
         });
         botsDetailsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
         dtWJ.fixTableSize(botsDetailsDataTable);
 
-        const chartsReady = window.initAmcharts();
-        let latestRequest;
-        updateChart();
-
         const filter = $("#botsDetailsDataTable_extfilter");
         filter.on("click", ".dt-filtrujem-dayDate", function() {
-            WJ.showLoader();
+            ChartTools.saveDetailSearchCriteria(botsDetailsDataTable.DATA, { rootDir: $("#rootDir").val() });
             botsDetailsDataTable.ajax.reload();
-            updateChart();
         });
         ChartTools.bindFilter(() => filter.find(".dt-filtrujem-dayDate").trigger("click"));
-
-        async function updateChart() {
-            const rootDir = $('#rootDir').val();
-            ChartTools.saveDetailSearchCriteria(botsDetailsDataTable.DATA, { rootDir });
-            const request = $.getJSON(url + "/lineChartData", { botId, rootDir, dayDate: ChartTools.getDateRange(null) });
-            latestRequest = request;
-            try {
-                const [result] = await Promise.all([request, chartsReady]);
-                if (request !== latestRequest) return;
-                const chartData = ChartTools.convertDataForLineChart(result);
-                if (lineChartVisits) {
-                    lineChartVisits.chartData = chartData;
-                    await ChartTools.updateChart(lineChartVisits);
-                } else {
-                    lineChartVisits = new ChartTools.LineChartForm({
-                        yAxeNames: ChartTools.getLineChartYAxeNameObjs(["viewCount"], ["admin.dashboard.visits.js"]),
-                        xAxeName: "dayDate",
-                        chartTitle: '[[#{seo.admin.bots_visits_chart_title}]]',
-                        chartDivId: "botsDetails-lineVisits",
-                        chartData
-                    });
-                    await ChartTools.createAmchart(lineChartVisits);
-                }
-            } catch (error) {
-                if (request === latestRequest) WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
-            } finally {
-                if (request === latestRequest) WJ.hideLoader();
-            }
-        }
     });
 </script>
 

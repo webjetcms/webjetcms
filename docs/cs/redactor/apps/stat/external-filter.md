@@ -16,26 +16,10 @@ Takový případ můžete vidět na následujícím obrázku, kde externí filtr
 
 Ve filtru můžete zvolit období, za které chcete zobrazit například návštěvnost webu. Kliknutím na křížek u štítku **Datum** nad tabulkou vymažete počáteční i koncové datum. Tabulka poté znovu načte údaje za výchozí období.
 
-Pokud filtr není zadán, načtou se údaje za:
+Pokud nevyberete data, v sekcích **Statistika** a **SEO** se zobrazí údaje za poslední měsíc až do dneška. Při seskupení návštěvnosti podle měsíců je výchozí období šest měsíců.
 
-**SEO**
-
-- posledních 30 dní
-
-**Statistika**
-
-- posledních 30 dní v případě seskupení podle dnů, týdnů a hodin
-- posledních 6 měsíců v případě seskupení podle měsíců.
-
-Pokud je zadaná pouze část "od", zobrazí se návštěvnost od zadaného data do aktuálního dne. Pokud je nastavena pouze část do, zobrazí se :
-
-**SEO**
-
-- posledních 30 dní k danému datu.
-
-**Statistika**
-
-- posledních 30 dní k danému datu v případě statistiky pro dny, týdny a hodiny a 6 měsíců v případě statistiky měsíců.
+- Pokud vyplníte pouze **Od**, uvidíte údaje od zvoleného data do dneška.
+- Pokud vyplníte pouze **Do**, výchozí období končí zvoleným datem.
 
 ![](stats-extFilter.png)
 
