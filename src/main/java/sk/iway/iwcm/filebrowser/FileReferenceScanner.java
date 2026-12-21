@@ -43,8 +43,10 @@ import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 
 /**
- * Finds references to candidate files by their storage or public paths. Matches accumulate
- * within an instance, so page ownership and remaining usage are checked with separate instances.
+ * Finds references by storage path or public URL for page cleanup and the unused files report.
+ * In a shared folder, only a direct link from the page or its media makes a file a deletion
+ * candidate. A separate scan can keep that file on weaker evidence, such as a surviving
+ * gallery that names only the folder.
  */
 public final class FileReferenceScanner {
     private static final String PAGE_COLUMNS = "d.doc_id,d.virtual_path,d.external_link,d.data,d.html_data,d.html_head,d.perex_image,"
@@ -154,6 +156,17 @@ public final class FileReferenceScanner {
         return scan.found;
     }
 
+    /**
+     * Checks content that can still use a file after the selected pages disappear.
+     * A component may store its only link in a translated caption, template or custom field.
+     * Scan these records independently because their IDs can coincide with deleted page IDs.
+     * Keep {@code .github/workflows/blank_web_autotest.sql} in sync with these queries.
+     * A missing column stops the scan because an incomplete search could mark a referenced file as unused.
+     *
+     * @param deleted page IDs to exclude only from pages and their dependent records
+     * @throws SQLException if a database source cannot be read
+     * @throws IOException if a source directory or file cannot be scanned completely
+     */
     private void scanUsage(Set<Integer> deleted) throws SQLException, IOException {
         Set<String> stylesheets = new HashSet<>();
         try (Connection connection = DBPool.getConnection()) {
@@ -173,7 +186,9 @@ public final class FileReferenceScanner {
                 if (deleted.contains(row.getInt(1)) && ("documents".equals(table) || PlannedChangesService.PLANNED_MEDIA_TABLE.equals(table))) return;
                 inspectColumns(row, 3, null, null, true);
             });
-            scanRows(connection, "image_path,image_name FROM gallery", row -> {
+            scanRows(connection, "image_path,image_name,author,l_description_sk,l_description_cz,l_description_en,l_description_de,"
+                    + "l_description_pl,l_description_ru,l_description_hu,l_description_cho,l_description_esp FROM gallery", row -> {
+                inspectColumns(row, 3, null, null, true);
                 String directory = row.getString(1);
                 String name = row.getString(2);
                 if (directory == null || name == null) return;
@@ -185,6 +200,8 @@ public final class FileReferenceScanner {
             });
             for (String source : List.of(
                     "banner_location,banner_redirect,image_link,image_link_mobile,html_code,description_text,primary_link_url,secondary_link_url FROM banner_banners",
+                    "image_path,template_html,paging_html FROM news_templates",
+                    "photo_link,description FROM reservation_object",
                     "image_url,question,option1,option2,option3,option4,option5,option6 FROM quiz_questions",
                     "description FROM quiz_results",
                     "question_text FROM inquiry",
@@ -192,7 +209,12 @@ public final class FileReferenceScanner {
                     "html_head,field_a,field_b,field_c,field_d FROM groups",
                     "html_head,field_a,field_b,field_c,field_d FROM groups_scheduler WHERE (when_to_publish IS NOT NULL AND date_published IS NULL) OR awaiting_approve LIKE '_%'",
                     "new_url FROM url_redirect",
-                    "watermark FROM gallery_dimension WHERE watermark IS NOT NULL",
+                    "script_body FROM insert_script",
+                    "watermark,gallery_perex FROM gallery_dimension",
+                    "question,answer,answer_to_email FROM questions_answers",
+                    "d.value FROM dictionary d",
+                    "f.label,f.hint,f.tooltip FROM form_items f",
+                    "s.header,s.step_bonus_html FROM form_steps s",
                     "photo FROM users WHERE photo IS NOT NULL",
                     "description FROM calendar",
                     "question FROM document_forum",
