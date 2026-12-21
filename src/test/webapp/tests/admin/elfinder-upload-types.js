@@ -5,7 +5,7 @@ let originalAllowAllFiles;
 const allowAllFilesKey = 'editorImageDialogAllowAllFiles';
 const pdfName = 'archive_replace.pdf';
 const imageName = 'mxjfiles-watermelon-23023.png';
-const fileSelector = name => `.elfinder-cwd-filename[title="${name}"]`;
+const fileSelector = name => locate('.elfinder-cwd-filename').withTextEquals(name);
 
 Before(({ login }) => {
     login('admin');
@@ -161,7 +161,7 @@ Scenario('cleanup media picker upload fixtures', async ({ I, DTE, Document }) =>
     openLinkDialog(I, DTE);
     const folders = await I.grabNumberOfVisibleElements(fileSelector(folderName));
     if (folders > 0) {
-        I.clickCss(fileSelector(folderName));
+        I.click(fileSelector(folderName));
         I.pressKey('Delete');
         I.waitForVisible('.elfinder-confirm-accept', 10);
         I.clickCss('.elfinder-confirm-accept');

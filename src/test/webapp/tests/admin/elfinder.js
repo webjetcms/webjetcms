@@ -76,16 +76,21 @@ Data([
 ]).Scenario('drag selection shows its rectangle and keeps selected files after release', async ({ I, current }) => {
     I.amOnPage('/admin/v9/files/' + current.page + '/#elf_iwcm_1_');
     I.waitForElement(locate('.elfinder-cwd-filename').withText('Foto galéria'), 10);
-    I.executeScript(view => { if (elFinderInstance.viewType !== view) elFinderInstance.exec('view'); }, current.view);
+    const originalView = await I.executeScript(() => elFinderInstance.viewType);
+    if (originalView !== current.view) I.executeScript(() => elFinderInstance.exec('view'));
     I.waitForVisible('.elfinder-cwd-view-' + current.view, 5);
+    // The view preference is stored per page and survives the next scenario.
+    if (originalView !== current.view) I.executeScript(view => elFinderInstance.storage('view', view), originalView);
     let end;
     // Hold a physical drag open to inspect its rectangle before releasing the mouse.
     await I.usePlaywrightTo('start drag selection', async ({ page }) => {
-        const bounds = await page.locator('.elfinder-cwd-wrapper').boundingBox();
+        const pane = page.locator('.elfinder-cwd-wrapper');
+        const bounds = await pane.boundingBox();
         const first = await page.locator('.elfinder-cwd-file').first().boundingBox();
         const last = await page.locator('.elfinder-cwd-file').last().boundingBox();
         end = { x: last.x + last.width + 2, y: first.y + 5 };
-        await page.mouse.move(bounds.x + 5, last.y + last.height + 35);
+        // Wait until the pane receives pointer events before pressing the mouse button.
+        await pane.hover({ position: { x: 5, y: last.y + last.height + 35 - bounds.y } });
         await page.mouse.down();
         await page.mouse.move(bounds.x + 13, last.y + last.height + 27);
     });
@@ -177,7 +182,7 @@ function getFileUsage(I, DT, loader) {
 Scenario('dir usage', async ({I, DT}) => {
     I.amOnPage("/admin/elFinder/#elf_iwcm_2_L2ltYWdlcw_E_E");
 
-    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
+    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5 .elfinder-cwd-icon');
 
     I.click(locate('#finder .elfinder-contextmenu-item').withText("Nastavenie priečinka"));
     I.waitForVisible("#modalIframe", 10);
@@ -193,7 +198,7 @@ Scenario('dir usage', async ({I, DT}) => {
 Scenario('file usage', async ({I, DT}) => {
     I.amOnPage("/admin/elFinder/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5");
 
-    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E');
+    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E .elfinder-cwd-icon');
 
     I.click(locate('#finder .elfinder-contextmenu-item').withText("Nastavenie súboru"));
     I.waitForVisible("#modalIframe", 10);
@@ -259,7 +264,7 @@ Scenario('folder info reports progress, cancels on close and retries a failed sc
 Scenario('file update accepts one file and does not show progress for validation errors', async ({ I }) => {
     I.amOnPage('/admin/elFinder/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
     I.waitForElement('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E', 10);
-    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E');
+    I.rightClick('#iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E .elfinder-cwd-icon');
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjfileupdate');
     I.waitForElement('.elfinder-upload-dialog-wrapper input[type=file]', 10);
@@ -411,6 +416,24 @@ Scenario('search webpages', ({I}) => {
     I.dontSee("Atribúty stránky", "div.elfinder-cwd-wrapper");
     I.dontSeeElement("#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0");
 })
+
+Scenario('editing a web page search result opens the page editor in a new tab', async ({ I }) => {
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3');
+    I.waitForText('Atribúty stránky', 10, '.elfinder-cwd-wrapper');
+    I.fillField('.elfinder-button-search input[name="wjsearch"]', 'galer');
+    I.pressKey('Enter');
+    const page = '#iwcm_doc_group_volume_L2RvYzo1OTA3MQ_E_E .elfinder-cwd-icon';
+    I.waitForVisible(page, 15);
+    I.clickCss(page);
+    I.click('Nástroje');
+    const tabs = await I.grabNumberOfOpenTabs();
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-wjeditswitch');
+    I.waitForNumberOfTabs(tabs + 1, 10);
+    I.switchToNextTab();
+    I.seeInCurrentUrl('/admin/v9/webpages/web-pages-list/?docid=59071');
+    I.closeCurrentTab();
+    I.seeElement(page);
+});
 
 Scenario('remember last elfinder dir in webpages', ({I, DTE}) => {
     const imageButton = '.cke_button__image:not(.cke_button_disabled):visible';
@@ -585,7 +608,7 @@ async function testFileDiacritics(I, allowDiacritics) {
     I.waitForVisible('#nav-iwcm_2_L2ZpbGVz', 20);
 
     I.say('Uploading file with diacritics in name');
-    I.click('.elfinder-navbar-wrapper span[id^="nav-iwcm_2_"][title*="files"] .elfinder-navbar-icon');
+    I.clickCss('#nav-iwcm_2_L2ZpbGVz .elfinder-navbar-icon');
     I.click('.elfinder-button-icon.elfinder-button-icon-upload');
     I.attachFile('input[type=file]', 'tests/admin/ľščťú žýáíéô.png');
     waitForUpload(I);
@@ -595,14 +618,12 @@ async function testFileDiacritics(I, allowDiacritics) {
 
     I.say('Try to rename a file to name with diacritics');
     searchFile(I, uploadedFileName);
-    within('.elfinder-cwd-wrapper', () => {
-        I.waitForText(uploadedFileName, 10);
-        I.rightClick(uploadedFileName);
-    });
+    I.waitForVisible(getFileSelector(uploadedFileName), 10);
+    I.rightClick(getFileSelector(uploadedFileName));
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rename');
 
-    I.fillField({ css: `.elfinder-cwd-filename[title="${uploadedFileName}"] textarea` }, 'ľščťú-žýáíéô.png');
+    I.fillField('.elfinder-cwd-filename textarea', 'ľščťú-žýáíéô.png');
     I.pressKey('Enter');
     I.clickCss('.elfinder-button-search > .ui-icon-close');
     checkCorrectTitle(I, renamedFileName);
@@ -616,14 +637,13 @@ async function testFileDiacritics(I, allowDiacritics) {
     checkCorrectTitle(I, createdFolderName);
 
     I.say('Try to rename a folder to the name with diacritics');
-    I.rightClick(locate(".elfinder-cwd-file").withText(createdFolderName));
+    I.rightClick(getFileSelector(createdFolderName));
 
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rename');
 
-    I.fillField({ css: `.elfinder-cwd-filename[title="${createdFolderName}"] textarea` }, 'ľščťú-žýáíéô');
+    I.fillField('.elfinder-cwd-filename textarea', 'ľščťú-žýáíéô');
     I.pressKey('Enter');
-    I.clickCss('.elfinder-button-search > .ui-icon-close');
     checkCorrectTitle(I, renamedFolderName);
 }
 
@@ -713,7 +733,7 @@ function handleConfirmationDialog(elfinderMoveConfirm, I) {
 function createFolder(I, folderName) {
     I.say('Creating a folder');
     I.click('.elfinder-button-icon.elfinder-button-icon-mkdir');
-    I.fillField({ css: '.elfinder-cwd-filename[title="Nový priečinok"] textarea' }, folderName);
+    I.fillField('.elfinder-cwd-filename textarea', folderName);
     I.pressKey('Enter');
     I.waitForVisible('.elfinder-toast', 10);
     I.wait(2);
@@ -752,17 +772,17 @@ async function deleteTestFiles(I) {
 }
 
 function getFileSelector(fileName) {
-    return `.elfinder-cwd-filename[title="${fileName}"]`;
+    return locate('.elfinder-cwd-filename').withTextEquals(fileName);
 }
 
 async function deleteFile(I, fileName) {
-    const numVisible = await I.grabNumberOfVisibleElements(`.elfinder-cwd-filename[title="${fileName}"]`);
+    const numVisible = await I.grabNumberOfVisibleElements(getFileSelector(fileName));
     if (numVisible) {
-        I.rightClick(fileName, ".elfinder-cwd-wrapper");
+        I.rightClick(getFileSelector(fileName));
         I.waitForVisible('.elfinder-contextmenu', 10);
         I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rm');
         I.clickCss('.elfinder-confirm-accept');
-        I.waitForInvisible(fileName);
+        I.waitForInvisible(getFileSelector(fileName));
     }
 }
 
@@ -788,7 +808,8 @@ Scenario('home menu lists every accessible root including the current volume', a
         I.focus('.elfinder-path-roots');
         I.pressKey('Enter');
         I.waitForVisible('.elfinder-contextmenu', 5);
-        I.assertDeepEqual(await I.grabTextFromAll('.elfinder-contextmenu-item'), roots);
+        const labels = await I.grabTextFromAll('.elfinder-contextmenu-item');
+        I.assertDeepEqual(labels.map(label => label.trim()), roots);
         I.click(locate('.elfinder-contextmenu-item').withText(root));
         I.waitForText(root, 10, '.elfinder-path-cwd');
         I.seeNumberOfElements('.elfinder-path-dir', 1);
